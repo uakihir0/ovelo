@@ -602,7 +602,16 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
             || vm.extends_named(&info.desc, "RadioButton");
         GuestView::Text(tv)
     } else if info.desc.contains("Button") {
-        GuestView::Btn(Button::new("", 16.0, dark, fonts.clone()))
+        // ImageButton ancestry (incl. appcompat's OverflowMenuButton —
+        // a leaf name that doesn't say "ImageButton") falls back to a
+        // transparent face instead of the legacy gray chrome.
+        let mut btn = Button::new("", 16.0, dark, fonts.clone());
+        btn.image_button =
+            info.desc.contains("ImageButton") || vm.extends_named(&info.desc, "ImageButton");
+        if std::env::var_os("OVELO_BTNDDBG").is_some() && info.desc.contains("Button") {
+            eprintln!("[btndbg] {} image_button={} is_group={}", info.desc, btn.image_button, info.is_group);
+        }
+        GuestView::Btn(btn)
     } else if info.text.is_some()
         || info.desc.contains("TextView")
         || info.desc.contains("EditText")
@@ -1487,6 +1496,14 @@ impl GuestUi {
                     eprintln!("[visdbg] fw-override h{this} {cls} vis={vis} uiviews_hit={hit}");
                 }
                 if !unchanged {
+                    // A visibility flip is a layout-affecting change: the
+                    // dexrt View.setVisibility arm this override shadows
+                    // propagates requestLayout up the parent chain, and
+                    // without it ConstraintLayout chains never re-resolve
+                    // members transitioning out of GONE (voicerecorder
+                    // cancel/save frozen at chain-collapsed positions,
+                    // cont.842/843).
+                    ovelo_dexrt::mark_layout_requested(vm, this);
                     if let Some(rc) = rc {
                         let mut g = rc.borrow_mut();
                         g.view_mut().visibility = vis;
@@ -1878,7 +1895,7 @@ impl GuestUi {
         ovelo_dexrt::flush_fragment_lifecycle(vm);
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
         vm.sweep_popup_frames();
-        vm.sync_decor_frames(self.root.w, self.root.h);
+        vm.sync_decor_frames();
         // OVELO_NOPUMP — leak-bisect switch (cont.501): skip the per-frame
         // capture/ops/replay pipeline entirely so the counting-allocator
         // census can isolate whether the linear b32/b256 pair leak lives

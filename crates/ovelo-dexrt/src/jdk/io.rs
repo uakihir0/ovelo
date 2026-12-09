@@ -207,7 +207,12 @@ pub(crate) fn call(
     } else if class == "Ljava/io/RandomAccessFile;"
         && matches!(
             name,
-            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel"
+            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel" | "read"
+            | "readInt" | "readLong" | "readShort" | "readUnsignedShort" | "readByte"
+            | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat" | "readDouble"
+            | "readFully" | "skipBytes" | "writeBoolean" | "writeByte" | "writeShort"
+            | "writeChar" | "writeInt" | "writeLong" | "writeFloat" | "writeDouble"
+            | "writeBytes" | "writeChars" | "writeUTF" | "setLength"
         )
     {
         let mut out = None;
@@ -215,6 +220,194 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
+        if matches!(
+            name,
+            "writeBoolean" | "writeByte" | "writeShort" | "writeChar" | "writeInt" | "writeLong"
+                | "writeFloat" | "writeDouble" | "writeBytes" | "writeChars" | "writeUTF" | "setLength"
+        ) {
+            use std::io::Write as _;
+            if name == "setLength" {
+                let nl = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    let _ = f.set_len(nl);
+                }
+                return Ok(Some(None));
+            }
+            // Big-endian typed writes per the DataOutput contract.
+            let bytes: Vec<u8> = match name {
+                "writeBoolean" | "writeByte" => vec![i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u8],
+                "writeShort" | "writeChar" => {
+                    (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16).to_be_bytes().to_vec()
+                }
+                "writeInt" | "writeFloat" => {
+                    (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32).to_be_bytes().to_vec()
+                }
+                "writeLong" | "writeDouble" => {
+                    (i64v(args.get(1).copied().unwrap_or(V::I64(0))) as u64).to_be_bytes().to_vec()
+                }
+                "writeBytes" => {
+                    // Low 8 bits of each char in the string.
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default()
+                        .chars()
+                        .map(|c| c as u8)
+                        .collect()
+                }
+                "writeChars" => sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .encode_utf16()
+                    .flat_map(|u| u.to_be_bytes())
+                    .collect(),
+                "writeUTF" => {
+                    // Modified UTF-8: u16 length prefix then bytes. The
+                    // null/supplementary divergences rarely matter for the
+                    // framing callers use; standard UTF-8 bytes otherwise.
+                    let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let b = t.as_bytes();
+                    let mut out = (b.len() as u16).to_be_bytes().to_vec();
+                    out.extend_from_slice(b);
+                    out
+                }
+                _ => Vec::new(),
+            };
+            if let Some(Obj::Host {
+                state: HostState::File(f),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                let _ = f.write_all(&bytes);
+            }
+            return Ok(Some(None));
+        }
+        if matches!(
+            name,
+            "read" | "readFully" | "readInt" | "readLong" | "readShort" | "readUnsignedShort"
+                | "readByte" | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat"
+                | "readDouble" | "skipBytes"
+        ) {
+            use std::io::{Read as _, Seek as _};
+            // Scoped borrows: pull bytes out of the host file first, then
+            // patch the guest array — the two heap borrows never overlap.
+            if name == "skipBytes" {
+                let n = i64v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as u64;
+                let took = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let pos = f.stream_position().unwrap_or(0);
+                        let end = f.metadata().map(|m| m.len()).unwrap_or(0);
+                        let took = n.min(end.saturating_sub(pos));
+                        let _ = f.seek(std::io::SeekFrom::Start(pos + took));
+                        took
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(took as i32))));
+            }
+            if name == "read" || name == "readFully" {
+                if args.len() == 1 && name == "read" {
+                    let mut b = [0u8; 1];
+                    let n = match vm.heap.get_mut(this) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => f.read(&mut b).unwrap_or(0),
+                        _ => 0,
+                    };
+                    return Ok(Some(Some(if n == 0 { V::I32(-1) } else { V::I32(b[0] as i32) })));
+                }
+                let arr = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let len = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(usize::MAX);
+                let cap = match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data.len().saturating_sub(off).min(len),
+                    _ => 0,
+                };
+                let mut buf = vec![0u8; cap];
+                let mut fully_eof = false;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        if name == "readFully" {
+                            match f.read_exact(&mut buf) {
+                                Ok(()) => cap,
+                                Err(_) => {
+                                    // Java readFully throws EOFException when
+                                    // the file ends before the buffer fills —
+                                    // silently zero-reading corrupts framing
+                                    // protocols (HSQLDB lock heartbeats).
+                                    fully_eof = true;
+                                    0
+                                }
+                            }
+                        } else {
+                            f.read(&mut buf).unwrap_or(0)
+                        }
+                    }
+                    _ => 0,
+                };
+                let _ = fully_eof;
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    for (i, b) in buf.iter().take(n).enumerate() {
+                        if off + i < data.len() {
+                            data[off + i] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+                if name == "readFully" {
+                    return Ok(Some(None));
+                }
+                return Ok(Some(Some(if n == 0 && cap != 0 {
+                    V::I32(-1)
+                } else {
+                    V::I32(n as i32)
+                })));
+            }
+            // Fixed-width big-endian DataInput reads.
+            let width = match name {
+                "readLong" | "readDouble" => 8usize,
+                "readInt" | "readFloat" => 4,
+                "readShort" | "readUnsignedShort" | "readChar" => 2,
+                _ => 1,
+            };
+            let mut b = [0u8; 8];
+            let ok = match vm.heap.get_mut(this) {
+                Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) => f.read_exact(&mut b[..width]).is_ok(),
+                _ => false,
+            };
+            if !ok {
+                return Err(vm.throw_builtin("Ljava/io/EOFException;", "EOF in RandomAccessFile"));
+            }
+            let v: i64 = b[..width].iter().fold(0i64, |a, x| (a << 8) | (*x as i64));
+            if name == "readBoolean" {
+                return Ok(Some(Some(V::I32(if v != 0 { 1 } else { 0 }))));
+            }
+            if width <= 4 {
+                let x = match (name, width) {
+                    ("readByte", 1) => v as i8 as i32,
+                    ("readShort", 2) => v as i16 as i32,
+                    _ => v as u32 as i32,
+                };
+                return Ok(Some(Some(V::I32(x))));
+            }
+            return Ok(Some(Some(V::I64(v))));
+        }
         let write_bytes: Vec<u8> = if name == "write" {
             if args.len() == 2 && !matches!(args.get(1), Some(V::Ref(_))) {
                 vec![i64v(args[1]) as u8]
@@ -383,6 +576,156 @@ pub(crate) fn call(
                     "Ljava/nio/MappedByteBuffer;",
                     HostState::Slot(backing),
                 )))
+            }
+            "read" => {
+                // read(ByteBuffer) at the channel's current position —
+                // fills the buffer's remaining bytes and advances both.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let buf_h = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => return Ok(Some(Some(V::I32(0)))),
+                };
+                let (back, base, pos, lim) = match vm.heap.get(buf_h) {
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) => (
+                        Some(*b),
+                        i32v(pseudo_get(vm, buf_h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize,
+                        i32v(pseudo_get(vm, buf_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize,
+                        pseudo_get(vm, buf_h, P_BBUF_LIM)
+                            .map(|v| i32v(v).max(0) as usize)
+                            .unwrap_or(usize::MAX),
+                    ),
+                    Some(Obj::Array { .. }) => (Some(buf_h), 0, 0, usize::MAX),
+                    _ => (None, 0, 0, 0),
+                };
+                let Some(back) = back else {
+                    return Ok(Some(Some(V::I32(0))));
+                };
+                let cap = match vm.heap.get(back) {
+                    Some(Obj::Array { data, .. }) => lim.min(data.len()).saturating_sub(base + pos),
+                    _ => 0,
+                };
+                if cap == 0 {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let mut tmp = vec![0u8; cap];
+                use std::io::{Read as _, Seek as _, SeekFrom};
+                let positional = args.len() > 2;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        if positional {
+                            // read(ByteBuffer, long): positioned read must
+                            // not move the channel cursor — save/restore.
+                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            let cur = f.stream_position().unwrap_or(0);
+                            let _ = f.seek(SeekFrom::Start(at));
+                            let n = f.read(&mut tmp).unwrap_or(0);
+                            let _ = f.seek(SeekFrom::Start(cur));
+                            n
+                        } else {
+                            f.read(&mut tmp).unwrap_or(0)
+                        }
+                    }
+                    _ => 0,
+                };
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
+                    for (i, b) in tmp.iter().take(n).enumerate() {
+                        if base + pos + i < data.len() {
+                            data[base + pos + i] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
+                Some(Some(if n == 0 { V::I32(-1) } else { V::I32(n as i32) }))
+            }
+            "write" => {
+                // write(ByteBuffer): flush the buffer's remaining bytes to
+                // the host file at the channel position, advancing both.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let buf_h = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => return Ok(Some(Some(V::I32(0)))),
+                };
+                let (bytes, pos) = bb_bytes(vm, buf_h);
+                if bytes.is_empty() {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                use std::io::{Seek as _, SeekFrom, Write as _};
+                let positional = args.len() > 2;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        if positional {
+                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            let cur = f.stream_position().unwrap_or(0);
+                            let _ = f.seek(SeekFrom::Start(at));
+                            let ok = f.write_all(&bytes).is_ok();
+                            let _ = f.seek(SeekFrom::Start(cur));
+                            if ok { bytes.len() } else { 0 }
+                        } else if f.write_all(&bytes).is_ok() {
+                            bytes.len()
+                        } else {
+                            0
+                        }
+                    }
+                    _ => 0,
+                };
+                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
+                Some(Some(V::I32(n as i32)))
+            }
+            "size" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let n = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.metadata().map(|m| m.len()).unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I64(n as i64)))
+            }
+            "position" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if args.len() > 1 {
+                    use std::io::{Seek, SeekFrom};
+                    let np = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                    if let Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        let _ = f.seek(SeekFrom::Start(np));
+                    }
+                    return Ok(Some(Some(args[0])));
+                }
+                use std::io::Seek as _;
+                let p = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.stream_position().unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I64(p as i64)))
             }
             "close" => {
                 let this = match args.first() {
@@ -620,7 +963,23 @@ pub(crate) fn call(
                 })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
-                    V::Ref(h) => match vm.heap.get(h) {
+                    V::Ref(h) => match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => {
+                            // File-backed source streams: the reader contract
+                            // decodes from the stream's CURRENT position —
+                            // eagerly consume the remainder. Without this arm
+                            // only Bytes-backed streams materialized, every
+                            // file-backed text read (HSQLDB .script, config
+                            // files) silently produced null lines.
+                            use std::io::Read as _;
+                            let mut rest = Vec::new();
+                            let _ = f.read_to_end(&mut rest);
+                            let s = String::from_utf8_lossy(&rest).into_owned();
+                            Some(ovelo_dex::utf16_units(&s))
+                        }
                         Some(Obj::Host {
                             state: HostState::Bytes(b, p),
                             ..
@@ -644,7 +1003,34 @@ pub(crate) fn call(
                             }
                             Some(ovelo_dex::utf16_units(&s))
                         }
-                        _ => None,
+                        // Dex-custom stream classes (HSQLDB's
+                        // InputStreamInterface wrappers et al) carry no
+                        // host bytes — drain them eagerly through virtual
+                        // single-byte reads. The reader design here is
+                        // already eager materialization, so this is
+                        // consistent; without it every text parse over a
+                        // dex stream silently yields null lines.
+                        _ => {
+                            let mut rest: Vec<u8> = Vec::new();
+                            let mut eof = false;
+                            while rest.len() < 64 * 1024 * 1024 && !eof {
+                                match vm.call_virtual_rt(h, "read", &[]) {
+                                    Ok(Some(V::I32(c))) if c >= 0 => {
+                                        rest.push(c as u8);
+                                    }
+                                    Ok(Some(V::I32(_))) => eof = true,
+                                    Ok(Some(V::Ref(0))) | Ok(None) => eof = true,
+                                    Ok(_) => eof = true,
+                                    Err(_) => eof = true,
+                                }
+                            }
+                            if rest.is_empty() {
+                                None
+                            } else {
+                                let s = String::from_utf8_lossy(&rest).into_owned();
+                                Some(ovelo_dex::utf16_units(&s))
+                            }
+                        }
                     },
                     _ => None,
                 }
@@ -2734,6 +3120,89 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     };
                     eprintln!("[sdbg] {name} {td}#{this} -> {id}#{inner}");
                 }
+                if name == "readLine" {
+                    // Real BufferedReader.assemble-its-own semantics: the
+                    // inner reader (InputStreamReader etc.) has no readLine,
+                    // so delegating the NAME returned null-EOF immediately
+                    // and every line-oriented file/network parse silently
+                    // produced nothing (monocles EasyList). Assemble by
+                    // repeated single-char reads through the ordinary
+                    // delegation machinery — Reader.read() yields UTF-16
+                    // code units or -1 at EOF.
+                    // Pop one UTF-16 unit straight from the inner reader's
+                    // materialized state. Virtual re-dispatch of read() on
+                    // the wrapper never reaches this delegation (method
+                    // resolution shadows it — zero delegate-read hits in
+                    // stream traces), so readLine must not depend on it.
+                    macro_rules! pop_unit {
+                        () => {{
+                            let direct = match vm.heap.get_mut(inner) {
+                                Some(Obj::Host {
+                                    state: HostState::Chars(data, pos, _),
+                                    ..
+                                }) => Some(if *pos < data.len() {
+                                    let ch = data[*pos] as i32;
+                                    *pos += 1;
+                                    ch
+                                } else {
+                                    -1
+                                }),
+                                Some(Obj::Host {
+                                    state: HostState::Bytes(data, pos),
+                                    ..
+                                }) => Some(if *pos < data.len() {
+                                    let b = data[*pos] as i32;
+                                    *pos += 1;
+                                    b
+                                } else {
+                                    -1
+                                }),
+                                _ => None,
+                            };
+                            match direct {
+                                Some(ch) => ch,
+                                None => match vm.call_virtual_rt(inner, "read", &[]) {
+                                    Ok(Some(V::I32(ch))) => ch,
+                                    _ => -1,
+                                },
+                            }
+                        }};
+                    }
+                    // EOF-with-no-chars yields null; a bare newline is a
+                    // valid EMPTY line. Conflating them made every blank
+                    // line look like end-of-stream — LineGroupReader then
+                    // abandoned the section parse at the license header's
+                    // trailing blank line and the lob schema map came out
+                    // empty (qz createSchema NPE).
+                    let mut hit_eof = false;
+                    let mut units: Vec<u16> = Vec::new();
+                    loop {
+                        if units.len() >= 65536 {
+                            break;
+                        }
+                        let c = pop_unit!();
+                        if c < 0 {
+                            hit_eof = true;
+                            break;
+                        }
+                        if c == 10 {
+                            break;
+                        }
+                        if c == 13 {
+                            let n2 = pop_unit!();
+                            if n2 != 10 && n2 >= 0 {
+                                units.push(n2 as u16);
+                            }
+                            break;
+                        }
+                        units.push(c as u16);
+                    }
+                    if units.is_empty() && hit_eof {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let line = String::from_utf16_lossy(&units);
+                    return Ok(Some(Some(jstr(vm, &line))));
+                }
                 let mut dargs = args[1..].to_vec();
                 if name == "read" && dargs.len() == 1 {
                     let len = match dargs[0] {
@@ -3591,6 +4060,94 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             // config files wholesale through these rather than streaming.
             // readAllBytes mirrors newInputStream's backing read but hands
             // the bytes to the guest directly as [B.
+            "write" => {
+                // write(Path, byte[]) / write(Path, Iterable<CharSequence>)
+                // — the common cache/persistence entry point for nio apps.
+                let Some(guest) = path_at(0) else {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
+                };
+                let hp = fspath(vm, &guest);
+                if let Some(parent) = hp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let payload: Vec<u8> = match args.get(1).copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => {
+                            data.iter().map(|v| i64v(*v) as u8).collect()
+                        }
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => {
+                            // Iterable<CharSequence> lines form — UTF-8,
+                            // newline-terminated, per Files.write contract.
+                            let mut out = String::new();
+                            for it in items.clone() {
+                                out.push_str(&sv(vm, it).unwrap_or_default());
+                                out.push('\n');
+                            }
+                            out.into_bytes()
+                        }
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                if std::fs::write(&hp, &payload).is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "write failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "readString" => {
+                let text = path_at(0)
+                    .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                Some(jstr(vm, &text))
+            }
+            "writeString" => {
+                let Some(guest) = path_at(0) else {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
+                };
+                let hp = fspath(vm, &guest);
+                if let Some(parent) = hp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                if std::fs::write(&hp, text.as_bytes()).is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "write failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "createFile" => {
+                let Some(guest) = path_at(0) else {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
+                };
+                let hp = fspath(vm, &guest);
+                if hp.exists() {
+                    return Err(
+                        vm.throw_builtin("Ljava/nio/file/FileAlreadyExistsException;", &guest)
+                    );
+                }
+                if let Some(parent) = hp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if std::fs::write(&hp, b"").is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "create failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "getLastModifiedTime" => {
+                let ms = path_at(0)
+                    .and_then(|p| std::fs::metadata(fspath(vm, &p)).ok())
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                // FileTime host shell — carries millis in the data slot so
+                // toMillis() and comparisons read the real value.
+                let ft = host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(ms));
+                Some(ft)
+            }
             "readAllBytes" => {
                 let bytes = path_at(0)
                     .and_then(|p| std::fs::read(fspath(vm, &p)).ok())

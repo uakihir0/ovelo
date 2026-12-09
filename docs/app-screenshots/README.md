@@ -19,12 +19,27 @@ bisected instead of rediscovered.
 | Package | Date | Git hash | State |
 |---------|------|----------|-------|
 | sweep-2026-12-06 (87 apps) | 2026-12-06 | `b5dcac15` | full-store launch sweep: 58 PASS / 21 PARTIAL / 8 FAIL — see `sweep-2026-12-06/README.md` + `results.txt` + per-app JPEGs |
+| `org.schabi.kiba` | 2026-12-09 | `ea9b4bdb` | game board renders — green piece grid in cross formation + red capture markers; custom-drawn board correct |
+| `com.vonglasow.michael.qz` | 2026-12-09 | `ea9b4bdb` | **real DB rows end-to-end** — titles "Marijampolė → Vilnius" etc from 96MB HSQLDB after readLine + ArrayAdapter backing fixes; minor left-edge overlap leaf remains |
 | `org.fdroid.fdroid` | 2026-12-06 | `dc8b2efe` | **REGRESSED** — scaffold only (title bar + bottom nav); feed content empty. Historical: full Discover feed with rows + Coil icons + working search verified around 2026-12-03/04 era (see commit range `31d62a3a`..`4037ca02` and compat.md). Root cause under active investigation: repoCountDownLatch never counts down — RepoManager init coroutine stalls inside Room blocking-DAO runBlocking path |
 | `org.schabi.newpipe` | 2026-12-06 | `dc8b2efe` | **REGRESSED** — chrome + tab icons render, feed area empty red. Historical: Live tab listed real Innertube videos with thumbnails (compat.md) |
 | `org.wikipedia` | 2026-12-06 | `dc8b2efe` | partial — Community/For you tabs + descriptive text render; feed cards empty |
 | `org.tasks` | 2026-12-06 | `dc8b2efe` | onboarding renders fully (logo, Add account, Continue without sync, Import backup) |
 | `org.fossify.calendar` | 2026-12-06 | `dc8b2efe` | month view renders fully — day grid, weekday headers, week numbers, navigation |
 | `org.fdroid.fdroid` | 2026-12-06 | `f883ac7e` | **FEED WITH REAL ICONS** — carousels render with Coil-loaded network icons end-to-end (icons need LocalizedFile rows; host-imported). Non-BMP localized text still crashes the parse (isolated, root cause open) — real-update chain blocked on it |
+| `ca.leradar.app` | 2026-12-10 | `d50eb564` | full French student-news feed — photo header, radio player card, live weather chips, real network articles with images, bottom nav; 49,409 colors (`ca.leradar.app-2026-12-10-full-feed.png`) |
+| `com.simonimal.minimalcurconv` | 2026-12-10 | `dd2126d5` | full converter form — action bar, labeled inputs with hints, stadium buttons; 835 colors (`com.simonimal.minimalcurconv-2026-12-10-form.png`) |
+| `eu.woshicado.circletoshare` | 2026-12-10 | `86c75d60` | full setup-instructions page — typography, stadium buttons, dynamic state text; 871 colors (`eu.woshicado.circletoshare-2026-12-10-setup.png`) |
+| `io.github.kennethchoinfosec.haven` | 2026-12-10 | `82d46f56` | onboarding renders — icon, typography, paragraphs; 1404 colors (`io.github.kennethchoinfosec.haven-2026-12-10-onboarding.png`) |
+| `cz.kyblsoft.meshcore.signaltester` | 2026-12-10 | `82d46f56` | **dense full UI** — connection buttons, spinners, slider, counters, collapsible sections; 3046 colors (`cz.kyblsoft.meshcore.signaltester-2026-12-10-full-ui.png`) |
+| `ar.kevinroberts.nicotind` | 2026-12-10 | `061e1e14` | **full login UI** — gradient bg, elevated card, fields, gradient button; 17633 colors (`ar.kevinroberts.nicotind-2026-12-10-login.png`) |
+| `com.rabbitcompany.passky` | 2026-12-10 | `061e1e14` | full dark-theme login after getResourcesForApplication object-overload fix; 1460 colors (`com.rabbitcompany.passky-2026-12-10-login.png`) |
+| `com.StudyDesk.app` | 2026-12-10 | `061e1e14` | renders 3360 colors with 40s boot budget (`com.StudyDesk.app-2026-12-10-unlocked.png`) |
+| `com.fm619.paperphoneplus` | 2026-12-10 | `061e1e14` | renders 8662 colors with 40s boot budget (`com.fm619.paperphoneplus-2026-12-10-unlocked.png`) |
+| `com.jstappdev.e6bflightcomputer` | 2026-12-10 | `061e1e14` | renders 1091 colors with 40s boot budget (`com.jstappdev.e6bflightcomputer-2026-12-10-unlocked.png`) |
+| `com.powerje.nyan` | 2026-12-10 | `985c107e` | starfield renders (305 colors) — animated star field + Settings button (`com.powerje.nyan-2026-12-10-starfield.png`) |
+| `com.ticktock.app` | 2026-12-10 | `985c107e` | rich rendering unlocked (1012 colors) — same getClass fix (`com.ticktock.app-2026-12-10-unlocked.png`) |
+| `com.al.countforme` | 2026-12-10 | `985c107e` | **full Material UI unlocked** — phases screen with mode spinner, time fields, START button, bottom nav (`com.al.countforme-2026-12-10-phases-ui.png`); was blank-app pool, fixed by getClass non-dex-type fallback |
  **FEED RENDERS** — Discover carousels (New apps / Recently updated / Most downloaded) compose with real app names end-to-end (molecule→collectAsState chain works after the GC frame-rooting fix); app icons not yet drawn (Coil image loading outstanding). Data via host-side import of the fully-downloaded 76MB index — see investigating.md cont.344 |
 | `org.fdroid.fdroid` | 2026-12-06 | `1fb62bf2` | **progress** — "Fetching app repositories…" state reached after the consumeKeyString lexer infinite-loop fix (was: blank feed area); index sync itself blocked on WorkManager dispatch — see investigating.md cont.342+ |
 | `org.wikipedia` | 2026-12-06 | `8fc50113` | Community/For you tabs + EN selector + community description card render (advanced vs `dc8b2efe`); feed cards still empty — network/coroutine layer |

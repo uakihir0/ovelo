@@ -15,7 +15,7 @@ use crate::res::ApkResources;
 use crate::value::{HostState, V};
 use crate::Vm;
 
-use super::{arr, host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR, P_LAYERS};
+use super::{arr, host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR, P_INTRINSIC_H, P_INTRINSIC_W, P_LAYERS};
 
 /// Resources + theme the decode/color helpers consume — a `Vm` is not
 /// needed, so foreign APK resources (installed-app icons) go through
@@ -531,6 +531,80 @@ fn record_layer_items(vm: &mut Vm, dh: u32, res_id: u32, pkg: Option<&str>) {
 /// `Resources/appcompat getDrawable(resId)` backing: a `BitmapDrawable`
 /// host carrying the rasterized bitmap when the resource is an image,
 /// else a bare `Drawable` placeholder so callers keep flowing.
+/// Compute the XML-declared intrinsic extent of a layer-list/shape
+/// drawable: honor `<size width height>` on inline shapes plus item
+/// insets. Returns None when nothing declares a size — the caller then
+/// falls back to the raster extent.
+pub(crate) fn xml_intrinsic_size(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32)> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    // A bare <vector> declares its intrinsic physical size in
+    // android:width/height (viewport units when absent) — never the
+    // raster extent: render_vector supersizes the pixel grid for
+    // crispness, and feeding that back as the intrinsic size measured
+    // every wrap-content icon button at 2-4x width (kp854: toolbar nav
+    // and overflow buttons stuck at 96px wide in the 360px window).
+    if let Some(root) = els.iter().find(|e| e.depth == 0 && e.name == "vector") {
+        let vw = f32_attr(rv, root, "viewportWidth").unwrap_or(24.0);
+        let vh = f32_attr(rv, root, "viewportHeight").unwrap_or(24.0);
+        let w = xml_dimen_attr(rv, root, "width").unwrap_or(vw);
+        let h = xml_dimen_attr(rv, root, "height").unwrap_or(vh);
+        if w > 0.0 && h > 0.0 {
+            return Some((w.round().max(1.0) as u32, h.round().max(1.0) as u32));
+        }
+    }
+    let mut out: Option<(u32, u32)> = None;
+    for (i, item) in els.iter().enumerate() {
+        if item.depth != 1 || item.name != "item" {
+            continue;
+        }
+        let end = els[i + 1..]
+            .iter()
+            .position(|e| e.depth <= 1)
+            .map(|p| i + 1 + p)
+            .unwrap_or(els.len());
+        let l = xml_dimen_attr(rv, item, "left").unwrap_or(0.0).round().max(0.0) as u32;
+        let t = xml_dimen_attr(rv, item, "top").unwrap_or(0.0).round().max(0.0) as u32;
+        let r = xml_dimen_attr(rv, item, "right").unwrap_or(0.0).round().max(0.0) as u32;
+        let b = xml_dimen_attr(rv, item, "bottom").unwrap_or(0.0).round().max(0.0) as u32;
+        if let Some(size) = els[i + 1..end].iter().find(|e| e.name == "size") {
+            let sw = xml_dimen_attr(rv, size, "width").map(|v| v.round().max(0.0) as u32);
+            let sh = xml_dimen_attr(rv, size, "height").map(|v| v.round().max(0.0) as u32);
+            if sw.is_some() || sh.is_some() {
+                let w = sw.map(|v| v + l + r).unwrap_or(0);
+                let h = sh.map(|v| v + t + b).unwrap_or(0);
+                out = Some(match out {
+                    Some((ow, oh)) => (ow.max(w), oh.max(h)),
+                    None => (w, h),
+                });
+            }
+        }
+        if let Some(Value::Reference(child)) = item.android("drawable") {
+            if let Some((cw, chh)) = xml_intrinsic_size(RCtx { depth: rv.depth + 1, ..rv }, *child) {
+                let w = cw + l + r;
+                let h = chh + t + b;
+                out = Some(match out {
+                    Some((ow, oh)) => (ow.max(w), oh.max(h)),
+                    None => (w, h),
+                });
+            }
+        }
+    }
+    // A bare <shape> document (depth-0 shape) also honors its own <size>.
+    if out.is_none() && els.iter().any(|e| e.depth == 0 && e.name == "shape") {
+        if let Some(size) = els.iter().find(|e| e.name == "size") {
+            let sw = xml_dimen_attr(rv, size, "width").map(|v| v.round().max(0.0) as u32);
+            let sh = xml_dimen_attr(rv, size, "height").map(|v| v.round().max(0.0) as u32);
+            if sw.is_some() || sh.is_some() {
+                out = Some((sw.unwrap_or(0), sh.unwrap_or(0)));
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
     drawable_for_res_pkg(vm, res_id, None)
 }
@@ -561,6 +635,10 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
         ),
         None => (None, None, false, false),
     };
+    let intrinsic = match rctx_pkg(vm, pkg) {
+        Some(rv) => xml_intrinsic_size(rv, res_id),
+        None => None,
+    };
     match bitmap {
         Some((w, h, rgba)) => {
             let d = if is_layer {
@@ -582,7 +660,6 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                     "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
                 ]
                 .into_iter()
-                .chain(vm.vector_compat_class())
                 .find_map(|c| match vm.instantiate(&c) {
                     Ok(v) => {
                         if crate::dbg_flag("OVELO_VECDBG") {
@@ -597,10 +674,26 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                         None
                     }
                 })
-                .unwrap_or_else(|| {
+                // R8-obfuscated apps have no exact-name compat class, and
+                // the structural scan can false-positive on a sibling
+                // drawable (countforme: scan hit Lj/s1 while the instanceof
+                // gate wanted Lr0/a — BOTH checks fail and appcompat kills
+                // the activity with "incorrect configuration"). A wrong
+                // compat type is strictly worse than the platform type:
+                // androidx's self-test explicitly accepts a drawable whose
+                // class name is android.graphics.drawable.VectorDrawable,
+                // which is exactly what a real API 21+ device returns here.
+                .or_else(|| {
                     if crate::dbg_flag("OVELO_VECDBG") {
-                        eprintln!("[vecdbg] res #{res_id:08x} FALLBACK bitmapdrawable");
+                        eprintln!("[vecdbg] res #{res_id:08x} platform VectorDrawable fallback");
                     }
+                    Some(host(
+                        vm,
+                        "Landroid/graphics/drawable/VectorDrawable;",
+                        HostState::Empty,
+                    ))
+                })
+                .unwrap_or_else(|| {
                     host(
                         vm,
                         "Landroid/graphics/drawable/BitmapDrawable;",
@@ -621,6 +714,14 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                     HostState::Bitmap { w, h, rgba },
                 );
                 pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bmp));
+                if let Some((iw, ih)) = intrinsic {
+                    if iw > 0 {
+                        pseudo_set(vm, dh, P_INTRINSIC_W, V::I32(iw as i32));
+                    }
+                    if ih > 0 {
+                        pseudo_set(vm, dh, P_INTRINSIC_H, V::I32(ih as i32));
+                    }
+                }
                 // VectorDrawableCompat.newDrawable() shares the guest
                 // ConstantState object rather than copying our host pseudo
                 // field. Seed that nested state too or menu duplication
@@ -685,8 +786,11 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                     "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
                 ]
                 .into_iter()
-                .chain(vm.vector_compat_class())
                 .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
+                // Same R8 false-positive hazard as the rasterized path —
+                // a wrong scan hit fails androidx's instanceof AND the
+                // class-name fallback, while the platform type passes the
+                // name check by design.
                 .unwrap_or_else(|| {
                     host(
                         vm,
@@ -775,7 +879,6 @@ pub(crate) fn framework_drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Opti
 }
 
 /// Output pixels per viewport unit — a 24-unit icon renders at 96px.
-const OUT_SCALE: f32 = 4.0;
 /// Supersample factor inside the output raster (AA).
 const SS: u32 = 4;
 
@@ -996,16 +1099,19 @@ pub(crate) fn render_vector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<V
         return None;
     }
     // `android:width`/`height` are the drawable's intrinsic physical
-    // size (dp converted through resources). Rasterizing every 24-unit
-    // viewport at a fixed 96px made wrap-content ImageViews twice as
-    // large on this runtime's 2x density; only use the fixed supersize
-    // as a fallback when the XML omits dimensions.
+    // size (dp converted through resources). The bitmap's pixel extent
+    // IS the logical unit every consumer measures in — supersizing
+    // beyond it (even as a fallback for dimension-less XML) leaks
+    // raster pixels into wrap-content measurement: icon buttons whose
+    // XML omits dims measured vw*4=96px wide in the 360px window
+    // (kp860). Internal SS anti-aliasing already covers crispness;
+    // viewport units are the logical fallback, never scaled.
     let out_w = xml_dimen_attr(rv, root, "width")
-        .unwrap_or(vw * OUT_SCALE)
+        .unwrap_or(vw)
         .round()
         .clamp(1.0, 1024.0) as u32;
     let out_h = xml_dimen_attr(rv, root, "height")
-        .unwrap_or(vh * OUT_SCALE)
+        .unwrap_or(vh)
         .round()
         .clamp(1.0, 1024.0) as u32;
     let rw = (out_w * SS) as usize;
@@ -2015,5 +2121,33 @@ fn accumulate(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize) {
             wind += dir;
             px = x;
         }
+    }
+}
+
+
+#[cfg(test)]
+mod intrinsic_tests {
+    #[test]
+    fn layer_list_size_honored_in_intrinsic_extent() {
+        // Regression (m3 tab indicator white pillars): the indicator XML is a
+        // layer-list whose inline shape declares `<size height>` of a few dp,
+        // but the raster canvas is 96x96. getIntrinsicHeight must resolve the
+        // XML-declared size (small) not the raster extent, or the SlidingTabIndicator
+        // stretches the drawable into a full-height white pillar.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let size = super::xml_intrinsic_size(rv, 0x7f080165)
+            .expect("m3_tabs_rounded_line_indicator must declare an intrinsic size");
+        assert!(
+            size.1 > 0 && size.1 < 32,
+            "intrinsic height must be the few-dp line, not the 96px raster: {:?}",
+            size
+        );
     }
 }

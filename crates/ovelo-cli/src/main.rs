@@ -220,6 +220,20 @@ mod rustzone {
         env_flag("OVELO_LEAK", &S)
     }
 
+    /// Allocation census/backtrace sampling is heavy instrumentation:
+    /// three atomic RMWs per alloc plus two per dealloc, and every
+    /// 4093rd hot-bin allocation pays a force_capture + format cost of
+    /// hundreds of microseconds (boot samples showed fmt/write,
+    /// backtrace symbolication and current_dir dominating execution).
+    /// It exists solely to feed the OVELO_MEMDBG frame census, so gate
+    /// all of it behind that flag — default-off. The relaxed load is a
+    /// single read-only atomic per operation (nanoseconds, no cache-line
+    /// contention after initialization), vs the RMW storm before.
+    fn memdbg() -> bool {
+        static S: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+        env_flag("OVELO_MEMDBG", &S)
+    }
+
     fn zone() -> *mut c_void {
         static Z: OnceLock<usize> = OnceLock::new();
         *Z.get_or_init(|| unsafe { malloc_create_zone(0, 0) as usize }) as *mut c_void
@@ -278,6 +292,9 @@ mod rustzone {
     }
 
     fn count_alloc_ptr(size: usize, p: *mut u8) {
+        if !memdbg() {
+            return;
+        }
         ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
         let t = SAMPLE_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -306,6 +323,9 @@ mod rustzone {
     }
 
     fn count_dealloc(size: usize) {
+        if !memdbg() {
+            return;
+        }
         ALLOC_BINS[bin_of(size)].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_sub(size, std::sync::atomic::Ordering::Relaxed);
     }
@@ -2324,28 +2344,79 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 v.activity_intent_filters = map_filters(&info.manifest.activity_intent_filters);
                 v.service_intent_filters = map_filters(&info.manifest.service_intent_filters);
                 // Launcher queries (home screen) enumerate every
-                // installed app's launcher activity — parse each
-                // record's manifest once at startup.
+                // installed app's launcher activity. Parsing every
+                // installed APK on every boot cost half the cold-boot
+                // time once the store held ~2k apps — cache the three
+                // products keyed by a fingerprint of the installed
+                // records; any install/remove/upgrade invalidates it.
+                let cache_path = store.root().join("launcher-cache-v1.txt");
+                let mut fp: u64 = 1469598103934665603;
                 for r in store.installed() {
-                    let Ok(bytes) = store.apk_bytes(&r) else {
-                        continue;
-                    };
-                    let Ok(ai) = ovelo_apk::inspect_apk(&bytes) else {
-                        continue;
-                    };
-                    if let Some(act) = ai.manifest.launcher_activity {
-                        v.installed_launchers
-                            .push((ai.manifest.package.clone(), act));
+                    for b in format!("{}@{};{}|", r.app.package, r.app.signer, r.installed_at).bytes() {
+                        fp = (fp ^ u64::from(b)).wrapping_mul(1099511628211);
                     }
-                    // Icon/label readers re-read the APK lazily — keep
-                    // the path, not the bytes, so non-launcher apps
-                    // don't pin every installed APK in memory.
-                    v.installed_apk_updated_at_ms.insert(
-                        ai.manifest.package.clone(),
-                        i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
-                    );
-                    v.installed_apk_paths
-                        .insert(ai.manifest.package, r.apk_path.clone());
+                }
+                let mut cache_hit = false;
+                if let Ok(text) = std::fs::read_to_string(&cache_path) {
+                    let mut lines = text.lines();
+                    if lines.next() == Some(format!("fp {fp}").as_str()) {
+                        for line in lines {
+                            let mut parts = line.splitn(3, ' ');
+                            match (parts.next(), parts.next(), parts.next()) {
+                                (Some("launcher"), Some(pkg), Some(act)) => {
+                                    v.installed_launchers.push((pkg.to_string(), act.to_string()));
+                                }
+                                (Some("apkpath"), Some(pkg), Some(path)) => {
+                                    v.installed_apk_paths.insert(pkg.to_string(), std::path::PathBuf::from(path));
+                                }
+                                (Some("updated"), Some(pkg), Some(ms)) => {
+                                    if let Ok(ms) = ms.parse::<i64>() {
+                                        v.installed_apk_updated_at_ms.insert(pkg.to_string(), ms);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        cache_hit = true;
+                    }
+                }
+                if !cache_hit {
+                    for r in store.installed() {
+                        let Ok(bytes) = store.apk_bytes(&r) else {
+                            continue;
+                        };
+                        let Ok(ai) = ovelo_apk::inspect_apk(&bytes) else {
+                            continue;
+                        };
+                        if let Some(act) = ai.manifest.launcher_activity {
+                            v.installed_launchers
+                                .push((ai.manifest.package.clone(), act));
+                        }
+                        // Icon/label readers re-read the APK lazily — keep
+                        // the path, not the bytes, so non-launcher apps
+                        // don't pin every installed APK in memory.
+                        v.installed_apk_updated_at_ms.insert(
+                            ai.manifest.package.clone(),
+                            i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+                        );
+                        v.installed_apk_paths
+                            .insert(ai.manifest.package, r.apk_path.clone());
+                    }
+                    let mut out = format!("fp {fp}
+");
+                    for (pkg, act) in &v.installed_launchers {
+                        out.push_str(&format!("launcher {pkg} {act}
+"));
+                    }
+                    for (pkg, path) in &v.installed_apk_paths {
+                        out.push_str(&format!("apkpath {pkg} {}
+", path.display()));
+                    }
+                    for (pkg, ms) in &v.installed_apk_updated_at_ms {
+                        out.push_str(&format!("updated {pkg} {ms}
+"));
+                    }
+                    let _ = std::fs::write(&cache_path, out);
                 }
                 // Seed shared external storage once so file managers
                 // have something to list (safe: only fills what's absent).
@@ -2856,6 +2927,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // existed, especially on a cold install store.
     let mut script_start: Option<std::time::Instant> = None;
     let mut script_pos = 0usize;
+    let mut script_done_logged = false;
     let mut waitidle_state: Option<(u64, std::time::Instant, std::time::Instant)> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
@@ -2986,6 +3058,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     if let Some((cx, cy)) = center {
                         ovelo_dexrt::native_input_push(cx, cy, act);
                         let _ = sup.supervise("touch", move || vm.dispatch_touch(cx, cy, act));
+                    } else if act == 0 && meta < 160 {
+                        // Miss on the down event: compose text resolution is
+                        // timing-sensitive — the target composes seconds to
+                        // minutes into boot (cont.838). Re-arm like clickview
+                        // (~700ms out, ~112s budget) and shift the paired up
+                        // event with it so the two never invert.
+                        let ev_idx = script_pos - 1;
+                        let rearm = script_started.elapsed().as_millis() + 700;
+                        script_events[ev_idx].0 = rearm;
+                        script_events[ev_idx].5 = meta + 1;
+                        if ev_idx + 1 < script_events.len()
+                            && script_events[ev_idx + 1].1 == 3
+                            && script_events[ev_idx + 1].2 == a1
+                        {
+                            script_events[ev_idx + 1].0 = rearm + 90;
+                        }
+                        script_pos -= 1;
+                        break;
                     }
                 } else if kind == 0 {
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
@@ -3005,6 +3095,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, meta));
                 }
             }
+        }
+        if !script_done_logged
+            && !script_events.is_empty()
+            && script_pos >= script_events.len()
+        {
+            script_done_logged = true;
+            eprintln!("[inputdbg] script complete pos={script_pos}");
         }
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {

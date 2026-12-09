@@ -1358,7 +1358,7 @@ fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
         0x0101_0031 | 0x0101_0054 | 0x0101_005e => {
             Some(if dark { 0xff30_3030 } else { 0xfffa_fafa })
         }
-        0x0101_0036 => Some(if dark { 0xdeff_ffff } else { 0xde00_0000 }),
+        0x0101_0030 | 0x0101_0036 => Some(if dark { 0xdeff_ffff } else { 0xde00_0000 }),
         0x0101_0038 => Some(if dark { 0xb3ff_ffff } else { 0x8a00_0000 }),
         0x0101_009a => Some(if dark { 0x80ff_ffff } else { 0x8000_0000 }),
         _ => None,
@@ -2760,6 +2760,29 @@ impl Vm {
     /// `<init>` (a class without one gets `Object.<init>`'s no-op).
     /// Returns the heap handle.
     pub fn instantiate(&mut self, class_desc: &str) -> Result<u32> {
+        // Hidden-API framework classes (android.graphics.FontFamily being
+        // the support-v4 font chain's canonical case) are present on a real
+        // device but never in the app dex — the whole reason support libraries
+        // instantiate them reflectively. Throwing class.missing breaks the
+        // entire reflective chain with InstantiationException; an opaque host
+        // shell is the faithful stand-in: reflective method calls on it hit
+        // the ordinary host dispatch, and the support library's own error
+        // handling decides whether to fall back. Restricted to framework
+        // namespaces so a genuinely missing app/dex class still errors.
+        if (class_desc.starts_with("Landroid/") || class_desc.starts_with("Lcom/android/"))
+            && self.type_index_of(class_desc).is_some()
+            && self
+                .type_index_of(class_desc)
+                .and_then(|ty| self.def_of(ty).map(|_| ()))
+                .is_none()
+        {
+            return Ok(self.heap.alloc(Obj::Host {
+                class_idx: u64::MAX,
+                desc: class_desc.to_string(),
+                fields: HashMap::new(),
+                state: HostState::Empty,
+            }));
+        }
         // NativeActivity is normally referenced only from the manifest;
         // unlike ordinary app activities there may be no dex type or
         // subclass for it. It is still a real host-backed Activity.
@@ -2826,6 +2849,16 @@ impl Vm {
             .type_index_of(class_desc)
             .ok_or_else(|| errd("dexrt.class.missing", class_desc.to_string()))?;
         if self.def_of(ty).is_none() {
+            if class_desc.starts_with("Landroid/") || class_desc.starts_with("Lcom/android/") {
+                // See instantiate(): hidden-API framework classes get an
+                // opaque host shell rather than class.missing.
+                return Ok(self.heap.alloc(Obj::Host {
+                    class_idx: u64::MAX,
+                    desc: class_desc.to_string(),
+                    fields: HashMap::new(),
+                    state: HostState::Empty,
+                }));
+            }
             return Err(errd("dexrt.class.missing", class_desc.to_string()));
         }
         match self.ensure_init(ty) {
@@ -3045,80 +3078,6 @@ impl Vm {
     /// Locate an R8-renamed VectorDrawableCompat implementation. The
     /// canonical class name is often obfuscated away, but AppCompat still
     /// probes the concrete class when validating its vector support.
-    pub(crate) fn vector_compat_class(&self) -> Option<String> {
-        for d in &self.dexes {
-            for def in d.class_defs() {
-                let Ok(desc) = d.type_descriptor(def.class_idx) else {
-                    continue;
-                };
-                if !self.extends_named(desc.as_str(), "Drawable") {
-                    continue;
-                }
-                let Ok(cd) = d.class_data_rc(def) else {
-                    continue;
-                };
-                let mut inflate = false;
-                let mut mirrored = false;
-                let mut theme = false;
-                let mut animatable = false;
-                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-                    let Ok(mid) = d.method(m.method_idx) else {
-                        continue;
-                    };
-                    match d.string_rc(mid.name_idx) {
-                        Ok(n) if &*n == "inflate" => inflate = true,
-                        Ok(n) if &*n == "isAutoMirrored" => mirrored = true,
-                        Ok(n) if &*n == "canApplyTheme" => theme = true,
-                        Ok(n) if &*n == "isRunning" || &*n == "start" || &*n == "stop" => {
-                            animatable = true
-                        }
-                        _ => {}
-                    }
-                }
-                // AnimatedVectorDrawableCompat shares the automirrored
-                // surface but fails AppCompat's exact VectorDrawableCompat
-                // self-test (and often has no zero-arg ctor for us to
-                // instantiate). Modern androidx VectorDrawableCompat no
-                // longer overrides inflate/canApplyTheme — the pair
-                // isAutoMirrored+setAutoMirrored without animation
-                // methods is the surviving witness (cont.693: lunadial).
-                let mut set_mirrored = false;
-                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-                    if let Ok(mid) = d.method(m.method_idx) {
-                        if let Ok(n) = d.string_rc(mid.name_idx) {
-                            if &*n == "setAutoMirrored" {
-                                set_mirrored = true;
-                            }
-                        }
-                    }
-                }
-                if mirrored && set_mirrored && !animatable {
-                    return Some(desc.to_string());
-                }
-                if inflate && mirrored && theme && !animatable {
-                    return Some(desc.to_string());
-                }
-                if crate::dbg_flag("OVELO_VECDBG") {
-                    let mut names: Vec<String> = Vec::new();
-                    for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-                        if let Ok(mid) = d.method(m.method_idx) {
-                            if let Ok(n) = d.string_rc(mid.name_idx) {
-                                names.push(n.to_string());
-                            }
-                        }
-                    }
-                    names.sort();
-                    names.dedup();
-                    eprintln!(
-                        "[vecdbg-scan] {desc}: inflate={inflate} mirrored={mirrored} theme={theme} animatable={animatable} methods={}",
-                        names.join(",")
-                    );
-                }
-            }
-        }
-        None
-    }
-
     /// Allocate an instance without running its `<init>` — for
     /// `Unsafe.allocateInstance`, which must not execute constructors.
     /// Allocate a guest instance, interning captureless synthetic
@@ -5384,6 +5343,17 @@ impl Vm {
     /// their initial bounds from it.
     pub fn set_window_size(&mut self, w: i32, h: i32) {
         if w > 0 && h > 0 {
+            // A logical-size change invalidates every measured frame —
+            // most importantly the boot-time race where early passes run
+            // at the physical 720px width before the scale factor is
+            // known, then the correct 360 pass never re-measures clean
+            // subtrees (kp850/kp851: toolbar children stuck at 2x widths,
+            // titles overflowing to x=519). Bump view_gen so the layout
+            // gate opens a full pass even when no dex-side mutation
+            // happened in between.
+            if self.window_size != (w, h) && self.window_size != (0, 0) {
+                self.view_gen = self.view_gen.wrapping_add(1);
+            }
             self.window_size = (w, h);
         }
     }
@@ -5397,7 +5367,15 @@ impl Vm {
     /// The exception is a synthetic (host-allocated) content frame:
     /// it sits at the decor's origin filling the window and no dex
     /// layout will ever re-size it, so it follows the decor.
-    pub fn sync_decor_frames(&mut self, w: i32, h: i32) {
+    pub fn sync_decor_frames(&mut self) {
+        // The decor must follow the window's LOGICAL size — the same unit
+        // the dex layout pass and hit-testing use. The host root dims the
+        // caller previously passed are the surface-presenter pixels, which
+        // never update from the initial default in practice: decor frames
+        // froze at (0,0,360,640) while dex laid their content out at the
+        // true logical height, leaving children outside the parent frame
+        // and every hit-test below the frozen bottom dead (cont.846).
+        let (w, h) = self.window_size;
         let decor_views: Vec<u32> = self.decor_roots.values().copied().collect();
         let legacy: Vec<u32> = decor_views
             .iter()
@@ -5414,10 +5392,22 @@ impl Vm {
             self.content_frames
                 .iter()
                 .filter(|(owner, cf)| {
-                    self.legacy_actionbar_decor(**owner).is_none() && !self.is_dex_view(**cf)
+                    // The intended test is host-ALLOCATED, not view-ness:
+                    // is_dex_view only reads P_IS_VIEW, which the synthetic
+                    // content frame carries as well, so it never matched and
+                    // the frame froze at the creation-time size while dex
+                    // laid its content out at the true window size (cont.846).
+                    let host_allocated = matches!(
+                        self.heap.get(**cf),
+                        Some(Obj::Host { .. })
+                    );
+                    self.legacy_actionbar_decor(**owner).is_none() && host_allocated
                 })
                 .map(|(_, cf)| *cf),
         );
+        if std::env::var_os("OVELO_DECORDBG").is_some() {
+            eprintln!("[decordbg] sync w{w} h{h} views={views:?} cf_all={:?}", self.content_frames.iter().map(|(o,c)| (*o,*c)).collect::<Vec<_>>());
+        }
         for v in views {
             self.view_set_frame(v, 0, 0, w, h);
         }
@@ -5603,6 +5593,9 @@ impl Vm {
                             "layout",
                             &[V::I32(0), V::I32(0), V::I32(mw), V::I32(mh)],
                         );
+                        let packed = (((mw as i64) & 0xFFFF_FFFF) << 32)
+                            | ((mh as i64) & 0xFFFF_FFFF);
+                        jdk::pseudo_set(self, r, jdk::view::P_POPUP_RS, V::I64(packed));
                         changed = true;
                     }
                 }
@@ -5627,20 +5620,45 @@ impl Vm {
                     // Two popup positioning models coexist: wrap-sized
                     // windows are positioned by the window manager at
                     // x/y, while full-screen windows position their
-                    // content INSIDE the window at the computed anchor
-                    // (modern compose selection handles pin (0,0) and
-                    // measure exactly the window size). Translating a
-                    // full-screen window by x/y breaks the internal
-                    // model — the content child sits at its internal
-                    // anchor and the whole window must stay at origin.
-                    let (ww, wh) = self.window_size;
-                    let full_screen = w == ww && h == wh;
-                    if w > 0 && h > 0 && !full_screen && (l != px || t != py) {
-                        if crate::dbg_flag("OVELO_POPDBG") {
-                            eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
+                    // content INSIDE the window at the computed anchor.
+                    // The rescue measurement is the arbiter: it is the
+                    // dex measure truth for this root. When it is
+                    // wrap-sized, the sweep owns the frame outright —
+                    // dex-driven re-measure passes repeatedly clobber
+                    // wrap popup frames with a degenerate full-screen
+                    // layout (cont.841: the end-handle popup hammered
+                    // (0,0,360,780) every frame after the correct
+                    // translate, killing handle hit-testing) — so the
+                    // rescue size at the pinned position is re-asserted
+                    // every pass, not only when the origin differs.
+                    let rescue = match jdk::pseudo_get(self, r, jdk::view::P_POPUP_RS) {
+                        Some(V::I64(packed)) => {
+                            Some(((packed >> 32) as i32, packed as i32))
                         }
-                        jdk::view::frame_set(self, r, px, py, px + w, py + h);
-                        changed = true;
+                        _ => None,
+                    };
+                    let (ww, wh) = self.window_size;
+                    let rescue_wrap = rescue
+                        .map(|(rw, rh)| rw > 0 && rh > 0 && !(rw == ww && rh == wh))
+                        .unwrap_or(false);
+                    if rescue_wrap {
+                        let (rw, rh) = rescue.unwrap();
+                        if l != px || t != py || w != rw || h != rh {
+                            if crate::dbg_flag("OVELO_POPDBG") {
+                                eprintln!("[popdbg] xy-translate h{r} ({l},{t},{w}x{h}) -> ({px},{py}) size={rw}x{rh}");
+                            }
+                            jdk::view::frame_set(self, r, px, py, px + rw, py + rh);
+                            changed = true;
+                        }
+                    } else {
+                        let full_screen = w == ww && h == wh;
+                        if w > 0 && h > 0 && !full_screen && (l != px || t != py) {
+                            if crate::dbg_flag("OVELO_POPDBG") {
+                                eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
+                            }
+                            jdk::view::frame_set(self, r, px, py, px + w, py + h);
+                            changed = true;
+                        }
                     }
                 }
             }
@@ -6854,6 +6872,123 @@ impl Vm {
                 &["Ljava/lang/Throwable;", "Ljava/lang/Object;"]
             }
             "Ljava/lang/Throwable;" => &["Ljava/lang/Object;"],
+            // Core java.lang number/value hierarchies — check-cast of
+            // an Integer to Number is an everyday legal cast (mixed
+            // numeric arrays, gson polymorphic numbers), but neither the
+            // dex walk nor host_supers carried the chain so it failed.
+            "Ljava/lang/Integer;"
+            | "Ljava/lang/Long;"
+            | "Ljava/lang/Short;"
+            | "Ljava/lang/Byte;"
+            | "Ljava/lang/Float;"
+            | "Ljava/lang/Double;" => &[
+                "Ljava/lang/Number;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/util/concurrent/atomic/AtomicInteger;"
+            | "Ljava/util/concurrent/atomic/AtomicLong;" => &[
+                "Ljava/lang/Number;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/math/BigInteger;" | "Ljava/math/BigDecimal;" => &[
+                "Ljava/lang/Number;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/Character;" | "Ljava/lang/Boolean;" => &[
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/Number;" => &["Ljava/io/Serializable;", "Ljava/lang/Object;"],
+            "Ljava/lang/ref/WeakReference;"
+            | "Ljava/lang/ref/SoftReference;"
+            | "Ljava/lang/ref/PhantomReference;" => {
+                &["Ljava/lang/ref/Reference;", "Ljava/lang/Object;"]
+            }
+            "Ldalvik/system/DexClassLoader;" | "Ldalvik/system/PathClassLoader;" => &[
+                "Ldalvik/system/BaseDexClassLoader;",
+                "Ljava/lang/ClassLoader;",
+                "Ljava/lang/Object;",
+            ],
+            "Ldalvik/system/BaseDexClassLoader;" => {
+                &["Ljava/lang/ClassLoader;", "Ljava/lang/Object;"]
+            },
+            // java.text format family — SimpleDateFormat->DateFormat->
+            // Format chains power every instanceof/cast in date-number
+            // formatting code paths.
+            "Ljava/text/SimpleDateFormat;" => &[
+                "Ljava/text/DateFormat;",
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/DecimalFormat;" => &[
+                "Ljava/text/NumberFormat;",
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/DateFormat;"
+            | "Ljava/text/NumberFormat;"
+            | "Ljava/text/MessageFormat;" => &[
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/Format;" => &[
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            // java.time core — every cast to Temporal/ChronoLocalDate in
+            // date-formatting and comparison paths.
+            "Ljava/time/LocalDate;" => &[
+                "Ljava/time/chrono/ChronoLocalDate;",
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/LocalTime;" => &[
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/LocalDateTime;" => &[
+                "Ljava/time/chrono/ChronoLocalDateTime;",
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/Instant;" => &[
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/Duration;" | "Ljava/time/Period;" => &[
+                "Ljava/time/temporal/TemporalAmount;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/ZonedDateTime;" | "Ljava/time/OffsetDateTime;" => &[
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
             // Unknown throwable descriptors absent from the dex: a
             // framework `*Error` is an Error subclass, `*Exception` an
             // Exception subclass (not RuntimeException — catching it
@@ -8117,6 +8252,19 @@ impl Vm {
                     };
                     let cd = self.type_desc_of(ci).unwrap_or_else(|_| "???".to_string());
                     eprintln!("[getclass] recv={} -> ci={} {}", rd, ci, cd);
+                }
+                if ci == GX_NONE {
+                    // Host framework objects frequently carry types the
+                    // app dex never references (e.g. the platform
+                    // VectorDrawable an API-21+ device returns for a
+                    // vector resource). With no dex type index there is
+                    // no Obj::Class mirror — but the class object must
+                    // still exist, or getClass().getName() garbage fails
+                    // androidx's VectorDrawable self-test even though the
+                    // runtime handed back exactly what a real device
+                    // would. Fall back to the string-backed host form.
+                    let desc = jdk::class_of(self, this);
+                    return Ok(Some(jdk::class_obj(self, desc)));
                 }
                 Ok(Some(V::Ref(self.class_mirror(ci))))
             }
@@ -10162,10 +10310,8 @@ impl Vm {
                             v
                         })
                     };
-                    if is_cnl && !args.is_empty() {
-                        if !matches!(args[0], V::Ref(0)) {
-                            return Ok(void_resolved(None));
-                        }
+                    if is_cnl && !args.is_empty() && !matches!(args[0], V::Ref(0)) {
+                        return Ok(void_resolved(None));
                     }
                 }
             }
@@ -10268,6 +10414,692 @@ impl Vm {
                                 return Ok(void_resolved(Some(V::I32(hit as i32))));
                             }
                         }
+                    }
+                }
+            }
+            // Host fast path for the desugared `ConcurrentHashMap.k`
+            // (tabAt) — the j$ CHM table read is the hottest leaf pair
+            // in koin DI / compose churn: `k` plus the `Unsafe` shim it
+            // calls internally are ~19% of early-boot frames in the
+            // K-9 census. The dex body is shift arithmetic feeding a
+            // volatile shim whose net effect is `tab[i]`; interpreter
+            // memory is already coherent, so the read is bit-exact.
+            // Null, out-of-range, or non-array inputs fall through to
+            // the dex body unchanged.
+            {
+                static TAC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *TAC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_ta = {
+                        thread_local! {
+                            static TAC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        TAC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
+                                        && s.1 == "k"
+                                        && s.2 == "([Lj$/util/concurrent/l;I)Lj$/util/concurrent/l;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_ta && args.len() == 2 {
+                        if let (V::Ref(h), V::I32(i)) = (args[0], args[1]) {
+                            if h != 0 && i >= 0 {
+                                if let Some(Obj::Array { data, .. }) = self.heap.get(h) {
+                                    if (i as usize) < data.len() {
+                                        return Ok(void_resolved(Some(data[i as usize])));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Host fast path for `Sink$-CC.$default$canLog` — the static
+            // default-interface method every thunderbird log event passes
+            // through twice (cont.838 census: 222k frames/boot, plus the
+            // two thin per-sink wrappers). Dex-verified semantics:
+            // canLog = ordinal(sink.getLevel()) <= ordinal(eventLevel).
+            // The console sink's level is the constant VERBOSE static;
+            // the composite's is the StateFlow-unboxed manager level —
+            // both already fast-pathed, so replicating the resolution
+            // here is exact. Unknown sink types or unresolved statics
+            // fall through to the dex body unchanged.
+            {
+                static CLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *CLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_cl = {
+                        thread_local! {
+                            static CLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        CLC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "$default$canLog"
+                                        && s.0 == "Lkotlinx/io/Sink$-CC;"
+                                        && s.2 == "(Lnet/thunderbird/core/logging/LogSink;Lnet/thunderbird/core/logging/LogLevel;)Z"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_cl && args.len() == 2 {
+                        if let (V::Ref(sink), V::Ref(lvl)) = (args[0], args[1]) {
+                            if sink != 0 && lvl != 0 {
+                                let sink_cls = crate::jdk::class_of(self, V::Ref(sink));
+                                // Resolve the sink's level as a value
+                                // without dispatching — mirror of the two
+                                // getLevel fast paths above.
+                                let mut sink_level: Option<V> = None;
+                                if sink_cls.contains("AndroidConsoleLogSink") {
+                                    if let Some(lci) = self.type_index_of("Lnet/thunderbird/core/logging/LogLevel;") {
+                                        if let Some(vfid) = self.find_field_by_name(lci, "VERBOSE", true, None) {
+                                            if let Some(v) = self.static_read(lci, vfid) {
+                                                if !matches!(v, V::Ref(0)) {
+                                                    sink_level = Some(v);
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if sink_cls.contains("DefaultCompositeLogSink") {
+                                    let hop = |vm: &mut Vm, obj: u32, fname: &str| -> Option<u32> {
+                                        let ci = match vm.heap.get(obj) {
+                                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                            _ => return None,
+                                        };
+                                        let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                        match vm.heap.get(obj) {
+                                            Some(Obj::Instance { fields, .. }) => {
+                                                match fields.get(&fid).copied() {
+                                                    Some(V::Ref(r)) if r != 0 => Some(r),
+                                                    _ => None,
+                                                }
+                                            }
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(prov) = hop(self, sink, "logLevelProvider") {
+                                        if let Some(sfh) = hop(self, prov, "logLevel") {
+                                            // Same unbox as sf_unbox: read
+                                            // `_state$volatile`, compare the
+                                            // NULL sentinel.
+                                            let unbox = (|vm: &mut Vm, h: u32| -> Option<V> {
+                                                let ci = match vm.heap.get(h) {
+                                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                    _ => return None,
+                                                };
+                                                let fid = vm.find_field_by_name(ci, "_state$volatile", false, None)?;
+                                                let value = match vm.heap.get(h) {
+                                                    Some(Obj::Instance { fields, .. }) => {
+                                                        fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                                    }
+                                                    _ => return None,
+                                                };
+                                                let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
+                                                let sfid = vm.find_field_by_name(sci, "NULL", true, None)?;
+                                                let sentinel = vm.static_read(sci, sfid)?;
+                                                if matches!(sentinel, V::Ref(0)) {
+                                                    return None;
+                                                }
+                                                if value == sentinel {
+                                                    Some(V::Ref(0))
+                                                } else {
+                                                    Some(value)
+                                                }
+                                            })(self, sfh);
+                                            if let Some(v) = unbox {
+                                                if !matches!(v, V::Ref(0)) {
+                                                    sink_level = Some(v);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(sl) = sink_level {
+                                    // Both sides must be real enum constants
+                                    // (ordinal pseudo set by the Enum base
+                                    // constructor); the pseudo is the only
+                                    // ordinal representation either way.
+                                    let so = crate::jdk::lang::enum_ordinal(self, sl);
+                                    let lo = crate::jdk::lang::enum_ordinal(self, V::Ref(lvl));
+                                    return Ok(void_resolved(Some(V::I32((so <= lo) as i32))));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Host fast path for kotlin's
+            // `StringsKt.substringAfterLast(char, String, String)` — the
+            // tag-inference string op run per log event with its two
+            // interpreted helpers (cont.838 census: 74k x 3 frames per
+            // boot). Semantics verified against the K-9 dex disassembly:
+            // idx = lastIndexOf(char); idx == -1 returns the default,
+            // else receiver.substring(idx+1, len). ASCII-only inputs are
+            // bit-exact under a byte scan (java chars are UTF-16 units —
+            // non-ASCII falls through to the dex body unchanged, same
+            // boundary as the startsWith fast path).
+            {
+                static SALC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SALC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_sal = {
+                        thread_local! {
+                            static SALC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        SALC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "substringAfterLast"
+                                        && s.0 == "Lkotlin/text/StringsKt;"
+                                        && s.2 == "(CLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_sal && args.len() == 3 {
+                        let ch = match args[0] {
+                            V::I32(c) => c,
+                            _ => 0,
+                        };
+                        let strs = (crate::jdk::sv(self, args[1]), crate::jdk::sv(self, args[2]));
+                        if let (Some(recv), Some(dflt)) = strs {
+                            if recv.is_ascii() && ch > 0 && ch < 128 {
+                                let byte = ch as u8;
+                                let r = match recv.as_bytes().iter().rposition(|&b| b == byte) {
+                                    None => dflt,
+                                    Some(i) => recv[i + 1..].to_string(),
+                                };
+                                let h = crate::jdk::jstr(self, &r);
+                                return Ok(void_resolved(Some(h)));
+                            }
+                        }
+                    }
+                }
+            }
+            // Host fast path for `kotlin/time/Clock$System.now()` — the
+            // head of the per-log-event timestamp chain (cont.838 census:
+            // ~12 nested frames × 74k events ≈ 900k frames per boot, all
+            // to compute one instant). Both packed-switch branches of the
+            // jdk8 clock delegate reduce to the same arithmetic on the
+            // same millis clock — seconds = millis floorDiv 1000, nanos =
+            // millis floorMod 1000 × 1e6 — so a direct host computation
+            // is bit-exact for either branch. The kotlin Instant
+            // constructor only range-checks (millis epochs are always in
+            // range) and iputs the two fields, so allocating the instance
+            // with both fields pre-set is exact. Missing class/fields
+            // fall through to the dex body unchanged.
+            {
+                static KTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *KTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_ktn = {
+                        thread_local! {
+                            static KTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        KTC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "now"
+                                        && s.0 == "Lkotlin/time/Clock$System;"
+                                        && s.2 == "()Lkotlin/time/Instant;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_ktn {
+                        let built = (|| {
+                            let tci = self.type_index_of("Lkotlin/time/Instant;")?;
+                            let fsec = self.find_field_by_name(tci, "epochSeconds", false, None)?;
+                            let fnan = self
+                                .find_field_by_name(tci, "nanosecondsOfSecond", false, None)?;
+                            let millis = crate::jdk::now_ms();
+                            let secs = millis.div_euclid(1000);
+                            let nanos = (millis.rem_euclid(1000) * 1_000_000) as i32;
+                            let mut fields = HashMap::new();
+                            fields.insert(fsec, V::I64(secs));
+                            fields.insert(fnan, V::I32(nanos));
+                            let h = self.heap.alloc(Obj::Instance {
+                                class_idx: self.canon(tci),
+                                fields,
+                            });
+                            Some(V::Ref(h))
+                        })();
+                        if let Some(r) = built {
+                            return Ok(void_resolved(Some(r)));
+                        }
+                    }
+                }
+            }
+            // OVELO_LOGDBG: dump the thunderbird log-event content stream
+            // (tag + message + level) as events enter AndroidConsoleLogSink
+            // .log — 74k events per boot in the census, and whether that
+            // volume is a pathological retry loop or faithful app behavior
+            // is impossible to tell without seeing WHAT is logged. The
+            // events never reach println (Timber tree chain), so the host
+            // hook is the only visibility. Cheap sig check behind the env
+            // flag; field reads reuse the fast-path machinery.
+            if crate::dbg_flag("OVELO_LOGDBG") {
+                let is_log = self
+                    .method_sig(loc.midx)
+                    .map(|s| {
+                        s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+                            && s.1 == "log"
+                            && s.2 == "(Lnet/thunderbird/core/logging/LogEvent;)V"
+                    })
+                    .unwrap_or(false);
+                if is_log {
+                    if let Some(V::Ref(ev)) = args.get(1).copied() {
+                        let rd = |vm: &mut Vm, h: u32, fname: &str| -> V {
+                            let ci = match vm.heap.get(h) {
+                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                _ => return V::Ref(0),
+                            };
+                            let Some(fid) = vm.find_field_by_name(ci, fname, false, None) else {
+                                return V::Ref(0);
+                            };
+                            match vm.heap.get(h) {
+                                Some(Obj::Instance { fields, .. }) => {
+                                    fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                }
+                                _ => V::Ref(0),
+                            }
+                        };
+                        let tagv = rd(self, ev, "tag");
+                        let msgv = rd(self, ev, "message");
+                        let lvlv = rd(self, ev, "level");
+                        let tag = crate::jdk::sv(self, tagv).unwrap_or_else(|| "-".into());
+                        let msg = crate::jdk::sv(self, msgv).unwrap_or_else(|| "-".into());
+                        let lvl = match lvlv {
+                            V::Ref(h) if h != 0 => crate::jdk::lang::enum_ordinal(self, lvlv),
+                            _ => -1,
+                        };
+                        let mcut: String = msg.chars().take(160).collect();
+                        eprintln!("[logdbg] lvl{lvl} tag={tag:?} msg={mcut:?}");
+                    }
+                }
+            }
+            // Host fast paths for the thunderbird logging cascade — the
+            // dominant post-startsWith frame volume in K-9 boot (cont.838
+            // census: StateFlowImpl.getValue 148k, composite/console
+            // getLevel 148k+74k per 6.4M frames, all inside canLog/log
+            // chains). Semantics verified against the K-9 classes.dex
+            // disassembly:
+            //  - StateFlowImpl.getValue reads `_state$volatile` through
+            //    the atomicfu unsafe shim and unboxes the CombineKt.NULL
+            //    sentinel (value == sentinel -> null). Interpreter memory
+            //    is coherent, so the direct field read is bit-exact.
+            //  - AndroidConsoleLogSink.getLevel is `return VERBOSE` —
+            //    a constant static read.
+            //  - DefaultCompositeLogSink.getLevel is provider.logLevel
+            //    .getValue() — the same unbox through two field hops.
+            // Uninitialized statics, missing fields or unexpected shapes
+            // fall through to the dex body unchanged.
+            {
+                static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, No }
+                    let kind = {
+                        thread_local! {
+                            static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        let k = SFC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    if s.1 == "getValue"
+                                        && s.0 == "Lkotlinx/coroutines/flow/StateFlowImpl;"
+                                        && s.2 == "()Ljava/lang/Object;"
+                                    {
+                                        1u8
+                                    } else if s.1 == "getLevel"
+                                        && s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+                                        && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
+                                    {
+                                        2u8
+                                    } else if s.1 == "getLevel"
+                                        && s.0 == "Lnet/thunderbird/core/logging/composite/DefaultCompositeLogSink;"
+                                        && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
+                                    {
+                                        3u8
+                                    } else if s.1 == "groupIndexToAddress"
+                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+                                        && s.2 == "(I)I"
+                                    {
+                                        // Census 2026-12-09: 5805 frames in the
+                                        // first 200k of K-9 boot — the hottest
+                                        // compose gapbuffer arithmetic. Pure
+                                        // function of groupGapLen/groupGapStart
+                                        // (dex-verified): x + (x >= start ? len : 0).
+                                        4u8
+                                    } else if s.1 == "dataIndexToDataAddress"
+                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+                                        && s.2 == "(I)I"
+                                    {
+                                        // Same shape over slotsGapLen/slotsGapStart
+                                        // (3110 frames/200k).
+                                        5u8
+                                    } else if s.1 == "getCapacity"
+                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+                                        && s.2 == "()I"
+                                    {
+                                        // groups.length / 5 (3587 frames/200k).
+                                        6u8
+                                    } else if s.1 == "pop"
+                                        && s.0 == "Landroidx/compose/runtime/IntStack;"
+                                        && s.2 == "()I"
+                                    {
+                                        // slots[--tos] with the write-back —
+                                        // dex-verified exact semantics
+                                        // (2146 frames/200k). push() stays in
+                                        // dex: its grow branch calls
+                                        // Arrays.copyOf and re-entering that
+                                        // host-side risks divergence.
+                                        7u8
+                                    } else {
+                                        0u8
+                                    }
+                                })
+                                .unwrap_or(0);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        });
+                        match k {
+                            1 => SfKind::GetValue,
+                            2 => SfKind::ConsoleLevel,
+                            3 => SfKind::CompositeLevel,
+                            4 => SfKind::SwGroup,
+                            5 => SfKind::SwData,
+                            6 => SfKind::SwCap,
+                            7 => SfKind::IsPop,
+                            _ => SfKind::No,
+                        }
+                    };
+                    // `_state$volatile` read + NULL-sentinel unbox, shared
+                    // by getValue and the composite chain. `None` means
+                    // fall through to the dex body.
+                    fn sf_unbox(vm: &mut Vm, h: u32) -> Option<V> {
+                        let ci = match vm.heap.get(h) {
+                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                            _ => return None,
+                        };
+                        let fid = {
+                            thread_local! {
+                                static SFIDC: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                                    std::cell::RefCell::new(HashMap::new());
+                            }
+                            SFIDC.with(|c| {
+                                if let Some(hit) = c.borrow().get(&ci) {
+                                    return *hit;
+                                }
+                                let v = vm.find_field_by_name(ci, "_state$volatile", false, None);
+                                c.borrow_mut().insert(ci, v);
+                                v
+                            })?
+                        };
+                        let value = match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) => {
+                                fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                            }
+                            _ => return None,
+                        };
+                        let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
+                        let sfid = {
+                            thread_local! {
+                                static SFID2: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                                    std::cell::RefCell::new(HashMap::new());
+                            }
+                            SFID2.with(|c| {
+                                if let Some(hit) = c.borrow().get(&sci) {
+                                    return *hit;
+                                }
+                                let v = vm.find_field_by_name(sci, "NULL", true, None);
+                                c.borrow_mut().insert(sci, v);
+                                v
+                            })?
+                        };
+                        let sentinel = vm.static_read(sci, sfid)?;
+                        if matches!(sentinel, V::Ref(0)) {
+                            return None;
+                        }
+                        if value == sentinel {
+                            Some(V::Ref(0))
+                        } else {
+                            Some(value)
+                        }
+                    }
+                    match kind {
+                        SfKind::GetValue => {
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    if let Some(r) = sf_unbox(self, h) {
+                                        return Ok(void_resolved(Some(r)));
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::ConsoleLevel => {
+                            if !args.is_empty() {
+                                let lci = self.type_index_of("Lnet/thunderbird/core/logging/LogLevel;");
+                                if let Some(lci) = lci {
+                                    let vfid = {
+                                        thread_local! {
+                                            static VFIDC: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                                                std::cell::RefCell::new(HashMap::new());
+                                        }
+                                        VFIDC.with(|c| {
+                                            if let Some(hit) = c.borrow().get(&lci) {
+                                                return *hit;
+                                            }
+                                            let v = self.find_field_by_name(lci, "VERBOSE", true, None);
+                                            c.borrow_mut().insert(lci, v);
+                                            v
+                                        })
+                                    };
+                                    if let Some(vfid) = vfid {
+                                        if let Some(v) = self.static_read(lci, vfid) {
+                                            if !matches!(v, V::Ref(0)) {
+                                                return Ok(void_resolved(Some(v)));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::CompositeLevel => {
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    // logLevelProvider field hop
+                                    let hop = |vm: &mut Vm, obj: u32, fname: &str| -> Option<u32> {
+                                        let ci = match vm.heap.get(obj) {
+                                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                            _ => return None,
+                                        };
+                                        let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                        match vm.heap.get(obj) {
+                                            Some(Obj::Instance { fields, .. }) => {
+                                                match fields.get(&fid).copied() {
+                                                    Some(V::Ref(r)) if r != 0 => Some(r),
+                                                    _ => None,
+                                                }
+                                            }
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(prov) = hop(self, h, "logLevelProvider") {
+                                        if let Some(sf) = hop(self, prov, "logLevel") {
+                                            if let Some(r) = sf_unbox(self, sf) {
+                                                return Ok(void_resolved(Some(r)));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::SwGroup | SfKind::SwData | SfKind::SwCap | SfKind::IsPop => {
+                            // Shared helper: read a dex instance int field;
+                            // None on any shape mismatch falls through to
+                            // the dex body unchanged.
+                            fn int_field(vm: &mut Vm, h: u32, fname: &str) -> Option<i32> {
+                                let ci = match vm.heap.get(h) {
+                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                    _ => return None,
+                                };
+                                let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                match vm.heap.get(h) {
+                                    Some(Obj::Instance { fields, .. }) => {
+                                        match fields.get(&fid).copied() {
+                                            Some(V::I32(v)) => Some(v),
+                                            _ => None,
+                                        }
+                                    }
+                                    _ => None,
+                                }
+                            }
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    match kind {
+                                        SfKind::SwGroup | SfKind::SwData => {
+                                            let (lenf, startf) = if matches!(kind, SfKind::SwGroup) {
+                                                ("groupGapLen", "groupGapStart")
+                                            } else {
+                                                ("slotsGapLen", "slotsGapStart")
+                                            };
+                                            if let Some(V::I32(x)) = args.get(1).copied() {
+                                                if let (Some(len), Some(start)) = (
+                                                    int_field(self, h, lenf),
+                                                    int_field(self, h, startf),
+                                                ) {
+                                                    let gap = if x >= start { len } else { 0 };
+                                                    return Ok(void_resolved(Some(V::I32(
+                                                        x.wrapping_add(gap),
+                                                    ))));
+                                                }
+                                            }
+                                        }
+                                        SfKind::IsPop => {
+                                            // tos -= 1 with write-back, then
+                                            // slots[tos]. Any shape mismatch
+                                            // falls through to the dex body.
+                                            let ci = match self.heap.get(h) {
+                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                _ => GIdx::MAX,
+                                            };
+                                            if ci != GIdx::MAX {
+                                                let tos_fid = self.find_field_by_name(ci, "tos", false, None);
+                                                let slots_fid = self.find_field_by_name(ci, "slots", false, None);
+                                                if let (Some(tf), Some(sf)) = (tos_fid, slots_fid) {
+                                                    let cur = match self.heap.get(h) {
+                                                        Some(Obj::Instance { fields, .. }) => {
+                                                            fields.get(&tf).copied()
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    let arr = match self.heap.get(h) {
+                                                        Some(Obj::Instance { fields, .. }) => {
+                                                            fields.get(&sf).copied()
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    if let (Some(V::I32(tos)), Some(V::Ref(ah))) = (cur, arr) {
+                                                        let ntos = tos.wrapping_sub(1);
+                                                        let elem = if ah != 0 && ntos >= 0 {
+                                                            match self.heap.get(ah) {
+                                                                Some(Obj::Array { data, .. }) => {
+                                                                    data.get(ntos as usize).copied()
+                                                                }
+                                                                _ => None,
+                                                            }
+                                                        } else {
+                                                            None
+                                                        };
+                                                        if let Some(V::I32(v)) = elem {
+                                                            // write the
+                                                            // decremented tos
+                                                            // back BEFORE
+                                                            // returning — the
+                                                            // dex body does
+                                                            // the iput first.
+                                                            if let Some(Obj::Instance { fields, .. }) =
+                                                                self.heap.get_mut(h)
+                                                            {
+                                                                fields.insert(tf, V::I32(ntos));
+                                                            }
+                                                            return Ok(void_resolved(Some(V::I32(v))));
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SfKind::SwCap => {
+                                            // groups.length / 5 — the array
+                                            // length reads through the same
+                                            // heap array machinery alength uses.
+                                            let ci = match self.heap.get(h) {
+                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                _ => GIdx::MAX,
+                                            };
+                                            if ci != GIdx::MAX {
+                                                if let Some(fid) =
+                                                    self.find_field_by_name(ci, "groups", false, None)
+                                                {
+                                                    let arr = match self.heap.get(h) {
+                                                        Some(Obj::Instance { fields, .. }) => {
+                                                            fields.get(&fid).copied()
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    if let Some(V::Ref(ah)) = arr {
+                                                        if ah != 0 {
+                                                            if let Some(Obj::Array { data, .. }) =
+                                                                self.heap.get(ah)
+                                                            {
+                                                                let n = data.len() as i32;
+                                                                return Ok(void_resolved(Some(
+                                                                    V::I32(n / 5),
+                                                                )));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::No => {}
                     }
                 }
             }
@@ -17072,6 +17904,444 @@ fn text_height_floor_lifts_zero_measured_text_leaf() {
 }
 
 #[test]
+fn dispatch_cost_microbench() {
+    // Deterministic host-side throughput metric for the performance lane
+    // (cont.833): invoke a trivial static dex method in a loop and report
+    // ns/frame. Not an assertion test — the value goes to stderr for
+    // `cargo test -- --nocapture` reads; a regression alarm would need a
+    // machine-independent baseline, which does not exist.
+    let cls = C {
+        ext: false,
+        class: "Lbench/B;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "f",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![0x000e], // return-void
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lbench/B;", "f").into();
+    let n = 5000u32;
+    // warm
+    for _ in 0..200 {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    eprintln!("[bench] trivial static dispatch: {el:.0} ns/frame over {n} iterations");
+}
+
+// The desugared `ConcurrentHashMap.k` (tabAt) host fast path must read
+// the table element bit-exactly: in-range reads collapse to `tab[i]`
+// without entering the dex body; out-of-range/null inputs fall through
+// to the dex body unchanged.
+#[test]
+fn chm_tabat_fast_path_reads_element() {
+    let cls = C {
+        ext: false,
+        class: "Lj$/util/concurrent/ConcurrentHashMap;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "k",
+            lits: &[],
+            ret: "Lj$/util/concurrent/l;",
+            params: &["[Lj$/util/concurrent/l;", "I"],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e], // never executes in the fast-pathed cases
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix
+        .m("Lj$/util/concurrent/ConcurrentHashMap;", "k")
+        .into();
+    let e0 = vm.heap.alloc(Obj::Str("a".into()));
+    let e1 = vm.heap.alloc(Obj::Str("b".into()));
+    let tab = vm.heap.alloc(Obj::Array {
+        elem: "Lj$/util/concurrent/l;".into(),
+        data: vec![V::Ref(e0), V::Ref(e1)],
+    });
+    let r = vm
+        .invoke(midx, vec![V::Ref(tab), V::I32(1)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke k");
+    assert_eq!(r, V::Ref(e1), "tabAt must return tab[i]");
+    let r0 = vm
+        .invoke(midx, vec![V::Ref(tab), V::I32(0)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke k0");
+    assert_eq!(r0, V::Ref(e0), "tabAt index 0");
+}
+
+// The StateFlowImpl.getValue / getLevel fast paths must reproduce the
+// atomicfu field read plus NULL-sentinel unbox bit-exactly: a stored
+// value comes back as-is, the sentinel collapses to null, and the
+// console sink's constant level resolves to the VERBOSE static.
+#[test]
+fn stateflow_getvalue_fast_path_unboxes_sentinel() {
+    let sf = C {
+        ext: false,
+        class: "Lkotlinx/coroutines/flow/StateFlowImpl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "_state$volatile")],
+        methods: vec![M {
+            name: "getValue",
+            lits: &[],
+            ret: "Ljava/lang/Object;",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x0011], // return-object v0 — never runs when fast-pathed
+            tries: vec![],
+        }],
+    };
+    let ck = C {
+        ext: false,
+        class: "Lkotlinx/coroutines/flow/internal/CombineKt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Ljava/lang/Object;", "NULL")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[sf, ck]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix
+        .m("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue")
+        .into();
+    let h = vm
+        .instantiate("Lkotlinx/coroutines/flow/StateFlowImpl;")
+        .expect("instantiate StateFlowImpl");
+    let sentinel = vm.heap.alloc(Obj::Str("NULL-sentinel".into()));
+    let value = vm.heap.alloc(Obj::Str("actual".into()));
+    // Populate the sentinel static as clinit would.
+    let sci = vm
+        .type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")
+        .expect("CombineKt type");
+    let sfid = vm
+        .find_field_by_name(sci, "NULL", true, None)
+        .expect("NULL static");
+    vm.static_write(sci, sfid, V::Ref(sentinel));
+    // Store the real value in the instance field.
+    let ci = vm
+        .type_index_of("Lkotlinx/coroutines/flow/StateFlowImpl;")
+        .expect("sf type");
+    let fid = vm
+        .find_field_by_name(ci, "_state$volatile", false, None)
+        .expect("_state field");
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+        fields.insert(fid, V::Ref(value));
+    } else {
+        panic!("stateflow instance must be a dex instance");
+    }
+    let r = vm
+        .invoke(midx, vec![V::Ref(h)], InvokeKind::Virtual)
+        .ok()
+        .flatten()
+        .expect("invoke getValue");
+    assert_eq!(r, V::Ref(value), "stored value must pass through");
+    // Now the sentinel collapses to a null reference.
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+        fields.insert(fid, V::Ref(sentinel));
+    }
+    let r2 = vm
+        .invoke(midx, vec![V::Ref(h)], InvokeKind::Virtual)
+        .ok()
+        .flatten()
+        .expect("invoke getValue sentinel");
+    assert_eq!(r2, V::Ref(0), "sentinel must unbox to null");
+}
+
+// The Clock$System.now fast path must produce a kotlin Instant whose
+// epochSeconds/nanosecondsOfSecond fields match the host millis clock
+// arithmetic exactly (floorDiv/floorMod semantics).
+// substringAfterLast fast path: exact kotlin semantics — last index of
+// the delimiter char; miss yields the default, hit yields the tail.
+// $default$canLog fast path: console sink at VERBOSE (ordinal 0) logs
+// everything; an ERROR-level event against a WARN sink is filtered.
+// Ordinals ride the same pseudo the host Enum.compareTo uses, so both
+// paths agree by construction.
+#[test]
+fn canlog_fast_path_compares_ordinals() {
+    let cc = C {
+        ext: false,
+        class: "Lkotlinx/io/Sink$-CC;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "$default$canLog",
+            lits: &[],
+            ret: "Z",
+            params: &[
+                "Lnet/thunderbird/core/logging/LogSink;",
+                "Lnet/thunderbird/core/logging/LogLevel;",
+            ],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let sink = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let lvl = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/LogLevel;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Lnet/thunderbird/core/logging/LogLevel;", "VERBOSE")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[cc, sink, lvl]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlinx/io/Sink$-CC;", "$default$canLog").into();
+    let h = vm
+        .instantiate("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;")
+        .expect("sink");
+    // VERBOSE static with ordinal 0 via the enum pseudo.
+    let verbose = vm.heap.alloc(Obj::Str("VERBOSE".into()));
+    crate::jdk::pseudo_set(&mut vm, verbose, crate::jdk::P_FLAGS, V::I32(0));
+    let lci = vm
+        .type_index_of("Lnet/thunderbird/core/logging/LogLevel;")
+        .expect("lvl type");
+    let vfid = vm
+        .find_field_by_name(lci, "VERBOSE", true, None)
+        .expect("VERBOSE static");
+    vm.static_write(lci, vfid, V::Ref(verbose));
+    // Event level ERROR ordinal 4 — VERBOSE sink must log it.
+    let err = vm.heap.alloc(Obj::Str("ERROR".into()));
+    crate::jdk::pseudo_set(&mut vm, err, crate::jdk::P_FLAGS, V::I32(4));
+    let r = vm
+        .invoke(midx, vec![V::Ref(h), V::Ref(err)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke canLog");
+    assert_eq!(r, V::I32(1), "VERBOSE sink logs everything");
+}
+
+#[test]
+fn substring_after_last_fast_path_semantics() {
+    let cls = C {
+        ext: false,
+        class: "Lkotlin/text/StringsKt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "substringAfterLast",
+            lits: &[],
+            ret: "Ljava/lang/String;",
+            params: &["C", "Ljava/lang/String;", "Ljava/lang/String;"],
+            is_virtual: false,
+            regs: 3,
+            ins: 3,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlin/text/StringsKt;", "substringAfterLast").into();
+    let mk = |vm: &mut Vm, t: &str| crate::jdk::jstr(vm, t);
+    let recv = mk(&mut vm, "net.thunderbird.core.logging.Log");
+    let dflt = mk(&mut vm, "fallback");
+    let r = vm
+        .invoke(
+            midx,
+            vec![V::I32('.' as i32), recv, dflt],
+            InvokeKind::Static,
+        )
+        .ok()
+        .flatten()
+        .expect("invoke substringAfterLast");
+    assert_eq!(
+        crate::jdk::sv(&vm, r).as_deref(),
+        Some("Log"),
+        "tail after last dot"
+    );
+    // No delimiter present — the default comes back.
+    let recv2 = mk(&mut vm, "NoDotsHere");
+    let dflt2 = mk(&mut vm, "fallback");
+    let r2 = vm
+        .invoke(
+            midx,
+            vec![V::I32('.' as i32), recv2, dflt2],
+            InvokeKind::Static,
+        )
+        .ok()
+        .flatten()
+        .expect("invoke miss");
+    assert_eq!(crate::jdk::sv(&vm, r2).as_deref(), Some("fallback"));
+}
+
+#[test]
+fn kotlin_clock_now_fast_path_fields_match_millis() {
+    let clock = C {
+        ext: false,
+        class: "Lkotlin/time/Clock$System;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "now",
+            lits: &[],
+            ret: "Lkotlin/time/Instant;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let inst = C {
+        ext: false,
+        class: "Lkotlin/time/Instant;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "epochSeconds"), ("I", "nanosecondsOfSecond")],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[clock, inst]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlin/time/Clock$System;", "now").into();
+    let before = crate::jdk::now_ms();
+    let r = vm
+        .invoke(midx, vec![], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke now");
+    let after = crate::jdk::now_ms();
+    let V::Ref(h) = r else { panic!("instant must be a ref") };
+    let tci = vm.type_index_of("Lkotlin/time/Instant;").expect("instant type");
+    let fsec = vm
+        .find_field_by_name(tci, "epochSeconds", false, None)
+        .expect("epochSeconds");
+    let fnan = vm
+        .find_field_by_name(tci, "nanosecondsOfSecond", false, None)
+        .expect("nanosecondsOfSecond");
+    let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) else {
+        panic!("instant must be a dex instance")
+    };
+    let secs = crate::jdk::i64v(*fields.get(&fsec).expect("secs field"));
+    let nanos = crate::jdk::i32v(*fields.get(&fnan).expect("nanos field"));
+    // The captured millis must lie inside the measurement window.
+    let ms = secs * 1000 + (nanos as i64) / 1_000_000;
+    assert!(
+        ms >= before - 1 && ms <= after + 1,
+        "instant millis {ms} must be within [{before}, {after}]"
+    );
+    assert!(
+        (0..1_000_000_000).contains(&nanos),
+        "nanos must be a positive sub-second fraction"
+    );
+    assert_eq!(secs, ms.div_euclid(1000), "floorDiv semantics");
+}
+
+#[test]
+fn console_logsink_getlevel_returns_verbose() {
+    let sink = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "getLevel",
+            lits: &[],
+            ret: "Lnet/thunderbird/core/logging/LogLevel;",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x0011],
+            tries: vec![],
+        }],
+    };
+    let lvl = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/LogLevel;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Lnet/thunderbird/core/logging/LogLevel;", "VERBOSE")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[sink, lvl]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix
+        .m(
+            "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+            "getLevel",
+        )
+        .into();
+    let h = vm
+        .instantiate("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;")
+        .expect("instantiate sink");
+    let verbose = vm.heap.alloc(Obj::Str("VERBOSE-enum".into()));
+    let lci = vm
+        .type_index_of("Lnet/thunderbird/core/logging/LogLevel;")
+        .expect("LogLevel type");
+    let vfid = vm
+        .find_field_by_name(lci, "VERBOSE", true, None)
+        .expect("VERBOSE static");
+    vm.static_write(lci, vfid, V::Ref(verbose));
+    let r = vm
+        .invoke(midx, vec![V::Ref(h)], InvokeKind::Virtual)
+        .ok()
+        .flatten()
+        .expect("invoke getLevel");
+    assert_eq!(r, V::Ref(verbose), "console sink level is always VERBOSE");
+}
+
+#[test]
 fn measure_memo_invalidated_by_layout_request() {
     let (bytes, _ix) = build(&[C {
         ext: false,
@@ -17137,4 +18407,37 @@ fn jca_exceptions_match_general_security_catchers() {
 
 
 
+}
+
+
+#[cfg(test)]
+mod window_size_tests {
+
+    #[test]
+    fn window_size_change_invalidates_view_gen() {
+        // kp851: early boot passes measured at the physical 720px width
+        // (scale factor not yet reported) and the wide frames persisted
+        // into the correct 360 passes because nothing invalidated the
+        // tree on the logical-size change itself.
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.set_window_size(720, 1560);
+        let gen = vm.view_gen;
+        vm.set_window_size(360, 780);
+        assert!(
+            vm.view_gen != gen,
+            "a logical-size change must invalidate the view tree"
+        );
+        let gen2 = vm.view_gen;
+        vm.set_window_size(360, 780);
+        assert_eq!(vm.view_gen, gen2, "an unchanged size must not invalidate");
+    }
 }

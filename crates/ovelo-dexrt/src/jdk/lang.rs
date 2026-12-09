@@ -17,6 +17,56 @@ const P_UHANDLER: u32 = u32::MAX - 1075;
 /// its handle. Explicit `enqueue()` calls feed this list; the host GC
 /// still feeds nothing, so watcher-blocking behavior is unchanged for
 /// queues nothing is enqueued into.
+/// Host interfaces have no constructors and cannot be instantiated.
+/// Real reflection answers NoSuchMethodException for ctor lookups on
+/// them; the curated list covers the JDK interfaces host objects ever
+/// surface as (collection framework, lang, io, concurrent).
+pub(crate) fn host_interface_desc(desc: &str) -> bool {
+    matches!(
+        desc,
+        "Ljava/util/List;"
+            | "Ljava/util/Collection;"
+            | "Ljava/util/Set;"
+            | "Ljava/util/SortedSet;"
+            | "Ljava/util/NavigableSet;"
+            | "Ljava/util/Queue;"
+            | "Ljava/util/Deque;"
+            | "Ljava/util/Iterator;"
+            | "Ljava/util/ListIterator;"
+            | "Ljava/util/Enumeration;"
+            | "Ljava/util/Map;"
+            | "Ljava/util/SortedMap;"
+            | "Ljava/util/NavigableMap;"
+            | "Ljava/util/Comparator;"
+            | "Ljava/util/Observer;"
+            | "Ljava/util/EventListener;"
+            | "Ljava/util/RandomAccess;"
+            | "Ljava/util/concurrent/Executor;"
+            | "Ljava/util/concurrent/ExecutorService;"
+            | "Ljava/util/concurrent/Callable;"
+            | "Ljava/util/concurrent/Future;"
+            | "Ljava/util/concurrent/BlockingQueue;"
+            | "Ljava/util/concurrent/BlockingDeque;"
+            | "Ljava/util/concurrent/ConcurrentMap;"
+            | "Ljava/util/concurrent/ThreadFactory;"
+            | "Ljava/lang/Iterable;"
+            | "Ljava/lang/Comparable;"
+            | "Ljava/lang/CharSequence;"
+            | "Ljava/lang/Runnable;"
+            | "Ljava/lang/Cloneable;"
+            | "Ljava/lang/Appendable;"
+            | "Ljava/lang/AutoCloseable;"
+            | "Ljava/lang/Readable;"
+            | "Ljava/io/Serializable;"
+            | "Ljava/io/Closeable;"
+            | "Ljava/io/Flushable;"
+            | "Ljava/io/DataInput;"
+            | "Ljava/io/DataOutput;"
+            | "Ljava/io/FilenameFilter;"
+            | "Ljava/io/FileFilter;"
+    )
+}
+
 fn refq_backing(vm: &mut Vm, q: u32) -> u32 {
     if let Some(V::Ref(b)) = pseudo_get(vm, q, P_REFQ_BACKING) {
         if b != 0 {
@@ -3956,7 +4006,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // ("boolean", not "Z") — kotlin's type switch keys on
             // exactly these names.
             let out = primitive_name(&d).map(str::to_string).unwrap_or_else(|| dotted(&d));
-            if crate::dbg_flag("OVELO_VECDBG") && out.contains("rawable") {
+            if crate::dbg_flag("OVELO_VECDBG") {
                 eprintln!("[vecdbg-name] getName -> {out} (desc {d})");
             }
             Some(Some(jstr(vm, &out)))
@@ -4521,6 +4571,20 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
                 _ => Vec::new(),
             };
+            // Interfaces have no constructors — real Java answers
+            // NoSuchMethodException for them unconditionally. Without
+            // this, host interfaces (java.util.List!) fall through to a
+            // bogus mirror and reflective users derail: gson's
+            // ConstructorConstructor picks the no-arg ctor it "found"
+            // for List instead of its ArrayList mapping, and every
+            // collection field fails with InstantiationException.
+            if host_interface_desc(&owner) {
+                let t = vm.throw_builtin(
+                    "Ljava/lang/NoSuchMethodException;",
+                    &format!("{owner}.<init>({})", params.join(",")),
+                );
+                return Err(t);
+            }
             let midx = vm.find_ctor_sig(&owner, &params).unwrap_or_default();
             if params.iter().any(|p| p.is_empty()) && !params.is_empty() {
                 // Unreadable param class — cannot match a real ctor.
@@ -5112,11 +5176,23 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Empty,
             )))
         }
-        // AOSP contract: null until a default handler is installed —
-        // callers branch on the null to pick their own reporting path.
-        "getDefaultUncaughtExceptionHandler" => {
-            Some(Some(vm.default_uncaught_handler.unwrap_or(V::Ref(0))))
-        }
+        // Effective Android behavior: the runtime installs a default
+        // handler during process startup (RuntimeInit), so the value is
+        // never null on a real device. Crash-reporting initializers
+        // (`getDefaultUncaughtExceptionHandler() as` non-null casts in
+        // kotlin startup paths) depend on that invariant.
+        "getDefaultUncaughtExceptionHandler" => Some(Some(match vm.default_uncaught_handler {
+            Some(h) => h,
+            None => {
+                let h = host(
+                    vm,
+                    "Ljava/lang/Thread$UncaughtExceptionHandler;",
+                    HostState::Empty,
+                );
+                vm.default_uncaught_handler = Some(h);
+                h
+            }
+        })),
         "<init>" => {
             // Thread(Runnable[, name]) / Thread(group, Runnable, …):
             // remember the first Runnable-ish arg so `start` can run it.
@@ -5472,9 +5548,8 @@ fn threadlocal_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// The current guest call stack as a `StackTraceElement[]` —
 /// declaring class in the element's StrBuf, method name in
 /// P_COMPONENT (the slots `<init>`/`getStackTrace` fill).
-fn stack_frames(vm: &mut Vm) -> V {
-    let frames: Vec<V> = vm
-        .describe_stack()
+fn frames_from_descs(vm: &mut Vm, descs: Vec<String>) -> V {
+    let frames: Vec<V> = descs
         .into_iter()
         .rev()
         .map(|d| {
@@ -5500,7 +5575,19 @@ fn stack_frames(vm: &mut Vm) -> V {
     arr(vm, "Ljava/lang/StackTraceElement;", frames)
 }
 
+fn stack_frames(vm: &mut Vm) -> V {
+    let descs = vm.describe_stack();
+    frames_from_descs(vm, descs)
+}
+
 const P_THROW_STACK: u32 = u32::MAX - 1400;
+// Newline-joined describe_stack output captured at fillInStackTrace
+// time — the materialized StackTraceElement array is built from these
+// strings only when getStackTrace is actually read. Exception-driven
+// control flow during app boot creates throwables hundreds-deep in the
+// interpreter nesting; eagerly allocating a host object plus method
+// string per frame per throwable dominated boot cost (cont.836).
+const P_THROW_STACK_LAZY: u32 = u32::MAX - 1407;
 
 fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
@@ -5604,16 +5691,29 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             Some(Some(args[0]))
         }
         "fillInStackTrace" => {
-            let frames = stack_frames(vm);
-            pseudo_set(vm, h, P_THROW_STACK, frames);
+            let descs = vm.describe_stack();
+            let joined = descs.join("\n");
+            let s = jstr(vm, &joined);
+            pseudo_set(vm, h, P_THROW_STACK_LAZY, s);
             Some(Some(args[0]))
         }
         // Real frames — Timber's getTag and kotlin's
         // checkNotNullParameter both index this array; an empty
         // array turns those into first{} crashes / aget AIOOBEs.
-        "getStackTrace" | "getOurStackTrace" => Some(Some(
-            pseudo_get(vm, h, P_THROW_STACK).unwrap_or_else(|| stack_frames(vm)),
-        )),
+        "getStackTrace" | "getOurStackTrace" => Some(Some({
+            if let Some(f) = pseudo_get(vm, h, P_THROW_STACK) {
+                f
+            } else if let Some(lazy) = pseudo_get(vm, h, P_THROW_STACK_LAZY) {
+                let descs: Vec<String> = sv(vm, lazy)
+                    .map(|t| if t.is_empty() { vec![] } else { t.split('\n').map(|l| l.to_string()).collect() })
+                    .unwrap_or_default();
+                let f = frames_from_descs(vm, descs);
+                pseudo_set(vm, h, P_THROW_STACK, f);
+                f
+            } else {
+                stack_frames(vm)
+            }
+        })),
         "setStackTrace" | "addSuppressed" => Some(None),
         "getSuppressed" => Some(Some(arr(vm, THROWABLE, vec![]))),
         "printStackTrace" => {

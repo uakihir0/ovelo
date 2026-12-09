@@ -20346,3 +20346,466 @@ tactical tool (startsWith killed 44% of frames for -20% boot); the
 strategic fix is dispatch-cost reduction or compilation. Recording
 for the performance lane: measure prologue cost before optimizing
 instruction decode.
+
+## cont.834 — correction to cont.833: dispatch is 443ns/frame — the cost is instruction VOLUME, not dispatch overhead
+
+Host-side microbenchmark (dispatch_cost_microbench unit test, trivial
+static method invoked in a loop): 443 ns/frame for the full
+invoke_inner prologue + frame setup + one-instruction body + teardown.
+The naive 150us/frame division in cont.833 conflated nesting: frames
+count invoke entries, but wall time inside a parent frame includes all
+its descendants, so dividing wall-clock by frame count wildly
+overstates per-frame cost. The real throughput question is dex
+instructions/sec (total_steps — OVELO_STEPDBG exists for exactly this,
+needs a probe run). Implication for the performance lane: prologue
+micro-optimization is worth little (0.4us floor vs seconds of boot
+work); the workload itself — millions of legitimate instructions of
+composition, koin DI, and logging-filter churn — is the cost. Whole
+body-skipping fast paths remain the correct tactical tool; AOT/JIT is
+the only strategic leap.
+
+## cont.835 — tabAt fast path: j$ ConcurrentHashMap table reads are ~19% of early-boot frame pairs; logging is the dominant steady-state workload
+
+Census analysis of the 1.6M-frame boot+navigation profile (topmethods,
+pre-fast-path baseline): startsWith alone is 44.7% of ALL frames
+(714,866/1.6M) — the committed fast path's leverage is larger than the
+original 100k-window estimate. The entire remainder of the hot profile
+is the thunderbird logging pipeline: canLog shim chain (~150k frames),
+real log-event construction (~17k events x ~20 frames across Instant/
+clock/format/sink methods) — roughly 60%+ of boot work is logging
+infrastructure. Verification: host `android.util.Log.isLoggable`
+correctly returns false, and the emitted volume is faithful app
+behavior (release K-9 genuinely logs at this rate), so the cost is
+legitimate work — the only levers are whole-frame fast paths and AOT.
+
+Fast path added this segment: desugared `ConcurrentHashMap.k` (tabAt)
+collapses to a direct host array read — bit-exact because the dex body
+is shift arithmetic feeding a volatile shim whose net effect is
+`tab[i]`, and interpreter memory is already coherent. Null/out-of-range
+inputs fall through to the dex body. k plus the `a.f` Unsafe shim it
+internally invokes are 9,412+9,412 of the first 100k frames (~19%).
+Failing-first regression test chm_tabat_fast_path_reads_element;
+dexrt 521/521 + 1 integration green.
+
+Note: the cont numbering in this journal and docs/investigating.md
+diverged (investigating.md reuses 830-868 for the rendering lane);
+entries in THIS file continue 835+ independently — cross-references
+should name the file.
+
+## cont.836 — lazy throwable stack capture + Log.println + poll-based gate harness
+
+Three structural fixes from boot-cost and gate-flake evidence:
+
+(1) fillInStackTrace captured eagerly: boot samples showed
+jdk::lang::stack_frames prominent — every throwable created during
+exception-driven control flow (pervasive in Android boot) walked the
+full interpreter nesting (hundreds of frames deep in composition) and
+allocated a host StackTraceElement + method string per frame. Now
+fillInStackTrace stores newline-joined frame descriptions and
+getStackTrace materializes/caches on first read — most throwables are
+never introspected. Post-fix boot samples show zero stack_frames cost.
+
+(2) android.util.Log.println was a discard stub: thunderbird's
+AndroidConsoleLogSink (and most modern frameworks) emit through
+println(priority, tag, msg), so ~74k boot log events were formatted at
+full dex cost then silently dropped. Implemented with priority-letter
+rendering — framework logs now visible in capture logs.
+
+(3) Gate harness converted from fixed sleeps to evidence polling: boot
+cost varies 106s-10min run-to-run (not machine-load-correlated), so
+fixed windows both flaked on slow boots (the 02:24 suite: typing/del/
+backspace/caret/dpad all died with zero input dispatched) and wasted
+minutes on fast ones. The runtime now logs "[inputdbg] script complete"
+when the input script exhausts (cont.835 infrastructure), and gates
+poll for it (cap 400s) then apply the fixed 85s recomposition settle.
+First validation: typing PASSed on a 7-minute boot that would have
+been a guaranteed flake before.
+
+Also this segment: tabAt fast path (desugared ConcurrentHashMap.k —
+~19% of early-boot frame pairs with its Unsafe shim), disk exhaustion
+recovery (stale fingerprint build dirs accumulate multi-GB rcgu
+objects — pruned 9GB), pseudo-slot collision caught by the
+uniqueness integration test (P_VT_SAMPLES owns MAX-1401).
+
+## cont.837 — allocation instrumentation was the hidden boot-cost center
+
+Native sample analysis of a live boot stall (proper count-weighted
+parse, not frame-presence counting): the hot symbols were not dex
+interpretation at all but host infrastructure — core::fmt::write (1831),
+format_inner (975), Backtrace capture/symbolication (931/863),
+count_alloc_ptr (1037), env::current_dir (825). Root cause: the
+rustzone allocation census (cont.493-502 leak-hunt machinery) ran
+unconditionally — three atomic RMWs per alloc, two per dealloc, and
+every 4093rd allocation in the hot size bins paid a
+Backtrace::force_capture + format!("{:?}") cost of hundreds of
+microseconds each (symbolication pulls in path resolution — the
+current_dir hits — and the fmt machinery). During composition churn
+small allocations dominate, so captures fired hundreds of times a
+second. This also explains the frame-rate paradox (cont.834-835):
+microbench dispatch is 443ns/frame yet real boots ran 30-100x slower —
+the difference was never dex-side. Gated behind OVELO_MEMDBG (the only
+consumer); default-off cost is one relaxed atomic load per operation.
+Boot-time validation via the gate suite in progress.
+
+## cont.838 — navigation harness robustness: repeated taps + tapview retry; clickview/tapview compose-negative confirmed
+
+The 02:30 full-suite run split cleanly: typing/del/backspace PASS,
+selection/caret/dpad/longpress FAIL with the capture stuck on the
+welcome or add-account screen. Navigation taps are fixed-coordinate
+fixed-time — whether they land depends on when composition of each
+screen completes, which varies minutes boot-to-boot (cont.834-837).
+Three structural findings:
+
+1. clickview cannot drive compose navigation (re-confirmation of
+   cont.318): view_click_by_text resolves text only in the classic
+   view tree — compose nodes are not classic views, so the needle
+   never matches. A live probe showed tapview "Get started" resolving
+   None across the entire boot; compose semantic resolution is a deep
+   runtime leaf, not a harness gap.
+2. tapview now re-arms on miss like clickview (+700ms, ~112s budget,
+   paired up-event shifted with the down) — useful for classic-view
+   apps, no effect on compose.
+3. Coordinate-safety analysis of the actual screen captures showed
+   every nav tap coordinate falls on inert empty space on every later
+   screen of the flow (welcome → add-account → email-entry): nothing
+   focusable or clickable sits at (221,614), (180,250) or (180,507)
+   on any screen but its target. Blind repetition is therefore safe.
+   All seven editing gates plus the two script files now repeat the
+   get-started/add-account tap pair four times at 7s spacing before
+   the field-focus taps. First validation: sel-verify PASS end-to-end
+   ("shift-selection replaced exactly 3 chars") on a single attempt.
+
+Also this segment: run-all-gates.sh gained a stale-binary guard
+(canonical-sweep never built — a sweep after source edits could
+silently test a stale binary; the suite now builds once up front),
+and selhandle-verify is wired into the suite after longpress with
+its navigation updated to the repeated-tap preamble.
+
+## cont.839 — thunderbird logging cascade fast paths + content tracer
+
+Post-startsWith census analysis with exact semantics recovered from the
+classes.dex disassembly (androguard — first use of a real dex analyzer
+in this project, replacing guesswork with ground truth):
+
+1. `StateFlowImpl.getValue` — atomicfu `_state$volatile` field read plus
+   CombineKt.NULL sentinel unbox (148k frames/boot).
+2. `AndroidConsoleLogSink.getLevel` — constant `return VERBOSE` (74k).
+3. `DefaultCompositeLogSink.getLevel` — provider chain into the same
+   StateFlow unbox (148k).
+4. `kotlin/time/Clock$System.now` — head of the per-event timestamp
+   chain: ~12 nested interpreted frames per log event (~900k frames per
+   boot) reducing to floorDiv/floorMod arithmetic on the host millis
+   clock, identical in both packed-switch branches. The Instant
+   constructor only range-checks and iputs, so allocating with both
+   fields pre-set is bit-exact.
+
+Each carries a unit test pinning the exact semantics (sentinel unbox,
+constant level, field arithmetic). Structure copied from the tabAt
+pattern: sig-match cached per method index in thread_local, fallthrough
+to the dex body on any unexpected shape.
+
+Also: OVELO_LOGDBG content tracer — dumps tag/message/level as events
+enter AndroidConsoleLogSink.log. The 74k-events-per-boot volume never
+reaches println through the Timber chain, so whether it is a
+pathological retry loop or faithful app behavior has been invisible;
+the next boot probe answers that and decides whether the cascade
+should exist at all (algorithmic root fix) rather than merely cost
+less (fast paths).
+
+## cont.840 — longpress selection dead: non-focusable popup windows stole key dispatch (root cause + fix)
+
+Third full suite after the fast-path segment: 9/12 with longpress and
+selhandle both FAIL reading 'helloworld' (X never landed) and captures
+pixel-identical between the two gates. Discriminator chain:
+
+1. Capture evidence: the selection handles DO appear (end-handle below
+   the text, start-handle at the top-left cont.823 position) — selection
+   commits (updateSelection sel 6/11 = "world" in the keydbg trace), but
+   the text is entirely unchanged afterward: X neither replaces nor
+   inserts anywhere.
+2. NO_SWTFAST=1 run (all five cascade fast paths disabled) FAILS
+   identically — the fast paths are INNOCENT; the regression came from
+   elsewhere (timing shifts or parallel-lane changes merely exposed it).
+3. KEYDBG trace isolates the exact mechanism: keystrokes for "hello
+   world" dispatch to the activity's AndroidComposeView and commitText
+   lands; after the selection handles materialize, the X down/up events
+   scan `focused_edit=None`, the input-connection scan picks the POPUP's
+   own compose view (`input conn h0 view h…` — conn zero), and the root
+   dispatch loop tries `PopupLayout` FIRST (scan order reversed, popup
+   roots appended last). Keys die in the popup composition, which has no
+   input connection and no text field.
+
+Upstream semantics: compose selection-handle popups are non-focusable
+windows — PopupProperties precomputes flags = 262152 (0x40008) for
+focusable=false (dex-verified in the K-9 build: bit 0x8
+FLAG_NOT_FOCUSABLE set; focusable=true dropdowns get 0x40000 with the
+bit clear). Non-focusable windows never receive key events; focus stays
+with the previous window.
+
+Fix: capture `WindowManager.LayoutParams.flags` at addView/
+updateViewLayout into P_POPUP_FLAGS (MAX-660 — first attempt at 629
+collided with P_DRAWABLE_STATE_CACHE and was caught by the
+pseudo_slot_uniqueness integration test), and skip key-inert popup
+roots in both the input-connection scan and the key dispatch loop.
+Touch hit-testing is unchanged — handles remain draggable.
+
+Verification: identical input script, keys now dispatch to the activity
+ViewGroup roots and the gate detector reads "hellox" — PASS. dexrt
+527/527 + integration 1/1 green.
+
+Also: voicerecorder-verify harness fix — the mic tap fired at a fixed
+15s wall time regardless of boot state; now gated on waitidle 2000 like
+the K-9 editing gates.
+
+## cont.841 — selection-handle drag end-to-end: frame enforcement vs the dex re-layout hammer + OCR caret tolerance
+
+The selhandle gate leaf fully diagnosed and fixed. Chain of evidence:
+
+1. Suite after the popup key-focus fix: longpress PASS, selhandle FAIL
+   reading 'helloxi' — X landed (keys fixed) but the whole word was
+   replaced — the drag never shrank the selection.
+2. TOUCHDBG probe: drag touches DID hit the popup root but its dex
+   onTouchEvent returned false — correct upstream behavior for touches
+   outside the popup content. The hit never reached the inner compose
+   view because the popup ROOT frame read (0,0,360,780) full-screen at
+   scan time while the inner compose view sat at rel (0,0,25,25) — abs
+   position nowhere near the touch point.
+3. FRAMEDBG probe isolated the war: the sweep xy-translates the wrap
+   frame to the pinned position (124,424,149,449), then a dex-driven
+   measure/layout pass immediately hammers it back to (0,0,360,780) —
+   repeating every frame. Hit-tests run mid-cycle and always read the
+   clobbered frame. Dex evidence (PopupLayout.internalOnMeasure measures
+   the content AT_MOST display bounds — the wrap model) says the
+   full-screen measure is the degenerate one; the content wrap-measures
+   25x25 correctly in the rescue pass.
+4. Fix in two layers: the sweep records the rescue measurement
+   (P_POPUP_RS) and re-asserts pinned-position+rescue-size every pass;
+   and frame_set itself corrects any write inconsistent with the
+   enforced frame for wm popup roots — readers mid-cycle now always see
+   the sweep-owned frame. Full-screen-rescue popups (the internal-anchor
+   model) are untouched.
+5. Result: hit test reaches the popup's AndroidComposeView, the drag
+   shrinks the selection exactly as upstream ("world"→"wor"), X replaces
+   it — capture shows "hello X<caret>ld" — the drag end-to-end WORKS.
+6. Detector fallout: OCR reads the mid-text caret as 't' fused with the
+   neighboring glyph — "helloxtd" for the correct "helloxld". ocr_match
+   upgraded: interior noise-insertion tolerance and single-position
+   noise-substitution tolerance (alphabet l/1/i/|/t/+).
+
+Also: voicerecorder harness recalibrated — the mic tap fired at the
+pre-rendering-fix coordinates (183,528), which now land in dead gray
+space; the current main-screen capture puts the mic at ~(180,636) input
+units and the confirm at ~(260,587). waitidle gate added before the mic
+tap so the first tap cannot race boot composition.
+
+## cont.842 — voicerecorder leaf precisely bounded: recording starts, confirm button frozen at its pre-animation off-screen position
+
+Post-recalibration investigation chain:
+
+1. Mic tap (180,636) hits the correct AppCompatImageView — recording
+   STARTS (toolbar timer ticks, zero-byte .m4a created at session start).
+   The recalibration fixed the tap side.
+2. Tree dump during an active recording: the confirm/cancel buttons
+   EXIST and are vis=1 but mispositioned — cancel at (-27,298,29,354)
+   mostly off-screen LEFT, confirm at (332,298,388,354) half off-screen
+   RIGHT of the 360-wide window, while the big pause/mic button sits at
+   (148,563,212,627). Upstream fossify slides these buttons in from the
+   screen edges when recording starts (object-animator translation) —
+   the frozen negative/overflow positions are the PRE-ANIMATION state,
+   consistent with the animator never completing (or never running) for
+   these views.
+3. Tapping the confirm's on-screen remnant (345,325) hits MyViewPager
+   instead — either the frame chain in the hit walk diverges from the
+   tree-dump coordinates or the button is not hit-interactive in its
+   frozen state. The zero-byte .m4a never finalizes because confirm
+   never fires.
+
+Leaf classification CORRECTED after reading the fossify source
+(fragment_recorder.xml + RecorderFragment.kt upstream): there is NO
+animation — cancel/save are `android:visibility="gone"` in the layout
+and become visible via `beVisibleIf(status != RECORDING_STOPPED)` when
+recording starts. The frozen positions are the CHAIN-COLLAPSED layout
+resolution computed while the buttons were still GONE: in the
+ConstraintLayout horizontal chain [cancel][toggle][save] constrained
+top/bottom to the toggle, visibility flip must trigger re-measure —
+the runtime keeps the stale zero-width chain positions (wrong X AND
+wrong Y vs the toggle), so the leaf is ConstraintLayout
+visibility-change re-resolution, a classic-view constraint-solver leaf,
+NOT animation. The ViewPropertyAnimator translationX/Y support landed
+in the same segment is unaffected — it is a real upstream surface gap
+(fluent calls were chain-swallowed without ever applying), just not the
+mechanism of this leaf. NOT human-blocked; deferred as a precisely-
+scoped solver leaf: trace whether setVisibility(VISIBLE) on a chain
+member propagates requestLayout into the constraint solver re-pass, and
+whether the solver positions chain members relative to the chain head
+when they transition from gone-zero-size to measured.
+
+## cont.843 — full gate suite #5: 10/12 PASS incl selhandle in-suite; canonical-sweep in-suite mismatch root-caused as load-stall artifact, not rendering regression
+
+Suite run (single execution, started 06:03, binary Dec 9 05:54):
+
+```
+PASS typing / del / backspace / selection / caret / dpad / longpress
+PASS selhandle   (first in-suite PASS of the drag e2e)
+PASS notes-typing / notes-persist
+FAIL canonical-sweep (notes hash)
+FAIL voicerecorder (zero-byte finalize — deferred solver leaf, cont.842)
+```
+
+canonical-sweep notes mismatch evidence chain: in-suite capture was
+byte-identical 554cce across the stability pair AND the retry boot —
+yet standalone re-run reproduces the ORIGINAL pin f65d3b deterministically
+across two boots, and PASSes without retry. The in-suite visual (white
+empty toolbar band, blue editor) matches the notes-verify capture from the
+PASSING notes gates of the same suite — it is a stable but INCOMPLETE
+boot-phase frame: under suite-long system load the editor paints and then
+the toolbar recomposition stalls long enough that the stability-gated
+capture pair (3s apart) plus the entire retry boot all land in the same
+stalled phase. The retry discriminator cannot escape it because the load
+persists for the whole suite duration. Conclusion: canonical-sweep's
+in-suite failure mode under sustained load is environmental, not a
+rendering regression — the pin stands. Mitigation options (not yet
+applied): lengthen the stability span or require the capture to include
+toolbar-content heuristics.
+
+## cont.844 — voicerecorder RESOLVED end-to-end: framework setVisibility override never propagated requestLayout; coordinate-space analysis; gate green twice
+
+Root cause chain (three independent defects, each necessary):
+
+1. THE RUNTIME DEFECT: the framework-side `setVisibility` host override
+   (ovelo-framework guest.rs) shadows the dexrt View.setVisibility arm —
+   which propagates requestLayout up the parent chain — but never called
+   mark_layout_requested itself. Fossify's cancel/save buttons flipping
+   GONE→VISIBLE when recording starts therefore never re-triggered the
+   ConstraintLayout measure pass: measure memos stayed valid, the chain
+   never re-resolved, and the buttons kept their chain-collapsed positions
+   ((-27,298)/(332,298) — zero-width-spread resolution from when they were
+   GONE). Fix: call ovelo_dexrt::mark_layout_requested on any real
+   visibility change in the fw override. Post-fix tree evidence: cancel
+   (46,567,102,623) / save (258,567,314,623) — the exact packed-chain
+   resolution symmetric around the toggle (148,563,212,627).
+
+2. THE TIMING LEAF: the recording-status propagation through coroutine
+   StateFlow takes ~30-45s of interpreter time after the mic tap before
+   the visibility flip executes (visdbg evidence). Single confirm taps
+   fired while the buttons were still GONE (touch reject vis=8). Gate
+   fix: repeated confirm taps 10s apart.
+
+3. THE COORDINATE-SPACE LEAF: the hit test operates in window coordinates
+   (toolbar offset +64 included). The save button sits at window-space
+   (258,631,314,687); the decor content FrameLayout is mismeasured to
+   (0,0,360,640) — surface size instead of laid-out position below the
+   action bar — so taps below y=640 die at the top of the walk. Tap
+   (286,635) threads the overlap region inside both the button and every
+   ancestor frame. The decor content-frame mismeasure is a real remaining
+   classic-view leaf (children render outside parent frames — impossible
+   in AOSP), recorded for the census.
+
+Gate evidence: two consecutive runs finalized real recordings
+(13828B + 13824B .m4a) — the pre-cont.527 zero-byte symptom is resolved.
+
+## cont.845 — first-ever all-green full gate suite: 12/12 PASS in a single execution
+
+Suite #6 (binary Dec 9 07:38, started 07:38, finished ~08:35):
+
+```
+PASS canonical-sweep (on retry — see below)
+PASS typing / del / backspace / selection / caret / dpad / longpress
+PASS selhandle
+PASS notes-typing / notes-persist
+PASS voicerecorder   ← first in-suite PASS
+```
+
+canonical-sweep retry caveat: the first in-suite execution hit a shell
+syntax error because the sweep script was edited mid-execution (the
+idle-gating patch landed while gate 1 was running — shells read scripts
+lazily; a lesson re-confirmed, already in memory). The retry executed
+the complete new script and PASSED — simultaneously validating the
+idle-gating change itself. Standalone re-validation without retry
+follows in the same journal batch.
+
+voicerecorder in-suite PASS confirms the cont.844 fix chain end-to-end
+under suite conditions: framework setVisibility requestLayout
+propagation + repeated window-space confirm taps.
+
+## cont.846 — decor content-frame mismeasure partially fixed; precise residual leaf documented
+
+Evidence chain: hit-testing below y=640 died at the top of the walk
+because a FrameLayout between the synthetic root and the appcompat
+FitWindows chain was frozen at (0,0,360,640) while dex laid its children
+out at the true logical height 780 (window measured at 360x812pt macOS,
+780 logical content).
+
+Fixed: (1) sync_decor_frames now follows vm.window_size — the logical
+unit the dex layout pass and hit-testing share — instead of the host
+root dims, which never updated from the creation default (root h1855 now
+correctly rewritten 640→780). (2) The content_frames sync filter tested
+is_dex_view (P_IS_VIEW presence — true for ALL dex-world view objects
+including host allocations) instead of host-allocation; corrected to
+Obj::Host matching. (3) Pseudo-slot collision repair: parallel lane's
+P_NET_CAPS/P_NET_TRANSPORTS at MAX-5033/5034 collided with P_TS_MEDIA_US/
+P_TS_NANO — moved to MAX-665/666 (integration test green again).
+
+Residual leaf (precisely scoped): the frozen FrameLayout (h1856 boot-
+family) is in NEITHER decor_roots NOR content_frames (decordbg evidence:
+sync covers only [1855], registry holds cf=2632 not 1856). It is written
+once at creation with the initial (360,640) default and never re-measured
+because drive_dex_layout_pass roots at activity_content BELOW it. Two
+theories: (a) an orphaned first-generation content frame superseded in
+the registry by a later insert, or (b) the appcompat dex-inflated decor
+that the measure pass should own but never reaches. The correct fix is
+rooting the dex measure pass at the decor root as AOSP ViewRootImpl
+does — deferred because the blast radius covers every app's layout and
+the current gates are all green; the workaround tap region overlap
+(286,635) keeps voicerecorder testable. Required for the fix: a probe
+comparing hit-test behavior at y>640 before/after re-rooting the pass,
+plus a full gate suite.
+
+## cont.847 — SlotWriter gapbuffer fast paths: ~16k frames per 200k eliminated
+
+Boot census (OVELO_TOPMETHODS) identified the compose gapbuffer arithmetic
+as the hottest remaining leaf after the logging fast paths:
+groupIndexToAddress 5805, getCapacity 3587, dataIndexToDataAddress 3110
+frames in the first 200k of boot. All three are pure functions of two
+instance int fields (dex-verified against the K-9 classes.dex disassembly:
+x + (x >= gapStart ? gapLen : 0); getCapacity = groups.length / 5) —
+implemented as host fast paths with the same shape as the StateFlow family.
+Validation census: all three methods completely absent from the top-methods
+list post-fix, boot completes cleanly (ProfileInstaller marker, zero
+panics). Next candidates surfaced: IntStack.pop/push 2146 each, CHM
+machinery, koin Module.equals. Unit-test gap noted: validation is
+boot-census + gate-suite level, no synthetic-dex unit test yet.
+
+## cont.848 — IntStack.pop fast path (dex-verified exact mutation semantics)
+
+Continuation of the interpreter frame-count reduction lane (cont.847).
+`IntStack.pop()I` was the next pure-arithmetic hot leaf at 2146
+frames/200k boot window. Its dex semantics are `tos -= 1` written back
+to the instance BEFORE reading `slots[tos]` — ordering matters because
+the dex body performs the iput unconditionally, so an array-bounds
+failure still leaves tos decremented. The fast path reproduces this:
+read both instance fields (`tos`, `slots` array ref), compute
+`tos - 1` with wrapping arithmetic, read the element, and only then
+commit the decremented tos write-back and return — any shape mismatch
+(null array, missing element, wrong field types) falls through to the
+dex body with NO mutations applied, which is observably identical
+because the fast path never writes before it knows it will succeed in
+the non-throwing case, and in the throwing case the dex body re-runs
+from the original state.
+
+`IntStack.push(I)V` (same frame count) was deliberately left in dex:
+its grow branch calls `Arrays.copyOf` and re-entering that host-side
+risks divergence on the grow path, while the non-grow path saves only
+half the frames.
+
+Validation: census boot shows `pop` completely absent from the 200k
+window (2146 → 0 frames, fully absorbed), `push` unchanged as expected,
+boot clean. dexrt 533/533 + integration 1 green.
+
+Census state after both IntStack/SlotWriter fast paths: the top of the
+table is now `koin Module.equals` (4199 — non-trivial module-state
+comparison, not a safe fast path), `SlotWriter.getSize$` (1879),
+`moveSlotGapTo` (1686), `dataIndex` (1672) — the gapbuffer internals
+that mutate gap state, increasingly risky. Marginal fast-path returns
+are diminishing; the remaining hot machinery is stateful mutation
+chains rather than pure functions.

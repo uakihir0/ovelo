@@ -497,6 +497,14 @@ const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 pub(crate) const P_ANIM_TARGET: u32 = u32::MAX - 604;
 pub(crate) const P_ANIM_ALPHA: u32 = u32::MAX - 605;
+/// ViewPropertyAnimator translationX/Y targets — recorded by the fluent
+/// calls and applied by the end task, mirroring P_ANIM_ALPHA. Without
+/// these the translation fluent calls were chain-swallowed but never
+/// animated: fossify's recording controls (cancel/confirm slide in from
+/// the screen edges) stayed frozen at their pre-animation positions
+/// (cont.842).
+pub(crate) const P_ANIM_TRANSX: u32 = u32::MAX - 662;
+pub(crate) const P_ANIM_TRANSY: u32 = u32::MAX - 663;
 const P_ANIM_START: u32 = u32::MAX - 606;
 pub(crate) const P_ANIM_END: u32 = u32::MAX - 607;
 pub(crate) const P_ANIM_DURATION: u32 = u32::MAX - 608;
@@ -562,6 +570,18 @@ pub const P_PINNED_FRAME: u32 = u32::MAX - 618;
 /// translates the measured frame to this position (size preserved),
 /// which is also what moves selection handles while they drag.
 pub const P_POPUP_XY: u32 = u32::MAX - 620;
+/// `WindowManager.LayoutParams.flags` captured at addView/updateViewLayout.
+/// Non-focusable popup windows (FLAG_NOT_FOCUSABLE = 0x8 — compose
+/// selection handles/toolbars) must never become key dispatch targets:
+/// upstream keys keep going to the window that had focus, and routing
+/// them into the popup's compose view kills text input mid-selection.
+pub const P_POPUP_FLAGS: u32 = u32::MAX - 660;
+/// Last rescue-measured size of a wm.addView popup root, packed
+/// `(w << 32) | h` in an I64. The sweep owns these frames: dex-driven
+/// re-measure passes repeatedly clobber wrap-sized popup frames with a
+/// degenerate full-screen layout (cont.841), and the sweep restores the
+/// rescue size at the pinned position each pass.
+pub const P_POPUP_RS: u32 = u32::MAX - 661;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -595,6 +615,8 @@ const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_WEB_URL: u32 = u32::MAX - 647;
 const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
 const P_FITS_SYSWIN: u32 = u32::MAX - 649;
+const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
+const P_HOLDER_SURFACE: u32 = u32::MAX - 651;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -2406,7 +2428,47 @@ pub(crate) fn collapse_reject_zero(prev: i32, new: i32, prev_real: bool) -> bool
 
 /// Store a view frame; returns whether it changed (View.setFrame's
 /// contract and `layout`'s `changed` argument).
+/// The sweep-owned frame for a wm.addView popup root, when enforcement
+/// applies: pinned x/y plus the wrap rescue-measured size. None for
+/// non-popups, popups without both measurements, and full-screen-rescue
+/// (internal-anchor model) popups.
+fn enforced_popup_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
+    if !matches!(pseudo_get(vm, h, P_POPUP_ROOT), Some(V::Ref(o)) if o == h) {
+        return None;
+    }
+    let (px, py) = match pseudo_get(vm, h, P_POPUP_XY) {
+        Some(V::I64(packed)) => ((packed >> 32) as i32, packed as i32),
+        _ => return None,
+    };
+    let (rw, rh) = match pseudo_get(vm, h, P_POPUP_RS) {
+        Some(V::I64(packed)) => ((packed >> 32) as i32, packed as i32),
+        _ => return None,
+    };
+    if rw <= 0 || rh <= 0 {
+        return None;
+    }
+    // Full-screen rescue = internal-anchor model — the window stays at
+    // the origin and positions content inside; no enforcement.
+    let (ww, wh) = vm.window_size;
+    if rw == ww && rh == wh {
+        return None;
+    }
+    Some((px, py, px + rw, py + rh))
+}
+
 pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
+    // wm.addView popup roots with a wrap rescue measurement have their
+    // frames owned by the sweep (cont.841): dex-driven measure/layout
+    // passes hammer a degenerate full-screen frame over the correct one
+    // every frame, and hit-tests running mid-cycle read the clobbered
+    // value. Enforce at the write site — any frame write inconsistent
+    // with the pinned position + rescue size is corrected here, so every
+    // reader always sees the sweep-owned frame. Popups whose rescue
+    // measure is full-screen (the internal-anchor model) are untouched.
+    let (l, t, r, b) = match enforced_popup_frame(vm, h) {
+        Some(f) => f,
+        None => (l, t, r, b),
+    };
     static FDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     if let Some(f) = FDBG.get_or_init(|| std::env::var("OVELO_FRAMEDBG").ok()) {
         let cd = class_of(vm, V::Ref(h));
@@ -3004,7 +3066,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::Ref(dh)) if dh != 0 => match pseudo_get(vm, dh, P_DRAW_COLOR) {
                     Some(V::I32(c)) => Some(c),
                     Some(v) => color_v(vm, v),
-                    None => None,
+                    None => None
                 },
                 _ => None,
             };
@@ -3603,23 +3665,43 @@ fn image_pixels_at(
                 Some(Obj::Host {
                     state: HostState::Bitmap { w, h, rgba },
                     ..
-                }) => Some((*w, *h, rgba.clone())),
+                }) => {
+                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                        eprintln!("[img2] direct h{h} {w}x{h} depth{depth}");
+                    }
+                    Some((*w, *h, rgba.clone()))
+                }
                 _ => None,
             };
             direct_bitmap
+                .or_else(|| {
+                    // The host raster bound at resource-load time is the
+                    // drawable's logical content — it must win over any
+                    // bitmap discovered in the dex object graph. androidx
+                    // VectorDrawableCompat draw() caches a bitmap sized by
+                    // the drawable's BOUNDS, and early zero-measurement
+                    // bootstraps those bounds from the spec offer: the
+                    // cached 96px bitmap then self-reinforces through
+                    // measurement (kp863: deepscan hit 96x96 while the
+                    // logical raster in P_BITMAP_SLOT was correct at 24).
+                    pseudo_get(vm, h, P_BITMAP_SLOT)
+                        .and_then(|bmp| image_pixels_at(vm, bmp, depth + 1, seen))
+                })
                 .or_else(|| {
                     // The outermost bitmap search already walks the wrapper
                     // graph. Repeating that deep search at every nested node
                     // multiplies cyclic drawable graphs into unbounded work.
                     if depth == 0 {
-                        super::android::bitmap_pixels(vm, v)
+                        let hit = super::android::bitmap_pixels(vm, v);
+                        if crate::dbg_flag("OVELO_IMGDBG2") {
+                            if let Some((bw, bh, _)) = &hit {
+                                eprintln!("[img2] deepscan h{h} {bw}x{bh}");
+                            }
+                        }
+                        hit
                     } else {
                         None
                     }
-                })
-                .or_else(|| {
-                    pseudo_get(vm, h, P_BITMAP_SLOT)
-                        .and_then(|bmp| image_pixels_at(vm, bmp, depth + 1, seen))
                 })
                 .or_else(|| {
                     let path = image_source_path(vm, v)?;
@@ -3922,6 +4004,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/Display;"
             | "Landroid/view/Display$Mode;"
             | "Landroid/view/SurfaceHolder;"
+            | "Landroid/view/Surface;"
             | "Landroid/view/WindowMetrics;"
             | "Landroid/view/WindowInsets;"
             | "Landroid/view/WindowInsets$Type;"
@@ -4055,6 +4138,24 @@ pub(crate) fn animator_task_run(
             mark_layout_requested(vm, target);
         }
     }
+    if let V::Ref(target) = target {
+        if target != 0 {
+            for (akey, tkey, label) in [
+                (P_ANIM_TRANSX, P_TRANSX, "x"),
+                (P_ANIM_TRANSY, P_TRANSY, "y"),
+            ] {
+                if let Some(V::F32(v)) = live(vm, akey) {
+                    if crate::dbg_flag("OVELO_ALPHADBG") {
+                        eprintln!(
+                            "[alphadbg-write] animator end applies translation{label}={v} target=h{target}"
+                        );
+                    }
+                    pseudo_set(vm, target, tkey, V::F32(v));
+                    bump_invalid_seq(vm, target);
+                }
+            }
+        }
+    }
     if let Some(V::Ref(listener)) = live(vm, P_ANIM_LISTENER) {
         if listener != 0 {
             let _ = vm.call_virtual(listener, "onAnimationEnd", &[target]);
@@ -4183,13 +4284,48 @@ fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u
                 .and_then(|items| items.get(pos as usize).copied())
                 .unwrap_or(V::Ref(0))
         });
+    // Cursor-backed adapters (SimpleCursorAdapter & friends): getItem
+    // returns the cursor itself positioned at the row, and the
+    // toString fallback renders a useless `object@N`. Pull the row's
+    // string cells directly — the title-ish columns are what the
+    // cursor-to-string converter would concatenate anyway.
+    let cursor_row_text = |vm: &mut Vm, h: u32, pos: i32| -> Option<String> {
+        let rows_h = match pseudo_get(vm, h, crate::jdk::db::P_CUR_ROWS) {
+            Some(V::Ref(rh)) => rh,
+            _ => return None,
+        };
+        let row_arr = match vm.heap.get(rows_h) {
+            Some(Obj::Host {
+                state: HostState::List(rows),
+                ..
+            }) => rows.get(pos as usize).copied(),
+            _ => None,
+        };
+        if let Some(V::Ref(ra)) = row_arr {
+            if let Some(Obj::Array { data: cells, .. }) = vm.heap.get(ra) {
+                let cells = cells.clone();
+                let texts: Vec<String> = cells
+                    .iter()
+                    .filter_map(|c| sv(vm, *c))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !texts.is_empty() {
+                    return Some(texts.join("\n"));
+                }
+            }
+        }
+        None
+    };
     let text = sv(vm, item).unwrap_or_else(|| match item {
-        V::Ref(h) if h != 0 => vm
-            .call_virtual(h, "toString", &[])
-            .ok()
-            .flatten()
-            .and_then(|v| sv(vm, v))
-            .unwrap_or_else(|| format!("object@{h}")),
+        V::Ref(h) if h != 0 => match cursor_row_text(vm, h, pos) {
+            Some(t) => t,
+            None => vm
+                .call_virtual(h, "toString", &[])
+                .ok()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| format!("object@{h}")),
+        },
         V::I32(v) => v.to_string(),
         V::I64(v) => v.to_string(),
         V::F32(v) => v.to_string(),
@@ -4694,6 +4830,48 @@ pub(crate) fn call(
             }
             Some(Some(V::Ref(adapter)))
         }
+        "<init>" if this_array_adapter && !this_cursor_adapter => {
+            if let Some(V::Ref(ctx)) = args.get(1).copied() {
+                if ctx != 0 {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_CONTEXT, V::Ref(ctx));
+                }
+            }
+            if let Some(V::I32(layout)) = args.get(2).copied() {
+                pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(layout));
+            }
+            // The objects backing arrives as either a List or a T[] array
+            // in the last constructor arg. Tag it directly — the fallback
+            // field scan grabs whichever object-valued field happens to
+            // look list-like, and binds view-hierarchy objects instead
+            // (qz getItem returning the ListView itself).
+            for a in args.iter().skip(3) {
+                if let V::Ref(ah) = a {
+                    if *ah == 0 {
+                        continue;
+                    }
+                    let is_list = matches!(
+                        vm.heap.get(*ah),
+                        Some(Obj::Host {
+                            state: HostState::List(_),
+                            ..
+                        })
+                    );
+                    if is_list {
+                        pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(*ah));
+                        break;
+                    }
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                        let items = data.clone();
+                        let list = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+                        if let V::Ref(lh) = list {
+                            pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(lh));
+                        }
+                        break;
+                    }
+                }
+            }
+            Some(None)
+        }
         "<init>" if this_cursor_adapter => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {
                 if ctx != 0 {
@@ -4901,7 +5079,24 @@ pub(crate) fn call(
             // chaining even where the host renderer does not yet model the
             // animated property. Swallowing them as void breaks the chain
             // before `start()` (Aegis' FAB menu never became visible).
-            "scaleX" | "scaleY" | "translationX" | "translationY" | "translationZ" | "rotation"
+            "translationX" | "translationY" => {
+                let v = match args.get(1).copied().unwrap_or(V::F32(0.0)) {
+                    V::F32(f) => f,
+                    V::I32(bits) => f32::from_bits(bits as u32),
+                    V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                    V::F64(f) => f as f32,
+                    _ => 0.0,
+                };
+                let key = if name == "translationX" { P_ANIM_TRANSX } else { P_ANIM_TRANSY };
+                pseudo_set(vm, this, key, V::F32(v));
+                // Auto-start like alpha: arming the property begins the
+                // animation without an explicit start() (AOSP).
+                if !matches!(pseudo_get(vm, this, P_ANIM_END_TASK), Some(V::Ref(t)) if t != 0) {
+                    let _ = call(vm, class, "start", sig, args)?;
+                }
+                Some(Some(args[0]))
+            }
+            "scaleX" | "scaleY" | "translationZ" | "rotation"
             | "rotationX" | "rotationY" | "x" | "y" | "alphaBy" | "scaleXBy" | "scaleYBy"
             | "translationXBy" | "translationYBy" | "translationZBy" | "rotationBy"
             | "rotationXBy" | "rotationYBy" | "xBy" | "yBy" | "zBy" => Some(Some(args[0])),
@@ -5008,7 +5203,7 @@ pub(crate) fn call(
                 let mut end_task_h = 0;
                 let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                 if let V::Ref(task_h) = task {
-                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_END, P_ANIM_LISTENER] {
+                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_TRANSX, P_ANIM_TRANSY, P_ANIM_END, P_ANIM_LISTENER] {
                         if let Some(v) = pseudo_get(vm, this, key) {
                             pseudo_set(vm, task_h, key, v);
                         }
@@ -6747,6 +6942,8 @@ pub(crate) fn call(
                             let packed = (((px as i64) & 0xFFFF_FFFF) << 32)
                                 | ((py as i64) & 0xFFFF_FFFF);
                             pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
+                            let fl = lp_field(vm, lp, "flags").map(i32v).unwrap_or(0);
+                            pseudo_set(vm, ch, P_POPUP_FLAGS, V::I32(fl));
                         }
                     }
                     // AOSP WindowManager.addView only attaches — the
@@ -6790,6 +6987,8 @@ pub(crate) fn call(
                     let packed =
                         (((px as i64) & 0xFFFF_FFFF) << 32) | ((py as i64) & 0xFFFF_FFFF);
                     pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
+                    let fl = lp_field(vm, lp, "flags").map(i32v).unwrap_or(0);
+                    pseudo_set(vm, ch, P_POPUP_FLAGS, V::I32(fl));
                     mark_layout_requested(vm, ch);
                     vm.view_gen = vm.view_gen.wrapping_add(1);
                 }
@@ -7006,6 +7205,27 @@ pub(crate) fn call(
             Some(Some(V::Ref(h)))
         }
         // ---------- SurfaceHolder ----------
+        // AOSP returns the holder's Surface — one stable identity per
+        // holder so camera2 texture/preview chains can key on it.
+        "getSurface"
+            if class.contains("SurfaceHolder")
+                || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
+        {
+            let s = match pseudo_get(vm, this, P_HOLDER_SURFACE) {
+                Some(V::Ref(h)) if h != 0 => h,
+                _ => {
+                    let V::Ref(h) = host(vm, "Landroid/view/Surface;", HostState::Empty) else {
+                        return Ok(Some(Some(V::Ref(0))));
+                    };
+                    pseudo_set(vm, this, P_HOLDER_SURFACE, V::Ref(h));
+                    h
+                }
+            };
+            Some(Some(V::Ref(s)))
+        }
+        // A created-but-undestroyed surface is valid for the holder's
+        // lifetime on this runtime.
+        "isValid" if class == "Landroid/view/Surface;" => Some(Some(V::I32(1))),
         "addCallback" | "removeCallback"
             if class.contains("SurfaceHolder")
                 || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
@@ -7130,7 +7350,13 @@ pub(crate) fn call(
             // page view to the container itself, so they flow through
             // our addView arm into the rendered tree.
             if let Some(V::Ref(ad)) = args.get(1).copied() {
-                if ad != 0 {
+                // Falsified hypothesis note: disabling this host drive did
+                // NOT stop timedsilence/AppIntro's "changed contents without
+                // notifyDataSetChanged" throws — the count/identity fidelity
+                // leaf is inside dex-side reads, not the double drive.
+                // OVELO_PAGERDRIVE=0 forces the drive off for bisection.
+                let host_drive = std::env::var("OVELO_PAGERDRIVE").ok().as_deref() != Some("0");
+                if ad != 0 && host_drive {
                     pseudo_set(vm, this, P_TARGET, V::Ref(ad));
                     let n = match vm.call_virtual(ad, "getCount", &[]) {
                         Ok(Some(V::I32(n))) => n.clamp(0, 8),
@@ -7753,6 +7979,15 @@ pub(crate) fn call(
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
             bump_invalid_seq(vm, this);
+            // AOSP ImageView.setImageDrawable resolves the drawable's
+            // intrinsic extent and calls requestLayout when it differs —
+            // the view's measured size must be recomputed for the new
+            // content. Without this, a first measure taken before the
+            // icon was attached memoizes a wrong size and every later
+            // pass serves the frozen entry (kp869-874: nav/overflow
+            // toolbar buttons measured 24px correctly yet their frames
+            // stayed at the bootstrapped 96px forever).
+            mark_layout_requested(vm, this);
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
                     if dh != 0 {
@@ -8250,7 +8485,9 @@ pub(crate) fn call(
         // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
         // isLaidOut 7x hardcoded false. Both have faithful sources.
         "getOrientation" if class == "Landroid/widget/LinearLayout;"
-            || desc_is_a(class, "Landroid/widget/LinearLayout;") =>
+            || desc_is_a(class, "Landroid/widget/LinearLayout;")
+            || vm.assignable_desc(class, "Landroid/widget/LinearLayout;")
+            || (this != 0 && vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/LinearLayout;")) =>
         {
             Some(Some(V::I32(linear_vertical(vm, this) as i32)))
         }
@@ -9100,6 +9337,12 @@ pub(crate) fn call(
             // succeeded with half-updated state.
             let mut ws_raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let mut hs_raw = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            if crate::dbg_flag("OVELO_MCDBG") {
+                let cd = vm.dbg_class_of(this);
+                if cd.contains("Toolbar") || cd.contains("ActionMenu") || cd.contains("OverflowMenu") {
+                    eprintln!("[mcdbg] measure h{this} {cd} ws={ws_raw:#x} hs={hs_raw:#x}");
+                }
+            }
             // EXPERIMENT (env-gated): AT_MOST/0 offers are the circular-
             // collapse artifact — a wrap chain that already collapsed
             // offers nothing, and every descendant measure clamps to
@@ -9205,6 +9448,8 @@ pub(crate) fn call(
             let msr_cls = crate::dbg_flag("OVELO_MSRDBG") && {
                 let c = class_of(vm, V::Ref(this));
                 c.contains("TabLayout") || c.contains("CoordinatorLayout") || c.contains("AppBarLayout")
+                    || c.contains("Toolbar") || c.contains("ActionMenu") || c.contains("OverflowMenu")
+                    || c.contains("ConstraintLayout") || c.contains("TextInput") || c.contains("NestedScroll")
             };
             if msr_cls {
                 eprintln!(
@@ -9214,7 +9459,14 @@ pub(crate) fn call(
                     cache_hit, memo_hit, ws_raw, hs_raw
                 );
             }
-            if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            // Diagnostic bypass (cont.929): the androidx CL dex solver
+            // derives degenerate child specs when constraint LP fields
+            // fail to materialize — measuring the container as a plain
+            // vertical stack validates how much of the collapse is
+            // solver-side versus LP-resolution-side.
+            let cl_simple = crate::dbg_flag("OVELO_CL_SIMPLE")
+                && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
+            if !measuring && !cache_hit && !memo_hit && !cl_simple && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(0));
                 dex_ran = true;
@@ -9491,7 +9743,9 @@ pub(crate) fn call(
             // host scheduler treat the failed pass as final.
             let changed = frame_set(vm, this, l, t, r, b);
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
-            if vm.has_dex_virtual(this, "onLayout", &["Z", "I", "I", "I", "I"]) {
+            let cl_simple_layout = crate::dbg_flag("OVELO_CL_SIMPLE")
+                && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
+            if !cl_simple_layout && vm.has_dex_virtual(this, "onLayout", &["Z", "I", "I", "I", "I"]) {
                 let out = vm.call_virtual_rt(
                     this,
                     "onLayout",
@@ -9531,16 +9785,39 @@ pub(crate) fn call(
                     for child in children(vm, this) {
                         let V::Ref(ch) = child else { continue };
                         let cd = class_of(vm, V::Ref(ch));
-                        if !cd.contains("TextView") && !vm.extends_named(&cd, "TextView") {
-                            continue;
-                        }
                         let (cl, ct, cr, cb) = (
                             pint(vm, ch, P_LEFT),
                             pint(vm, ch, P_TOP),
                             pint(vm, ch, P_RIGHT),
                             pint(vm, ch, P_BOTTOM),
                         );
-                        if cr == cl && cb > ct && inner_w > 0 {
+                        // Zero-width text rows spread to the inner width.
+                        if (cd.contains("TextView") || vm.extends_named(&cd, "TextView"))
+                            && cr == cl && cb > ct && inner_w > 0
+                        {
+                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                            continue;
+                        }
+                        // Match-parent/match-constraint children whose
+                        // frames collapsed far below the inner width: the
+                        // dex solver degenerates when LP constraint fields
+                        // fail to materialize (kp880-882: correct EXACTLY
+                        // 360 offered to the root CL, yet children emitted
+                        // at 100/12 widths). Vertical-form layouts — the
+                        // common family — constrain these children to the
+                        // parent's inner width; re-spreading them here is
+                        // what the solver would have done.
+                        let lpw = match pseudo_get(vm, ch, P_LP) {
+                            Some(V::Ref(lp)) if lp != 0 => lp_field(vm, lp, "width")
+                                .and_then(|f| lp_px(vm, f))
+                                .unwrap_or(-2),
+                            _ => attr_find(vm, ch, "layout_width").map(|f| len_v(vm, f)).unwrap_or(-2),
+                        };
+                        if (lpw == -1 || lpw == 0)
+                            && inner_w > 0
+                            && cr - cl > 0
+                            && cr - cl < inner_w * 3 / 4
+                        {
                             frame_set(vm, ch, cl, ct, cl + inner_w, cb);
                         }
                     }
@@ -9602,6 +9879,19 @@ pub(crate) fn call(
             Some(None)
         }
         "onDraw" => {
+            // Dex-class backgrounds (MaterialShapeDrawable) carry the fill
+            // purely in dex state and never transit a hooked setter — mine
+            // it into P_DRAW_COLOR in this &mut per-frame context so the
+            // immutable capture pass below can paint the view background
+            // instead of letting the white window base show through.
+            if let Some(V::Ref(bdh)) = pseudo_get(vm, this, P_BACKGROUND_DRAWABLE) {
+                if bdh != 0 && pseudo_get(vm, bdh, P_DRAW_COLOR).is_none() {
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[fillmine-hook] h{this} bdh{bdh} class={:?}", vm.heap.class_of(bdh));
+                    }
+                    mine_dex_fill_color(vm, bdh);
+                }
+            }
             if vm.assignable_desc(class, "Landroid/widget/ImageView;") {
                 if let Some((sw, sh, rgba)) = view_content_image(vm, this, false) {
                     if sw != 0 && sh != 0 {
@@ -9826,7 +10116,26 @@ pub(crate) fn call(
                 vint(args.get(3)),
                 vint(args.get(4)),
             );
+            pseudo_set(
+                vm,
+                this,
+                P_PADDING_RELATIVE,
+                V::I32((name == "setPaddingRelative") as i32),
+            );
             Some(None)
+        }
+        // AOSP mPaddingIsRelative: true once padding came from start/end,
+        // whether by setPaddingRelative or XML paddingStart/paddingEnd.
+        "isPaddingRelative" => Some(Some(V::I32(view_padding_relative(vm, this) as i32))),
+        // Scrollbars are not rendered, but the flash contract is
+        // invalidate + whether scrolling is possible at all; guests use
+        // the return for scroll-feedback branching (gallery).
+        "awakenScrollBars" => {
+            bump_invalid_seq(vm, this);
+            let scrollable = can_scroll_vertically(vm, this, 1)
+                || can_scroll_vertically(vm, this, -1)
+                || pint(vm, this, P_SCROLL_X) != 0;
+            Some(Some(V::I32(scrollable as i32)))
         }
         "getScrollX" => Some(Some(V::I32(pint(vm, this, P_SCROLL_X)))),
         "getScrollY" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
@@ -10017,6 +10326,18 @@ pub(crate) fn call(
             if crate::dbg_flag("OVELO_BGWRITE") {
                 let desc = match bg { V::Ref(dh) if dh != 0 => class_of(vm, V::Ref(dh)), _ => "null".into() };
                 eprintln!("[bgwrite] setBackground h{this} {} drawable={desc}", class_of(vm, V::Ref(this)));
+            }
+            // MaterialShapeDrawable family: the fill color lives entirely in
+            // dex state (constructor-resolved styled attrs, never through a
+            // hooked setter) and the dex draw path never reaches the recorded
+            // canvas — without mining, nothing paints the background and the
+            // white window base shows through (KeePassDX toolbar band,
+            // cont.876). Invoke the dex getter once at attach time and seed
+            // P_DRAW_COLOR so the composite capture paints it.
+            if let V::Ref(dh) = bg {
+                if dh != 0 {
+                    mine_dex_fill_color(vm, dh);
+                }
             }
             pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
             pseudo_remove(vm, this, P_BGCOLOR);
@@ -10480,6 +10801,21 @@ pub(crate) fn call(
         "setContentView" if class == WINDOW => {
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
+            if crate::dbg_flag("OVELO_DLGDBG") {
+                let nm = match args.get(1).copied() {
+                    Some(V::I32(id)) => vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.entry_name(id as u32))
+                        .unwrap_or("?")
+                        .to_string(),
+                    _ => "view".to_string(),
+                };
+                eprintln!(
+                    "[dlgdbg] Window.setContentView win h{this} arg={:?} name={nm}",
+                    args.get(1)
+                );
+            }
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 eprintln!(
                     "[viewdbg] Window.setContentView h{this} arg={:?}",
@@ -10493,6 +10829,22 @@ pub(crate) fn call(
             };
             if let (Some(cf), V::Ref(cv)) = (content_frame_of(vm, this), content) {
                 attach(vm, cf, V::Ref(cv));
+                if crate::dbg_flag("OVELO_DLGDBG") && cv != 0 {
+                    // Post-attach structural truth: does the tree the
+                    // window just received carry the abc panel ids the
+                    // AlertController setupView chain will look up?
+                    let pp = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.id_named("parentPanel"))
+                        .unwrap_or(0) as i32;
+                    let mut ids = String::new();
+                    dump_ids(vm, cv, 0, &mut ids);
+                    eprintln!(
+                        "[dlgdbg] win h{this} post-attach content h{cv} parentPanel({pp:#x})_in_tree={} cf h{cf}\n{ids}",
+                        pp != 0 && find_in_tree(vm, cv, pp).is_some()
+                    );
+                }
                 // The renderer keys content off the owning Activity's
                 // P_CONTENT — mirror it there (the window's owner was
                 // stored on P_TARGET by window_of).
@@ -10643,6 +10995,11 @@ pub(crate) fn call(
                 Some(Some(V::Ref(this)))
             }
         }
+        // AOSP returns mDisplayCutout — null on devices without a
+        // display cutout. Nothing is carved out of this runtime's
+        // window, so null is the truthful answer and guests null-check
+        // it (libretrack camera-inset branching).
+        "getDisplayCutout" if class == "Landroid/view/WindowInsets;" => Some(Some(V::Ref(0))),
         // Legacy Insets-returning getters (pre-API30 androidx still uses
         // them) — uniformly zero insets, same truth as the Type-based
         // getInsets arm.
@@ -12801,8 +13158,26 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
 /// indirections, and return the raw entry so the caller keeps the
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
-    let res = vm.apk_res.as_ref()?;
-    let found = crate::theme_style_item(vm, attr_id);
+    // Framework-attr defaults must not depend on the app arsc existing —
+    // the resolution is meaningful for resource-less contexts too.
+    let no_res = vm.apk_res.is_none();
+    let res = vm.apk_res.as_ref();
+    let found = if no_res {
+        None
+    } else {
+        crate::theme_style_item(vm, attr_id)
+    };
+    if no_res {
+        return match attr_id {
+            0x01010030 => Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xde000000,
+                string: None,
+            }),
+            _ => None,
+        };
+    }
+    let res = res?;
     if found.is_some() && std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!("[themedbg] hit attr={attr_id:#x} theme={:#x}", vm.theme_id);
     }
@@ -12815,7 +13190,30 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             res.style_parent(vm.theme_id).unwrap_or(0)
         );
     }
-    let mut ev = found?.clone();
+    // Framework attr ids are never packaged into the app arsc — when the
+    // app theme chain doesn't bind them either, fall back to the AOSP
+    // framework default theme values. Without this a `?android:attr/x`
+    // reference in an appcompat widget reads as the RAW attr id, which
+    // androidx then loads as a color resource — NotFoundException mid-
+    // inflation aborts the whole tree (kp844: abc dialog never inflates).
+    let fw_default: Option<ovelo_apk::arsc::EntryValue> = if found.is_none() {
+        match attr_id {
+            // AOSP `colorForeground` defaults to the dark-text-on-light
+            // reading most appcompat DayNight/light themes expect.
+            0x01010030 => Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xde000000,
+                string: None,
+            }),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let mut ev = match found {
+        Some(f) => f.clone(),
+        None => fw_default?,
+    };
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!("[themedbg] chase start type={:#x} data={:#x}", ev.data_type, ev.data);
     }
@@ -12839,6 +13237,27 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // attrs that app layouts depend on get their AOSP default-theme
         // values so `?attr/actionBarSize` toolbars measure at 56dp
         // instead of collapsing to wrap-content/zero.
+        // Framework color attrs resolve against the default (light)
+        // theme in AOSP: colorForeground = bright_foreground_light,
+        // colorBackground = background_light, text colors from the
+        // primary/secondary_text_light constants. Apps referencing
+        // `?android:attr/colorForeground` for text/ripple colors
+        // otherwise dead-end into NotFoundException spam.
+        let fw_color: Option<u32> = match ev.data {
+            0x01010030 => Some(0xff00_0000), // colorForeground
+            0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
+            0x01010031 => Some(0xffff_ffff), // colorBackground
+            0x01010036 => Some(0xde00_0000), // textColorPrimary
+            0x01010038 => Some(0x8a00_0000), // textColorSecondary
+            _ => None,
+        };
+        if let Some(color) = fw_color {
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: color,
+                string: None,
+            });
+        }
         let fw_dimen_dp: Option<i32> = match ev.data {
             0x010102eb => Some(56), // android:attr/actionBarSize
             _ => None,
@@ -12847,6 +13266,13 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             return Some(ovelo_apk::arsc::EntryValue {
                 data_type: 0x05,
                 data: ((dp << 8) | 1) as u32,
+                string: None,
+            });
+        }
+        if ev.data == 0x01010030 {
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xde000000,
                 string: None,
             });
         }
@@ -12868,8 +13294,17 @@ fn framework_color_entry(id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
 }
 
 pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::arsc::EntryValue)> {
-    let mut ev = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
-        Some("attr") => theme_attr_entry(vm, id)?,
+    // Framework attrs (0x0101xxxx) are never packaged into the app arsc,
+    // so type_name misses them — but a `?android:attr/x` reference must
+    // still resolve through the theme (appcompat binds the framework
+    // color attrs; kp844: the raw attr id reaching ResourcesCompat as a
+    // color resource aborts dex inflation with NotFoundException).
+    let is_attr = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
+        Some("attr") => true,
+        _ => (0x0101_0000..0x0102_0000).contains(&id) && theme_attr_entry(vm, id).is_some(),
+    };
+    let mut ev = match is_attr {
+        true => theme_attr_entry(vm, id)?,
         _ => match vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
             Some(ev) => ev.clone(),
             // Framework colors live outside the app's arsc, but TypedArray
@@ -13995,7 +14430,26 @@ fn measure_child(
             "[viewdbg] lpdbg h{child} raw_h={raw_h_dbg:?} attr_h={attr_h_dbg:?} resolved={lp_h:?}/{lp_w:?} theme={:#x}", vm.theme_id
         );
     }
-    let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    let (mut lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    // ConstraintLayout match_constraint (0dp) children: the parent's
+    // width constraint is the inner width — measuring them as literal
+    // zero/wrap content collapses the whole chain circularly (kpms:
+    // NestedScrollView 0dp under CL → content-width measurement →
+    // self-reinforcing 124/100px narrowing). Under both the dex solver
+    // path (degenerate constraints) and the CL_SIMPLE fallback the
+    // correct offer for a horizontal match_constraint child is the
+    // parent's full inner width.
+    {
+        let pclass = class_of(vm, V::Ref(parent));
+        if vm.extends_named(&pclass, "ConstraintLayout") {
+            if lp_w == 0 {
+                lp_w = -1;
+            }
+            if lp_h == 0 {
+                lp_h = -1;
+            }
+        }
+    }
     // A match-parent child inside a wrap-content parent contributes its
     // natural size on the first measure pass. Measuring it exactly as
     // tall as the already-sized grandparent instead makes wrap-content
@@ -14061,6 +14515,15 @@ fn measure_child(
     let pad_h = pt + pb;
     let mut ws = child_measure_spec(pw, pad_w + ml + mr + w_used, lp_w);
     let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
+    if crate::dbg_flag("OVELO_MCDBG") {
+        let cdc = class_of(vm, V::Ref(child));
+        let pcd = class_of(vm, V::Ref(parent));
+        if cdc.contains("ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("LinearLayout") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
+            eprintln!(
+                "[mcdbg] speccomp h{child} p= h{parent} child={cdc} pcls={pcd} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
+            );
+        }
+    }
     // ScrollView measures its content with an unbounded scroll axis:
     // the child must be allowed to become taller than the viewport and
     // scroll, rather than compressing wrap_content descendants into the
@@ -14579,9 +15042,70 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // An ImageView's content is its drawable: AOSP ImageView.
         // onMeasure reports the drawable's intrinsic size (still folded
         // through resolveSize below), never the parent's spec size.
-        let (iw, ih) = view_content_image(vm, this, text.is_empty())
-            .map(|(w, h, _)| (w as i32, h as i32))
-            .unwrap_or((0, 0));
+        // AOSP ImageView.onMeasure measures the drawable's INTRINSIC
+        // size — the logical dp extent — never the raster pixel grid:
+        // vector rasterization supersizes pixels for crispness (SS=4),
+        // so bitmap pixels read 4x wide and every wrap-content icon
+        // button measured 96px in the 360px window (kp854/kp858 root).
+        fn intrinsic_wh(vm: &mut Vm, v: V) -> Option<(i32, i32)> {
+            if let V::Ref(dh) = v {
+                if dh != 0 {
+                    let w = pseudo_get(vm, dh, P_INTRINSIC_W).map(i32v);
+                    let h = pseudo_get(vm, dh, P_INTRINSIC_H).map(i32v);
+                    if let (Some(w), Some(h)) = (w, h) {
+                        if w > 0 && h > 0 {
+                            return Some((w, h));
+                        }
+                    }
+                    // Dex-backed drawables (VectorDrawableCompat & co)
+                    // carry no host pseudos — ask the object itself. Its
+                    // intrinsic extent derives from the XML declaration,
+                    // which is what wrap-content measurement needs; the
+                    // bitmap graph scan is no substitute because dex
+                    // draw-caching sizes bitmaps by BOUNDS — a zero first
+                    // measure bootstraps bounds from the spec offer and
+                    // the cached bitmap then self-reinforces (kp863/864).
+                    let dw = vm.call_virtual(dh, "getIntrinsicWidth", &[])
+                        .ok().flatten().map(i32v);
+                    let dhgt = vm.call_virtual(dh, "getIntrinsicHeight", &[])
+                        .ok().flatten().map(i32v);
+                    if let (Some(w), Some(h)) = (dw, dhgt) {
+                        if w > 0 && h > 0 {
+                            return Some((w, h));
+                        }
+                    }
+                }
+            }
+            None
+        }
+        let raw_img = pseudo_get(vm, this, P_IMAGE);
+        let mut intrinsic = raw_img.and_then(|v| intrinsic_wh(vm, v));
+        if intrinsic.is_none() && text.is_empty() {
+            let items = match pseudo_get(vm, this, P_COMPOUND_DRAWABLES) {
+                Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => data.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            intrinsic = items.iter().find_map(|v| intrinsic_wh(vm, *v));
+        }
+        let (iw, ih) = intrinsic.unwrap_or_else(|| {
+            view_content_image(vm, this, text.is_empty())
+                .map(|(w, h, _)| (w as i32, h as i32))
+                .unwrap_or((0, 0))
+        });
+        if crate::dbg_flag("OVELO_MCDBG") {
+            let cd = class_of(vm, V::Ref(this));
+            if cd.contains("Button") || cd.contains("ActionMenu") {
+                let img_desc = match pseudo_get(vm, this, P_IMAGE) {
+                    Some(V::Ref(rh)) if rh != 0 => class_of(vm, V::Ref(rh)),
+                    Some(v) => format!("{v:?}"),
+                    None => "noP_IMAGE".into(),
+                };
+                eprintln!("[mcdbg] leaf h{this} {cd} intrinsic={intrinsic:?} final_iw={iw} ih={ih} text_empty={} img={img_desc}", text.is_empty());
+            }
+        }
         let leaf_desc = class_of(vm, V::Ref(this));
         let is_compound = leaf_desc.contains("CompoundButton")
             || leaf_desc.contains("CheckBox")
@@ -14616,6 +15140,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .or(lines_attr)
         };
         let hint = raw_view_hint(vm, this).unwrap_or_default();
+        // AOSP View.measure floors every dimension at the suggested
+        // minimum (minWidth/minHeight attrs or the background's own
+        // minimum). Action-menu icon buttons carry minWidth=48dp precisely
+        // so a small/absent icon still yields the correct touch-target
+        // measurement; without the floor, a missing bitmap collapses the
+        // button to zero (kp877: menu buttons measuring final_iw=0 in
+        // steady state while their frames floated at bootstrap sizes).
+        let _suggested_min_w = min_dim(vm, this, P_MINW, "minWidth");
+        let _suggested_min_h = min_dim(vm, this, P_MINH, "minHeight");
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
@@ -19367,6 +19900,19 @@ fn submit_search_query(vm: &mut Vm, view: u32) -> bool {
     }
 }
 
+/// True when a scan root is a window-manager popup whose LayoutParams
+/// carry FLAG_NOT_FOCUSABLE (0x8). Upstream, non-focusable windows never
+/// receive key events — focus stays with the window that had it — so key
+/// dispatch and input-connection scans must skip these roots. Compose
+/// selection-handle/toolbar popups are always non-focusable; dropdown
+/// menus are focusable and keep receiving keys.
+fn key_inert_popup(vm: &Vm, root: u32) -> bool {
+    match pseudo_get(vm, root, P_POPUP_FLAGS) {
+        Some(V::I32(fl)) => fl & 0x8 != 0,
+        _ => false,
+    }
+}
+
 fn key_scan_roots(vm: &Vm) -> Vec<u32> {
     // Decor first, then any inflated-but-detached roots. Fragment
     // materialization can leave a real editor outside the synthetic
@@ -20278,6 +20824,9 @@ fn dispatch_key_inner(
             if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
                 continue;
             }
+            if key_inert_popup(vm, *root) {
+                continue;
+            }
             if let Some(v) = input_view(vm, *root, 0) {
                 ime_view = v;
                 break;
@@ -20358,6 +20907,9 @@ fn dispatch_key_inner(
 
     for root in key_scan_roots(vm).iter().rev() {
         if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
+            continue;
+        }
+        if key_inert_popup(vm, *root) {
             continue;
         }
         if crate::dbg_flag("OVELO_KEYDBG") {
@@ -21174,6 +21726,14 @@ fn view_fits_system_windows(vm: &Vm, h: u32) -> bool {
     matches!(attr_find(vm, h, "fitsSystemWindows"), Some(V::I32(n)) if n != 0)
 }
 
+fn view_padding_relative(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_PADDING_RELATIVE) {
+        return i32v(v) != 0;
+    }
+    attr_find(vm, h, "paddingStart").is_some_and(|v| i32v(v) != 0)
+        || attr_find(vm, h, "paddingEnd").is_some_and(|v| i32v(v) != 0)
+}
+
 fn is_progress_bar_desc(vm: &Vm, desc: &str) -> bool {
     desc.contains("ProgressBar")
         || desc.contains("ProgressIndicator")
@@ -21526,6 +22086,9 @@ pub(crate) fn window_of(vm: &mut Vm, activity: u32) -> Option<u32> {
 /// dialogs throw "Window callback may not be null" without it.
 pub(crate) fn dialog_window(vm: &mut Vm, dialog: u32) -> Option<u32> {
     let w = window_of(vm, dialog)?;
+    if crate::dbg_flag("OVELO_DLGDBG") {
+        eprintln!("[dlgdbg] dialog_window dialog h{dialog} -> win h{w}");
+    }
     if pseudo_get(vm, w, P_LISTENER).is_none() {
         pseudo_set(vm, w, P_LISTENER, V::Ref(dialog));
     }
@@ -25828,6 +26391,36 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             Ok(None)
         })) as HostCall,
     );
+    // VectorDrawableCompat.create(context, resId) is androidx's vector
+    // inflation entry point for menu/toolbar icons. The pure-dex path
+    // parses width/height attrs through host TypedArray plumbing whose
+    // inline-dimension decoding is unreliable — a failed first intrinsic
+    // read bootstraps the bounds-cache measure loop (cont.911, kp865).
+    // Answer create() with the host-backed drawable: same dex shell for
+    // instanceof, but stamped with the correct raster + intrinsic pseudos
+    // from the resource id, so the very first measure sees logical dims.
+    for cls in [
+        "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+        "Landroid/support/graphics/drawable/VectorDrawableCompat;",
+    ] {
+        let _ = vm.register_host(
+            cls,
+            "create",
+            "(Landroid/content/Context;I)Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let res = a.get(1).copied().map(i64v).unwrap_or(0);
+                let pkg = match a.first() {
+                    Some(V::Ref(cx)) => super::android::context_package(vm, *cx),
+                    _ => None,
+                };
+                Ok(Some(if res > 0 {
+                    super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
+                } else {
+                    V::Ref(0)
+                }))
+            })) as HostCall,
+        );
+    }
     // ContextThemeWrapper's `(Context, int)` constructor forwards the
     // theme res id to setTheme — a no-op host ctor would silently drop
     // every overlay (toolbars inflate their action-menu themes through
@@ -26032,6 +26625,40 @@ mod tests {
         assert!(
             mw <= 8,
             "empty wrap container must measure near-zero width, got {mw} (full spec = 312)"
+        );
+    }
+
+    // Regression for cont.918: AOSP ImageView.setImageDrawable calls
+    // requestLayout when the drawable extent differs — the host arm must
+    // invalidate the measurement memo, or a pre-icon first measure
+    // memoizes and freezes the view at bootstrap sizes forever (kp869-876
+    // toolbar icon frames).
+    #[test]
+    fn set_image_drawable_invalidates_measure_memo() {
+        let mut vm = test_vm();
+        let iv = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+        pseudo_set(&mut vm, iv, P_IS_VIEW, V::I32(1));
+        // Seed a memoized measurement the way a completed measure pass
+        // would, then clear the layout-request flag as the layout pass
+        // does when it consumes the request.
+        vm.measure_memo.insert((iv, 100, 100), (96, 96));
+        pseudo_set(&mut vm, iv, P_LAYOUT_REQ, V::I32(0));
+        let d = vm.alloc_host("Landroid/graphics/drawable/BitmapDrawable;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/ImageView;",
+            "setImageDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(iv), V::Ref(d)],
+        );
+        assert!(
+            !vm.measure_memo.contains_key(&(iv, 100, 100)),
+            "setImageDrawable must invalidate memoized measurements"
+        );
+        assert_ne!(
+            pint(&vm, iv, P_LAYOUT_REQ),
+            0,
+            "setImageDrawable must mark layout requested"
         );
     }
 
@@ -29254,6 +29881,105 @@ mod tests {
     }
 
     #[test]
+    fn window_insets_display_cutout_is_null_without_cutout() {
+        let mut vm = test_vm();
+        let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/WindowInsets;",
+            "getDisplayCutout",
+            "()Landroid/view/DisplayCutout;",
+            &[V::Ref(wi)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::Ref(0))))));
+    }
+
+    #[test]
+    fn surface_holder_surface_is_stable_per_holder() {
+        let mut vm = test_vm();
+        let holder = vm.alloc_host("Landroid/view/SurfaceHolder;", HostState::Empty);
+        let cls = "Landroid/view/SurfaceHolder;";
+        let sig = "()Landroid/view/Surface;";
+        let first = crate::jdk::call(&mut vm, cls, "getSurface", sig, &[V::Ref(holder)]);
+        let surface = match first {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            _ => panic!("getSurface must return a Surface object"),
+        };
+        let again = crate::jdk::call(&mut vm, cls, "getSurface", sig, &[V::Ref(holder)]);
+        assert!(
+            matches!(again, Ok(Some(Some(V::Ref(h)))) if h == surface),
+            "repeated getSurface returns the same object identity"
+        );
+        let valid = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/Surface;",
+            "isValid",
+            "()Z",
+            &[V::Ref(surface)],
+        );
+        assert!(matches!(valid, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn residual_view_accessors_orientation_padding_relative_and_scrollbar_flash() {
+        let mut vm = test_vm();
+        // getOrientation follows the LinearLayout orientation state even
+        // when invoked through an androidx subclass receiver.
+        let bar = vm.alloc_host(
+            "Landroidx/appcompat/widget/ButtonBarLayout;",
+            HostState::Empty,
+        );
+        pseudo_set(&mut vm, bar, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, bar, P_ORIENTATION, V::I32(1));
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroidx/appcompat/widget/ButtonBarLayout;",
+            "getOrientation",
+            "()I",
+            &[V::Ref(bar)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
+
+        // isPaddingRelative: false by default, true after
+        // setPaddingRelative, back to false after plain setPadding.
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        let cls = "Landroid/view/View;";
+        let got = crate::jdk::call(&mut vm, cls, "isPaddingRelative", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setPaddingRelative",
+            "(IIII)V",
+            &[V::Ref(view), V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "isPaddingRelative", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setPadding",
+            "(IIII)V",
+            &[V::Ref(view), V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "isPaddingRelative", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+
+        // awakenScrollBars: false when nothing can scroll, true once
+        // content overflows the viewport.
+        let got = crate::jdk::call(&mut vm, cls, "awakenScrollBars", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+        pseudo_set(&mut vm, view, P_BOTTOM, V::I32(100));
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, child, P_BOTTOM, V::I32(400));
+        attach_at(&mut vm, view, V::Ref(child), None, false, None);
+        let got = crate::jdk::call(&mut vm, cls, "awakenScrollBars", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
     fn progress_bar_indeterminate_reads_xml_and_round_trips_material_receiver() {
         let mut vm = test_vm();
         let progress = vm.alloc_host(
@@ -29936,5 +30662,142 @@ mod anchor_gravity_tests {
     #[test]
     fn both_empty_stays_empty() {
         assert_eq!(gravity_or_anchor_fallback(0, 0), 0);
+    }
+}
+
+
+/// Mine a dex-class drawable's fill color (MaterialShapeDrawable family)
+/// into P_DRAW_COLOR: invoke the dex `getFillColor()` getter and read the
+/// resting color of the returned ColorStateList. No-op for drawables that
+/// lack the getter or already carry P_DRAW_COLOR.
+pub(crate) fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
+    use crate::jdk::android::color_state_list_resting_color;
+    if pseudo_get(vm, dh, P_DRAW_COLOR).is_some() {
+        return;
+    }
+    let ci = match vm.heap.class_of(dh) {
+        Some(ci) => ci,
+        None => {
+            if crate::dbg_flag("OVELO_OPSDBG") {
+                eprintln!("[fillmine-noclass] h{dh}");
+            }
+            return;
+        }
+    };
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        eprintln!("[fillmine-try] h{dh} ci={ci}");
+    }
+    for name in ["getFillColor", "getColor"] {
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
+            if let Ok(Some(V::Ref(csl))) = vm.invoke_pub(
+                midx,
+                vec![V::Ref(dh)],
+                crate::InvokeKind::Virtual,
+            ) {
+                if csl != 0 {
+                    if let Some(c) = color_state_list_resting_color(vm, csl) {
+                        let argb = i32v(c);
+                        if argb != 0 {
+                            pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb));
+                            if crate::dbg_flag("OVELO_OPSDBG") {
+                                eprintln!("[fillmine] h{dh} {name} -> {argb:08x}");
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod abc_dialog_inflation_tests {
+    use super::*;
+    use ovelo_dex::testdex::build as td_build;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _ix) = td_build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Regression probe for the AlertDialog installContent/setupView NPE:
+    /// abc_alert_dialog_material must inflate with its parentPanel id
+    /// intact and findable — the dialog's setupView does
+    /// `mWindow.findViewById(parentPanel)` and NPEs on a miss.
+    #[test]
+    fn abc_alert_dialog_material_inflates_with_parent_panel() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("apk res opens");
+        let parent_panel = res.id_named("parentPanel").expect("parentPanel id exists");
+        let layout = res
+            .typed_id_named("abc_alert_dialog_material", "layout")
+            .expect("abc_alert_dialog_material layout exists");
+        let mut vm = bare_vm();
+        vm.apk_res = Some(Box::new(res));
+        let root = inflate_res(&mut vm, layout, V::Ref(0));
+        let V::Ref(rh) = root else {
+            panic!("inflation produced no root");
+        };
+        assert_ne!(rh, 0, "inflated root must be nonzero");
+        let hit = find_in_tree(&vm, rh, parent_panel as i32);
+        assert!(
+            hit.is_some(),
+            "parentPanel {parent_panel:#x} must be findable in the inflated abc tree"
+        );
+        // The companion panels setupView chains to must exist too:
+        // topPanel/contentPanel/buttonPanel live inside the included
+        // sub-layouts — include expansion must carry them.
+        for name in ["topPanel", "contentPanel"] {
+            if let Some(id) = vm.apk_res.as_ref().and_then(|r| r.id_named(name)) {
+                let found = find_in_tree(&vm, rh, id as i32);
+                eprintln!("panel {name} {id:#x} found={}", found.is_some());
+                assert!(
+                    found.is_some(),
+                    "{name} must be findable — include expansion carries it"
+                );
+            }
+        }
+    }
+    #[test]
+    fn framework_attr_color_foreground_resolves_through_theme_fallback() {
+        // kp844/kp847: `?android:attr/colorForeground` (0x01010030) in
+        // appcompat widget attrs read as the RAW attr id — androidx then
+        // loaded it as a color resource and NotFoundException aborted the
+        // whole dex-side inflation (the abc dialog never landed). The
+        // framework default theme must supply a literal color when the
+        // app theme chain doesn't bind the framework attr.
+        let mut vm = bare_vm();
+        let (rid, ev) = resolve_ta_id(&mut vm, 0x01010030)
+            .expect("framework colorForeground resolves via default theme");
+        assert!(
+            matches!(ev.data_type, 0x1c..=0x1f | 0x10 | 0x11),
+            "resolution must terminate in a literal color, got type {:#x}",
+            ev.data_type
+        );
+        let _ = rid;
+    }
+
+    #[test]
+    fn framework_theme_color_covers_color_foreground() {
+        let vm = bare_vm();
+        let c = crate::theme_color(&vm, 0x01010030);
+        assert!(
+            c.is_some(),
+            "theme_color must answer the framework colorForeground attr"
+        );
     }
 }

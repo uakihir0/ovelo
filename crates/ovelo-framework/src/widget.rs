@@ -791,6 +791,10 @@ pub struct Button {
     pub radius: i32,
     /// Background fill.
     pub bg: Color,
+    /// ImageButton-classed: no-bg fallback is transparent, not the
+    /// legacy gray text-button chrome — Android's image-button default
+    /// is the selectable-item ripple, invisible at rest.
+    pub image_button: bool,
     /// `setOnClickListener` — fired on tap inside the rect.
     pub on_click: Option<Box<dyn FnMut()>>,
 }
@@ -802,6 +806,7 @@ impl Button {
             tv: TextView::new(text, text_size, color, fonts),
             radius: 4,
             bg: Color::srgb(0xDD, 0xDD, 0xDD),
+            image_button: false,
             on_click: None,
         };
         b.tv.view.padding = (12, 12, 12, 12);
@@ -856,10 +861,26 @@ impl Drawable for Button {
     fn draw(&mut self, c: &mut Canvas) {
         c.multiply_alpha(self.tv.view.alpha);
         let s = self.tv.view.measured;
+        // An image-carrying button (ImageButton/AppCompatImageButton)
+        // falls back to a transparent face, not the legacy gray button
+        // chrome: Android's image-button default background is the
+        // selectable-item ripple, invisible at rest. The gray face is
+        // only the legacy text-button default.
+        let face = self.tv.view.background.unwrap_or_else(|| {
+            // Icon buttons carry no label: a textless button (the
+            // overflow menu button, nav icons) is transparent at rest
+            // in every Android theme — the gray face is the legacy
+            // labeled-button default only.
+            if self.image_button || self.tv.view.image.is_some() || self.tv.text.is_empty() {
+                Color::from_srgb8(0, 0, 0, 0)
+            } else {
+                self.bg
+            }
+        });
         c.draw_round_rect(
             Rect::new(self.tv.view.left, self.tv.view.top, s.w, s.h),
             self.radius,
-            Paint::color(self.tv.view.background.unwrap_or(self.bg)),
+            Paint::color(face),
         );
         // An ImageView-style src (FAB icon, ImageButton) draws centered
         // inside the bounds, fit-center scaled down when larger.
@@ -1406,5 +1427,48 @@ mod tests {
             replay_guest_ops(&mut c, &ops);
         }
         assert_eq!(surf.pixel(15, 40).a, 255);
+    }
+
+    #[test]
+    fn image_button_falls_back_to_transparent_face_not_gray() {
+        // Regression for the KeePassDX gray slabs: an ImageButton whose
+        // dex background is a transparent-at-rest ripple captures no
+        // background color; the draw must NOT fall back to the legacy
+        // gray text-button chrome — Android's image-button default is
+        // the selectable-item ripple, invisible at rest.
+        let fonts = Rc::new(ovelo_ui::font::FontSet::new());
+        let mut b = Button::new("", 16.0, Color::srgb(0x20, 0x20, 0x20), fonts);
+        b.tv.view.image = Some((8, 8, Rc::new(vec![0u8; 8 * 8 * 4])));
+        b.tv.view.measured = Size { w: 48, h: 48 };
+        b.tv.view.layout(0, 0);
+        let mut surf = Surface::new(64, 64).unwrap();
+        {
+            // White surface underneath: any gray face would read as
+            // gray; a transparent face leaves the white untouched.
+            let fs = ovelo_ui::font::FontSet::new();
+            let mut c = Canvas::new(&mut surf, &fs);
+            b.draw(&mut c);
+        }
+        let (r, g, bl, a) = surf.pixel(24, 24).straight();
+        assert!(
+            !(r == 0xDD && g == 0xDD && bl == 0xDD),
+            "image button must not paint the legacy gray face (got {r:02x}{g:02x}{bl:02x} a={a})"
+        );
+    }
+
+    #[test]
+    fn text_button_keeps_legacy_gray_face() {
+        let fonts = Rc::new(ovelo_ui::font::FontSet::new());
+        let mut b = Button::new("OK", 16.0, Color::srgb(0x20, 0x20, 0x20), fonts);
+        b.tv.view.measured = Size { w: 88, h: 48 };
+        b.tv.view.layout(0, 0);
+        let mut surf = Surface::new(100, 64).unwrap();
+        {
+            let fs = ovelo_ui::font::FontSet::new();
+            let mut c = Canvas::new(&mut surf, &fs);
+            b.draw(&mut c);
+        }
+        let (r, _, _, _) = surf.pixel(2, 2).straight();
+        assert_eq!(r, 0xDD, "text button keeps the legacy gray face");
     }
 }

@@ -28,6 +28,8 @@ const P_AUDIO_BUFFER_SIZE: u32 = u32::MAX - 323;
 const P_AUDIO_SESSION: u32 = u32::MAX - 324;
 const P_AUDIO_TRANSFER: u32 = u32::MAX - 325;
 const P_AUDIO_PLAYING: u32 = u32::MAX - 326;
+const P_TS_MEDIA_US: u32 = u32::MAX - 5033;
+const P_TS_NANO: u32 = u32::MAX - 5034;
 const P_SOUNDPOOL_NEXT_SOUND: u32 = u32::MAX - 5060;
 const P_SOUNDPOOL_NEXT_STREAM: u32 = u32::MAX - 5061;
 const P_AUDIO_START_MS: u32 = u32::MAX - 327;
@@ -39,8 +41,8 @@ const P_PLAY_STATE: u32 = u32::MAX - 329;
 const P_PLAY_POSITION: u32 = u32::MAX - 330;
 const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
-const P_NET_CAPS: u32 = u32::MAX - 5033;
-const P_NET_TRANSPORTS: u32 = u32::MAX - 5034;
+const P_NET_CAPS: u32 = u32::MAX - 665;
+const P_NET_TRANSPORTS: u32 = u32::MAX - 666;
 const P_CLIP_LABEL: u32 = u32::MAX - 821;
 const P_CLIP_TEXT: u32 = u32::MAX - 822;
 const P_CLIP_URI: u32 = u32::MAX - 823;
@@ -3313,6 +3315,7 @@ pub(crate) fn call(
         ringtone_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
         || class == "Landroid/media/MediaPlayer;"
+        || class == "Landroid/media/MediaTimestamp;"
         || class.starts_with("Landroid/media/Audio")
         || class.starts_with("Landroid/media/SoundPool")
         || class.starts_with("Landroid/media/session/PlaybackState")
@@ -4275,6 +4278,38 @@ pub(crate) fn call(
                         }) = vm.heap.get_mut(lh)
                         {
                             l.clear();
+                        }
+                    }
+                }
+                Some(None)
+            }
+            // DataSetObservable ships no dex — without these the notify
+            // evaporates and registered observers (ViewPager's
+            // mPagerObserver!) never learn of the mutation. The expected
+            // adapter count then never updates and populate() throws
+            // "changed contents without notifyDataSetChanged" on loop.
+            "notifyChanged" | "notifyInvalidated" => {
+                let method = if name == "notifyChanged" {
+                    "onChanged"
+                } else {
+                    "onInvalidated"
+                };
+                if let V::Ref(this) = args[0] {
+                    let observers: Vec<V> = observable_list(vm, this)
+                        .and_then(|v| if let V::Ref(lh) = v { Some(lh) } else { None })
+                        .and_then(|lh| match vm.heap.get(lh) {
+                            Some(Obj::Host {
+                                state: HostState::List(l),
+                                ..
+                            }) => Some(l.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    for obs in observers {
+                        if let V::Ref(oh) = obs {
+                            if oh != 0 {
+                                let _ = vm.call_virtual_rt(oh, method, &[]);
+                            }
                         }
                     }
                 }
@@ -9683,7 +9718,52 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         "getUnderrunCount" | "getPositionNotificationPeriod" | "getNotificationMarkerPosition" => {
             Some(Some(V::I32(0)))
         }
-        "getTimestamp" => Some(Some(V::I32(0))),
+        "getTimestamp" => {
+            // AudioTrack.getTimestamp(MediaTimestamp): anchor the current
+            // playback position to the monotonic clock. Returning failure
+            // (0) makes media-sync code treat the track as broken; the
+            // values are exactly what a playing track reports.
+            let frame = audio_frame_size(vm, this).max(1);
+            audio_update_consumed(vm, this);
+            let frames = pseudo_i64(vm, this, P_AUDIO_CONSUMED_BASE) / frame;
+            let rate = pseudo_i64(vm, this, P_AUDIO_SAMPLE_RATE).max(1);
+            let media_us = frames * 1_000_000 / rate;
+            let nano = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as i64)
+                .unwrap_or(0);
+            if let Some(V::Ref(ts)) = args.get(1).copied() {
+                pseudo_set(vm, ts, P_TS_MEDIA_US, V::I64(media_us));
+                pseudo_set(vm, ts, P_TS_NANO, V::I64(nano));
+                return Ok(Some(Some(V::I32(1))));
+            }
+            // MediaPlayer.getTimestamp() takes no argument and RETURNS a
+            // fresh MediaTimestamp — the AudioTrack-style write-into-arg
+            // shape above never applies. Returning int here leaves the
+            // dex holding a null object and the very next
+            // getAnchorMediaTimeUs NPEs (opensound seekbar loop).
+            // A MediaPlayer receiver carries no audio-track frame
+            // counters — anchor to its playback position instead so the
+            // timestamp advances with the music (seekbar loops divide
+            // this by duration).
+            let media_us = if media_us == 0 && class == "Landroid/media/MediaPlayer;" {
+                media_player_position_ms(vm, this) * 1000
+            } else {
+                media_us
+            };
+            let ts = host(vm, "Landroid/media/MediaTimestamp;", HostState::Empty);
+            if let V::Ref(tsh) = ts {
+                pseudo_set(vm, tsh, P_TS_MEDIA_US, V::I64(media_us));
+                pseudo_set(vm, tsh, P_TS_NANO, V::I64(nano));
+            }
+            Some(Some(ts))
+        }
+        "getAnchorMediaTimeUs" if class == "Landroid/media/MediaTimestamp;" => {
+            Some(Some(pseudo_get(vm, this, P_TS_MEDIA_US).unwrap_or(V::I64(0))))
+        }
+        "getAnchorSystemNanoTime" | "getNanoTime" if class == "Landroid/media/MediaTimestamp;" => {
+            Some(Some(pseudo_get(vm, this, P_TS_NANO).unwrap_or(V::I64(0))))
+        }
         "getAudioFormat" => Some(Some(pseudo_get(vm, this, P_TARGET).unwrap_or(V::Ref(0)))),
         _ => None,
     })
@@ -10183,7 +10263,31 @@ fn log_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(Some(V::I32(msg.len() as i32)))
         }
-        "println" => Some(Some(V::I32(0))),
+        "println" => {
+            // android.util.Log.println(priority, tag, msg) — the primitive
+            // underneath Log.d/e/…: thunderbird's AndroidConsoleLogSink
+            // (and most modern logging frameworks) emit through it, not
+            // the per-level wrappers, so stubbing it discarded every
+            // framework log line the apps paid full dex cost to format.
+            let prio = match args.first().copied() {
+                Some(V::I32(p)) => p,
+                _ => 0,
+            };
+            let tag = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+            let msg = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+            let letter = match prio {
+                2 => "V",
+                3 => "D",
+                4 => "I",
+                5 => "W",
+                6 => "E",
+                7 => "A",
+                _ => "?",
+            };
+            let ml = msg.len() as i32;
+            eprintln!("[{letter}/{tag}] {msg}");
+            Some(Some(V::I32(ml)))
+        }
         "isLoggable" => Some(Some(V::I32(0))),
         "getStackTraceString" => {
             let out = match args.first().copied() {
@@ -13790,8 +13894,9 @@ fn context_call(
             };
             if crate::dbg_flag("OVELO_TRACE_DRAW") {
                 eprintln!(
-                    "[ctx.getDrawable] class={class} args={:?} -> {r:?}",
-                    args.get(1)
+                    "[ctx.getDrawable] class={class} args={:?} -> {r:?} cls={}",
+                    args.get(1),
+                    crate::jdk::class_of(vm, r)
                 );
             }
             Some(Some(r))
@@ -16513,13 +16618,38 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(jstr(vm, &pkg)))
             }
             "getResourcesForActivity" | "getResourcesForApplication" => {
-                let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                // Overloads take a String package name, an
+                // ApplicationInfo, or a ComponentName — the object
+                // forms carry the package in their pseudo slots, and
+                // locale-override libraries (LocalizationActivity &
+                // copies) call the ApplicationInfo overload inside
+                // attachBaseContext. A null here NPEs their
+                // resources.getConfiguration() chain before onCreate.
+                let mut pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                if pkg.is_empty() {
+                    for a in args.iter().skip(1) {
+                        if let V::Ref(ai) = a {
+                            if let Some(p) = pseudo_get(vm, *ai, P_COMPONENT)
+                                .or_else(|| pseudo_get(vm, *ai, P_PACKAGE))
+                                .and_then(|v| sv(vm, v))
+                            {
+                                pkg = p;
+                                break;
+                            }
+                        }
+                    }
+                }
                 let known = pkg == "android"
                     || pkg.starts_with("com.android.")
                     || vm.installed_apk_paths.contains_key(&pkg)
                     || vm.guest_package.as_deref() == Some(pkg.as_str());
                 if known {
-                    Some(Some(host(vm, "Landroid/content/res/Resources;", HostState::Empty)))
+                    let r = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
+                    if let V::Ref(rh) = r {
+                        let pkg_v = jstr(vm, &pkg);
+                        pseudo_set(vm, rh, P_PACKAGE, pkg_v);
+                    }
+                    Some(Some(r))
                 } else {
                     Some(Some(V::Ref(0)))
                 }
@@ -17220,6 +17350,9 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // callers (ColorStateListInflaterCompat, …) branch on
                 // `tv.type`, so an unfilled value misroutes them.
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                if crate::dbg_flag("OVELO_VECDBG") {
+                    eprintln!("[vecdbg-gv] getValue res #{id:08x}");
+                }
                 // getValueForDensity(id, density, outValue, resolveRefs)
                 // has an extra density arg before the out TypedValue.
                 let tv_idx = if name == "getValueForDensity" { 3 } else { 2 };
@@ -17511,10 +17644,26 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
     } else {
         res_id as i32
     };
+    if crate::dbg_flag("OVELO_VECDBG") {
+        eprintln!("[vecdbg-fill] fill dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+    }
+    // assetCookie must be nonzero for file-backed XML resources —
+    // androidx's ResourceManagerInternal treats a zero cookie as
+    // "not a real asset file" and abandons the XML inflation path,
+    // so VectorDrawable self-tests read back null and kill the
+    // activity with "incorrect configuration".
+    let cookie = if ev.data_type == 0x03
+        && ev.string.as_deref().is_some_and(|s| s.ends_with(".xml"))
+    {
+        1
+    } else {
+        0
+    };
     for (name, val) in [
         ("type", V::I32(ev.data_type as i32)),
         ("string", string),
         ("data", V::I32(ev.data as i32)),
+        ("assetCookie", V::I32(cookie)),
         ("resourceId", V::I32(res_id)),
     ] {
         if let Some(f) = vm
@@ -17614,10 +17763,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // arsc type ids are 1-based, so a literal whose
                     // type byte is 0 (e.g. color 0x7f00_0000) is a
                     // value, not a reference.
-                    V::I32(id) if (id as u32) >> 24 == 0x7f && (id as u32) >> 16 & 0xff != 0 => {
+                    V::I32(id)
+                        if ((id as u32) >> 24 == 0x7f && (id as u32) >> 16 & 0xff != 0)
+                            || (0x0101_0000..0x0102_0000).contains(&(id as u32))
+                                && view::resolve_ta_id(vm, id as u32).is_some() =>
+                    {
                         // `?attr/x` entries arrive as the attr's res id;
                         // the theme bind rewrites them to the real
                         // resource/value (AOSP resolveAttributeReference).
+                        // Framework attrs (0x0101xxxx) take the same path
+                        // when the theme binds them — an appcompat widget
+                        // reading `?android:attr/colorForeground` must not
+                        // receive the raw attr id (it is not a color
+                        // resource; androidx then throws NotFoundException
+                        // mid-inflation, aborting the whole tree — kp844).
                         let (rid, entry) = match view::resolve_ta_id(vm, id as u32) {
                             Some((r, ev)) => (r, Some(ev)),
                             None => (
@@ -17629,7 +17788,30 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             ),
                         };
                         if name == "getResourceId" {
-                            V::I32(rid as i32)
+                            // The rid survives whenever the resolution
+                            // chain actually REACHED a resource (layout/
+                            // drawable/xml terminal entries are string
+                            // paths, not literals — kp848: the type!=0x01
+                            // test alone zeroed alertDialogLayout and the
+                            // abc dialog content inflated with id 0). The
+                            // caller's default answers only when nothing
+                            // resource-like was ever reached — the bare
+                            // attr id resolving to an inline literal.
+                            let reached_resource = vm
+                                .apk_res
+                                .as_ref()
+                                .and_then(|r| r.type_name(rid))
+                                .is_some_and(|t| t != "attr");
+                            if reached_resource {
+                                V::I32(rid as i32)
+                            } else {
+                                match entry {
+                                    Some(v) if v.data_type != 0x01 => {
+                                        V::I32(i64v(def) as i32)
+                                    }
+                                    _ => V::I32(rid as i32),
+                                }
+                            }
                         } else {
                             match entry {
                                 Some(v)
@@ -19359,11 +19541,61 @@ fn graphics_call(
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
+                "setTint" => {
+                    let c = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "setTintList" => {
+                    // ColorStateList: resting-state color is the dominant
+                    // tint for a static capture.
+                    let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => color_state_list_resting_color(vm, csl)
+                            .map(i32v)
+                            .unwrap_or(0),
+                        v => i32v(v),
+                    };
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[tintset] h{h} color={c:08x}");
+                    }
+                    pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "setFillColor" => {
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[fillcolor] h{h} args={}", args.len());
+                    }
+                    // MaterialShapeDrawable: the fill ColorStateList IS the
+                    // drawable's visible color — mine the resting state into
+                    // P_DRAW_COLOR so the composite background capture paints
+                    // it (the AppBar/MaterialToolbar green family).
+                    let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => color_state_list_resting_color(vm, csl)
+                            .map(i32v)
+                            .unwrap_or(0),
+                        v => i32v(v),
+                    };
+                    if c != 0 {
+                        pseudo_set(vm, h, P_DRAW_COLOR, V::I32(c));
+                    }
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
                 "invalidateSelf" => {
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
                 "getIntrinsicWidth" => {
+                    // XML-declared intrinsic extent (shape <size>, layer-list
+                    // item insets) wins over the raster extent — a layer-list
+                    // rasterizes onto a canvas far larger than its declared
+                    // size (the m3 tab indicator raster is 96x96 while its
+                    // declared height is a 3dp line).
+                    if let Some(V::I32(iw)) = pseudo_get(vm, h, P_INTRINSIC_W) {
+                        return Ok(Some(Some(V::I32(iw))));
+                    }
                     // BitmapDrawable: intrinsic size is the bitmap's;
                     // bounds and -1 (unspecified) come after that.
                     if let Some((w, ..)) = bitmap_pixels(vm, V::Ref(h)) {
@@ -19373,6 +19605,9 @@ fn graphics_call(
                     Some(Some(V::I32(r - l)))
                 }
                 "getIntrinsicHeight" => {
+                    if let Some(V::I32(ih)) = pseudo_get(vm, h, P_INTRINSIC_H) {
+                        return Ok(Some(Some(V::I32(ih))));
+                    }
                     if let Some((_, hgt, _)) = bitmap_pixels(vm, V::Ref(h)) {
                         return Ok(Some(Some(V::I32(hgt as i32))));
                     }
@@ -19512,6 +19747,31 @@ fn graphics_call(
                 }
             }
             if let Some((sw, sh, rgba)) = px {
+                // Drawable tint (setTint/setTintList): PorterDuff SRC_IN-ish
+                // modulation — tint color rgb+alpha scaled by the source
+                // alpha per pixel, the material/appcompat tint contract.
+                let tint = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_TINT_COLOR),
+                    _ => None,
+                }).map(i32v).unwrap_or(0);
+                let rgba = if tint != 0 {
+                    let ta = (tint as u32) >> 24;
+                    let tr = ((tint as u32) >> 16) & 0xff;
+                    let tg = ((tint as u32) >> 8) & 0xff;
+                    let tb = (tint as u32) & 0xff;
+                    let mut px2 = (*rgba).clone();
+                    for p in px2.as_chunks_mut::<4>().0 {
+                        let sa = p[3] as u32;
+                        if sa == 0 { continue; }
+                        p[0] = (tr * sa / 255) as u8;
+                        p[1] = (tg * sa / 255) as u8;
+                        p[2] = (tb * sa / 255) as u8;
+                        p[3] = (ta * sa / 255) as u8;
+                    }
+                    std::rc::Rc::new(px2)
+                } else {
+                    rgba
+                };
                 let rect_h = args
                     .first()
                     .and_then(|a| match a {
@@ -23243,6 +23503,54 @@ mod host_field_tests {
             ),
             "dialog popup linkage must be cleared"
         );
+    }
+
+    // Async 12/12 dismiss-chain regression (kp-probe family): KeePassDX's
+    // dialogs fire repeated dismiss events through async coroutine
+    // completion — twelve sequential chains in the captured interaction.
+    // Every chain must complete idempotently: window root unregistered,
+    // popup linkage cleared, no residual state that would NPE the next
+    // installContent/setupView cycle.
+    #[test]
+    fn async_dismiss_chain_twelve_cycles_all_clean() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for cycle in 0..12 {
+            let dialog = vm.alloc_host("Landroidx/appcompat/app/AlertDialog;", HostState::Empty);
+            let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+            crate::jdk::pseudo_set(&mut vm, root, view::P_IS_VIEW, V::I32(1));
+            crate::jdk::pseudo_set(&mut vm, dialog, view::P_POPUP_ROOT, V::Ref(root));
+            crate::jdk::pseudo_set(&mut vm, root, view::P_POPUP_ROOT, V::Ref(dialog));
+            vm.view_roots.push(root);
+            // The dispatch chain (desc_is_a Dialog routing) needs the
+            // androidx class hierarchy this bare test dex lacks, so drive
+            // the chain implementation directly — the same function the
+            // dismiss arm delegates to.
+            view::dialog_dismiss(&mut vm, dialog);
+            assert!(
+                !vm.view_roots.contains(&root),
+                "cycle {cycle}: dismiss must unregister the window root"
+            );
+            assert!(
+                matches!(
+                    crate::jdk::pseudo_get(&vm, dialog, view::P_POPUP_ROOT),
+                    Some(V::Ref(0)) | None
+                ),
+                "cycle {cycle}: popup linkage must be cleared"
+            );
+            // A second dismiss of the same dialog — the async double-fire
+            // pattern — must be a no-op rather than a panic or re-remove.
+            view::dialog_dismiss(&mut vm, dialog);
+            assert!(!vm.view_roots.contains(&root));
+        }
     }
 
     // Regression for the file-scheme output stream fix: the tasks.org

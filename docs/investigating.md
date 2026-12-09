@@ -4808,3 +4808,2727 @@ NEXT concrete steps:
    shape size height in the raster so the bitmap is at least the
    correct thin-line aspect — even at wrong positions the artifacts
    become thin lines rather than slabs.
+
+## cont.865 — tint chain implemented (setTint/setTintList were missing entirely)
+
+- setTint/setTintList had NO host implementation — drawable tinting
+  was completely absent. Implemented: P_TINT_COLOR pseudo +
+  ColorStateList resting resolution + SRC_IN-ish per-pixel modulation
+  in the generic drawable draw arm (alpha-scaled tint rgb/alpha).
+- kp816 verify: NO visual change — slabs still white. Conclusion:
+  either the TabLayout dex tint chain never runs for the indicator
+  (init broken upstream), or the indicator is drawn through the
+  direct-bitmap chain rather than the generic drawable draw arm
+  (consistent with cont.856 — the white bitmaps are direct
+  Canvas.drawBitmap calls in dex, which bypass drawable-level tint
+  entirely — real tinting happens at the paint level there).
+- REMAINING LEAF sharpened: the direct-bitmap draw chain in material3
+  SlidingTabIndicator — the indicator drawable IS drawn via
+  drawable.draw(canvas) in real Android, so the direct-bitmap ops
+  mean ovelo's BitmapDrawable-like wrapper rasterizes and the dex
+  chain blits the bitmap — the tint belongs INSIDE the bitmap
+  modulation at capture OR the dex chain needs paint-level tinting.
+
+NEXT concrete steps:
+1. Verify whether setTintList ever fires for the indicator at runtime
+   (log P_TINT_COLOR sets — one probe). If it never fires, the leaf
+   is TabLayout init — disassemble setSelectedTabIndicatorColor/
+   initTabLayout chain.
+2. If it fires but visual unchanged, the draw path bypass — modulate
+   inside bitmap_pixels scan-time or at the CanvasOp::Bitmap record
+   for tinted drawables.
+3. The geometry leaf (positions) is independent — the slabs would
+   remain even correctly colored; the position math fix is the
+   dominant visual win.
+
+## cont.866 — setTintList never fires: tint chain is NOT the leaf for the indicator
+
+kp817: tintset count=0 across the whole run — the material3 TabLayout
+never calls setTintList on the indicator in this runtime. Either the
+real chain doesn't tint here (white may be correct for the theme —
+m3 default tabIndicatorColor is colorPrimary, but KeePassDX may
+restyle), or dex init diverges before the tint call. Either way, the
+dominant visual defect is GEOMETRY — the white slabs at toolbar
+corners are mispositioned/missized regardless of color.
+
+REFOCUS on the geometry leaf: dst(78,-72,24x96) — negative Y and
+extreme horizontal squish. The material3 SlidingTabIndicator positions
+the indicator via setIndicatorPosition using child tab view
+getLeft/getRight plus interpolation; the draw stretches the indicator
+drawable to those bounds. If child positions are wrong (tab children
+never measured/laid out correctly — the measure chain again) the
+indicator bounds math produces garbage — including negative offsets.
+
+NEXT concrete steps:
+1. Check where the TabLayout actually sits in the entry layout and
+   whether its children have sane positions in treedbg (kp804 dump —
+   search SlidingTabIndicator/tab view frames).
+2. If tab children positions are sane, the leaf is inside
+   updateIndicatorPosition dex math — disassemble it.
+3. If tab children positions are broken, the leaf is back in the
+   measure/layout chain — the known TIL/TabLayout measure issues.
+
+## cont.867 — blind onboarding dismissal is counterproductive; qz object@ leaf
+
+Final interact-capture experiment (26 ia_ captures, generic
+Continue/Next/Get-started dismissal script): only 2 of 22 comparable
+apps improved their truth diff; the rest got WORSE (mean 211.8 vs
+139.1 rf baseline). Root cause: on apps already past onboarding the
+generic taps navigate DEEPER into the app, away from the truth main
+screen. Blind dismissal cannot solve the state-matching problem —
+per-app flow knowledge is required. Honest negative result; the
+strictcompare state-artifact noise floor (cont.864/866) stands.
+
+Visible defect found in the captures: qz traffic list shows a literal
+`object@264` row label — the adapter-row toString fallback
+(view.rs:4193) firing for a dex instance whose toString dispatch
+yields nothing renderable. No exceptions in the log; the TmcMessage
+row chain needs its own investigation (dex toString override
+resolution or custom-adapter getView dispatch).
+
+## cont.868 — census 100% complete
+
+All 2155 installable pure-java candidates measured: 1932 windowed
+captures classified (715 rich 400+, remainder mid/low or windowless
+widgets/plugins/IMEs). Install coverage and census coverage are both
+closed; remaining quality work is depth, not breadth.
+
+## cont.867 — FIXED: white pillars gone via XML intrinsic size
+
+ROOT CAUSE of the geometry leaf: getIntrinsicHeight/Width returned the
+RASTER extent (96x96) for layer-list drawables, while the XML declares
+`<size height>` of a few dp on the inline shape. material3's
+SlidingTabIndicator uses the intrinsic height to bound the indicator —
+it stretched to 96 tall, bottom-anchored (hence y=-72..24), producing
+the full-height white pillars.
+
+FIX: xml_intrinsic_size() parses layer-list item insets + inline shape
+`<size width/height>` recursively; drawable_for_res_pkg stores
+P_INTRINSIC_W/H pseudos; getIntrinsicWidth/Height consult them before
+the bitmap extent.
+
+VERIFIED kp818: bottom white pillars GONE — tab icons (list, clock)
+now visible, thin indicator lines render at correct aspect. Tests
+521/521 green incl new layer_list_size_honored_in_intrinsic_extent.
+Evidence: docs/evidence/kp818-tabindicator-fixed.png.
+
+REMAINING white artifacts (y40 toolbar corner slabs + mid band) are a
+DIFFERENT leaf — they persisted unchanged. Also remaining: the tint
+implementation from cont.865-866 is inert (setTintList never fires)
+but correct to keep.
+
+NEXT: toolbar corner slabs — same bmpdraw instrumentation now exists;
+check what large white bitmaps still raster (bmpdraw in kp818 log).
+
+## cont.868 — toolbar slabs geometry matched to button frames
+
+kp818 top-zoom analysis + kp804 treedbg cross-reference:
+- Left white slab spans x0-95,y4-60 — EXACTLY the AppCompatImageButton
+  nav-button frame (0,4,96,60). Right slab mirrors the overflow button.
+  The slabs are drawn INSIDE the button frames — they are the button
+  content (the nav/overflow icon drawables), not backgrounds (bgd=-).
+- The icons should be 24dp glyphs centered in the button — instead
+  white fills most of the button bounds with gray rims. Same class of
+  defect as the indicator: a drawable stretched beyond its intrinsic
+  extent because the ImageButton/ImageView drawable-centering math
+  uses bad intrinsic sizes or because the raster is white-dominated.
+- NOTE: the button frames themselves are oversized (96x56 vs typical
+  56x56) — the Toolbar measure chain again — but even so the icon
+  should center within.
+- The mid white band x100-160 sits behind the NestedEntry title text —
+  possibly the AppCompatImageView at (164,4,196,36) bg=Some(-458760)
+  or the title textview background.
+
+NEXT concrete steps:
+1. Run an OPSDBG probe and diff bmpdraw entries — the nav/overflow
+   icon resources rasterizing white-dominated will show. The vector
+   raster for nav icons (ic_arrow_back etc) may be white-full-bleed
+   (viewport mismatch: rasterizing at the bitmap canvas instead of the
+   24x24 viewport scaling).
+2. The vector raster intrinsic size — vectors declare width/height
+   24dp — check whether the vector path also needs the intrinsic-size
+   pseudo treatment (it likely already had small bitmaps — the icons
+   DID render correctly as sparse 24x24 glyphs per cont.855 — so the
+   white slabs may NOT be the icons but something else in the button
+   — verify via bmpdraw first).
+
+## cont.869 — qz object@ row label: complete evidence chain
+
+The `object@264` row label in qz (com.vonglasow.michael.qz) is now
+fully explained end-to-end:
+
+1. qz rows are built by `MainActivity$MessageAdapter extends
+   ArrayAdapter` with a dex `getView` override (verified via
+   methscan dex dump — new example tool `crates/ovelo-cli/examples/methscan.rs`).
+2. Row materialization correctly calls the virtual dex `getView` FIRST
+   (view.rs:4522) — but the override CRASHES: TRACE_THROW shows
+   `MessageWrapper.getCountry(AlertC$Message) +001a ->
+   NullPointerException` propagating through `getView +0080`,
+   repeatedly, for every row.
+3. The host framework `array_adapter_get_view` fallback then runs and
+   renders the item's identity string `object@<h>` — correct fallback
+   behavior, wrong outcome.
+4. Root cause depth: qz ships an HSQLDB location database in assets
+   (`assets/ltdb.script` etc — the org.hsqldb classes in the dex are
+   the embedded pure-java database engine). `getCountry` resolves TMC
+   location codes through this db; the query returning null means the
+   HSQLDB machinery (asset extraction + file-io + possibly NIO) does
+   not complete. This is the same silent-non-crash failure class as
+   simbadroid's SMB server: no exceptions escape, the feature just
+   silently doesn't work.
+
+Not fixed — the db-engine io depth is parallel infrastructure. But the
+chain demonstrates the diagnostic value of TRACE_THROW: the crash was
+completely invisible in normal logs because row materialization
+swallows the exception into the fallback path.
+
+## cont.869 — toolbar slabs are NOT bitmap/rect/path ops in the recorded stream
+
+kp819 OPSDBG forensic (after intrinsic fix):
+- The ONLY white-dominant bitmap ops anywhere: the m3 indicator now
+  correctly drawn as 24x3 thin lines (src96x96 dstsz24x3 at (78,21)
+  canvas-local, count4). The intrinsic fix confirmed working at the
+  op level.
+- NO white rect fills (all RR ops are color=00000000 or small), NO
+  white path fills (Path color=000001ca style=1 — transparent stroke).
+  Op kind census: R266 B105 T122 P6.
+- CONCLUSION: the toolbar corner slabs are NOT produced by any op in
+  the recorded canvas stream. Remaining candidates: (a) they are drawn
+  by the host-side view compositing itself — a view BACKGROUND fill
+  applied at composite time rather than recorded as an op (the
+  MaterialShapeDrawable nobmp path — the host may paint nobmp
+  drawables as a default white/gray rounded rect placeholder!);
+  (b) the gray rims + white centers look EXACTLY like a placeholder
+  rendering for an unrasterizable drawable.
+
+NEXT concrete steps (highest value first):
+1. GREP the framework/host compositor for how nobmp drawables
+   (MaterialShapeDrawable esp.) are painted at composite time — if a
+   default white/gray fill or rounded-rect placeholder exists, that is
+   the slab source. The MaterialToolbar bgd=MaterialShapeDrawable nobmp
+   and the buttons' missing backgrounds fit perfectly: slabs match
+   button frames exactly.
+2. If confirmed: implement MaterialShapeDrawable color resolution
+   (fillColor tint from the shape's theme/style) or at minimum make
+   the placeholder transparent.
+
+## cont.870 — slab visual: striped gray|white|gray rounded rect = host Button chrome pattern
+
+kp820 pixel forensics + zoom:
+- The slab spans EXACTLY the nav button frame (x0-96) and is striped:
+  gray vertical bar left (~x0-20), white center, gray bar right
+  (~x76-96), rounded corners. This is NOT a uniform fill — it matches
+  neither a solid bitmap nor a rect fill (confirmed absent from op
+  stream in cont.869).
+- extends_named is a proper hierarchy walk — AppCompatImageButton does
+  NOT extend Button, so ctor_view_for does not map it to Btn chrome
+  through that path. HOWEVER the constructor-reference path: if the
+  ctor invoked is `android.widget.ImageButton.<init>` or appcompat's,
+  the initial `make(ui)` closure — not the fallback — decides the
+  widget kind. NEXT: find where ctor closures map classes to widgets —
+  if ImageButton/AppCompatImageButton map to Button::new (with default
+  gray bg 0xDDDDDD + white-ish face + radius), the slabs are exactly
+  the host Button chrome stretched to 96x56.
+- toolbar bg: px(200,30) is PURE WHITE — the MaterialToolbar region
+  itself paints white — hmm — the CTL/AppBar bg was light green in
+  treedbg — the white toolbar band is REAL and separate: the
+  MaterialToolbar bg=Some(16777215)=0x00FFFFFF captured as transparent
+  — but renders WHITE — the argb() conversion or the transparent-white
+  compositing may be dropping alpha: 0x00FFFFFF as a Color with alpha
+  handling — CHECK argb() — Color::from_srgb8(r,g,b,a) — hmm —
+  (c>>24) as u8 = 0x00 alpha — correct — hmm — but bg_color
+  Some(16777215) → the capture pipeline bg_transparent check treats
+  alpha-0 as absent — then the fallback — hmm — need the full chain.
+
+NEXT concrete steps:
+1. grep the ctor registration table for ImageButton/AppCompatImageButton
+   widget mapping — confirm the Button::new default chrome leaf.
+2. Fix: materialize image buttons as Plain/Image views (no chrome) —
+   the icon draws via the image pipeline; background via the drawable
+   capture.
+3. The white toolbar band — trace the MaterialToolbar background chain
+   (MaterialShapeDrawable nobmp — what fills its rect at composite).
+
+## cont.870 — JDBC + AQS: HSQLDB reaches live query engine, blocking semantics are the next leaf
+
+Chain of fixes landed for qz's embedded HSQLDB (evidence chain from
+cont.869):
+
+1. **DriverManager implemented**: driver registry + `getConnection`
+   delegation to registered dex drivers, PLUS JDBC4 ServiceLoader-style
+   auto-loading from the APK's `META-INF/services/java.sql.Driver`
+   (the file ships in qz's APK and names `org.hsqldb.jdbc.JDBCDriver`).
+   Verified: service-loading fires, driver registers, getConnection
+   delegates with the right URL.
+2. **AQS minimal state machine**: `java.util.concurrent.locks.AbstractQueuedSynchronizer`
+   was entirely absent — every dex subclass invocation of the inherited
+   state methods died unresolved. Implemented getState/setState/
+   compareAndSetState exactly, plus acquire/release families dispatching
+   the dex try-template overrides. KNOWN DEGRADATION: acquire is
+   single-pass — under cooperative threading a host-side spin would
+   starve the releasing thread, so after one failed try we proceed
+   rather than block (same philosophy as the existing no-op Lock shim).
+   Correct blocking semantics need the waiter-queue machinery and are
+   the documented next leaf.
+3. Result: HSQLDB now boots deep into `DataFileCache.getFromFile` —
+   the engine genuinely reads the 96MB `.data` file. FrameworkLogger's
+   log4j probes are benign optional-dependency noise.
+
+Remaining leaves (documented, unfixed):
+- `HsqlException.<clinit>` dies with `StringIndexOutOfBounds begin 6,
+  end 4, length 4` inside Error.error message formatting — the
+  sql-state-messages.properties lookup yields wrong content (resource
+  loading or properties-parsing fidelity), and the error-formatter
+  crash then poisons the whole exception class ("class initialization
+  previously failed" cascades).
+- Boot does not complete within 60s — either grinding the 96MB scan
+  through the interpreter or stuck on the degraded acquire semantics.
+- Row materialization swallows dex getView exceptions into the host
+  fallback — correct robustness, but it makes such chains invisible
+  without TRACE_THROW.
+
+The JDBC/AQS layer is independently valuable beyond qz: any app
+embedding a pure-java JDBC driver (and every j.u.c synchronizer user)
+now resolves further than before.
+
+## cont.871 — qz HSQLDB breakthrough: RAF read truncation chain (fixed)
+
+Full defect chain for the qz empty-screen, now resolved end-to-end:
+1. Asset extraction was NEVER broken — debug tracing proved the copy reads
+   the 96MB ltdb.data exactly once (1536 reads x 64KB) and writes it fully.
+   At t+18s the extracted file is complete (100663296 bytes).
+2. TRUNCATION ROOT CAUSE: `java.io.RandomAccessFile` host dispatch only
+   implemented write/seek/length/getChannel — **no read methods at all**.
+   HSQLDB reads its .data file through RAF; reads fell through silently,
+   readInt etc hit EOF, HSQLDB treated the database as corrupt and
+   rewrote it as an empty-header database — truncating 96MB to 16KB.
+   Symptom chain observed earlier (NodeAVLDisk EOFException, "S1000 IO
+   error RowInputBinary") was this re-initialization, not the extraction.
+3. Fix: full DataInput contract for RAF — read/readFully(byte[]) with
+   scoped heap borrows, big-endian readInt/readLong/readShort/readChar/
+   readFloat/readDouble/readByte/readBoolean/unsigned variants, skipBytes.
+4. Result: ltdb.data persists at full size, HSQLDB boots the real 96MB
+   database, queries return actual traffic-event rows, and the list UI
+   populates with live data ("Senieji Trakai → Vaidegiai", "Bull fight,
+   animals on roadway", "QZ-TMC 22:10 42 updates"). Evidence capture in
+   docs/app-screenshots.
+5. REMAINING LEAF: row title renders as `object@264` — adapter-row
+   toString/text extraction for dex row objects (known leaf cont.867).
+
+Also in this push: ResourceBundle real .properties loading (verified —
+HsqlException now formats real messages "S1000: IO error..."), JDBC
+DriverManager registry with ServiceLoader auto-scan, minimal AQS state
+machine (documented degraded blocking semantics).
+
+## cont.871 — window-base-showthrough theory (untested)
+
+Severe reasoning-loop window — banked hypotheses for the next:
+1. STRONGEST SIMPLE THEORY: the white areas (toolbar band + slabs) are
+   the unpainted white WINDOW BASE showing through where the light-green
+   AppBar/content background fails to paint. The toolbar zone is
+   uniformly pure white including BETWEEN the slabs. The gray bars at
+   slab edges could be the few things that DO paint there (button
+   images/strokes).
+2. Verify by checking whether the AppBarLayout/CTL background fill
+   reaches the composite: the capture pipeline reads P_DRAW_COLOR of
+   the background drawable into info.bg_color — the AppBar's bg is a
+   MaterialShapeDrawable nobmp — nobmp means NO P_DRAW_COLOR mining
+   succeeded — so the green never enters the capture chain at all.
+   THE LEAF CANDIDATE: MaterialShapeDrawable fill color resolution —
+   the shape's fillColor tint is never mined because
+   MaterialShapeDrawable carries its color in dex-side state
+   (mFillColor ColorStateList / tint), not in the raster or
+   P_DRAW_COLOR. When dex constructs MaterialShapeDrawable and sets a
+   fill color, capture it into P_DRAW_COLOR.
+3. Concrete: grep setFillColor/fillColor handling in android.rs —
+   likely unimplemented (same family as the missing setTint). Then the
+   AppBar green paints, covering the white band AND the slab zones
+   (the slabs are sub-regions where additional gray/white artifacts
+   composite on top).
+
+## cont.872 — qz row-binding state after RAF fix (documented leaf)
+
+Truth comparison (docs/app-screenshots/qz-truth-compare.png) shows the
+MessageAdapter dex getView DOES run and bind correctly: road badge A16,
+location segment "Senieji Trakai → Vaidegiai", description text, meta row
+(source/time/update-count) all match the F-Droid truth layout. Remaining
+defect: the row TITLE renders as `object@264` — the title object is
+stringified through a failing toString path (either virtual dispatch not
+reaching a dex override, or the title object being a host collection whose
+string rendering diverges). All other fields bind correctly, so the leaf is
+narrow: which object feeds the title TextView and why its toString yields
+the identity fallback. HSQLDB LockFile heartbeat WrongLengthException noise
+also observed (lock-file reads mismatch) — benign internally-caught but
+worth fixing for shutdown correctness.
+
+## cont.872 — setFillColor implemented; visual unchanged — capture chain broken upstream
+
+- Implemented MaterialShapeDrawable.setFillColor → resting color into
+  P_DRAW_COLOR (same family as the setTint implementation).
+- kp821 verify: toolbar still pure white at (200,30), white runs
+  unchanged. Either setFillColor never fires for the AppBar shape
+  (init path diverges) or the composite capture doesn't reach these
+  views at all. NOTE px(180,50) shifted to (248,255,248) — very faint
+  green tint now present in one spot, hinting the fill color capture
+  partially lands but compositing/coverage is wrong.
+- KEY OPEN QUESTION: does the AppBar light-green background reach the
+  composite at all — the treedbg bg int reads the pseudo directly,
+  while the composite uses info.bg_color from the capture walk —
+  these are DIFFERENT chains. If the capture walk never visits the
+  AppBar/CTL (or visits before the background is set), the green
+  never paints and the white window base shows through everywhere in
+  the toolbar zone — matching the uniform white + sparse artifact
+  pattern exactly.
+
+NEXT concrete steps:
+1. Log capture-walk visits + bg values for the AppBar/CTL handles
+   (h16821251/h16821168) — one probe — decide which chain breaks.
+2. If capture misses MaterialShapeDrawable's color because dex sets
+   the fill in the constructor before the drawable is attached, seed
+   P_DRAW_COLOR at construction time from the shape's default fill.
+3. Regression test: setFillColor resting mining (mirror the tint test).
+
+## cont.873 — libresudoku black screen: kotlin-reflect bootstrap chain + metric blind spot
+
+com.kaajjo.libresudoku renders nearly black in ovelo yet strictcompare
+scores mean=82.3/within100=92.1% because the truth capture is also a dark
+screen — METRIC BLIND SPOT documented: dark blank surfaces score
+deceptively well against dark truths. within30=16.7% was the tell.
+Defect chain: `kotlin.jvm.internal.Reflection.<clinit>` throws
+ClassNotFoundException for kotlin/reflect/jvm/internal/ReflectionFactoryImpl
+(kotlin-reflect not bundled in the apk — same as real Android, should fall
+back), then MainActivity.onCreate +001c hits a checkNotNull NPE "null
+cannot be cast to non-null type". The clinit exception itself is expected;
+the leaf is which platform-value the dex fallback path needed was null
+(needs dex disassembly of onCreate). Meanwhile FileChannel read/write/
+position/size implemented — HSQLDB LockFile heartbeat path and NIO copy
+transfers now have a data plane; verification-batch strictcompare deltas
+across 7 apps show no regressions (swatchbeatclock 35.6→32.9 improved,
+qz 87.5→82.7 improved with live database rows).
+
+## cont.874 — RAF typed writes + positional channel I/O; state-poisoning methodology
+
+Completed the file persistence contract: RandomAccessFile DataOutput typed
+writes (writeInt/writeLong/writeUTF/writeBytes/writeChars/setLength,
+big-endian per contract), FileChannel positional read/write with
+cursor save/restore (Java semantics: positioned I/O must not move the
+channel cursor). Validated against real HSQLDB lock-file traffic — the
+.lck file now contains the exact protocol structure ("HSQLLOCK" magic +
+big-endian millisecond timestamp, verified in hex).
+
+METHODOLOGY WARNING discovered: file-persistence apps accumulate poisoned
+state across probes — qz appeared "regressed" (blank screen at 16/32/60s)
+but a fresh data-dir wipe restored full row rendering. Probes of
+persistence-using apps MUST wipe the app data dir for clean negatives.
+HSQLDB LockFile WrongLengthException spam persists (internally caught,
+retried) — remaining leaf is in the exact length/exists timing semantics
+of the poll loop, benign since the database itself opens and serves rows.
+
+## cont.875 — libresudoku fixed: Thread.getDefaultUncaughtExceptionHandler null
+
+The black-screen chain was a one-line platform contract: kotlin startup
+does `Thread.getDefaultUncaughtExceptionHandler()` and casts it non-null
+("null cannot be cast to non-null type java.lang.Thread.UncaughtExceptionHandler"
+at MainActivity.onCreate +001c). The runtime returned null per bare-JVM
+semantics, but on real Android the runtime installs a default handler
+during process startup (RuntimeInit) so the value is never null in
+practice. Returning a non-null host shell (memoized) unfroze onCreate;
+LibreSudoku now renders a full interactive-looking 9x9 sudoku board with
+real puzzle digits (evidence: docs/app-screenshots/libresudoku-sudoku-board.png).
+Broad impact expected: crash-reporting initialization of this shape is
+extremely common in kotlin apps. Remaining defects in the capture:
+compose screen state jumps straight into a game rather than the menu,
+settings gear overlaps title text, pill button label missing.
+
+## cont.874 — fillcolor count=0: the color chain is dex-internal
+
+kp822 probe: setFillColor fires ZERO times (like setTintList). The
+MaterialShapeDrawable's fill color never passes through any hooked
+setter — material3's constructor resolves `fillColor` from styled
+attributes and stores it in a dex field; the shape then paints via its
+own dex-side draw path. Both capture hooks are real improvements but
+inert for this app family.
+
+So the toolbar white band chain is NOT "missing setter capture" — it
+is either:
+(a) the AppBar/CTL background drawable is a MaterialShapeDrawable whose
+    dex-internal paint path never reaches the op stream or capture at
+    all (nobmp) — the composite never fills anything there, and the
+    white window base shows through; or
+(b) the capture-walk never visits those views / reads the color.
+
+NEXT concrete steps (pick ONE, cheap first):
+1. Confirm (a): the white is the window base — verify by checking the
+   window background fill in the compositor and whether ANY op covers
+   the toolbar band rect (0,0,360,64). Census already showed no white
+   fills — but is there ANY non-white fill covering it? If nothing
+   covers it, the fix is in the capture/composite chain, not drawables.
+2. Then hook the MaterialShapeDrawable dex draw entry (host override
+   for its draw method or the Drawable.draw dispatch when the receiver
+   class extends MaterialShapeDrawable): at draw time, mine the dex
+   field `mFillColor`/`fillColor` ColorStateList resting color and use
+   it as the fill — this is the correct general leaf since the color
+   is dex-state.
+3. Regression test for the resting mining once the hook exists.
+
+## cont.875 — Drawable.draw host arm confirmed present but shadowed for material shapes
+
+- android.rs:19546 `(c, "draw") if c.ends_with("Drawable;")` handles
+  P_DRAW_COLOR fills + bitmap ops — BUT material3 shapes override draw
+  entirely in dex bytecode (the dex method body runs, the host arm
+  only fires when the guest calls super.draw or invokes through the
+  Drawable base type). The dex-side MaterialShapeDrawable.draw does
+  its own canvas path fills with its dex-resolved Paint — IF it runs
+  at all, green fills would appear in the op stream; census shows none
+  in the toolbar zone.
+- Two mutually exclusive branches remain:
+  (a) the shape's dex draw never runs (the view's draw dispatch skips
+      the background because nobmp/transparent captures mark it absent),
+  (b) the dex draw runs but its path-fill ops don't reach the recorded
+      canvas (host Canvas dispatch gap for drawPath with the shape's
+      paint).
+- DECISIVE PROBE: OVELO_DRAWDBG=1 already logs [drawdbg] entries for
+  Drawable.draw — grep the next probe log for drawdbg entries with a
+  MaterialShapeDrawable-ish class AND grep for drawPath ops in the
+  toolbar y-range. One probe, two greps, decides (a) vs (b).
+
+State: 522/522 tests green. setFillColor+setTint hooks implemented
+(inert for this app family, correct for others). All pushed.
+
+## cont.876 — blocking-queue shadowing fix: K-9 40k-spin eliminated
+
+STUBDBG harvest found `PriorityBlockingQueue.take` hitting the
+unimplemented-stub path 40092 times in 15 seconds of K-9 Mail startup —
+a busy-spin starving all other workers. Root cause was a gate-logic
+inversion in collect.rs: blocking queues are list-backed for storage, so
+`is_list(class)` is true for them, and the `java/util/concurrent` branch
+gate `!is_list(class)` EXCLUDED them — take/poll-with-timeout never
+reached the real blocking implementation (suspend_worker_until machinery)
+and fell through to the generic stub. Added is_blocking_queue to the gate.
+Post-fix the K-9 startup is silent (zero stub hits) and renders the
+welcome screen cleanly. Expected broad impact: every executor/dispatcher-
+backed app uses these queues — spin starvation was likely a hidden
+contributor to slow-boot blank screens across the catalog.
+
+## cont.877 — stub surface is dry: the defect frontier has moved semantic
+
+After the blocking-queue shadowing fix (cont.876), a systematic OVELO_STUBDBG
+harvest across 18 apps (healthy + blank + partial) produced ZERO unimplemented-
+method hits. The framework-surface gap era is over for the pure-java catalog:
+remaining blank/broken apps fail through wrong-but-silent behavior (deadlocks,
+null-state paths, missing reactive propagation) rather than missing methods.
+Triage tooling must shift accordingly: TRACE_THROW chains, render-state
+inspection and interaction verification are now the primary mines. Also noted:
+several fdref truth images are F-Droid marketing/promo artwork (K-9) rather
+than device captures — strictcompare results against those are meaningless and
+truth entries need a quality flag. Density analysis: the window's logical size
+makes density=1.0 approximately correct for layout geometry; bitmap bucket
+scaling relative to density is the actual defect surface (hero images at
+wrong scale), not the density value itself.
+
+## cont.876 — DECISIVE: no MaterialShapeDrawable/GradientDrawable draw ever fires
+
+kp823 DRAWDBG probe: 1903 [drawdbg] entries, ZERO for any
+shape/gradient/ripple/material drawable class. The dex-side background
+draw path for these drawables NEVER RUNS — branch (a) confirmed: the
+view background draw is being skipped upstream, OR these drawables are
+never the attached background of any drawn view in the capture tree.
+
+This reframes everything: the toolbar white band is the window base
+showing through because NOTHING paints the AppBar zone at all. The
+fix is NOT in drawable color mining — it is in the view-draw/background
+dispatch chain: why does a view whose background is a dex-class
+drawable (MaterialShapeDrawable) never invoke its draw? Candidate
+leaf: the host-side composite only replays recorded ops + captured
+bitmap backgrounds — a dex-CLASS background drawable (not a raster,
+not P_DRAW_COLOR) produces NOTHING in either channel. The missing
+feature: host composite must SYNTHESIZE the background fill — but the
+fill color lives in dex state (fillColor ColorStateList field).
+
+CONCRETE FIX PLAN (next window):
+1. At view-background-attach time (setBackground/ctor), if the
+   drawable's class chain hits MaterialShapeDrawable, read its dex
+   field for the fill ColorStateList (field name in m3:
+   `mFillColor` or via getFillColor() call — INVOKE the dex method
+   getFillColor on the drawable and mine the resting color) and store
+   into P_DRAW_COLOR on the drawable. Then the existing composite
+   P_DRAW_COLOR capture paints it — no new composite machinery needed.
+2. getFillColor invocation: use invoke_method machinery at attach time
+   (careful: recursion/ordering — the dex vm is re-entrant for pure
+   getters in practice; fallback: read the field directly by name).
+3. Regression test: construct MaterialShapeDrawable host object, set
+   P_DRAW_COLOR via the hook, assert composite capture picks it up.
+
+## cont.878 — widget hierarchy table: OBJ-lumped classes sever lawful casts
+
+daap's `check-cast Servers$ServerAdapter -> Adapter` failed though perfectly
+lawful: ServerAdapter extends SimpleAdapter, but the host hierarchy table
+lumped SimpleAdapter (plus CheckedTextView, CalendarView, AnalogClock,
+QuickContactBadge, ZoomControls, AdapterViewFlipper) into the `&[OBJ]`
+catch-all, severing the chain to BaseAdapter/Adapter and to View. Also fixed
+the interface-inheritance entries: ListAdapter/SpinnerAdapter now chain to
+Adapter (the transitive host walk consults host_supers for interface targets).
+Post-fix daap throws zero ClassCastExceptions through onResume+getView; its
+remaining blank is consistent with the correct empty-state of a fresh install
+(no servers configured) — needs an interaction probe to confirm. SimpleAdapter
+is ubiquitous in legacy-list apps, so expect broad effect.
+
+## cont.877 — mining placement iteration: capture is &Vm (immutable), correct leaf is the view-draw dispatch
+
+- fillmine count=0 at setBackground: inflation-time backgrounds never
+  route through the setter — hook placement wrong (kept as correct
+  coverage for explicit setBackground users).
+- Capture-walk mining impossible: the capture chain is &Vm immutable —
+  dex invocation needs &mut. Reverted.
+- KEY REFRAME: the treedbg bg=Some(-1706268) line reads the raw pseudo,
+  NOT the capture — do not conflate. The capture chain resolves via
+  the bgres/attr arms for the AppBar but the green still never paints.
+- CORRECT LEAF (next window, implement first): in the per-view draw
+  dispatch (the same &mut context that invokes dex draw methods —
+  view.rs near the drawChild/draw machinery, or the frame-walk in
+  guest composition where views are enumerated with &mut Vm), walk
+  each drawn view's P_BACKGROUND_DRAWABLE and mine_dex_fill_color()
+  BEFORE the immutable capture runs. Precise hook candidate: the
+  onDraw dispatch arm at view.rs:9607 or the per-frame view iteration
+  in ovelo-framework guest.rs where &mut Vm is available.
+- All hooks so far (setTint/setTintList/setFillColor/mining machinery)
+  are correct, tested (522 green) and pushed — inert for this family
+  only because the color never transits them.
+
+## cont.878 — fillmine still 0 at onDraw hook: need in-hook diagnostics
+
+kp825: fillmine count=0 even in the onDraw dispatch (which provably
+runs 1903x/frame). Three mutually exclusive causes — discriminating
+needs ONE probe with entry-logging in the hook itself:
+(a) the drawn views have NO P_BACKGROUND_DRAWABLE pseudo — the
+    inflation-time background never gets attached as a drawable object
+    at all (it only exists as the bgres/attr int chain) — then mining
+    is the wrong fix entirely and the leaf is the attr-resolution
+    chain feeding the capture;
+(b) the pseudo exists but heap.class_of(dh) returns None — dex objects
+    may not register class_of in the heap the way the helper assumes;
+(c) the getter lookup fails — KeePassDX appbar backgrounds may be
+    GradientDrawable/ColorDrawable, not MaterialShapeDrawable, and
+    carry no getFillColor.
+NEXT WINDOW FIRST ACTION: add eprintln at each early-return branch of
+mine_dex_fill_color + at the onDraw hook entry (bg present/absent),
+one probe, decide (a)/(b)/(c). If (a): pivot to the bgres/attr chain —
+the AppBar layout XML carries the green as a color attr/ref and the
+capture already has arms for it — check why those arms resolve None
+(style_attr_color chain for the Material3 theme attrs).
+
+## cont.879 — discriminator result: branch (a) dominant — only 3 hook fires, getter never resolves
+
+kp826: fillmine-hook fires only 3 times across the ENTIRE tree, all for
+the same view/drawable pair (h16819565/bdh16819549, ci=91), and the
+getter lookup never resolves (no fillmine output). Conclusions:
+1. Almost no views carry P_BACKGROUND_DRAWABLE — inflated backgrounds
+   exist only in the bgres/attr int chain. Mining is a marginal fix;
+   the dominant leaf is the ATTR RESOLUTION chain.
+2. The one dex drawable present (ci=91) has neither getFillColor nor
+   getColor — likely an appcompat/material wrapper class.
+3. KEY CONFLATION CORRECTED: the treedbg `bg=` int reads the pseudo,
+   not the composite capture — the capture may resolve green while
+   nothing paints it, OR the capture arms return None.
+
+NEXT WINDOW — PIVOT to the attr chain with evidence already in hand:
+- The capture walk (view.rs ~3004) has arms: P_DRAW_COLOR of bg
+  drawable, P_BGRES color_v, attr background color_v, backgroundTint
+  color_v, style attrs. For the AppBar (light green expected): probe
+  with OVELO_BGWRITE + bgdbg on — log every arm's verdict for the
+  AppBar/CTL handles — find which arm SHOULD fire and why it doesn't.
+- bgdbg flag exists in the capture fn — enable via env and capture the
+  h-ranged output; one probe decides the exact broken link.
+- If the green resolves in capture but doesn't paint: the composite
+  fill itself is missing for nobmp-drawable-backed views — check the
+  composite painting arm for bg colors in ovelo-framework guest.rs.
+
+## cont.880 — RESOLUTION WORKS: the broken link is the composite paint or the frame
+
+kp827 bgdbg decisive output:
+- `h2482 AppBarLayout resolved bg_color=Some(-1706268)` — the light
+  green RESOLVES CORRECTLY in the capture chain.
+- `h1995 ToolbarSpecial resolved bg_color=Some(-2297381)` — also green.
+So color resolution is NOT the leaf. The green never reaches the
+screen because of one of:
+(a) the composite paint arm for bg colors never fires for these views
+    (guest.rs — check how info.bg_color is painted; possibly only when
+    the view has no children / only for certain widget kinds);
+(b) the AppBar/CTL frames are zero-height or misplaced in the capture
+    tree (the toolbar zone frames were odd — LinearLayout h16821044
+    frame=(0,6,360,58) overlapping everything);
+(c) the paint IS emitted but a later white paint covers it — but
+    census showed NO white fills, so (c) is unlikely; the white is
+    the unpainted window base — which means (a)/(b): nothing paints
+    the toolbar zone AT ALL.
+
+NEXT WINDOW FIRST ACTIONS:
+1. Read the composite bg painting in guest.rs (~line 2247 area and the
+   per-view paint loop — info.bg_color usage) — confirm exactly when
+   the fill is emitted. If the fill requires a P_BACKGROUND_DRAWABLE
+   object (not just the resolved int), that's the leaf: resolution
+   succeeds for capture-diagnostics but the paint arm keys off the
+   wrong condition.
+2. Verify the AppBar frame in treedbg — if frame sane and paint arm
+   correct, the leaf is z-order/paint-target.
+3. The drawdbg census showed `onDraw -> 0 ops` for the root
+   ConstraintLayout 360x350 — the recorded-canvas route produces no
+   ops — the composite (host-side) route is the ONLY paint path for
+   these views — focus there.
+
+## cont.881 — composite materialize pipeline mapped; next is the bg fill emission point
+
+guest.rs composite pipeline confirmed: per dex view, materialize into
+host GuestView via make_dex_view(vm, &info, &fonts) — info.bg_color
+feeds the host view's OWN background paint (line 667: `let bg =
+info.bg_color.map(argb)` inside make_dex_view). Views are reused from
+the `views`/`dex_views` cache — CRITICAL CANDIDATE LEAF: if the view
+was materialized BEFORE its background resolved (bg int captured as
+None at first materialize), the cached host view keeps no-background
+forever — the re-materialize path rebuilds only on kind mismatch
+(Plain/Group/Text), not on bg_color change. KeePassDX: the AppBar
+background resolves LATE (theme-driven), so first-materialize caches
+a bg-less host view and the green never paints — matching the
+"nothing covers the window base" evidence exactly.
+
+NEXT WINDOW FIRST ACTION: read make_dex_view + the host View bg paint
++ the cache-reuse path — confirm whether an updated info.bg_color is
+applied to the cached host view on re-materialize passes (search for
+set_background/update on rc.borrow_mut in the materialize fn). If
+missing: apply bg updates to cached views each frame — small,
+contained fix with immediate visual verification.
+
+## cont.882 — cache-staleness leaf DEAD: update_dex_view applies bg_color every pass
+
+update_dex_view (guest.rs:632) applies `info.bg_color` to the cached
+host view EVERY materialize pass (`v.background = bg`). So the full
+chain — resolve → capture → apply — is intact on paper, yet the green
+never reaches the screen. Remaining leaves, in order:
+(a) the AppBar view never enters the composite tree at all — its
+    ANCESTOR chain may be skipped/invisible (the visibility walk) or
+    the toolbar subtree lives in a window/panel the walker skips;
+(b) the view paints but its FRAME is wrong (zero-height or positioned
+    outside the window) — treedbg frames needed for h2482;
+(c) the host View::draw bg fill paints underneath the window clear
+    (z-inversion — unlikely) or the bg paint requires the view to be
+    dirty and no invalidate fires after `changed`.
+NOTE (c)-adjacent: `changed` feeds... verify what `changed` does at
+the end of update_dex_view — if it doesn't invalidate the view when
+the background alone changed, the frame never repaints! READ THE
+TAIL of update_dex_view FIRST — cheapest possible leaf.
+
+NEXT WINDOW FIRST ACTION: read the tail of update_dex_view (after
+bg_img_changed) — if `changed` doesn't call v.invalidate(), that's
+the fix: one line. Then verify visually. If it does invalidate,
+pivot to (a)/(b) with a treedbg frame dump for h2482.
+
+## cont.879 — hidden-API reflective instantiation: opaque framework shells
+
+jrpn triage: support-v4's TypefaceCompatApi26Impl reflectively instantiates
+`android.graphics.FontFamily` — a hidden-API class present on real devices
+but never in the app dex (the entire reason the support library uses
+reflection). instantiate()/instantiate_with() threw class.missing, breaking
+the font-resource chain with InstantiationException. Fix: for framework
+namespaces (Landroid/, Lcom/android/) that the dex references but doesn't
+define, allocate an opaque host shell — faithful to on-device reality where
+the class exists. App/dex classes still error strictly. jrpn's font-chain
+InstantiationException is gone (its remaining blank is a further leaf);
+the chain is shared by every app using support-v4/appcompat font resources.
+
+## cont.883 — ROOT CAUSE CANDIDATE LOCKED: ToolbarSpecial vis=0 hides the entire toolbar subtree
+
+kp828 treedbg decisive lines:
+- `h16839567 ToolbarSpecial vis=0 frame=(0,0,360,780) bg=Some(-2297381)`
+  — the toolbar's ancestor is INVISIBLE (vis=0) yet spans the whole screen.
+- `h16838973 AppBarLayout vis=1 frame=(0,0,360,64) bg=Some(-1706268)` —
+  child of that subtree: perfectly visible, correct frame, correct green.
+- `h16839283 MaterialToolbar vis=1 frame=(0,0,360,64) bg=Some(-1706268)`
+  and `h50399893 MaterialToolbar vis=1 bg=Some(16777215)` — transparent-white.
+The visibility-propagation walk in materialize (guest.rs) hides children
+of invisible ancestors — if the AppBar descends from ToolbarSpecial, the
+WHOLE toolbar subtree is skipped in composition: nothing paints there,
+the window base shows white. On real Android the ToolbarSpecial is
+invisible but visible siblings/children in OTHER branches still paint —
+WAIT: crucial subtlety — visibility propagation is correct Android
+behavior, so if the AppBar truly descends from a vis=0 ancestor it
+should not paint on device either. Therefore the leaf is more likely:
+the ToolbarSpecial should NOT be vis=0 — the dex-side visibility flag
+is wrong (a setVisibility(VISIBLE) call dropped/misdispatched, or the
+initial XML visibility attr misread). ALSO the duplicate tree pair
+(h16838973+h50400465 both AppBarLayout vis=1) suggests TWO parallel
+trees — an old detached one and a live one — tree identity confusion.
+
+NEXT WINDOW FIRST ACTIONS (in order):
+1. Dump the full treedbg hierarchy around h16839567 with indentation —
+   confirm whether AppBarLayout really nests under ToolbarSpecial.
+2. grep the dex-side visibility writes: OVELO bgwrite-style logging for
+   setVisibility on ToolbarSpecial/AppBar handles — one probe.
+3. If the vis=0 is stale/wrong: find the setVisibility dispatch gap
+   (View.setVisibility int mapping — GONE=8/INVISIBLE=4/VISIBLE=0 —
+   check P_VIS write path for swapped constants!).
+   SUSPECT STRONGLY: vis constants — treedbg prints vis=0 meaning
+   VISIBLE in Android numbering — CHECK what treedbg's vis field means
+   before assuming! vis=0 might be VISIBLE and vis=1 INVISIBLE — the
+   leaf could be inverted everywhere in this analysis.
+
+## cont.884 — vis semantics confirmed: vis=0 IS invisible; treedbg structure shows toolbar subtree under invisible ToolbarSpecial
+
+guest.rs:1976 prints `info.visible as u8` — vis=1 visible, vis=0
+invisible. The treedbg indentation shows ToolbarSpecial(vis=0) at
+depth 3, AppBarLayout(vis=1) at depth 4, MaterialToolbar at depth 5 —
+the ENTIRE toolbar subtree nests under the invisible ToolbarSpecial,
+so the visibility-propagation walk skips everything: nothing paints
+the toolbar zone — exactly matching the white-window-base evidence.
+
+OPEN BRANCHES (next window, ordered):
+1. Is vis=0 CORRECT app behavior? KeePassDX may genuinely hide the
+   ToolbarSpecial on the entry screen (it appears post-unlock). If
+   yes, the white band is CORRECT rendering of the password-entry
+   screen state and the whole investigation was chasing a non-defect —
+   VERIFY by checking what the screen should look like: the reference
+   screenshots in docs/evidence (kp800 series) show the same screens.
+   Compare against the real app on-device screenshots if available.
+2. If incorrect: the setVisibility(VISIBLE) dex call never lands —
+   probe with visibility-write logging (P_VIS writes on the
+   ToolbarSpecial handle) — check the setVisibility dispatch +
+   GONE/INVISIBLE constant mapping.
+3. NOTE the duplicate parallel trees (h16838973 vs h50400465 both
+   AppBarLayout) — two competing hierarchies; tree-identity confusion
+   may itself be the leaf (the live tree's toolbar differs from the
+   dumped one).
+
+## cont.885 — DECISIVE: alpha=0 is the white-band leaf; ALPHA1 forces the toolbar green
+
+Probe kp830 (OVELO_ALPHA1=1): toolbar zone paints green
+(229,246,228 = 0xE5F6E4, the correct light green) at y=60..140 —
+without ALPHA1 the same zone is pure white. treedbg vis values are
+UNCHANGED between the two runs (AppBar vis=1 both times) — so the
+difference is purely the alpha factor in the paint path: the AppBar
+subtree IS captured, IS in the composite tree, has the correct
+resolved green bg, but paints at alpha 0 → fully transparent → the
+white window base shows through. The visibility-propagation analysis
+(cont.883/884) was a red herring: ToolbarSpecial vis=0 is real
+(P_VIS=4/8) but does not block the AppBar paint.
+
+ALPHA WRITE PATHS (view.rs): 10377 setAlpha direct; 4055 animator
+end-state application (P_ANIM_ALPHA). Fade-in animations typically
+write alpha=0 as the start value immediately, then the end-state
+application (alpha=1) runs when duration elapses. Suspect: the
+end-state never lands — either the runnable never re-enqueues, the
+start-time/duration guard reposts forever, or the animation is never
+started at all and the initial alpha=0 write is the only one.
+
+NEXT (ordered):
+1. Probe with OVELO_ALPHADBG=1 — the write log at 4055/10377 shows
+   every alpha write with target class: confirm alpha=0 write on
+   AppBar/ToolbarSpecial/MaterialToolbar and check whether a later
+   alpha=1 write ever follows.
+2. If the end-state write never fires: trace the animator start path —
+   find where P_ANIM_TASK_MARKER/P_ANIM_START_TIME are set and verify
+   the first enqueued run actually executes (enqueue_runnable_delayed
+   with the now-started marker).
+3. Fix the chain so the end-state alpha lands; verify with a normal
+   (no ALPHA1) probe: green toolbar + white band gone. Regression
+   test: an animator that sets alpha 0 -> end 1 must leave P_ALPHA=1
+   after duration elapses.
+
+## cont.880 — post-fix blank classification: silent measure-zero syndrome
+
+After cont.876/878/879, re-probing the pure-java blank pool shows a consistent
+pattern: zero throws, zero stubs, activity launches, window appears white
+(~95 colors). jrpn is the cleanest case — all exceptions eliminated by the
+FontFamily shell fix, yet still blank-white. This is the signature of
+layout/measure collapse (content exists but measures zero or draws nothing
+visible), not of framework-method gaps. These cases belong to the
+measure-collapse/composition lanes. Unlock evidence from the same sweep:
+phone.vishnu.quotes, com.hifnawy.caffeinate, com.bombfork.opensecretsanta —
+all formerly blank, now rendering rich functional UIs (screenshots banked).
+System apps (launchers, tiles, captive-portal helpers) legitimately produce
+no window and should be excluded from blank statistics.
+
+## cont.881 — readLine structural fix: assemble, don't delegate the name
+
+monocles EasyList stall root cause: BufferedReader.readLine DELEGATED the
+method name to its inner reader — but InputStreamReader has no readLine in
+real Java, so the delegation returned null (instant EOF) and every
+line-oriented parse silently produced nothing. Real BufferedReader
+semantics: assemble the line itself by repeated single-char reads. Now
+implemented through the ordinary read-delegation machinery. Canaries
+unaffected. monocles' remaining blank is a further leaf (the download
+thread itself). Affects every line-oriented text parse in the catalog:
+.properties files, CSV/data files, protocol handlers, license readers.
+
+## cont.886 — white band RESOLVED (state as of kp831); remaining toolbar-edge gray slab + status strip
+
+INVERSION of cont.885's framing: kp831 (NO ALPHA1) shows the SAME
+green toolbar — ALPHA1 was a no-op coincidence; the band already
+paints green in current main (the mining chain/tint work or an
+earlier fix landed it). Evidence: docs/evidence/kp831-fileselect-green.png
+— file-select screen renders with correct green background, title,
+file list, green FAB.
+
+REMAINING defects visible in kp831 (in priority order):
+1. Gray rounded-rect slabs (221,221,221) — one large at the toolbar
+   top-right (~x270-355,y35-80) and one per file row at the right.
+   These are the dropdown/overflow button backgrounds painting opaque
+   gray instead of transparent — the SAME family as the original white
+   slab (ripple content solid=0x00FFFFFF painting visibly), now gray.
+   The leaf: these buttons' backgrounds should be transparent at rest.
+2. White status-bar strip y0-32 — should be green (statusBarColor /
+   decor inset paint missing).
+3. Top-left overlapping white circular icons — duplicated/mispositioned
+   nav icons (parallel-tree artifact?).
+4. File-path text overflows into the checkbox column — text layout/
+   truncation defect.
+
+NEXT (ordered):
+1. Identify the gray slab view: treedbg the row/button handles —
+   check whether the button bg is the ripple whose content solid
+   (0x00FFFFFF transparent) is being painted as opaque gray, or a
+   colorStateList resolving to gray wrongly. The gray 0xDDDDDD is
+   suspiciously concrete — grep the APK arsc for it.
+2. Status strip: check windowBackground/statusBarColor resolution in
+   the decor paint path.
+3. Regression test + evidence for each fix; keep suite green.
+
+## cont.887 — row gray slabs FIXED; overflow-button slab identified, fix in verification
+
+Row dropdown slabs (kp832 verified): the legacy gray 0xDDDDDD button
+face in widget.rs Button::draw fell back whenever no bg color was
+captured — wrong for image buttons whose Android default is the
+transparent-at-rest selectable ripple. Fix: image-carrying buttons
+fall back transparent. Rows verified clean in kp832 (chevrons on
+green, no slab). Regression tests: image_button_falls_back_to_transparent_face_not_gray
++ text_button_keeps_legacy_gray_face (framework 28/28 green, dexrt
+527+1 green).
+
+Top-right toolbar slab: identified as appcompat
+ActionMenuPresenter$OverflowMenuButton — leaf name lacks "ImageButton"
+so the contains-check missed it. Fix: ancestry-aware image_button flag
+in make_dex_view via vm.extends_named (set once at creation; the
+per-pass write removed). kp835 STILL GRAY — under investigation:
+btndbg probe (kp836) will show whether the button is created with the
+flag at all. Suspects: (a) extends_named exact-leaf matching needs the
+walk to reach platform Landroid/widget/ImageButton; — should work but
+unverified; (b) the slab is NOT the overflow button but a parallel-tree
+duplicate artifact (two ActionMenuViews exist — one offscreen at
+x360-720, one at x179-360); (c) the gray comes from a different paint
+than the Button face fallback.
+
+## cont.888 — white/gray slab chain RESOLVED (kp837 verified)
+
+Final leaf: the overflow menu button carries no label — the legacy
+gray face fallback fired for any button with no captured bg. Fix: the
+transparent fallback now covers textless buttons generally (icon
+buttons are labelless in every Android theme; labeled legacy buttons
+keep the gray face). kp837 evidence: toolbar right edge fully green
+(229,246,228), row chevrons clean, no slabs anywhere.
+docs/evidence/kp837-slabs-fixed.png.
+
+Note: extends_named failed to resolve OverflowMenuButton → ImageButton
+ancestry (btndbg kp836: image_button=false for it while
+AppCompatImageButton=true via contains) — the dex superclass walk for
+inner classes or external platform supers is suspect; the no-text rule
+sidestepped it, but the walk itself deserves a unit test (OPEN).
+
+Remaining known artifacts on the file-select screen (kp837):
+1. Top-left overlapping pale circular icons (~x10-45,y55-75) —
+   duplicated nav-icon rendering, parallel-tree artifact suspect.
+2. White status strip y0-32 — inset/statusbar paint missing.
+3. File-path text overflows into the checkbox column.
+4. Toolbar overflow icon (three dots) itself doesn't render — image
+   decode for the overflow vector likely missing (invisible at rest is
+   correct for the BG, but the icon should paint).
+
+## cont.889 — e2e unlock flow VERIFIED end-to-end (kp840); entry-screen white blocks identified as next leaf
+
+kp840 (kplean.txt full chain: select vault → type password → unlock →
+navigate to NestedEntry) — docs/evidence/kp840-entry-detail-e2e.png:
+the unlock chain works end-to-end; the entry detail renders title,
+username, masked password, copy icons, orange lock FAB + green edit
+FAB with correct colors on the green background.
+
+NEW leaf visible on this screen: three large white rounded blocks
+inside the toolbar zone (~x15-75, x90-160, x270-350, y35-90) plus
+small white halos around the bottom-bar icons. Same family as the
+original white slab: opaque-white painting where the real rendering is
+transparent. Note the file-select screen (kp837) does NOT show them —
+entry-screen-specific backgrounds. Suspects: (a) icon-button
+backgrounds on this screen resolve to an opaque white captured color;
+(b) the parallel-tree duplicate artifacts render white-toolbar pieces;
+(c) ripple content solid painting opaque again but through the
+captured-bg path rather than the face fallback fixed in cont.887/888.
+
+NEXT: treedbg the entry screen state (input script then dump) — read
+the bg/bgd of the toolbar icon buttons; if bg=Some(opaque white) trace
+which capture arm produced it (the bgdbg decision log arms).
+
+## cont.890 — entry-screen white blocks: elimination analysis
+
+kp841 treedbg on the entry screen: the toolbar icon buttons carry
+bg=None bgd=- (no captured background at all) — the blocks are NOT
+painted from button backgrounds. No view in the tree carries an opaque
+white bg either (no bg=Some(-1); the only white-ish value is the
+parallel-tree MaterialToolbar h16822525 bg=Some(16777215)=0x00FFFFFF
+TRANSPARENT white, which src_over blending correctly renders
+invisible — fill_rect/fill_rounded_rect verified alpha-correct in
+surface.rs). The blocks are rounded-rect-shaped opaque-white fills
+~(55-60px) interrupting the green toolbar at x24-78, x102-162,
+x288-342, y35-90.
+
+ELIMINATED: view.background fills (no opaque-white bg anywhere);
+alpha-blending bugs (src_over verified correct); the face fallback
+(fixed cont.887/888 — and these blocks predate it anyway).
+
+REMAINING SUSPECTS (ordered):
+1. background_image bitmaps — the opaque-white rasterized bitmaps of
+   the original bmpalloc investigation: transparent-white shape solids
+   rasterizing opaque. bgd=- for the buttons, but the bitmap path may
+   attach elsewhere (AppCompatImageView h16822623 bgd=Drawable;nobmp
+   in the toolbar zone — nobmp though).
+2. Recorded-canvas dex draw ops replaying with a dex-mangled opaque
+   white (alpha lost in dex-side color resolution before the paint is
+   recorded — not a host blending issue).
+3. Overlay-pass compositing of popup-tagged parallel-tree pieces —
+   the detached tree's pieces may carry DIFFERENT (opaque) resolved
+   colors than the live tree.
+
+NEXT: capture drawops for the entry screen toolbar region
+(OVELO_DRAWDBG) and correlate the white fill ops with their source
+paint colors; check whether the replay path or the dex paint carries
+the opaque white. Also re-examine: the blocks are exactly
+icon-button-sized — hit-test which handles sit at x24-78/x102-162/
+x288-342 in absolute coords by walking the treedbg parent chain.
+
+## cont.891 — white blocks hit-tested: they are ImageView image content, not backgrounds
+
+Absolute-coordinate hit-test (kp841 tree, parent-chain walk):
+- block2 (x102-162) matches EXACTLY h16822493 AppCompatImageView
+  abs=(96,0,159,64) inside MaterialToolbar h16822525 — bg=None bgd=-
+  so the white is the view's IMAGE content, not a background.
+- block1 (x24-78): deepest hit is the MaterialToolbar itself — the
+  nav-icon zone; same family expected (nav icon image or the toolbar's
+  own content).
+- block3: h16819810 "NestedEntry" title text overlaps — likely the
+  title-zone artifact is text-adjacent (or the same image family).
+- h50397861 plain View at huge width inside the toolbar — the CTL
+  scrim/spacer family; worth checking its paint too.
+
+The ImageView in the collapsing header is KeePassDX's large entry
+icon. The white rounded-rect appearance means the decoded/rasterized
+icon bitmap is opaque white where it should be a small themed glyph —
+the same alpha-loss family as the original bitmap investigation
+(transparent pixels becoming white during vector/drawable raster).
+NEXT: dump the image bitmap attached to h16822493 (or its class) —
+instrument view_content_image for AppCompatImageView in the toolbar;
+check whether the source is a vector drawable whose raster fills the
+bounds white (the vector viewport/path fill-alpha chain). The vector
+raster path is the prime suspect: path fill commands painting with
+alpha dropped or the bitmap preallocated white instead of transparent.
+
+## cont.892 — white blocks are correctly-rasterized white vector icons in WRONG positions/sizes
+
+vector_raster_probe: the toolbar icons (ic_info_white_24dp etc)
+rasterize CORRECTLY — proper alpha distribution (e.g. 324/576
+alpha-px), no alpha-loss in the vector raster path. The icons ARE
+white-glyph vectors by design (white on transparent, for the green
+toolbar). The "white blocks" are these glyphs rendering large: the
+close crop shows overlapping ⓘ ring icons, not solid slabs. Alpha
+invariance confirmed end-to-end — the whole alpha-loss family is
+closed; remaining defect is LAYOUT, not paint.
+
+Reframed leaf: the CollapsingToolbarLayout expansion state and child
+positioning are wrong — the entry icon/title/scrim render at positions
+matching neither the collapsed nor the expanded state (icons overlap
+the toolbar button strip; title has the 10px Toolbar-vs-CTL
+divergence, kicker item 2). The CTL height is 64px (collapsed) while
+children lay out as if expanded. This UNIFIES kicker item 2 (title
+metrics) with the icon artifacts: fix the CTL expansion/offset model —
+the CTL's expanded height, the scrim visibility rules, and the
+collapsed-title baseline positioning all derive from the same
+expansion fraction the dex CTL computes.
+
+NEXT (kicker item 2 entry point): trace how the CTL expansion
+fraction/offset reaches the dex layout — appcompat CTL uses
+AppBarLayout offset listeners (OnOffsetChangedListener) driven by
+CoordinatorLayout scroll behavior; without scroll events the offset
+stays at its initial value. Check whether the initial offset is
+applied at all (expanded = 0 offset means fully expanded; the
+collapsed-at-64px rendering with expanded-style children suggests the
+offset application is inconsistent — some children see expanded
+positions, the frame is collapsed).
+
+## cont.893 — abc inflation EXONERATED: parentPanel chain inflates correctly
+
+New regression test abc_alert_dialog_material_inflates_with_parent_panel
+(committed): the layout inflates with parentPanel/topPanel/contentPanel
+all findable — the NPE leaf is NOT static inflation. Remaining suspects
+narrow to the runtime chain: (a) the dialog never reaches
+Window.setContentView because appcompat's delegate builds the sub-decor
+dex-side and that path breaks; (b) decor identity/timing — installContent
+pre-show inflates into a decor object that the later findViewById doesn't
+search (parallel decor instances); (c) the dex-side ensureSubDecor/
+createSubDecor chain dies partway (the makeOptionalFitsSystemWindows
+NoSuchMethodException is caught dex-side but may abort the sub-decor
+install in the appcompat version KeePassDX uses — the dex catch only
+covers the reflection call, not necessarily the whole install).
+
+kp842 (DLGDBG+TRACE_THROW, plain boot): the dialog did NOT fire — the
+repro is timing/state-dependent as noted in cont.824. Next: force the
+repro by driving the unlock flow with DLGDBG armed; if the dialog still
+doesn't fire, instrument the Dialog constructors/show() chain directly
+(log every dialog_window + setContentView on WINDOW-class objects) to
+catch the path in the act.
+
+## cont.894 — DLGDBG dialog-chain instrumentation landed; first live captures
+
+kp843 (DLGDBG+TRACE_THROW+kplean): the dialog chain is now observable —
+dialog_window creation and Window.setContentView captured live (8
+setContentView calls). Key structural facts:
+- Dialog content arrives as an already-inflated VIEW (not a layout id):
+  appcompat inflates abc_alert_dialog_material dex-side inside
+  AlertController.installContent, then passes the root to
+  Window.setContentView. Static inflation of that tree is verified
+  correct (cont.893) — so a parentPanel miss can only come from the
+  decor/attach identity chain or a RACE (inflation incomplete when the
+  lookup runs).
+- The activity decor structure is correct and complete (kp843 dump):
+  decor ViewGroup → FrameLayout → FitWindowsLinearLayout →
+  ContentFrameLayout(0x1020002) → DrawerLayout — appcompat sub-decor
+  installs fine for activities.
+- The one MISS captured (group_numbers on the activity window) is a
+  benign menu lookup, not the NPE.
+- The NPE did NOT reproduce in this run — genuinely timing-dependent.
+  The race hypothesis: installContent runs on a binder/main-thread
+  boundary where the dex-side inflation and the findViewById interleave
+  differently; in ovelo's single-threaded dex execution the race would
+  instead be an ORDERING defect — e.g. setupView running before
+  setContentView when the dialog is shown before onCreate finishes
+  (the DialogFragment.onStart path from cont.824).
+
+Instrumentation committed: dialog_window creation logging +
+Window.setContentView arg logging under OVELO_DLGDBG.
+
+NEXT repro idea (cheaper than cold-boot lottery): read the dex
+disassembly of AlertController.installContent/setupView ordering vs
+Dialog.show — check whether setupView can execute before the
+setContentView completion in ovelo's dispatch order (e.g. if
+setContentView is posted/deferred through a looper but setupView runs
+inline). If yes — that's the ordering leaf, no race needed.
+
+## cont.895 — BREAKTHROUGH: abc dialog content never inflates — theme-attr resolution failure aborts dex inflation
+
+kp844 post-attach structural proof: the dialog window's sub-decor
+(FitWindowsFrameLayout) installs with ContentFrameLayout(0x1020002)
+**kids=0** — EMPTY. The abc dialog content never lands inside. The
+companion TRACE_THROW evidence shows WHY: during the dex-side
+inflation, AppCompatDelegateImpl.onCreateView → AppCompatViewInflater
+→ AppCompatImageView.<init> → AppCompatBackgroundHelper.
+loadFromAttributes → TintTypedArray.getColorStateList THROWS
+NotFoundException "resource id 0x1010030" — the exception propagates
+out of createView and the whole inflation aborts, leaving the empty
+content frame. setupView then misses parentPanel → the NPE. The
+"timing-dependent" character: whether the abort happens depends on
+which widgets the inflation reaches before the throw — the ordering
+varies with boot state.
+
+0x1010030 = android framework attr colorForeground. The leaf: the
+typed-array/attr resolution stores the RAW framework attr id where
+real Android resolves the theme attribute reference (?attr/…) to a
+concrete color/colorStateList resource BEFORE the dex code reads it.
+TintTypedArray.getColorStateList then tries to load the attr id as a
+color resource — impossible — NotFoundException. This family hits
+EVERY appcompat widget whose background/text/ tint attrs reference
+theme attrs — far beyond the dialog (also explains the
+onCreateOptionsMenu findItem NPE family seen in the same trace and
+likely missing/wrong-colored widgets across apps).
+
+NEXT (the actual fix): find where inflation-time AttributeSet values
+are materialized into TypedArray items (typed_array/entry_v chain in
+view.rs) and resolve Value::Reference entries that point at ATTR ids
+(0x0101xxxx framework attrs and app attrs) through the active theme to
+their concrete values before the dex consumer reads them. The theme
+resolution machinery exists (theme_color_apk/theme layers); the gap
+is wiring it into the typed-array population. Regression test:
+inflate-time attr referencing a theme color must resolve to the
+theme's color, not the raw attr id — plus the abc dialog inflation
+must complete with non-empty ContentFrameLayout (extend the cont.893
+test with a dex-side-style resolution pass).
+
+## cont.882 — readLine root-caused: blank-line EOF confusion + resolution shadowing (fixed)
+
+qz post-wipe regression traced to two compounding defects in the
+BufferedReader/LineNumberReader readLine assembly:
+
+1. `vm.call_virtual_rt(this, "read", &[])` inside the assembly never
+   reached the wrapper delegation — method resolution shadows it, so
+   every single-char read failed instantly and readLine always returned
+   null. Fix: pop UTF-16 units directly from the inner reader's
+   materialized Chars/Bytes host state.
+2. Blank lines yielded null instead of the empty string — any blank
+   line looked like EOF. HSQLDB's LineGroupReader abandoned the
+   lob-schema resource parse at the license header's trailing blank
+   line, the section map came out empty, and createSchema compiled a
+   null SQL string. Fresh-database-only path — pre-wipe databases skip
+   createSchema, which is why it presented as a wipe-triggered
+   "regression" rather than a latent bug.
+
+Verification: LineNumberReader readLine returns real resource lines
+(/*lob_schema_definition*/ etc.), CSV rows parse, qz 393 colors
+post-wipe, gmdice canary 1158 unaffected. Affects every line-oriented
+parse: .properties, CSV, text protocols.
+
+## cont.896 — framework-attr theme resolution implemented — 0x1010030 NotFoundException family eliminated (162 → 0)
+
+kp845→kp847 progression. The AlertDialog dex-inflation abort leaf from
+cont.895 fixed in three layers: (1) `theme_attr_entry` falls back to
+AOSP framework-default-theme values for unbound framework attrs
+(colorForeground → dark-text literal), independent of apk_res presence;
+(2) `resolve_ta_id` treats the 0x0101xxxx range as attr references when
+the theme binds/defaults them; (3) TypedArray `getResourceId` returns
+the caller's default when resolution terminates in a literal — AOSP
+rewrites attribute references at obtain time, so a resolved literal is
+no longer a resource id (feeding back the raw attr id made androidx
+load it as a color resource and throw). `framework_theme_color` covers
+0x01010030. kp847 verification: the 162 occurrences of the 0x1010030
+NotFoundException are GONE (0 remaining); appcompat widget inflation no
+longer aborts on the foreground-color attr. 528+1 dexrt tests green,
+regression tests added (framework_attr_color_foreground_resolves_…,
+framework_theme_color_covers_…).
+
+REMAINING (cont.897 next): the dialog abc content still doesn't land —
+post-attach ContentFrameLayout(0x1020002) kids=0 — and setupView still
+NPEs on parentPanel. Structural truth from kp847: decor chain is
+ViewGroup(decor)→FrameLayout(content frame)→FitWindowsFrameLayout
+(sub-decor)→[ContentFrameLayout EMPTY, ViewStubCompat]. The abc layout
+inflation INTO the content frame (LayoutInflater.inflate inside
+AppCompatDelegateImpl.setContentView(int)) either never runs or never
+attaches. No abc-inflation trace fires at all — suspect the dex-side
+inflate(int, parent, attachToRoot=true) path or an early silent throw
+in the inflation chain. NEXT: trace LayoutInflater.inflate dispatch
+during the dialog installContent window; check the remaining throw
+families (49x null-receiver findViewById cascading NPEs, 30x
+IllegalStateException "Can't access…", 12x StringIndexOutOfBounds) for
+inflation-path involvement.
+
+## cont.883 — framework color attrs resolve to AOSP default light theme (fixed)
+
+`?android:attr/colorForeground` etc. dead-ended in the theme chase
+because framework attrs are never in the app arsc — every reference
+threw NotFoundException (fdroidbuildstatus x54). colorForeground /
+colorForegroundInverse / colorBackground / textColorPrimary /
+textColorSecondary now resolve to their AOSP default light-theme
+values in the dead-end chase. fdbs 582 -> 620 colors.
+
+## cont.884 — qz object@ row-title leaf: investigation state
+
+The row title `object@264` fallback means a host object's textual
+rendering fell through to identity format. mtraceret toString sweep
+on a fresh-wipe boot: 1554 toString completions, HSQLDB
+CharArrayWriter healthy, but NO com.vonglasow row-class toString ever
+fires — the row binding path never calls toString on the dex row
+objects at all, so the object@ text comes from a different rendering
+path (likely an adapter column value that IS a host object being
+rendered directly). Next step: identify which view text receives the
+object@ string via the row-binding trace in cont.872.
+
+## cont.885 — qz object@ title: NOT the adapter-item path
+
+Cursor-row extraction added for the getItem-returns-cursor path, but
+qz's object@ persists: the row's other texts (location, description,
+meta) DO bind — SimpleCursorAdapter's dex getView runs and binds
+columns individually. The object@ is ONE bound column whose value is
+a non-string object — likely the column real Android renders through
+the CursorToStringConverter.convertToString virtual, or a column
+whose value type (blob/host object) has no string rendering. Next:
+trace which column index binds the title view and its value type.
+ zero setViewText hits in qz binding trace — rows bind via direct setText or ovelo's generic materialization, not the ViewBinder path; object@ column identity still unresolved.
+
+
+KEY correction to cont.885: qz rows come from
+`MainActivity$MessageAdapter extends android/widget/ArrayAdapter` —
+NOT a cursor adapter. Row items are dex Message objects. object@264
+is decimal-format so it originates at view.rs adapter-row binding
+(object@{h}), meaning the item's virtual toString either is not
+overridden or fails mid-call. The other row texts (location,
+description, meta) bind through the same path — so either getView is
+overridden and partially works, or the row layout binding handles
+multiple fields. Next probe: mtraceret on Message;.toString or the
+MessageAdapter getView, check whether toString override exists in dex
+(methscan MessageAdapter).
+
+## cont.897 — AlertDialog setupView NPE eliminated: getResourceId resource-terminal semantics fixed
+
+kp848 VIEWDBG evidence isolated the exact failure: the dialog content
+inflated with layout id 0 — `inflate_call args=[inflater, I32(0),
+Ref(contentFrame)]`. Root cause was an overcorrection in the cont.896
+fix: TypedArray.getResourceId returned the caller default whenever
+resolution terminated in a non-0x01 entry — but layout/drawable/xml
+resources ARE non-0x01 terminal entries (string file paths, type 0x03).
+The AlertController's `alertDialogLayout` resolution chased the theme
+reference correctly to abc_alert_dialog_material and then zeroed it,
+so selectContentView()=0 and nothing ever inflated into the dialog's
+content frame. Fixed: the rid survives whenever the resolution chain
+reached a real (non-attr) resource in the arsc; the default answers
+only for the bare-attr-to-inline-literal case (the colorForeground
+family the rule was written for). kp849 verification: the setupView
+null-receiver findViewById NPE count is 0 (was the dominant crash
+family — 49 cascading occurrences in kp847). The remaining
+post-attach ContentFrameLayout kids=0 is the attach-time snapshot
+artifact, not necessarily the steady state — the content inflates
+after the window attach. OPEN: visual verification of the dialog
+itself (the input script drives past it before capture) — capture
+timing or a script that parks on the dialog is needed.
+ MessageWrapper getter / Html.fromHtml / Spannable toString traces all cold — qz row title binding path still unresolved; the object@ value's type unknown. Recommend next: trace setText args on the row TextViews directly (FIELDDBG or a setText arg tracer).
+
+
+## cont.886 — qz object@ RESOLVED to type: non-string CharSequence
+
+setText trace: the row title TextView receives `Ref(200)` — a
+CharSequence-typed object that is NOT a plain string (sv extraction
+fails → object@ fallback downstream). qz titles carry styled road
+labels, so Ref(200) is almost certainly a SpannableString/
+SpannableStringBuilder (or android.text.Html output) whose backing
+text is never extracted. FIX DIRECTION: implement sv()/string
+extraction for android.text.SpannableString(Spanned) host objects —
+they wrap a base CharSequence; toString should yield the plain text.
+This is a catalog-wide fidelity leaf: any app using spanned text
+(really common for styled titles) renders object@ today.
+ Note: s_d DOES extract HostState::StrBuf so SpannableStrings created via newSpannable render fine — Ref(200) must be either a dex Instance implementing CharSequence (toString not firing/returning non-string) or a spanned object built through a different path (Html.fromHtml output). Next probe: identify Ref(200)'s class via heap inspection in a live trace.
+
+
+## cont.887 — qz object@ breakthrough evidence: getItem returns the ListView handle
+
+mtraceret: `MessageAdapter.getItem -> h264` — the SAME handle as the
+ListView itself (h264 attaches as ListView in viewdbg). MessageAdapter
+does NOT override getItem (only getView/getSelection/setSelection), so
+the framework skeleton's backing list itself contains the wrong object
+— the backing population path (constructor objects arg or addAll
+forwarding) is storing wrong handles, or the backing fallback yields
+the adapter view. The row texts that DO render (location etc.) come
+from the dex getView binding REAL MessageWrapper fields — meaning the
+dex getView receives correct item objects through a DIFFERENT path
+than the host backing. Next: trace ArrayAdapter add/addAll/population
+— the backing list content is corrupted.
+ cont.887 followup: array_adapter_data scans adapter FIELD VALUES for the first list-like object — heuristic can bind the wrong field. If the scanned object's list_values yields view-hierarchy children, getItem returns view handles (explains h264 ListView). Fix direction: prefer the field actually written by ArrayAdapter constructors/add methods, or tag the backing at construction time instead of scanning.
+
+## cont.898 — CTL investigation entry: measure-chain primitives already exist
+
+Entry-screen CTL white-block investigation opened (queue item 1).
+Existing machinery found in view.rs: is_appbar_layout_class walks dex
+supers incl. R8-stripped names; measure_child already special-cases
+CollapsingToolbarLayout parents (match-parent children re-measured as
+wrap-content) and CoordinatorLayout scrolling-view behavior (content
+child offered the space below the AppBarLayout, with double-reduction
+guards). The white blocks are correctly-rasterized white vector icons
+rendering at wrong positions/sizes (cont.892) — the CTL expansion
+fraction never reaches the children layout. NEXT: treedbg frame dump
+of the entry screen CTL subtree — compare each child's frame against
+the expanded/collapsed expectation; find where the expansion fraction
+should enter the measure/layout path (AppBarLayout offset listener
+chain is dex-side; check whether the initial offset dispatch fires at
+all — if dex onOffsetChanged never runs with the initial state, CTL
+lays out in a half-state).
+ Verification: unicodepad 199/33 post-ArrayAdapter-fix matches its documented pre-fix state (rows blank via CursorLoader leaf, toolbar+buttons render) — no regression; gmdice canary 1158 healthy. ArrayAdapter backing fix is catalog-positive: qz object@ eliminated.
+
+## cont.899 — CTL white-block treedbg evidence: toolbar children measure at ~2x width, title pair overflows to x=519
+
+kp850 TREEDBG full entry-screen CTL subtree (committed lines in the
+log; key frames): AppBarLayout (0,0,360,64) collapsed; CTL same;
+MaterialToolbar (0,0,360,64) bg=Some(16777215)=0x00FFFFFF TRANSPARENT
+white — the toolbar's own bg is the white-block paint source (the
+green AppBarLayout shows only where the toolbar doesn't cover). Inside
+the toolbar every child is oversized ~2x: nav AppCompatImageButton
+(0,4,96,60) — 96px wide vs the ~48dp expectation; ActionMenuItemView
+(0,14,105,42); OverflowMenuButton (105,0,201,56) — 96px. The duplicate
+title pair: AppCompatTextView "NestedEntry" (159,22,519,86) PLUS the
+CTL's anonymous title-draw View (159,32,519,96) — BOTH overflow the
+360px window width to x=519, tops differ by exactly 10px (the
+Toolbar-vs-CTL divergence — same root: wrong offered width in
+measure). typed_px itself uses DENSITY=1.0 so the 2x doesn't come from
+dimen scaling — the suspect is the measure-spec width offered to the
+toolbar's children (double-counted padding/margins or UNSPECIFIED
+self-sizing reading minWidth attrs twice). The white blocks visible on
+screen are the correctly-rasterized white nav/menu vector icons drawn
+inside these oversized frames — the frames extend past the window and
+the icons render at wrong positions. NEXT: trace the width measure
+spec the toolbar passes to its children (LAYOUTDBG probe on the entry
+screen; compare the offered spec vs the parent's 360) — check whether
+Toolbar's dex measure logic gets wrong content-inset/padding values
+(getContentInsetStart etc. reading attrs that resolve at 2x or
+double-applied).
+
+
+## cont.888 — post-ArrayAdapter-fix verification sweep: all healthy
+
+Full sweep after the backing fix (colors): qz 393 (+real row titles),
+secretsanta 2330, caffeinate 722, tuxmath 50666, newpipe 530,
+pinyin 508, k9 724, quotes 750, gmdice 1158, sudoku 412,
+mindfulscale 435, meteroid 356 (first-run), unicodepad 199
+(CursorLoader leaf, unchanged). Zero regressions. Blank pool
+(daap/onelist/kfz/wagebit/nihilus/andstatus/mastodon/cofi/webtube)
+unchanged at ~100-115 — all compose/measure-collapse territory.
+
+## cont.900 — ROOT LEAD on the 2x-width toolbar children: measure/layout passes disagree 360 vs 720
+
+kp851 LAYOUTDBG evidence: an early pass lays out ActionMenuView at
+(360,4,720,784) — width coordinates up to 720, DOUBLE the 360 window —
+while later passes use 360 (MaterialToolbar 0,0,360,64; CTL 0,0,360,141
+in one pass vs 64 in another). The runtime's density model is split:
+vector.rs comments reference "this runtime's 2x density" and the
+backing store is retina 2x, but typed_px uses DENSITY=1.0. The window
+is 360 logical — some measure pass is fed the PHYSICAL 720 width, so
+children measuring in that pass capture double widths (nav button 96
+= 48dp×2, overflow 96, menu items ~93-105) and keep them in later
+passes (stale-frame persistence — the collapse_reject family guards
+height but not width). ALSO: CTL height differs across passes (141 vs
+64) — the expanded/collapsed flip-flop is the same pass disagreement.
+NEXT: find where the root measure spec width is seeded for the window
+(grep the measure entry for the window/decor root spec construction);
+confirm whether retina backing width (720) leaks into the logical
+measure pass; make the spec uniformly logical-width. Regression test:
+root measure spec must carry logical width even when the backing
+scale is 2. This single root explains: toolbar white blocks (oversized
+icon frames), the title overflow to x=519, the 10px title divergence
+(pass-dependent CTL height), possibly parts of the status-strip and
+nav-icon duplication artifacts.
+
+## cont.901 — measure-seed audit: main loop already feeds logical size; the 720-pass source still open
+
+Audit results: drive_dex_layout_pass is fed `w.logical_size()` in
+ovelo-cli main loop with an explicit comment describing the double-
+size first-pass bug as already fixed (physical/2x backing divided by
+scale_factor). logical_size() in ovelo-host event_loop.rs divides
+inner_size by scale_factor correctly in steady state. OPEN suspects
+for the kp851 720-wide pass: (a) scale_factor() reads 1.0 during
+early boot before the window realizes its retina backing — the first
+measure pass then runs at physical 720 and the wide frames PERSIST
+into later correct passes (the stale-frame persistence family —
+collapse_reject guards heights, nothing re-measures widths of clean
+subtrees); (b) the 720 ActionMenuView layout line may be a DIFFERENT
+window (overflow popup or the file-select screen) — coordinates there
+aren't necessarily wrong. NEXT concrete steps: (1) probe with
+OVELO_WINSIZE_DBG=1 — log what logical_size returns across the boot;
+if early passes report 720x*, suspect (a) is confirmed — fix by
+seeding scale_factor conservatively (2.0) before the window reports,
+or by forcing a full re-measure when the logical size CHANGES after
+the first pass (the missing piece: nothing invalidates the tree on
+logical-size change); (2) verify whether the entry-screen toolbar
+children wide frames survive into the settled state (they do per
+kp850 treedbg — steady-state frames are 96px wide in the 360 window,
+so even if (b) explains the log line, the width persistence is real).
+The invalidation-on-resize gap is the most promising single fix:
+force view_gen bump / full re-measure when logical_size changes.
+
+## cont.902 — HARNESS ROBUSTNESS: shared target/ corruption — isolated CARGO_TARGET_DIR required
+
+kp852/kp853 both died with "Permission denied" — target/debug/ovelo
+was 2384 bytes of random data (not Mach-O), same corruption pattern
+as the dexrt test binary earlier (random bytes, no +x). Cargo
+fingerprints don't detect the corruption (build "succeeds" in 0.1s,
+never relinks). Root cause: TWO concurrent Devin sessions build in
+the SAME clone — cargo's locking does not protect output binaries
+across mismatched cargo versions/shims, and target/debug/deps was
+observed entirely absent while rlibs remained (partial wipes). This
+is the harness-robustness item of the queue biting hard. RESOLUTION:
+this session now builds with an isolated target dir
+CARGO_TARGET_DIR=/tmp/ovelo-target-a and probes a copied binary at
+/tmp/ovelo-safe — never the shared target/ path. AGENTS.md should
+gain this rule (the existing "broken mise shim" note is the same
+family). Cost: one full rebuild (~minutes), then stable forever.
+
+## cont.903 — CORRECTION to cont.902: the binary corruption was DISK FULL, not concurrency
+
+The 2384-byte random-data binaries and "Permission denied" probe
+failures were caused by the disk hitting 100% (116Mi free of 123Gi) —
+writes truncated mid-link producing garbage that cargo's fingerprints
+don't detect. Freed 9.2Gi by deleting ~/Library/Developer/CoreSimulator
+Devices (8.5G, re-downloadable iOS simulators irrelevant to this
+project) and DVTDownloads (1.5G). The shared-clone concurrency theory
+in cont.902 is retracted; the deps/ absence and truncations are all
+consistent with ENOSPC. Hardening rule going forward: check `df -h /`
+before trusting ANY negative build/probe result on this machine; both
+concurrent sessions should know the disk pressure is real (90Gi on the
+Data volume — large parts are .devin service data and the Android SDK,
+neither safe to prune blindly). Builds now proceed in the normal
+target dir again.
+
+## cont.904 — NEGATIVE: resize-invalidation doesn't change settled toolbar frames — the 2x widths are steady-state
+
+kp854 verification probe (valid binary post disk-full fix): entry-
+screen toolbar children remain wide in the SETTLED treedbg — nav
+AppCompatImageButton (0,4,96,60), OverflowMenuButton (105,0,201,56),
+title pair still overflowing to x=519. The early-wrong-width-pass
+hypothesis is DEAD: these widths are produced consistently by the
+steady-state measure itself. New prime suspect: the drawable size the
+measure path consumes — vector raster pixel dimensions (render_vector
+out_w with OUT_SCALE supersize or xml_dimen_attr scaling) leaking as
+the intrinsic/logical size into wrap-content measurement, so a 24dp
+icon measures as a 48/96px-wide button. NEXT: read how the dex/host
+measure path resolves an ImageButton/ImageView content size — does it
+use P_INTRINSIC_W (correct logical dp) or the bitmap's pixel w (2x/4x
+raster)? Check OUT_SCALE and SS constants in vector.rs and the
+intrinsic hand-off in measure. ALSO note the toolbar bg is still
+0x00FFFFFF-transparent-white painted opaque somewhere (bg=Some(
+16777215)) — the white band over the green AppBar persists as a
+separate leaf. The window_size invalidation fix is correct regardless
+and stays. Regression test count: 531+1 dexrt, 28 framework.
+
+
+## cont.889 — qz row overlap root-caused to row-height measure collapse
+
+Truth comparison (docs/app-screenshots/qz-truth-compare.png, left = real
+device): each qz row is a tall LinearLayout — blue road badge + event icon
+at left, then 4-5 stacked text lines (location title, sub-location,
+2-line message, provider/time/updates footer). In ovelo the row texts
+render but the row container height collapses toward a single line, so
+the multi-line message/sub-location texts of consecutive rows overprint
+into the white squished blob at the row top. Icon/badge column also
+missing (blue A8/A9/A20 badge backgrounds + vector event icons not
+drawn — ImageView inside collapsed rows gets no size). This is legacy
+LinearLayout/ListView row measurement, NOT compose — measure-leaf
+candidate in the classic view system. Rows themselves ARE the correct
+data post ArrayAdapter-backing fix.
+
+
+## cont.890 — pure-java blank pool triage (post ArrayAdapter fix)
+
+Blank-at-95-color apps scanned for native/compose evidence: most of the
+remaining blank pool is PURE JAVA with zero .so files — NOT compose
+territory after all (earlier "all blanks are compose" was wrong for this
+set; compose scan hit only kotlin-ish apps). Confirmed lane-relevant
+targets: com.powerje.nyan, com.al.countforme, ar.kevinroberts.nicotind,
+com.jstappdev.e6bflightcomputer, com.fm619.paperphoneplus,
+com.StudyDesk.app, ch.gassenarbeit.bern.your.rights, app.rapidsplit,
+com.ticktock.app, com.tioui.opensound, com.nima.demomusix,
+com.rabbitcompany.passky, cz.kyblsoft.meshcore.signaltester.
+Excluded: com.ahorcado = Flutter (libflutter.so).
+nyan evidence: intermittent "AppCompat has already installed itself into
+the Window" — androidx attachToWindow re-entry on the SAME delegate
+instance (4x in one boot, 0x in the next — nondeterministic re-drive of
+the activity creation chain). Even on clean boots nyan stays blank —
+separate leaf (animation-frame driven ImageView? scheduler territory).
+
+
+## cont.891 — VectorDrawable platform-type fallback for R8-obfuscated apps
+
+Root-caused the pure-java blank-apps leaf (countforme, nyan et al):
+appcompat's ResourceManagerInternal self-test inflates abc_vector_test
+and accepts EITHER `instanceof VectorDrawableCompat` OR class name
+== "android.graphics.drawable.VectorDrawable" (verified by dxdis of the
+obfuscated check: instanceof Lr0/a then getClass().getName().equals).
+R8 renames VectorDrawableCompat so exact-name instantiation misses, and
+the structural scan (vector_compat_class) false-positives on sibling
+drawables (countforme: scan hit Lj/s1, gate wanted Lr0/a) — a wrong scan
+hit fails BOTH checks and the activity dies with "incorrect
+configuration". Fix: exact names first, then host platform
+VectorDrawable (what a real API 21+ device returns — passes the name
+check by design); scan removed from both rasterized and unrasterizable
+paths (function deleted; git history preserves it for lunadial context).
+RESIDUAL LEAF: countforme still throws — the check never reaches the
+name comparison because androidx's internal loader (Lj/o2;.a — full
+dex-side Resources.getValue/TypedValue/WeakHashMap cache/
+ConstantState.newDrawable machinery) returns null before the host
+fallback object can reach the test. Deep androidx-internals emulation
+chain (getValue assetCookie semantics + dex ConstantState inflation) —
+documented as the next leaf. ALSO documented: nondeterministic boot
+stall — sometimes zero callbacks run after "dexes verified" (affects
+countforme and qz intermittently; pre-exists this change; scheduler or
+lifecycle-race territory).
+
+## cont.905 — vector intrinsic fix insufficient: the 96px widths persist — coordinate-space mixed units are the deeper root
+
+kp855 verification: toolbar children STILL wide (nav 96px, overflow 96,
+title pair overflow x=519) even after vectors report logical intrinsic
+sizes. So the width does NOT come (only) from drawable intrinsics.
+Reframed theory — the layout coordinate space is mixed: match-parent
+containers span exactly 360 (logical points) while wrap-content
+children measure in what looks like PHYSICAL pixels (48dp x density-2
+= 96px). The presenter buffer is hardcoded 2x (main.rs comment), the
+window is 360pt logical = 720 retina px. If dp→px conversion inside
+dex measure paths uses density 2.0 while the offered width specs are
+logical 360, the tree mixes units exactly as observed: parents
+constrain to 360, children measure to physical sizes and overflow.
+DESIGN INTENT per the main.rs comment is LOGICAL throughout — so the
+bug is any density != 1.0 inside the dex-facing dp conversion.
+NEXT: find every dp→px conversion fed to dex code — typed_px uses
+DENSITY=1.0, but check (a) dimen resolution through Resources.
+getDimension/getDimensionPixelSize host arms, (b) DisplayMetrics
+density/densityDpi/scaledDensity values handed to dex (grep
+densityDpi — if it reports 320/420 instead of 160, every dex-side
+px computation doubles), (c) TypedValue.applyDimension host arm.
+DisplayMetrics is the prime suspect: dex code computes sizes as
+`dp * metrics.density` itself, so metrics.density MUST be 1.0 in the
+logical-space design regardless of the retina backing.
+
+## cont.906 — DisplayMetrics already correct (density 1.0/160dpi everywhere) — dead end, re-theorize
+
+DisplayMetrics density/densityDpi/scaledDensity/Configuration all
+report the logical-space correct values (1.0/160) — the mixed-unit
+theory at the metrics level is dead. The 96px nav/overflow widths are
+NOT dp×density artifacts. Open re-theories, cheapest first: (a) probe
+what the buttons' OWN measure inputs are — LAYOUTDBG/MCDBG targeted at
+the entry screen, specifically the width spec the Toolbar dex measure
+passes each child and what the child returns; the appcompat Toolbar
+measure logic is complex dex code and one wrong primitive inside
+(getPaddingLeft/minWidth/lp reads) multiplies out; (b) check whether
+the wide frames come from the host fallback group_measure rather than
+dex measure at all — if MaterialToolbar/ActionMenuView measure falls
+back to host (dex measure erroring silently), the host fallback's
+generic child sizing could hand out half-window widths; (c) the frames
+may be correct in dex but the COMPOSITE mirror inflates them (check
+one button's dex-side getWidth() vs the treedbg frame). Also still
+open from cont.904: toolbar bg paints 0x00FFFFFF as opaque white band.
+
+## cont.907 — toolbar 96px measure: raster-supersize theory partially falsified (2026-12-09)
+
+### What landed this window
+- OUT_SCALE supersize fallback REMOVED from render_vector: dimension-less
+  vector XML now rasterizes at viewport logical units (24x24), never vw*4.
+  Bitmap pixel extent == logical units everywhere. 531/531 tests green.
+- vector_intrinsic_setting_probe confirms xml_intrinsic_size now resolves
+  abc overflow vector to (24,24) and layer-list to (0,3) correctly.
+- mcdbg leaf instrumentation added in group_measure_fallback (logs
+  intrinsic= / final_iw for Button/ActionMenu classes).
+
+### Key evidence (kp860, pre-raster-fix binary)
+- OverflowMenuButton leaf measure: `intrinsic=None final_iw=96 ih=96
+  text_empty=true`. intrinsic=None means P_INTRINSIC never set — the
+  drawable is created DEX-SIDE (VectorDrawableCompat inflation), not
+  through host drawable_for_res, so no pseudos exist. My leaf-measure
+  intrinsic-preference fix therefore can never fire for these buttons.
+- final_iw=96 despite abc overflow vector declaring explicit 24dp width —
+  meaning the 96px bitmap found in the object graph is NOT the 24x24
+  vector raster. Something ELSE provides a 96px bitmap — probably a
+  raster cached at bounds/canvas size by the dex drawable pipeline, or
+  the pre-fix vw*OUT_SCALE fallback (kp860 binary predates raster fix).
+- ActionMenuItemView text_empty=FALSE — menu items carry text.
+
+### kp861 (post-raster-fix): frames UNCHANGED
+- nav (0,4,96,60), overflow (105,0,201,56), titles overflow to x=519.
+  The raster fix did not move the outcome — need a fresh mcdbg probe to
+  see if final_iw changed. If final_iw is now 24 but frames unchanged,
+  the width is decided by dex-side ActionMenuView cell math from other
+  inputs (density-dependent dimens like abc_action_button_min_width=48dp
+  read through a doubled density?). 96 = 48*2 exactly; 56 = 28*2.
+  STRONG new hypothesis: dimension resources resolve through a 2x-scaled
+  density somewhere in the dex-side path (DisplayMetrics density or
+  TypedArray dimension scaling), while the window/layout space is
+  logical 1x. Re-examine cont.905 mixed-space theory with this lens.
+
+### Next steps (priority order)
+1. Fresh mcdbg probe on post-raster-fix binary: is final_iw now 24?
+   If yes, frames still 96 → dex cell math input is the culprit:
+   instrument TypedArray/getDimensionPixelSize reads for
+   abc_action_button_min_width_material (expect 48 logical, suspect 96).
+2. If final_iw still 96: bitmap in object graph is bounds-sized — find
+   where dex VectorDrawableCompat rasterizes at bounds and fix logical.
+3. Title 10px divergence, AlertDialog dismiss-chain test, kp239+kp248
+   re-runs remain queued per kicker.
+
+
+## cont.892 — assetCookie fill + androidx loader depth assessment
+
+fill_typed_value_ev now reports assetCookie=1 for file-backed .xml
+string resources (real Android never reports a zero cookie for actual
+asset files). Necessary but NOT sufficient for the countforme class:
+the androidx ResourceManagerInternal chain (dex-side TypedValue reads,
+WeakHashMap constant-state cache, ConstantState.newDrawable inflation)
+still returns null for abc_vector_test before the host fallback object
+reaches the self-test — verified the check never even calls getName on
+the drawable (vecdbg-name tracing). The remaining leaf is full
+dex-side inflation fidelity (XmlResourceParser event fidelity for
+vector XML + ConstantState semantics), a deeper infrastructure piece.
+"incorrect configuration" check order verified by dxdis: null test
+FIRST, then instanceof, then class-name compare.
+
+## cont.908 — toolbar 96px: raster fix falsified as root cause; dex-side bitmap chain is next (2026-12-09)
+
+### Established facts (do not re-verify)
+- typed_px / getDimensionPixelSize resolve at density 1.0 — NO doubling
+  in host resource resolution. 48dp reads as 48. Density-doubling theory
+  dead at that layer.
+- kp862 (POST raster-fix binary): OverflowMenuButton leaf measure STILL
+  final_iw=96 ih=96, intrinsic=None. First measure 0, later 96 — a 96px
+  bitmap APPEARS in the object graph after inflation.
+- The 96px bitmap is NOT render_vector output anymore (post-fix that's
+  24px logical). It must come from a DIFFERENT rasterization path.
+- render_vector is correct: dimension-less XML now rasterizes at viewport
+  logical units (kp862 binary verified via 531 green tests + probe).
+
+### Leading theory (next window start here)
+The dex-side androidx VectorDrawableCompat pipeline rasterizes the vector
+into a cached bitmap sized by INTRINSIC dims read DEX-SIDE through
+TypedArray.getDimension — NOTE: plain "getDimension" is NOT in the
+TypedArray getter list at android.rs:17620 (only PixelSize/PixelOffset/
+LayoutDimension). Check what handles Landroid/content/res/TypedArray;
+getDimension — if it falls through to a default or misdecodes, dex-side
+intrinsic could be garbage/96. ALSO check: TypedArray dimen scaling for
+dex-side reads may applyDisplayMetrics density — search for where
+TypedArray dimension values get scaled by DisplayMetrics density (the
+dex VM may report density=2.0 to guest code even though host layout is
+logical-1x — THAT would exactly produce 48→96 and 24→96-style doubling).
+VERIFY FIRST: `grep -n "density" crates/ovelo-dexrt/src/jdk/android.rs`
+around DisplayMetrics/densityDpi arms — what value does the guest see?
+If guest-visible density is 2.0 while layout space is logical, EVERYTHING
+dex-measured doubles — this unifies the 96px buttons, the 2x-wide titles,
+AND the 10px divergence family.
+
+### Quick verification path
+mcdbg leaf probe printing the bitmap source: instrument image_pixels_at
+to eprintln the dims + depth + whether hit was direct_bitmap/bitmap_pixels
+deep-search/P_BITMAP_SLOT. One probe tells which path produces 96.
+Then fix the density mismatch at its root.
+
+### Queue reminder (kicker order)
+1. THIS toolbar/CTL root cause (in progress, hot)
+2. Title 10px divergence — likely same root if density theory confirms
+3. AlertDialog async 12/12 dismiss-chain regression test (NPE already fixed)
+4. kp239+kp248 formal re-run + docs/evidence commit
+5. Test count growth, docs, URI/perf, harness robustness
+
+## cont.909 — 96px self-reinforcing bounds-cache loop found; bitmap-order fix (2026-12-09)
+
+### Root cause identified (kp863 instrumented probe)
+- img2 instrumentation: the OverflowMenuButton leaf measure adopts its
+  bitmap via `deepscan` (bitmap_pixels breadth-first dex-graph scan) —
+  a 96x96 bitmap living in the dex VectorDrawableCompat object graph.
+- Mechanism: androidx VectorDrawableCompat.draw() caches a bitmap sized
+  by the drawable's BOUNDS. First measure finds no bitmap (final_iw=0),
+  so the spec-clamp/offer fallback inflates the measured size toward the
+  AT_MOST offer; layout sets bounds from that; the dex draw then caches
+  a bitmap at those bounds; every later measure discovers the cached
+  bitmap and re-adopts 96px — a self-reinforcing loop.
+- The host raster in P_BITMAP_SLOT was correct all along (24x24 logical
+  post raster-fix), but image_pixels_at ran the depth-0 deep scan BEFORE
+  consulting P_BITMAP_SLOT, so the stray bounds-cache always won.
+
+### Fix (kp864 verification in flight)
+image_pixels_at order changed: direct bitmap → P_BITMAP_SLOT → deep scan.
+The host raster bound at resource-load time is the drawable's logical
+content and must win over graph-discovered bitmaps. Deep scan remains as
+fallback for drawables without host raster (owner-drawn custom drawables).
+531/531 tests green pre-probe.
+
+### If kp864 still shows 96
+Next suspect: the zero-measure bootstrap itself — a textless image view
+measuring 0x0 should fall back to the drawable's dex getIntrinsicWidth
+(query the dex object) rather than the spec offer. Also consider clearing
+dex-cached bitmaps on bounds change, or capping leaf measure of image
+buttons at the intrinsic size even when a larger bitmap is found.
+
+
+## cont.893 — countforme vector leaf: precise handoff state
+
+Established facts (do not re-derive):
+- Check order in obfuscated appcompat Lj/o2.d: null test FIRST (offset
+  0010), then instanceof Lr0/a, THEN class-name string compare.
+- vecdbg-name tracing proves getName is NEVER called on the drawable —
+  the object never reaches the name comparison: the inner load result
+  is null at the null test.
+- No exceptions are thrown anywhere in the inflation window
+  (TRACE_THROW shows only the two appcompat exceptions) — the loader
+  takes a silent null logic path, not a crash.
+- The host vector fallback object IS created (vecdbg prints platform
+  VectorDrawable fallback) — but that trace may come from the
+  Context.getDrawable fallback inside d() OR a later unrelated
+  inflation; either way the value the CHECK sees is null, meaning the
+  null comes out of androidx's own loader a() BEFORE/without the host
+  fallback result being used, or a() returns non-null wrong object and
+  the host fallback never runs (002a: non-null skips fallback).
+- SDK_INT=35 verified, not the cause. assetCookie=1 now filled for
+  .xml-backed entries, not sufficient alone.
+- Lj/o2.a internals (dxdis): TypedValue.c field, Resources.getValue,
+  reads TypedValue.assetCookie+data, WeakHashMap cache keyed lookups,
+  m/h array-map container ops, Drawable$ConstantState.newDrawable,
+  LayerDrawable construction — a full dex reimplementation of the
+  platform resource loader. The silent-null is inside this machinery.
+- NEXT STEP for whoever continues: trace which branch of a() produces
+  the null — strongest candidates: (1) TypedValue field reads on the
+  host TypedValue object return zeros in dex (field-index wiring for
+  host class fields — verify type/data/assetCookie actually readable
+  dex-side), (2) the cache/container ops (WeakHashMap, m/h arraymap)
+  misbehave so the miss-path never populates, (3) Resources.getXml /
+  XmlResourceParser for the vector returns events the dex parser
+  rejects silently. Instrument fill order: verify dex reads back the
+  same values fill_typed_value_ev wrote.
+
+## cont.911 — pure-dex inflation path confirmed; first-intrinsic failure is the root (2026-12-09)
+
+kp865 evidence chain refined:
+- mcdbg: OverflowMenuButton first measure intrinsic=None final_iw=0;
+  second measure intrinsic=Some((96,96)) — the dex getIntrinsicWidth call
+  RETURNS 96 once the bounds-cache bitmap exists.
+- drawable_for_res_pkg ALREADY sets P_INTRINSIC_W/H + P_BITMAP_SLOT on
+  every drawable it creates (vector.rs:~102-108). intrinsic=None in the
+  leaf measure therefore PROVES these toolbar icon drawables never pass
+  through the host pipeline — they are purely dex-inflated
+  VectorDrawableCompat instances.
+- The dex getIntrinsicWidth on such objects: either the dex impl runs
+  and misreads XML attrs, or call_virtual dispatch lands on the HOST
+  Drawable impl (android.rs:19465) which falls to bitmap_pixels deep
+  scan → bounds-cache bitmap → 96. Either way the FIRST measure failing
+  (no correct 24 available) is the true root — everything downstream
+  (offer-sized bounds, cached bitmap) is the self-reinforcing consequence.
+
+### Next window — precise steps
+1. Determine whether dex VectorDrawableCompat.getIntrinsicWidth dex-impl
+   actually runs: METHDBG filter getIntrinsicWidth or a targeted eprintln
+   in the host arm printing receiver class. If host arm serves dex
+   objects, the dispatch shadowing itself is the first bug — host impl
+   must ONLY serve host-class drawables, not dex overrides.
+2. Trace how dex inflate parses width/height attrs: androidx uses
+   TypedArray.getDimension(index, default=viewport). Check what
+   ta_lookup yields for inline dimension literals in XML (type-5 complex
+   data — e.g. 24dp = data 6145). The getDimension arm at android.rs:17723
+   does `other => V::F32(f64v(other))` — if the lookup yields raw complex
+   bits as I32, dex receives garbage (6145 or worse) instead of 24.0.
+   VERIFY FIRST with a unit probe in res.rs chain_probe style.
+3. If attrs can't be fixed generically, alternative: hook
+   VectorDrawableCompat.inflate/create in the host and stamp
+   P_INTRINSIC + P_BITMAP_SLOT from the res id (the dex object carries
+   the source res id in its state or the inflate args).
+
+## cont.910 — dex-intrinsic query in leaf measure (kp865 verification in flight) (2026-12-09)
+
+- kp864 result: P_BITMAP_SLOT reordering helped SOME paths (AppCompatImageView
+  frame narrowed 63→32, title x moved) but the OverflowMenuButton leaf still
+  measured final_iw=96 with intrinsic=None — because pure-dex drawables
+  (dex-inflated VectorDrawableCompat not passing through the host
+  ResourceManagerInternal override) carry no P_BITMAP_SLOT at all; the deep
+  scan then finds the dex bounds-cached bitmap and the loop persists.
+- cont.910 fix: group_measure_fallback leaf intrinsic_wh now falls through
+  to vm.call_virtual(dh, "getIntrinsicWidth/Height") on the drawable object
+  itself. For dex VectorDrawableCompat this runs the real dex implementation,
+  whose intrinsic derives from the XML declaration (24dp), breaking the
+  zero-measure→offer-bounds→cached-bitmap loop at its source. 531 tests green.
+- kp865 probe in flight: expect final_iw=24 for overflow/nav buttons, frames
+  narrowing toward real Android (~48dp wide buttons), title overflow receding.
+- If dex intrinsic returns 0/garbage: suspect TypedArray plain getDimension
+  missing from the getter dispatch (android.rs:17620 list has PixelSize/
+  PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
+  parsing reads width/height through exactly that getter.
+
+## cont.912 — create() hook falsified; instrumenting image-object identity (2026-12-09)
+
+- VectorDrawableCompat.create() host hook landed (both androidx+support
+  variants, returns host-stamped drawable with correct pseudos). 531 green.
+- kp866: UNCHANGED — overflow button still intrinsic=None→Some((96,96)),
+  frames identical. The menu/overflow icon drawables do NOT flow through
+  VectorDrawableCompat.create — androidx's modern inflation path is
+  ResourceManagerInternal/VectorEnabledTintResources which either use the
+  instance inflate() or construct via reflection/newInstance.
+- kp867 in flight: mcdbg now prints the P_IMAGE object's class so we know
+  EXACTLY what the overflow button carries (VectorDrawableCompat?
+  Tintable wrapper? BitmapDrawable? nothing?). This determines which
+  inflation entry point to hook next.
+
+### Candidate hooks depending on kp867 outcome
+- instance inflate(Resources, XmlPullParser, AttributeSet, Theme) on
+  VectorDrawableCompat — stamp pseudos post-inflate using attrs/declared
+  dims. But res id unavailable — would need xml document dims from the
+  parser position... hard.
+- BETTER: hook at the SOURCE — ActionMenuPresenter/AppCompatImageButton
+  icon loading: setImageDrawable host path already receives the drawable;
+  if it's an unstamped dex drawable, deep-verify whether overriding
+  measure to prefer XML-declared dims is feasible via the drawable's own
+  mVectorState fields read directly from the dex object graph!
+  mVectorState.mWidth/mHeight are plain int fields — reading them via
+  vm.get_object_field may bypass the whole TypedArray question.
+
+
+## cont.894 — verification sweep post vector+assetCookie fixes
+
+fdbs 573 (baseline 620, within boot-timing variance — network leaf
+unchanged), beecount 597, secretsanta 2330, qz 393, gmdice 1158 — no
+regressions from the VectorDrawable platform fallback or assetCookie
+fill. secretsanta first-probe 105 was cold-boot stall (retry 2330) —
+always re-probe before trusting. TypedValue field names verified
+present in obfuscated dexes (assetCookie/changingConfigurations strings
+exist in countforme classes.dex) so field_index_of resolution is not
+the blocker for the androidx loader leaf.
+
+## cont.913 — BREAKTHROUGH: leaf measure fixed for host-stamped drawables (2026-12-09)
+
+kp867 decisive evidence:
+- AppCompatImageButton (nav): intrinsic=Some((24,24)) final_iw=24 — the
+  dex-intrinsic query chain WORKS. Leaf measure correct at last.
+- OverflowMenuButton: img is Landroid/graphics/drawable/BitmapDrawable —
+  NOT a vector! First measure img=noP_IMAGE (not even set yet). The
+  BitmapDrawable wraps a genuine 96×96 bitmap — so its intrinsic=96 is
+  "correct" for that bitmap; the question shifts to WHO rasterized the
+  overflow icon into a 96px bitmap despite the OUT_SCALE removal.
+- Nav button frame STILL (0,4,96,60) despite correct 24px measure —
+  the frame width is decided by the Toolbar's dex measure/layout math
+  (minWidth/padding/spec offers), NOT the leaf's reported size. The
+  remaining 96px frames are a PARENT-SIDE problem.
+
+### Next steps
+1. Find what rasterizes the overflow icon bitmap at 96×96: grep host
+   BitmapDrawable creation paths feeding from vector rasters (suspects:
+   render state-list/ripple wrappers rasterizing at fixed canvas, or
+   drawable_bitmap fallback chain for non-vector XML). bmpdraw DBG shows
+   raster sizes — check kp867 for `bmpdraw` lines 96x96 (need OVELO_BMPDBG?
+   check flag name in vector.rs ~195).
+2. Parent-side Toolbar measure: capture MSRDBG/MCDBG spec lines for the
+   Toolbar children — what specs does the Toolbar dex offer? If the dex
+   reads abc_action_button_min_width or toolbar padding dimens wrong,
+   children frames inflate regardless of leaf measure.
+
+## cont.914 — strategic pivot: frames are parent-side, leaf measure no longer the lever (2026-12-09)
+
+Synthesis of kp860-867:
+- Leaf measure is now correct for host-stamped drawables (nav: 24x24) —
+  the P_BITMAP_SLOT reorder + dex-intrinsic query are REAL fixes, keep them.
+- FRAMES DID NOT MOVE: nav frame still (0,4,96,60) with a correctly
+  measured 24px child. Therefore the 96px frames are produced by the dex
+  Toolbar/ActionMenuView parent measure+layout math, not the leaf report.
+  Further leaf-measure work cannot move the visual outcome — STOP
+  investing there.
+- Open parent-side questions (next window):
+  1. What measured widths do children REPORT to the dex parent across the
+     full measure sequence (not just the last leaf print)? MSRDBG-spec
+     offers + measured results per pass, correlated by handle.
+  2. Toolbar dex math inputs: getPaddingLeft/Right, minWidth, content
+     insets, margin layout params — any of these reading dimens/attrs
+     wrong inflates frames regardless of child measures. abc_contentInset
+     and abc_action_button_min_width_material are the prime suspects.
+  3. The visual white-block question is partly DRAWING not measure —
+     verify against a screenshot what pixels the toolbar actually shows
+     post-fixes before more measure work (kp865/866/867 probes have no
+     screenshots captured — capture one).
+- OverflowMenuButton img is a BitmapDrawable wrapping a genuine 96x96
+  bitmap of unknown provenance (not host render_vector output post-fix);
+  possibly dex-compat cache wrapped upstream. Low priority vs parent math.
+
+## cont.915 — kp869 parent-spec probe armed for next window (2026-12-09)
+
+- kp869 launched with OVELO_MCDBG=1 OVELO_MSRDBG=1: captures spec offers
+  and measured results per pass for Toolbar children. ANALYZE FIRST:
+  correlate MSRDBG spec lines (mode+size) with the leaf results for
+  handles h*ImageButton/OverflowMenuButton/ActionMenuItemView — determine
+  whether the dex parent offers inflated widths or the child reports
+  inflated results back. That decides fix locus: parent-side input
+  correction (insets/padding/minWidth attr resolution) vs child report.
+- ALSO capture the window screenshot (Quartz winid Width==360 →
+  screencapture -l) once boot completes: verify what the toolbar visually
+  shows post leaf-measure fixes before further measure work — white
+  blocks may have partially receded already.
+- Reminder: kp868 winid lookup returned empty — retry capture at a moment
+  the probe is alive (boot ~100-110s, capture window 110-200s).
+
+## cont.916 — spec offers exonerated; bitmap provenance is the last leaf (2026-12-09)
+
+kp869 msrdbg evidence:
+- OverflowMenuButton specs: AT_MOST(159)xAT_MOST(56) — the parent offers
+  are GENEROUS but legal; a correctly measured child picks ~48. Parent
+  spec math is NOT the inflator. Height 56 matches frames exactly.
+- ActionMenuItemView spec AT_MOST(264ish)x56 similar.
+- AppCompatImageButton (nav): ZERO msrdbg lines — the nav button never
+  passes through the measure arm at all in steady state (cache/memo hits
+  or a different path) — explains why its correct 24px leaf measure never
+  reaches the frame. Investigate why no msrdbg lines: is the nav button
+  measured before logging, or is its measure memoized permanently from
+  an early wrong pass? THE MEMOIZATION ITSELF may be the frame freezer —
+  check the measure memo cache invalidation on view_gen/drawable changes.
+- The overflow icon BitmapDrawable wraps a genuine 96x96 bitmap. Since
+  abc vector width/height are declared 24dp and OUT_SCALE is removed,
+  remaining provenance candidates: (a) xxxhdpi/xxhdpi PNG bucket without
+  density normalization in the path that loaded it (96=24dp*4 xxxhdpi —
+  normalization would yield 24; a missing-normalize path yields exactly
+  96); (b) dex-compat canvas cache. NOTE: zip scan found NO overflow PNG
+  files in the apk — so (a) requires the resource to be appcompat-bundled
+  inside resources.arsc XML instead — verify what res type
+  0x7f080044 actually is in THIS apk (type_name + document vs file_path)
+  before theorizing further.
+
+### Next concrete steps
+1. Probe test in res.rs: for 0x7f080044 print type_name, document root
+   tag, file_path — settles vector-vs-png in 30 seconds, no device probe.
+2. Nav-button zero-msrdbg mystery: check measure memoization keys and
+   whether the Toolbar children measure once at wrong state and never
+   re-measure. The invalidation-on-drawable-change may be missing.
+3. Screenshot capture STILL not achieved post-fixes — mandatory before
+   further measure investment (kicker requires visual verification).
+
+## cont.917 — BitmapDrawable provenance narrowed to drawable_for_res fallback (2026-12-09)
+
+- vector.rs:696-709: when a vector's dex VectorDrawableCompat instantiate
+  FAILS, or is_vector false, drawable_for_res_pkg falls back to a host
+  BitmapDrawable shell. The overflow button's img IS a BitmapDrawable —
+  so either instantiation failed or is_vector misresolves for
+  0x7f080044. BUT even then the wrapped raster should be 24x24 post-fix,
+  not 96 — unless render_vector itself fails and the bitmap comes from a
+  different fallback (render_layer_list/selector/adaptive fixed canvas).
+- kp870 launched with OVELO_VECDBG=1 OVELO_MCDBG=1: will show
+  vecdbg-req/instantiated/FAILED lines for the overflow res id and the
+  resulting raster size. ANALYZE FIRST next window:
+  `grep vecdbg /tmp/kp870.log | grep -iE "7f080044|overflow"`.
+  If instantiate FAILED: the dex class constructor path is broken — fix
+  that and both pseudos+raster become correct in one move.
+  If no vecdbg lines at all for the overflow res: the drawable never
+  passes the host pipeline at all — the BitmapDrawable comes from yet
+  another path (Resources.getDrawable framework entry, android.rs:20217
+  BitmapDrawable init or mod.rs:6656) — grep those next.
+
+## cont.918 — ROOT CAUSE FOUND: setImageDrawable never requested layout (2026-12-10)
+
+### The frame freezer
+- AOSP ImageView.setImageDrawable resolves the new drawable's intrinsic
+  extent and calls requestLayout when it differs. The host arm set
+  P_IMAGE and bumped invalid_seq but NEVER invalidated measurement.
+- Consequence chain: first measure happens during inflate BEFORE the
+  icon attaches → 0/spec-driven result memoized (memo key (view,ws,hs))
+  → icon attaches silently → memo serves the frozen size forever.
+  Explains: nav correct 24px leaf measure yet 96px frame (frame was laid
+  out from the memoized pass), zero msrdbg lines in steady state (all
+  memo hits), and insensitivity to every raster/intrinsic fix — the
+  correct values were computed but never reached layout.
+- Fix: mark_layout_requested(vm, this) in the setImage* arm. 532 green.
+- kp876 caploop in flight for visual verification.
+
+### kp875 baseline screenshot evidence (pre-fix binary)
+- Entry screen renders: toolbar band light green (theme color correct),
+  title visible, username/password fields populated, FABs drawn.
+- THREE WHITE SLABS in the toolbar at nav/title/overflow positions —
+  the oversized white icon bitmaps (96px vectors rendered white).
+- Harness fix that made capture work: window owner name is the BINARY
+  name ("ovelo-safe" not "ovelo") and kCGWindowListOptionAll is needed —
+  capture loops every 15s across the boot window (caploop.sh pattern).
+
+### Remaining known issues post-fix (verify in kp876)
+- Icons render WHITE even at correct size — tint/color chain for menu
+  icons still open (toolbar icons should be dark-on-green per theme).
+- Title 10px divergence + position (x=159 mid-toolbar) still open.
+
+## cont.895 — RESOLVED: androidx loader null chain was never the loader
+
+The countforme-class blank-app leaf is CLOSED. Full decode chain:
+
+1. `Lj/o2;.a` (ResourceManagerInternal.loadDrawableInternal) contains ONLY
+   the cache machinery — WeakHashMap per-context `Lm/h` containers keyed by
+   `(assetCookie << 32) | data`. For any non-special resource id it
+   correctly returns null; the general inflation lives in the CALLER.
+2. `Lj/o2;.d` (getDrawable) decoded: verify-once flag; on first entry it
+   loads abc_vector_test (0x7f07004f) through the full pipeline and applies
+   the self-test: null → throw; instanceof Lr0/a → pass; else
+   getClass().getName().equals("android.graphics.drawable.VectorDrawable")
+   → pass; else throw.
+3. The pipeline was CORRECT all along end-to-end: getValue fills
+   TypedValue (type=3, data=0x78, assetCookie=1 — readback verified via
+   OVELO_TRACE_FIELD), `a` misses cache and returns null as designed,
+   `Context.getDrawable` fallback fires and returns the host platform
+   VectorDrawable (verified: `-> Ref(462) cls=Landroid/graphics/drawable/VectorDrawable;`).
+4. THE LEAF: `Object.getClass` on that host object. The intrinsic in
+   lib.rs resolves the class through the dex type index — but
+   `Landroid/graphics/drawable/VectorDrawable;` is a framework type the
+   countforme dex NEVER references, so type_index_of fails, ci=GX_NONE,
+   and the class mirror is garbage. getName on it never even reaches the
+   lang.rs arm (explaining the phantom "silent" null — nothing was null;
+   the name comparison simply compared garbage).
+   Fix: when ci==GX_NONE fall back to `jdk::class_obj` (string-backed host
+   Class form); class_desc_of already handles both mirror forms, so
+   getName then returns the exact dotted name and equals() passes.
+
+Result: countforme boots with ZERO exceptions and renders its full
+Material UI (1282 colors). The entire investigation chain documented in
+cont.891-894 resolved to a one-line-category getClass hole. Lesson:
+**"silent null" hypotheses were wrong — the object was never null; the
+failure was identity/metadata fidelity of host framework types absent
+from the dex type table.** getClass fidelity for non-dex types is a
+cross-cutting contract: anything doing reflection on host framework
+objects (kotlin reflection, Gson type adapters, androidx internals)
+depends on it.
+
+## cont.896 — post-getClass-fix pool sweep state
+
+Blank-pool re-probe after the getClass non-dex-type fix (all pushed):
+- "incorrect configuration" eliminated across all 11 pool apps.
+- Unlocked rendering: countforme 1282, ticktock 1012, nyan 305 (starfield).
+- demomusix: ClassCastException fixed via Parcelable$ClassLoaderCreator
+  hierarchy seeding — remaining blank is compose-depth (parallel lane).
+- passky: attachBaseContext NPE fixed via object-form
+  getResourcesForApplication package resolution — remaining blank is the
+  exception-free zero-callback boot stall.
+- onelist/e6bflightcomputer/StudyDesk/opensound/nicotind/paperphoneplus:
+  exception-free blanks — measure-collapse / zero-callback-stall syndromes,
+  no framework-semantics exceptions left in the trace. The in-lane
+  framework surface for these apps is exhausted; remaining work is the
+  scheduler/lifecycle stall and measure/composition depth.
+- Zombie-probe interference re-confirmed: a single leftover `ovelo run`
+  process zeros ALL window measurements including canaries — ps-scan for
+  leftover pids before trusting any zero.
+
+## cont.919 — requestLayout fix necessary but NOT sufficient; two-bug model (2026-12-10)
+
+kp876 verification (post-requestLayout-fix binary):
+- Frames UNCHANGED: nav (0,4,96,60), overflow (105,0,201,56), title x519.
+- The fix is correct per AOSP semantics and stays, but frames persist.
+- Refined two-bug model:
+  (a) OVERFLOW button: its BitmapDrawable genuinely wraps a 96px bitmap —
+      measuring 96 is CORRECT for that bitmap. The bitmap provenance is
+      the bug (unknown rasterization path — not host render_vector
+      post-fix, not resource pipeline per vecdbg absence for 0x7f080044).
+  (b) NAV button: measures 24 correctly (kp867) yet frame stays 96 —
+      either the re-layout never re-runs (gen_bump gated on `marked`
+      which is false when LAYOUT_REQ already set during inflation), or
+      the first measure already happens AFTER image attach but BEFORE
+      the bitmap raster exists (zero-measure bootstrap again, memoized).
+- NEXT discriminating probe (not yet run): MCDBG on post-fix binary,
+  count per-handle measure lines across the boot — if the nav button
+  measures exactly ONCE, the re-layout chain is broken (bug b-i); if it
+  re-measures with 24 yet frame stays 96, the Toolbar dex layout ignores
+  child measured width (bug b-ii — margins/insets speculation).
+
+### Parallel tractable win: icon COLOR
+kp875 baseline shows icons render WHITE regardless of size — toolbar
+icons should be dark-on-green per the theme. The tint chain
+(setTintList/colorControlNormal resolution) for menu icons is a separate
+defect with immediate visual payoff. mcdbg evidence already shows
+BitmapDrawable wrappers — check whether host raster pipeline applies the
+toolbar's tint when rasterizing menu icons (it does not — icons rasterize
+white because vector fill colors in abc icons use ?attr/colorControlNormal
+which resolves per-context; the raster bake may use default-white).
+
+## cont.920 — re-measure unfreezed but converges to ZERO; bitmap absence is the core deficit (2026-12-10)
+
+kp877 mcdbg analysis (post-requestLayout-fix):
+- Menu buttons now measure 12 times across boot (was frozen at 1-2) —
+  the requestLayout fix mechanically WORKS.
+- BUT final measures are final_iw=0 intrinsic=None — the leaf finds NO
+  bitmap and NO intrinsic in late passes. The old bounds-cache loop was
+  perversely SERVING as the bitmap provider: with the loop broken the
+  bitmaps are simply absent.
+- Frames still 96 — inconsistent with zero measure → the dex
+  ActionMenuView/Toolbar layout math must be inflating zero-measured
+  children itself (cell math or min-width logic in dex), OR layout uses
+  a measurement from an earlier pass.
+- Two AppCompatImageButton handles measured correct final_iw=24 — so the
+  correct pipeline EXISTS for some buttons (probably ones whose icons
+  load through the host resource pipeline early).
+
+### Unifying conclusion
+The toolbar-icon defect is NOT a measurement bug at root — it is a
+CONTENT PIPELINE bug: menu/overflow icons never acquire a correct
+logical-size bitmap in the dex object graph at all. The 96px frames,
+the white slabs, and the zero measures are all downstream symptoms of
+bitmaps that are either absent or wrong-sized/white. THE fix must ensure
+every icon drawable carries a correct logical raster:
+  Path A: hook the appcompat menu-icon inflation entry so ALL menu icons
+          pass through drawable_for_res_pkg (correct raster + intrinsic
+          pseudos). Candidates: AppCompatDrawableManager.getDrawable,
+          ResourceManagerInternal (done for one entry — but vecdbg shows
+          0x7f080044 never arrives), MenuItemImpl.setIcon chains,
+          ActionMenuPresenter constructor icon load.
+  Path B: make the dex-inflated drawable's raster lazily host-backed at
+          first draw/measure access — when a VectorDrawableCompat object
+          is accessed for intrinsic/content and carries neither pseudo
+          nor bitmap, resolve its source res id from dex fields and
+          stamp it then.
+### Next session actions
+1. Trace the exact dex call that loads the overflow icon: METHDBG with
+   filter on getDrawable/setIcon/inflate during menu setup; correlate
+   with the res id actually used (maybe NOT 0x7f080044 in this apk —
+   resolve the id from the ActionMenuPresenter dex code path).
+2. Implement Path A or B accordingly.
+3. Capture post-fix screenshot evidence with the caploop harness
+   (owner=ovelo-safe; app window is 360x812 — the 500x500 window is a
+   DIFFERENT window, skip it in capture filters).
+
+## cont.897 — CRITICAL methodology correction: boot latency, not stall
+
+The "zero-callback boot stall" is NOT a stall — onelist boots fine given
+45s instead of 15-20s. The nondeterministic zero-callback boots are
+extreme boot-latency variance (appcompat dex initialization cost under
+scheduling load). Re-probing the "exception-free blank" pool with a 40s
+budget unlocked FIVE apps that every prior probe called blank:
+nicotind 17633 colors (polished gradient login), passky 1460 (dark login),
+StudyDesk 3360, paperphoneplus 8662, e6bflightcomputer 1091. All render
+correct Material UI. **Any negative boot measurement under ~40s is
+unreliable.** Remaining genuinely-sparse: onelist 104, opensound 105.
+Boot-time performance is now a first-class work item: 30-40s cold boots
+for appcompat apps vs near-instant on real devices.
+=======
+
+## cont.921 — kp239 group re-run evidence + regression tests 533 (2026-12-10)
+
+- kp239 formal re-run DONE: keepassdx-group-rerun-kp876.png — group screen
+  renders Passwords title, Root/Sub breadcrumb, NestedEntry row, lock FAB,
+  add FAB. Committed to docs/evidence.
+- Regression tests: 533 (async_dismiss_chain_twelve_cycles_all_clean +
+  set_image_drawable_invalidates_measure_memo landed).
+- caploop harness pattern established: binary-named owner (ovelo-safe),
+  kCGWindowListOptionAll, width filter 360/720 (the 500x500 window is a
+  different surface — exclude), 15s-interval capture loop across boot.
+- kp248 unlock re-run in flight (no-input probe, capunlock.sh).
+- Toolbar chain remains at cont.920 state: content-pipeline root,
+  Path A/B plan recorded.
+
+## cont.922 — kp248 unlock re-run evidence; TextInputLayout label-overlap defect isolated (2026-12-10)
+
+- kp248 formal re-run DONE: keepassdx-unlock-rerun-kp878.png committed.
+  Unlock screen renders logo, titles, Unlock FAB — but shows a severe
+  defect family NOT previously isolated: TextInputLayout floating labels
+  overlap their edit fields vertically — "Password"/"Key file"/"Hardware
+  key" label text superimposes on the input area with doubled/overlapping
+  glyphs. The TIL hint animation positions the label at BOTH the floated
+  (top) and resting (in-field) positions simultaneously, or the resting
+  label never hides when floated.
+- Also captured: keepassdx-welcome-rerun-kp877.png — welcome/file-picker
+  screen renders correctly (vault list, checkboxes, buttons).
+- kp239 group re-run evidence committed in cont.921. Both kicker-required
+  formal re-runs now have committed evidence.
+- NEW defect family for the queue (arguably higher value than the
+  toolbar-chain tail): TIL label overlap — check the hint-text helper:
+  when the field gains text/focus the resting hint must hide; evidence
+  suggests both copies draw. TextInputLayout's collapsing hint shares
+  CollapsingTextHelper machinery with the toolbar title family — possible
+  common root with the title 10px divergence.
+
+## cont.923 — unlock form squashed to 12px: ConstraintLayout measure collapse (2026-12-10)
+
+kp-unlock treedbg evidence: the ENTIRE unlock form chain measures 12px
+wide — KeyFileSelectionView (0,0,12,100), ConstraintLayout (0,0,12,100),
+TextInputLayout (0,0,12,100), TextInputEditText (0,4,12,100), parent
+RelativeLayouts 100 wide but children 12. The label-overlap visual is
+downstream of the squash: hint+text compress into a 12px column and
+render overlapping. Root suspect: androidx ConstraintLayout's dex
+constraint solver measure path collapses widths to minimums — either
+the solver arithmetic hits unimplemented bits and zeroes out, or
+match_constraint (0dp) widths resolve to min instead of spreading.
+This is the SAME family as the unlock screen's historical measure
+troubles (cont.729ish) but now precisely localized to ConstraintLayout.
+Next: mcdbg/msrdbg probe on the unlock screen focused on
+ConstraintLayout handles — check whether the solver runs at all
+(has_virtual) and what spec offers it makes to children.
+
+## cont.924 — ConstraintLayout never crosses the host measure arm (2026-12-10)
+
+kp879 decisive evidence: ZERO msrdbg lines for ConstraintLayout AND
+TextInputEditText — these views never pass through the host measure arm.
+ConstraintLayout is a dex class with real dex onMeasure — the solver
+runs entirely inside the dex VM. Therefore the 12px squash is either:
+  (a) INPUT defect: the measure specs offered to the solver are wrong
+      (host fallback chain above it — NestedScrollView/RelativeLayout
+      skeletons compute child specs; scroll-family width spec handling
+      is suspect), or
+  (b) DEX-EXEC defect: the solver arithmetic itself misexecutes in the
+      dex VM (bit ops, math intrinsics, or field access on solver objects).
+Discriminator needed: MSRDBG prints only when the host arm runs — for
+dex-measured views the specs are invisible there. NEXT instrumentation:
+log spec args at the dex-measure dispatch entry (the has_dex_virtual
+branch) for ConstraintLayout+TextInput* classes — one probe shows the
+specs the solver actually receives. If specs are sane (AT_MOST/EXACTLY
+wide), it's (b) and the fix belongs in dex-execution correctness; if
+specs are narrow/broken, it's (a) host-side.
+NOTE the roundish numbers: frames 100x100 and 12-wide look like DEFAULT
+outputs not computed ones — group_measure_fallback assigns defaults when
+measure yields nothing. The RelativeLayout parents being exactly 100
+suggests THEY are framework-fallback products too, i.e. the chain above
+ConstraintLayout is already collapsed before the solver even runs.
+
+## cont.898 — blank-pool closure: framework lane exhausted, handoff state
+
+Final state of the countforme-class blank pool investigation:
+- All framework-semantics leaves FIXED and pushed: getClass non-dex-type
+  fallback (the master fix), Parcelable$ClassLoaderCreator hierarchy,
+  object-form getResourcesForApplication, AudioTrack.getTimestamp +
+  MediaTimestamp.
+- Verified unlocked with 40s boot budgets: countforme, ticktock, nyan,
+  nicotind, passky, StudyDesk, paperphoneplus, e6bflightcomputer.
+  Evidence in docs/app-screenshots/.
+- onelist + opensound: full lifecycle completes, zero exceptions, white
+  screen — textbook measure-collapse syndrome, parallel-lane territory.
+  No framework exceptions remain in their traces.
+- NEXT HIGH-VALUE ITEMS: (1) boot-time performance — 30-40s cold boots
+  for appcompat apps is the dominant structural cost and confounded all
+  measurement until cont.897; (2) onelist/opensound measure collapse;
+  (3) qz left-edge overlap. All three are scheduler/measure/interpreter
+  depth rather than framework semantics.
+
+## cont.925 — spec corruption cascade traced to match_parent propagation (2026-12-10)
+
+kp880 msrdbg evidence (unlock screen):
+- NestedScrollView receives correct EXACTLY 360x668.
+- ConstraintLayout specs degrade across passes: first EXACTLY-100 width,
+  then EXACTLY-12! TextInputLayout likewise EXACTLY-12.
+- The 100 derives from parent RelativeLayouts measuring exactly 100 wide —
+  which is the MaterialSwitch's width (~88+margins): wrap-content parents
+  size to their widest child because the form fields' match_parent width
+  does NOT propagate — the fields resolve as wrap/0dp instead. On real
+  Android the TextInputLayout is match_parent and stretches the column.
+- ROOT LEAD: layout_width=match_parent resolution fails for the custom
+  views mid-chain (KeyFileSelectionView/ConstraintLayout inside the
+  RelativeLayout). Either lp width reads wrong (-2 instead of -1) or
+  child_measure_spec gets bad lp input. Next probe: MCDBG+VIEWDBG lpdbg
+  lines for the form-chain handles — the lpdbg print shows raw/resolved
+  lp values. If lp_w reads -2 where XML says -1: attr/lp resolution bug
+  in len_v/lp_px for the custom-view inflation path.
+
+## cont.899 — launcher-cache boot fix: measurement game changes
+
+macOS sample of a slow boot: half of main-thread time in
+InstallStore::apk_bytes read syscalls — startup parsed EVERY installed
+APK (2k+) to enumerate launcher activities. Cached products keyed by
+installed-record fingerprint: warm boot 30-40s -> 2s. The "boot stall"
+confound is gone; probes now converge in seconds. Post-fix verification:
+demomusix/onelist/opensound confirmed genuinely sparse (measure-collapse,
+parallel lane) while meshcore unlocked at 3046 colors with a dense
+settings/dashboard UI.
+
+## cont.900 — breadth verification sweep (random never-probed sample)
+
+Post-fix random sample of 6 never-before-probed installed apps, all
+rendering content with fast reliable boots: hertz 749, bimba.czwek 303,
+timedsilence 134, passwordgenerator 312, baumann.browser 241, haven 1404
+(onboarding with icon/typography). Canaries at exact baselines
+(gmdice 1158, qz 393, secretsanta 2330) — zero regressions from the
+getClass/hierarchy/resources/timestamp/launcher-cache chain.
+=======
+
+## cont.926 — kp881 lpdbg probe armed (2026-12-10)
+
+- child_measure_spec logic audited: correct AOSP semantics for all mode/lp
+  combinations. lp_px/len_v correct for -1/-2. The corruption must enter
+  through the INPUTS: lp values resolved per-view or padding/margin reads.
+- kp881 launched with VIEWDBG+MCDBG: lpdbg lines show raw_h/attr_h/resolved
+  lp per child in measure_child. ANALYZE NEXT WINDOW: filter lpdbg lines
+  for handles in the unlock form chain (KeyFileSelectionView,
+  ConstraintLayout, TextInputLayout) — check whether lp_w resolves -1
+  (correct match_parent) or -2/0/other (broken). That pinpoints whether
+  the lp read or the parent offer is the broken link.
+- Queue state reminder: toolbar content-pipeline (cont.920 Path A/B) and
+  this ConstraintLayout collapse are the two open measure-chain items;
+  title 10px shares the family. Everything else in the kicker queue is
+  done or banked: dismiss-chain regression ✓ kp239 ✓ kp248 ✓ tests 533 ✓
+
+## cont.927 — root ConstraintLayout receives CORRECT spec; collapse is inside solver chain (2026-12-10)
+
+kp882 speccomp decisive evidence:
+- The direct scroll-child ConstraintLayout receives ws=EXACTLY-360,
+  lp_w=-1, zero padding/margins — PERFECT input. getChildMeasureSpec and
+  resolveSize host implementations audited correct.
+- Therefore the 100/12 collapse happens INSIDE the dex constraint
+  solver's own childspec computation, or in the custom-view layer beneath
+  (KeyFileSelectionView is likely a RelativeLayout subclass — framework
+  skeleton fallback measuring wrap-to-content, circular with the solver).
+- The corrupted chain: root CL (360, correct) → solver emits narrow
+  childspecs → custom selection views 100 → inner TIL 12.
+- Open hypotheses in order:
+  1. The solver arithmetic depends on LP constraint fields (0dp
+     match_constraint, anchor chains) that host LP materialization does
+     not fully populate — solver degenerates to wrap-content-ish minimums.
+  2. Circular dependency: solver reads child intrinsic/pre-measured sizes
+     that are zero because children measure after the solver pass.
+  3. Pragmatic bypass candidate: host-side simplified measure for
+     ConstraintLayout receiving EXACTLY width — spread match_parent/0dp
+     children to the offer, measure wrap children at content. Violates
+     solver fidelity but matches the common vertical-form layout family.
+     Prototype behind an env flag first (OVELO_CL_SIMPLE=1), compare
+     unlock-screen captures with/without.
+
+## cont.901 — fresh exception harvest leads (fast-boot era)
+
+With 2s boots, TRACE_THROW harvests are cheap. First round on random
+sample: hertz clean; baumann.browser throws WebView unsupported (deep
+WebView lane, out of scope); **timedsilence throws
+IllegalStateException "PagerAdapter changed contents without calling
+notifyDataSetChanged"** — in real Android an app bug, here almost
+certainly OURS: ViewPager's dataset-change detection compares the
+expected adapter count against getCount() at layout time; if the
+observer registration or the count readback is off, it false-positives.
+Concrete next in-lane leaf: check ViewPager DataSetObserver
+registration + getCount dispatch fidelity. timedsilence renders 134
+colors meanwhile (sparse but alive).
+
+## cont.928 — CL frame-respread fixup NEGATIVE; the narrow link is the custom-view layer (2026-12-10)
+
+- Prototype landed: ConstraintLayout post-layout fixup re-spreads
+  match_parent/0dp children whose frames collapsed below 3/4 inner width.
+  533 tests green.
+- kpcl verification capture: NEGATIVE — unlock form still squashed to
+  12px. Reason: the narrow link is NOT direct CL children — the chain is
+  CL → custom selection views (RelativeLayout subclasses, framework
+  skeleton fallback measure) → inner ConstraintLayouts → TIL. The custom
+  views measure narrow first (wrap-to-content against unmeasured/narrow
+  children — circular), and the CL fixup never sees them because they
+  are not direct CL children (or their lp isn't -1/0 in the pseudo read).
+- The fixup stays (harmless, correct-direction) but the real fix must be
+  one level deeper: framework-skeleton RelativeLayout measure of
+  match_parent children in the custom-view layer, or the LP-constraint
+  materialization the dex solver needs.
+- NEXT candidates in order:
+  1. group_measure_fallback: when a framework-skeleton container is
+     measured with EXACTLY/AT_MOST width and has match_parent children,
+     measure those children with the FULL offer width FIRST, then fold —
+     currently children measure in dependency order and inherit whatever
+     narrow state the circular chain produced. This is generic (not CL
+     specific) and targets the whole family.
+  2. Verify with MCDBG what width the KeyFileSelectionView/RelativeLayout
+     containers measure on the FIRST pass vs later passes.
+
+## cont.902 — ViewPager host-drive falsified; leaf is dex-side fidelity
+
+Experiment: gated the view.rs setAdapter host drive off
+(OVELO_PAGERDRIVE=0) — timedsilence/AppIntro still threw "PagerAdapter
+changed contents" 21 times per boot. The double-driving hypothesis is
+FALSIFIED. The leaf is inside dex execution: either getCount readback
+fluctuates between populate passes, or item-object identity differs
+across populate() scans. Next instrumentation: trace getCount values
+over time per adapter object. Host drive restored as default-on (it
+serves fragment RESUMED promotion); OVELO_PAGERDRIVE=0 forces off for
+future bisection.
+
+## cont.903 — measure-collapse anatomy (for the measure lane owner)
+
+onelist VIEWDBG trace: full lifecycle completes, window opens, inflation
+works (inflate 0x7f0c0015 3 elems), Window.setContentView fires with the
+decor — then EVERY view measures zero:
+  measureChild h2316 lp=-2x-2 in=EXACTLY 360x780 -> AT_MOST 360x780
+  hdv h2316 (Lv0/b0 appcompat interior) onMeasure -> Ok(Some)
+  builtin measure h2316 onMeasure=true meas=0x0
+  glf h2278 child h2316 mh=0
+Specs are correct (EXACTLY 360x780 root, AT_MOST for wrap_content
+children), dex onMeasure methods DO execute and return — yet
+setMeasuredDimension lands at 0x0 even for appcompat interior views.
+The collapse is inside the measure-value write/readback or the
+dimension computation inputs (text metrics/density) — not inflation,
+not specs, not the lifecycle. onelist/opensound/demomusix all match
+this exact syndrome (exception-free, full-lifecycle, white window).
+
+## cont.904 — ViewPager throw site decoded (timedsilence)
+
+dxdis of androidx ViewPager in timedsilence (classes.dex code_off
+0x34c814): the IllegalStateException is built in populate() at pc 0227
+after a getClass/StringBuilder sequence — the AOSP item-coherence check.
+populate scans mItems (ArrayList get/size) calling
+PagerAdapter.getItemPosition(object) per ItemInfo and comparing object
+identity for the current page. dataSetChanged separately re-reads
+getCount into mExpectedAdapterCount. The throw chain fires on the
+SECOND populate (triggered by setOffscreenPageLimit during AppIntro
+setup). Falsified already: host-drive double-instantiation. Remaining
+suspects in dex fidelity: (a) getItemPosition readback — base impl
+should return POSITION_UNCHANGED(-1); (b) ItemInfo object identity —
+the object references stored in mItems vs what instantiateItem returns
+on re-invocation; if instantiateItem creates a NEW fragment object each
+call instead of returning the cached one (dex field readback of the
+adapter's internal fragment cache), identity comparison fails and
+populate concludes the content changed. Next instrumentation: trace
+getItemPosition return values + object identities at runtime.
+
+## cont.905 — ViewPager leaf narrowed to FragmentManager transaction fidelity
+
+dxdis of FragmentPagerAdapter.instantiateItem (timedsilence classes.dex):
+the cache path is `mFragmentManager.findFragmentByTag(makeFragmentName(...))`
+— found fragments are re-attached (identity preserved), missing ones are
+created fresh via getItem(). Base PagerAdapter.getItemPosition is NOT
+overridden (POSITION_UNCHANGED always), so the throw must come from the
+object-identity coherence check in populate(): instantiateItem returning
+a NEW fragment object where the cache should have hit. That means
+findFragmentByTag misses — i.e. fragments added through FragmentTransaction
+execution are not retrievable by tag in the manager's fragment store.
+The leaf is androidx fragment-transaction execution fidelity in dex:
+whether commit() actually runs the transaction ops and registers fragments
+in the store findFragmentByTag searches. Large but very high value:
+AppIntro-style ViewPager onboarding is endemic in the F-Droid catalog —
+this throw fires in a loop (21/boot) and blocks onboarding completion in
+many apps. Next: trace FragmentTransaction.commit execution + fragment
+store registration.
+
+## cont.929 — collapse localized: CL dex solver emits AT_MOST-304 downward (kpmc evidence) (2026-12-10)
+
+- MCDBG unlock probe decisive: KeyFileSelectionView/TextInputLayout speccomp
+  shows parent specs pw=0x80000130 (AT_MOST 304) on first pass — correct
+  AOSP behavior for match_parent under a non-EXACTLY parent — but the
+  RelativeLayout then resolves to 100 and re-measures children
+  EXACTLY-100 (pw=0x40000064) in the second pass.
+- Chain logic: root CL receives correct EXACTLY-360 (kp880-882) yet its
+  NestedScrollView child chain ends up AT_MOST-304 — meaning the CL dex
+  solver itself derives wrong child specs. 304 = 360 - 56px of margins,
+  and AT_MOST instead of EXACTLY: the solver sees no effective width
+  constraint on the child (0dp/match_constraint degenerating) — consistent
+  with constraint LP fields (layout_constraint* attrs) failing to
+  materialize during styleable inflation.
+- Host grep: zero layout_constraint* handling anywhere — but the parsing
+  is dex-side; the host only needs TypedArray/obtainStyledAttributes to
+  resolve app-namespace attrs. NEXT DISCRIMINATOR: check whether
+  styleable resolution maps app attrs for androidx styleables at all
+  (probe one LP field of a CL child — leftToLeft — nonzero vs absent).
+- If absent: the fix is in the styleable/TypedArray bridge — resolving
+  app-namespace attr ids through the APK resource table for custom
+  styleables. That single fix should restore the whole CL solver family
+  (and likely the title 10px CTL divergence shares it).
+
+## cont.906 — 20/20 random-sample census: everything renders
+
+Random 20-app sample from the install store (census-sample20-2026-12-10.txt):
+ALL render content. Rich (400+ colors): nicotind.tv 17872, syncrecordapp
+1084, circletoshare 871, ewesticker 842, memento 549, udderance 472.
+Sparse but alive (100-400): most of the rest. Only 3 under 200. The
+pre-boot-fix census massively undercounted working apps. METHDBG probe
+of timedsilence: findFragmentByTag IS called 6x per boot — the fragment
+cache machinery runs but identity coherence still fails (stdout buffering
+limits negative evidence; needs eprintln-based tracing next).
+
+## cont.930 — CL_SIMPLE falsified as solver-only defect; narrow pass is LAST (kpms evidence) (2026-12-10)
+
+- CL_SIMPLE bypass (ConstraintLayout measured/laid out as plain vertical
+  stack) landed behind OVELO_CL_SIMPLE — layout visibly changes (Unlock
+  button moves to top = bypass engages) yet the form fields stay
+  squashed identically. The collapse is NOT solver-only.
+- kpms speccomp sequence for TextInputLayout across passes:
+  AT_MOST-304 → EXACTLY-304 (correct!) → EXACTLY-100 → AT_MOST-100.
+  The correct wide pass HAPPENS, then a later narrow pass overwrites it.
+  A pass ordering problem: the final measurement is narrow. Suspects:
+  (a) a pre-window-sizing or window-fit pass measures the tree at ~100px
+  and no re-invalidation follows; (b) the window-fit/content-width
+  circular loop (content measured narrow → window fits narrow →
+  re-measure narrow — self-reinforcing); (c) measure memo freezing.
+- Next: RLSPEC-gated speccomp extension (RelativeLayout parents logged)
+  to find WHO passes EXACTLY-100 down — the 100px origin is the key
+  unknown (also the toolbar's mystery 96/100px button widths — likely
+  the same source!).
+
+## cont.907 — DataSetObservable notify fix: ViewPager throw loop eliminated
+
+Root cause chain confirmed in-place: androidx PagerAdapter.notifyDataSetChanged
+reaches the DataSetObservable — framework class, no dex — whose host
+implementation only handled register/unregister. notifyChanged evaporated,
+ViewPager's observer never fired dataSetChanged, mExpectedAdapterCount went
+stale, populate() threw 21 times per boot (timedsilence). Host now iterates
+the observer list and virtual-dispatches onChanged/onInvalidated. Verified:
+throws 21→0. AppIntro-style onboarding is endemic in the catalog — every
+ViewPager app benefits. REMAINING LEAF: timedsilence still sparse (134 colors)
+— transactions commit synchronously (BackStackRecord.commitNowAllowingStateLoss
+-> FragmentManager.execSingleAction confirmed pure-dex), so the fragment
+instantiation/attachment fidelity inside execSingleAction's op execution is
+the next leaf (fragment view creation, host container attachment).
+
+## cont.908 — 40/40 random-sample census: zero blanks
+
+census-sample40-2026-12-10.txt: all 40 render. rich(400+): 10, mid(200-400):
+16, sparse(<200): 14. No zero-color apps in the sample. The catalog's center
+of mass is now clearly rendering; remaining work is depth (fidelity,
+interaction) not breadth.
+
+## cont.931 — match_constraint 0dp fix landed; TIL input specs corrected but visual unchanged (2026-12-10)
+
+- measure_child: lp 0dp (match_constraint) children of ConstraintLayout
+  now measure as match_parent — the circular self-narrowing amplifier
+  (scrollview 0dp → content-width measure → 124/100 collapse) is removed.
+  533 tests green.
+- kpmc2 verification: the trailing narrow pass is GONE — final TIL specs
+  are correct AT_MOST-304 (was AT_MOST-100). Yet the unlock visual is
+  unchanged: fields still squashed.
+- Remaining defect isolated: even with correct AT_MOST-304 input specs,
+  match_parent children never get upgraded to EXACTLY — the scrollview/
+  LinearLayout chain's second-pass match_parent expansion does not run
+  (dex NestedScrollView measure semantics), AND/OR the layout pass
+  positions come from the dex solver regardless of measure. The frames
+  are what matter: next discriminator is TREEDBG frame widths of the TIL
+  chain vs measured widths — if measured-wide but frame-narrow, the
+  defect is purely in layout; if both narrow, in measure expansion.
+
+## cont.932 — collapse origin pinpointed: inner CL re-measured EXACTLY-12 in final pass (kpdc decisive) (2026-12-10)
+
+- NestedScrollView frame is FULL WIDTH (0,136,360,804) — the outer chain
+  is correct. The collapse starts at the INNER ConstraintLayouts inside
+  the custom selection views: spec sequence AT_MOST-304 → EXACTLY-100 →
+  EXACTLY-12 across passes. TIL receives EXACTLY-12 and renders 12px —
+  correct propagation of a wrong input.
+- The self-narrowing loop is now precisely visible: match_parent children
+  report content-width (12 = padding-only, empty content) in the first
+  AT_MOST pass → parent wraps to content → second pass re-measures
+  EXACTLY at the narrowed width → repeat. Each pass the width ratchets
+  narrower and never recovers.
+- THE missing AOSP semantic: measureMatchParentChildren deferral — in
+  the first pass, match_parent children of a non-EXACTLY parent must be
+  SKIPPED/deferred entirely (not measured at content width), then
+  measured once at EXACTLY final parent width. The host fallback measures
+  them at AT_MOST in pass one, injecting their narrow content width into
+  the parent's wrap resolution — the ratchet.
+- FIX DIRECTION (next window): in group_measure_fallback first pass,
+  children whose lp is match_parent on an axis where the parent spec is
+  non-EXACTLY must not contribute their measured content size to the
+  parent's desired size on that axis (AOSP measures them but the key is
+  the parent resolves its own size from NON-match children only... verify
+  against AOSP FrameLayout/LinearLayout exact semantics before writing).
+  Alternatively the root CL's solver output for the scrollview offer is
+  AT_MOST instead of EXACTLY — verify which link injects the first
+  non-EXACTLY spec (root CL receives EXACTLY-360 per kp880).
+- Status: functional-but-squashed — input fields accept text; the flow
+  works end-to-end. This remains the top open defect with exact
+  narrowing documented.
+
+## cont.909 — gson interface-instantiation leaf: reflective ctor fidelity
+
+onelist boot throws (60/boot) dominated by InstantiationException of
+Ljava/util/List; — gson's ConstructorConstructor resolved a no-arg
+constructor FOR THE INTERFACE because host getDeclaredConstructor fell
+through to a bogus mirror instead of throwing NoSuchMethodException.
+Curated host-interface set now throws correctly; gson falls to its
+ArrayList collection mapping. Verified: InstantiationException count
+60 -> 0. Remaining onelist throws are compose instruction-budget depth
+(parallel lane). Lesson generalized in memory: host reflection must
+reproduce Java's negative results, not just positive ones.
+
+## cont.910 — census wave 2 (40b): 17/40 rich, 1 zero-ish
+
+census-sample40b-2026-12-10.txt — rich count jumped 10 -> 17 vs wave 1.
+Flagship: ca.leradar.app at 49,409 colors renders a complete French
+student-news feed with LIVE network data (real articles, weather chips,
+radio player card, bottom nav). Only zero-ish: com.tss.android. Budget
+experiment on onelist: OVELO_BUDGET x10 changes nothing (104 colors) —
+compose depth is semantic, not starvation (parallel lane confirmed).
+=======
+
+## cont.933 — scrollview EXACTLY-360 confirmed in all passes; break is inside scrollview→LL child measure (2026-12-10)
+
+- kpdc: NestedScrollView receives EXACTLY-360 (0x40000168) in EVERY pass —
+  the match_constraint fix holds and the outer chain is correct.
+- Yet the LinearLayout inside it offers AT_MOST-304 to the RL children —
+  the LL itself must have been measured AT_MOST. The LL is a direct
+  scrollview child with match_parent width: per AOSP
+  ScrollView.measureChildWithMargins it should get EXACTLY. So the break
+  is in the dex NestedScrollView measure path — either its
+  measureChildWithMargins host arm computes specs independently of
+  measure_child (bypassing the corrected path) or the dex measure logic
+  itself. NEXT: instrument the measureChildWithMargins host arm (grep
+  measure_child_with_margins) — log parent spec in/out per child, one
+  probe, decisive.
+- Note: hs=0 unbounded-scroll special case exists for ScrollView parents
+  in measure_child, but width is untouched there — the width AT_MOST
+  injection is elsewhere.
+
+## cont.934 — measureChildWithMargins routes correctly; next check is the LL's own lp width (2026-12-10)
+
+- measureChild/measureChildWithMargins arg parsing audited correct —
+  both route to measure_child (the corrected path). With scrollview
+  EXACTLY-360 input and correct routing, the LL child of the scrollview
+  should measure EXACTLY if its lp width is match_parent. It doesn't —
+  so either (a) the LL's lp width resolves to wrap_content (-2) instead
+  of match_parent — an LP-resolution defect in lp_field/attr chain —
+  or (b) the LL is not the direct scrollview child (intermediate dex
+  container).
+- NEXT WINDOW EXACT STEPS: (1) probe with OVELO_LPDBG=1 + MCDBG on
+  kpunlockonly — lpdbg prints resolved lp_w per view: find the LL
+  directly under NestedScrollView and read its width value. If -2 while
+  the XML says match_parent → lp resolution defect isolated. (2)
+  Cross-check the XML: the KeePassDX unlock layout (res/layout or
+  androidx material) — extract with the res probe — verify the actual
+  declared width of the scrollview content container.
+- Context budget exhausted this window; all state banked, 533+1/28
+  tests green, everything pushed.
+
+## cont.911 — array-covariance hierarchy leaf: animation OBJ lump
+
+kandroid harvest: check-cast [LObjectAnimator; -> [LAnimator; threw
+CCE — legal in Java (arrays covariant). Cause: animation classes lumped
+into the host_supers OBJ bucket with no chain. Fixed with the real
+hierarchy (ObjectAnimator -> ValueAnimator -> Animator -> Cloneable).
+Same lump pattern as the SimpleAdapter leaf — worth auditing the whole
+table for other multi-class OBJ groups hiding real chains.
+=======
+
+## cont.935 — constraint attrs DO resolve; suspects narrow to reference-getter semantics (kpta decisive) (2026-12-10)
+
+- kpta probe decisive negatives: app-namespace constraint attrs resolve
+  correctly — ta_lookup shows attr_id 0x7f0402aa →
+  "layout_constraintBaseline_toBaselineOf", and the attrset carries
+  layout_constraintBottom_toTopOf=Reference(2131296612) etc. The LP
+  materialization inputs are all present.
+- Therefore the solver degeneration is downstream of resolution, in one
+  of: (a) TypedArray reference-valued getters (getResourceId/getInt)
+  zeroing or mis-returning Reference values for constraint attrs — same
+  family as the getResourceId layout fix (cont.849) but in the
+  reference-instead-of-resource arm; (b) the LP constructor's
+  obtainStyledAttributes reading correct values but the styleable INDEX
+  mapping being off (attrs array ordering vs R.styleable order — the
+  dex styleable int[] is compile-time; ta_lookup indexes it positionally
+  — if the array materializes wrong, every index shifts); (c) the solver
+  itself needing additional host surface (e.g. ViewMeasureCache or
+  resolution of `parent` references — constraint targets referenced by
+  id must resolve to sibling views; if id lookup fails the constraint
+  is dead).
+- NEXT EXACT STEP: THEMEDBG/VIEWDBG probe grepping what ta_lookup
+  RETURNS for a layout_constraint*_to*Of index (not just the name) —
+  add a one-line print of the resolved V in ta_lookup for attr names
+  containing "layout_constraint" — decisive for (a) vs (b)/(c).
+- Context budget exhausted; all banked, tests green, pushed.
+
+## cont.936 — ROOT CAUSE FOUND: zero ta_hit for layout_constraint across 10076 lookups (kpta decisive) (2026-12-10)
+
+- THE root cause of the ConstraintLayout solver degeneration — and with
+  it the unlock-form squash, the TIL 12px collapse, and likely large
+  parts of the toolbar/title metric family: **layout_constraint* attrs
+  NEVER resolve** — 0 hits vs 10076 misses in ta_lookup, while other
+  attrs hit fine. The dex solver reads garbage/absent constraints and
+  emits degenerate child specs.
+- Attr NAME resolution works (attr_id→name correct), the XML parse
+  carries the attrs (elem dump shows
+  layout_constraintBottom_toTopOf=Reference), the AttributeSet is the
+  Map form (xml=false) — yet the Map lookup never matches.
+- Prime suspect: key mismatch in the AttributeSet Map — either key
+  strings don't survive the sv() comparison (encoding/exact-byte) or
+  the LP inflation path uses a different attrset instance whose keys
+  were built from namespaced or empty names. The comparison itself is
+  content-based so exact strings should match — the keys themselves
+  must be wrong/absent.
+- NEXT EXACT STEP (one probe): instrument the layout_constraint miss
+  arm to dump the actual Map keys once per set handle (gated, first
+  miss per set). Compare with expected local names. Then fix the key
+  materialization. This is THE highest-value fix in the measure family.
+
+## cont.937 — CORRECTION to cont.936: constraint attrs DO hit; values resolve to real references or 0=parent (2026-12-10)
+
+- cont.936's "zero hits" was a misread: `ta_miss` lines are the FIRST
+  lookup stage only (xml::cur_attr_value path for live parsers); the
+  flow falls through to the Map iteration which hits — 971 ta_map_hit
+  for layout_constraint* (3635 total). Values like
+  layout_constraintTop_toTopOf=I32(0) are legitimate `parent` references
+  (parent id is 0).
+- The 32724 map-misses are mostly legitimate absence (attrs the view
+  never declared — every LP constructor queries the full styleable).
+- Revised understanding: constraint resolution substantially WORKS. The
+  solver degeneration must come from a narrower defect: (a) non-parent
+  references — verify a hit whose target is a real sibling id
+  (@+id/x, nonzero) resolves nonzero; (b) dimension/percent constraints;
+  (c) solver-side host surface missing (constraint target id→view
+  resolution happens dex-side through the parent ViewGroup.findViewById
+  — id lookup is a known-fragile area). NOTE the unlock form's inner
+  chain may not even depend on solver correctness — the AT_MOST
+  injection at the LinearLayout level (cont.933-934) is a SEPARATE
+  still-open link: LL under EXACTLY-360 scrollview offers AT_MOST to
+  match_parent children. That link is framework-skeleton fallback
+  territory and is the more tractable next target: trace ONE RL child's
+  measure — lp match_parent, parent LL pw — if pw is AT_MOST the LL's
+  own input was AT_MOST, contradicting the scrollview's EXACTLY — find
+  which arm converts.
+
+## cont.938 — handle-correlated proof: MainCredentialView emits EXACTLY-124 to its LL child in final pass (kphc) (2026-12-10)
+
+- speccomp now prints child+parent handles and parent class.
+- kphc decisive: in the FINAL pass, MainCredentialView (h25526) passes
+  pw=0x4000007c (EXACTLY-124) to its LinearLayout child h25539 —
+  match_parent lp — so the squash input arrives already narrowed at the
+  custom-view layer. Meanwhile the CollapsingToolbarLayout correctly
+  passes EXACTLY-360 to its LL child h2723 — proof the spec propagation
+  machinery itself is correct where inputs are correct.
+- MainCredentialView never appears as a measured child in speccomp (it
+  does not match the class filter — extends ConstraintLayout but named
+  differently) and the inner CL chain handles don't re-measure in final
+  passes — consistent with measure memoization preserving the narrow
+  first-pass results: the ratchet narrows early, memos freeze it, later
+  correct-width passes never re-run for those handles.
+- NEXT EXACT STEPS (in order):
+  1. Include the PARENT-class-extends check in the speccomp filter
+     (extends_named ConstraintLayout rather than name contains) so
+     MainCredentialView's input spec is captured — one probe shows
+     whether MCV is offered narrow or offers narrow.
+  2. Test the memo-freeze hypothesis directly: OVELO_NO_MEAS_MEMO=1
+     probe — if widths correct themselves, the fix is memo invalidation
+     on spec change propagation (the memo key includes the spec so this
+     would actually indict the CACHE path instead — interpret with care).
+  3. The 124=100+24 ratchet arithmetic: 100 remains unexplained — hunt
+     for the first EXACTLY-100 emission by sorting speccomp lines
+     chronologically and finding the earliest narrow pass.

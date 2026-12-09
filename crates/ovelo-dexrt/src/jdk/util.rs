@@ -5,6 +5,8 @@ use super::*;
 use crate::value::{HostState, Obj, V};
 
 const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
+/// AQS synchronization state cell (AbstractQueuedSynchronizer.state).
+const P_AQS_STATE: u32 = u32::MAX - 1205;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
 const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
 const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
@@ -561,17 +563,50 @@ pub(crate) fn call(
             || class == "Ljava/util/ListResourceBundle;"
         {
             match name {
-                "getBundle" => Some(Some(host(
-                    vm,
-                    "Ljava/util/ResourceBundle;",
-                    HostState::Empty,
-                ))),
-                // No .properties loading yet — answer the key itself so
-                // localized UI text degrades to identifiers instead of a
-                // MissingResourceException aborting the call path.
+                "getBundle" => {
+                    // Real .properties loading: the bundle base name maps
+                    // to `<dotted-as-slashes>.properties` at the APK's zip
+                    // root (classpath resources ride inside the APK).
+                    // Locale variants resolve base-first — full locale
+                    // fallback chains are a fidelity leaf, but the base
+                    // bundle is what embedded libraries (HSQLDB's
+                    // sql-state-messages) actually need: their error
+                    // formatting does substring arithmetic on the message
+                    // text, so answering the key itself (the previous
+                    // degradation) crashes the formatter with
+                    // StringIndexOutOfBounds inside <clinit>.
+                    let base = args.iter().find_map(|a| sv(vm, *a)).unwrap_or_default();
+                    let path = format!("{}.properties", base.replace('.', "/"));
+                    let pairs = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.read(&path))
+                        .map(|bytes| parse_properties(&bytes))
+                        .unwrap_or_default();
+                    let entries: Vec<(V, V)> = pairs
+                        .into_iter()
+                        .map(|(k, v)| (jstr(vm, &k), jstr(vm, &v)))
+                        .collect();
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/PropertyResourceBundle;",
+                        HostState::Map(entries),
+                    )))
+                }
                 "getString" => {
-                    let k = args.iter().find_map(|a| sv(vm, *a)).unwrap_or_default();
-                    Some(Some(jstr(vm, &k)))
+                    let h = args.first().copied().unwrap_or(V::Ref(0));
+                    let key = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let hit = map_get(vm, match h { V::Ref(hh) => hh, _ => 0 }, key);
+                    match hit {
+                        Some(v) if !is_null(v) => Some(Some(v)),
+                        // Unknown keys degrade to the key itself — localized
+                        // UI text then shows identifiers instead of a
+                        // MissingResourceException aborting the call path.
+                        _ => {
+                            let k = sv(vm, key).unwrap_or_default();
+                            Some(Some(jstr(vm, &k)))
+                        }
+                    }
                 }
                 "getStringArray" => Some(Some(arr(vm, "Ljava/lang/String;", vec![]))),
                 "getKeys" | "keySet" | "containsKey" => Some(match name {
@@ -1891,6 +1926,73 @@ pub(crate) fn call(
                         Some(Some(args[0]))
                     }
                 }
+                // AbstractQueuedSynchronizer — the state machine underneath
+                // every j.u.c synchronizer. Embedded pure-java libraries
+                // (HSQLDB's CountUpDownLatch$Sync) subclass it in dex and
+                // override the try-template methods; the host supplies the
+                // state cell and the acquire/release drivers. Synchronization
+                // fidelity note: acquire loops are bounded single-pass —
+                // under this VM's cooperative threading a host-side spin
+                // would starve the very threads that could release the
+                // condition, so after the first failed try we proceed
+                // degraded (same philosophy as the no-op Lock shim above)
+                // rather than deadlock the boot path.
+                "getState" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    Some(Some(pseudo_get(vm, h, P_AQS_STATE).unwrap_or(V::I32(0))))
+                }
+                "setState" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let v = args.get(1).copied().map(i32v).unwrap_or(0);
+                    pseudo_set(vm, h, P_AQS_STATE, V::I32(v));
+                    Some(None)
+                }
+                "compareAndSetState" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let expect = args.get(1).copied().map(i32v).unwrap_or(0);
+                    let update = args.get(2).copied().map(i32v).unwrap_or(0);
+                    let cur = pseudo_get(vm, h, P_AQS_STATE).map(i32v).unwrap_or(0);
+                    if cur == expect {
+                        pseudo_set(vm, h, P_AQS_STATE, V::I32(update));
+                        Some(Some(V::I32(1)))
+                    } else {
+                        Some(Some(V::I32(0)))
+                    }
+                }
+                "acquire" | "acquireInterruptibly" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    let _ = vm.call_virtual_rt(h, "tryAcquire", &[arg]);
+                    Some(None)
+                }
+                "tryAcquireNanos" => Some(Some(V::I32(1))),
+                "release" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    match vm.call_virtual_rt(h, "tryRelease", &[arg]) {
+                        Ok(Some(v)) => Some(Some(v)),
+                        _ => Some(Some(V::I32(1))),
+                    }
+                }
+                "acquireShared" | "acquireSharedInterruptibly" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    let _ = vm.call_virtual_rt(h, "tryAcquireShared", &[arg]);
+                    Some(None)
+                }
+                "tryAcquireSharedNanos" => Some(Some(V::I32(1))),
+                "releaseShared" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    match vm.call_virtual_rt(h, "tryReleaseShared", &[arg]) {
+                        Ok(Some(v)) => Some(Some(v)),
+                        _ => Some(Some(V::I32(1))),
+                    }
+                }
+                "hasQueuedThreads" | "hasQueuedPredecessors" | "isHeldExclusively" => {
+                    Some(Some(V::I32(0)))
+                }
+                "getQueueLength" | "getWaitQueueLength" => Some(Some(V::I32(0))),
                 "lock"
                 | "unlock"
                 | "tryLock"
@@ -1938,6 +2040,135 @@ pub(crate) fn call(
             return Ok(None);
         },
     )
+}
+
+/// Parse a `.properties` resource (ISO-8859-1 bytes) into key/value
+/// pairs: `!`/`#` comments, `=`/`:`/whitespace separators, backslash
+/// line continuations, and `\uXXXX` escapes. Duplicates keep the last
+/// value, matching java.util.Properties load order.
+fn parse_properties(bytes: &[u8]) -> Vec<(String, String)> {
+    let text: String = bytes.iter().map(|b| *b as char).collect();
+    // Join continuation lines: an odd-length trailing backslash run
+    // continues the logical line.
+    let mut logical: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for raw in text.split('\n') {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let mut trail = 0usize;
+        for c in line.chars().rev() {
+            if c == '\\' {
+                trail += 1;
+            } else {
+                break;
+            }
+        }
+        if trail % 2 == 1 {
+            cur.push_str(&line[..line.len() - 1]);
+            continue;
+        }
+        cur.push_str(line);
+        logical.push(std::mem::take(&mut cur));
+    }
+    if !cur.is_empty() {
+        logical.push(cur);
+    }
+    fn unescape(s: &str) -> String {
+        let mut out = String::new();
+        let mut chars = s.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c != '\\' {
+                out.push(c);
+                continue;
+            }
+            match chars.next() {
+                Some('u') => {
+                    let mut hex = String::new();
+                    // extra consecutive u's are legal in the spec
+                    while matches!(chars.peek(), Some('u')) {
+                        chars.next();
+                    }
+                    for _ in 0..4 {
+                        if let Some(h) = chars.next() {
+                            hex.push(h);
+                        }
+                    }
+                    if let Ok(n) = u32::from_str_radix(&hex, 16) {
+                        if let Some(cp) = char::from_u32(n) {
+                            out.push(cp);
+                        }
+                    }
+                }
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('f') => out.push('\x0c'),
+                Some(other) => out.push(other),
+                None => {}
+            }
+        }
+        out
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in logical {
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0usize;
+        while i < chars.len() && matches!(chars[i], ' ' | '\t' | '\x0c') {
+            i += 1;
+        }
+        if i >= chars.len() || chars[i] == '#' || chars[i] == '!' {
+            continue;
+        }
+        // key runs to the first unescaped separator
+        let mut key_raw = String::new();
+        let mut sep_at = None;
+        let mut j = i;
+        let mut escaped = false;
+        while j < chars.len() {
+            let c = chars[j];
+            if escaped {
+                escaped = false;
+                j += 1;
+                continue;
+            }
+            if c == '\\' {
+                escaped = true;
+                j += 1;
+                continue;
+            }
+            if c == '=' || c == ':' || matches!(c, ' ' | '\t' | '\x0c') {
+                sep_at = Some(j);
+                break;
+            }
+            j += 1;
+        }
+        key_raw.push_str(&chars[i..sep_at.unwrap_or(chars.len())].iter().collect::<String>());
+        let mut value_raw = String::new();
+        if let Some(sp) = sep_at {
+            let mut k = sp;
+            // skip whitespace, then one optional = or :, then whitespace
+            while k < chars.len() && matches!(chars[k], ' ' | '\t' | '\x0c') {
+                k += 1;
+            }
+            if k < chars.len() && (chars[k] == '=' || chars[k] == ':') {
+                k += 1;
+            }
+            while k < chars.len() && matches!(chars[k], ' ' | '\t' | '\x0c') {
+                k += 1;
+            }
+            value_raw = chars[k..].iter().collect();
+        }
+        let key = unescape(&key_raw);
+        let value = unescape(&value_raw);
+        if key.is_empty() {
+            continue;
+        }
+        if let Some(slot) = out.iter_mut().find(|(k, _)| *k == key) {
+            slot.1 = value;
+        } else {
+            out.push((key, value));
+        }
+    }
+    out
 }
 
 /// ISO 3166 alpha-2 region → ISO 4217 currency for common locales.
