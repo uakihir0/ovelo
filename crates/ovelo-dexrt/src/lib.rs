@@ -5517,6 +5517,9 @@ impl Vm {
                     let _ = self.call_virtual(r, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
                     let mw = jdk::view::pint(self, r, jdk::view::P_MEAS_W) & 0x00ff_ffff;
                     let mh = jdk::view::pint(self, r, jdk::view::P_MEAS_H) & 0x00ff_ffff;
+                    if crate::dbg_flag("OVELO_POPDBG") {
+                        eprintln!("[popdbg] rescue-measure h{r} spec=({ww}x{wh} AT_MOST) measured={mw}x{mh}");
+                    }
                     if mw > 0 && mh > 0 {
                         let _ = self.call_virtual(
                             r,
@@ -5545,6 +5548,9 @@ impl Vm {
                 if let Some((l, t, rr, b)) = self.dex_view_frame(r) {
                     let (w, h) = (rr - l, b - t);
                     if w > 0 && h > 0 && (l != px || t != py) {
+                        if crate::dbg_flag("OVELO_POPDBG") {
+                            eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
+                        }
                         jdk::view::frame_set(self, r, px, py, px + w, py + h);
                         changed = true;
                     }

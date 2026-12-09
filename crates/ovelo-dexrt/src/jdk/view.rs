@@ -5627,6 +5627,9 @@ pub(crate) fn call(
                         if lp != 0 {
                             let px = lp_field(vm, lp, "x").map(i32v).unwrap_or(0);
                             let py = lp_field(vm, lp, "y").map(i32v).unwrap_or(0);
+                            if crate::dbg_flag("OVELO_POPDBG") {
+                                eprintln!("[popdbg] addView lp h{ch} xy=({px},{py})");
+                            }
                             let packed = (((px as i64) & 0xFFFF_FFFF) << 32)
                                 | ((py as i64) & 0xFFFF_FFFF);
                             pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
