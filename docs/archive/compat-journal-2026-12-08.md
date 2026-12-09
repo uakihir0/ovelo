@@ -20667,3 +20667,39 @@ in-suite failure mode under sustained load is environmental, not a
 rendering regression — the pin stands. Mitigation options (not yet
 applied): lengthen the stability span or require the capture to include
 toolbar-content heuristics.
+
+## cont.844 — voicerecorder RESOLVED end-to-end: framework setVisibility override never propagated requestLayout; coordinate-space analysis; gate green twice
+
+Root cause chain (three independent defects, each necessary):
+
+1. THE RUNTIME DEFECT: the framework-side `setVisibility` host override
+   (ovelo-framework guest.rs) shadows the dexrt View.setVisibility arm —
+   which propagates requestLayout up the parent chain — but never called
+   mark_layout_requested itself. Fossify's cancel/save buttons flipping
+   GONE→VISIBLE when recording starts therefore never re-triggered the
+   ConstraintLayout measure pass: measure memos stayed valid, the chain
+   never re-resolved, and the buttons kept their chain-collapsed positions
+   ((-27,298)/(332,298) — zero-width-spread resolution from when they were
+   GONE). Fix: call ovelo_dexrt::mark_layout_requested on any real
+   visibility change in the fw override. Post-fix tree evidence: cancel
+   (46,567,102,623) / save (258,567,314,623) — the exact packed-chain
+   resolution symmetric around the toggle (148,563,212,627).
+
+2. THE TIMING LEAF: the recording-status propagation through coroutine
+   StateFlow takes ~30-45s of interpreter time after the mic tap before
+   the visibility flip executes (visdbg evidence). Single confirm taps
+   fired while the buttons were still GONE (touch reject vis=8). Gate
+   fix: repeated confirm taps 10s apart.
+
+3. THE COORDINATE-SPACE LEAF: the hit test operates in window coordinates
+   (toolbar offset +64 included). The save button sits at window-space
+   (258,631,314,687); the decor content FrameLayout is mismeasured to
+   (0,0,360,640) — surface size instead of laid-out position below the
+   action bar — so taps below y=640 die at the top of the walk. Tap
+   (286,635) threads the overlap region inside both the button and every
+   ancestor frame. The decor content-frame mismeasure is a real remaining
+   classic-view leaf (children render outside parent frames — impossible
+   in AOSP), recorded for the census.
+
+Gate evidence: two consecutive runs finalized real recordings
+(13828B + 13824B .m4a) — the pre-cont.527 zero-byte symptom is resolved.

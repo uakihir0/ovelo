@@ -6626,6 +6626,36 @@ kp865 evidence chain refined:
   missing from the getter dispatch (android.rs:17620 list has PixelSize/
   PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
   parsing reads width/height through exactly that getter.
+>>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
+
+## cont.912 — create() hook falsified; instrumenting image-object identity (2026-12-09)
+
+- VectorDrawableCompat.create() host hook landed (both androidx+support
+  variants, returns host-stamped drawable with correct pseudos). 531 green.
+- kp866: UNCHANGED — overflow button still intrinsic=None→Some((96,96)),
+  frames identical. The menu/overflow icon drawables do NOT flow through
+  VectorDrawableCompat.create — androidx's modern inflation path is
+  ResourceManagerInternal/VectorEnabledTintResources which either use the
+  instance inflate() or construct via reflection/newInstance.
+- kp867 in flight: mcdbg now prints the P_IMAGE object's class so we know
+  EXACTLY what the overflow button carries (VectorDrawableCompat?
+  Tintable wrapper? BitmapDrawable? nothing?). This determines which
+  inflation entry point to hook next.
+
+### Candidate hooks depending on kp867 outcome
+- instance inflate(Resources, XmlPullParser, AttributeSet, Theme) on
+  VectorDrawableCompat — stamp pseudos post-inflate using attrs/declared
+  dims. But res id unavailable — would need xml document dims from the
+  parser position... hard.
+- BETTER: hook at the SOURCE — ActionMenuPresenter/AppCompatImageButton
+  icon loading: setImageDrawable host path already receives the drawable;
+  if it's an unstamped dex drawable, deep-verify whether overriding
+  measure to prefer XML-declared dims is feasible via the drawable's own
+  mVectorState fields read directly from the dex object graph!
+  mVectorState.mWidth/mHeight are plain int fields — reading them via
+  vm.get_object_field may bypass the whole TypedArray question.
+||||||| 1ba205c4
+>>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
 
 
 ## cont.894 — verification sweep post vector+assetCookie fixes
@@ -6639,3 +6669,126 @@ present in obfuscated dexes (assetCookie/changingConfigurations strings
 exist in countforme classes.dex) so field_index_of resolution is not
 the blocker for the androidx loader leaf.
 ||||||| b9019561
+
+## cont.913 — BREAKTHROUGH: leaf measure fixed for host-stamped drawables (2026-12-09)
+
+kp867 decisive evidence:
+- AppCompatImageButton (nav): intrinsic=Some((24,24)) final_iw=24 — the
+  dex-intrinsic query chain WORKS. Leaf measure correct at last.
+- OverflowMenuButton: img is Landroid/graphics/drawable/BitmapDrawable —
+  NOT a vector! First measure img=noP_IMAGE (not even set yet). The
+  BitmapDrawable wraps a genuine 96×96 bitmap — so its intrinsic=96 is
+  "correct" for that bitmap; the question shifts to WHO rasterized the
+  overflow icon into a 96px bitmap despite the OUT_SCALE removal.
+- Nav button frame STILL (0,4,96,60) despite correct 24px measure —
+  the frame width is decided by the Toolbar's dex measure/layout math
+  (minWidth/padding/spec offers), NOT the leaf's reported size. The
+  remaining 96px frames are a PARENT-SIDE problem.
+
+### Next steps
+1. Find what rasterizes the overflow icon bitmap at 96×96: grep host
+   BitmapDrawable creation paths feeding from vector rasters (suspects:
+   render state-list/ripple wrappers rasterizing at fixed canvas, or
+   drawable_bitmap fallback chain for non-vector XML). bmpdraw DBG shows
+   raster sizes — check kp867 for `bmpdraw` lines 96x96 (need OVELO_BMPDBG?
+   check flag name in vector.rs ~195).
+2. Parent-side Toolbar measure: capture MSRDBG/MCDBG spec lines for the
+   Toolbar children — what specs does the Toolbar dex offer? If the dex
+   reads abc_action_button_min_width or toolbar padding dimens wrong,
+   children frames inflate regardless of leaf measure.
+
+## cont.914 — strategic pivot: frames are parent-side, leaf measure no longer the lever (2026-12-09)
+
+Synthesis of kp860-867:
+- Leaf measure is now correct for host-stamped drawables (nav: 24x24) —
+  the P_BITMAP_SLOT reorder + dex-intrinsic query are REAL fixes, keep them.
+- FRAMES DID NOT MOVE: nav frame still (0,4,96,60) with a correctly
+  measured 24px child. Therefore the 96px frames are produced by the dex
+  Toolbar/ActionMenuView parent measure+layout math, not the leaf report.
+  Further leaf-measure work cannot move the visual outcome — STOP
+  investing there.
+- Open parent-side questions (next window):
+  1. What measured widths do children REPORT to the dex parent across the
+     full measure sequence (not just the last leaf print)? MSRDBG-spec
+     offers + measured results per pass, correlated by handle.
+  2. Toolbar dex math inputs: getPaddingLeft/Right, minWidth, content
+     insets, margin layout params — any of these reading dimens/attrs
+     wrong inflates frames regardless of child measures. abc_contentInset
+     and abc_action_button_min_width_material are the prime suspects.
+  3. The visual white-block question is partly DRAWING not measure —
+     verify against a screenshot what pixels the toolbar actually shows
+     post-fixes before more measure work (kp865/866/867 probes have no
+     screenshots captured — capture one).
+- OverflowMenuButton img is a BitmapDrawable wrapping a genuine 96x96
+  bitmap of unknown provenance (not host render_vector output post-fix);
+  possibly dex-compat cache wrapped upstream. Low priority vs parent math.
+
+## cont.915 — kp869 parent-spec probe armed for next window (2026-12-09)
+
+- kp869 launched with OVELO_MCDBG=1 OVELO_MSRDBG=1: captures spec offers
+  and measured results per pass for Toolbar children. ANALYZE FIRST:
+  correlate MSRDBG spec lines (mode+size) with the leaf results for
+  handles h*ImageButton/OverflowMenuButton/ActionMenuItemView — determine
+  whether the dex parent offers inflated widths or the child reports
+  inflated results back. That decides fix locus: parent-side input
+  correction (insets/padding/minWidth attr resolution) vs child report.
+- ALSO capture the window screenshot (Quartz winid Width==360 →
+  screencapture -l) once boot completes: verify what the toolbar visually
+  shows post leaf-measure fixes before further measure work — white
+  blocks may have partially receded already.
+- Reminder: kp868 winid lookup returned empty — retry capture at a moment
+  the probe is alive (boot ~100-110s, capture window 110-200s).
+
+## cont.916 — spec offers exonerated; bitmap provenance is the last leaf (2026-12-09)
+
+kp869 msrdbg evidence:
+- OverflowMenuButton specs: AT_MOST(159)xAT_MOST(56) — the parent offers
+  are GENEROUS but legal; a correctly measured child picks ~48. Parent
+  spec math is NOT the inflator. Height 56 matches frames exactly.
+- ActionMenuItemView spec AT_MOST(264ish)x56 similar.
+- AppCompatImageButton (nav): ZERO msrdbg lines — the nav button never
+  passes through the measure arm at all in steady state (cache/memo hits
+  or a different path) — explains why its correct 24px leaf measure never
+  reaches the frame. Investigate why no msrdbg lines: is the nav button
+  measured before logging, or is its measure memoized permanently from
+  an early wrong pass? THE MEMOIZATION ITSELF may be the frame freezer —
+  check the measure memo cache invalidation on view_gen/drawable changes.
+- The overflow icon BitmapDrawable wraps a genuine 96x96 bitmap. Since
+  abc vector width/height are declared 24dp and OUT_SCALE is removed,
+  remaining provenance candidates: (a) xxxhdpi/xxhdpi PNG bucket without
+  density normalization in the path that loaded it (96=24dp*4 xxxhdpi —
+  normalization would yield 24; a missing-normalize path yields exactly
+  96); (b) dex-compat canvas cache. NOTE: zip scan found NO overflow PNG
+  files in the apk — so (a) requires the resource to be appcompat-bundled
+  inside resources.arsc XML instead — verify what res type
+  0x7f080044 actually is in THIS apk (type_name + document vs file_path)
+  before theorizing further.
+
+### Next concrete steps
+1. Probe test in res.rs: for 0x7f080044 print type_name, document root
+   tag, file_path — settles vector-vs-png in 30 seconds, no device probe.
+2. Nav-button zero-msrdbg mystery: check measure memoization keys and
+   whether the Toolbar children measure once at wrong state and never
+   re-measure. The invalidation-on-drawable-change may be missing.
+3. Screenshot capture STILL not achieved post-fixes — mandatory before
+   further measure investment (kicker requires visual verification).
+
+## cont.917 — BitmapDrawable provenance narrowed to drawable_for_res fallback (2026-12-09)
+
+- vector.rs:696-709: when a vector's dex VectorDrawableCompat instantiate
+  FAILS, or is_vector false, drawable_for_res_pkg falls back to a host
+  BitmapDrawable shell. The overflow button's img IS a BitmapDrawable —
+  so either instantiation failed or is_vector misresolves for
+  0x7f080044. BUT even then the wrapped raster should be 24x24 post-fix,
+  not 96 — unless render_vector itself fails and the bitmap comes from a
+  different fallback (render_layer_list/selector/adaptive fixed canvas).
+- kp870 launched with OVELO_VECDBG=1 OVELO_MCDBG=1: will show
+  vecdbg-req/instantiated/FAILED lines for the overflow res id and the
+  resulting raster size. ANALYZE FIRST next window:
+  `grep vecdbg /tmp/kp870.log | grep -iE "7f080044|overflow"`.
+  If instantiate FAILED: the dex class constructor path is broken — fix
+  that and both pseudos+raster become correct in one move.
+  If no vecdbg lines at all for the overflow res: the drawable never
+  passes the host pipeline at all — the BitmapDrawable comes from yet
+  another path (Resources.getDrawable framework entry, android.rs:20217
+  BitmapDrawable init or mod.rs:6656) — grep those next.
