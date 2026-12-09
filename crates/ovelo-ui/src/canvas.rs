@@ -246,6 +246,69 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Rounded-rect stroke — the ring between the outer rounded rect and
+    /// the rect shrunk by `w` per side, with the corner radius reduced
+    /// accordingly. Per-pixel like [`Canvas::stroke_oval`]: inside outer
+    /// AND outside inner is stroke. compose Material's outlined buttons
+    /// and text fields are exactly this shape (cont.855: strokes drawn
+    /// as sharp corner rectangles dropped every rounded outline in K-9's
+    /// onboarding).
+    pub fn stroke_round_rect(&mut self, r: Rect, rad: i32, w: i32, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.stroke_round_rect(r, rad, w, Paint { clear: false, ..p }));
+            return;
+        }
+        let r = self.tr(r);
+        let col = self.scaled_color(p.color);
+        // Point-in-rounded-rect: the corner squares test against the
+        // corner circle centers; everything else is inside the cross.
+        fn inside(px: f32, py: f32, x: f32, y: f32, x1: f32, y1: f32, rad: f32) -> bool {
+            if px < x || px >= x1 || py < y || py >= y1 {
+                return false;
+            }
+            if rad <= 0.0 {
+                return true;
+            }
+            let cx = if px < x + rad {
+                x + rad
+            } else if px >= x1 - rad {
+                x1 - rad
+            } else {
+                return true;
+            };
+            let cy = if py < y + rad {
+                y + rad
+            } else if py >= y1 - rad {
+                y1 - rad
+            } else {
+                return true;
+            };
+            let dx = px - cx;
+            let dy = py - cy;
+            dx * dx + dy * dy <= rad * rad
+        }
+        let w = w.max(1) as f32;
+        let (ox, oy, ox1, oy1) = (r.x as f32, r.y as f32, r.x1 as f32, r.y1 as f32);
+        let rad = rad.max(0) as f32;
+        // Inner ring boundary: shrunk by the stroke width, radius reduced
+        // but never negative — a collapsed interior is fully stroke.
+        let (ix, iy, ix1, iy1) = (ox + w, oy + w, ox1 - w, oy1 - w);
+        let irad = (rad - w).max(0.0);
+        for py in r.y..r.y1 {
+            for px in r.x..r.x1 {
+                let fx = px as f32 + 0.5;
+                let fy = py as f32 + 0.5;
+                if !inside(fx, fy, ox, oy, ox1, oy1, rad) {
+                    continue;
+                }
+                if ix1 > ix && iy1 > iy && inside(fx, fy, ix, iy, ix1, iy1, irad) {
+                    continue;
+                }
+                self.surf.blend_pixel(px, py, col, 255);
+            }
+        }
+    }
+
     /// `drawLine` — stroked segment (translated endpoints).
     pub fn draw_line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, w: i32, p: Paint) {
         if p.clear {

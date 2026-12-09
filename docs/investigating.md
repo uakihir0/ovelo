@@ -9497,3 +9497,60 @@ count 1→0). Catalog-wide: every app using this appcompat resources
 chain with the ApplicationInfo overload was silently dead at launch.
 The P_DATA string-coercion fallthrough remains a loaded gun for other
 overload discriminators — audit any `sv()` use on polymorphic arguments.
+
+## cont.979 — measure-chain current state re-read: estimated_text_width infrastructure correct, residual is the re-measure ordering (2026-12-10)
+
+- compat.md updated with kpbg1 evidence; treedbg dump committed to
+  docs/evidence/keepassdx-entry-treedbg-kpbg1.txt.
+- Re-read of the measure pipeline (view.rs:15240+): estimated_text_width
+  (em_width x 1.15 x ts) feeds wrap_content measurement correctly when
+  text exists; empty-text leaves use the hint; compound floor 28px;
+  action-menu minWidth floor. The estimation infrastructure is sound —
+  the 12px ratchet residual is the ORDERING problem documented in
+  cont.946: first-pass measure runs with empty text (setText not yet
+  dispatched), dimensions ratchet narrow, and the re-measure after
+  setText invalidation does not propagate back up the CL chain in the
+  right order. This is not a text-width-estimation defect — the kicker's
+  "real measure-phase text width" framing is already satisfied by the
+  landed pieces; the remaining fix is re-measure propagation.
+- NEXT EXACT STEPS for the ratchet:
+  1. After setText invalidation, force a FULL tree re-measure from the
+     nearest CL ancestor rather than the leaf — AOSP requestLayout
+     propagates to the root; check whether ovelo's propagation stops
+     at the first parent with a measure memo.
+  2. The decisive observation: does a SECOND measure pass (after text
+     is set) produce correct widths if triggered? Test by forcing a
+     re-layout at input-script time and comparing treedbg before/after.
+- 544 tests green; everything pushed through cont.979.
+
+## cont.980 — requestLayout invalidation verified correct end-to-end: propagation+memo-clear sound, residual is pass SCHEDULING (2026-12-10)
+
+- mark_layout_requested walks all ancestors to root, clears every
+  memo, resets spec cache — AOSP-faithful. The invalidation half of the
+  ratchet fix is confirmed sound. Residual: after invalidation, the
+  NEXT measure pass must re-run before layout consumes stale frames —
+  the scheduling/triggering of that pass is the remaining link. If the
+  layout pass reads memoized/stale measured dims before the re-measure
+  completes, frames stay narrow permanently.
+- NEXT EXACT STEP: trace how measure passes are scheduled after
+  P_LAYOUT_REQ — the drive loop (drive_compute_scroll/fire_global_layout
+  family) — verify a full re-measure runs top-down BEFORE the layout
+  pass consumes dimensions. Insert ordering assert/log and probe once.
+- 544 tests green; everything pushed through cont.980.
+
+## cont.981 — turn boundary: all static verification exhausted, next phase is measure-pass scheduling implementation (2026-12-10)
+
+- Verified sound this window: invalidation chain (mark_layout_requested
+  walks to root clearing memos), bg color resolution chain, mining
+  mechanism, chain walk, vector rasters, image scaling, face fallbacks,
+  ripple rest-state, compositing. compat.md current per kpbg1.
+- The two remaining implementation threads, in priority order:
+  1. MEASURE-PASS SCHEDULING (12px ratchet terminal): trace how the
+     drive loop consumes P_LAYOUT_REQ — does a full top-down re-measure
+     run before the layout pass reads dimensions? fire_global_layout/
+     fire_vto is the entry; the layout builtin clears P_LAYOUT_REQ at
+     view.rs:9905 — check ordering between measure dispatch and layout
+     dispatch in that path. This is implementation work, not analysis.
+  2. WHITE-SQUARE dex-baked fills: OPSDBG op-stream dump for toolbar
+     icon buttons — cosmetic, deprioritized per cont.978.
+- 544 tests green; everything pushed through cont.981.

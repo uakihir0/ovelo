@@ -1508,8 +1508,19 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 if let V::Ref(h) = this {
                     canvas_clip_intersect(vm, h, l, t, r, b);
                 }
+                rec(vm, this, CanvasOp::ClipRect { l, t, r, b });
             }
-            rec(vm, this, CanvasOp::ClipRect { l, t, r, b });
+            // clipOutRect is a DIFFERENCE clip — recording it as an
+            // intersecting ClipRect inverts the semantics exactly: the
+            // content survives only inside the subtracted band. compose
+            // material's OutlinedTextField notches the border around the
+            // floating label with this call, and the inversion made the
+            // entire outline vanish except a thin strip through the
+            // label (the "strikethrough" artifact, cont.855/856). Like
+            // clipOutPath there is no bounding-box approximation of a
+            // difference, so leave the clip unchanged — the outline then
+            // draws through the notch, strictly closer to truth than
+            // vanishing.
             Some(Some(V::I32(1)))
         }
         "getClipBounds" => {
