@@ -20038,3 +20038,28 @@ Also this run: canonical-sweep notes pin updated (f65d3b5) after the
 parallel rendering fidelity fixes shifted the stable capture;
 voicerecorder flipped back to FAIL (no new recording file) after two
 green runs — parallel-lane lane, evidence recorded.
+
+## cont.820 — caret leaf RESOLVED to measurement compression: compose text measures much narrower than it renders
+
+Decisive discrimination: methdbg trace showed the compose tap-to-caret
+machinery FULLY RUNS on tap (TextLayoutResultProxy.getOffsetForPosition
+→ MultiParagraph.getOffsetForPosition fire), so the pipeline is alive.
+Then the near-start probe: tapping input x=85 (in-field x≈7) produced
+"hello Xworld" — X inserted at offset 6, caret positioning WORKS. But
+in-field x≈7 mapping to offset 6 while the rendered glyphs span ~36
+input-px for those 6 chars means the x-to-offset mapping is compressed
+roughly 5x: compose's measured advance per char is far narrower than
+the rendered advance. Any tap beyond the compressed measured width
+clamps to end-of-text — the (130,417) tap (in-field x≈52) and every
+mid/end word tap land past the compressed width, producing the X-at-end
+signature of caret-verify and longpress-verify. This unifies both
+failures into ONE leaf: text measurement width ≠ render width in the
+compose text pipeline (host-substituted font measurement feeding
+StaticLayout/compose text layout vs. the actual render advances). It
+also explains why longpress selection DID work in earlier sessions at
+other coordinates: the compression means only near-start positions ever
+resolve to interior offsets. Next: quantify the ratio (density scaling
+vs font-metric mismatch — the capture/input conversions 1.311/1.067 do
+not obviously produce 5x) and find where compose text measurement
+diverges from render advances — prime area: host font measurement
+substitution feeding dex compose text layout.
