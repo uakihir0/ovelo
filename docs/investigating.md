@@ -8400,6 +8400,32 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
   (bgset lines if present), and whether the mined fill existed before
   attachment. Next window: grep fillmine + toolbar bgd chain.
 
+## cont.950 — white NOT from mining: zero fillmine lines, so the toolbar bg comes through the inflation attr chain (kpfm decisive) (2026-12-10)
+
+- kpfm probe decisive negative: ZERO fillmine lines in the entire log —
+  the toolbar white never passes through mine_dex_fill_color. The
+  MaterialShapeDrawable background with white fill is attached through
+  the INFLATION-time bgres/attr chain (consistent with cont.879's
+  dominant-leaf finding: view backgrounds live in the inflate-time int
+  chain, not dex drawable attachments).
+- Therefore the defect is in inflation-time background resolution:
+  either (a) the toolbar XML/style genuinely declares a background whose
+  fill should resolve to colorPrimary/transparent but resolves white
+  (colorSurface mis-resolution — theme attr chain), or (b) a default
+  background is being materialized where none exists.
+- NEXT EXACT STEPS:
+  1. Decompile the KeePassDX entry layout (res/layout around the entry
+     screen) — check whether MaterialToolbar declares a background and
+     what value. Decisive for (a) vs (b). The repo has arsc/xml parsing
+     — write a small probe test or use the res probe harness.
+  2. Alternatively grep where inflation-time shape backgrounds resolve
+     fill colors — the shape XML fill resolution path — and whether
+     colorSurface/colorPrimary theme attrs resolve correctly there
+     (the toolbar theme overlay may be missing — material3 themes use
+     surface-tinted toolbars in some variants, transparent in CTL).
+- Session state: 538 tests green, all banked through cont.950, pushed.
+||||||| c556739e
+
 ## cont.939 — round-trip leaf refined: binary read path, not timing
 
 - ltdb.data/.properties/.log are byte-identical across boots (md5
