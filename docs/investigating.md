@@ -8440,6 +8440,39 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
   remains intact; canaries unaffected (gmdice 1158 exact post-fix).
   Repro: wipe data dir -> boot1 393 -> boot2 167 deterministically.
 
+## cont.951 — XML truth: toolbar style is "KeepassDXStyle.Toolbar.Transparent" with @color/transparent background (2026-12-10)
+
+- Layout probe (ctl_toolbar_layout_probe, now a permanent test-probe):
+  activity_entry's MaterialToolbar declares NO android:background — only
+  style=Reference(2131886476).
+- Style probe: 2131886476 = "KeepassDXStyle.Toolbar.Transparent" whose
+  background item = Reference(2131101002) = @color/transparent. The
+  design intent is a fully TRANSPARENT toolbar — the green comes from
+  the CollapsingToolbarLayout behind it.
+- Yet treedbg shows the toolbar with bgd=MaterialShapeDrawable + white.
+  Chain: inflation correctly resolves transparent — then the dex
+  MaterialToolbar/material3 constructor or the material3 elevation-
+  overlay machinery attaches a MaterialShapeDrawable with a white
+  colorSurface fill ON TOP of the transparent declaration. On real
+  Android material3 this same drawable exists — open question whether
+  real KeePassDX renders the top bar green (transparent win) or
+  surface-tinted (white-ish correct-ish). The pure 0xFFFFFF flat white
+  is wrong either way: material3 surface in this theme is the green-
+  tinted surface color visible in the rest of the screen, and the
+  oversized icon slabs are independent defects.
+- NEXT EXACT STEPS:
+  1. Verify what real KeePassDX material3 renders (screenshot refs) —
+     determines whether the fix is transparency-win or correct surface
+     tint resolution.
+  2. Either way: the MaterialShapeDrawable fill must resolve the theme
+     colorSurface WITH the elevation overlay (tinted), not flat white —
+     trace where the shape fill resolves during inflation-time attach
+     (not fillmine — the inflation attr chain per cont.950).
+  3. The oversized white nav/overflow icons remain the independent
+     vector-size defect family.
+- 538+ tests green, probes added as permanent test infrastructure,
+  everything pushed through cont.951.
+
 ## cont.940 — static review: FileChannel positioned read/write look faithful
 
 Static analysis of the HSQLDB binary-read dependencies (probe-free
@@ -8459,3 +8492,52 @@ Note: 4 zero entries (wivewa, dialogmusicplayer, unifiednlp.trains,
 tnefextractor) are PROBE-COLLISION ARTIFACTS — a manual probe ran
 during the wave (wivewa verified rendering at 838 colors in the same
 window). True blank count is zero. Rich density steady at ~33%.
+=======
+
+## cont.952 — transparent color resolves correctly as 0x00FFFFFF; the white is the shape fill or an alpha-force downstream (2026-12-10)
+
+- Resource probe decisive: @color/transparent raw entry = dt=0x1c
+  data=0xffffff — TYPE_INT_COLOR_RGB8, value 0x00FFFFFF = transparent
+  white (alpha 0). The resource itself is correct.
+- argb() conversion preserves alpha; the view-bg paint path treats
+  alpha-0 as absent (guest.rs:688). So IF the white came through the
+  color reference it would paint nothing. Therefore the opaque white
+  must come from the MaterialShapeDrawable fill (colorSurface family) —
+  attached through dex material machinery — OR a downstream alpha-force
+  (`| 0xFF000000` pattern exists at android.rs:19138 for hex parsing —
+  correct there, but audit whether any resolution path applies it to
+  resource colors).
+- Two open theories, discriminating experiment needed:
+  A) Real KeePassDX material3 renders a surface-TINTED top bar (not
+     green, not white) — then the fix is correct colorSurface+
+     elevation-overlay resolution, currently flat white.
+  B) Real renders green (transparent wins) — then the shape drawable
+     attachment itself is spurious for this toolbar.
+- NEXT EXACT STEP: trace the toolbar background drawable attachment
+  with BGWRITE probe — setBackground/setBackgroundResource lines for
+  the MaterialToolbar handle — shows whether dex explicitly attaches
+  the shape (theory-neutral) and with what. kpfm already had OPSDBG but
+  not BGWRITE — rerun with OVELO_BGWRITE=1 OVELO_OPSDBG=1.
+- Everything banked+pushed through cont.952, 538+ tests green.
+
+## cont.953 — BGWRITE probe negative: toolbar never receives a setBackground call (2026-12-10)
+
+- kpbw probe (OVELO_BGWRITE=1 OVELO_OPSDBG=1): ZERO bgwrite lines mention
+  Toolbar — the shape drawable is NOT attached through any setBackground
+  setter. It materializes purely through the XML inflation attr chain.
+- fillmine hook fires for a toolbar-related drawable (h16819041) but
+  fillmine-try produces no result lines — mining returns nothing.
+- CONSOLIDATED CONCLUSION for the white toolbar slab: the inflation-time
+  attr chain resolves the transparent color correctly BUT then creates
+  the drawable representation itself — the MaterialShapeDrawable shell
+  with white fill is born in the inflation/inflate-attr application
+  path, NOT through any setter, NOT through dex constructor calls that
+  are hooked. NEXT EXACT STEP: instrument the inflation-time background
+  application codepath (the attr loop applying android:background in the
+  inflate pipeline) — log (view class, res id, resolved drawable class,
+  resolved color) for every view — one probe reveals how a transparent
+  color ref becomes a white shape shell.
+- All state banked through cont.953; 538+ tests green; everything
+  pushed. Full theory ledger: cont.946 (12px collapse falsifications),
+  cont.950-952 (toolbar transparent resolution correct, downstream
+  defect), cont.953 (attachment path negative).
