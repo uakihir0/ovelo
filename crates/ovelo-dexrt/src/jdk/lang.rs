@@ -17,6 +17,56 @@ const P_UHANDLER: u32 = u32::MAX - 1075;
 /// its handle. Explicit `enqueue()` calls feed this list; the host GC
 /// still feeds nothing, so watcher-blocking behavior is unchanged for
 /// queues nothing is enqueued into.
+/// Host interfaces have no constructors and cannot be instantiated.
+/// Real reflection answers NoSuchMethodException for ctor lookups on
+/// them; the curated list covers the JDK interfaces host objects ever
+/// surface as (collection framework, lang, io, concurrent).
+pub(crate) fn host_interface_desc(desc: &str) -> bool {
+    matches!(
+        desc,
+        "Ljava/util/List;"
+            | "Ljava/util/Collection;"
+            | "Ljava/util/Set;"
+            | "Ljava/util/SortedSet;"
+            | "Ljava/util/NavigableSet;"
+            | "Ljava/util/Queue;"
+            | "Ljava/util/Deque;"
+            | "Ljava/util/Iterator;"
+            | "Ljava/util/ListIterator;"
+            | "Ljava/util/Enumeration;"
+            | "Ljava/util/Map;"
+            | "Ljava/util/SortedMap;"
+            | "Ljava/util/NavigableMap;"
+            | "Ljava/util/Comparator;"
+            | "Ljava/util/Observer;"
+            | "Ljava/util/EventListener;"
+            | "Ljava/util/RandomAccess;"
+            | "Ljava/util/concurrent/Executor;"
+            | "Ljava/util/concurrent/ExecutorService;"
+            | "Ljava/util/concurrent/Callable;"
+            | "Ljava/util/concurrent/Future;"
+            | "Ljava/util/concurrent/BlockingQueue;"
+            | "Ljava/util/concurrent/BlockingDeque;"
+            | "Ljava/util/concurrent/ConcurrentMap;"
+            | "Ljava/util/concurrent/ThreadFactory;"
+            | "Ljava/lang/Iterable;"
+            | "Ljava/lang/Comparable;"
+            | "Ljava/lang/CharSequence;"
+            | "Ljava/lang/Runnable;"
+            | "Ljava/lang/Cloneable;"
+            | "Ljava/lang/Appendable;"
+            | "Ljava/lang/AutoCloseable;"
+            | "Ljava/lang/Readable;"
+            | "Ljava/io/Serializable;"
+            | "Ljava/io/Closeable;"
+            | "Ljava/io/Flushable;"
+            | "Ljava/io/DataInput;"
+            | "Ljava/io/DataOutput;"
+            | "Ljava/io/FilenameFilter;"
+            | "Ljava/io/FileFilter;"
+    )
+}
+
 fn refq_backing(vm: &mut Vm, q: u32) -> u32 {
     if let Some(V::Ref(b)) = pseudo_get(vm, q, P_REFQ_BACKING) {
         if b != 0 {
@@ -4521,6 +4571,20 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
                 _ => Vec::new(),
             };
+            // Interfaces have no constructors — real Java answers
+            // NoSuchMethodException for them unconditionally. Without
+            // this, host interfaces (java.util.List!) fall through to a
+            // bogus mirror and reflective users derail: gson's
+            // ConstructorConstructor picks the no-arg ctor it "found"
+            // for List instead of its ArrayList mapping, and every
+            // collection field fails with InstantiationException.
+            if host_interface_desc(&owner) {
+                let t = vm.throw_builtin(
+                    "Ljava/lang/NoSuchMethodException;",
+                    &format!("{owner}.<init>({})", params.join(",")),
+                );
+                return Err(t);
+            }
             let midx = vm.find_ctor_sig(&owner, &params).unwrap_or_default();
             if params.iter().any(|p| p.is_empty()) && !params.is_empty() {
                 // Unreadable param class — cannot match a real ctor.

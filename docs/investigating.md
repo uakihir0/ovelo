@@ -7288,7 +7288,6 @@ limits negative evidence; needs eprintln-based tracing next).
   to find WHO passes EXACTLY-100 down — the 100px origin is the key
   unknown (also the toolbar's mystery 96/100px button widths — likely
   the same source!).
-||||||| b7b02413
 
 ## cont.907 — DataSetObservable notify fix: ViewPager throw loop eliminated
 
