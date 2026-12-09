@@ -10040,6 +10040,18 @@ pub(crate) fn call(
                 let desc = match bg { V::Ref(dh) if dh != 0 => class_of(vm, V::Ref(dh)), _ => "null".into() };
                 eprintln!("[bgwrite] setBackground h{this} {} drawable={desc}", class_of(vm, V::Ref(this)));
             }
+            // MaterialShapeDrawable family: the fill color lives entirely in
+            // dex state (constructor-resolved styled attrs, never through a
+            // hooked setter) and the dex draw path never reaches the recorded
+            // canvas — without mining, nothing paints the background and the
+            // white window base shows through (KeePassDX toolbar band,
+            // cont.876). Invoke the dex getter once at attach time and seed
+            // P_DRAW_COLOR so the composite capture paints it.
+            if let V::Ref(dh) = bg {
+                if dh != 0 {
+                    mine_dex_fill_color(vm, dh);
+                }
+            }
             pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
             pseudo_remove(vm, this, P_BGCOLOR);
             pseudo_remove(vm, this, P_BGRES);
@@ -30025,5 +30037,43 @@ mod anchor_gravity_tests {
     #[test]
     fn both_empty_stays_empty() {
         assert_eq!(gravity_or_anchor_fallback(0, 0), 0);
+    }
+}
+
+
+/// Mine a dex-class drawable's fill color (MaterialShapeDrawable family)
+/// into P_DRAW_COLOR: invoke the dex `getFillColor()` getter and read the
+/// resting color of the returned ColorStateList. No-op for drawables that
+/// lack the getter or already carry P_DRAW_COLOR.
+pub(crate) fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
+    use crate::jdk::android::color_state_list_resting_color;
+    if pseudo_get(vm, dh, P_DRAW_COLOR).is_some() {
+        return;
+    }
+    let ci = match vm.heap.class_of(dh) {
+        Some(ci) => ci,
+        None => return,
+    };
+    for name in ["getFillColor", "getColor"] {
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
+            if let Ok(Some(V::Ref(csl))) = vm.invoke_pub(
+                midx,
+                vec![V::Ref(dh)],
+                crate::InvokeKind::Virtual,
+            ) {
+                if csl != 0 {
+                    if let Some(c) = color_state_list_resting_color(vm, csl) {
+                        let argb = i32v(c);
+                        if argb != 0 {
+                            pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb));
+                            if crate::dbg_flag("OVELO_OPSDBG") {
+                                eprintln!("[fillmine] h{dh} {name} -> {argb:08x}");
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
