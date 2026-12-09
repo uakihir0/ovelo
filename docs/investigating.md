@@ -7606,3 +7606,17 @@ put (silent exception upstream), or (b) the fragments come from factory
 instantiation because the dex FragmentManager state machine diverges.
 Discriminator for the next session: METHDBG=newInstance positive hits
 (count them; if >0 the factory path theory dies).
+
+## cont.916 — reflective-only instantiation confirmed
+
+METHDBG=newInstance timedsilence: 7 hits ALL java/lang/reflect/
+Constructor.newInstance — the STATIC FACTORY AppIntroFragment.newInstance
+never runs. Reflective instantiation happens (7x) — if those are the
+slide fragments, they are born argument-less (matches "Slide null").
+Who reflectively instantiates fragments on a fresh boot? androidx
+FragmentFactory — normally only for RESTORE. Hypothesis: the dex
+FragmentManager's state machine treats initial population as restore,
+or AppIntro's slide-adding chain itself uses reflection upstream.
+Next: disassemble how timedsilence MainActivity adds slides (the
+SliderPagerBuilder path — string present in dex) and trace whether
+addSlide ever runs.
