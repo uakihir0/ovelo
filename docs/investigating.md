@@ -9762,7 +9762,6 @@ near-complete render.
 - Keep: the coldbg instrumentation is diagnostic-only — decide whether
   to keep behind env flag (harmless) or revert.
 - 548 tests green; everything pushed through cont.985.
-||||||| 669e0076
 
 ## cont.971 — census wave48: 24/24 render, zero blanks
 
@@ -9815,7 +9814,6 @@ the classic sense: the process is alive, the navigation never happens.
   3. Verify by tracing the MaterialCardView constructor: does its
      cardBackgroundColor attr resolution throw (TRACE_THROW)?
 - 548 tests green; pushed through cont.986.
-||||||| 7332e98f
 
 ## cont.973 — onelist: full lifecycle completes, zero in-lane leaves remain
 
@@ -9880,7 +9878,6 @@ grid_diff is now the standard quantifier in truth evidence.
      the same family — find what differs (maybe direct color vs attr
      chain depth).
 - 548 tests green; pushed through cont.987.
-||||||| e1c2b58c
 
 ## cont.977 — omninotes onboarding: near-perfect vector+typography render
 
@@ -9924,7 +9921,6 @@ part of the pipeline.
   3. Probe with elevation zeroed (env kill-switch if present, or a
      temporary patch): if slabs vanish, shadow confirmed.
 - 548 tests green; pushed through cont.988.
-||||||| a8ae3d17
 
 ## cont.978 — content_coverage: the honest structural density metric
 
@@ -9995,6 +9991,17 @@ either: 23/24 render persistently + 1 correct self-exit.
      single fix may clear slabs, title divergence, AND contribute to
      the ratchet.
 - 548 tests green; pushed through cont.989.
+
+## cont.981 — coverage metric quantization refinement + stability caveat
+
+Light-theme exposures: coarse 32-level quantization scattered
+anti-aliased light backgrounds so no dominant emerged — nfcreader's
+mostly-empty white window misread as 0.939 coverage. Tightened to
+16-level buckets with tolerance 60: nfcreader now 0.333. Caveat: the
+metric is parameter-sensitive (aggregator moved 0.48→0.70 ratio under
+the new quantization) — treat ratios as coarse signals within one
+toolchain version, not absolute precision; cross-version comparisons
+are invalid. Table regeneration uses the current toolchain only.
 
 ## cont.990 — zoomed-pixel analysis: slabs are black RECTANGLES with intact white icon glyphs inside; blit alpha path verified correct (2026-12-10)
 
