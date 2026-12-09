@@ -10537,6 +10537,21 @@ pub(crate) fn call(
         "setContentView" if class == WINDOW => {
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
+            if crate::dbg_flag("OVELO_DLGDBG") {
+                let nm = match args.get(1).copied() {
+                    Some(V::I32(id)) => vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.entry_name(id as u32))
+                        .unwrap_or("?")
+                        .to_string(),
+                    _ => "view".to_string(),
+                };
+                eprintln!(
+                    "[dlgdbg] Window.setContentView win h{this} arg={:?} name={nm}",
+                    args.get(1)
+                );
+            }
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 eprintln!(
                     "[viewdbg] Window.setContentView h{this} arg={:?}",
@@ -21610,6 +21625,9 @@ pub(crate) fn window_of(vm: &mut Vm, activity: u32) -> Option<u32> {
 /// dialogs throw "Window callback may not be null" without it.
 pub(crate) fn dialog_window(vm: &mut Vm, dialog: u32) -> Option<u32> {
     let w = window_of(vm, dialog)?;
+    if crate::dbg_flag("OVELO_DLGDBG") {
+        eprintln!("[dlgdbg] dialog_window dialog h{dialog} -> win h{w}");
+    }
     if pseudo_get(vm, w, P_LISTENER).is_none() {
         pseudo_set(vm, w, P_LISTENER, V::Ref(dialog));
     }

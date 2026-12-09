@@ -5888,3 +5888,39 @@ repro by driving the unlock flow with DLGDBG armed; if the dialog still
 doesn't fire, instrument the Dialog constructors/show() chain directly
 (log every dialog_window + setContentView on WINDOW-class objects) to
 catch the path in the act.
+
+## cont.894 — DLGDBG dialog-chain instrumentation landed; first live captures
+
+kp843 (DLGDBG+TRACE_THROW+kplean): the dialog chain is now observable —
+dialog_window creation and Window.setContentView captured live (8
+setContentView calls). Key structural facts:
+- Dialog content arrives as an already-inflated VIEW (not a layout id):
+  appcompat inflates abc_alert_dialog_material dex-side inside
+  AlertController.installContent, then passes the root to
+  Window.setContentView. Static inflation of that tree is verified
+  correct (cont.893) — so a parentPanel miss can only come from the
+  decor/attach identity chain or a RACE (inflation incomplete when the
+  lookup runs).
+- The activity decor structure is correct and complete (kp843 dump):
+  decor ViewGroup → FrameLayout → FitWindowsLinearLayout →
+  ContentFrameLayout(0x1020002) → DrawerLayout — appcompat sub-decor
+  installs fine for activities.
+- The one MISS captured (group_numbers on the activity window) is a
+  benign menu lookup, not the NPE.
+- The NPE did NOT reproduce in this run — genuinely timing-dependent.
+  The race hypothesis: installContent runs on a binder/main-thread
+  boundary where the dex-side inflation and the findViewById interleave
+  differently; in ovelo's single-threaded dex execution the race would
+  instead be an ORDERING defect — e.g. setupView running before
+  setContentView when the dialog is shown before onCreate finishes
+  (the DialogFragment.onStart path from cont.824).
+
+Instrumentation committed: dialog_window creation logging +
+Window.setContentView arg logging under OVELO_DLGDBG.
+
+NEXT repro idea (cheaper than cold-boot lottery): read the dex
+disassembly of AlertController.installContent/setupView ordering vs
+Dialog.show — check whether setupView can execute before the
+setContentView completion in ovelo's dispatch order (e.g. if
+setContentView is posted/deferred through a looper but setupView runs
+inline). If yes — that's the ordering leaf, no race needed.
