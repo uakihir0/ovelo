@@ -88,6 +88,14 @@ pub(crate) const P_INTERP_C: u32 = u32::MAX - 452;
 pub(crate) const P_INTERP_D: u32 = u32::MAX - 453;
 /// InvocationHandler ref of a `Proxy.newProxyInstance` object.
 pub(crate) const P_PROXY_HANDLER: u32 = u32::MAX - 462;
+pub(crate) const P_EI_INPUT_TYPE: u32 = u32::MAX - 631;
+pub(crate) const P_EI_IME_OPTIONS: u32 = u32::MAX - 632;
+pub(crate) const P_EI_INITIAL_SEL_START: u32 = u32::MAX - 633;
+pub(crate) const P_EI_INITIAL_SEL_END: u32 = u32::MAX - 634;
+pub(crate) const P_EI_INITIAL_CAPS_MODE: u32 = u32::MAX - 635;
+pub(crate) const P_EI_HINT_TEXT: u32 = u32::MAX - 636;
+pub(crate) const P_EI_PACKAGE_NAME: u32 = u32::MAX - 637;
+pub(crate) const P_EI_FIELD_ID: u32 = u32::MAX - 638;
 
 pub(crate) fn point_write(vm: &mut Vm, h: u32, x: i32, y: i32) {
     pseudo_set(vm, h, P_POINT_X, V::I32(x));
@@ -4876,6 +4884,30 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
 
+        ("Landroid/view/inputmethod/EditorInfo;", "inputType") => {
+            Some(pseudo_get(vm, h, P_EI_INPUT_TYPE).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "imeOptions") => {
+            Some(pseudo_get(vm, h, P_EI_IME_OPTIONS).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "initialSelStart") => {
+            Some(pseudo_get(vm, h, P_EI_INITIAL_SEL_START).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "initialSelEnd") => {
+            Some(pseudo_get(vm, h, P_EI_INITIAL_SEL_END).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "initialCapsMode") => {
+            Some(pseudo_get(vm, h, P_EI_INITIAL_CAPS_MODE).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "hintText") => {
+            Some(pseudo_get(vm, h, P_EI_HINT_TEXT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "packageName") => {
+            Some(pseudo_get(vm, h, P_EI_PACKAGE_NAME).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/view/inputmethod/EditorInfo;", "fieldId") => {
+            Some(pseudo_get(vm, h, P_EI_FIELD_ID).unwrap_or(V::I32(0)))
+        }
         ("Landroid/util/DisplayMetrics;", "density") => Some(V::F32(1.0)),
         ("Landroid/util/DisplayMetrics;", "densityDpi") => Some(V::I32(160)),
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(V::F32(1.0)),

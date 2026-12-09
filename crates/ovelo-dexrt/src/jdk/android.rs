@@ -7719,7 +7719,9 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
-    } else if class.ends_with("LayoutParams;")
+    } else if class == "Landroid/view/inputmethod/InputConnection;"
+        || class == "Landroid/view/inputmethod/BaseInputConnection;"
+        || class.ends_with("LayoutParams;")
         || view::is_viewish(vm, class, args)
         || class == "Landroid/widget/Filter;"
         || matches!(args.first(), Some(V::Ref(h)) if *h != 0 && vm.assignable_desc(&class_of(vm, V::Ref(*h)), "Landroid/widget/Filter;"))
