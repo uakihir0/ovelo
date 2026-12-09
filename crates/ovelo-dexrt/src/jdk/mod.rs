@@ -6438,13 +6438,19 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/view/animation/DecelerateInterpolator;"
         | "Landroid/view/animation/OvershootInterpolator;"
         | "Landroid/view/animation/PathInterpolator;"
-        | "Landroid/view/ViewPropertyAnimator;"
-        | "Landroid/animation/ValueAnimator;"
-        | "Landroid/animation/ObjectAnimator;"
-        | "Landroid/animation/Animator;"
-        | "Landroid/animation/AnimatorSet;"
+        | "Landroid/view/ViewPropertyAnimator;" => &[OBJ],
+        // Real animation hierarchy — arrays are covariant in Java, so
+        // check-cast ObjectAnimator[] -> Animator[] is legal and support
+        // FAB elevation changes rely on it; lumping these into OBJ made
+        // every FloatingActionButton throw ClassCastException on init.
+        "Landroid/animation/ObjectAnimator;" => {
+            &["Landroid/animation/ValueAnimator;", "Landroid/animation/Animator;", OBJ]
+        }
+        "Landroid/animation/ValueAnimator;" => &["Landroid/animation/Animator;", OBJ],
+        "Landroid/animation/AnimatorSet;" => &["Landroid/animation/Animator;", OBJ],
+        "Landroid/animation/Animator;" => &["Ljava/lang/Cloneable;", OBJ],
+        "Landroid/animation/ArgbEvaluator;"
         | "Landroid/animation/TimeInterpolator;"
-        | "Landroid/animation/ArgbEvaluator;"
         | "Landroid/animation/AnimatorListenerAdapter;" => &[OBJ],
         "Landroid/view/MotionEvent;" | "Landroid/view/KeyEvent;" => {
             &["Landroid/view/InputEvent;", OBJ]
