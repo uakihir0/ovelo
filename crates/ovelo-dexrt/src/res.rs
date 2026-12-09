@@ -834,11 +834,14 @@ impl ApkResources {
         let overlay = 0x7f10_0002;
         let attr = 0x7f04_0001;
         let color = 0x7f06_0001;
+        let null_attr = 0x0101_00d4; // android:background
         let mut res = Self::test_with_file(0x7f20_0001, "res/layout/x.xml", b"");
         res.type_names.insert(attr, "attr".into());
         res.type_names.insert(color, "color".into());
+        res.type_names.insert(null_attr, "attr".into());
         res.entry_names.insert(attr, "fixtureColor".into());
         res.entry_names.insert(color, "fixture_color".into());
+        res.entry_names.insert(null_attr, "background".into());
         res.entry_values.insert(
             color,
             EntryValue {
@@ -851,14 +854,24 @@ impl ApkResources {
             base,
             StyleDef {
                 parent: 0,
-                items: vec![(
-                    attr,
-                    EntryValue {
-                        data_type: 0x01,
-                        data: color,
-                        string: None,
-                    },
-                )],
+                items: vec![
+                    (
+                        attr,
+                        EntryValue {
+                            data_type: 0x01,
+                            data: color,
+                            string: None,
+                        },
+                    ),
+                    (
+                        null_attr,
+                        EntryValue {
+                            data_type: 0x00,
+                            data: 1,
+                            string: None,
+                        },
+                    ),
+                ],
             },
         );
         res.styles.insert(

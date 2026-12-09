@@ -25833,6 +25833,27 @@ mod tests {
         assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
     #[test]
+    fn typed_array_null_style_entry_is_absent() {
+        // MaterialButton's default style carries `android:background` as
+        // explicit `@null`. AOSP `TypedArray.hasValue` treats TYPE_NULL as
+        // absent; surfacing the raw data word as integer 1 makes the widget
+        // believe its managed background was overwritten.
+        let mut vm = test_vm();
+        let (res, base, _overlay, _attr, _color) =
+            crate::res::ApkResources::test_theme_overlay_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+        let attrs = arr(&mut vm, "I", vec![V::I32(0x0101_00d4)]);
+        pseudo_set(&mut vm, ta, P_TA_ATTRS, attrs);
+        assert_eq!(
+            ta_lookup(&mut vm, ta, 0),
+            None,
+            "explicit @null must not surface as a present TypedArray value"
+        );
+    }
+
+    #[test]
     fn typed_array_value_resolves_framework_color_reference_as_color() {
         // Wikipedia's vector painter chain reads `@android:color/white`
         // through TypedArray.getValue. Android resolves the reference to a
