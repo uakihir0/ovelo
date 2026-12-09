@@ -13029,7 +13029,8 @@ fn resource_or_attr_color(vm: &mut Vm, id: u32) -> i32 {
 fn typed_entry_color(vm: &mut Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<i32> {
     match ev.data_type {
         0x01 => Some(resolve_color_id(vm, ev.data) as i32),
-        0x10 | 0x11 | 0x1c..=0x1f => Some(ev.data as i32),
+        0x10 | 0x11 => Some(ev.data as i32),
+        0x1c..=0x1f => Some(decode_color_data(ev.data_type, ev.data) as i32),
         0x03 => ev
             .string
             .as_deref()
@@ -13070,9 +13071,13 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
                         data,
                     } => crate::theme_color(vm, data).map(|c| c as i32),
                     Value::Other {
-                        data_type: 0x10 | 0x11 | 0x1c..=0x1f,
+                        data_type: 0x10 | 0x11,
                         data,
                     } => Some(data as i32),
+                    Value::Other {
+                        data_type: dt @ 0x1c..=0x1f,
+                        data,
+                    } => Some(decode_color_data(dt, data) as i32),
                     Value::Int(v) => Some(v as i32),
                     Value::Str(s) => vector::parse_color(&s).map(|c| c as i32),
                     _ => None,
