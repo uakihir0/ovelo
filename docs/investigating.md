@@ -4676,7 +4676,6 @@ NEXT concrete steps:
    the tab bottom — the 96x96 full-bleed raster stretched into slabs
    means the indicator bounds are wrong — likely zero-size or full-
    size because the tab measurement/positions never resolve.
-||||||| 46a3be33
 
 cont.862 — eurofranc %1$s chain fully diagnosed (devin/1796783796-apk-next4):
 end-to-end instrumentation (OVELO_FMTDBG, committed — flag-gated eprintln
@@ -4740,6 +4739,30 @@ end-to-end earlier, so basic classic-view click dispatch works; the
 opencalc chain involves reactive observer updates (parallel
 coroutine/scheduler territory) — this capture is clean same-screen
 evidence for that leaf.
+
+## cont.866 — brightness-delta noise correction: theme artifacts vs blank captures
+
+Follow-up to the strictcompare noise-floor model (cont.864). Added a
+brightness-delta metric (`bdelta`) to strictcompare to quantify the
+dark-mode-truth-vs-light-probe artifact class, then scanned all 192
+measurable pairs:
+
+- 59/192 pairs have bdelta>60 — BUT splitting by capture richness
+  corrects the interpretation: only **19 are genuinely themed-rich**
+  (real DayNight differences, true measurement noise), while **40 are
+  blank-ish captures** (color count ≤400) against dark truth — those
+  are real defects that merely *look* like theme artifacts by
+  brightness alone.
+- Lesson: bdelta alone cannot classify; brightness gap + capture
+  richness together can. A blank white window against any dark truth
+  reads as a "theme mismatch" — brightness is a necessary but not
+  sufficient signal.
+- Worst-bin correction: of the 96 pairs with mean diff >150, ~50 had
+  bdelta>60, but after the richness correction only the themed-rich
+  subset is honest noise. The noise floor conclusion of cont.864
+  stands but with this sharper instrument.
+- voyager's 507 mean diff is confirmed theme artifact (bdelta 169,
+  capture rich 4530 colors): live-feed content + DayNight both.
 
 ## cont.864 — indicator XML structure: genuinely white solid in XML
 
