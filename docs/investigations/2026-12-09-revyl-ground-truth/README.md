@@ -79,3 +79,30 @@ Account screen now renders "Sign in with Thundermail" (with icon), the
 on the intermediate screen. The email screen still misses the
 Thundermail/Scan-QR buttons and the field outline as of the latest
 capture.
+
+
+## Status update 2026-12-09 (post parallel-lane fidelity work)
+
+Re-captured on build 70e4a35e (fast-path lane + parallel rendering fixes):
+
+- FIXED: logo proportions now correct; K-9 Mail title correct; Next button
+  pill-shaped with correct fill; selection handles both render at correct
+  selection edges (cont.851); field text input/echo fully working.
+- STILL DIVERGENT:
+  1. "Sign in with Thundermail" + "Scan QR code" buttons entirely absent —
+     including their TEXT, so this is a composition/measure failure of the
+     whole subtree, not a stroke-fidelity issue. The "or" divider row is
+     likewise absent. These composables sit between the logo header and the
+     email field in the truth layout.
+  2. OutlinedTextField outline — no rounded-rect border; only a horizontal
+     line renders THROUGH the floating label position (the label-notch
+     inversion: the outline top edge draws across the label instead of
+     breaking for it).
+  3. Back button renders square-cornered thin-outline instead of a pill.
+  4. RippleHostView frame anomaly in treedump: container at x=360
+     (off-screen right) with host child at (0,0,184,40).
+- treedump note: compose layout nodes do not appear in the dex-view
+  treedump (only the view-system skeleton: FitWindows > ContentFrame >
+  ComposeView > AndroidComposeView) — discriminating composition-vs-measure
+  for the missing buttons needs either a compose layout-node dump or
+  hit-test evidence.
