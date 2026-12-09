@@ -2946,8 +2946,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         // target exists. Re-arm the same event ~700ms out
                         // (up to ~42s) instead of advancing — scripts no
                         // longer need manual retry spam for every click.
-                        script_events[script_pos].0 = script_started.elapsed().as_millis() + 700;
-                        script_events[script_pos].5 = meta + 1;
+                        // NB: script_pos was already advanced for dispatch,
+                        // so the event lives at script_pos - 1; rewinding
+                        // the cursor makes the loop revisit it when due.
+                        let ev_idx = script_pos - 1;
+                        script_events[ev_idx].0 = script_started.elapsed().as_millis() + 700;
+                        script_events[ev_idx].5 = meta + 1;
+                        script_pos -= 1;
                         break;
                     }
                     drop(r);

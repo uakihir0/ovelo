@@ -2096,4 +2096,50 @@ mod chain_probe {
         }
     }
 
+
+    #[test]
+    fn group_fab_anchor_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // activity_group = 0x7f0c0020: print full element structure with lp attrs
+        if let Some(doc) = res.document(0x7f0c0020u32) {
+            for el in doc.iter() {
+                let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("d{} {} {:?}", el.depth, el.name, attrs);
+            }
+        }
+    }
+
+
+    #[test]
+    fn cl_styleable_names_probe() {
+        // For each attr id in the CoordinatorLayout_Layout styleable array,
+        // print the resolved attr NAME — ta_lookup matches by this name
+        // against the XML element's attr keys. A name mismatch (e.g. missing
+        // "layout_" prefix) explains the zero anchorGravity.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // Find the styleable array: R$styleable.CoordinatorLayout_Layout — an array resource.
+        // Styleables live under res type "styleable"; scan entry names.
+        for id in 0x7f030000u32..0x7f040000u32 {
+            if let Some(n) = res.entry_name(id) {
+                if n.contains("CoordinatorLayout_Layout") {
+                    eprintln!("{id:#x} {n}");
+                }
+            }
+        }
+        // print names of the key attrs by id-scan: search attr entries named with anchor
+        for id in 0x7f040000u32..0x7f040500u32 {
+            if let Some(n) = res.attr_name(id) {
+                if n.contains("nchor") || n == "layout_gravity" {
+                    eprintln!("attr {id:#x} = {n}");
+                }
+            }
+        }
+    }
+
 }

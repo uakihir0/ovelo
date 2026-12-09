@@ -20013,3 +20013,28 @@ input (180,507)). Gate scripts are being recalibrated to these. Lesson
 recorded in memory: pixel/OCR detectors are not the only
 rendering-sensitive harness parts — fixed tap coordinates are too, and
 any rendering-fidelity fix invalidates them wholesale.
+
+## cont.819 — caret/longpress regression: tap-in-field no longer positions caret (post-recalibration evidence)
+
+After the navigation recalibration (cont.818), typing/del/backspace/
+selection/dpad PASS but caret and longpress FAIL with the identical
+signature: typed X appends at end — the in-field tap never repositions
+the caret. Probe evidence: (1) the tap coordinates ARE visually correct
+— measured against the actual capture, input (130,417) lands inside the
+"world" glyphs; (2) touchdbg shows the tap hitting the compose view —
+the touch arrives and is dispatched; (3) the discrimination probe
+tapping the PRE-label-float position (input y=507) also yields X-at-end,
+consistent with hit geometry correctly tracking the post-float layout —
+so the geometry-split theory is weakened; (4) dpad-verify PASSES —
+caret motion itself works; only the tap-to-position path is dead.
+Regression window: caret-verify PASSED in the 18:20 suite and the only
+plausibly-related change since is the parallel lane's 189180ab "expose
+real TextView layout state (#738)" — compose text layout state now
+answers differently, plausibly breaking the x-to-offset mapping or the
+tap-gesture's text hit resolution inside dex compose. Next probe:
+compare the compose-internal caret placement trace (keydbg/textdbg on
+tap) before/after 189180ab — or revert-test that commit in isolation.
+Also this run: canonical-sweep notes pin updated (f65d3b5) after the
+parallel rendering fidelity fixes shifted the stable capture;
+voicerecorder flipped back to FAIL (no new recording file) after two
+green runs — parallel-lane lane, evidence recorded.
