@@ -19735,3 +19735,55 @@ integrity_check — corruption is specific to the high-churn workdb;
 integrity, but Android devices don't corrupt sqlite files in normal
 operation — if the runtime write path is implicated, this is a
 host-level fidelity defect affecting every sqlite consumer.
+
+## cont.807 — workdb corruption resolved: fresh cycles stay clean, rows=1 live
+
+The corruption discriminating probe (tools/workdb-corruption-probe.sh):
+delete the workdb, boot tasks.org across three cycles — clean kill,
+SIGKILL mid-churn, recovery boot — PRAGMA integrity_check reports zero
+errors in every cycle and rows accumulate correctly (8→9→10). The
+corruption does not reproduce on the current tree: it was historical
+abuse accumulated in the pre-fix era, not an ongoing write-path defect.
+
+The enableWriteAheadLogging fix (pseudo flag → real journal_mode=WAL)
+verified live: the fresh workdb is in WAL mode, matching both Android's
+actual behavior and every healthy Room database on the store. Post-fix
+behavioral probe: the parameterized id-selects that returned rows=0
+313x per 45s window now return rows=1 — 34 hits versus 2 misses in a
+40s boot, the misses being legitimately-absent one-time specs. The
+WorkManager execute-short-circuit loop's database cause is closed:
+specs are findable, so the Processor's 'Didn't find WorkSpec' fast-path
+no longer fires for present rows. This closes the census WM unit's
+primary leaf; the unit's remaining question (does the app now make
+visible progress — sync completion, notification correctness) belongs
+to the interaction-level census, not the runtime.
+
+## cont.808 — PointerInputReset cancellation origin: scoped chain rebuild, mostly mitigated
+
+Probe results (METHDBG entry-point filter across a typing session):
+onViewConfigurationChange never fires; onDensityChange fires 126x but
+ALL at initial attach (boot cascade) — ZERO after the first keystroke,
+exonerating the spurious-config-change theory. Every resetPointerInputHandler
+fires immediately after onDetach on the same node — the resets are
+detach-path cancellations, not update() key-compare restarts.
+
+Node-recycling probe (onAttach/onDetach handle tracking): pointer-input
+nodes pattern 'AD' — attached once, detached once, NEVER re-attached —
+replaced by freshly constructed instances rather than recycled. But the
+blast radius is narrow: across 16 keystrokes, only TailModifierNode
+detaches once per keystroke (the chain terminator — some chain rebuild
+per keystroke); pointer-input/semantics/graphics nodes detach only 2-3x
+in the whole session, and resetPointerInputHandler fired only 3x in 80s
+versus the December measurement of 16 reset exceptions per 11 keystrokes
+— the systemic recomposition churn has largely been fixed by the
+intervening parallel work, and what remains is a scoped single-chain
+rebuild per keystroke (the text field's own modifier chain turning over
+on the value state write — in correct compose the chain instances are
+reused through the element-update diff).
+
+Residual fix direction (deep, deferred to the composer unit): the
+modifier-element update diff in the dex compose implementation replaces
+rather than reuses chain instances on value-change recompositions. The
+user-visible harm is bounded — all editing gates pass — but the churn
+costs recomposition latency and cancels gesture coroutines that span
+keystrokes.

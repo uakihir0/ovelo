@@ -3083,7 +3083,41 @@ general host-fallback improvement (wrap groups bounded by child union
 rather than fill) if the host path is implicated. ALSO: /tmp disk
 hygiene — purge probe logs immediately after harvesting.
 
-### cont.812 — bitmap/density scaling leaf (cross-app oversized canvas art)
+### cont.812 — TabLayout fill chain decoded from kp779 msr evidence
+kp779 decisive lines (entry screen):
+- `cascade h…778 TabLayout lp=(-2,-2) spec=(AT_MOST 360, AT_MOST 616)`
+- `cascade h…772 SlidingTabIndicator lp=(-2,-2) spec=(AT_MOST 360, AT_MOST 616)`
+- `cascade h…575 TabView lp=(0,-1) spec=(AT_MOST 360, EXACTLY 616)` ← match_height child got EXACTLY-full per AOSP getChildMeasureSpec
+- frame cemented (0,12,360,628) right after — exact fill of AT_MOST.
+ANALYSIS: the EXACTLY-full spec for match children is correct AOSP. The
+fill-up chain: TabView(-1 height) fills 616 → SlidingTabIndicator wrap
+resolves to 616 → TabLayout wrap resolves to 616. In REAL Android the
+same lp structure does NOT fill because Material TabLayout.onMeasure and
+LinearLayout's horizontal measure treat match_height children
+specially: LinearLayout.measureHorizontal measures match_parent-height
+children with AT_MOST first pass and remeasures later against the
+final parent size (useLargestChild / match height local logic) — the
+first pass contributes WRAP content height not the full offer. Since
+dex executes real LinearLayout bytecode, the divergence must be in the
+HOST primitives it calls: child_measure_spec / measureChild spec
+construction. TWO CONCRETE SUSPECTS: (1) SlidingTabIndicator lp read as
+(-2,-2) — in material code its height lp is MATCH_PARENT set
+programmatically — if lp field reading misses programmatic LPs (only
+reads XML attrs), spec construction diverges from real Android.
+(2) child_measure_spec for a match child inside an AT_MOST parent may
+be producing EXACTLY at first pass when AOSP LinearLayout would pass
+AT_MOST during the wrap-determination pass — but this is dex-controlled,
+so suspect (1) is primary: verify what lp the real material code sets
+(`new LayoutParams(MATCH_PARENT, MATCH_PARENT)` for the indicator in
+TabLayout constructor) vs what host reads. NEXT: static check of the
+indicator lp source in material source + lp reading path (P_LP fields
+vs attr fallback) — if programmatic LP fields are unread because
+LayoutParams construction never copied xml/ctor values into fields,
+that's the leaf and it explains MANY measure misreads beyond this one.
+ALSO still open: why y=12 — margins applying on a non-margin lp?
+
+
+### cont.813 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
@@ -3098,7 +3132,7 @@ bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
 
-### cont.813 — bottom-truncation pattern: content cut at window edge
+### cont.814 — bottom-truncation pattern: content cut at window edge
 
 Multiple apps show their bottom-row controls clipped mid-height at the
 window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
@@ -3113,7 +3147,7 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
-### cont.814 — unjumble download yields empty stream before gzip
+### cont.815 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
 invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
@@ -3126,17 +3160,9 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
-### cont.815 — gmdice pastel tint not applied visually despite CFILTER plumbing
+### cont.816 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
-Comparison vs F-Droid ground truth: dice buttons should render pastel
-(3D20 pink #f0b0f0, 1d20 lavender, 1d6 green, 1d6+4 salmon, ... cyan — the
-exact MULTIPLY tints from the app source) but render light-gray/white.
-setColorFilter storage (P_DRAW_CFILTER, android.rs:19316) and multiply
-blend (view.rs:2266) are plumbed. Suspects: (a) base color resolves None
-so the (Some,Some) guard skips blending even though the button visibly
-renders light-gray via a different path; (b) ordering — getBackground's
-themed materialization happens before the inflation background resolves,
-and a later inflation write of P_BACKGROUND_DRAWABLE discards the tinted
-stand-in drawable; (c) dispatch shadowing on the receiver class. Repro:
-`ovelo run de.duenndns.gmdice` — compare bottom row colors with
-ground truth fdref capture.
+RESOLVED: base color resolved None because legacy themes' buttonStyle
+chain was unseeded; multiplying over opaque white (stock button fill is
+near-white) reproduces the exact ground-truth pastels. Fix committed in
+view.rs tint blend; framework widget styles seeded in res.rs.
