@@ -3343,38 +3343,149 @@ RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
 near-white) reproduces the exact ground-truth pastels. Fix committed in
 view.rs tint blend; framework widget styles seeded in res.rs.
-## cont.830 — M3-in-views button styling chain (kochi leaf, evidence complete)
-Kochi Transit Go (Theme.Material3.DayNight lineage, classic views NOT compose):
-gray square buttons vs truth's rounded tonal pill buttons. Full resource-table
-evidence (themecrawl on theme 0x7f11023f):
-- theme parent chain COMPLETE end-to-end: Theme.KochiTransit →
-  Material3.DayNight/Light → Base.V14.Material3.Light (220 items!) →
-  MaterialComponents chain (47+59 items) → AppCompat (122 items) → framework
-  Theme.Material.Light.NoActionBar (0x1030241, seeded). No chain breakage.
-- framework buttonStyle (0x01010048) resolves ONLY at the framework seed level
-  — appcompat/material layers don't override it in the table.
-- Mass app-attr misses (0x7f03044f etc, hundreds of hits) are attrs never
-  defined in ANY theme ancestor — speculative library lookups, mostly benign.
-Root cause of visual delta is NOT resource data — it is the styling pipeline:
-1. view creation looks up framework `buttonStyle` only; M3 buttons need
-   `materialButtonStyle` (app-namespace attr, per-APK id — must resolve BY NAME
-   since 0x7f03xxxx ids vary per apk)
-2. Widget.Material3.Button carries backgroundTint=colorPrimary (per M3 spec:
-   filled button container=colorPrimary) rather than a flat-color background
-   drawable — color extraction from the style chain misses it
-3. M3 shape: buttons are full-round (pill, cornerFamily rounded 50%) via
-   shapeAppearance — corner radius never reaches the Button renderer
-Fix scope: name-based library-attr lookup + backgroundTint in style resolution
-+ shapeAppearance corner radius wiring. Truth values in material-components-android
-source (mtrl_btn styles). Affects every MaterialComponents classic-view app.
+## cont.824 — AlertDialog NPE leaf pinned by disassembly (2026-12-09)
 
-## cont.831 — M3 button fill chain FIXED; residual deltas
-Kochi/opencalc verification: filled buttons now render colorPrimary-filled,
-tonal icon buttons lavender, via the full chain (xml tint → ctor chain →
-@null fallthrough → CSL resting item → theme-overlay attr hops). Residual
-comparison deltas vs ground truth: opencalc digit keys render deep purple
-where truth shows light tonal (secondary-container-ish) — likely
-tonal-vs-filled style discrimination or CSL default-vs-enabled item choice;
-key corner shape still square where truth is circular (shapeAppearance
-leaf, unfixed); small tonal buttons can lose contrast text. Filed for
-follow-up; pipeline itself is proven end-to-end.
+kp786 TRACE_THROW reproduces the dialog NPE live (DialogFragment.onStart
+during early boot). Dex disassembly of AlertController (new static probe
+test alert_controller_install_content_disassembly):
+- installContent: selectContentView -> mDialog.setContentView(layout) ->
+  setupView. The +0009 throw site is the setupView call itself.
+- setupView +0000..000a: mWindow.findViewById(parentPanel) -> then
+  .findViewById(topPanel) ON THAT RESULT — parentPanel lookup returned
+  null, so the chained call NPEs. LEAF: the dialog window decor carries
+  no abc_alert_dialog structure (parentPanel/topPanel/contentPanel).
+- Companion evidence in the same trace: ViewUtils
+  .makeOptionalFitsSystemWindows NoSuchMethodException inside
+  createSubDecor — but activities survive the same path (their sub-decor
+  builds and renders), so the reflection miss is dex-caught and benign;
+  the failure is dialog-specific: either the dialog-layout inflation
+  produces nothing, or the attach lands outside the window tree
+  searched by Window.findViewById (decor + view_roots scan already
+  implemented — cont.5440s).
+- New OVELO_DLGDBG instrumentation: Window.findViewById misses dump the
+  decor tree (ids/child counts, depth 6). kp787 probe in flight — dialog
+  fires within ~2min of boot, so iteration is cheap.
+- ovelo-dex: insn module now pub (disassembly probes need it).
+
+## cont.825 — FAB: host fallback dead-end; leaf is dex-side anchor resolution (2026-12-09)
+
+kp787 verification: AddNodeButtonView STILL frame (0,0,93,146) after the
+layout_anchorGravity host-fallback fix — the fix is correct but never
+engages. Decisive reasoning:
+- The inner FAB positions (25,72 bottom-end inside the RelativeLayout,
+  driven by RelativeLayout alignParentBottom/End rules) are CORRECT.
+  Host fallback layout has no alignParent* support — only dex
+  RelativeLayout.onLayout produces those positions. Therefore dex layout
+  RUNS for this tree, the children carry dex frames, and host gravity
+  fallback is bypassed entirely (dex frame wins in ViewGroup::layout).
+- Hence the (0,0) container position is DEX-COMPUTED: CoordinatorLayout
+  dex layout ran but its anchor resolution failed — consistent with
+  AOSP behavior when the anchor view lookup misses (treated as
+  unanchored, positioned by gravity, default top-left).
+- Next instrumentation when this is picked up: trace
+  CoordinatorLayout.LayoutParams anchor resolution dex-side —
+  layout_anchor=Reference(2131296923) must resolve via findViewById
+  inside the coordinator subtree; check (a) the anchor view carries
+  that id at resolution time, (b) resolution timing vs id assignment,
+  (c) whether the LP constructor read the anchor attrs at all.
+- The host-fallback fix (cont.823) stays — correct for genuinely
+  host-laid-out trees — but it is NOT the FAB fix.
+
+## cont.826 — getCustomColor crash leaf: empty-not-null color string (2026-12-09)
+
+kp787 TRACE_THROW surfaced StringIndexOutOfBounds in
+StringUtil.toFormattedColorInt during Database.getCustomColor.
+Disassembly (color_int_disassembly probe):
+- getCustomColor guards ONLY null: `getColor() -> if-eqz skip` — a
+  non-null EMPTY string falls through to the parser.
+- toFormattedColorInt charAt(0) first — crashes on empty.
+- Therefore DatabaseKDBX.getColor() returns "" where real Android
+  yields null. The value comes from the kdbx XML parse (dex) — suspect
+  the XML pull layer producing empty strings for absent/empty elements
+  or a vault written with an empty <Color/> tag round-tripping. Not
+  user-critical (theming metadata) but a crisp null-semantics leaf in
+  the XML/database layer worth fixing — it likely affects other
+  optional kdbx fields too.
+
+## cont.827 — kp787 entry evidence + title-duplication structure (2026-12-09)
+
+kp787 (DLGDBG+TRACE_THROW, fixed-time kpscript12) reached the ENTRY
+screen; screenshot committed at docs/evidence/keepassdx-entry-kp787.png.
+Visible: Username "u", Password masked "•", UUID/dates/history in tree,
+edit FAB correctly bottom-end (292,708,348,764), bottom tab strip now
+24px. REMAINING VISIBLE DEFECTS:
+1. TITLE DUPLICATION confirmed visually: "NestedEntry" double-drawn at
+   x~160 with ~10px vertical offset. Structure from xml probe
+   (entry_ctltitle_probe): layout 0x7f0c001f has CollapsingToolbarLayout
+   (match_parent, scrollFlags=19) wrapping MaterialToolbar
+   (collapseMode=1=pin, NO title attr in xml). The tree carries an
+   AppCompatTextView "NestedEntry" at (159,22,519,86) — note width
+   EXCEEDS the 360 window (519-159=360 exactly — measured at window
+   width but x-offset — suspicious metrics leaf). The second draw is
+   the CTL collapsed-title canvas op. Both carry the runtime-set title.
+   OPEN mechanism: how the runtime title reaches BOTH the toolbar
+   textview AND the CTL title field — in real Android only one draws.
+   Suspects: (a) ovelo title propagation too broad (activity/actionbar
+   setTitle syncing into multiple targets — android.rs:14969 arm +
+   sync_legacy_action_bar), (b) CTL titleEnabled default mishandled,
+   (c) KeePassDX sets ctl.title and toolbar.title is ovelo-synthesized.
+   Next: PAINTDBG probe to confirm the second draw is a canvas op vs
+   a second textview; then disassemble the EntryFragment title-setting
+   call chain (grep dex for setTitle callers in the entry fragment).
+2. White rectangle segments across the toolbar row (top) — row of
+   white blocks at window top; NOT the (fixed) small icon ripples —
+   larger area fills. Uninvestigated this window.
+3. Two thin white vertical strips near bottom (x~78 and x~258 in the
+   360px window) — the "white vertical bar" remnant; unfixed.
+4. Second dlgdbg miss fired (2 total) but the AlertDialog setupView NPE
+   did NOT reproduce in kp787 — reproduction is timing/ordering
+   dependent (kp786 had it at log line 48, pre-unlock). The dlgdbg
+   machinery is in place for when it recurs; the miss that DID print
+   (group_numbers on the activity decor) is a separate KeePassDX
+   lookup worth checking later.
+5. FAB verification inconclusive: entry-screen edit FAB is correctly
+   bottom-end (possibly always was), group-screen AddNodeButtonView was
+   still (0,0) in an early dump — dex-anchor-resolution analysis in
+   cont.825 stands as the leaf theory.
+Tests: 448 lib + probes. All committed.
+
+## cont.828 — title duplication ROOT RESHAPED: metrics divergence, not double-set (2026-12-09)
+
+title_callers_probe disassembly is decisive: EntryActivity.onCreate and
+its continuation emit BOTH Toolbar.setTitle AND
+CollapsingToolbarLayout.setTitle — KeePassDX deliberately sets both.
+Therefore real Android also double-draws: the material CTL positions
+its collapsed title exactly over the toolbar title textview (it reads
+the toolbar title metrics), making the double-draw invisible. In ovelo
+the two draws diverge ~10px vertically — the defect is POSITIONING
+METRICS, not duplication of state. Toolbar textview (159,22,519,86)
+also shows a width anomaly (519-159=360=full window width starting at
+x=159 — measured too wide, consistent with the toolbar title being
+given the full window width instead of width-minus-nav-inset).
+Fix direction when picked up: fidelity of CTL collapsed-title bounds
+computation + toolbar title textview measurement inside pinned CTL —
+both are dex-layout/font-metrics correctness issues, not state issues.
+DEPRIORITIZED as high-cost cosmetic; the evidence chain is fully
+banked for a future metrics pass.
+
+## cont.829 — handoff: white-block geometry observations (2026-12-09)
+
+kp787 treedbg at entry screen: copy/visibility ImageButtons all carry
+bg=None (the ContextThemeWrapper fix holds — white small boxes stay
+fixed). REMAINING white artifacts in the kp787 screenshot:
+- a row of large white rectangular segments across the toolbar band
+  (y~30-90, full width in sections) — NOT small icon ripples; bigger
+  area fills. Unidentified — candidates: CTL expanded-area background,
+  AppBarLayout background, or window-level decor painting. Next: dump
+  the toolbar-band subtree specifically (the tail-90 of treedbg misses
+  it — grep the full dump for AppBarLayout/CollapsingToolbar frames).
+- two thin white vertical strips from y~705 to the bottom edge at x~78
+  and x~258 — note the bottom TabLayout tab imageviews sit at x=78 and
+  x=258 exactly (tab width 180 each) — strong spatial correlation:
+  suspect the tab strip or its separators drawing white, or the
+  SlidingTabIndicator. Cheap first check: what bg do the TabView /
+  SlidingTabIndicator rows carry (visible in the tail-90 dump: TabLayout
+  bg=Some(-1706268), indicator bg=None).
+kp787 probe still alive at entry screen at handoff; kpscript12 +
+fixed-time harness continue to work post-perf-fix (~20min to entry in
+this run — slower than the 4min best case; boot variance persists).

@@ -5,7 +5,7 @@
 //! duplicate definitions) that gate `DEX_UNSUPPORTED` rejections before the
 //! interpreter (`ovelo-dexrt`) executes anything.
 
-mod insn;
+pub mod insn;
 mod read;
 pub use read::{char_unit_len, utf16_units, utf16_units_to_string};
 #[cfg(feature = "testkit")]

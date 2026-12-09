@@ -824,6 +824,66 @@ impl ApkResources {
         }
     }
 
+    /// Small two-layer theme fixture: the base theme defines a color attr,
+    /// while a parentless overlay defines nothing. Overlay composition must
+    /// still resolve the base attr instead of treating the overlay as a
+    /// replacement theme.
+    #[cfg(test)]
+    pub(crate) fn test_theme_overlay_fixture() -> (Self, u32, u32, u32, u32) {
+        let base = 0x7f10_0001;
+        let overlay = 0x7f10_0002;
+        let attr = 0x7f04_0001;
+        let color = 0x7f06_0001;
+        let null_attr = 0x0101_00d4; // android:background
+        let mut res = Self::test_with_file(0x7f20_0001, "res/layout/x.xml", b"");
+        res.type_names.insert(attr, "attr".into());
+        res.type_names.insert(color, "color".into());
+        res.type_names.insert(null_attr, "attr".into());
+        res.entry_names.insert(attr, "fixtureColor".into());
+        res.entry_names.insert(color, "fixture_color".into());
+        res.entry_names.insert(null_attr, "background".into());
+        res.entry_values.insert(
+            color,
+            EntryValue {
+                data_type: 0x1c,
+                data: 0xff11_2233,
+                string: None,
+            },
+        );
+        res.styles.insert(
+            base,
+            StyleDef {
+                parent: 0,
+                items: vec![
+                    (
+                        attr,
+                        EntryValue {
+                            data_type: 0x01,
+                            data: color,
+                            string: None,
+                        },
+                    ),
+                    (
+                        null_attr,
+                        EntryValue {
+                            data_type: 0x00,
+                            data: 1,
+                            string: None,
+                        },
+                    ),
+                ],
+            },
+        );
+        res.styles.insert(
+            overlay,
+            StyleDef {
+                parent: 0,
+                items: Vec::new(),
+            },
+        );
+        (res, base, overlay, attr, color)
+    }
+
     /// Parse a layout's binary XML into flat start-elements (depth-sorted).
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;
@@ -1418,6 +1478,209 @@ mod chain_probe {
                     }
                 } else {
                     eprintln!("theme has NO toolbarStyle item");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn alert_dialog_layout_probe() {
+        // Which views/ids does abc_alert_dialog_material carry, and can
+        // we inflate it fully? Static structural scan.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let ids: Vec<u32> = res.entry_names.iter()
+            .filter(|(id, n)| res.type_name(**id) == Some("layout") && n.contains("alert_dialog"))
+            .map(|(id, _)| *id).collect();
+        for lid in ids.iter().take(6) {
+            eprintln!("layout {lid:#x} {:?}", res.entry_names.get(lid));
+            if let Some(doc) = res.document(*lid) {
+                for el in doc.iter() {
+                    let idattr = el.attrs.iter().find(|a| a.name == "id")
+                        .map(|a| format!("{:?}", a.value)).unwrap_or_default();
+                    eprintln!("  d{} {} {}", el.depth, el.name, idattr);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn title_callers_probe() {
+        // Which keepass dex methods invoke setTitle on toolbar/CTL/activity?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("keepass") { continue; }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                for insn in insns.iter() {
+                    if !insn.name.starts_with("invoke") { continue; }
+                    let Some(idx) = insn.idx else { continue };
+                    let Ok(mm) = dex.method(idx) else { continue };
+                    let mn = dex.string(mm.name_idx).unwrap_or_default();
+                    if mn != "setTitle" && mn != "setTitleEnabled" && mn != "setTitleTextColor" { continue; }
+                    let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                    let Ok(mid2) = dex.method(m.method_idx) else { continue; };
+                    let caller = dex.string(mid2.name_idx).unwrap_or_default();
+                    if cn.contains("Toolbar") || cn.contains("Collapsing") || cn.contains("Activity") || cn.contains("ActionBar") {
+                        eprintln!("{}.{} -> {}.{}", cname, caller, cn, mn);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn entry_ctltitle_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let ids: Vec<u32> = res.entry_names.keys().copied().collect();
+        for id in ids {
+            if res.type_name(id) != Some("layout") { continue; }
+            let Some(doc) = res.document(id) else { continue };
+            let mut has_ctl = false;
+                for el in doc.iter() {
+                    if el.name.contains("CollapsingToolbarLayout") || el.name.contains("MaterialToolbar") || el.name.contains("Toolbar") {
+                        let attrs: Vec<String> = el.attrs.iter()
+                            .map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("xml {id:#x} {} {:?}", el.name, attrs);
+                        if el.name.contains("Collapsing") { has_ctl = true; }
+                    }
+                }
+                let _ = has_ctl;
+        }
+    }
+
+    #[test]
+    fn color_int_disassembly() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("StringUtil") && !cname.contains("element/Database") { continue; }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname != "toFormattedColorInt" && mname != "getCustomColor" { continue; }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                for insn in insns.iter().take(45) {
+                    let mut line = format!("  +{:04x}: {}", insn.offset, insn.name);
+                    if let Some(idx) = insn.idx {
+                        if insn.name.starts_with("invoke") {
+                            if let Ok(mm) = dex.method(idx) {
+                                let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}, regs={:?}", cn, mn, insn.regs);
+                            }
+                        } else if insn.name.starts_with("const-string") {
+                            if let Ok(s) = dex.string(idx) { line += &format!(" {:?}", s); }
+                        } else if insn.name.starts_with("iget") || insn.name.starts_with("sget") {
+                            if let Ok(f) = dex.field(idx) {
+                                let cn = dex.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                                let fn_ = dex.string(f.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}", cn, fn_);
+                            }
+                        }
+                    }
+                    eprintln!("{}", line);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn alert_controller_install_content_disassembly() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if cname != "Landroidx/appcompat/app/AlertController;" { continue; }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname != "installContent" && mname != "setupView" { continue; }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                for insn in insns.iter().take(60) {
+                    let mut line = format!("  +{:04x}: {}", insn.offset, insn.name);
+                    if let Some(idx) = insn.idx {
+                        if insn.name.starts_with("invoke") {
+                            if let Ok(mm) = dex.method(idx) {
+                                let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}, regs={:?}", cn, mn, insn.regs);
+                            }
+                        } else if insn.name.starts_with("iget") || insn.name.starts_with("iput") || insn.name.starts_with("sget") {
+                            if let Ok(f) = dex.field(idx) {
+                                let cn = dex.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                                let fn_ = dex.string(f.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}, regs={:?}", cn, fn_, insn.regs);
+                            }
+                        }
+                    }
+                    eprintln!("{}", line);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn addnode_button_gravity_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let ids: Vec<u32> = res.entry_names.keys().copied().collect();
+        for id in ids {
+            if res.type_name(id) != Some("layout") { continue; }
+            if let Some(doc) = res.document(id) {
+                for el in doc.iter() {
+                    if el.name.contains("AddNodeButtonView") || el.name.contains("FloatingAction") {
+                        let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("xml {id:#x} {} {:?}", el.name, attrs);
+                    }
                 }
             }
         }

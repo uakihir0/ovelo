@@ -1489,12 +1489,16 @@ fn drain_pending_activity(
             .trim_end_matches(';')
             .replace('/', ".");
         let prev_theme = vm.theme_id;
-        vm.theme_id = manifest
-            .activity_themes
-            .get(&qualified)
-            .copied()
-            .or(manifest.theme)
-            .unwrap_or(0);
+        let prev_layers = vm.theme_layers.clone();
+        ovelo_dexrt::reset_theme_layers(
+            vm,
+            manifest
+                .activity_themes
+                .get(&qualified)
+                .copied()
+                .or(manifest.theme)
+                .unwrap_or(0),
+        );
         // API 31+ platform splashscreen behavior: the system applies the
         // theme's postSplashScreenTheme once the splash ends. Nothing in
         // the guest or the runtime performs that application, so without
@@ -1527,7 +1531,7 @@ fn drain_pending_activity(
                         if std::env::var_os("OVELO_THEMEDBG").is_some() {
                             eprintln!("[themedbg] postSplashScreenTheme {:#x} -> {:#x}", vm.theme_id, ev.data);
                         }
-                        vm.theme_id = ev.data;
+                        ovelo_dexrt::reset_theme_layers(vm, ev.data);
                     }
                     break;
                 }
@@ -1558,9 +1562,11 @@ fn drain_pending_activity(
                 }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
+                    vm.activity_theme_layers.insert(*this, prev_layers.clone());
                     vm.activity_back.push(*this);
                 }
                 vm.activity_themes.insert(h2, vm.theme_id);
+                vm.activity_theme_layers.insert(h2, vm.theme_layers.clone());
                 vm.set_activity_intent(h2, intent);
                 if let Some(caller) = vm.pending_activity_caller.take() {
                     vm.activity_callers.insert(h2, caller);
@@ -1633,6 +1639,7 @@ fn drain_pending_activity(
                     println!("activity {} not launched: {e}", disp(&next));
                 }
                 vm.theme_id = prev_theme;
+                vm.theme_layers = prev_layers;
                 break;
             }
         }
@@ -1652,7 +1659,12 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
             *this = prev;
             vm.set_activity(prev);
             if let Some(theme) = vm.activity_themes.get(&prev).copied() {
-                vm.theme_id = theme;
+                if let Some(layers) = vm.activity_theme_layers.get(&prev).cloned() {
+                    vm.theme_layers = layers;
+                    vm.theme_id = vm.theme_layers.last().copied().unwrap_or(theme);
+                } else {
+                    ovelo_dexrt::reset_theme_layers(vm, theme);
+                }
             }
             if let Some((caller, request_code)) = vm.activity_callers.remove(&finished) {
                 if caller == prev {
@@ -2388,13 +2400,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         }
                     }
                 }
-                v.theme_id = info
-                    .manifest
-                    .activity_themes
-                    .get(&launcher)
-                    .copied()
-                    .or(info.manifest.theme)
-                    .unwrap_or(0);
+                ovelo_dexrt::reset_theme_layers(
+                    &mut v,
+                    info.manifest
+                        .activity_themes
+                        .get(&launcher)
+                        .copied()
+                        .or(info.manifest.theme)
+                        .unwrap_or(0),
+                );
                 if std::env::var_os("OVELO_THEMEDBG").is_some() {
                     eprintln!("[themedbg] boot launcher={launcher} acthit={:?} apptheme={:?} -> {:#x}", info.manifest.activity_themes.get(&launcher), info.manifest.theme, v.theme_id);
                 }

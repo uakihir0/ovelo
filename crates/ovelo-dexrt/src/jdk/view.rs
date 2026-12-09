@@ -508,6 +508,9 @@ const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// Display string resolved from the live P_TEXT object for host rendering.
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
+/// Memoized `TextView.mLayout` host — refreshed in place as text,
+/// width, or text size changes so repeated getter calls are stable.
+const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
@@ -2389,10 +2392,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let lp_margins = lp_obj
         .map(|lp| lp_margins_of(vm, lp))
         .unwrap_or((0, 0, 0, 0));
-    let lp_gravity = lp_obj
+    let mut lp_gravity = lp_obj
         .map(|lp| lp_gravity_of(vm, lp))
         .filter(|g| *g != 0)
         .unwrap_or_else(|| attr_find(vm, h, "layout_gravity").map(i32v).unwrap_or(0));
+    lp_gravity = gravity_or_anchor_fallback(
+        lp_gravity,
+        attr_find(vm, h, "layout_anchorGravity").map(i32v).unwrap_or(0),
+    );
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.
@@ -5531,6 +5538,19 @@ pub(crate) fn call(
                     "[viewdbg] findViewById({id:#x}={nm}) miss on {class} h{root} kids={kids:?}"
                 );
             }
+            if hit == 0 && class == WINDOW && crate::dbg_flag("OVELO_DLGDBG") {
+                let nm = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.entry_name(id as u32))
+                    .unwrap_or("?")
+                    .to_string();
+                let mut tree = String::new();
+                dump_ids(vm, root, 0, &mut tree);
+                eprintln!(
+                    "[dlgdbg] Window.findViewById({id:#x}={nm}) MISS win h{this} decor h{root}\n{tree}"
+                );
+            }
             Some(Some(V::Ref(hit)))
         }
         "getId" => {
@@ -7190,6 +7210,10 @@ pub(crate) fn call(
                 .or_else(|| attr_positive_int(vm, this, "maxLines"))
                 .unwrap_or(i32::MAX);
             Some(Some(V::I32(n)))
+        }
+        "getLayout" => {
+            let layout = view_text_layout(vm, this);
+            Some(Some(layout))
         }
         "getLineCount" => {
             // Layout-pass dependent; a single line is the faithful
@@ -11249,17 +11273,46 @@ pub(crate) fn ta_attrs(vm: &Vm, h: u32) -> Vec<i32> {
     }
 }
 
+/// TypedArray resolution distinguishes three states Android exposes
+/// through different APIs: a real value, no value at all, and an explicit
+/// `@null`/`@empty` (`TYPE_NULL`, whose data word records whether it is
+/// `DATA_NULL_EMPTY`). Ordinary getters treat both non-value states as
+/// absent, while `hasValueOrEmpty` and the index count still include an
+/// empty null.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TaLookup {
+    Value(V),
+    Null(u32),
+    Absent,
+}
+
+impl TaLookup {
+    fn value(self) -> Option<V> {
+        match self {
+            Self::Value(v) => Some(v),
+            Self::Null(_) | Self::Absent => None,
+        }
+    }
+}
+
 /// Styleable index → the value stored in the backing `AttributeSet`
 /// under the attr's entry name (app `resources.arsc` or the framework
 /// attr table for `android:` ids), falling back to the style/theme
 /// resolution chain for theme-scoped arrays and unset attrs.
 /// `None` when the value can't be resolved anywhere.
 pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
+    ta_lookup_state(vm, h, index).value()
+}
+
+pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
     if let Some(V::Ref(items_h)) = pseudo_get(vm, h, P_TA_ITEMS) {
         if items_h != 0 {
             return match vm.heap.get(items_h) {
-                Some(Obj::Array { data, .. }) => data.get(index).copied(),
-                _ => None,
+                Some(Obj::Array { data, .. }) => data
+                    .get(index)
+                    .copied()
+                    .map_or(TaLookup::Absent, TaLookup::Value),
+                _ => TaLookup::Absent,
             };
         }
     }
@@ -11277,7 +11330,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             if std::env::var("OVELO_THEMEDBG").is_ok() {
                 eprintln!("[themedbg] oor index={index} attrs={:?}", ta_attrs(vm, h));
             }
-            return None;
+            return TaLookup::Absent;
         }
     };
     if crate::dbg_flag("OVELO_VIEWDBG") {
@@ -11293,8 +11346,8 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     //    attr by name instead of materializing the whole list.
     let name = vm
         .apk_res
-        .as_ref()?
-        .attr_name(attr_id)
+        .as_ref()
+        .and_then(|res| res.attr_name(attr_id))
         .map(|s| s.to_string());
     if let Some(name) = name {
         if let Some(V::Ref(set_h)) = pseudo_get(vm, h, P_TA_SET) {
@@ -11309,7 +11362,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!("[viewdbg]   ta_hit {name} = {v:?}");
                 }
-                return Some(v);
+                return TaLookup::Value(v);
             }
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml}");
@@ -11333,7 +11386,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                     if crate::dbg_flag("OVELO_VIEWDBG") {
                         eprintln!("[viewdbg]   ta_map_hit {name} = {v:?}");
                     }
-                    return Some(v);
+                    return TaLookup::Value(v);
                 }
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     let keys: Vec<String> = m.iter().filter_map(|(k, _)| sv(vm, *k)).collect();
@@ -11342,7 +11395,15 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             }
         }
     }
-    let res = vm.apk_res.as_ref()?;
+    let Some(res) = vm.apk_res.as_ref() else {
+        return TaLookup::Absent;
+    };
+    // The receiver's theme overlay is only the top layer: attrs it does
+    // not define continue through the activity theme stack underneath.
+    let theme_item = |attr: u32| {
+        res.style_item(ta_theme, attr)
+            .or_else(|| crate::theme_style_item(vm, attr))
+    };
     // A style hit may itself be `?attr/x` (TYPE_ATTRIBUTE) — chase it
     // through the theme chain so `indicatorColor=?attr/colorPrimary`
     // lands on the real value.
@@ -11353,7 +11414,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 if ev.data_type != 0x02 {
                     break;
                 }
-                match res.style_item(ta_theme, ev.data) {
+                match theme_item(ev.data) {
                     Some(next) => ev = next.clone(),
                     None => break,
                 }
@@ -11364,8 +11425,16 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                     vm.theme_id, ev.data_type, ev.data
                 );
             }
+            // TYPE_NULL is an explicit `@null`. AOSP TypedArray treats it
+            // as no value for presence/getter purposes; surfacing its raw
+            // data word as integer 1 makes `hasValue(android:background)`
+            // true and tricks MaterialButton into believing its managed
+            // background was overwritten.
+            if ev.data_type == 0x00 {
+                return TaLookup::Null(ev.data);
+            }
             if ev.data_type != 0x02 {
-                return Some(entry_v(vm, &ev));
+                return TaLookup::Value(entry_v(vm, &ev));
             }
             // Framework-theme defaults are not packaged in the app's
             // resources.arsc. When a style item is `?android:textColor`
@@ -11375,7 +11444,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             // and accessory getters resolve/coerce it later. Libraries
             // such as IndicatorFastScroll validate presence before use,
             // so dropping the value incorrectly aborts construction.
-            return Some(V::I32(ev.data as i32));
+            return TaLookup::Value(V::I32(ev.data as i32));
         }};
     }
     // 2) Explicit style (obtainStyledAttributes(resId, attrs)).
@@ -11386,7 +11455,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
-        if let Some(style_ref) = res.style_item(ta_theme, a as u32).map(|ev| ev.data) {
+        if let Some(style_ref) = theme_item(a as u32).map(|ev| ev.data) {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 style_hit!(ev);
             }
@@ -11400,18 +11469,8 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 5) The creating context's theme (receiver override, else the
     // activity-wide manifest theme) — Android themes are per-context.
-    if let Some(ev) = res.style_item(ta_theme, attr_id) {
+    if let Some(ev) = theme_item(attr_id) {
         style_hit!(ev);
-    }
-    // 5b) Overlays never replace the base theme on Android — they are
-    // merged over it. When the receiver-keyed theme (often a
-    // `ThemeOverlay.*` applied via a wrapper) lacks the attr, fall
-    // through to the activity-wide theme the way the merged base would
-    // provide it.
-    if ta_theme != vm.theme_id {
-        if let Some(ev) = res.style_item(vm.theme_id, attr_id) {
-            style_hit!(ev);
-        }
     }
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!(
@@ -11441,7 +11500,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     // `obtainStyledAttributes(new int[]{ android.R.attr.textColorSecondary })`
     // resolve instead of surfacing as absent.
     if let Some(c) = crate::theme_color(vm, attr_id) {
-        return Some(V::I32(c as i32));
+        return TaLookup::Value(V::I32(c as i32));
     }
     // Framework window-feature attrs live in the platform default
     // theme, which no APK packages. Appcompat deliberately mirrors the
@@ -11465,10 +11524,10 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             _ => None,
         };
         if let Some(b) = default {
-            return Some(V::I32(b as i32));
+            return TaLookup::Value(V::I32(b as i32));
         }
     }
-    None
+    TaLookup::Absent
 }
 
 /// `Theme.resolveAttribute` backing: look `attr_id` up in the Activity
@@ -11477,7 +11536,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
-    let found = res.style_item(vm.theme_id, attr_id);
+    let found = crate::theme_style_item(vm, attr_id);
     if found.is_some() && std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!("[themedbg] hit attr={attr_id:#x} theme={:#x}", vm.theme_id);
     }
@@ -11498,7 +11557,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         if ev.data_type != 0x02 {
             break;
         }
-        match res.style_item(vm.theme_id, ev.data) {
+        match crate::theme_style_item(vm, ev.data) {
             Some(next) => ev = next.clone(),
             None => break,
         }
@@ -12293,6 +12352,42 @@ pub fn lp_margins_of(vm: &Vm, lp: u32) -> (i32, i32, i32, i32) {
 }
 
 /// Layout gravity requested by a dex LayoutParams object.
+/// CoordinatorLayout anchors: `layout_anchorGravity` positions the child
+/// against the anchor view, which in the dominant FAB/sheet case spans the
+/// content area — approximating it as ordinary gravity inside the parent
+/// is exact there and the best available fallback elsewhere. Host gravity
+/// positioning itself only runs when no dex frame exists, so this feeds
+/// fallback paths only. Plain gravity always wins when present.
+pub(crate) fn gravity_or_anchor_fallback(gravity: i32, anchor_gravity: i32) -> i32 {
+    if gravity != 0 {
+        gravity
+    } else {
+        anchor_gravity
+    }
+}
+
+
+
+/// Compact id/class dump of a view tree for OVELO_DLGDBG diagnostics.
+pub(crate) fn dump_ids(vm: &mut Vm, h: u32, depth: usize, out: &mut String) {
+    if depth > 6 || h == 0 {
+        return;
+    }
+    let cls = class_of(vm, V::Ref(h));
+    let id = view_id(vm, h);
+    let kids = children(vm, h);
+    out.push_str(&format!(
+        "{}  h{h} {cls} id={id:#x} kids={}\n",
+        " ".repeat(depth),
+        kids.len()
+    ));
+    for c in kids.iter().take(12) {
+        if let V::Ref(ch) = c {
+            dump_ids(vm, *ch, depth + 1, out);
+        }
+    }
+}
+
 pub fn lp_gravity_of(vm: &Vm, lp: u32) -> i32 {
     lp_field_t(vm, lp, "gravity", "I").map(i32v).unwrap_or(0)
 }
@@ -13057,6 +13152,60 @@ fn style_dimen_px(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
         0x00 | 0x03 => None,
         _ => Some(crate::res::typed_px(ev)),
     }
+}
+
+fn view_text_value_string(vm: &mut Vm, v: V) -> String {
+    if let Some(text) = sv(vm, v) {
+        return text;
+    }
+    match v {
+        V::I32(id) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .unwrap_or_default()
+            .to_string(),
+        V::I32(_) => String::new(),
+        _ => text::cs_arg(vm, v),
+    }
+}
+
+/// `TextView.mLayout`: null before measurement, then a memoized layout
+/// over the display text and the measured content width. Material widgets
+/// use this object for icon/text measurement; a contentless shell makes
+/// every line metric collapse to the defaults.
+fn view_text_layout(vm: &mut Vm, this: u32) -> V {
+    if pseudo_get(vm, this, P_MEAS_W).is_none() {
+        return V::Ref(0);
+    }
+    let outer = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+    let (pad_l, _pad_t, pad_r, _pad_b) = view_padding(vm, this);
+    let width = (outer - pad_l - pad_r).max(1) as i64;
+    let raw_text = pseudo_get(vm, this, P_TEXT)
+        .or_else(|| pseudo_get(vm, this, P_TEXT_DISPLAY))
+        .or_else(|| attr_find(vm, this, "text"))
+        .map(|v| view_text_value_string(vm, v))
+        .unwrap_or_default();
+    let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
+        Some(v) => i32v(v) != 0,
+        None => attr_single_line(vm, this),
+    };
+    let text = if single_line && (raw_text.contains('\n') || raw_text.contains('\r')) {
+        raw_text
+            .chars()
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .collect()
+    } else {
+        raw_text
+    };
+    let size = view_text_size(vm, this) as f64;
+    let existing = match pseudo_get(vm, this, P_TEXT_LAYOUT) {
+        Some(V::Ref(h)) if h != 0 => Some(h),
+        _ => None,
+    };
+    let layout = text::sync_static_layout(vm, existing, &text, width, size);
+    pseudo_set(vm, this, P_TEXT_LAYOUT, layout);
+    layout
 }
 
 fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
@@ -23792,7 +23941,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                         // theme (the splash theme for splashscreen apps) forever.
                         let desc = crate::jdk::class_of(vm, V::Ref(cx));
                         if vm.extends_named(&desc, "Activity") || desc.contains("Activity") {
-                            vm.theme_id = i32v(v) as u32;
+                            crate::push_theme_layer(vm, i32v(v) as u32);
                         }
                     }
                 }
@@ -25880,6 +26029,158 @@ mod tests {
         assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
     #[test]
+    fn textview_getlayout_materializes_real_static_layout() {
+        // MaterialButton measures icons and text through TextView.getLayout.
+        // A contentless shell collapses every line metric to defaults; the
+        // layout must carry the live text, measured width and text size.
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let cls = "Landroid/widget/TextView;";
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        assert!(
+            matches!(out, Ok(Some(Some(V::Ref(0))))),
+            "layout must be null before measurement"
+        );
+        let text = crate::jdk::jstr(&mut vm, "hello material");
+        pseudo_set(&mut vm, tv, P_TEXT, text);
+        pseudo_set(&mut vm, tv, P_MEAS_W, V::I32(200));
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(layout)))) = out else {
+            panic!("measured TextView must expose a layout")
+        };
+        assert!(layout != 0);
+        let again = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        assert!(
+            matches!(again, Ok(Some(Some(V::Ref(h)))) if h == layout),
+            "getLayout must be identity-stable while the view state is unchanged"
+        );
+        let width = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getWidth",
+            "()I",
+            &[V::Ref(layout)],
+        );
+        assert!(matches!(width, Ok(Some(Some(V::I32(200))))));
+        let line_width = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getLineWidth",
+            "(I)F",
+            &[V::Ref(layout), V::I32(0)],
+        );
+        assert!(
+            matches!(line_width, Ok(Some(Some(V::F32(w)))) if w > 1.0),
+            "layout line width must come from the real text"
+        );
+
+        // Single-line text uses Android's newline-to-space transformation,
+        // so a two-paragraph source still produces a one-line layout.
+        let multiline = crate::jdk::jstr(&mut vm, "Next\nstep");
+        pseudo_set(&mut vm, tv, P_TEXT, multiline);
+        pseudo_set(&mut vm, tv, P_SINGLE_LINE, V::I32(1));
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(one_line)))) = out else {
+            panic!("single-line layout must exist")
+        };
+        let lines = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getLineCount",
+            "()I",
+            &[V::Ref(one_line)],
+        );
+        assert!(matches!(lines, Ok(Some(Some(V::I32(1))))));
+        pseudo_set(&mut vm, tv, P_SINGLE_LINE, V::I32(0));
+
+        // Android replaces Layout objects when the text state changes;
+        // mutating the memoized object in place would rewrite references a
+        // guest may already have retained.
+        let replacement_text = crate::jdk::jstr(&mut vm, "replacement text");
+        pseudo_set(&mut vm, tv, P_TEXT, replacement_text);
+        let replaced = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(new_layout)))) = replaced else {
+            panic!("replacement layout must exist")
+        };
+        assert_ne!(new_layout, layout);
+        let old_text = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getText",
+            "()Ljava/lang/CharSequence;",
+            &[V::Ref(layout)],
+        );
+        let Ok(Some(Some(old_text))) = old_text else {
+            panic!("old layout text must remain readable")
+        };
+        assert_eq!(sv(&vm, old_text).as_deref(), Some("hello material"));
+    }
+
+    #[test]
+    fn typed_array_null_style_entry_is_absent() {
+        // MaterialButton's default style carries `android:background` as
+        // explicit `@null`. AOSP `TypedArray.hasValue` treats TYPE_NULL as
+        // absent; surfacing the raw data word as integer 1 makes the widget
+        // believe its managed background was overwritten.
+        let mut vm = test_vm();
+        let (res, base, _overlay, value_attr, _color) =
+            crate::res::ApkResources::test_theme_overlay_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+        let attrs = arr(
+            &mut vm,
+            "I",
+            vec![V::I32(0x0101_00d4), V::I32(value_attr as i32)],
+        );
+        pseudo_set(&mut vm, ta, P_TA_ATTRS, attrs);
+        let set = vm.alloc_host("Landroid/util/AttributeSet;", HostState::Empty);
+        pseudo_set(&mut vm, ta, P_TA_SET, V::Ref(set));
+        assert_eq!(
+            ta_lookup(&mut vm, ta, 0),
+            None,
+            "explicit @null must not surface as a present TypedArray value"
+        );
+        assert!(
+            matches!(ta_lookup_state(&mut vm, ta, 0), TaLookup::Null(1)),
+            "the empty-null state must remain distinguishable"
+        );
+        for (method, want) in [("hasValue", 0), ("hasValueOrEmpty", 1), ("getIndexCount", 2)] {
+            let indexed = method != "getIndexCount";
+            let sig = if indexed { "(I)Z" } else { "()I" };
+            let call_args = if indexed {
+                vec![V::Ref(ta), V::I32(0)]
+            } else {
+                vec![V::Ref(ta)]
+            };
+            let out = crate::jdk::call(
+                &mut vm,
+                "Landroid/content/res/TypedArray;",
+                method,
+                sig,
+                &call_args,
+            );
+            assert!(
+                matches!(out, Ok(Some(Some(V::I32(v)))) if v == want),
+                "{method} must see the Android null/empty distinction"
+            );
+        }
+        for (nth, want) in [(0, 0), (1, 1)] {
+            let out = crate::jdk::call(
+                &mut vm,
+                "Landroid/content/res/TypedArray;",
+                "getIndex",
+                "(I)I",
+                &[V::Ref(ta), V::I32(nth)],
+            );
+            assert!(
+                matches!(out, Ok(Some(Some(V::I32(v)))) if v == want),
+                "getIndex must include the empty-null slot in the populated index list"
+            );
+        }
+    }
+
+    #[test]
     fn typed_array_value_resolves_framework_color_reference_as_color() {
         // Wikipedia's vector painter chain reads `@android:color/white`
         // through TypedArray.getValue. Android resolves the reference to a
@@ -26000,4 +26301,26 @@ mod tests {
     }
 
 
+}
+
+
+#[cfg(test)]
+mod anchor_gravity_tests {
+    use super::gravity_or_anchor_fallback;
+
+    #[test]
+    fn plain_gravity_wins_over_anchor() {
+        assert_eq!(gravity_or_anchor_fallback(0x50, 0x800055), 0x50);
+    }
+
+    #[test]
+    fn anchor_gravity_fills_empty_gravity() {
+        // bottom|end — the KeePassDX FAB-menu anchor gravity.
+        assert_eq!(gravity_or_anchor_fallback(0, 8388693), 8388693);
+    }
+
+    #[test]
+    fn both_empty_stays_empty() {
+        assert_eq!(gravity_or_anchor_fallback(0, 0), 0);
+    }
 }
