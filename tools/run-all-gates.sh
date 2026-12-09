@@ -6,6 +6,11 @@
 # usage: tools/run-all-gates.sh
 # exit nonzero if any gate fails; prints a summary at the end
 cd "$(dirname "$0")/.."
+# Stale-binary guard (cont.838): canonical-sweep does not build, so a sweep
+# after source edits can silently test a stale binary. Build once up front —
+# the per-gate scripts' own builds become no-ops after this.
+cargo build -q -p ovelo-cli 2>/dev/null
+ls -l target/debug/ovelo | awk '{print "binary timestamp:", $6, $7, $8}' 1>&2
 # OCR harness (cont.804): the editing gates read field text via Vision OCR.
 # Precompile the helper once — the swift-script fallback costs ~30-60s per
 # invocation. The binary is gitignored (platform-specific).
@@ -41,6 +46,7 @@ run selection bash tools/sel-verify.sh
 run caret bash tools/caret-verify.sh
 run dpad bash tools/dpad-verify.sh
 run longpress bash tools/longpress-verify.sh
+run selhandle bash tools/selhandle-verify.sh
 run notes-typing bash tools/notes-typing-verify.sh
 run notes-persist bash tools/notes-persist-verify.sh
 run voicerecorder bash tools/voicerecorder-verify.sh
