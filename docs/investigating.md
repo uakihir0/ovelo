@@ -3082,3 +3082,61 @@ overwrites correct dex frames; (3) implement the matching fix plus the
 general host-fallback improvement (wrap groups bounded by child union
 rather than fill) if the host path is implicated. ALSO: /tmp disk
 hygiene — purge probe logs immediately after harvesting.
+
+### cont.812 — bitmap/density scaling leaf (cross-app oversized canvas art)
+
+Multiple classic-canvas apps render correctly-sized text/layout but massively
+oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
+co.garmax.materialflashlight toggle circles fill the row height. ovelo reports
+density=1.0/densityDpi=160 (view.rs:4541, mod.rs:4869) while real devices run
+2-3x; bitmaps loaded from drawable-mdpi/hdpi buckets normally get
+targetDensity/sourceDensity scaling at draw or intrinsic-size time, and apps
+also self-scale canvas art by `metrics.density`. Any app whose sizing math
+assumes density != 1.0 mis-scales here. Repro: `ovelo run org.scoutant.rpn`.
+Candidate fix space: report a realistic density (2.0/320) and audit the
+bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
+scaling consistency. Visual-only impact: taps still land since the pipeline
+is coordinate-consistent within itself.
+
+### cont.813 — bottom-truncation pattern: content cut at window edge
+
+Multiple apps show their bottom-row controls clipped mid-height at the
+window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
+halfway, de.duenndns.gmdice dice-button row truncated. The buttons render
+but their lower halves fall outside the visible area, and tapview cannot
+resolve the truncated ones. Window metrics chain suspect: logical height
+reported to layout (main.rs:3280 uses `w.logical_size()`) vs the actual
+visible content area below the macOS titlebar. Logical width is also
+narrow (~275pt by empirical input conversion) vs typical phone 360dp —
+apps get a narrow-but-tall canvas unlike any real device. Repro:
+`ovelo run com.phikal.regex`. Fix space: audit logical_size vs surface
+insets; consider reporting a standard phone geometry (360x640 at correct
+scale) to both layout and input instead of raw window points.
+
+### cont.814 — unjumble download yields empty stream before gzip
+
+com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
+invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
+handed to `GZIPInputStream.<init>` is len=0 — the failure is upstream of
+gzip inflation: the app's download produced zero bytes. No `[http]`
+traffic beyond registration noise appears under OVELO_HTTPDBG, so the
+fetch may use a path outside the okhttp/coil bridges (raw
+HttpURLConnection openStream, or a custom socket). Unknown whether the
+connection failed or read termination mis-fires. Repro:
+`ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
+asset packs at first run.
+
+### cont.815 — gmdice pastel tint not applied visually despite CFILTER plumbing
+
+Comparison vs F-Droid ground truth: dice buttons should render pastel
+(3D20 pink #f0b0f0, 1d20 lavender, 1d6 green, 1d6+4 salmon, ... cyan — the
+exact MULTIPLY tints from the app source) but render light-gray/white.
+setColorFilter storage (P_DRAW_CFILTER, android.rs:19316) and multiply
+blend (view.rs:2266) are plumbed. Suspects: (a) base color resolves None
+so the (Some,Some) guard skips blending even though the button visibly
+renders light-gray via a different path; (b) ordering — getBackground's
+themed materialization happens before the inflation background resolves,
+and a later inflation write of P_BACKGROUND_DRAWABLE discards the tinted
+stand-in drawable; (c) dispatch shadowing on the receiver class. Repro:
+`ovelo run de.duenndns.gmdice` — compare bottom row colors with
+ground truth fdref capture.
