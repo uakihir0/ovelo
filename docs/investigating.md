@@ -3810,3 +3810,7 @@ unhooked inflater variant).
   actively redrawn) — candidates: ripple remnant render paths or menu/action-item backgrounds.
 - A second white bg=Some(16777215) entry in the color census was the same toolbar counted in two
   dumps — dedupe artifact, not a second white view.
+
+## cont.835 kochi bottom-nav icon chain — dex setIcon forwarding implemented; remainder is white-on-white tint leaf
+
+Chain verified end-to-end with OVELO_TRACE_MENU: menu_inflate fires, items carry `android:icon` references, dex `setIcon` now forwards into MenuItemImpl.mIconDrawable (previously only the pseudo mirror was set, invisible to dex getIcon). `[menu_icon]` traces confirm `setIcon=Ok` with real drawable objects. Icons STILL invisible — root cause identified in the drawable itself: stock Material icons (ic_schedule etc.) are `fillColor=@android:color/white` (0x0106000b) by design and depend on the vector root `android:tint=?attr/colorControlNormal` (t0x2 theme-attr hop) for visibility — exactly the SRC_IN recolor case the vector tint post-pass implements. Whether tint resolution yields a non-white color in the bottom-nav theme context is the remaining verification; suspect the resolution falls back unresolved/white, or the host drawable produced by vector::drawable_for_res_pkg does not run the render_vector tint path for this invocation route (pkg-context overload). Next probe: trace the resolved tint color for 0x7f0700a5 inside a live boot.

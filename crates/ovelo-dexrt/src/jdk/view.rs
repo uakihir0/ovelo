@@ -21538,6 +21538,24 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                             pseudo_set(vm, parent, P_IMAGE, icon);
                         }
                     }
+                    // Real MenuInflater calls `item.setIcon(drawable)` —
+                    // dex MenuItemImpl keeps it in mIconDrawable, the
+                    // field NavigationBarItemView's dex code reads back
+                    // through getIcon. The pseudo mirror above is
+                    // invisible to that path, so forward through the dex
+                    // mutator exactly as the platform inflater does.
+                    let dobj = match icon {
+                        V::I32(id) if id > 0 => {
+                            vector::drawable_for_res_pkg(vm, id as u32, None)
+                        }
+                        other => other,
+                    };
+                    if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
+                        let r = vm.call_virtual_direct(ih, "setIcon", &[dobj]);
+                        if crate::dbg_flag("OVELO_TRACE_MENU") {
+                            eprintln!("[menu_icon] ih={ih} icon={icon:?} dobj={dobj:?} setIcon={r:?}");
+                        }
+                    }
                 }
             }
             if let Some(action_class) = el
