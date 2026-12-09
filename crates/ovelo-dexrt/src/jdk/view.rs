@@ -407,7 +407,7 @@ fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
 // Without them, dex layout code (e.g. RecyclerView's
 // `OrientationHelper` totals) sees every view as 0×0 and lays out
 // nothing.
-const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
+pub(crate) const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
 /// Count of host re-measure drives triggered solely by the zero-frame
 /// heuristic. Legitimately empty subtrees (a RecyclerView whose adapter
 /// never attaches) stay zero-framed forever, so the scan never turns
@@ -5627,6 +5627,9 @@ pub(crate) fn call(
                         if lp != 0 {
                             let px = lp_field(vm, lp, "x").map(i32v).unwrap_or(0);
                             let py = lp_field(vm, lp, "y").map(i32v).unwrap_or(0);
+                            if crate::dbg_flag("OVELO_POPDBG") {
+                                eprintln!("[popdbg] addView lp h{ch} xy=({px},{py})");
+                            }
                             let packed = (((px as i64) & 0xFFFF_FFFF) << 32)
                                 | ((py as i64) & 0xFFFF_FFFF);
                             pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));

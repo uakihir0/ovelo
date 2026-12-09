@@ -5506,17 +5506,28 @@ impl Vm {
             // the dex/compose measure machinery undisturbed.
             if matches!(jdk::pseudo_get(self, r, jdk::view::P_POPUP_ROOT), Some(V::Ref(o)) if o != 0)
             {
+                // Re-measure not only when unframed but whenever the
+                // popup itself requests layout: the first rescue pass
+                // can run before the subcomposition content exists and
+                // stick a degenerate full-screen measure; compose
+                // requests layout again once content sizes itself.
+                let layout_req = jdk::pseudo_get(self, r, jdk::view::P_LAYOUT_REQ)
+                    .map(|v| matches!(v, V::I32(i) if i != 0))
+                    .unwrap_or(false);
                 let unframed = match self.dex_view_frame(r) {
                     Some((l, t, rr, b)) => rr - l <= 0 || b - t <= 0,
                     None => true,
                 };
-                if unframed {
+                if unframed || layout_req {
                     let (ww, wh) = self.window_size;
                     let spec_w = (0x8000_0000u32 as i32) | ww;
                     let spec_h = (0x8000_0000u32 as i32) | wh;
                     let _ = self.call_virtual(r, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
                     let mw = jdk::view::pint(self, r, jdk::view::P_MEAS_W) & 0x00ff_ffff;
                     let mh = jdk::view::pint(self, r, jdk::view::P_MEAS_H) & 0x00ff_ffff;
+                    if crate::dbg_flag("OVELO_POPDBG") {
+                        eprintln!("[popdbg] rescue-measure h{r} spec=({ww}x{wh} AT_MOST) measured={mw}x{mh}");
+                    }
                     if mw > 0 && mh > 0 {
                         let _ = self.call_virtual(
                             r,
@@ -5545,6 +5556,9 @@ impl Vm {
                 if let Some((l, t, rr, b)) = self.dex_view_frame(r) {
                     let (w, h) = (rr - l, b - t);
                     if w > 0 && h > 0 && (l != px || t != py) {
+                        if crate::dbg_flag("OVELO_POPDBG") {
+                            eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
+                        }
                         jdk::view::frame_set(self, r, px, py, px + w, py + h);
                         changed = true;
                     }
