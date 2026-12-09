@@ -89,3 +89,6 @@ bisected instead of rediscovered.
 | `org.fossify.musicplayer` | 2026-12-09 | `ced8e5cc` | dense 845 colors (assets/org.fossify.musicplayer-wave56-ced8e5cc.png) |
 | `dev.konraditurbe.osmosis` | 2026-12-09 | `ced8e5cc` | dense 817 colors (assets/dev.konraditurbe.osmosis-wave56-ced8e5cc.png) |
 | `com.tasomaniac.openwith.floss` | 2026-12-09 | `ced8e5cc` | REGRESSION SUSPECT: best 3792 -> 227 (assets/com.tasomaniac.openwith.floss-wave56-ced8e5cc-regressed.png) |
+| `org.billthefarmer.melodeon` | 2026-12-09 | `65043149` | dense 19093 colors (assets/org.billthefarmer.melodeon-wave57-65043149.png) |
+| `com.smorgasbork.hotdeath` | 2026-12-09 | `65043149` | dense 2154 colors (assets/com.smorgasbork.hotdeath-wave57-65043149.png) |
+| `co.garmax.materialflashlight` | 2026-12-09 | `65043149` | dense 1492 colors (assets/co.garmax.materialflashlight-wave57-65043149.png) |
