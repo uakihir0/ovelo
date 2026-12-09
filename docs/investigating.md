@@ -4222,3 +4222,21 @@ all. Re-ranked live theories:
 2. The 53px width vs 96px button width mismatch: 53 ≈ content width
    after padding (action item padding 16+16+intrinsic?) — consistent
    with a bounds-clipped background drawable inset by padding.
+
+### cont.842 — strictcompare mid-range is substantially STATE, not layout
+Probed com.git.amarradi.leafpad (baseline mean 104) with scripted input.
+The ovelo render is the app's FIRST-RUN CHANGELOG screen ("Was hat sich
+verändert") rendered correctly — the truth screenshot shows the post-onboarding
+notes grid. The diff is a state artifact: probes never interact, so first-run
+screens (changelog/whats-new/consent) dominate the capture for many mid-range
+apps. Implications: (1) strictcompare means in the 80-250 band overstate layout
+error — interpretation must check for first-run-screen mismatches before
+counting them as fidelity defects; (2) text-based dismissal (clickview
+Continue/OK/Weiter/…) fails on icon-only close affordances (the X in leafpad is
+an unlabeled icon) and on German/French localized labels beyond the scripted
+set; (3) coordinate-tap fallback at the changelog close position did not
+activate it — consistent with the open hit-frame/composition leaves owned by
+parallel sessions. Harness-level dismissal is high-value once hit acceptance
+lands: a generic dismiss-first-run probe pass would re-baseline a large share
+of the mid-range. Also observed: leafpad FAB "Make a note" renders at top-left
+overlapping the toolbar instead of bottom-right — FAB placement leaf.
