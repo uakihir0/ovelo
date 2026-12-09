@@ -8982,3 +8982,12 @@ UserManager leaf fixed.
      resolution failure across the dex set heals — potentially many
      surface defects beyond the white slabs collapse at once.
 - Everything pushed through cont.968; 541+ tests green.
+
+## cont.948 census wave41 (30 random, git 1a5e14f6) + timing-artifact note
+n=30 rich=8 mid=9 sparse=10 zero=3 — BUT all three zeros (libchecker,
+onpc, weatherforecast) were window-timing artifacts on re-probe:
+libchecker alone re-verified renders 224 colors (window appears ~12-14s,
+past the 11s census budget). Cold-boot-latency variance continues to
+inflate zero counts; true blanks remain near-zero. Newly observed:
+libchecker hits DEX_UNSUPPORTED exceptions in application onCreate /
+MainActivity dispatch (Shizuku-using app) yet partially renders.

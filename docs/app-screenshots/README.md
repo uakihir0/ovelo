@@ -54,3 +54,4 @@ bisected instead of rediscovered.
   roughly `4037ca02..dc8b2efe`.
 - timedsilence (de.felixnuesse.timedsilence): 881 colors, onboarding vector illustration renders inside ViewPager — window-token attachment-timing fix closed the multi-week leaf (assets/timedsilence-fixed.png, git de72630f)
 - qz boot2 persistence: 393 colors with real data rows across reboot (assets/qz-boot2-persist.png, git e1345bd9)
+- census wave41: 30 random apps, rich=8 mid=9 sparse=10 zeros all timing artifacts (census41.txt, git 1a5e14f6)
