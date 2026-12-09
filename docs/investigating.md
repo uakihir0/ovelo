@@ -6793,6 +6793,37 @@ kp869 msrdbg evidence:
   another path (Resources.getDrawable framework entry, android.rs:20217
   BitmapDrawable init or mod.rs:6656) — grep those next.
 
+## cont.918 — ROOT CAUSE FOUND: setImageDrawable never requested layout (2026-12-10)
+
+### The frame freezer
+- AOSP ImageView.setImageDrawable resolves the new drawable's intrinsic
+  extent and calls requestLayout when it differs. The host arm set
+  P_IMAGE and bumped invalid_seq but NEVER invalidated measurement.
+- Consequence chain: first measure happens during inflate BEFORE the
+  icon attaches → 0/spec-driven result memoized (memo key (view,ws,hs))
+  → icon attaches silently → memo serves the frozen size forever.
+  Explains: nav correct 24px leaf measure yet 96px frame (frame was laid
+  out from the memoized pass), zero msrdbg lines in steady state (all
+  memo hits), and insensitivity to every raster/intrinsic fix — the
+  correct values were computed but never reached layout.
+- Fix: mark_layout_requested(vm, this) in the setImage* arm. 532 green.
+- kp876 caploop in flight for visual verification.
+
+### kp875 baseline screenshot evidence (pre-fix binary)
+- Entry screen renders: toolbar band light green (theme color correct),
+  title visible, username/password fields populated, FABs drawn.
+- THREE WHITE SLABS in the toolbar at nav/title/overflow positions —
+  the oversized white icon bitmaps (96px vectors rendered white).
+- Harness fix that made capture work: window owner name is the BINARY
+  name ("ovelo-safe" not "ovelo") and kCGWindowListOptionAll is needed —
+  capture loops every 15s across the boot window (caploop.sh pattern).
+
+### Remaining known issues post-fix (verify in kp876)
+- Icons render WHITE even at correct size — tint/color chain for menu
+  icons still open (toolbar icons should be dark-on-green per theme).
+- Title 10px divergence + position (x=159 mid-toolbar) still open.
+||||||| 4ab1bfb2
+
 ## cont.895 — RESOLVED: androidx loader null chain was never the loader
 
 The countforme-class blank-app leaf is CLOSED. Full decode chain:

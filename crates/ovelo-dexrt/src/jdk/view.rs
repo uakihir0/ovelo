@@ -7950,6 +7950,15 @@ pub(crate) fn call(
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
             bump_invalid_seq(vm, this);
+            // AOSP ImageView.setImageDrawable resolves the drawable's
+            // intrinsic extent and calls requestLayout when it differs —
+            // the view's measured size must be recomputed for the new
+            // content. Without this, a first measure taken before the
+            // icon was attached memoizes a wrong size and every later
+            // pass serves the frozen entry (kp869-874: nav/overflow
+            // toolbar buttons measured 24px correctly yet their frames
+            // stayed at the bootstrapped 96px forever).
+            mark_layout_requested(vm, this);
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
                     if dh != 0 {
