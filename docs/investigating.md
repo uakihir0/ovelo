@@ -6627,3 +6627,30 @@ kp865 evidence chain refined:
   PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
   parsing reads width/height through exactly that getter.
 >>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
+
+## cont.912 — create() hook falsified; instrumenting image-object identity (2026-12-09)
+
+- VectorDrawableCompat.create() host hook landed (both androidx+support
+  variants, returns host-stamped drawable with correct pseudos). 531 green.
+- kp866: UNCHANGED — overflow button still intrinsic=None→Some((96,96)),
+  frames identical. The menu/overflow icon drawables do NOT flow through
+  VectorDrawableCompat.create — androidx's modern inflation path is
+  ResourceManagerInternal/VectorEnabledTintResources which either use the
+  instance inflate() or construct via reflection/newInstance.
+- kp867 in flight: mcdbg now prints the P_IMAGE object's class so we know
+  EXACTLY what the overflow button carries (VectorDrawableCompat?
+  Tintable wrapper? BitmapDrawable? nothing?). This determines which
+  inflation entry point to hook next.
+
+### Candidate hooks depending on kp867 outcome
+- instance inflate(Resources, XmlPullParser, AttributeSet, Theme) on
+  VectorDrawableCompat — stamp pseudos post-inflate using attrs/declared
+  dims. But res id unavailable — would need xml document dims from the
+  parser position... hard.
+- BETTER: hook at the SOURCE — ActionMenuPresenter/AppCompatImageButton
+  icon loading: setImageDrawable host path already receives the drawable;
+  if it's an unstamped dex drawable, deep-verify whether overriding
+  measure to prefer XML-declared dims is feasible via the drawable's own
+  mVectorState fields read directly from the dex object graph!
+  mVectorState.mWidth/mHeight are plain int fields — reading them via
+  vm.get_object_field may bypass the whole TypedArray question.

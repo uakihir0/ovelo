@@ -14994,7 +14994,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if crate::dbg_flag("OVELO_MCDBG") {
             let cd = class_of(vm, V::Ref(this));
             if cd.contains("Button") || cd.contains("ActionMenu") {
-                eprintln!("[mcdbg] leaf h{this} {cd} intrinsic={intrinsic:?} final_iw={iw} ih={ih} text_empty={}", text.is_empty());
+                let img_desc = match pseudo_get(vm, this, P_IMAGE) {
+                    Some(V::Ref(rh)) if rh != 0 => class_of(vm, V::Ref(rh)),
+                    Some(v) => format!("{v:?}"),
+                    None => "noP_IMAGE".into(),
+                };
+                eprintln!("[mcdbg] leaf h{this} {cd} intrinsic={intrinsic:?} final_iw={iw} ih={ih} text_empty={} img={img_desc}", text.is_empty());
             }
         }
         let leaf_desc = class_of(vm, V::Ref(this));
@@ -26273,6 +26278,36 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             Ok(None)
         })) as HostCall,
     );
+    // VectorDrawableCompat.create(context, resId) is androidx's vector
+    // inflation entry point for menu/toolbar icons. The pure-dex path
+    // parses width/height attrs through host TypedArray plumbing whose
+    // inline-dimension decoding is unreliable — a failed first intrinsic
+    // read bootstraps the bounds-cache measure loop (cont.911, kp865).
+    // Answer create() with the host-backed drawable: same dex shell for
+    // instanceof, but stamped with the correct raster + intrinsic pseudos
+    // from the resource id, so the very first measure sees logical dims.
+    for cls in [
+        "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+        "Landroid/support/graphics/drawable/VectorDrawableCompat;",
+    ] {
+        let _ = vm.register_host(
+            cls,
+            "create",
+            "(Landroid/content/Context;I)Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let res = a.get(1).copied().map(i64v).unwrap_or(0);
+                let pkg = match a.first() {
+                    Some(V::Ref(cx)) => super::android::context_package(vm, *cx),
+                    _ => None,
+                };
+                Ok(Some(if res > 0 {
+                    super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
+                } else {
+                    V::Ref(0)
+                }))
+            })) as HostCall,
+        );
+    }
     // ContextThemeWrapper's `(Context, int)` constructor forwards the
     // theme res id to setTheme — a no-op host ctor would silently drop
     // every overlay (toolbars inflate their action-menu themes through
