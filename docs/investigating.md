@@ -4490,6 +4490,23 @@ NEXT concrete steps:
    transparent. UNLESS the tint path treats rgb-only or multiplies
    wrong. This is the exact leaf to verify in the colorfilter impl.
 
+cont.860 — host hierarchy completeness (io/net/ssl) (devin/1796783796-apk-next4):
+systematic audit after the EnumMap/BlockingQueue cascade. FileReader,
+FileWriter, ObjectInputStream/ObjectOutputStream (+ObjectInput/
+ObjectOutput/DataInput/DataOutput interfaces), DatagramSocket/
+MulticastSocket, SSLSocket/SSLServerSocket, ChoiceFormat,
+DateFormatSymbols, DecimalFormatSymbols were all missing — any
+check-cast/instanceof/array-store through these chains failed for no
+JDK-grounded reason. Follow-up: javax.net.ssl trust-manager interfaces
+(X509TrustManager→TrustManager etc.) missing entirely — c-beam died in
+JSONRPC2Session.<clinit> with a spurious ArrayStoreException storing an
+X509TrustManager impl into TrustManager[]. After the fix c-beam
+progresses to onCreate/onPostCreate (next leaves: obtainStyledAttributes
+null receiver in the appcompat inflation chain and ActionBarDrawerToggle
+syncState null — parallel context-wrapping territory). Also removed two
+shadowed duplicate arms (SSLSocket, DataInput/DataOutput) — the match
+is first-arm-wins so earlier duplicates silently shadowed.
+
 ## cont.860 — eraseColor alpha-correct; draw_argb tint math reviewed
 
 - eraseColor writes exact argb including alpha byte — correct.
