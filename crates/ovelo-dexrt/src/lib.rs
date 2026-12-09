@@ -10315,6 +10315,60 @@ impl Vm {
                     }
                 }
             }
+            // Host fast path for kotlin's
+            // `StringsKt.substringAfterLast(char, String, String)` — the
+            // tag-inference string op run per log event with its two
+            // interpreted helpers (cont.838 census: 74k x 3 frames per
+            // boot). Semantics verified against the K-9 dex disassembly:
+            // idx = lastIndexOf(char); idx == -1 returns the default,
+            // else receiver.substring(idx+1, len). ASCII-only inputs are
+            // bit-exact under a byte scan (java chars are UTF-16 units —
+            // non-ASCII falls through to the dex body unchanged, same
+            // boundary as the startsWith fast path).
+            {
+                static SALC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SALC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_sal = {
+                        thread_local! {
+                            static SALC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        SALC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "substringAfterLast"
+                                        && s.0 == "Lkotlin/text/StringsKt;"
+                                        && s.2 == "(CLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_sal && args.len() == 3 {
+                        let ch = match args[0] {
+                            V::I32(c) => c,
+                            _ => 0,
+                        };
+                        let strs = (crate::jdk::sv(self, args[1]), crate::jdk::sv(self, args[2]));
+                        if let (Some(recv), Some(dflt)) = strs {
+                            if recv.is_ascii() && ch > 0 && ch < 128 {
+                                let byte = ch as u8;
+                                let r = match recv.as_bytes().iter().rposition(|&b| b == byte) {
+                                    None => dflt,
+                                    Some(i) => recv[i + 1..].to_string(),
+                                };
+                                let h = crate::jdk::jstr(self, &r);
+                                return Ok(void_resolved(Some(h)));
+                            }
+                        }
+                    }
+                }
+            }
             // Host fast path for `kotlin/time/Clock$System.now()` — the
             // head of the per-log-event timestamp chain (cont.838 census:
             // ~12 nested frames × 74k events ≈ 900k frames per boot, all
@@ -17590,6 +17644,65 @@ fn stateflow_getvalue_fast_path_unboxes_sentinel() {
 // The Clock$System.now fast path must produce a kotlin Instant whose
 // epochSeconds/nanosecondsOfSecond fields match the host millis clock
 // arithmetic exactly (floorDiv/floorMod semantics).
+// substringAfterLast fast path: exact kotlin semantics — last index of
+// the delimiter char; miss yields the default, hit yields the tail.
+#[test]
+fn substring_after_last_fast_path_semantics() {
+    let cls = C {
+        ext: false,
+        class: "Lkotlin/text/StringsKt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "substringAfterLast",
+            lits: &[],
+            ret: "Ljava/lang/String;",
+            params: &["C", "Ljava/lang/String;", "Ljava/lang/String;"],
+            is_virtual: false,
+            regs: 3,
+            ins: 3,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlin/text/StringsKt;", "substringAfterLast").into();
+    let mk = |vm: &mut Vm, t: &str| crate::jdk::jstr(vm, t);
+    let recv = mk(&mut vm, "net.thunderbird.core.logging.Log");
+    let dflt = mk(&mut vm, "fallback");
+    let r = vm
+        .invoke(
+            midx,
+            vec![V::I32('.' as i32), recv, dflt],
+            InvokeKind::Static,
+        )
+        .ok()
+        .flatten()
+        .expect("invoke substringAfterLast");
+    assert_eq!(
+        crate::jdk::sv(&vm, r).as_deref(),
+        Some("Log"),
+        "tail after last dot"
+    );
+    // No delimiter present — the default comes back.
+    let recv2 = mk(&mut vm, "NoDotsHere");
+    let dflt2 = mk(&mut vm, "fallback");
+    let r2 = vm
+        .invoke(
+            midx,
+            vec![V::I32('.' as i32), recv2, dflt2],
+            InvokeKind::Static,
+        )
+        .ok()
+        .flatten()
+        .expect("invoke miss");
+    assert_eq!(crate::jdk::sv(&vm, r2).as_deref(), Some("fallback"));
+}
+
 #[test]
 fn kotlin_clock_now_fast_path_fields_match_millis() {
     let clock = C {
