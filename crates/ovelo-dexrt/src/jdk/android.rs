@@ -16538,13 +16538,38 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(jstr(vm, &pkg)))
             }
             "getResourcesForActivity" | "getResourcesForApplication" => {
-                let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                // Overloads take a String package name, an
+                // ApplicationInfo, or a ComponentName — the object
+                // forms carry the package in their pseudo slots, and
+                // locale-override libraries (LocalizationActivity &
+                // copies) call the ApplicationInfo overload inside
+                // attachBaseContext. A null here NPEs their
+                // resources.getConfiguration() chain before onCreate.
+                let mut pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                if pkg.is_empty() {
+                    for a in args.iter().skip(1) {
+                        if let V::Ref(ai) = a {
+                            if let Some(p) = pseudo_get(vm, *ai, P_COMPONENT)
+                                .or_else(|| pseudo_get(vm, *ai, P_PACKAGE))
+                                .and_then(|v| sv(vm, v))
+                            {
+                                pkg = p;
+                                break;
+                            }
+                        }
+                    }
+                }
                 let known = pkg == "android"
                     || pkg.starts_with("com.android.")
                     || vm.installed_apk_paths.contains_key(&pkg)
                     || vm.guest_package.as_deref() == Some(pkg.as_str());
                 if known {
-                    Some(Some(host(vm, "Landroid/content/res/Resources;", HostState::Empty)))
+                    let r = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
+                    if let V::Ref(rh) = r {
+                        let pkg_v = jstr(vm, &pkg);
+                        pseudo_set(vm, rh, P_PACKAGE, pkg_v);
+                    }
+                    Some(Some(r))
                 } else {
                     Some(Some(V::Ref(0)))
                 }
