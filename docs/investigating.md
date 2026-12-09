@@ -7390,3 +7390,23 @@ reproduce Java's negative results, not just positive ones.
 - Note: hs=0 unbounded-scroll special case exists for ScrollView parents
   in measure_child, but width is untouched there — the width AT_MOST
   injection is elsewhere.
+
+## cont.934 — measureChildWithMargins routes correctly; next check is the LL's own lp width (2026-12-10)
+
+- measureChild/measureChildWithMargins arg parsing audited correct —
+  both route to measure_child (the corrected path). With scrollview
+  EXACTLY-360 input and correct routing, the LL child of the scrollview
+  should measure EXACTLY if its lp width is match_parent. It doesn't —
+  so either (a) the LL's lp width resolves to wrap_content (-2) instead
+  of match_parent — an LP-resolution defect in lp_field/attr chain —
+  or (b) the LL is not the direct scrollview child (intermediate dex
+  container).
+- NEXT WINDOW EXACT STEPS: (1) probe with OVELO_LPDBG=1 + MCDBG on
+  kpunlockonly — lpdbg prints resolved lp_w per view: find the LL
+  directly under NestedScrollView and read its width value. If -2 while
+  the XML says match_parent → lp resolution defect isolated. (2)
+  Cross-check the XML: the KeePassDX unlock layout (res/layout or
+  androidx material) — extract with the res probe — verify the actual
+  declared width of the scrollview content container.
+- Context budget exhausted this window; all state banked, 533+1/28
+  tests green, everything pushed.
