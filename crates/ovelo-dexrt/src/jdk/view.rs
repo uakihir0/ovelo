@@ -508,6 +508,9 @@ const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// Display string resolved from the live P_TEXT object for host rendering.
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
+/// Memoized `TextView.mLayout` host — refreshed in place as text,
+/// width, or text size changes so repeated getter calls are stable.
+const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
@@ -7148,6 +7151,10 @@ pub(crate) fn call(
                 .unwrap_or(i32::MAX);
             Some(Some(V::I32(n)))
         }
+        "getLayout" => {
+            let layout = view_text_layout(vm, this);
+            Some(Some(layout))
+        }
         "getLineCount" => {
             // Layout-pass dependent; a single line is the faithful
             // answer for unmeasured text.
@@ -13085,6 +13092,60 @@ fn style_dimen_px(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
         0x00 | 0x03 => None,
         _ => Some(crate::res::typed_px(ev)),
     }
+}
+
+fn view_text_value_string(vm: &mut Vm, v: V) -> String {
+    if let Some(text) = sv(vm, v) {
+        return text;
+    }
+    match v {
+        V::I32(id) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .unwrap_or_default()
+            .to_string(),
+        V::I32(_) => String::new(),
+        _ => text::cs_arg(vm, v),
+    }
+}
+
+/// `TextView.mLayout`: null before measurement, then a memoized layout
+/// over the display text and the measured content width. Material widgets
+/// use this object for icon/text measurement; a contentless shell makes
+/// every line metric collapse to the defaults.
+fn view_text_layout(vm: &mut Vm, this: u32) -> V {
+    if pseudo_get(vm, this, P_MEAS_W).is_none() {
+        return V::Ref(0);
+    }
+    let outer = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+    let (pad_l, _pad_t, pad_r, _pad_b) = view_padding(vm, this);
+    let width = (outer - pad_l - pad_r).max(1) as i64;
+    let raw_text = pseudo_get(vm, this, P_TEXT)
+        .or_else(|| pseudo_get(vm, this, P_TEXT_DISPLAY))
+        .or_else(|| attr_find(vm, this, "text"))
+        .map(|v| view_text_value_string(vm, v))
+        .unwrap_or_default();
+    let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
+        Some(v) => i32v(v) != 0,
+        None => attr_single_line(vm, this),
+    };
+    let text = if single_line && (raw_text.contains('\n') || raw_text.contains('\r')) {
+        raw_text
+            .chars()
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .collect()
+    } else {
+        raw_text
+    };
+    let size = view_text_size(vm, this) as f64;
+    let existing = match pseudo_get(vm, this, P_TEXT_LAYOUT) {
+        Some(V::Ref(h)) if h != 0 => Some(h),
+        _ => None,
+    };
+    let layout = text::sync_static_layout(vm, existing, &text, width, size);
+    pseudo_set(vm, this, P_TEXT_LAYOUT, layout);
+    layout
 }
 
 fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
@@ -25907,6 +25968,94 @@ mod tests {
         assert_eq!(pseudo_get(&vm, rect, P_RECT_R), Some(V::I32(411)));
         assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
+    #[test]
+    fn textview_getlayout_materializes_real_static_layout() {
+        // MaterialButton measures icons and text through TextView.getLayout.
+        // A contentless shell collapses every line metric to defaults; the
+        // layout must carry the live text, measured width and text size.
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let cls = "Landroid/widget/TextView;";
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        assert!(
+            matches!(out, Ok(Some(Some(V::Ref(0))))),
+            "layout must be null before measurement"
+        );
+        let text = crate::jdk::jstr(&mut vm, "hello material");
+        pseudo_set(&mut vm, tv, P_TEXT, text);
+        pseudo_set(&mut vm, tv, P_MEAS_W, V::I32(200));
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(layout)))) = out else {
+            panic!("measured TextView must expose a layout")
+        };
+        assert!(layout != 0);
+        let again = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        assert!(
+            matches!(again, Ok(Some(Some(V::Ref(h)))) if h == layout),
+            "getLayout must be identity-stable while the view state is unchanged"
+        );
+        let width = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getWidth",
+            "()I",
+            &[V::Ref(layout)],
+        );
+        assert!(matches!(width, Ok(Some(Some(V::I32(200))))));
+        let line_width = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getLineWidth",
+            "(I)F",
+            &[V::Ref(layout), V::I32(0)],
+        );
+        assert!(
+            matches!(line_width, Ok(Some(Some(V::F32(w)))) if w > 1.0),
+            "layout line width must come from the real text"
+        );
+
+        // Single-line text uses Android's newline-to-space transformation,
+        // so a two-paragraph source still produces a one-line layout.
+        let multiline = crate::jdk::jstr(&mut vm, "Next\nstep");
+        pseudo_set(&mut vm, tv, P_TEXT, multiline);
+        pseudo_set(&mut vm, tv, P_SINGLE_LINE, V::I32(1));
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(one_line)))) = out else {
+            panic!("single-line layout must exist")
+        };
+        let lines = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getLineCount",
+            "()I",
+            &[V::Ref(one_line)],
+        );
+        assert!(matches!(lines, Ok(Some(Some(V::I32(1))))));
+        pseudo_set(&mut vm, tv, P_SINGLE_LINE, V::I32(0));
+
+        // Android replaces Layout objects when the text state changes;
+        // mutating the memoized object in place would rewrite references a
+        // guest may already have retained.
+        let replacement_text = crate::jdk::jstr(&mut vm, "replacement text");
+        pseudo_set(&mut vm, tv, P_TEXT, replacement_text);
+        let replaced = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(new_layout)))) = replaced else {
+            panic!("replacement layout must exist")
+        };
+        assert_ne!(new_layout, layout);
+        let old_text = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getText",
+            "()Ljava/lang/CharSequence;",
+            &[V::Ref(layout)],
+        );
+        let Ok(Some(Some(old_text))) = old_text else {
+            panic!("old layout text must remain readable")
+        };
+        assert_eq!(sv(&vm, old_text).as_deref(), Some("hello material"));
+    }
+
     #[test]
     fn typed_array_null_style_entry_is_absent() {
         // MaterialButton's default style carries `android:background` as
