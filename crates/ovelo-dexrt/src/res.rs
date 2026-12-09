@@ -1620,6 +1620,37 @@ mod chain_probe {
                 eprintln!("find_method_by_sig {desc} {name}: {:?}", r.as_ref().map(|o| o.map(|g| format!("{g:#x}"))));
             }
         }
+        // Chain walk from the anonymous subclass — the probe-time failure:
+        // getFillColor must be found on the MaterialShapeDrawable ancestor.
+        if let Some(ci) = vm.type_index_of("Lcom/google/android/material/card/MaterialCardViewHelper$1;") {
+            let r = vm.find_method_on_chain_sig(ci, "getFillColor", &[]);
+            eprintln!("chain MaterialCardViewHelper$1 getFillColor: {:?}", r.as_ref().map(|o| o.map(|g| format!("{g:#x}"))));
+        } else {
+            eprintln!("MaterialCardViewHelper$1 type not found");
+        }
+        if let Some(ci) = vm.type_index_of("Lcom/google/android/material/shape/MaterialShapeDrawable;") {
+            let r = vm.find_method_on_chain_sig(ci, "getFillColor", &[]);
+            eprintln!("chain MaterialShapeDrawable getFillColor: {:?}", r.as_ref().map(|o| o.map(|g| format!("{g:#x}"))));
+        }
+        // Manual hop trace: where exactly does the walk die?
+        if let Some(ci) = vm.type_index_of("Lcom/google/android/material/card/MaterialCardViewHelper$1;") {
+            eprintln!("helper ci={ci:#x}");
+            if let Some((cg, def)) = vm.def_loc_of(ci) {
+                eprintln!("  def superclass_idx={:#x} cg={cg:#x}", def.superclass_idx);
+                // decode the superclass type in the same dex
+                let di = crate::gd(cg);
+                if let Some(d) = vm.dex_of(cg) {
+                    if let Ok(sdesc) = d.type_descriptor(def.superclass_idx) {
+                        eprintln!("  superclass desc = {sdesc}");
+                        let r = vm.find_method_by_sig(&sdesc, "getFillColor", &[]);
+                        eprintln!("  direct find on superclass: {:?}", r.as_ref().map(|o| o.is_some()));
+                    }
+                    let _ = di;
+                }
+            } else {
+                eprintln!("  def_loc_of returned NONE");
+            }
+        }
     }
 
     #[test]
