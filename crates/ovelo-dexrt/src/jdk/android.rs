@@ -3066,6 +3066,47 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/os/BatteryManager;" {
+        // Plausible charging-device battery readings — apps scale
+        // sync/refresh aggressiveness on these, and zero/negative
+        // reads make several take low-power paths a real device
+        // would not.
+        match name {
+            "getIntProperty" => {
+                // 1=capacity(%), 2=charge counter, 3=current now,
+                // 4=current avg, 5=energy counter — capacity dominates.
+                let prop = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let v = match prop {
+                    1 => 87,
+                    2 => 4000000,
+                    3 => 0,
+                    4 => 0,
+                    5 => 30000000,
+                    _ => 0,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "isCharging" => Some(Some(V::I32(1))),
+            _ => return Ok(None),
+        }
+    } else if class == "Landroid/app/WallpaperManager;" {
+        // Desktop runtime: no live wallpaper surface, but the manager
+        // object itself is real — instance methods return empty/null
+        // exactly as a device with no wallpaper extras would.
+        match name {
+            "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
+            "getDrawable" | "getFastDrawable" | "peekDrawable" | "getWallpaperFile"
+            | "getBitmap" => Some(Some(V::Ref(0))),
+            "getDesiredMinimumWidth" | "getDesiredMinimumHeight" => {
+                Some(Some(V::I32(0)))
+            }
+            "isWallpaperSupported" | "isSetWallpaperAllowed" => Some(Some(V::I32(1))),
+            "setBitmap" | "setStream" | "setResource" | "clear" | "setWallpaperOffsets"
+            | "setWallpaperOffsetSteps" | "addOnColorsChangedListener"
+            | "removeOnColorsChangedListener" => Some(None),
+            "getWallpaperInfo" => Some(Some(V::Ref(0))),
+            _ => return Ok(None),
+        }
     } else if class == "Landroid/os/CountDownTimer;" {
         // AOSP implements CountDownTimer over handler messages on the
         // main looper; here the drain pump (lib.rs countdown_timers)
