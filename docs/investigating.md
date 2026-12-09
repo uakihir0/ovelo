@@ -5346,3 +5346,25 @@ CONCRETE FIX PLAN (next window):
    getters in practice; fallback: read the field directly by name).
 3. Regression test: construct MaterialShapeDrawable host object, set
    P_DRAW_COLOR via the hook, assert composite capture picks it up.
+
+## cont.877 — mining placement iteration: capture is &Vm (immutable), correct leaf is the view-draw dispatch
+
+- fillmine count=0 at setBackground: inflation-time backgrounds never
+  route through the setter — hook placement wrong (kept as correct
+  coverage for explicit setBackground users).
+- Capture-walk mining impossible: the capture chain is &Vm immutable —
+  dex invocation needs &mut. Reverted.
+- KEY REFRAME: the treedbg bg=Some(-1706268) line reads the raw pseudo,
+  NOT the capture — do not conflate. The capture chain resolves via
+  the bgres/attr arms for the AppBar but the green still never paints.
+- CORRECT LEAF (next window, implement first): in the per-view draw
+  dispatch (the same &mut context that invokes dex draw methods —
+  view.rs near the drawChild/draw machinery, or the frame-walk in
+  guest composition where views are enumerated with &mut Vm), walk
+  each drawn view's P_BACKGROUND_DRAWABLE and mine_dex_fill_color()
+  BEFORE the immutable capture runs. Precise hook candidate: the
+  onDraw dispatch arm at view.rs:9607 or the per-frame view iteration
+  in ovelo-framework guest.rs where &mut Vm is available.
+- All hooks so far (setTint/setTintList/setFillColor/mining machinery)
+  are correct, tested (522 green) and pushed — inert for this family
+  only because the color never transits them.

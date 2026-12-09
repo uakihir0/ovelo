@@ -3005,7 +3005,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::Ref(dh)) if dh != 0 => match pseudo_get(vm, dh, P_DRAW_COLOR) {
                     Some(V::I32(c)) => Some(c),
                     Some(v) => color_v(vm, v),
-                    None => None,
+                    None => None
                 },
                 _ => None,
             };
