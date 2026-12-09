@@ -8399,3 +8399,18 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
   which drawable handle the toolbar background is, when it was attached
   (bgset lines if present), and whether the mined fill existed before
   attachment. Next window: grep fillmine + toolbar bgd chain.
+
+## cont.939 — round-trip leaf refined: binary read path, not timing
+
+- ltdb.data/.properties/.log are byte-identical across boots (md5
+  stable) — nothing is rewritten corruptly.
+- 24-second boot window still 167 colors — NOT a timing artifact.
+- Conclusion: first boot populates HSQLDB in-memory from the shipped
+  asset data (creation path) and renders; the persisted binary .data
+  read-back path (only exercised from boot 2 onward) fails to
+  reconstruct row data — rows never load. This is faithful-progress:
+  the array fix exposed a previously-never-executed path. The leaf is
+  in binary DB read fidelity: RandomAccessFile seek/read or HSQLDB's
+  row-deserialization dependencies. NOTE: the 393 fresh-boot baseline
+  remains intact; canaries unaffected (gmdice 1158 exact post-fix).
+  Repro: wipe data dir -> boot1 393 -> boot2 167 deterministically.
