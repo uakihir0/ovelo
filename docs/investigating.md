@@ -9676,3 +9676,18 @@ reference device may have been in dark mode, and the reference texts
 differ ("Offline & encrypted" vs "private") indicating a version gap.
 Downgraded from leaf to ambiguous evidence — verification requires
 either a dark-only control app or OVELO_NIGHTMODE=1 comparison probe.
+
+## cont.969 — truth-reference collision defect found and fixed
+
+The harvest's short-name filenames collided for same-suffix packages:
+60 catalog packages end in `.app` (all map to "app"), and concrete
+double-mappings existed — app.motionui.android + org.cuberite.android
+both mapped to android-1.png; S.N.A.K.E mapped to E-1.png. The skip-if-
+exists logic then permanently blocked the later packages, and offline
+comparisons for them would silently use the WRONG reference. Migrated
+all 656+ files to full-package filenames (<pkg>-1.<ext>), taught
+truth_capture.sh to prefer full names with legacy fallback, fixed the
+running harvest waves, and rebuilt the canonical mapping
+(/tmp/refs-canonical.txt — 720 entries) from actual filenames. A few
+already-misassigned legacy files may be wrong for their package —
+comparisons will show obvious mismatches and harvests re-fetch missing.
