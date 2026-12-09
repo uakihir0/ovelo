@@ -220,6 +220,20 @@ mod rustzone {
         env_flag("OVELO_LEAK", &S)
     }
 
+    /// Allocation census/backtrace sampling is heavy instrumentation:
+    /// three atomic RMWs per alloc plus two per dealloc, and every
+    /// 4093rd hot-bin allocation pays a force_capture + format cost of
+    /// hundreds of microseconds (boot samples showed fmt/write,
+    /// backtrace symbolication and current_dir dominating execution).
+    /// It exists solely to feed the OVELO_MEMDBG frame census, so gate
+    /// all of it behind that flag — default-off. The relaxed load is a
+    /// single read-only atomic per operation (nanoseconds, no cache-line
+    /// contention after initialization), vs the RMW storm before.
+    fn memdbg() -> bool {
+        static S: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+        env_flag("OVELO_MEMDBG", &S)
+    }
+
     fn zone() -> *mut c_void {
         static Z: OnceLock<usize> = OnceLock::new();
         *Z.get_or_init(|| unsafe { malloc_create_zone(0, 0) as usize }) as *mut c_void
@@ -278,6 +292,9 @@ mod rustzone {
     }
 
     fn count_alloc_ptr(size: usize, p: *mut u8) {
+        if !memdbg() {
+            return;
+        }
         ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
         let t = SAMPLE_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -306,6 +323,9 @@ mod rustzone {
     }
 
     fn count_dealloc(size: usize) {
+        if !memdbg() {
+            return;
+        }
         ALLOC_BINS[bin_of(size)].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_sub(size, std::sync::atomic::Ordering::Relaxed);
     }
