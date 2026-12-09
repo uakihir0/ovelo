@@ -23400,6 +23400,54 @@ mod host_field_tests {
         );
     }
 
+    // Async 12/12 dismiss-chain regression (kp-probe family): KeePassDX's
+    // dialogs fire repeated dismiss events through async coroutine
+    // completion — twelve sequential chains in the captured interaction.
+    // Every chain must complete idempotently: window root unregistered,
+    // popup linkage cleared, no residual state that would NPE the next
+    // installContent/setupView cycle.
+    #[test]
+    fn async_dismiss_chain_twelve_cycles_all_clean() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for cycle in 0..12 {
+            let dialog = vm.alloc_host("Landroidx/appcompat/app/AlertDialog;", HostState::Empty);
+            let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+            crate::jdk::pseudo_set(&mut vm, root, view::P_IS_VIEW, V::I32(1));
+            crate::jdk::pseudo_set(&mut vm, dialog, view::P_POPUP_ROOT, V::Ref(root));
+            crate::jdk::pseudo_set(&mut vm, root, view::P_POPUP_ROOT, V::Ref(dialog));
+            vm.view_roots.push(root);
+            // The dispatch chain (desc_is_a Dialog routing) needs the
+            // androidx class hierarchy this bare test dex lacks, so drive
+            // the chain implementation directly — the same function the
+            // dismiss arm delegates to.
+            view::dialog_dismiss(&mut vm, dialog);
+            assert!(
+                !vm.view_roots.contains(&root),
+                "cycle {cycle}: dismiss must unregister the window root"
+            );
+            assert!(
+                matches!(
+                    crate::jdk::pseudo_get(&vm, dialog, view::P_POPUP_ROOT),
+                    Some(V::Ref(0)) | None
+                ),
+                "cycle {cycle}: popup linkage must be cleared"
+            );
+            // A second dismiss of the same dialog — the async double-fire
+            // pattern — must be a no-op rather than a panic or re-remove.
+            view::dialog_dismiss(&mut vm, dialog);
+            assert!(!vm.view_roots.contains(&root));
+        }
+    }
+
     // Regression for the file-scheme output stream fix: the tasks.org
     // backup export writes through ContentResolver.openOutputStream with
     // a file:// URI — unhandled, the stream was Empty-backed and swallowed
