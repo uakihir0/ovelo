@@ -1,0 +1,5 @@
+package: org.secuso.privacyfriendlyruler
+captured: 2026-12-09
+hash: 4b823ca6
+colors: 440
+note: sweep harvest (12s boot capture)

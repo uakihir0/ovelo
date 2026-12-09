@@ -1,0 +1,5 @@
+package: com.kunzisoft.keyboard.switcher
+captured: 2026-12-09
+hash: 4b823ca6
+colors: 887
+note: sweep harvest (12s boot capture)

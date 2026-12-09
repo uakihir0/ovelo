@@ -1,0 +1,5 @@
+package: io.simplelogin.android.fdroid
+captured: 2026-12-09
+hash: 4b823ca6
+colors: 1207
+note: sweep harvest (12s boot capture)

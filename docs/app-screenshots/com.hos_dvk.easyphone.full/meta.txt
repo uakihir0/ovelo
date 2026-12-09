@@ -1,0 +1,5 @@
+package: com.hos_dvk.easyphone.full
+captured: 2026-12-09
+hash: 4b823ca6
+colors: 25395
+note: sweep harvest (12s boot capture)
