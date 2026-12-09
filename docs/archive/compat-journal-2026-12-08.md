@@ -20831,3 +20831,25 @@ New census top after absorption: `ParserKt.getJavaObjectType` (4536 —
 ktor TLS machinery), ConcurrentHashMap internals (~3200 each — the
 desugared j$ CAS machinery, stateful and risky), `ClassReference.hashCode`
 (2638 — candidate), `KClassExtKt.getFullName` (2100 — candidate).
+
+## cont.850 — ContinuationImpl.getContext fast path; kotlin-reflection cascade scoped
+
+`ContinuationImpl.getContext` (1159 frames/200k) is a pure `_context`
+field read — the trailing getClass in the dex is a discard-result null
+check artifact, so the fast path falls through on null/missing fields
+to preserve the genuine NPE. Census-validated absent post-build; dexrt
+538/538 green.
+
+Remaining cascade analysis (scoped for later, NOT implemented): the
+census top is now one interconnected kotlin-reflection chain —
+koin's `getFullName` (2100) does a CHM lookup keyed by KClass per DI
+resolution; every lookup computes `ClassReference.hashCode` (2638)
+which calls `getJavaObjectType` (4536) plus the desugared j$ CHM CAS
+machinery (~9200 combined). Exact semantics extracted:
+`ClassReference.jClass` is a plain dex field; hashCode =
+`getJavaObjectType(this).hashCode()` where getJavaObjectType returns
+the jClass itself for non-primitive classes (sparse-switch over the 9
+primitive names mapping to wrapper classes). A correct fast path needs
+the host-side identity-hash semantics of java.lang.Class objects plus
+a primitive-name escape hatch — implementation deferred until the
+Class object's hashCode machinery is verified host-side.

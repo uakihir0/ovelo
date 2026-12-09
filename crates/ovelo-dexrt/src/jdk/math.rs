@@ -943,6 +943,12 @@ pub(crate) fn call(
         "intValue" | "intValueExact" => Some(Some(V::I32(tf as i32))),
         "shortValue" | "shortValueExact" => Some(Some(V::I32(tf as i16 as i32))),
         "byteValue" | "byteValueExact" => Some(Some(V::I32(tf as i8 as i32))),
+        "toBigInteger" | "toBigIntegerExact" => {
+            // Truncate toward zero, then build a real BigInteger —
+            // HSQLDB number parsing round-trips through this.
+            let t = tf.trunc();
+            Some(Some(big_to_bi(vm, num_bigint::BigInt::from(t as i128))))
+        }
         _ => None,
     })
 }

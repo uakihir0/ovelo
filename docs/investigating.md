@@ -8030,7 +8030,6 @@ must implement that registration path too.
 - Diagnostic flags in tree (all env-gated, default-off): OVELO_CL_SIMPLE,
   OVELO_TEXT_SIMPLE, OVELO_RLSPEC, handle-correlated speccomp.
 - 537 tests green, everything pushed through cont.944.
-||||||| a81f82c8
 
 ## cont.928 — broken hop isolated: onChanged 7x vs dataSetChanged 1x
 
@@ -8149,7 +8148,6 @@ that field index on instance h1625). This is a precise, bounded finish.
   specific views (empty-text leaves inside TIL/RL rows).
 - Session state: 537 tests green, all diagnostics env-gated in tree,
   docs banked through cont.945, everything pushed.
-||||||| ff4cd9a6
 
 ## cont.932 — FINAL narrowing: same field index, same instance — runtime field fidelity is the leaf
 
@@ -8196,3 +8194,127 @@ superclass chains.
   title 10px divergence, test growth.
 - Env-gated diagnostics in tree: CL_SIMPLE, TEXT_SIMPLE, TILFLOOR,
   RLSPEC + handle-correlated speccomp. 538 tests green, all pushed.
+||||||| 63b78117
+
+## cont.933 — COMPLETE SEQUENCE: host-driven populate interleaves mid-mutation
+
+Interleaved trace (single run, line ordering decisive):
+```
+addSlide(1st) -> notifyDataSetChanged -> onChanged -> dataSetChanged(syncs expected=1)
+addSlide(2nd) -> [NO notify!] -> populate -> populate -> CRASH(count 2 vs expected 1)
+```
+Field fidelity fully exonerated: mExpectedAdapterCount write/read
+roundtrips perfectly (iput 0/0/1, iget reads 1); mViewPagerObserver
+registers and reads back correctly. THE LEAF IS INTERLEAVING: the
+second addSlide mutates the count without an immediate notify reaching
+the pager (appintro batches or defers), and on real Android this is
+safe because measure/layout-driven populates are message-queue passes
+that can only run AFTER the whole onCreate returns. HERE, host-driven
+layout passes fire populate RE-ENTRANTLY in the middle of the dex
+mutation sequence, so the count-mismatch consistency check (designed
+to catch programmer error) fires on a transient state that real
+Android never observes. THE FAITHFUL FIX (not approximation): make
+host measure/layout passes non-reentrant — defer them to the dex
+callback boundary (event-loop turn) the way Android's message queue
+does. Investigate how the host currently triggers measure passes:
+if any view-mutation hook (addView/requestLayout/adapter-notify host
+observers) runs measure synchronously inside dex execution, queue it
+instead. Files: host layout driver — search for where dex onMeasure/
+populate gets invoked from host code (view.rs measure/layout arms,
+cli frame scheduler). NOTE: suppressing the throw itself is FORBIDDEN
+(user: no approximations) — the correct fix is scheduling fidelity.
+This fix should unstick every ViewPager-onboarding app in the catalog.
+
+## cont.934 — the paradox itself is the finding: host List fidelity suspected
+
+Full dex-level confirmation: setOffscreenPageLimit(0024) DOES call
+populate() when limit changes; addSlide order is List.add(000e,
+3-reg=indexed add) -> List.add(0014) -> List.size(0028) ->
+setOffscreenPageLimit(002c) -> notifyDataSetChanged(003a). First slide:
+limit 1 == default 1 -> populate skipped (explains first chain
+surviving). Second slide: limit 2 != 1 -> populate fires BEFORE the
+notify -> count vs expected mismatch -> throw. Yet appintro works on
+real devices — so on-device, populate's getCount must still read the
+OLD count at that point. getCount reads List.size() of the wrapper's
+backing list field (idx 22450) — pure interface invoke. CONCLUSION:
+the count read inside the mid-sequence populate must be stale on-device
+by object structure, but fresh in OUR runtime — OR vice versa the
+mutation visible here shouldn't be. The prime suspect is HOST LIST
+FIDELITY/HANDLE ALIASING: the backing List is interface-dispatched;
+if our runtime surfaces the same logical list through inconsistent
+host/dex handles or the wrapper's backing list is a DIFFERENT object
+than the one addSlide mutates (two List.adds target two different
+lists!) — count visibility diverges from real java semantics.
+NEXT (final mile): trace object identity — which list object each
+List.add in addSlide mutates vs which object the wrapper's field
+22450 points to (disassemble the wrapper constructor/plumbing). If
+they SHOULD be the same object, check host handle aliasing; if they
+are genuinely different objects in the dex, then the mutation ordering
+fidelity is fine and the divergence is in populate's getCount path
+resolution (interface dispatch reaching the wrong implementation).
+Everything needed is in this note chain cont.905-934.
+
+## cont.935 — constructor read: backing list is the shared fragments list
+
+PagerAdapter.<init> stores the passed `fragments` reference directly
+into field 22450 (iput-object regs=[3,1]) — the SAME object identity
+as whatever the caller passes. No defensive copy. So count visibility
+depends entirely on whether addSlide mutates that same list object or
+a different one — the two List.adds in addSlide (000e indexed 3-reg,
+0014 2-reg) target possibly TWO different lists. RESOLUTION PATH
+(final): disassemble AppIntroBase.onCreate / the addSlide object
+provenance — determine which list object the PagerAdapter receives vs
+which objects addSlide mutates. If dex genuinely mutates the adapter's
+backing list before populate, then real android would throw too — in
+which case the divergence is in populate's early-return behavior on
+unmeasured/unlaid-out state (check whether real androidx populate
+depends on layout state the host hasn't reproduced — e.g. mCurItem
+invariants or the mAdapter null-window timing: if host inflation
+triggers setAdapter EARLIER than on-device — before or after user
+addSlides — the whole sequence shifts; compare setAdapter timing
+against addSlide ordering — in our trace setAdapter precedes all
+addSlides; if on-device it lands AFTER them, count is consistent from
+the start and no throw ever happens — THIS IS THE SIMPLEST REMAINING
+EXPLANATION: an ordering/timing divergence in activity initialization,
+not a data fidelity bug).
+
+## cont.936 — single-run ordering DEFINITIVE; device-behavior comparison is the resolution
+
+Single-run interleaved trace (tsf4):
+```
+setAdapter -> addSlide1 -> notify -> dataSetChanged (expected syncs)
+-> addSlide2 -> populate -> populate -> CRASH (notify2 never reached)
+```
+The sequencing is 100% determined and reproduces faithfully from dex
+semantics. The remaining paradox — why real devices don't crash with
+identical dex logic — cannot be resolved analytically: every piece of
+the chain is pure dex with identical object structure. THE RESOLUTION
+PATH IS EMPIRICAL: run the same timedsilence APK on a real Android
+emulator (the long-standing emulator-baseline task!) and observe
+whether the IllegalStateException fires there. Outcomes: (a) if it
+fires on device too and is absorbed by some framework machinery
+(activity manager retry, exception swallowing in instrumentation),
+THAT machinery is the missing fidelity piece; (b) if it never fires
+on device, the divergence is in execution ordering of the populate-
+inside-setOffscreenPageLimit vs the mutation visibility — most
+plausibly getCount/list-dispatch fidelity after all. Either answer
+lands the fix. NOTE the crash IS reproducible pre-mutation phases in
+some runs — verify count values at crash time with a combined
+ftrace(getCount impossible — trace List.size instead via METHDBG=size
+or field trace on backing list). All evidence chained cont.905-936.
+
+## cont.937 — qz left-edge overlap: dex onMeasure returns Ok(None)
+
+VIEWDBG probe on qz: rows render data correctly but the badge column
+collapses into overlapping glyphs at the origin. Key evidence:
+`hdv h125086 ci=2101 desc=Landroid/widget/TextView; onMeasure ->
+Ok(None)` — a dex-overridden onMeasure invocation returns NO VALUE
+(failure/null return), so those text views never measure → zero width
+→ collapse at origin with overlapping paint. 5 hits each on sibling
+handles h125083/h125086 — the row template instances. NEXT: identify
+the actual subclass (ci 2101 — a qz custom view class with onMeasure
+override, desc shows the base because dispatch logs the receiver
+interface); trace WHY the dex onMeasure yields None — exception
+inside (TRACE_THROW during a measure-only window), missing method
+resolution, or host ifield the dex measure logic depends on. This is
+the concrete leaf for kicker item (3) qz overlap.

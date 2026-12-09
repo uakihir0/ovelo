@@ -10764,7 +10764,7 @@ impl Vm {
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
-                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, No }
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, No }
                     let kind = {
                         thread_local! {
                             static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
@@ -10840,6 +10840,16 @@ impl Vm {
                                         // falls through with zero mutation
                                         // risk.
                                         8u8
+                                    } else if s.1 == "getContext"
+                                        && s.0 == "Lkotlin/coroutines/jvm/internal/ContinuationImpl;"
+                                        && s.2 == "()Lkotlin/coroutines/CoroutineContext;"
+                                    {
+                                        // Pure field read: returns _context
+                                        // (the trailing getClass in dex is a
+                                        // discard-result null check — if the
+                                        // field is null we fall through so
+                                        // the dex body throws the real NPE).
+                                        9u8
                                     } else {
                                         0u8
                                     }
@@ -10857,6 +10867,7 @@ impl Vm {
                             6 => SfKind::SwCap,
                             7 => SfKind::IsPop,
                             8 => SfKind::KoinEq,
+                            9 => SfKind::CtxRead,
                             _ => SfKind::No,
                         }
                     };
@@ -10914,6 +10925,33 @@ impl Vm {
                         }
                     }
                     match kind {
+                        SfKind::CtxRead => {
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
+                                        let ci = *class_idx;
+                                        if let Some(fid) = self.find_field_by_name(ci, "_context", false, None) {
+                                            let v = match self.heap.get(h) {
+                                                Some(Obj::Instance { fields, .. }) => {
+                                                    fields.get(&fid).copied()
+                                                }
+                                                _ => None,
+                                            };
+                                            // Null/missing falls through:
+                                            // the dex body's discard-result
+                                            // getClass on a null _context is
+                                            // a genuine NPE the guest may
+                                            // depend on.
+                                            if let Some(v @ V::Ref(r)) = v {
+                                                if r != 0 {
+                                                    return Ok(void_resolved(Some(v)));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         SfKind::KoinEq => {
                             if let (Some(V::Ref(h)), Some(other)) =
                                 (args.first().copied(), args.get(1).copied())
