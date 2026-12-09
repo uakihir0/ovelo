@@ -5226,3 +5226,19 @@ persistence-using apps MUST wipe the app data dir for clean negatives.
 HSQLDB LockFile WrongLengthException spam persists (internally caught,
 retried) — remaining leaf is in the exact length/exists timing semantics
 of the poll loop, benign since the database itself opens and serves rows.
+
+## cont.875 — libresudoku fixed: Thread.getDefaultUncaughtExceptionHandler null
+
+The black-screen chain was a one-line platform contract: kotlin startup
+does `Thread.getDefaultUncaughtExceptionHandler()` and casts it non-null
+("null cannot be cast to non-null type java.lang.Thread.UncaughtExceptionHandler"
+at MainActivity.onCreate +001c). The runtime returned null per bare-JVM
+semantics, but on real Android the runtime installs a default handler
+during process startup (RuntimeInit) so the value is never null in
+practice. Returning a non-null host shell (memoized) unfroze onCreate;
+LibreSudoku now renders a full interactive-looking 9x9 sudoku board with
+real puzzle digits (evidence: docs/app-screenshots/libresudoku-sudoku-board.png).
+Broad impact expected: crash-reporting initialization of this shape is
+extremely common in kotlin apps. Remaining defects in the capture:
+compose screen state jumps straight into a game rather than the menu,
+settings gear overlaps title text, pill button label missing.

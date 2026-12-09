@@ -5112,11 +5112,23 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Empty,
             )))
         }
-        // AOSP contract: null until a default handler is installed —
-        // callers branch on the null to pick their own reporting path.
-        "getDefaultUncaughtExceptionHandler" => {
-            Some(Some(vm.default_uncaught_handler.unwrap_or(V::Ref(0))))
-        }
+        // Effective Android behavior: the runtime installs a default
+        // handler during process startup (RuntimeInit), so the value is
+        // never null on a real device. Crash-reporting initializers
+        // (`getDefaultUncaughtExceptionHandler() as` non-null casts in
+        // kotlin startup paths) depend on that invariant.
+        "getDefaultUncaughtExceptionHandler" => Some(Some(match vm.default_uncaught_handler {
+            Some(h) => h,
+            None => {
+                let h = host(
+                    vm,
+                    "Ljava/lang/Thread$UncaughtExceptionHandler;",
+                    HostState::Empty,
+                );
+                vm.default_uncaught_handler = Some(h);
+                h
+            }
+        })),
         "<init>" => {
             // Thread(Runnable[, name]) / Thread(group, Runnable, …):
             // remember the first Runnable-ish arg so `start` can run it.
