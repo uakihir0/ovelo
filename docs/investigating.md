@@ -8795,3 +8795,32 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
   shows raw class indexes (useless) — print class names via
   vm.class_name(ci) instead.
 - Everything pushed; 541 tests green.
+
+## cont.964 — fillmine failure pinpointed to find_method_on_chain_sig: getFillColor/getColor NOT FOUND on the chain (2026-12-10)
+
+- kpbw6 branch logging decisive: failure mode counts —
+  fillmine-nomethod getColor 83x, getFillColor 78x (dominant),
+  fillmine-zero resting=0 13x, success 8x. The dex invocation never
+  happens: the METHOD LOOKUP fails walking the class chain.
+- ci values (0x100001671 etc) are valid GIdx encodings (bit32 = dex
+  group tag), not corruption. So for MaterialShapeDrawable instances
+  the chain walk legitimately fails to find methods that material
+  shapes DO declare — meaning either:
+  (a) the instance's class index is NOT the dex MaterialShapeDrawable
+      class — the objects may be host shells or wrong-class objects
+      whose chain lacks the methods (inflation creating mis-typed
+      drawables — the cont.950 inflation-time chain!);
+  (b) multi-dex superclass re-encoding gx(gd(cg), sup) breaks for
+      classes whose superclass is in a DIFFERENT dex group — superclass
+      resolution across dex files may produce an index def_loc_of can't
+      resolve, terminating the walk before reaching the declaring class.
+- NEXT EXACT STEPS (cheap, no probe needed for (a)):
+  1. Unit test: load the KeePassDX dex set, resolve the
+     MaterialShapeDrawable class, walk find_method_on_chain_sig for
+     getFillColor — if found, theory (a) confirmed: the probe-time
+     objects are mis-typed shells, and the fix is in the inflation-time
+     drawable materialization typing (the cont.950 thread).
+  2. If not found, theory (b): fix the cross-dex superclass re-encode.
+- Also actionable now: fillmine-zero 13x — resting color genuinely 0
+  for some shapes (transparent fills — correct behavior, no action).
+- Everything pushed through cont.964; 541 tests green.
