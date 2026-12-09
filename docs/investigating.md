@@ -9027,3 +9027,28 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
      out-of-range ordinal vs out-of-range type index definitively.
 - Everything pushed through cont.969; 541+ tests green; instrumentation
   permanently in place.
+
+## cont.970 — runtime loads LAUNCHER-DEFINING dex first: ordinal 0 is NOT classes.dex — canon/encoding verified correct, final discriminator spec'd (2026-12-10)
+
+- CLI main.rs:2267: the launcher-defining dex loads FIRST (ordinal 0)
+  "so its refs become canonical identities" — for KeePassDX classes.dex
+  (with MaterialShapeDrawable) is ordinal 1+. This explains ordinal-1
+  instance class indexes — legitimate, not corruption.
+- Verified correct in source: gi() encodes gx(di,i) properly in the
+  interpreter; new-instance and alloc_instance_interned both store
+  canon(ty); add_dex populates defs per-dex; caches clear correctly
+  except type_desc_cache (harmless — keyed by full GIdx).
+- The remaining failure mode must be inside type_desc_of's lookup
+  itself: either (a) dexes.len() at runtime smaller than expected —
+  multi-dex merge failing silently for later dexes (add_dex errors
+  swallowed?) — check KeePassDX dex count vs runtime dexes.len(); or
+  (b) canon() produced the index when fewer dexes were loaded and
+  ordinal re-shuffling — no wait, ordinals are stable once assigned.
+- NEXT EXACT STEP (final discriminator, one probe): log inside
+  type_desc_of's failure branch — g, gd(g), gl(g), self.dexes.len(),
+  and dexes[gd].type_ids_len if in range. If dexes.len() is 1-2 while
+  the APK has more classes*.dex, the multi-dex merge is the root defect
+  (add_dex error swallowed in CLI loop — check `v.add_dex(d)?` path).
+  If len is correct, the type index itself is out of range — canon
+  producing garbage — trace type_index_of for the specific desc.
+- Everything pushed through cont.970; 541+ tests green.
