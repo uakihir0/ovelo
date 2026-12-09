@@ -10066,3 +10066,11 @@ are invalid. Table regeneration uses the current toolchain only.
      channel order/alpha premultiplication there.
   3. Both fixes get before/after evidence per the established pattern.
 - 548 tests green; everything pushed through cont.991.
+
+## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
+
+F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
+46-51 combined: 143/144 render; the single zero (glucosio splash-stall)
+plus one correct self-exit (healthconnect). Truth batch5: 9 more
+comparisons — high-ratio cases (leafpad 3.4, hiit 4.8) flagged for
+duplication-vs-state review.
