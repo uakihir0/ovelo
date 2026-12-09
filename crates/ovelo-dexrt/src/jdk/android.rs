@@ -5433,6 +5433,15 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            // Messenger IPC endpoints collapse to a single binder token —
+            // cross-process delivery is out of scope, but the token must
+            // exist so comparisons and death-recipient bookkeeping work.
+            // These guards must precede the shared "send" arm below:
+            // Messenger.send is void while the Message-path arm returns 1.
+            "getBinder" if class == "Landroid/os/Messenger;" => {
+                Some(Some(host(vm, "Landroid/os/Binder;", HostState::Empty)))
+            }
+            "send" if class == "Landroid/os/Messenger;" => Some(None),
             "recycle" | "send" | "sendMessage" | "sendMessageDelayed" | "sendEmptyMessage" => {
                 Some(if name.starts_with("send") {
                     Some(V::I32(1))
@@ -5440,13 +5449,6 @@ pub(crate) fn call(
                     None
                 })
             }
-            // Messenger IPC endpoints collapse to a single binder token —
-            // cross-process delivery is out of scope, but the token must
-            // exist so comparisons and death-recipient bookkeeping work.
-            "getBinder" if class == "Landroid/os/Messenger;" => {
-                Some(Some(host(vm, "Landroid/os/Binder;", HostState::Empty)))
-            }
-            "send" if class == "Landroid/os/Messenger;" => Some(None),
             "getData" | "peekData" | "getMessenger" => Some(Some(V::Ref(0))),
             "getWhen" | "getSendingUid" => Some(Some(V::I64(0))),
             "setData" | "copyFrom" => Some(None),
@@ -12212,17 +12214,6 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     vm,
                     this,
                     view::P_DIALOG_MESSAGE,
-                    args.get(1).copied().unwrap_or(V::Ref(0)),
-                );
-            }
-            None
-        }
-        "setTitle" => {
-            if let Some(V::Ref(this)) = args.first().copied() {
-                pseudo_set(
-                    vm,
-                    this,
-                    view::P_DIALOG_TITLE,
                     args.get(1).copied().unwrap_or(V::Ref(0)),
                 );
             }

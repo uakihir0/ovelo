@@ -10109,3 +10109,37 @@ white empty space so tiny absolute content differences inflate the
 ratio. High-ratio cases split into: true duplication/artifact defects
 (leafpad black blob) vs benign sparse-reference inflation (hiit) —
 human review remains the discriminator.
+
+## cont.986 — kiba zero-render regression: UDP blocking receive froze the VM
+
+wave52 measured kiba at 0 (baseline 194 since census40b/c). Bisect plus
+dex archaeology:
+
+- MainActivity.onStart calls PlussyDisplay.startNetworking, which spawns
+  a thread running a broadcast-discovery loop: DatagramSocket on port
+  60000 with setSoTimeout(2000), then receive in a tight loop forever.
+- The UDP implementation (f11d58ce) made receive genuinely blocking on
+  the host socket — while the caller holds the VM lock. Each iteration
+  blocked the entire runtime for up to 2s, and the tight catch-and-loop
+  never released the lock at all: the main thread never advanced past
+  onPostCreate. No window, no callbacks, no exceptions — total silence.
+- The window-token null-before-attach fix (24cf0ad5) was initially
+  suspected because the regression window matched; exonerated by the
+  mechanism analysis (kiba never reads getWindowToken on this path).
+
+FIX: udp_bind now creates the host socket non-blocking; receive loops in
+15ms slices — each empty poll suspends the worker coroutine via
+suspend_worker_until (the same machinery Thread.sleep uses), releasing
+the VM lock so the main thread keeps running. Deadline honored for
+SocketTimeoutException; close() mid-receive surfaces SocketException.
+Main-thread receives fall back to short real sleeps (network-on-main is
+broken app behavior either way).
+
+VERIFIED: kiba 194 colors again (exactly baseline, full 5-callback
+cascade + dispatch done); gmdice canary 1158 pixel-exact; 548 tests
+pass.
+
+Adjacent cleanup: consolidated two shadowing violations introduced this
+window — Messenger.send arm reorder (void vs int result), duplicate
+AlertDialog setTitle arm removed (the older dialog_set_title path also
+refreshes visible dialogs; strictly superior).
