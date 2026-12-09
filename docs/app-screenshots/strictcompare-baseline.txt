@@ -1,4 +1,4 @@
-strict-compare v2 (best-truth-page) coverage: 227
+strict-compare v2 (best-truth-page) coverage: 228
    11.2  96.2%w30 de.buttercookie.simbadroid
    15.7  88.4%w30 com.aistra.hail
    23.2  94.0%w30 com.pep1lo.bakerspercentagecalculator
@@ -159,6 +159,7 @@ strict-compare v2 (best-truth-page) coverage: 227
   232.0  44.4%w30 com.anysoftkeyboard.languagepack.hungarian_oss
   232.0   0.2%w30 com.mkulesh.micromath.plus
   235.4  36.6%w30 br.com.gualandi.dailypill
+  238.3  20.4%w30 com.knirirr.beecount
   238.4   2.2%w30 agrigolo.opendrummer
   244.7  30.7%w30 com.anysoftkeyboard.languagepack.danish
   252.5   0.1%w30 com.maze_squirrel
