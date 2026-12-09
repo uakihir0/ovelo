@@ -11005,3 +11005,18 @@ app class fluctuates with resolver state. Watchlist.
   fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
   (3-dex APK, class in non-ordinal-1 dex).
 - 555+1 tests green; everything pushed.
+
+## cont.1011 — entry screen transformed: fields render at real widths, 12px ratchet broken (2026-12-11)
+
+- kpul1 evidence (docs/evidence/keepassdx-entry-fields-render-kpul1.png):
+  the unlock flow now reaches the vault entry view — Username label +
+  value "u", Password label + bullet, copy/visibility icons, NestedEntry
+  title all render at plausible widths. The 12/100/124 ratchet collapse
+  is broken on this screen — the combined effect of the real
+  font-advance measure widths, the measureText lane-aware extraction,
+  and the owner-drawn bitmap-adoption fix.
+- REMAINING on entry: toolbar nav/overflow white squares (the oversized
+  white icon item), bottom-icon artifacts, spacing. The chainwalk
+  runtime-wide method-resolution failure (multi-dex anonymous classes)
+  is still open — manual chainwalk trace instrumentation is in place
+  gated on MaterialCardViewHelper + OVELO_IMGDBG2.
