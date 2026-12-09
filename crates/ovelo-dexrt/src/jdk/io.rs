@@ -207,7 +207,10 @@ pub(crate) fn call(
     } else if class == "Ljava/io/RandomAccessFile;"
         && matches!(
             name,
-            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel"
+            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel" | "read"
+            | "readInt" | "readLong" | "readShort" | "readUnsignedShort" | "readByte"
+            | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat" | "readDouble"
+            | "readFully" | "skipBytes"
         )
     {
         let mut out = None;
@@ -215,6 +218,122 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
+        if matches!(
+            name,
+            "read" | "readFully" | "readInt" | "readLong" | "readShort" | "readUnsignedShort"
+                | "readByte" | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat"
+                | "readDouble" | "skipBytes"
+        ) {
+            use std::io::{Read as _, Seek as _};
+            // Scoped borrows: pull bytes out of the host file first, then
+            // patch the guest array — the two heap borrows never overlap.
+            if name == "skipBytes" {
+                let n = i64v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as u64;
+                let took = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let pos = f.stream_position().unwrap_or(0);
+                        let end = f.metadata().map(|m| m.len()).unwrap_or(0);
+                        let took = n.min(end.saturating_sub(pos));
+                        let _ = f.seek(std::io::SeekFrom::Start(pos + took));
+                        took
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(took as i32))));
+            }
+            if name == "read" || name == "readFully" {
+                if args.len() == 1 && name == "read" {
+                    let mut b = [0u8; 1];
+                    let n = match vm.heap.get_mut(this) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => f.read(&mut b).unwrap_or(0),
+                        _ => 0,
+                    };
+                    return Ok(Some(Some(if n == 0 { V::I32(-1) } else { V::I32(b[0] as i32) })));
+                }
+                let arr = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let len = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(usize::MAX);
+                let cap = match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data.len().saturating_sub(off).min(len),
+                    _ => 0,
+                };
+                let mut buf = vec![0u8; cap];
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        if name == "readFully" {
+                            match f.read_exact(&mut buf) {
+                                Ok(()) => cap,
+                                Err(_) => 0,
+                            }
+                        } else {
+                            f.read(&mut buf).unwrap_or(0)
+                        }
+                    }
+                    _ => 0,
+                };
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    for (i, b) in buf.iter().take(n).enumerate() {
+                        if off + i < data.len() {
+                            data[off + i] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+                if name == "readFully" {
+                    return Ok(Some(None));
+                }
+                return Ok(Some(Some(if n == 0 && cap != 0 {
+                    V::I32(-1)
+                } else {
+                    V::I32(n as i32)
+                })));
+            }
+            // Fixed-width big-endian DataInput reads.
+            let width = match name {
+                "readLong" | "readDouble" => 8usize,
+                "readInt" | "readFloat" => 4,
+                "readShort" | "readUnsignedShort" | "readChar" => 2,
+                _ => 1,
+            };
+            let mut b = [0u8; 8];
+            let ok = match vm.heap.get_mut(this) {
+                Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) => f.read_exact(&mut b[..width]).is_ok(),
+                _ => false,
+            };
+            if !ok {
+                return Err(vm.throw_builtin("Ljava/io/EOFException;", "EOF in RandomAccessFile"));
+            }
+            let v: i64 = b[..width].iter().fold(0i64, |a, x| (a << 8) | (*x as i64));
+            if name == "readBoolean" {
+                return Ok(Some(Some(V::I32(if v != 0 { 1 } else { 0 }))));
+            }
+            if width <= 4 {
+                let x = match (name, width) {
+                    ("readByte", 1) => v as i8 as i32,
+                    ("readShort", 2) => v as i16 as i32,
+                    _ => v as u32 as i32,
+                };
+                return Ok(Some(Some(V::I32(x))));
+            }
+            return Ok(Some(Some(V::I64(v))));
+        }
         let write_bytes: Vec<u8> = if name == "write" {
             if args.len() == 2 && !matches!(args.get(1), Some(V::Ref(_))) {
                 vec![i64v(args[1]) as u8]

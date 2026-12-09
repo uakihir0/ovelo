@@ -4952,6 +4952,36 @@ NEXT concrete steps:
    white slabs may NOT be the icons but something else in the button
    — verify via bmpdraw first).
 
+## cont.869 — qz object@ row label: complete evidence chain
+
+The `object@264` row label in qz (com.vonglasow.michael.qz) is now
+fully explained end-to-end:
+
+1. qz rows are built by `MainActivity$MessageAdapter extends
+   ArrayAdapter` with a dex `getView` override (verified via
+   methscan dex dump — new example tool `crates/ovelo-cli/examples/methscan.rs`).
+2. Row materialization correctly calls the virtual dex `getView` FIRST
+   (view.rs:4522) — but the override CRASHES: TRACE_THROW shows
+   `MessageWrapper.getCountry(AlertC$Message) +001a ->
+   NullPointerException` propagating through `getView +0080`,
+   repeatedly, for every row.
+3. The host framework `array_adapter_get_view` fallback then runs and
+   renders the item's identity string `object@<h>` — correct fallback
+   behavior, wrong outcome.
+4. Root cause depth: qz ships an HSQLDB location database in assets
+   (`assets/ltdb.script` etc — the org.hsqldb classes in the dex are
+   the embedded pure-java database engine). `getCountry` resolves TMC
+   location codes through this db; the query returning null means the
+   HSQLDB machinery (asset extraction + file-io + possibly NIO) does
+   not complete. This is the same silent-non-crash failure class as
+   simbadroid's SMB server: no exceptions escape, the feature just
+   silently doesn't work.
+
+Not fixed — the db-engine io depth is parallel infrastructure. But the
+chain demonstrates the diagnostic value of TRACE_THROW: the crash was
+completely invisible in normal logs because row materialization
+swallows the exception into the fallback path.
+
 ## cont.869 — toolbar slabs are NOT bitmap/rect/path ops in the recorded stream
 
 kp819 OPSDBG forensic (after intrinsic fix):
@@ -5018,3 +5048,75 @@ NEXT concrete steps:
    capture.
 3. The white toolbar band — trace the MaterialToolbar background chain
    (MaterialShapeDrawable nobmp — what fills its rect at composite).
+||||||| b466b2e6
+
+## cont.870 — JDBC + AQS: HSQLDB reaches live query engine, blocking semantics are the next leaf
+
+Chain of fixes landed for qz's embedded HSQLDB (evidence chain from
+cont.869):
+
+1. **DriverManager implemented**: driver registry + `getConnection`
+   delegation to registered dex drivers, PLUS JDBC4 ServiceLoader-style
+   auto-loading from the APK's `META-INF/services/java.sql.Driver`
+   (the file ships in qz's APK and names `org.hsqldb.jdbc.JDBCDriver`).
+   Verified: service-loading fires, driver registers, getConnection
+   delegates with the right URL.
+2. **AQS minimal state machine**: `java.util.concurrent.locks.AbstractQueuedSynchronizer`
+   was entirely absent — every dex subclass invocation of the inherited
+   state methods died unresolved. Implemented getState/setState/
+   compareAndSetState exactly, plus acquire/release families dispatching
+   the dex try-template overrides. KNOWN DEGRADATION: acquire is
+   single-pass — under cooperative threading a host-side spin would
+   starve the releasing thread, so after one failed try we proceed
+   rather than block (same philosophy as the existing no-op Lock shim).
+   Correct blocking semantics need the waiter-queue machinery and are
+   the documented next leaf.
+3. Result: HSQLDB now boots deep into `DataFileCache.getFromFile` —
+   the engine genuinely reads the 96MB `.data` file. FrameworkLogger's
+   log4j probes are benign optional-dependency noise.
+
+Remaining leaves (documented, unfixed):
+- `HsqlException.<clinit>` dies with `StringIndexOutOfBounds begin 6,
+  end 4, length 4` inside Error.error message formatting — the
+  sql-state-messages.properties lookup yields wrong content (resource
+  loading or properties-parsing fidelity), and the error-formatter
+  crash then poisons the whole exception class ("class initialization
+  previously failed" cascades).
+- Boot does not complete within 60s — either grinding the 96MB scan
+  through the interpreter or stuck on the degraded acquire semantics.
+- Row materialization swallows dex getView exceptions into the host
+  fallback — correct robustness, but it makes such chains invisible
+  without TRACE_THROW.
+
+The JDBC/AQS layer is independently valuable beyond qz: any app
+embedding a pure-java JDBC driver (and every j.u.c synchronizer user)
+now resolves further than before.
+
+## cont.871 — qz HSQLDB breakthrough: RAF read truncation chain (fixed)
+
+Full defect chain for the qz empty-screen, now resolved end-to-end:
+1. Asset extraction was NEVER broken — debug tracing proved the copy reads
+   the 96MB ltdb.data exactly once (1536 reads x 64KB) and writes it fully.
+   At t+18s the extracted file is complete (100663296 bytes).
+2. TRUNCATION ROOT CAUSE: `java.io.RandomAccessFile` host dispatch only
+   implemented write/seek/length/getChannel — **no read methods at all**.
+   HSQLDB reads its .data file through RAF; reads fell through silently,
+   readInt etc hit EOF, HSQLDB treated the database as corrupt and
+   rewrote it as an empty-header database — truncating 96MB to 16KB.
+   Symptom chain observed earlier (NodeAVLDisk EOFException, "S1000 IO
+   error RowInputBinary") was this re-initialization, not the extraction.
+3. Fix: full DataInput contract for RAF — read/readFully(byte[]) with
+   scoped heap borrows, big-endian readInt/readLong/readShort/readChar/
+   readFloat/readDouble/readByte/readBoolean/unsigned variants, skipBytes.
+4. Result: ltdb.data persists at full size, HSQLDB boots the real 96MB
+   database, queries return actual traffic-event rows, and the list UI
+   populates with live data ("Senieji Trakai → Vaidegiai", "Bull fight,
+   animals on roadway", "QZ-TMC 22:10 42 updates"). Evidence capture in
+   docs/app-screenshots.
+5. REMAINING LEAF: row title renders as `object@264` — adapter-row
+   toString/text extraction for dex row objects (known leaf cont.867).
+
+Also in this push: ResourceBundle real .properties loading (verified —
+HsqlException now formats real messages "S1000: IO error..."), JDBC
+DriverManager registry with ServiceLoader auto-scan, minimal AQS state
+machine (documented degraded blocking semantics).

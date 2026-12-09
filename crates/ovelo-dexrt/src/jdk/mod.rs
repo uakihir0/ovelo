@@ -3321,6 +3321,11 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
+    if class.starts_with("Ljava/sql/") {
+        if let Some(r) = sql_call(vm, class, name, sig, args)? {
+            return Ok(Some(r));
+        }
+    }
     if let Some(r) = universal(vm, class, name, sig, args)? {
         return Ok(Some(r));
     }
@@ -5757,6 +5762,27 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/text/DateFormatSymbols;" => &["Ljava/lang/Cloneable;", "Ljava/io/Serializable;", OBJ],
         "Ljava/text/DecimalFormatSymbols;" => &["Ljava/lang/Cloneable;", "Ljava/io/Serializable;", OBJ],
         "Ljava/util/concurrent/CountDownLatch;" => &[OBJ],
+        // j.u.c locks — AQS is the state-machine base every synchronizer
+        // (and dex subclasses like HSQLDB's CountUpDownLatch$Sync) sits on.
+        "Ljava/util/concurrent/locks/AbstractQueuedSynchronizer;" => &[
+            "Ljava/util/concurrent/locks/AbstractOwnableSynchronizer;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/locks/AbstractOwnableSynchronizer;" => {
+            &["Ljava/io/Serializable;", OBJ]
+        }
+        "Ljava/util/concurrent/locks/AbstractQueuedLongSynchronizer;" => {
+            &["Ljava/util/concurrent/locks/AbstractOwnableSynchronizer;", "Ljava/io/Serializable;", OBJ]
+        }
+        "Ljava/util/concurrent/locks/Lock;" | "Ljava/util/concurrent/locks/Condition;"
+        | "Ljava/util/concurrent/locks/ReadWriteLock;" => &[OBJ],
+        "Ljava/util/concurrent/locks/ReentrantLock;" => {
+            &["Ljava/util/concurrent/locks/Lock;", "Ljava/io/Serializable;", OBJ]
+        }
+        "Ljava/util/concurrent/locks/ReentrantReadWriteLock;" => {
+            &["Ljava/util/concurrent/locks/ReadWriteLock;", "Ljava/io/Serializable;", OBJ]
+        }
         "Ljava/util/concurrent/Semaphore;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/util/concurrent/TimeUnit;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/util/concurrent/Executor;"
@@ -5875,6 +5901,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/sql/Date;" | "Ljava/sql/Time;" | "Ljava/sql/Timestamp;" => {
             &["Ljava/util/Date;", OBJ]
         }
+        // ----- java.sql interfaces (JDBC) — pure-java embedded drivers
+        // (HSQLDB et al) implement these in dex; the hierarchy entries
+        // make check-cast/instanceof against them well-formed.
+        "Ljava/sql/Driver;" | "Ljava/sql/Connection;" | "Ljava/sql/Statement;"
+        | "Ljava/sql/PreparedStatement;" | "Ljava/sql/ResultSet;" | "Ljava/sql/DriverManager;"
+        | "Ljava/sql/ResultSetMetaData;" | "Ljava/sql/DatabaseMetaData;" | "Ljava/sql/CallableStatement;"
+        | "Ljava/sql/Savepoint;" | "Ljava/sql/Wrapper;" => &[OBJ],
         "Ljava/util/Calendar;" => &[
             "Ljava/io/Serializable;",
             "Ljava/lang/Cloneable;",
@@ -6941,6 +6974,199 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
 
 /// java.util.logging surface: loggers are identity-stable per name,
 /// all sinks are silent no-ops, levels carry their int values.
+/// JDBC `java.sql` host surface. The embedded pure-java drivers apps
+/// ship (HSQLDB in qz, SQLite-jdbc elsewhere) implement Connection/
+/// Statement/ResultSet entirely in dex — the ONLY link the framework
+/// must provide is `DriverManager`'s driver registry: drivers register
+/// themselves from their `<clinit>`, and `getConnection` delegates to
+/// each registered driver in order until one accepts the URL. Once a
+/// real dex Connection object comes back, every later call dispatches
+/// into dex naturally. Stubbing this surface (the previous behavior)
+/// made every query return a shell object with no data — qz's TMC
+/// location database silently answered null for every lookup.
+fn sql_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    sig: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
+    if class != "Ljava/sql/DriverManager;" {
+        return Ok(None);
+    }
+    fn registry(vm: &mut Vm) -> u32 {
+        if let Some(&h) = vm.fw_singletons.get("Ljava/sql/DriverManager;#drivers") {
+            return h;
+        }
+        let v = host(vm, "Ljava/sql/DriverManager;", HostState::List(vec![]));
+        if let V::Ref(h) = v {
+            vm.fw_singletons
+                .insert("Ljava/sql/DriverManager;#drivers".to_string(), h);
+            h
+        } else {
+            0
+        }
+    }
+    Ok(Some(match name {
+        "registerDriver" => {
+            let reg = registry(vm);
+            if let Some(V::Ref(d)) = args.first().copied() {
+                if d != 0 {
+                    if let Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) = vm.heap.get_mut(reg)
+                    {
+                        if !l.iter().any(|v| matches!(v, V::Ref(x) if *x == d)) {
+                            l.push(V::Ref(d));
+                        }
+                    }
+                }
+            }
+            None
+        }
+        "deregisterDriver" => {
+            let reg = registry(vm);
+            if let Some(V::Ref(d)) = args.first().copied() {
+                if let Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) = vm.heap.get_mut(reg)
+                {
+                    l.retain(|v| !matches!(v, V::Ref(x) if *x == d));
+                }
+            }
+            None
+        }
+        "getConnection" => {
+            // JDBC4 auto-loading: real DriverManager scans
+            // META-INF/services/java.sql.Driver through ServiceLoader and
+            // instantiates each listed class once, whose <clinit> then
+            // self-registers. Embedded drivers (HSQLDB ships exactly this
+            // file) otherwise never enter the registry.
+            if !vm.fw_singletons.contains_key("Ljava/sql/DriverManager;#scan") {
+                vm.fw_singletons
+                    .insert("Ljava/sql/DriverManager;#scan".to_string(), 0);
+                if let Some(bytes) = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.read("META-INF/services/java.sql.Driver"))
+                {
+                    let text = String::from_utf8_lossy(&bytes);
+                    for line in text.lines() {
+                        let cn = line.split('#').next().unwrap_or("").trim();
+                        if cn.is_empty() {
+                            continue;
+                        }
+                        let desc = format!("L{};", cn.replace('.', "/"));
+                        if vm.type_index_of(&desc).is_some() {
+                            if crate::dbg_flag("OVELO_SQLDBG") {
+                                eprintln!("[sqldbg] service-loading driver {desc}");
+                            }
+                            let _ = vm.instantiate(&desc);
+                        }
+                    }
+                }
+            }
+            let url = args.first().copied().unwrap_or(V::Ref(0));
+            // Properties argument: explicit for the (url, info) overload;
+            // for (url, user, password) build a Hashtable-backed Properties
+            // carrying the two keys, matching java.sql semantics.
+            let info = if sig == "(Ljava/lang/String;Ljava/util/Properties;)Ljava/sql/Connection;" {
+                args.get(1).copied().unwrap_or(V::Ref(0))
+            } else if sig == "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/sql/Connection;" {
+                let props = host(vm, "Ljava/util/Properties;", HostState::Map(vec![]));
+                if let (V::Ref(ph), Some(user), Some(pass)) =
+                    (props, args.get(1).copied(), args.get(2).copied())
+                {
+                    if ph != 0 {
+                        let ku = jstr(vm, "user");
+                        let kp = jstr(vm, "password");
+                        if let Some(Obj::Host {
+                            state: HostState::Map(m),
+                            ..
+                        }) = vm.heap.get_mut(ph)
+                        {
+                            m.push((ku, user));
+                            m.push((kp, pass));
+                        }
+                    }
+                }
+                props
+            } else {
+                V::Ref(0)
+            };
+            let reg = registry(vm);
+            let drivers: Vec<u32> = match vm.heap.get(reg) {
+                Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) => l
+                    .iter()
+                    .filter_map(|v| match v {
+                        V::Ref(h) if *h != 0 => Some(*h),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => vec![],
+            };
+            if crate::dbg_flag("OVELO_SQLDBG") {
+                eprintln!("[sqldbg] getConnection drivers={} sig={sig}", drivers.len());
+            }
+            let mut found = V::Ref(0);
+            for d in drivers {
+                if crate::dbg_flag("OVELO_SQLDBG") {
+                    eprintln!("[sqldbg] trying driver {d} url={}", sv(vm, url).unwrap_or_default());
+                }
+                match vm.call_virtual_rt(d, "connect", &[url, info]) {
+                    Ok(Some(conn)) if !is_null(conn) => {
+                        if crate::dbg_flag("OVELO_SQLDBG") {
+                            eprintln!("[sqldbg] driver {d} accepted url");
+                        }
+                        found = conn;
+                        break;
+                    }
+                    Ok(_) => {
+                        if crate::dbg_flag("OVELO_SQLDBG") {
+                            eprintln!("[sqldbg] driver {d} returned null (rejected url)");
+                        }
+                    }
+                    Err(e) => {
+                        if crate::dbg_flag("OVELO_SQLDBG") {
+                            match e {
+                        crate::E::Throw(th) => {
+                            let desc = class_of(vm, V::Ref(th));
+                            let msg = shallow_s(vm, V::Ref(th));
+                            eprintln!("[sqldbg] driver {d} connect threw {desc}: {msg}");
+                        }
+                        crate::E::Vm(oe) => {
+                            eprintln!("[sqldbg] driver {d} connect vm error: {oe:?}");
+                        }                    }
+                        }
+                    }
+                }
+            }
+            Some(found)
+        }
+        "getDrivers" => {
+            let reg = registry(vm);
+            // Real JDBC returns an Enumeration; few apps consume it —
+            // answer a null ref rather than a poisoned shell.
+            let _ = reg;
+            Some(V::Ref(0))
+        }
+        "println" | "setLogWriter" | "getLogWriter" | "setLoginTimeout" | "getLoginTimeout"
+        | "setLogStream" | "getLogStream" => {
+            if sig.starts_with("()") {
+                Some(stub_ret(vm, sig))
+            } else {
+                None
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
 fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     if class == "Ljava/util/logging/LogManager;" {
         return Some(match name {

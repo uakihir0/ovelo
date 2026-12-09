@@ -2856,6 +2856,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // existed, especially on a cold install store.
     let mut script_start: Option<std::time::Instant> = None;
     let mut script_pos = 0usize;
+    let mut script_done_logged = false;
     let mut waitidle_state: Option<(u64, std::time::Instant, std::time::Instant)> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
@@ -3005,6 +3006,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, meta));
                 }
             }
+        }
+        if !script_done_logged
+            && !script_events.is_empty()
+            && script_pos >= script_events.len()
+        {
+            script_done_logged = true;
+            eprintln!("[inputdbg] script complete pos={script_pos}");
         }
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {
