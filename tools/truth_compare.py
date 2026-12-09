@@ -43,5 +43,37 @@ def main():
     score = total / (len(rd) * 3 * 255)
     print(f"grid_diff={score:.3f}")
 
+    # Content-weighted diff: the naive score is dominated by large
+    # uniform backgrounds — a black-on-black blank render scores "close"
+    # to a content-rich dark screen (aggregator evidence). Exclude cells
+    # within tolerance of EACH image's own dominant (modal) color, then
+    # measure over the union of content cells. Also report content
+    # coverage: the fraction of non-background cells in each image —
+    # the single most honest structural density signal.
+    from collections import Counter
+
+    def dominant(data):
+        q = Counter(((r // 32, g // 32, b // 32) for (r, g, b) in data)).most_common(1)[0][0]
+        return (q[0] * 32 + 16, q[1] * 32 + 16, q[2] * 32 + 16)
+
+    def near(c, d, tol=40):
+        return abs(c[0] - d[0]) + abs(c[1] - d[1]) + abs(c[2] - d[2]) < tol
+
+    rd_dom, cd_dom = dominant(rd), dominant(cd)
+    r_content = [i for i, c in enumerate(rd) if not near(c, rd_dom)]
+    c_content = [i for i, c in enumerate(cd) if not near(c, cd_dom)]
+    union = sorted(set(r_content) | set(c_content))
+    cov_r = len(r_content) / len(rd)
+    cov_c = len(c_content) / len(cd)
+    if union:
+        ctotal = sum(
+            abs(rd[i][0] - cd[i][0]) + abs(rd[i][1] - cd[i][1]) + abs(rd[i][2] - cd[i][2])
+            for i in union
+        )
+        cdiff = ctotal / (len(union) * 3 * 255)
+    else:
+        cdiff = 0.0
+    print(f"content_diff={cdiff:.3f} ref_coverage={cov_r:.3f} cap_coverage={cov_c:.3f}")
+
 if __name__ == "__main__":
     main()
