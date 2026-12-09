@@ -20896,3 +20896,23 @@ clean. The census top is now the desugared j$ ConcurrentHashMap
 machinery itself (~11.7k frames combined: get 3031, transfer/CAS
 helpers h/j/b/H ~9500) driven by koin's per-resolution class-name
 cache lookups.
+
+## cont.853 — desugared ConcurrentHashMap.get fast path
+
+Dex-verified exact semantics from the desugared j$ build: spread is
+`(h ^ (h>>>16)) & 0x7fffffff`, tabAt is a volatile array read (plain
+read in the single-threaded interpreter), nodes carry R8-minified
+fields a=hash/b=key/c=val/d=next. The fast path resolves key.hashCode
+through the virtual dispatch (the fast-path layer absorbs the hot
+ClassReference/mirror shapes), walks the bucket chain reference-first,
+and returns ONLY on reference-equality hits or definite chain-end
+misses — anything needing key.equals, treebin/forwarding nodes
+(negative hashes), or unexpected shapes falls through to the dex body.
+Read-only traversal: zero mutation risk.
+
+Census validation: get 3031→1687 (reference hits absorbed; equals-
+needing lookups still dex). typing-verify PASS end-to-end. The
+remaining CHM cost is the PUT side (putVal f 1515, transfer/CAS
+helpers h/j/b/H) — mutation machinery, deliberately not fast-pathed:
+the CAS-transfer correctness surface is disproportionate to the
+remaining win. dexrt 541/541 green.

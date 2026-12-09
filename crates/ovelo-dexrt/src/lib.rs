@@ -10782,7 +10782,7 @@ impl Vm {
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
-                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, JotType, CrHash, No }
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, JotType, CrHash, ChmGet, No }
                     let kind = {
                         thread_local! {
                             static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
@@ -10887,6 +10887,22 @@ impl Vm {
                                         // the universal host hashcode of the
                                         // class object itself (2638 frames).
                                         11u8
+                                    } else if s.1 == "get"
+                                        && s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
+                                        && s.2 == "(Ljava/lang/Object;)Ljava/lang/Object;"
+                                    {
+                                        // Desugared CHM read-side chain:
+                                        // get+tabAt+unsafe volatiles are
+                                        // ~9.5k frames/200k of koin boot.
+                                        // Single-threaded interpreter —
+                                        // the volatile/CAS machinery is
+                                        // plain reads. Reference-equality
+                                        // hits and definite misses return
+                                        // exactly; anything needing
+                                        // key.equals or treebin/forwarding
+                                        // nodes falls through untouched
+                                        // (read-only — zero mutation risk).
+                                        12u8
                                     } else {
                                         0u8
                                     }
@@ -10907,6 +10923,7 @@ impl Vm {
                             9 => SfKind::CtxRead,
                             10 => SfKind::JotType,
                             11 => SfKind::CrHash,
+                            12 => SfKind::ChmGet,
                             _ => SfKind::No,
                         }
                     };
@@ -11093,6 +11110,98 @@ impl Vm {
                                             // class mirror objects.
                                             let hv = crate::jdk::lang::hashcode(self, &[V::Ref(jc)]);
                                             return Ok(void_resolved(Some(hv)));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::ChmGet => {
+                            fn obj_field(vm: &mut Vm, h: u32, fname: &str) -> Option<V> {
+                                let ci = match vm.heap.get(h) {
+                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                    _ => return None,
+                                };
+                                let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                match vm.heap.get(h) {
+                                    Some(Obj::Instance { fields, .. }) => {
+                                        Some(fields.get(&fid).copied().unwrap_or(V::Ref(0)))
+                                    }
+                                    _ => None,
+                                }
+                            }
+                            if let (Some(V::Ref(recv)), Some(key @ V::Ref(kh))) =
+                                (args.first().copied(), args.get(1).copied())
+                            {
+                                if recv != 0 && kh != 0 {
+                                    // key.hashCode() through the virtual
+                                    // dispatch — fast paths absorb the hot
+                                    // shapes (ClassReference, mirrors).
+                                    let hv = self
+                                        .call_virtual_rt(kh, "hashCode", &[])
+                                        .ok()
+                                        .flatten();
+                                    if let Some(V::I32(khash)) = hv {
+                                        let spread = ((khash ^ (khash >> 16)) & 0x7fff_ffff) as i32;
+                                        if let Some(V::Ref(tab)) = obj_field(self, recv, "a") {
+                                            if tab != 0 {
+                                                let arr = match self.heap.get(tab) {
+                                                    Some(Obj::Array { data, .. }) => data.clone(),
+                                                    _ => Vec::new(),
+                                                };
+                                                if !arr.is_empty() {
+                                                    let idx = ((arr.len() as i32 - 1) & spread) as usize;
+                                                    let mut cur = match arr.get(idx).copied() {
+                                                        Some(V::Ref(r)) => r,
+                                                        _ => 0,
+                                                    };
+                                                    let mut steps = 0;
+                                                    enum ChmOut { Ret(V), Miss, Bail }
+                                                    let out = loop {
+                                                        if cur == 0 { break ChmOut::Miss; }
+                                                        if steps >= 64 { break ChmOut::Bail; }
+                                                        steps += 1;
+                                                        let ehash = match obj_field(self, cur, "a") {
+                                                            Some(V::I32(v)) => v,
+                                                            _ => break ChmOut::Bail,
+                                                        };
+                                                        if ehash < 0 { break ChmOut::Bail; }
+                                                        if ehash == spread {
+                                                            if let Some(ek) = obj_field(self, cur, "b") {
+                                                                if ek == V::Ref(kh) {
+                                                                    match obj_field(self, cur, "c") {
+                                                                        Some(v) => break ChmOut::Ret(v),
+                                                                        None => break ChmOut::Bail,
+                                                                    }
+                                                                }
+                                                                // Reference
+                                                                // mismatch —
+                                                                // the dex would
+                                                                // run equals;
+                                                                // bail so it can.
+                                                                break ChmOut::Bail;
+                                                            }
+                                                            break ChmOut::Bail;
+                                                        }
+                                                        cur = match obj_field(self, cur, "d") {
+                                                            Some(V::Ref(n)) => n,
+                                                            _ => break ChmOut::Bail,
+                                                        };
+                                                    };
+                                                    match out {
+                                                        ChmOut::Ret(v) => {
+                                                            return Ok(void_resolved(Some(v)));
+                                                        }
+                                                        ChmOut::Miss => {
+                                                            return Ok(void_resolved(Some(V::Ref(0))));
+                                                        }
+                                                        ChmOut::Bail => {}
+                                                    }
+                                                } else {
+                                                    return Ok(void_resolved(Some(V::Ref(0))));
+                                                }
+                                            } else {
+                                                return Ok(void_resolved(Some(V::Ref(0))));
+                                            }
                                         }
                                     }
                                 }
