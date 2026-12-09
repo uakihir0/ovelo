@@ -6098,3 +6098,4 @@ from the dex getView binding REAL MessageWrapper fields — meaning the
 dex getView receives correct item objects through a DIFFERENT path
 than the host backing. Next: trace ArrayAdapter add/addAll/population
 — the backing list content is corrupted.
+ cont.887 followup: array_adapter_data scans adapter FIELD VALUES for the first list-like object — heuristic can bind the wrong field. If the scanned object's list_values yields view-hierarchy children, getItem returns view handles (explains h264 ListView). Fix direction: prefer the field actually written by ArrayAdapter constructors/add methods, or tag the backing at construction time instead of scanning.
