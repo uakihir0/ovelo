@@ -3811,6 +3811,34 @@ fn is_array_adapter_desc(vm: &Vm, class: &str) -> bool {
         || vm.assignable_desc(class, "Landroid/widget/ArrayAdapter;")
 }
 
+fn is_adapter_view_desc(vm: &Vm, class: &str) -> bool {
+    class.contains("AdapterView")
+        || class.contains("AbsListView")
+        || class.contains("ListView")
+        || class.contains("GridView")
+        || class.contains("Spinner")
+        || vm.assignable_desc(class, "Landroid/widget/AdapterView;")
+}
+
+fn adapter_view_live_count(vm: &mut Vm, view: u32) -> i32 {
+    let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return 0,
+    };
+    vm.call_virtual(adapter, "getCount", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or_else(|| {
+            let n = array_adapter_count(vm, adapter);
+            if n != 0 {
+                n
+            } else {
+                cursor_adapter_count(vm, adapter)
+            }
+        })
+}
+
 fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
     is_array_adapter_desc(vm, class)
         || class == "Landroid/widget/BaseAdapter;"
@@ -4373,7 +4401,12 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     }
     let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
         Some(V::Ref(h)) if h != 0 => h,
-        _ => return,
+        _ => {
+            pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(0));
+            mark_layout_requested(vm, view);
+            update_adapter_empty_state(vm, view);
+            return;
+        }
     };
     let row_list_v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
     let V::Ref(row_list) = row_list_v else {
@@ -5249,6 +5282,9 @@ pub(crate) fn call(
             }
             refresh_adapter_view(vm, this);
             Some(None)
+        }
+        "getCount" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(adapter_view_live_count(vm, this))))
         }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
@@ -28710,6 +28746,39 @@ mod tests {
             &[V::Ref(check)],
         );
         assert!(matches!(got, Ok(Some(Some(V::Ref(0))))));
+    }
+
+    #[test]
+    fn adapter_view_get_count_reflects_current_adapter() {
+        let mut vm = test_vm();
+        let list = vm.alloc_host("Landroid/widget/ListView;", HostState::Empty);
+        let cls = "Landroid/widget/ListView;";
+        let empty = crate::jdk::call(&mut vm, cls, "getCount", "()I", &[V::Ref(list)]);
+        assert!(matches!(empty, Ok(Some(Some(V::I32(0))))));
+
+        let items = vec![jstr(&mut vm, "one"), jstr(&mut vm, "two"), jstr(&mut vm, "three")];
+        let data = vm.alloc_host("Ljava/util/ArrayList;", HostState::List(items));
+        let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
+        pseudo_set(&mut vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setAdapter",
+            "(Landroid/widget/ListAdapter;)V",
+            &[V::Ref(list), V::Ref(adapter)],
+        );
+        let count = crate::jdk::call(&mut vm, cls, "getCount", "()I", &[V::Ref(list)]);
+        assert!(matches!(count, Ok(Some(Some(V::I32(3))))));
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setAdapter",
+            "(Landroid/widget/ListAdapter;)V",
+            &[V::Ref(list), V::Ref(0)],
+        );
+        let cleared = crate::jdk::call(&mut vm, cls, "getCount", "()I", &[V::Ref(list)]);
+        assert!(matches!(cleared, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]
