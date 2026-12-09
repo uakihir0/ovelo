@@ -6669,3 +6669,30 @@ present in obfuscated dexes (assetCookie/changingConfigurations strings
 exist in countforme classes.dex) so field_index_of resolution is not
 the blocker for the androidx loader leaf.
 ||||||| b9019561
+
+## cont.913 — BREAKTHROUGH: leaf measure fixed for host-stamped drawables (2026-12-09)
+
+kp867 decisive evidence:
+- AppCompatImageButton (nav): intrinsic=Some((24,24)) final_iw=24 — the
+  dex-intrinsic query chain WORKS. Leaf measure correct at last.
+- OverflowMenuButton: img is Landroid/graphics/drawable/BitmapDrawable —
+  NOT a vector! First measure img=noP_IMAGE (not even set yet). The
+  BitmapDrawable wraps a genuine 96×96 bitmap — so its intrinsic=96 is
+  "correct" for that bitmap; the question shifts to WHO rasterized the
+  overflow icon into a 96px bitmap despite the OUT_SCALE removal.
+- Nav button frame STILL (0,4,96,60) despite correct 24px measure —
+  the frame width is decided by the Toolbar's dex measure/layout math
+  (minWidth/padding/spec offers), NOT the leaf's reported size. The
+  remaining 96px frames are a PARENT-SIDE problem.
+
+### Next steps
+1. Find what rasterizes the overflow icon bitmap at 96×96: grep host
+   BitmapDrawable creation paths feeding from vector rasters (suspects:
+   render state-list/ripple wrappers rasterizing at fixed canvas, or
+   drawable_bitmap fallback chain for non-vector XML). bmpdraw DBG shows
+   raster sizes — check kp867 for `bmpdraw` lines 96x96 (need OVELO_BMPDBG?
+   check flag name in vector.rs ~195).
+2. Parent-side Toolbar measure: capture MSRDBG/MCDBG spec lines for the
+   Toolbar children — what specs does the Toolbar dex offer? If the dex
+   reads abc_action_button_min_width or toolbar padding dimens wrong,
+   children frames inflate regardless of leaf measure.
