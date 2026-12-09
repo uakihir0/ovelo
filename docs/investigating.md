@@ -9851,6 +9851,37 @@ missing icons. vlc 0.338, privacyfriendlyboardgameclock 0.346, kurdish
 0.749, foss(omninotes) 0.584 — pending review whether state or defect.
 grid_diff is now the standard quantifier in truth evidence.
 
+## cont.987 — throw theory dead; TypedArray population is the remaining unexamined link (2026-12-10)
+
+- kpun5 TRACE_THROW probe: only benign/expected throws (kotlin reflect
+  clinit, emoji2 font provider, makeOptionalFitsSystemWindows
+  reflection, AppLocalesMetadataHolderService) — NOTHING in the
+  material/cardview/shape constructor chain. The fill chain does not
+  throw; the black is applied faithfully, not as a failure mode.
+- Deduction chain now: no throw + no setFillColor arm hit + correct
+  card frames + black fill ⇒ the dex reads cardBackgroundColor/
+  colorSurface-family attrs through obtainStyledAttributes/TypedArray
+  host paths (NOT resolve_color_id — explaining zero coldbg hits),
+  receives BLACK, and applies it correctly. The defect is in the
+  TypedArray population: what the host writes into the array for
+  themed color attrs.
+- NEXT EXACT STEPS (ordered):
+  1. Find the obtainStyledAttributes/TypedArray population path
+     (android.rs — search obtainStyledAttributes/TypedArray arms) and
+     instrument what value is written for colorSurface-family attrs
+     when MaterialCardView/MaterialShapeDrawable constructors read them.
+  2. Specifically: material3 colorSurface resolves through a chain of
+     attr references (colorSurface → ?attr → material library values);
+     if TypedArray population resolves references shallowly or defaults
+     missing attrs to 0 (black when treated as color), cards go black.
+     AOSP default for unresolved color attrs in TypedArray is 0 too —
+     so the real bug is the RESOLUTION MISSING, not the default.
+  3. Compare: AppBar/MaterialToolbar green resolves CORRECTLY through
+     the same family — find what differs (maybe direct color vs attr
+     chain depth).
+- 548 tests green; pushed through cont.987.
+||||||| e1c2b58c
+
 ## cont.977 — omninotes onboarding: near-perfect vector+typography render
 
 The 0.584 grid_diff is pure state difference (onboarding vs post-setup
