@@ -4159,3 +4159,30 @@ created white via a decode/create path other than createBitmap, or the
 draw op substitution paints a white placeholder rect when the bitmap
 payload is empty); (b) check what bitmap the draw op actually carries by
 hashing payload uniformity at capture time.
+
+## cont.852 — canvas-on-bitmap machinery verified correct; leaf narrowed further
+
+Static verification of the bitmap-backed canvas chain (gfx.rs):
+- Canvas(Bitmap) ctor and setBitmap both set PK_TARGET correctly; size keys set.
+- Replay dispatch into bitmaps covers Path (raster_path_to_bitmap),
+  Color/Rect/RoundRect/Circle/Oval/Line (raster_shape_to_bitmap), Text,
+  Bitmap (bitmap_blit_affine) — the androidx VPathRenderer cache-fill ops
+  should all land.
+- createBitmap zero-initializes (transparent) — correct.
+So the cache-bitmap pipeline LOOKS correct statically, yet the runtime
+produces solid white rects. Remaining unverified links, in order:
+1. The Path-op rasterization fidelity for the ACTUAL overflow/nav vector
+   paths at runtime scale (the static probe used render_vector directly —
+   a DIFFERENT path than the androidx dex VPathRenderer → Canvas.drawPath
+   → raster_path_to_bitmap chain; the dex chain is unverified end-to-end).
+   CHEAP NEXT PROBE: extend vector_raster_probe to draw the same vector
+   through a bitmap-backed canvas exactly like androidx does, then dump
+   alpha stats — reproduces the white-fill statically in seconds.
+2. The final blit of the cache bitmap into the recording canvas —
+   bitmap_blit_affine color conversion (premultiply mismatch could turn
+   transparent regions white if the unpremultiply divides by zero alpha
+   and NaNs/garbage map to white — CHECK blend_paint_px/bitmap_blit_affine
+   for zero-alpha handling first).
+3. Porter-Duff CLEAR op: androidx clears the cache with drawColor(
+   TRANSPARENT, CLEAR) — verify CanvasOp::Color clear=true reaches the
+   bitmap arm (it fills 0 — verified statically at gfx.rs:820).
