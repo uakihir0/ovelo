@@ -11005,3 +11005,51 @@ app class fluctuates with resolver state. Watchlist.
   fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
   (3-dex APK, class in non-ordinal-1 dex).
 - 555+1 tests green; everything pushed.
+
+## cont.5441 — TCP VM-lock freeze family fixed; paced connect/read/write (2026-12-10)
+- `connect` to a black-holed peer blocked inside the host syscall for the
+  OS default (~75s with no timeout) while holding the VM lock; reads and
+  writes on a silent peer blocked for the whole SO_TIMEOUT. Same freeze
+  family as the UDP receive bug (cont.986).
+- Fix: connect+TLS-handshake now runs on a spawned worker thread whose
+  result channel is polled in worker-coroutine suspension slices
+  (`poll_work_paced`); plain sockets are nonblocking and read/write loop
+  in paced slices (`socket_read_paced`/`socket_write_paced`) preserving
+  Java timeout semantics. TLS post-handshake I/O stays blocking: rustls
+  partial-write retry semantics make nonblocking unsafe — documented
+  residual, but the handshake (the long pole) is already off-lock.
+- Regression test `socket_paced_read_timeout_is_bounded`: silent peer
+  must throw SocketTimeoutException in [250ms, 3s) — before the fix the
+  read hung inside the syscall forever.
+- 553 tests green.
+
+## cont.5442 — openwith.floss suspect cleared; probe-collision artifact (2026-12-10)
+- wave56 suspect (3792→227) probed standalone: 579 colors, healthy.
+  Wave-window measurement noise, not a regression.
+- wave57: zero regressions, zero true blanks. privacyfriendlybattleship
+  zero was MY probe collision (amaze stub probe pkill'ed mid-wave) —
+  verified standalone at 579 and corrected in the wave file. The
+  probe-collision rule (never pkill during census) was violated again;
+  probes must check `ls /tmp/census*-done.txt` absence first.
+- /tmp was wiped by the system restart — census wave machinery rebuilt
+  persistent at ~/ovelo-work/census/ (wavegen.py generates runners;
+  seen-list survives restarts there). Baseline coverage dropped to
+  docs-committed waves (33 waves/1313 pkgs) and rebuilds forward.
+
+## cont.5443 — view-rotation implementation map (gfx lane handoff, refined) (2026-12-10)
+- KEY FINDING: the affine infrastructure already exists —
+  `replay_guest_ops` (crates/ovelo-framework/src/widget.rs:1077) tracks
+  a full `[f32;6]` matrix through Save/Restore/Translate/Matrix ops and
+  transforms every coordinate with `affine_pt`/`affine_rect`.
+  Canvas-op-level rotation inside dex onDraw already works.
+- The gap is ONLY the wiring: `View.setRotation` stores P_ROT
+  (view.rs:10113) and nothing reads it. Implementation path:
+  (1) host `View` struct (ovelo-framework/view.rs) needs rotation/pivot
+      fields; (2) the mirror syncs P_ROT (+pivot) when materializing;
+  (3) at draw, seed the replay affine with rotate-around-pivot
+      (default pivot = view center, P_PIVOTX/Y when set).
+- CAVEAT: affine transforms COORDINATES but text glyphs render
+  unrotated at rotated positions — chess clock's 180° clock needs glyph
+  rotation in the font pipeline, a deeper change. tunerly's vector
+  triangles (path ops) would rotate correctly with just the wiring.
+  Right-angle bitmap content could use exact pixel remaps.
