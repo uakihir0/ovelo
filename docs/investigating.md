@@ -7169,3 +7169,23 @@ The collapse is inside the measure-value write/readback or the
 dimension computation inputs (text metrics/density) — not inflation,
 not specs, not the lifecycle. onelist/opensound/demomusix all match
 this exact syndrome (exception-free, full-lifecycle, white window).
+
+## cont.904 — ViewPager throw site decoded (timedsilence)
+
+dxdis of androidx ViewPager in timedsilence (classes.dex code_off
+0x34c814): the IllegalStateException is built in populate() at pc 0227
+after a getClass/StringBuilder sequence — the AOSP item-coherence check.
+populate scans mItems (ArrayList get/size) calling
+PagerAdapter.getItemPosition(object) per ItemInfo and comparing object
+identity for the current page. dataSetChanged separately re-reads
+getCount into mExpectedAdapterCount. The throw chain fires on the
+SECOND populate (triggered by setOffscreenPageLimit during AppIntro
+setup). Falsified already: host-drive double-instantiation. Remaining
+suspects in dex fidelity: (a) getItemPosition readback — base impl
+should return POSITION_UNCHANGED(-1); (b) ItemInfo object identity —
+the object references stored in mItems vs what instantiateItem returns
+on re-invocation; if instantiateItem creates a NEW fragment object each
+call instead of returning the cached one (dex field readback of the
+adapter's internal fragment cache), identity comparison fails and
+populate concludes the content changed. Next instrumentation: trace
+getItemPosition return values + object identities at runtime.
