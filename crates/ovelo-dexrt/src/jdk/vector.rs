@@ -1093,6 +1093,25 @@ pub(crate) fn render_vector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<V
             out[d + 3] = (a / n) as u8;
         }
     }
+    // `android:tint` on the vector root applies SRC_IN over the whole
+    // drawable: every non-transparent pixel takes the tint color, alpha
+    // modulated by the tint alpha. Stock icons ship white fills precisely
+    // so the tint recolors them — without this, bottom-nav icons render
+    // white-on-white (invisible) on light themes.
+    if let Some(tint) = color_attr(rv, root, "tint") {
+        let ta = (tint >> 24) & 0xff;
+        let tr = (tint >> 16) & 0xff;
+        let tg = (tint >> 8) & 0xff;
+        let tb = tint & 0xff;
+        for px in out.as_chunks_mut::<4>().0 {
+            if px[3] != 0 {
+                px[0] = tr as u8;
+                px[1] = tg as u8;
+                px[2] = tb as u8;
+                px[3] = ((px[3] as u32 * ta) / 255) as u8;
+            }
+        }
+    }
     Some((out_w, out_h, Rc::new(out)))
 }
 

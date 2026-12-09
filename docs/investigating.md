@@ -3661,3 +3661,19 @@ dynamic color) is verified working end-to-end.
 - FAB: coordinator_lp_ctor_probe shows onLayoutChild per child: behavior?.onLayoutChild ?: default
   onLayoutChild — the anchor resolution lives in the default path; runtime field values needed
   (TRACE_FIELD=anchor queued for a future probe).
+
+## cont.834 — kochi bottom-nav icons: leaf chain partially fixed, remainder mapped
+
+Chain evidence: (1) menu xml carries icon refs (vector drawables);
+(2) MenuItem.getIcon was UNIMPLEMENTED — stub shell returned null;
+implemented, materializing through drawable_for_res_pkg. METHDBG shows
+getIcon firing on MenuItemImpl receivers. (3) The vectors themselves
+ship `fillColor=@android:color/white` with a root `android:tint` theme
+hop — white-on-white invisible without tint application; vector root
+tint (SRC_IN recolor) now implemented. REMAINDER: menu_inflate never
+fires on kochi's bottom-nav path at all — the items exist (labels
+render) but reach the menu through a path bypassing the inflate hook,
+so P_IMAGE is never populated and getIcon's materialization never has
+a resource to work with. Next probe: which dex path constructs the
+NavigationBarMenu items (probably direct MenuBuilder.add or an
+unhooked inflater variant).
