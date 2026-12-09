@@ -1533,7 +1533,9 @@ pub(crate) fn sync_static_layout(
     }
     let made = host(vm, "Landroid/text/StaticLayout;", HostState::Empty);
     if let V::Ref(h) = made {
-        let tv = jstr(vm, text);
+        // Layout text is runtime state, not a dex literal: interning it
+        // would root every dynamic label forever through the string table.
+        let tv = jdynstr(vm, text);
         pseudo_set(vm, h, P_DATA, tv);
         pseudo_set(vm, h, P_LWIDTH, V::I64(width));
         pseudo_set(vm, h, P_LSIZE, V::F64(size));

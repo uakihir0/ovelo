@@ -13121,11 +13121,23 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
     let outer = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
     let (pad_l, _pad_t, pad_r, _pad_b) = view_padding(vm, this);
     let width = (outer - pad_l - pad_r).max(1) as i64;
-    let text = pseudo_get(vm, this, P_TEXT)
+    let raw_text = pseudo_get(vm, this, P_TEXT)
         .or_else(|| pseudo_get(vm, this, P_TEXT_DISPLAY))
         .or_else(|| attr_find(vm, this, "text"))
         .map(|v| view_text_value_string(vm, v))
         .unwrap_or_default();
+    let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
+        Some(v) => i32v(v) != 0,
+        None => attr_single_line(vm, this),
+    };
+    let text = if single_line && (raw_text.contains('\n') || raw_text.contains('\r')) {
+        raw_text
+            .chars()
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .collect()
+    } else {
+        raw_text
+    };
     let size = view_text_size(vm, this) as f64;
     let existing = match pseudo_get(vm, this, P_TEXT_LAYOUT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
@@ -26001,6 +26013,25 @@ mod tests {
             matches!(line_width, Ok(Some(Some(V::F32(w)))) if w > 1.0),
             "layout line width must come from the real text"
         );
+
+        // Single-line text uses Android's newline-to-space transformation,
+        // so a two-paragraph source still produces a one-line layout.
+        let multiline = crate::jdk::jstr(&mut vm, "Next\nstep");
+        pseudo_set(&mut vm, tv, P_TEXT, multiline);
+        pseudo_set(&mut vm, tv, P_SINGLE_LINE, V::I32(1));
+        let out = crate::jdk::call(&mut vm, cls, "getLayout", "()Landroid/text/Layout;", &[V::Ref(tv)]);
+        let Ok(Some(Some(V::Ref(one_line)))) = out else {
+            panic!("single-line layout must exist")
+        };
+        let lines = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/StaticLayout;",
+            "getLineCount",
+            "()I",
+            &[V::Ref(one_line)],
+        );
+        assert!(matches!(lines, Ok(Some(Some(V::I32(1))))));
+        pseudo_set(&mut vm, tv, P_SINGLE_LINE, V::I32(0));
 
         // Android replaces Layout objects when the text state changes;
         // mutating the memoized object in place would rewrite references a
