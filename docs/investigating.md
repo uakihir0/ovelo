@@ -10292,3 +10292,32 @@ human review remains the discriminator.
   3. The checkbox still measures 88x48 — separately wrong and still
      unexplained (no getMeasuredWidth calls — solver-assigned).
 - Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
