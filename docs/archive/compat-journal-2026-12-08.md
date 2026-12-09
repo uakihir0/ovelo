@@ -20082,3 +20082,22 @@ input units than the rendered glyphs — interior taps resolve correctly
 but right-of-measured-end positions clamp. Worth fixing for fidelity
 (font metric substitution consistency) but not interaction-blocking.
 Correction to cont.819 recorded: the 189180ab suspicion is withdrawn.
+
+## cont.822 — deferred (human-only): Revyl ground-truth comparison pending browser device approval
+
+User-directed workstream: compare ovelo rendering against real Android
+cloud rendering (user chose Revyl over apkrunner/Appetize) and fix
+divergences. Setup completed autonomously: `revyl` CLI installed at
+~/.revyl/bin (v0.2.191), `revyl auth login` device flow started in the
+background, approval URL delivered to the user:
+https://app.revyl.ai/cli/device?code=DHZT-YHCJ (code DHZT-YHCJ, expires
+10 minutes after issuance — re-issue with `revyl auth login` if lapsed;
+the flow is re-runnable indefinitely).
+EXACTLY what a human must provide: open the approval URL in any browser,
+create a free Revyl account (or sign in), create/accept an organization,
+and approve device code DHZT-YHCJ. No credentials need to be stored on
+this VM — the CLI holds the session token itself after approval.
+Unblocked path once approved: `revyl` cloud emulator session → install
+pinned K-9 apk (sha256 f2b7f38371f331636a5100bbc89b1c0bf8996548246c3a7966f13b188c897876)
+→ capture the same onboarding screens the canonical pins cover →
+pixel/structure diff vs ovelo captures → fidelity fixes.
