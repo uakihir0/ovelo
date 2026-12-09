@@ -5497,6 +5497,26 @@ impl Vm {
             if jdk::view::ensure_subtree_frames(self, r) {
                 changed = true;
             }
+            // Compose-style popup windows: the LayoutParams x/y pinned at
+            // addView/updateViewLayout positions the window. Independent
+            // roots lay out at (0,0) — translate the measured frame to
+            // the pinned position, preserving the measured size. Applied
+            // after the ensure pass so it lands in the same sweep the
+            // frame first appears in; ensure never overwrites existing
+            // frames, so nothing fights the translation afterwards.
+            // Gravity anchoring beyond TOP|START (the compose universal
+            // case) is unimplemented.
+            if let Some(V::I64(packed)) = jdk::pseudo_get(self, r, jdk::view::P_POPUP_XY) {
+                let px = (packed >> 32) as i32;
+                let py = packed as i32;
+                if let Some((l, t, rr, b)) = self.dex_view_frame(r) {
+                    let (w, h) = (rr - l, b - t);
+                    if w > 0 && h > 0 && (l != px || t != py) {
+                        jdk::view::frame_set(self, r, px, py, px + w, py + h);
+                        changed = true;
+                    }
+                }
+            }
         }
         self.popup_frame_scan_gen = scan_gen;
         self.popup_frame_scan_roots = scan_roots;
@@ -15123,6 +15143,45 @@ mod tests {
         assert_eq!(
             right, 200,
             "a view mutation must re-arm the rescue sweep"
+        );
+    }
+
+    // Failing-first: compose popup windows (selection handles, toolbars,
+    // dropdowns) must render at the LayoutParams x/y their addView
+    // carried, not at (0,0) — and updateViewLayout must move them, which
+    // is what makes selection handles track the selection mid-drag.
+    #[test]
+    fn popup_window_frames_follow_the_pinned_layout_params_position() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let root = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::pseudo_set(&mut vm, root, jdk::view::P_IS_VIEW, V::I32(1));
+        vm.view_roots.push(root);
+        jdk::view::frame_set(&mut vm, root, 0, 0, 100, 50);
+        let pin = |x: i64, y: i64| ((x & 0xFFFF_FFFF) << 32) | (y & 0xFFFF_FFFF);
+        jdk::pseudo_set(&mut vm, root, jdk::view::P_POPUP_XY, V::I64(pin(120, 200)));
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.dex_view_frame(root),
+            Some((120, 200, 220, 250)),
+            "popup frame must translate to the pinned x/y preserving measured size"
+        );
+        // updateViewLayout path: a new position moves the existing frame.
+        jdk::pseudo_set(&mut vm, root, jdk::view::P_POPUP_XY, V::I64(pin(140, 215)));
+        vm.view_gen = vm.view_gen.wrapping_add(1);
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.dex_view_frame(root),
+            Some((140, 215, 240, 265)),
+            "updateViewLayout repositioning must move the popup mid-gesture"
         );
     }
 
