@@ -14,6 +14,32 @@ check() {
     ./target/debug/ovelo run "$pkg" > /tmp/ovelo-sweep.log 2>&1 &
     PID=$!
     sleep "$delay"
+    # Idle-gated capture (cont.843): the stability pair alone cannot
+    # distinguish a settled screen from a boot STALLED mid-composition
+    # under sustained load — both are byte-identical across 3s. The
+    # compositional churn is interpreter work, so gate on the process
+    # CPU instead: wait until two consecutive 3s samples both read
+    # below 15% before capturing pairs. Cap at 90s of idle-wait so a
+    # genuinely live-locking boot still produces a (failing) capture.
+    # ps %cpu on macOS is a lifetime average — use the cputime delta
+    # over a 3s wall sample instead: under 1s of CPU per 3s wall means
+    # the interpreter stopped churning.
+    idle_deadline=$((SECONDS + 90))
+    while [ $SECONDS -lt $idle_deadline ]; do
+        t1=$(ps -o time= -p "$PID" 2>/dev/null | tr -d ' ')
+        s1=$SECONDS
+        sleep 3
+        t2=$(ps -o time= -p "$PID" 2>/dev/null | tr -d ' ')
+        s2=$SECONDS
+        sec() { echo "$1" | awk -F: '{if (NF==3) print $1*3600+$2*60+$3; else if (NF==2) print $1*60+$2; else print $1}' | cut -d. -f1; }
+        c1=$(sec "$t1"); c2=$(sec "$t2")
+        c1=${c1:-0}; c2=${c2:-0}
+        delta=$((c2 - c1))
+        wall=$((s2 - s1))
+        if [ "$delta" -lt "$wall" ] && [ "$wall" -gt 0 ]; then
+            break
+        fi
+    done
     # Stability-gated capture (cont.797): the wall-clock boot phase shifts
     # under load — instead of trusting the fixed delay, capture pairs 3s
     # apart until two consecutive frames are byte-identical (the boot
