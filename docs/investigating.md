@@ -3257,3 +3257,13 @@ the TIL/unlock collapse family wholesale — re-verify before planning.
 NEXT WINDOW start: re-run the entry capture chain and compare against
 real KeePassDX screenshots for the toolbar question; prioritize the
 title duplicate + AlertDialog. Window fully exhausted — resume here.
+
+### cont.820 — kp783 in flight: post-fix visual sweep
+Launched ~18:10 plain script12 — captures at unlock/group/entry will
+show whether the AOSP child-spec fix healed the TIL/unlock measure
+collapse family wholesale (expected: unlock screen fields properly
+sized, group list rows correct). Harvest: capture at each stage and
+compare against pre-fix evidence; commit the sweep. Then queue order:
+title duplicate (CTL), AlertDialog NPE + async dismiss test, kp239/248,
+URI/perf, regression tests 440+, compat.md refresh — KeePassDX row may
+warrant an upgrade once the sweep lands.
