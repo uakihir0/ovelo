@@ -9528,6 +9528,22 @@ pub(crate) fn call(
                     ],
                 );
                 pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                // Diagnostic floor (cont.946): TextInputLayout whose dex
+                // measure collapses narrow gets re-measured against its
+                // hint width — tests whether the circular collapse chain
+                // is rooted in missing hint-width measurement.
+                if crate::dbg_flag("OVELO_TILFLOOR") {
+                    let cd = class_of(vm, V::Ref(this));
+                    if cd.contains("TextInputLayout") {
+                        let hint = raw_view_hint(vm, this).unwrap_or_default();
+                        let ts = view_text_size(vm, this);
+                        let hw = estimated_text_width(&hint, ts) + 48;
+                        let cur = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+                        if hw > cur && cur > 0 {
+                            pseudo_set(vm, this, P_MEAS_W, V::I32(hw));
+                        }
+                    }
+                }
                 if msr_cls {
                     eprintln!(
                         "[msrdbg] arm-result h{this} ok={} setdim={:?} meas={}x{} err={:?}",
@@ -14480,14 +14496,18 @@ fn measure_child(
     // path (degenerate constraints) and the CL_SIMPLE fallback the
     // correct offer for a horizontal match_constraint child is the
     // parent's full inner width.
+    let mut cl_spread_w = false;
+    let mut cl_spread_h = false;
     {
         let pclass = class_of(vm, V::Ref(parent));
         if vm.extends_named(&pclass, "ConstraintLayout") {
             if lp_w == 0 {
                 lp_w = -1;
+                cl_spread_w = true;
             }
             if lp_h == 0 {
                 lp_h = -1;
+                cl_spread_h = true;
             }
         }
     }
@@ -14556,6 +14576,27 @@ fn measure_child(
     let pad_h = pt + pb;
     let mut ws = child_measure_spec(pw, pad_w + ml + mr + w_used, lp_w);
     let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
+    // AOSP MATCH_CONSTRAINT_SPREAD: a 0dp child of a ConstraintLayout is
+    // measured at the constraint width — the parent's inner width —
+    // regardless of the parent's own spec mode. Without this a
+    // wrap_content/AT_MOST chain circularly collapses: every level
+    // inherits content width from levels below, and nothing ever seeds a
+    // real width (kpmv2: MainCredentialView chain ratcheting to
+    // EXACTLY-124/100/12).
+    const EXACTLY_BIT: i32 = 1 << 30;
+    const MODE_BITS: i32 = 0x3 << 30;
+    if cl_spread_w && (pw & MODE_BITS) != 0 {
+        let inner = (pw & !MODE_BITS) - pad_w - ml - mr;
+        if inner > 0 {
+            ws = EXACTLY_BIT | inner;
+        }
+    }
+    if cl_spread_h && (ph & MODE_BITS) != 0 {
+        let inner = (ph & !MODE_BITS) - pad_h - mt - mb;
+        if inner > 0 {
+            hs = EXACTLY_BIT | inner;
+        }
+    }
     if crate::dbg_flag("OVELO_MCDBG") {
         let cdc = class_of(vm, V::Ref(child));
         let pcd = class_of(vm, V::Ref(parent));
