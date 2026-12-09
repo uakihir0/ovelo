@@ -9343,11 +9343,6 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
      SECOND defect family: black slabs behind file-row texts — inverted
      fill-chain symptom worth its own probe after the toolbar one.
 - Everything pushed through cont.975; 541+ tests green.
-<<<<<<< HEAD
-||||||| 43694691
->>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
-=======
->>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
 
 ## cont.976 — material3 semantics analysis: standard toolbar icon buttons should be TRANSPARENT, not surface-filled (2026-12-10)
 
@@ -9377,12 +9372,6 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
   2. If ripple: the ripple's transparent/no-fill resolution must yield
      transparent — trace where the white fallback enters.
 - Everything pushed through cont.976; 541+ tests green.
-||||||| 5a98a5dd
-||||||| 43694691
->>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
-=======
->>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
-=======
 
 ## cont.959 — calliope.mini blank-tile chain decoded: kotlin-reflect in classes3.dex (multi-dex corroboration)
 
@@ -9401,7 +9390,6 @@ stubs, Typeface$CustomFallbackBuilder stubs, android.icu.util.Calendar
 stubs — recorded for framework-surface work. When the multi-dex
 resolution lands, calliope.mini is the verification app: tiles should
 appear (ref: truth-batch1 comparison in app-screenshots).
->>>>>>> a9c6ee86e623177af5f35e16e1b52ce9b407abac
 
 ## cont.977 — toolbar button bg resolution yields None everywhere: white enters outside the color-resolution chain (2026-12-10)
 
