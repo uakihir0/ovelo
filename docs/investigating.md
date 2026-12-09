@@ -6068,3 +6068,17 @@ multiple fields. Next probe: mtraceret on Message;.toString or the
 MessageAdapter getView, check whether toString override exists in dex
 (methscan MessageAdapter).
  MessageWrapper getter / Html.fromHtml / Spannable toString traces all cold — qz row title binding path still unresolved; the object@ value's type unknown. Recommend next: trace setText args on the row TextViews directly (FIELDDBG or a setText arg tracer).
+
+
+## cont.886 — qz object@ RESOLVED to type: non-string CharSequence
+
+setText trace: the row title TextView receives `Ref(200)` — a
+CharSequence-typed object that is NOT a plain string (sv extraction
+fails → object@ fallback downstream). qz titles carry styled road
+labels, so Ref(200) is almost certainly a SpannableString/
+SpannableStringBuilder (or android.text.Html output) whose backing
+text is never extracted. FIX DIRECTION: implement sv()/string
+extraction for android.text.SpannableString(Spanned) host objects —
+they wrap a base CharSequence; toString should yield the plain text.
+This is a catalog-wide fidelity leaf: any app using spanned text
+(really common for styled titles) renders object@ today.
