@@ -10647,7 +10647,7 @@ impl Vm {
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
-                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, No }
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, No }
                     let kind = {
                         thread_local! {
                             static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
@@ -10698,6 +10698,17 @@ impl Vm {
                                     {
                                         // groups.length / 5 (3587 frames/200k).
                                         6u8
+                                    } else if s.1 == "pop"
+                                        && s.0 == "Landroidx/compose/runtime/IntStack;"
+                                        && s.2 == "()I"
+                                    {
+                                        // slots[--tos] with the write-back —
+                                        // dex-verified exact semantics
+                                        // (2146 frames/200k). push() stays in
+                                        // dex: its grow branch calls
+                                        // Arrays.copyOf and re-entering that
+                                        // host-side risks divergence.
+                                        7u8
                                     } else {
                                         0u8
                                     }
@@ -10713,6 +10724,7 @@ impl Vm {
                             4 => SfKind::SwGroup,
                             5 => SfKind::SwData,
                             6 => SfKind::SwCap,
+                            7 => SfKind::IsPop,
                             _ => SfKind::No,
                         }
                     };
@@ -10837,7 +10849,7 @@ impl Vm {
                                 }
                             }
                         }
-                        SfKind::SwGroup | SfKind::SwData | SfKind::SwCap => {
+                        SfKind::SwGroup | SfKind::SwData | SfKind::SwCap | SfKind::IsPop => {
                             // Shared helper: read a dex instance int field;
                             // None on any shape mismatch falls through to
                             // the dex body unchanged.
@@ -10875,6 +10887,60 @@ impl Vm {
                                                     return Ok(void_resolved(Some(V::I32(
                                                         x.wrapping_add(gap),
                                                     ))));
+                                                }
+                                            }
+                                        }
+                                        SfKind::IsPop => {
+                                            // tos -= 1 with write-back, then
+                                            // slots[tos]. Any shape mismatch
+                                            // falls through to the dex body.
+                                            let ci = match self.heap.get(h) {
+                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                _ => GIdx::MAX,
+                                            };
+                                            if ci != GIdx::MAX {
+                                                let tos_fid = self.find_field_by_name(ci, "tos", false, None);
+                                                let slots_fid = self.find_field_by_name(ci, "slots", false, None);
+                                                if let (Some(tf), Some(sf)) = (tos_fid, slots_fid) {
+                                                    let cur = match self.heap.get(h) {
+                                                        Some(Obj::Instance { fields, .. }) => {
+                                                            fields.get(&tf).copied()
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    let arr = match self.heap.get(h) {
+                                                        Some(Obj::Instance { fields, .. }) => {
+                                                            fields.get(&sf).copied()
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    if let (Some(V::I32(tos)), Some(V::Ref(ah))) = (cur, arr) {
+                                                        let ntos = tos.wrapping_sub(1);
+                                                        let elem = if ah != 0 && ntos >= 0 {
+                                                            match self.heap.get(ah) {
+                                                                Some(Obj::Array { data, .. }) => {
+                                                                    data.get(ntos as usize).copied()
+                                                                }
+                                                                _ => None,
+                                                            }
+                                                        } else {
+                                                            None
+                                                        };
+                                                        if let Some(V::I32(v)) = elem {
+                                                            // write the
+                                                            // decremented tos
+                                                            // back BEFORE
+                                                            // returning — the
+                                                            // dex body does
+                                                            // the iput first.
+                                                            if let Some(Obj::Instance { fields, .. }) =
+                                                                self.heap.get_mut(h)
+                                                            {
+                                                                fields.insert(tf, V::I32(ntos));
+                                                            }
+                                                            return Ok(void_resolved(Some(V::I32(v))));
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
