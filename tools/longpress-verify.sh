@@ -9,6 +9,7 @@
 set -e
 cd "$(dirname "$0")/.."
 /Users/devin/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo build -q -p ovelo-cli 2>/dev/null
+[ -x tools/input-harness/ocr-bin ] || swiftc -O tools/input-harness/ocr.swift -o tools/input-harness/ocr-bin 2>/dev/null || true
 pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 OUT="${1:-/tmp/k9-longpress-verify.png}"
