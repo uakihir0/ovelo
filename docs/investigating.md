@@ -5686,3 +5686,27 @@ NEXT (ordered):
 2. Status strip: check windowBackground/statusBarColor resolution in
    the decor paint path.
 3. Regression test + evidence for each fix; keep suite green.
+
+## cont.887 — row gray slabs FIXED; overflow-button slab identified, fix in verification
+
+Row dropdown slabs (kp832 verified): the legacy gray 0xDDDDDD button
+face in widget.rs Button::draw fell back whenever no bg color was
+captured — wrong for image buttons whose Android default is the
+transparent-at-rest selectable ripple. Fix: image-carrying buttons
+fall back transparent. Rows verified clean in kp832 (chevrons on
+green, no slab). Regression tests: image_button_falls_back_to_transparent_face_not_gray
++ text_button_keeps_legacy_gray_face (framework 28/28 green, dexrt
+527+1 green).
+
+Top-right toolbar slab: identified as appcompat
+ActionMenuPresenter$OverflowMenuButton — leaf name lacks "ImageButton"
+so the contains-check missed it. Fix: ancestry-aware image_button flag
+in make_dex_view via vm.extends_named (set once at creation; the
+per-pass write removed). kp835 STILL GRAY — under investigation:
+btndbg probe (kp836) will show whether the button is created with the
+flag at all. Suspects: (a) extends_named exact-leaf matching needs the
+walk to reach platform Landroid/widget/ImageButton; — should work but
+unverified; (b) the slab is NOT the overflow button but a parallel-tree
+duplicate artifact (two ActionMenuViews exist — one offscreen at
+x360-720, one at x179-360); (c) the gray comes from a different paint
+than the Button face fallback.

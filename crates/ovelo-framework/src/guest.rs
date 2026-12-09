@@ -602,7 +602,16 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
             || vm.extends_named(&info.desc, "RadioButton");
         GuestView::Text(tv)
     } else if info.desc.contains("Button") {
-        GuestView::Btn(Button::new("", 16.0, dark, fonts.clone()))
+        // ImageButton ancestry (incl. appcompat's OverflowMenuButton —
+        // a leaf name that doesn't say "ImageButton") falls back to a
+        // transparent face instead of the legacy gray chrome.
+        let mut btn = Button::new("", 16.0, dark, fonts.clone());
+        btn.image_button =
+            info.desc.contains("ImageButton") || vm.extends_named(&info.desc, "ImageButton");
+        if std::env::var_os("OVELO_BTNDDBG").is_some() && info.desc.contains("Button") {
+            eprintln!("[btndbg] {} image_button={} is_group={}", info.desc, btn.image_button, info.is_group);
+        }
+        GuestView::Btn(btn)
     } else if info.text.is_some()
         || info.desc.contains("TextView")
         || info.desc.contains("EditText")
