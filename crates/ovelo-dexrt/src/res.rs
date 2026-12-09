@@ -1835,6 +1835,41 @@ mod chain_probe {
 
     #[test]
     #[test]
+    fn toolbar_button_bg_probe() {
+        // What background does the toolbar's icon-button chain resolve?
+        // actionBarItemBackground / selectItemBackgroundBorderless in
+        // the KeePassDX material3 theme — cont.976 suspects the ripple
+        // fallback chain yields opaque white.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // theme in use: 0x7f120146 per other probes
+        for (aid, label) in [
+            (0x7f040003u32, "actionBarItemBackground"),
+            (0x101032cu32, "fw selectableItemBackgroundBorderless"),
+            (0x101030eu32, "fw selectableItemBackground"),
+        ] {
+            match res.style_item(0x7f120146, aid) {
+                Some(ev) => {
+                    eprintln!("theme item {label} {aid:#x}: dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                    if ev.data_type == 0x01 {
+                        eprintln!("  ref target name={:?} type={:?}", res.entry_name(ev.data), res.type_name(ev.data));
+                        // resolve color chain
+                        let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+                        let c = crate::jdk::vector::resolve_ref_color(rv, ev.data);
+                        eprintln!("  resolve_ref_color -> {:?}", c.map(|x| format!("{x:08x}")));
+                        let flat = crate::jdk::vector::drawable_flat_color(rv, ev.data);
+                        eprintln!("  flat_color -> {:?}", flat.map(|x| format!("{x:08x}")));
+                    }
+                }
+                None => eprintln!("theme item {label} {aid:#x}: NONE"),
+            }
+        }
+    }
+
+    #[test]
     fn vector_raster_probe() {
         // Rasterize the entry-toolbar vectors and dump alpha coverage —
         // a correctly rasterized small icon is mostly transparent; the

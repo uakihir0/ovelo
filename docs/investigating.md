@@ -9402,3 +9402,24 @@ stubs — recorded for framework-surface work. When the multi-dex
 resolution lands, calliope.mini is the verification app: tiles should
 appear (ref: truth-batch1 comparison in app-screenshots).
 >>>>>>> a9c6ee86e623177af5f35e16e1b52ce9b407abac
+
+## cont.977 — toolbar button bg resolution yields None everywhere: white enters outside the color-resolution chain (2026-12-10)
+
+- toolbar_button_bg_probe (permanent test): actionBarItemBackground is
+  an attr-alias to fw attr 0x101039c; fw selectableItemBackground
+  resolves to 0x1080001 (framework ripple) — resolve_ref_color and
+  flat_color BOTH None (correct for ripples — transparent at rest).
+- So the button background resolution chain legitimately yields nothing
+  — no white anywhere in the color chain. The opaque white squares must
+  be baked in the dex-side canvas op stream (the MaterialShapeDrawable's
+  own draw recording — fill resolved dex-side at construction) — OR the
+  ripple fallback materializing as a white-filled host drawable.
+- REFINED next step: OPSDBG canvas-op dump for the exact icon-button
+  handles in the entry toolbar — find the fill op color and the drawable
+  that emitted it. If the op color is white-ish surface tint: the dex
+  shape fill IS surface-colored and material3-correct — meaning the
+  REAL defect is that these shapes shouldn't be the background at all
+  (wrong drawable attached — the ripple lost and replaced by shape).
+  The copy buttons being correct = they use the borderless ripple style
+  which resolves differently than the toolbar's actionBarItemBackground.
+- 544 tests green; everything pushed through cont.977.
