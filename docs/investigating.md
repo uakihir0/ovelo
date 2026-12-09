@@ -10741,3 +10741,27 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
   drop, no corroborating evidence, watchlist.
 - tools/census_baseline.py validated on wave52 where it exactly
   re-flagged the kiba UDP regression.
+
+## cont.1006 — ROOT CAUSE FOUND: measureText extracts EMPTY text for CharSequence-backed args (12/19 calls) — measurement collapses, solver degenerates (2026-12-10)
+
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
