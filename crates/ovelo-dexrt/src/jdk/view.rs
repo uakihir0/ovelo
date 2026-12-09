@@ -24444,6 +24444,17 @@ pub(crate) fn attach_pending_dialog_roots(vm: &mut Vm) {
             Some(V::Ref(d)) if d != 0 => d,
             _ => continue,
         };
+        // WindowManager.addView popups (compose selection handles,
+        // toolbars, dropdowns — tagged P_WIN_OWNER) are independent
+        // windows positioned by their LayoutParams x/y, not dialog
+        // panels: attaching them into the activity content parent
+        // subjected them to the activity's match-parent measure pass,
+        // which re-measured them full-window at the origin every frame
+        // and fought the sweep's wrap-sized translation (cont.826).
+        // Their measure/layout is the popup sweep's job.
+        if pseudo_get(vm, root, P_WIN_OWNER).is_some() {
+            continue;
+        }
         let detached = !matches!(pseudo_get(vm, root, P_PARENT), Some(V::Ref(p)) if p != 0);
         if detached {
             vm.dialog_layout_active.remove(&root);
