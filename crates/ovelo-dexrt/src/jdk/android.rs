@@ -19386,6 +19386,14 @@ fn graphics_call(
                     Some(None)
                 }
                 "getIntrinsicWidth" => {
+                    // XML-declared intrinsic extent (shape <size>, layer-list
+                    // item insets) wins over the raster extent — a layer-list
+                    // rasterizes onto a canvas far larger than its declared
+                    // size (the m3 tab indicator raster is 96x96 while its
+                    // declared height is a 3dp line).
+                    if let Some(V::I32(iw)) = pseudo_get(vm, h, P_INTRINSIC_W) {
+                        return Ok(Some(Some(V::I32(iw))));
+                    }
                     // BitmapDrawable: intrinsic size is the bitmap's;
                     // bounds and -1 (unspecified) come after that.
                     if let Some((w, ..)) = bitmap_pixels(vm, V::Ref(h)) {
@@ -19395,6 +19403,9 @@ fn graphics_call(
                     Some(Some(V::I32(r - l)))
                 }
                 "getIntrinsicHeight" => {
+                    if let Some(V::I32(ih)) = pseudo_get(vm, h, P_INTRINSIC_H) {
+                        return Ok(Some(Some(V::I32(ih))));
+                    }
                     if let Some((_, hgt, _)) = bitmap_pixels(vm, V::Ref(h)) {
                         return Ok(Some(Some(V::I32(hgt as i32))));
                     }
