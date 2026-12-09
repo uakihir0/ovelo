@@ -10213,3 +10213,34 @@ human review remains the discriminator.
   4. Probe and commit before/after — the toolbar icon thread (item d)
      may resolve substantially from this single fix.
 - 548 tests green; everything pushed through cont.995.
+
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.

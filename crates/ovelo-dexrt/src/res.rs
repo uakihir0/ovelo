@@ -1870,6 +1870,45 @@ mod chain_probe {
     }
 
     #[test]
+    #[test]
+    fn animated_vector_rasterizes_frame0() {
+        // Regression: animated-vector drawables (material3 checkboxes,
+        // toolbar icons) must rasterize their base vector statically —
+        // before the fallback they materialized as nothing, leaving
+        // image-less buttons and mis-sized frames.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // Scan every drawable resource for an animated-vector root.
+        let mut found = 0;
+        let mut rasterized = 0;
+        for id in 0x7f080000u32..0x7f090000 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.depth == 0 && e.name == "animated-vector") {
+                continue;
+            }
+            found += 1;
+            let rv = crate::jdk::vector::rctx_standalone(res, 0x7f100001);
+            if let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, id) {
+                let opaque = px.chunks(4).filter(|p| p[3] > 128).count();
+                if w > 0 && h > 0 && opaque > 0 {
+                    rasterized += 1;
+                    eprintln!("animated-vector {id:#x} {:?} -> {w}x{h} opaque={opaque}", res.entry_name(id));
+                } else {
+                    eprintln!("animated-vector {id:#x} {:?} -> EMPTY raster", res.entry_name(id));
+                }
+            } else {
+                eprintln!("animated-vector {id:#x} {:?} -> NO RASTER", res.entry_name(id));
+            }
+        }
+        eprintln!("animated-vectors: {rasterized}/{found} rasterized");
+        if found > 0 {
+            assert!(rasterized * 2 >= found, "at least half of animated-vectors should rasterize ({rasterized}/{found})");
+        }
+    }
+
     fn vector_raster_probe() {
         // Rasterize the entry-toolbar vectors and dump alpha coverage —
         // a correctly rasterized small icon is mostly transparent; the
