@@ -9632,3 +9632,30 @@ correctly positioned+tinted. Compose depth leaf, parallel lane.
 
 Both evidences in assets/{librecontactsbackup,expense,mindfulscale,
 hebrew,app,randomname,nanji}-truth-compare.png.
+
+## cont.983 — alpha-drop hunt: host chain innocent, suspect list narrowed to dex-side color decoding (2026-12-10)
+
+- Verified innocent: `argb()` conversion (alpha preserved),
+  draw_view_background paint, face fallback, parse_color hex parsing
+  (AOSP-correct for #RGB/#ARGB/#RRGGBB/#AARRGGBB).
+- KEY ANOMALY: @color/transparent (2131101002) has dt=0x1c
+  (TYPE_INT_COLOR_ARGB8) data=0xffffff — i.e. transparent white.
+  Suspect family: ARGB8/RGB8/ARGB4/RGB4 (0x1c-0x1f) decoding. If any
+  consumer treats dt=0x1d (RGB8, implicit opaque) as raw ARGB, alpha
+  drops to 0; conversely if a consumer forces 0xff000000 onto ARGB8
+  data, transparent white becomes OPAQUE WHITE (toolbar squares) and
+  transparent black becomes OPAQUE BLACK (welcome row slabs). ONE
+  alpha-handling defect explains BOTH slab families.
+- NEXT EXACT STEPS:
+  1. Grep every consumer of entry_value/entry color data for dt
+     handling of 0x1c-0x1f — res.rs, view.rs resolve_color paths,
+     vector.rs drawable_for_res_pkg, CSL resolution. Tabulate which
+     force or drop alpha.
+  2. The dex-side op stream: MaterialShapeDrawable fill comes from dex
+     ColorStateList.getColorForState — check the CSL dexrt/host path
+     for alpha forcing (0xff000000 OR-ing).
+  3. vector.rs:1158 — fill default Some(0xff00_0000) when fillColor
+     absent: AOSP vectors with no fillColor should NOT paint — check
+     whether this black default leaks into tint-less menu icons.
+- 544 tests green; pushed through cont.983 (merge conflict auto-resolved
+  concatenate-both-sides as usual).
