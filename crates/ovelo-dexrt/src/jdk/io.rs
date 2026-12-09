@@ -2857,23 +2857,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             "read" => {
                 if args.len() == 1 {
                     let mut b = [0u8; 1];
-                    return Ok(Some(Some(match shared.borrow_mut().read(&mut b) {
-                        Ok(0) => V::I32(-1),
-                        Ok(_) => V::I32(b[0] as i32),
-                        Err(e)
-                            if matches!(
-                                e.kind(),
-                                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-                            ) =>
-                        {
-                            return Err(vm.throw_builtin(
-                                "Ljava/net/SocketTimeoutException;",
-                                "socket read timed out",
-                            ));
-                        }
-                        Err(e) => {
-                            return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
-                        }
+                    return Ok(Some(Some(match socket_read_paced(vm, &shared, &mut b)? {
+                        0 => V::I32(-1),
+                        _ => V::I32(b[0] as i32),
                     })));
                 }
                 let len = first_array_len.unwrap_or(0);
@@ -2884,23 +2870,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or(len.saturating_sub(off))
                     .min(len.saturating_sub(off));
                 let mut buf = vec![0u8; want];
-                let n = match shared.borrow_mut().read(&mut buf) {
-                    Ok(n) => n,
-                    Err(e)
-                        if matches!(
-                            e.kind(),
-                            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-                        ) =>
-                    {
-                        return Err(vm.throw_builtin(
-                            "Ljava/net/SocketTimeoutException;",
-                            "socket read timed out",
-                        ));
-                    }
-                    Err(e) => {
-                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
-                    }
-                };
+                let n = socket_read_paced(vm, &shared, &mut buf)?;
                 if n == 0 && want != 0 {
                     return Ok(Some(Some(V::I32(-1))));
                 }
@@ -2941,9 +2911,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     let hex: String = chunk.iter().take(12).map(|b| format!("{b:02x}")).collect();
                     eprintln!("[filedbg] shared-write len={} zeros={} hex={}", chunk.len(), zeros, hex);
                 }
-                if let Err(e) = shared.borrow_mut().write_all(&chunk) {
-                    return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
-                }
+                socket_write_paced(vm, &shared, &chunk)?;
                 return Ok(Some(None));
             }
             "flush" => return Ok(Some(None)),
@@ -14007,13 +13975,22 @@ enum SocketConnectError {
     Connect(String),
 }
 
-fn connect_socket_state(
-    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+/// Connected transport produced by the blocking connect work, moved
+/// back from the worker thread.
+enum ConnOutcome {
+    Plain(std::net::TcpStream),
+    Tls(rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>),
+}
+
+/// Pure blocking connect+handshake, safe to run on a spawned thread.
+/// Holds no VM state.
+fn connect_work(
     host_name: &str,
     port: u16,
     tls: bool,
     timeout_ms: u64,
-) -> Result<(), SocketConnectError> {
+    read_timeout_ms: u64,
+) -> Result<ConnOutcome, SocketConnectError> {
     let addrs = match std::net::ToSocketAddrs::to_socket_addrs(&(host_name, port)) {
         Ok(a) => a,
         Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
@@ -14060,28 +14037,24 @@ fn connect_socket_state(
         });
     };
     let _ = sock.set_nodelay(true);
-    if tls {
-        shared.borrow_mut().is_tls = true;
-        shared.borrow_mut().closed = false;
-        return connect_tls_stream(shared, sock, host_name);
+    if !tls {
+        return Ok(ConnOutcome::Plain(sock));
     }
-    let mut st = shared.borrow_mut();
-    st.is_tls = false;
-    st.closed = false;
-    st.plain = Some(sock);
-    Ok(())
+    tls_handshake_work(sock, host_name, read_timeout_ms).map(ConnOutcome::Tls)
 }
 
-fn connect_tls_stream(
-    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+/// Blocking TLS handshake over an already-connected stream, safe to run
+/// on a spawned thread (complete_io blocks, so a stalled peer must never
+/// run this on a VM worker thread).
+fn tls_handshake_work(
     mut sock: std::net::TcpStream,
     host_name: &str,
-) -> Result<(), SocketConnectError> {
-    let timeout = shared.borrow().read_timeout_ms;
-    let timeout = if timeout == 0 {
+    read_timeout_ms: u64,
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>, SocketConnectError> {
+    let timeout = if read_timeout_ms == 0 {
         None
     } else {
-        Some(std::time::Duration::from_millis(timeout))
+        Some(std::time::Duration::from_millis(read_timeout_ms))
     };
     let _ = sock.set_read_timeout(timeout);
     let _ = sock.set_write_timeout(timeout);
@@ -14098,9 +14071,228 @@ fn connect_tls_stream(
             return Err(SocketConnectError::Connect(e.to_string()));
         }
     }
-    let mut st = shared.borrow_mut();
-    st.tls = Some(rustls::StreamOwned::new(conn, sock));
-    Ok(())
+    Ok(rustls::StreamOwned::new(conn, sock))
+}
+
+/// Poll a spawned worker's result channel in slices paced by the
+/// worker-coroutine suspension machinery — never blocks the VM lock.
+fn poll_work_paced<T>(vm: &mut Vm, rx: std::sync::mpsc::Receiver<T>) -> Option<T> {
+    loop {
+        match rx.try_recv() {
+            Ok(res) => return Some(res),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                let due = (now_ms().saturating_add(15)).max(0) as u64;
+                if !suspend_worker_until(vm, due) {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => return None,
+        }
+    }
+}
+
+/// Java-blocking connect over a spawned worker thread: the caller polls
+/// the result channel in slices paced by the worker-coroutine suspension
+/// machinery, so even a connect to a black-holed peer (OS default ~75s
+/// when no timeout is given) never holds the VM lock — the same freeze
+/// family as the UDP receive bug.
+fn connect_socket_state(
+    vm: &mut Vm,
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    host_name: &str,
+    port: u16,
+    tls: bool,
+    timeout_ms: u64,
+) -> Result<(), crate::E> {
+    let read_timeout_ms = shared.borrow().read_timeout_ms;
+    let host_owned = host_name.to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(connect_work(&host_owned, port, tls, timeout_ms, read_timeout_ms));
+    });
+    let deadline = if timeout_ms != 0 {
+        Some(now_ms().saturating_add(timeout_ms as i64))
+    } else {
+        None
+    };
+    let outcome = loop {
+        match rx.try_recv() {
+            Ok(res) => break res,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if let Some(dl) = deadline {
+                    if now_ms() >= dl {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketTimeoutException;",
+                            "connect timed out",
+                        ));
+                    }
+                }
+                let due = (now_ms().saturating_add(15)).max(0) as u64;
+                if !suspend_worker_until(vm, due) {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                return Err(vm.throw_builtin(
+                    "Ljava/net/ConnectException;",
+                    "connect worker died",
+                ));
+            }
+        }
+    };
+    match outcome {
+        Ok(ConnOutcome::Plain(sock)) => {
+            // Nonblocking host socket: Java blocking semantics are paced
+            // in slices over the worker-coroutine suspension machinery at
+            // the read/write call sites, so a dead peer can never freeze
+            // the whole runtime by holding the VM lock inside a blocking
+            // recv (same family as the UDP freeze).
+            let _ = sock.set_nonblocking(true);
+            let mut st = shared.borrow_mut();
+            st.is_tls = false;
+            st.closed = false;
+            st.plain = Some(sock);
+            Ok(())
+        }
+        Ok(ConnOutcome::Tls(stream)) => {
+            // TLS transport stays blocking after the handshake: rustls
+            // partial-write semantics make nonblocking retries unsafe
+            // (documented residual — the handshake itself, the long
+            // pole, already ran off-lock).
+            let mut st = shared.borrow_mut();
+            st.is_tls = true;
+            st.closed = false;
+            st.tls = Some(stream);
+            Ok(())
+        }
+        Err(e) => Err(socket_connect_error(vm, e)),
+    }
+}
+
+/// Blocking paced TCP read: the host socket is nonblocking, so a
+/// `WouldBlock` poll suspends the worker for a short slice instead of
+/// holding the VM lock. Returns the number of bytes read, 0 on orderly
+/// EOF-style close, or throws SocketTimeoutException/IOException.
+fn socket_read_paced(
+    vm: &mut Vm,
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    buf: &mut [u8],
+) -> Result<usize, crate::E> {
+    let timeout_ms = shared.borrow().read_timeout_ms;
+    let deadline = if timeout_ms > 0 {
+        Some(now_ms().saturating_add(timeout_ms as i64))
+    } else {
+        None
+    };
+    loop {
+        let attempt = {
+            let mut st = shared.borrow_mut();
+            if st.closed {
+                None
+            } else {
+                Some(st.read(buf))
+            }
+        };
+        match attempt {
+            None => {
+                return Err(vm.throw_builtin("Ljava/net/SocketException;", "socket is closed"));
+            }
+            Some(Ok(n)) => return Ok(n),
+            Some(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if let Some(dl) = deadline {
+                    if now_ms() >= dl {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketTimeoutException;",
+                            "socket read timed out",
+                        ));
+                    }
+                }
+                let due = (now_ms().saturating_add(15)).max(0) as u64;
+                if !suspend_worker_until(vm, due) {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            }
+            Some(Err(e))
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::UnexpectedEof
+                ) =>
+            {
+                return Err(vm.throw_builtin(
+                    "Ljava/net/SocketTimeoutException;",
+                    "socket read timed out",
+                ));
+            }
+            Some(Err(e)) => {
+                return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+            }
+        }
+    }
+}
+
+/// Blocking paced write for plain sockets: nonblocking writes can
+/// partial-write, so loop with suspend slices. TLS writes stay on the
+/// blocking rustls path (handshake-time blocking is bounded by the
+/// connect thread; steady-state TLS blocking is a documented residual).
+fn socket_write_paced(
+    vm: &mut Vm,
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    chunk: &[u8],
+) -> Result<(), crate::E> {
+    use std::io::Write as _;
+    let mut pos = 0usize;
+    loop {
+        let step = {
+            let mut st = shared.borrow_mut();
+            if st.closed {
+                None
+            } else if st.is_tls {
+                // TLS path: blocking flush is bounded in practice by
+                // the peer draining; document residual. Write whole
+                // remainder in one go.
+                Some(st.write_all(&chunk[pos..]).map(|_| chunk.len() - pos))
+            } else if let Some(plain) = st.plain.as_mut() {
+                match plain.write(&chunk[pos..]) {
+                    Ok(n) => Some(Ok(n)),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        Some(Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, "wb")))
+                    }
+                    Err(e) => Some(Err(e)),
+                }
+            } else {
+                Some(Err(std::io::Error::new(
+                    std::io::ErrorKind::NotConnected,
+                    "socket not connected",
+                )))
+            }
+        };
+        match step {
+            None => {
+                return Err(vm.throw_builtin("Ljava/net/SocketException;", "socket is closed"));
+            }
+            Some(Ok(n)) => {
+                pos += n;
+                if pos >= chunk.len() {
+                    let flush_err = shared.borrow_mut().plain.as_mut().map(|p| p.flush().err()).flatten();
+                    if let Some(e) = flush_err {
+                        if e.kind() != std::io::ErrorKind::WouldBlock {
+                            return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                        }
+                    }
+                    return Ok(());
+                }
+            }
+            Some(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                let due = (now_ms().saturating_add(15)).max(0) as u64;
+                if !suspend_worker_until(vm, due) {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            }
+            Some(Err(e)) => {
+                return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+            }
+        }
+    }
 }
 
 fn socket_connect_error(vm: &mut Vm, e: SocketConnectError) -> crate::E {
@@ -14531,15 +14723,16 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 });
                 if let (Some(host_name), Some(port)) = (host_name, port) {
                     internet_or_throw(vm)?;
-                    if let Some(Obj::Host {
-                        state: HostState::Socket(shared),
-                        ..
-                    }) = vm.heap.get(this)
-                    {
+                    let shared_rc = match vm.heap.get(this) {
+                        Some(Obj::Host {
+                            state: HostState::Socket(shared),
+                            ..
+                        }) => Some(shared.clone()),
+                        _ => None,
+                    };
+                    if let Some(shared) = shared_rc {
                         let tls = class == "Ljavax/net/ssl/SSLSocket;";
-                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, 0) {
-                            return Err(socket_connect_error(vm, e));
-                        }
+                        connect_socket_state(vm, &shared, &host_name, port, tls, 0)?;
                         let peer = jstr(vm, &format!("{host_name}:{port}"));
                         pseudo_set(vm, this, P_SOCKET_PEER, peer);
                     }
@@ -14554,15 +14747,16 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             if let (V::Ref(this), Some((host_name, port))) = (this, inet_host_port(vm, addr)) {
                 internet_or_throw(vm)?;
                 let tls = pseudo_get(vm, this, P_SOCKET_TLS).map(i32v) == Some(1);
-                match vm.heap.get(this) {
+                let shared_rc = match vm.heap.get(this) {
                     Some(Obj::Host {
                         state: HostState::Socket(shared),
                         ..
-                    }) => {
-                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, timeout)
-                        {
-                            return Err(socket_connect_error(vm, e));
-                        }
+                    }) => Some(shared.clone()),
+                    _ => None,
+                };
+                match shared_rc {
+                    Some(shared) => {
+                        connect_socket_state(vm, &shared, &host_name, port, tls, timeout)?;
                         let peer = jstr(vm, &format!("{host_name}:{port}"));
                         pseudo_set(vm, this, P_SOCKET_PEER, peer);
                     }
@@ -14856,40 +15050,63 @@ fn socket_factory_call(
             if sig != "()Ljava/net/Socket;" {
                 if let (V::Ref(sh), Some(host_name), Some(port)) = (sock, host_name, port) {
                     internet_or_throw(vm)?;
-                    if let Some(Obj::Host {
-                        state: HostState::Socket(shared),
-                        ..
-                    }) = vm.heap.get(sh)
-                    {
+                    let shared_rc = match vm.heap.get(sh) {
+                        Some(Obj::Host {
+                            state: HostState::Socket(shared),
+                            ..
+                        }) => Some(shared.clone()),
+                        _ => None,
+                    };
+                    if let Some(shared) = shared_rc {
                         if tls && sig.contains('Z') {
                             let auto_close = args.last().map(|v| i64v(*v) != 0).unwrap_or(true);
                             shared.borrow_mut().keep_underlying_on_close = !auto_close;
                         }
                         let layered = if tls {
-                            args.get(1).copied().and_then(|v| match v {
+                            let raw_rc = args.get(1).copied().and_then(|v| match v {
                                 V::Ref(h) => match vm.heap.get(h) {
                                     Some(Obj::Host {
                                         state: HostState::Socket(raw),
                                         ..
-                                    }) => {
-                                        let timeout = raw.borrow().read_timeout_ms;
-                                        shared.borrow_mut().read_timeout_ms = timeout;
-                                        raw.borrow().plain.as_ref().and_then(|p| p.try_clone().ok())
-                                    }
+                                    }) => Some(raw.clone()),
                                     _ => None,
                                 },
                                 _ => None,
+                            });
+                            raw_rc.and_then(|raw| {
+                                let timeout = raw.borrow().read_timeout_ms;
+                                shared.borrow_mut().read_timeout_ms = timeout;
+                                raw.borrow().plain.as_ref().and_then(|p| p.try_clone().ok())
                             })
                         } else {
                             None
                         };
-                        let result = if let Some(raw_sock) = layered {
-                            connect_tls_stream(shared, raw_sock, &host_name)
+                        if let Some(raw_sock) = layered {
+                            // Handshake over the layered raw socket on a
+                            // spawned thread, polled in paced slices.
+                            let rt = shared.borrow().read_timeout_ms;
+                            let hn = host_name.clone();
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            std::thread::spawn(move || {
+                                let _ = tx.send(tls_handshake_work(raw_sock, &hn, rt));
+                            });
+                            match poll_work_paced(vm, rx) {
+                                Some(Ok(stream)) => {
+                                    let mut st = shared.borrow_mut();
+                                    st.is_tls = true;
+                                    st.closed = false;
+                                    st.tls = Some(stream);
+                                }
+                                Some(Err(e)) => return Err(socket_connect_error(vm, e)),
+                                None => {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/net/ConnectException;",
+                                        "handshake worker died",
+                                    ));
+                                }
+                            }
                         } else {
-                            connect_socket_state(shared, &host_name, port, tls, 0)
-                        };
-                        if let Err(e) = result {
-                            return Err(socket_connect_error(vm, e));
+                            connect_socket_state(vm, &shared, &host_name, port, tls, 0)?;
                         }
                         let peer = jstr(vm, &format!("{host_name}:{port}"));
                         pseudo_set(vm, sh, P_SOCKET_PEER, peer);
@@ -15794,6 +16011,42 @@ mod regex_matcher_tests {
             methods: vec![],
         }]);
         Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn socket_paced_read_timeout_is_bounded() {
+        // Regression test for the VM-lock blocking-syscall family: TCP
+        // reads must be paced over nonblocking host sockets so a silent
+        // peer times out instead of freezing the runtime.
+        let mut vm = test_dex_vm();
+        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        let srv = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
+        call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv), V::I32(0)]).ok().unwrap();
+        let port = match call(&mut vm, "Ljava/net/ServerSocket;", "getLocalPort", "()I", &[V::Ref(srv)]).ok().unwrap().flatten() {
+            Some(V::I32(p)) if p > 0 => p,
+            other => panic!("no local port: {other:?}"),
+        };
+        let cli = vm.alloc_host("Ljava/net/Socket;", HostState::Empty);
+        let hn = vm.heap.intern_str("127.0.0.1");
+        call(&mut vm, "Ljava/net/Socket;", "<init>", "(Ljava/lang/String;I)V", &[V::Ref(cli), V::Ref(hn), V::I32(port)]).ok().unwrap();
+        let accepted = call(&mut vm, "Ljava/net/ServerSocket;", "accept", "()Ljava/net/Socket;", &[V::Ref(srv)]).ok().unwrap().flatten();
+        let Some(V::Ref(acc)) = accepted else { panic!("accept returned nothing") };
+        assert!(acc != 0);
+        // read timeout on a silent socket must fire in bounded time —
+        // before the fix this blocked inside the host syscall forever
+        let silent = vm.alloc_host("Ljava/net/Socket;", HostState::Empty);
+        call(&mut vm, "Ljava/net/Socket;", "<init>", "(Ljava/lang/String;I)V", &[V::Ref(silent), V::Ref(hn), V::I32(port)]).ok().unwrap();
+        call(&mut vm, "Ljava/net/Socket;", "setSoTimeout", "(I)V", &[V::Ref(silent), V::I32(300)]).ok().unwrap();
+        call(&mut vm, "Ljava/net/ServerSocket;", "accept", "()Ljava/net/Socket;", &[V::Ref(srv)]).ok().unwrap();
+        let sinp = call(&mut vm, "Ljava/net/Socket;", "getInputStream", "()Ljava/io/InputStream;", &[V::Ref(silent)]).ok().unwrap().flatten();
+        let Some(V::Ref(sih)) = sinp else { panic!("no silent input stream") };
+        let sbuf = arr(&mut vm, "B", vec![V::I32(0); 4]);
+        let start = std::time::Instant::now();
+        let r = stream_call(&mut vm, "read", &[V::Ref(sih), sbuf]);
+        let elapsed = start.elapsed();
+        assert!(r.is_err(), "silent read must throw");
+        assert!(elapsed < std::time::Duration::from_secs(3), "timeout took {elapsed:?} — pacing broken");
+        assert!(elapsed >= std::time::Duration::from_millis(250), "timeout fired early at {elapsed:?}");
     }
 
     #[test]
