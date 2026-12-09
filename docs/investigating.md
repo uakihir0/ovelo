@@ -6181,3 +6181,55 @@ mindfulscale 435, meteroid 356 (first-run), unicodepad 199
 (CursorLoader leaf, unchanged). Zero regressions. Blank pool
 (daap/onelist/kfz/wagebit/nihilus/andstatus/mastodon/cofi/webtube)
 unchanged at ~100-115 — all compose/measure-collapse territory.
+||||||| 402b6f4a
+
+## cont.900 — ROOT LEAD on the 2x-width toolbar children: measure/layout passes disagree 360 vs 720
+
+kp851 LAYOUTDBG evidence: an early pass lays out ActionMenuView at
+(360,4,720,784) — width coordinates up to 720, DOUBLE the 360 window —
+while later passes use 360 (MaterialToolbar 0,0,360,64; CTL 0,0,360,141
+in one pass vs 64 in another). The runtime's density model is split:
+vector.rs comments reference "this runtime's 2x density" and the
+backing store is retina 2x, but typed_px uses DENSITY=1.0. The window
+is 360 logical — some measure pass is fed the PHYSICAL 720 width, so
+children measuring in that pass capture double widths (nav button 96
+= 48dp×2, overflow 96, menu items ~93-105) and keep them in later
+passes (stale-frame persistence — the collapse_reject family guards
+height but not width). ALSO: CTL height differs across passes (141 vs
+64) — the expanded/collapsed flip-flop is the same pass disagreement.
+NEXT: find where the root measure spec width is seeded for the window
+(grep the measure entry for the window/decor root spec construction);
+confirm whether retina backing width (720) leaks into the logical
+measure pass; make the spec uniformly logical-width. Regression test:
+root measure spec must carry logical width even when the backing
+scale is 2. This single root explains: toolbar white blocks (oversized
+icon frames), the title overflow to x=519, the 10px title divergence
+(pass-dependent CTL height), possibly parts of the status-strip and
+nav-icon duplication artifacts.
+
+## cont.901 — measure-seed audit: main loop already feeds logical size; the 720-pass source still open
+
+Audit results: drive_dex_layout_pass is fed `w.logical_size()` in
+ovelo-cli main loop with an explicit comment describing the double-
+size first-pass bug as already fixed (physical/2x backing divided by
+scale_factor). logical_size() in ovelo-host event_loop.rs divides
+inner_size by scale_factor correctly in steady state. OPEN suspects
+for the kp851 720-wide pass: (a) scale_factor() reads 1.0 during
+early boot before the window realizes its retina backing — the first
+measure pass then runs at physical 720 and the wide frames PERSIST
+into later correct passes (the stale-frame persistence family —
+collapse_reject guards heights, nothing re-measures widths of clean
+subtrees); (b) the 720 ActionMenuView layout line may be a DIFFERENT
+window (overflow popup or the file-select screen) — coordinates there
+aren't necessarily wrong. NEXT concrete steps: (1) probe with
+OVELO_WINSIZE_DBG=1 — log what logical_size returns across the boot;
+if early passes report 720x*, suspect (a) is confirmed — fix by
+seeding scale_factor conservatively (2.0) before the window reports,
+or by forcing a full re-measure when the logical size CHANGES after
+the first pass (the missing piece: nothing invalidates the tree on
+logical-size change); (2) verify whether the entry-screen toolbar
+children wide frames survive into the settled state (they do per
+kp850 treedbg — steady-state frames are 96px wide in the 360 window,
+so even if (b) explains the log line, the width persistence is real).
+The invalidation-on-resize gap is the most promising single fix:
+force view_gen bump / full re-measure when logical_size changes.

@@ -5417,6 +5417,17 @@ impl Vm {
     /// their initial bounds from it.
     pub fn set_window_size(&mut self, w: i32, h: i32) {
         if w > 0 && h > 0 {
+            // A logical-size change invalidates every measured frame —
+            // most importantly the boot-time race where early passes run
+            // at the physical 720px width before the scale factor is
+            // known, then the correct 360 pass never re-measures clean
+            // subtrees (kp850/kp851: toolbar children stuck at 2x widths,
+            // titles overflowing to x=519). Bump view_gen so the layout
+            // gate opens a full pass even when no dex-side mutation
+            // happened in between.
+            if self.window_size != (w, h) && self.window_size != (0, 0) {
+                self.view_gen = self.view_gen.wrapping_add(1);
+            }
             self.window_size = (w, h);
         }
     }
@@ -18149,4 +18160,37 @@ fn jca_exceptions_match_general_security_catchers() {
 
 
 
+}
+
+
+#[cfg(test)]
+mod window_size_tests {
+
+    #[test]
+    fn window_size_change_invalidates_view_gen() {
+        // kp851: early boot passes measured at the physical 720px width
+        // (scale factor not yet reported) and the wide frames persisted
+        // into the correct 360 passes because nothing invalidated the
+        // tree on the logical-size change itself.
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.set_window_size(720, 1560);
+        let gen = vm.view_gen;
+        vm.set_window_size(360, 780);
+        assert!(
+            vm.view_gen != gen,
+            "a logical-size change must invalidate the view tree"
+        );
+        let gen2 = vm.view_gen;
+        vm.set_window_size(360, 780);
+        assert_eq!(vm.view_gen, gen2, "an unchanged size must not invalidate");
+    }
 }
