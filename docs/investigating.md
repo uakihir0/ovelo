@@ -9555,6 +9555,46 @@ overload discriminators — audit any `sv()` use on polymorphic arguments.
      icon buttons — cosmetic, deprioritized per cont.978.
 - 544 tests green; everything pushed through cont.981.
 
+## cont.982 — welcome-screen black slabs DECISIVE evidence: rows measure correct w=340, bg=None yet paint black — fill-chain defect, not measure (2026-12-10)
+
+- Probe kpun1 (unlock-script waitidle only) booted to the WELCOME screen.
+  Evidence committed: docs/evidence/keepassdx-welcome-kpun1.png +
+  keepassdx-welcome-treedbg-kpun1.txt.
+- TREEDBG truth: every file-row MaterialCardView frame is full-width
+  w=340 (NO ratchet on this screen). ConstraintLayout children spread
+  correctly (340 inside 360). Rows show bg=None bgd=-.
+- The black slabs are therefore pure FILL defects: correct-size cards
+  painting black. bg=None + black paint means the color comes baked
+  from the dex-side canvas op stream (same family as the toolbar white
+  squares — but black). Since the row content (white-ish text glyphs)
+  is visible over black, the black layer is drawn UNDER the text —
+  consistent with a MaterialShapeDrawable fill resolving BLACK.
+- HYPOTHESIS to test first: the row card fill resolves a colorStateList
+  or theme attr (colorSurface variant) to black because the attr chain
+  hits an unresolved reference that defaults to 0xFF000000 (opaque
+  black is the zero-ish fallback when data=0 with type treated as
+  color). Compare: the white squares default to white — inconsistent
+  fallback values suggest the fallback is `data` raw (0 -> black when
+  alpha forced opaque, or white 0x00FFFFFF misread as opaque white!).
+  THE UNIFYING THEORY: attr resolution returning data=0 / 0x00FFFFFF
+  and the consumer forcing alpha=0xFF produces BLACK in one path
+  (0x00000000|0xFF000000) and WHITE in another (0x00FFFFFF|0xFF000000
+  = white). Both slabs = SAME root: transparent colors losing alpha
+  and becoming opaque. Transparent black becomes opaque black;
+  transparent white becomes opaque white!
+- NEXT EXACT STEPS (ordered):
+  1. Find where drawable/fill colors force-opaque or drop alpha in the
+     mining/pseudo path: grep for `0xFF00_0000` / `| 0xff00` /
+     alpha-forcing in view.rs/vector.rs fill resolution. One site is
+     likely the shared root of BOTH slab families.
+  2. Fix alpha preservation; regression test with a transparent-white
+     color roundtrip.
+  3. Re-probe kpun1 — rows should turn light; then commit after-shot.
+- The 12px ratchet thread: NOT visible on the welcome screen — verify
+  on the actual unlock screen next probe (script through vault-open).
+- 544 tests green; everything pushed through cont.982.
+||||||| fb49e88a
+
 ## cont.964 — sv() P_DATA coercion audit: remaining overload-discriminator risk
 
 Same-pattern `find_map(|a| sv(vm, *a))` discriminators remain at
