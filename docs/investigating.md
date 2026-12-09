@@ -5053,3 +5053,32 @@ Remaining leaves (documented, unfixed):
 The JDBC/AQS layer is independently valuable beyond qz: any app
 embedding a pure-java JDBC driver (and every j.u.c synchronizer user)
 now resolves further than before.
+
+## cont.871 — qz HSQLDB breakthrough: RAF read truncation chain (fixed)
+
+Full defect chain for the qz empty-screen, now resolved end-to-end:
+1. Asset extraction was NEVER broken — debug tracing proved the copy reads
+   the 96MB ltdb.data exactly once (1536 reads x 64KB) and writes it fully.
+   At t+18s the extracted file is complete (100663296 bytes).
+2. TRUNCATION ROOT CAUSE: `java.io.RandomAccessFile` host dispatch only
+   implemented write/seek/length/getChannel — **no read methods at all**.
+   HSQLDB reads its .data file through RAF; reads fell through silently,
+   readInt etc hit EOF, HSQLDB treated the database as corrupt and
+   rewrote it as an empty-header database — truncating 96MB to 16KB.
+   Symptom chain observed earlier (NodeAVLDisk EOFException, "S1000 IO
+   error RowInputBinary") was this re-initialization, not the extraction.
+3. Fix: full DataInput contract for RAF — read/readFully(byte[]) with
+   scoped heap borrows, big-endian readInt/readLong/readShort/readChar/
+   readFloat/readDouble/readByte/readBoolean/unsigned variants, skipBytes.
+4. Result: ltdb.data persists at full size, HSQLDB boots the real 96MB
+   database, queries return actual traffic-event rows, and the list UI
+   populates with live data ("Senieji Trakai → Vaidegiai", "Bull fight,
+   animals on roadway", "QZ-TMC 22:10 42 updates"). Evidence capture in
+   docs/app-screenshots.
+5. REMAINING LEAF: row title renders as `object@264` — adapter-row
+   toString/text extraction for dex row objects (known leaf cont.867).
+
+Also in this push: ResourceBundle real .properties loading (verified —
+HsqlException now formats real messages "S1000: IO error..."), JDBC
+DriverManager registry with ServiceLoader auto-scan, minimal AQS state
+machine (documented degraded blocking semantics).

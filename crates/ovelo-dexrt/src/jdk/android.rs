@@ -19553,7 +19553,7 @@ fn graphics_call(
                     _ => None,
                 }).map(i32v).unwrap_or(0);
                 let rgba = if tint != 0 {
-                    let ta = ((tint as u32) >> 24) as u32;
+                    let ta = (tint as u32) >> 24;
                     let tr = ((tint as u32) >> 16) & 0xff;
                     let tg = ((tint as u32) >> 8) & 0xff;
                     let tb = (tint as u32) & 0xff;

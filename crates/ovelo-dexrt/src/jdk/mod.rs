@@ -7140,7 +7140,7 @@ fn sql_call(
                             eprintln!("[sqldbg] driver {d} connect threw {desc}: {msg}");
                         }
                         crate::E::Vm(oe) => {
-                            eprintln!("[sqldbg] driver {d} connect vm error: {}", format!("{:?}", oe));
+                            eprintln!("[sqldbg] driver {d} connect vm error: {oe:?}");
                         }                    }
                         }
                     }
