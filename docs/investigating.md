@@ -9638,3 +9638,13 @@ hebrew,app,randomname,nanji}-truth-compare.png.
 Dense: scorehub 17941, lidar 9701, mooneva 1720, transdroid 715.
 Zero: org.glucosio.android — probe pending. Wave46+47 combined: 47/48
 render (98%).
+
+## cont.968 — theme-inversion leaf reanalysis: likely correct system-following behavior
+
+day_mode() follows the host macOS appearance — the session VM is in
+light mode, so system-following apps CORRECTLY render light. The
+librecontactsbackup "inversion" is not necessarily a defect: the F-Droid
+reference device may have been in dark mode, and the reference texts
+differ ("Offline & encrypted" vs "private") indicating a version gap.
+Downgraded from leaf to ambiguous evidence — verification requires
+either a dark-only control app or OVELO_NIGHTMODE=1 comparison probe.
