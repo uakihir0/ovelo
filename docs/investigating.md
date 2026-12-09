@@ -6862,3 +6862,34 @@ from the dex type table.** getClass fidelity for non-dex types is a
 cross-cutting contract: anything doing reflection on host framework
 objects (kotlin reflection, Gson type adapters, androidx internals)
 depends on it.
+
+## cont.919 — requestLayout fix necessary but NOT sufficient; two-bug model (2026-12-10)
+
+kp876 verification (post-requestLayout-fix binary):
+- Frames UNCHANGED: nav (0,4,96,60), overflow (105,0,201,56), title x519.
+- The fix is correct per AOSP semantics and stays, but frames persist.
+- Refined two-bug model:
+  (a) OVERFLOW button: its BitmapDrawable genuinely wraps a 96px bitmap —
+      measuring 96 is CORRECT for that bitmap. The bitmap provenance is
+      the bug (unknown rasterization path — not host render_vector
+      post-fix, not resource pipeline per vecdbg absence for 0x7f080044).
+  (b) NAV button: measures 24 correctly (kp867) yet frame stays 96 —
+      either the re-layout never re-runs (gen_bump gated on `marked`
+      which is false when LAYOUT_REQ already set during inflation), or
+      the first measure already happens AFTER image attach but BEFORE
+      the bitmap raster exists (zero-measure bootstrap again, memoized).
+- NEXT discriminating probe (not yet run): MCDBG on post-fix binary,
+  count per-handle measure lines across the boot — if the nav button
+  measures exactly ONCE, the re-layout chain is broken (bug b-i); if it
+  re-measures with 24 yet frame stays 96, the Toolbar dex layout ignores
+  child measured width (bug b-ii — margins/insets speculation).
+
+### Parallel tractable win: icon COLOR
+kp875 baseline shows icons render WHITE regardless of size — toolbar
+icons should be dark-on-green per the theme. The tint chain
+(setTintList/colorControlNormal resolution) for menu icons is a separate
+defect with immediate visual payoff. mcdbg evidence already shows
+BitmapDrawable wrappers — check whether host raster pipeline applies the
+toolbar's tint when rasterizing menu icons (it does not — icons rasterize
+white because vector fill colors in abc icons use ?attr/colorControlNormal
+which resolves per-context; the raster bake may use default-white).
