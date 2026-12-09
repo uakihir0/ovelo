@@ -10132,6 +10132,64 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // Host fast path for kotlin's
+            // `StringsKt__StringsJVMKt.startsWith(String, String, boolean)` —
+            // the single hottest interpreted frame in K-9 boot/navigation
+            // (~57k dispatches per 100k frames, cont.830): the dex body is
+            // parameter-validation churn in front of what lowers to the
+            // already-host-implemented String.regionMatches. Compute the
+            // byte-wise ASCII case fold directly; non-ASCII or non-string
+            // receivers fall through to the dex body unchanged, so edge
+            // semantics (NUL units, surrogate pairs, null NPE paths) are
+            // bit-identical.
+            {
+                static SWTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SWTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_swt = {
+                        thread_local! {
+                            static SWTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        SWTC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "startsWith"
+                                        && s.0 == "Lkotlin/text/StringsKt__StringsJVMKt;"
+                                        && s.2 == "(Ljava/lang/String;Ljava/lang/String;Z)Z"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_swt && args.len() == 3 {
+                        let strs = (crate::jdk::sv(self, args[0]), crate::jdk::sv(self, args[1]));
+                        if let (Some(t), Some(n)) = strs {
+                            if t.is_ascii() && n.is_ascii() {
+                                let ic = matches!(args[2], V::I32(v) if v != 0);
+                                let (ab, bb) = (t.as_bytes(), n.as_bytes());
+                                let hit = if bb.len() > ab.len() {
+                                    false
+                                } else {
+                                    let a = &ab[..bb.len()];
+                                    if ic {
+                                        a.iter()
+                                            .map(|u| u.to_ascii_lowercase())
+                                            .eq(bb.iter().map(|u| u.to_ascii_lowercase()))
+                                    } else {
+                                        a == bb
+                                    }
+                                };
+                                return Ok(void_resolved(Some(V::I32(hit as i32))));
+                            }
+                        }
+                    }
+                }
+            }
             // Host fast path for kotlin's `Intrinsics.areEqual` — the
             // hottest interpreted method in compose workloads (~45k
             // dispatches per focus window, all tiny frames). Null and

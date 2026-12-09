@@ -20274,3 +20274,20 @@ is legitimate first-composition or redundant re-measure cascading
 during boot would discriminate but is expensive. Recorded as the
 top performance leaf: interpreter throughput + redundant-measure
 elimination bound every gate's floor time.
+
+## cont.830 — startsWith host fast path: boot stall 133s → 106s
+
+OVELO_TOPMETHODS census (built-in per-frame method counter, dumps at
+100k/200k/400k/800k frames): `kotlin/text/StringsKt__StringsJVMKt
+.startsWith` was 44% of ALL interpreter frames at 800k (355k frames)
+and accelerating — the thunderbird logging framework's per-call tag
+filtering chains ~40 startsWith per log attempt, and libraries log
+thousands of times during boot+idle (almost every canLog answers
+false — the cost is pure check overhead, native-cheap on device but
+interpreter-expensive here). Host fast path (byte-wise ASCII case
+fold, non-ASCII falls through to the dex body bit-identically) removed
+it from the profile entirely: boot stall 133s → 106s, inter-tap stalls
+7s → 5s. New top leaf: `Sink$-CC.$default$canLog` (R8-merged
+thunderbird log-level check, 22k frames per 400k) and the frame
+dispatch overhead itself. Redrive-off control experiment: no effect —
+the churn is inherent interpreted app workload, not measure cascades.
