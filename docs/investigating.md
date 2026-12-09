@@ -6948,3 +6948,24 @@ every icon drawable carries a correct logical raster:
 - kp248 unlock re-run in flight (no-input probe, capunlock.sh).
 - Toolbar chain remains at cont.920 state: content-pipeline root,
   Path A/B plan recorded.
+
+## cont.922 — kp248 unlock re-run evidence; TextInputLayout label-overlap defect isolated (2026-12-10)
+
+- kp248 formal re-run DONE: keepassdx-unlock-rerun-kp878.png committed.
+  Unlock screen renders logo, titles, Unlock FAB — but shows a severe
+  defect family NOT previously isolated: TextInputLayout floating labels
+  overlap their edit fields vertically — "Password"/"Key file"/"Hardware
+  key" label text superimposes on the input area with doubled/overlapping
+  glyphs. The TIL hint animation positions the label at BOTH the floated
+  (top) and resting (in-field) positions simultaneously, or the resting
+  label never hides when floated.
+- Also captured: keepassdx-welcome-rerun-kp877.png — welcome/file-picker
+  screen renders correctly (vault list, checkboxes, buttons).
+- kp239 group re-run evidence committed in cont.921. Both kicker-required
+  formal re-runs now have committed evidence.
+- NEW defect family for the queue (arguably higher value than the
+  toolbar-chain tail): TIL label overlap — check the hint-text helper:
+  when the field gains text/focus the resting hint must hide; evidence
+  suggests both copies draw. TextInputLayout's collapsing hint shares
+  CollapsingTextHelper machinery with the toolbar title family — possible
+  common root with the title 10px divergence.
