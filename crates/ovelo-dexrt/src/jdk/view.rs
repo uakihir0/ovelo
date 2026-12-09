@@ -21113,6 +21113,15 @@ pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
         eprintln!("[menu_inflate] res={res_v:?} menu_h={menu_h}");
     }
     let Some(V::I32(id)) = res_v else { return };
+    // Android clears a menu before re-inflation; ovelo does not model the
+    // clear, so fragment lifecycle replays otherwise duplicate every
+    // action item (babybook's action bar showed the same icons 3x).
+    if !vm.menu_inflated.insert((menu_h, id as u32)) {
+        if trace {
+            eprintln!("[menu_inflate] res {id:#x} already in menu {menu_h} — skipping repeat");
+        }
+        return;
+    }
     let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(id as u32)) else {
         if trace {
             eprintln!("[menu_inflate] no document for {id:#x}");

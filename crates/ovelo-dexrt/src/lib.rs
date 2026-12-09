@@ -1245,6 +1245,12 @@ pub struct Vm {
     /// strings. No sync adapters or authenticators exist host-side, but
     /// presence/absence queries must reflect what the guest added.
     pub accounts: Vec<(String, String)>,
+    /// `(menu object, menu res id)` pairs already inflated — Android
+    /// clears a menu before re-inflation; without modelling the clear,
+    /// repeated inflation (fragment lifecycle replays) duplicates every
+    /// action item. Skipping repeat inflation of the same resource into
+    /// the same menu converges on the post-clear state.
+    pub menu_inflated: std::collections::HashSet<(u32, u32)>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1886,6 +1892,7 @@ impl Vm {
             picker_file_override: None,
             default_uncaught_handler: None,
             accounts: Vec::new(),
+            menu_inflated: std::collections::HashSet::new(),
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the
