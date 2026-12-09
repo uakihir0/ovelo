@@ -3181,6 +3181,19 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
+UPDATE (apk-next3): OVELO_URLDBG+HTTPDBG probe shows ZERO url-open
+traffic — `url_input_stream` never fires at all. The failure is inside
+`DownloadActivity$downloadAndExtractFiles$2.invokeSuspend` (a
+kotlinx-coroutines suspend body on a LimitedDispatcher worker): the
+coroutine reaches the gzip constructor with an empty stream without any
+HTTP attempt, so the download call itself is skipped or short-circuited
+inside the coroutine machinery. Suspect the coroutine/dispatcher leaf
+family (withContext/redirected-continuation execution) rather than the
+network layer — evidence aligns with the dispatcher investigation
+entries. Also note `url_input_stream` returns an empty stream instead
+of throwing IOException on HTTP failure, which masks real errors as
+downstream parse failures; worth fixing regardless (real Android throws
+from openStream on non-2xx).
 ### cont.816 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
 RESOLVED: base color resolved None because legacy themes' buttonStyle
