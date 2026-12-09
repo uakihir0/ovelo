@@ -299,7 +299,10 @@ pub fn install_split_set(
         let signers = crate::sig::verify_v2(bytes).or_else(|e| match e.cause() {
             c if c == "sig.block.missing" || c == "sig.v2.absent" => {
                 crate::sig::verify_v3(bytes).or_else(|e3| match e3.cause() {
-                    "sig.v3.absent" => crate::sig::verify_v1(bytes),
+                    // No signing block at all: every scheme lookup fails
+                    // identically — the v1 (JAR) chain is the only possible
+                    // signer, exactly as Android falls back for legacy APKs.
+                    "sig.v3.absent" | "sig.block.missing" => crate::sig::verify_v1(bytes),
                     _ => Err(e3),
                 })
             }
