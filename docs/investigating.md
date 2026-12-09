@@ -7673,3 +7673,19 @@ elements was still empty. The notifyChanged fix already eliminates it
 fragment views: fragments instantiate and onCreateView fires — the
 attachment of fragment-created views into the host-visible tree inside
 the androidx ViewPager pages is the sole remaining leaf.
+
+## cont.918 — fragment pages confirmed stable-negative at 45s
+
+45-second probe post notify-fix: still 134 colors. Fragment pages do
+not materialize with time — the attachment leaf is semantic, not
+timing. Everything upstream is now verified working: adapter count
+fidelity (pure dex list), observer notify delivery, fragment
+instantiation (onCreateView fires 26x), transaction synchronous commit.
+The single open question: does androidx FragmentManager's
+addView-to-container (fragment.mContainer.addView(fragment.mView),
+both dex objects, container = dex ViewPager) reach the host-visible
+tree? Discriminating probe for next session: trace addView invocation
+receivers during boot (METHDBG=addView) and check whether the pager
+receives page views at all; if yes the leaf is in host-side measure/
+draw integration of dex-attached grandchildren, if no the leaf is in
+FragmentManager op execution sequencing.
