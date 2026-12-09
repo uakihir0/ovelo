@@ -5048,7 +5048,6 @@ NEXT concrete steps:
    capture.
 3. The white toolbar band — trace the MaterialToolbar background chain
    (MaterialShapeDrawable nobmp — what fills its rect at composite).
-||||||| b466b2e6
 
 ## cont.870 — JDBC + AQS: HSQLDB reaches live query engine, blocking semantics are the next leaf
 
@@ -5146,7 +5145,6 @@ Severe reasoning-loop window — banked hypotheses for the next:
    AppBar green paints, covering the white band AND the slab zones
    (the slabs are sub-regions where additional gray/white artifacts
    composite on top).
-||||||| 8f923b0a
 
 ## cont.872 — qz row-binding state after RAF fix (documented leaf)
 
@@ -5189,7 +5187,6 @@ NEXT concrete steps:
    the fill in the constructor before the drawable is attached, seed
    P_DRAW_COLOR at construction time from the shape's default fill.
 3. Regression test: setFillColor resting mining (mirror the tint test).
-||||||| e3651d04
 
 ## cont.873 — libresudoku black screen: kotlin-reflect bootstrap chain + metric blind spot
 
@@ -5297,7 +5294,6 @@ NEXT concrete steps (pick ONE, cheap first):
 
 State: 522/522 tests green. setFillColor+setTint hooks implemented
 (inert for this app family, correct for others). All pushed.
-||||||| 6d791cab
 
 ## cont.876 — blocking-queue shadowing fix: K-9 40k-spin eliminated
 
@@ -5329,7 +5325,6 @@ truth entries need a quality flag. Density analysis: the window's logical size
 makes density=1.0 approximately correct for layout geometry; bitmap bucket
 scaling relative to density is the actual defect surface (hero images at
 wrong scale), not the density value itself.
-||||||| b9c9b41c
 
 ## cont.876 — DECISIVE: no MaterialShapeDrawable/GradientDrawable draw ever fires
 
@@ -5377,7 +5372,6 @@ Post-fix daap throws zero ClassCastExceptions through onResume+getView; its
 remaining blank is consistent with the correct empty-state of a fresh install
 (no servers configured) — needs an interaction probe to confirm. SimpleAdapter
 is ubiquitous in legacy-list apps, so expect broad effect.
-||||||| ca1be7ab
 
 ## cont.877 — mining placement iteration: capture is &Vm (immutable), correct leaf is the view-draw dispatch
 
@@ -5540,7 +5534,6 @@ define, allocate an opaque host shell — faithful to on-device reality where
 the class exists. App/dex classes still error strictly. jrpn's font-chain
 InstantiationException is gone (its remaining blank is a further leaf);
 the chain is shared by every app using support-v4/appcompat font resources.
-||||||| 03693d94
 
 ## cont.883 — ROOT CAUSE CANDIDATE LOCKED: ToolbarSpecial vis=0 hides the entire toolbar subtree
 
@@ -5638,7 +5631,6 @@ NEXT (ordered):
    (no ALPHA1) probe: green toolbar + white band gone. Regression
    test: an animator that sets alpha 0 -> end 1 must leave P_ALPHA=1
    after duration elapses.
-||||||| b2c8ca36
 
 ## cont.880 — post-fix blank classification: silent measure-zero syndrome
 
@@ -5665,7 +5657,6 @@ implemented through the ordinary read-delegation machinery. Canaries
 unaffected. monocles' remaining blank is a further leaf (the download
 thread itself). Affects every line-oriented text parse in the catalog:
 .properties files, CSV/data files, protocol handlers, license readers.
-||||||| f8a187bc
 
 ## cont.886 — white band RESOLVED (state as of kp831); remaining toolbar-edge gray slab + status strip
 
@@ -5963,7 +5954,6 @@ inflate-time attr referencing a theme color must resolve to the
 theme's color, not the raw attr id — plus the abc dialog inflation
 must complete with non-empty ContentFrameLayout (extend the cont.893
 test with a dex-side-style resolution pass).
-||||||| b1610c69
 
 ## cont.882 — readLine root-caused: blank-line EOF confusion + resolution shadowing (fixed)
 
@@ -6020,7 +6010,6 @@ during the dialog installContent window; check the remaining throw
 families (49x null-receiver findViewById cascading NPEs, 30x
 IllegalStateException "Can't access…", 12x StringIndexOutOfBounds) for
 inflation-path involvement.
-||||||| c8efe6aa
 
 ## cont.883 — framework color attrs resolve to AOSP default light theme (fixed)
 
@@ -6090,7 +6079,6 @@ artifact, not necessarily the steady state — the content inflates
 after the window attach. OPEN: visual verification of the dialog
 itself (the input script drives past it before capture) — capture
 timing or a script that parks on the dialog is needed.
-||||||| 6bb39eca
  MessageWrapper getter / Html.fromHtml / Spannable toString traces all cold — qz row title binding path still unresolved; the object@ value's type unknown. Recommend next: trace setText args on the row TextViews directly (FIELDDBG or a setText arg tracer).
 
 
@@ -6142,7 +6130,6 @@ chain is dex-side; check whether the initial offset dispatch fires at
 all — if dex onOffsetChanged never runs with the initial state, CTL
 lays out in a half-state).
  Verification: unicodepad 199/33 post-ArrayAdapter-fix matches its documented pre-fix state (rows blank via CursorLoader leaf, toolbar+buttons render) — no regression; gmdice canary 1158 healthy. ArrayAdapter backing fix is catalog-positive: qz object@ eliminated.
-||||||| 0b9b86bd
 
 ## cont.899 — CTL white-block treedbg evidence: toolbar children measure at ~2x width, title pair overflows to x=519
 
@@ -6181,7 +6168,6 @@ mindfulscale 435, meteroid 356 (first-run), unicodepad 199
 (CursorLoader leaf, unchanged). Zero regressions. Blank pool
 (daap/onelist/kfz/wagebit/nihilus/andstatus/mastodon/cofi/webtube)
 unchanged at ~100-115 — all compose/measure-collapse territory.
-||||||| 402b6f4a
 
 ## cont.900 — ROOT LEAD on the 2x-width toolbar children: measure/layout passes disagree 360 vs 720
 
@@ -6349,7 +6335,6 @@ documented as the next leaf. ALSO documented: nondeterministic boot
 stall — sometimes zero callbacks run after "dexes verified" (affects
 countforme and qz intermittently; pre-exists this change; scheduler or
 lifecycle-race territory).
-||||||| bf268add
 
 ## cont.905 — vector intrinsic fix insufficient: the 96px widths persist — coordinate-space mixed units are the deeper root
 
@@ -6456,7 +6441,6 @@ dex-side inflation fidelity (XmlResourceParser event fidelity for
 vector XML + ConstantState semantics), a deeper infrastructure piece.
 "incorrect configuration" check order verified by dxdis: null test
 FIRST, then instanceof, then class-name compare.
-||||||| a63287b2
 
 ## cont.908 — toolbar 96px: raster fix falsified as root cause; dex-side bitmap chain is next (2026-12-09)
 
@@ -6568,7 +6552,6 @@ Established facts (do not re-derive):
   XmlResourceParser for the vector returns events the dex parser
   rejects silently. Instrument fill order: verify dex reads back the
   same values fill_typed_value_ev wrote.
-||||||| 506d7b1b
 
 ## cont.911 — pure-dex inflation path confirmed; first-intrinsic failure is the root (2026-12-09)
 
@@ -6605,7 +6588,6 @@ kp865 evidence chain refined:
    VectorDrawableCompat.inflate/create in the host and stamp
    P_INTRINSIC + P_BITMAP_SLOT from the res id (the dex object carries
    the source res id in its state or the inflate args).
-||||||| 1bc31b42
 
 ## cont.910 — dex-intrinsic query in leaf measure (kp865 verification in flight) (2026-12-09)
 
@@ -6626,7 +6608,6 @@ kp865 evidence chain refined:
   missing from the getter dispatch (android.rs:17620 list has PixelSize/
   PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
   parsing reads width/height through exactly that getter.
->>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
 
 ## cont.912 — create() hook falsified; instrumenting image-object identity (2026-12-09)
 
@@ -6654,8 +6635,6 @@ kp865 evidence chain refined:
   mVectorState fields read directly from the dex object graph!
   mVectorState.mWidth/mHeight are plain int fields — reading them via
   vm.get_object_field may bypass the whole TypedArray question.
-||||||| 1ba205c4
->>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
 
 
 ## cont.894 — verification sweep post vector+assetCookie fixes
@@ -6668,7 +6647,6 @@ always re-probe before trusting. TypedValue field names verified
 present in obfuscated dexes (assetCookie/changingConfigurations strings
 exist in countforme classes.dex) so field_index_of resolution is not
 the blocker for the androidx loader leaf.
-||||||| b9019561
 
 ## cont.913 — BREAKTHROUGH: leaf measure fixed for host-stamped drawables (2026-12-09)
 
@@ -6822,7 +6800,6 @@ kp869 msrdbg evidence:
 - Icons render WHITE even at correct size — tint/color chain for menu
   icons still open (toolbar icons should be dark-on-green per theme).
 - Title 10px divergence + position (x=159 mid-toolbar) still open.
-||||||| 4ab1bfb2
 
 ## cont.895 — RESOLVED: androidx loader null chain was never the loader
 
@@ -6862,6 +6839,25 @@ from the dex type table.** getClass fidelity for non-dex types is a
 cross-cutting contract: anything doing reflection on host framework
 objects (kotlin reflection, Gson type adapters, androidx internals)
 depends on it.
+
+## cont.896 — post-getClass-fix pool sweep state
+
+Blank-pool re-probe after the getClass non-dex-type fix (all pushed):
+- "incorrect configuration" eliminated across all 11 pool apps.
+- Unlocked rendering: countforme 1282, ticktock 1012, nyan 305 (starfield).
+- demomusix: ClassCastException fixed via Parcelable$ClassLoaderCreator
+  hierarchy seeding — remaining blank is compose-depth (parallel lane).
+- passky: attachBaseContext NPE fixed via object-form
+  getResourcesForApplication package resolution — remaining blank is the
+  exception-free zero-callback boot stall.
+- onelist/e6bflightcomputer/StudyDesk/opensound/nicotind/paperphoneplus:
+  exception-free blanks — measure-collapse / zero-callback-stall syndromes,
+  no framework-semantics exceptions left in the trace. The in-lane
+  framework surface for these apps is exhausted; remaining work is the
+  scheduler/lifecycle stall and measure/composition depth.
+- Zombie-probe interference re-confirmed: a single leftover `ovelo run`
+  process zeros ALL window measurements including canaries — ps-scan for
+  leftover pids before trusting any zero.
 
 ## cont.919 — requestLayout fix necessary but NOT sufficient; two-bug model (2026-12-10)
 
