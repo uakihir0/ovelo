@@ -9735,8 +9735,28 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             if let Some(V::Ref(ts)) = args.get(1).copied() {
                 pseudo_set(vm, ts, P_TS_MEDIA_US, V::I64(media_us));
                 pseudo_set(vm, ts, P_TS_NANO, V::I64(nano));
+                return Ok(Some(Some(V::I32(1))));
             }
-            Some(Some(V::I32(1)))
+            // MediaPlayer.getTimestamp() takes no argument and RETURNS a
+            // fresh MediaTimestamp — the AudioTrack-style write-into-arg
+            // shape above never applies. Returning int here leaves the
+            // dex holding a null object and the very next
+            // getAnchorMediaTimeUs NPEs (opensound seekbar loop).
+            // A MediaPlayer receiver carries no audio-track frame
+            // counters — anchor to its playback position instead so the
+            // timestamp advances with the music (seekbar loops divide
+            // this by duration).
+            let media_us = if media_us == 0 && class == "Landroid/media/MediaPlayer;" {
+                media_player_position_ms(vm, this) * 1000
+            } else {
+                media_us
+            };
+            let ts = host(vm, "Landroid/media/MediaTimestamp;", HostState::Empty);
+            if let V::Ref(tsh) = ts {
+                pseudo_set(vm, tsh, P_TS_MEDIA_US, V::I64(media_us));
+                pseudo_set(vm, tsh, P_TS_NANO, V::I64(nano));
+            }
+            Some(Some(ts))
         }
         "getAnchorMediaTimeUs" if class == "Landroid/media/MediaTimestamp;" => {
             Some(Some(pseudo_get(vm, this, P_TS_MEDIA_US).unwrap_or(V::I64(0))))
