@@ -19757,3 +19757,33 @@ no longer fires for present rows. This closes the census WM unit's
 primary leaf; the unit's remaining question (does the app now make
 visible progress — sync completion, notification correctness) belongs
 to the interaction-level census, not the runtime.
+
+## cont.808 — PointerInputReset cancellation origin: scoped chain rebuild, mostly mitigated
+
+Probe results (METHDBG entry-point filter across a typing session):
+onViewConfigurationChange never fires; onDensityChange fires 126x but
+ALL at initial attach (boot cascade) — ZERO after the first keystroke,
+exonerating the spurious-config-change theory. Every resetPointerInputHandler
+fires immediately after onDetach on the same node — the resets are
+detach-path cancellations, not update() key-compare restarts.
+
+Node-recycling probe (onAttach/onDetach handle tracking): pointer-input
+nodes pattern 'AD' — attached once, detached once, NEVER re-attached —
+replaced by freshly constructed instances rather than recycled. But the
+blast radius is narrow: across 16 keystrokes, only TailModifierNode
+detaches once per keystroke (the chain terminator — some chain rebuild
+per keystroke); pointer-input/semantics/graphics nodes detach only 2-3x
+in the whole session, and resetPointerInputHandler fired only 3x in 80s
+versus the December measurement of 16 reset exceptions per 11 keystrokes
+— the systemic recomposition churn has largely been fixed by the
+intervening parallel work, and what remains is a scoped single-chain
+rebuild per keystroke (the text field's own modifier chain turning over
+on the value state write — in correct compose the chain instances are
+reused through the element-update diff).
+
+Residual fix direction (deep, deferred to the composer unit): the
+modifier-element update diff in the dex compose implementation replaces
+rather than reuses chain instances on value-change recompositions. The
+user-visible harm is bounded — all editing gates pass — but the churn
+costs recomposition latency and cancels gesture coroutines that span
+keystrokes.
