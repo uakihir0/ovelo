@@ -6,3 +6,5 @@
 
 - `org.secuso.privacyfriendlyboardgameclock/main-780.png`, `newgame-form.png` (30e0eef2): at the new 780px window height the main menu buttons render fully (no truncation), New Game tap navigates to a complete game-setup form — Game Name/Mode spinner, Chess Clock checkbox, h/m/s time pickers (game 1h0m0s, round 0h5m0s), Reset/Increase checkboxes, CONFIRM button (correctly greyed-disabled while validation unmet). Deep interactive navigation verified end-to-end.
 - `regex-640-clipped.png` vs `regex-780.png` (30e0eef2): bottom key row clipped identically at both window heights — proof the regex overflow is measure-semantics, not host window geometry (cont.814 resolved).
+
+- `org.secuso.privacyfriendlyboardgameclock/compare.png` (e3a07711): ground-truth comparison — the setup FORM layout matches the Android truth closely (same rows/pickers/checkbox structure), but the main menu center shows a BLACK SQUARE where the app logo image should render — image/vector-drawable loading leaf affecting the welcome screen.
