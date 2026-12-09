@@ -4284,3 +4284,50 @@ parallel sessions. Harness-level dismissal is high-value once hit acceptance
 lands: a generic dismiss-first-run probe pass would re-baseline a large share
 of the mid-range. Also observed: leafpad FAB "Make a note" renders at top-left
 overlapping the toolbar instead of bottom-right — FAB placement leaf.
+
+## cont.855 — white bitmap is direct-drawn, not scan-adopted; inverse-fill/scale theory
+
+kp807: bmpscan instrumentation printed NOTHING — the solid white 96x96
+bitmap never passes through bitmap_pixels. It is drawn directly via
+Canvas.drawBitmap — the androidx VectorDrawableCompat cache-blit chain
+(or another dex-side direct bitmap draw).
+
+Numbers refined: nz8832/9216 = 95.7% opaque — NOT fully solid. 384
+transparent pixels remain — consistent with a glyph-shaped HOLE. Two
+candidate mechanics:
+1. INVERSE fill type (fill_type >= 2 in raster_path_to_bitmap) —
+   fills everything except the path interior. Requires the androidx
+   chain or host Path to carry INVERSE_WINDING/INVERSE_EVEN_ODD — but
+   vector icons never use inverse fill. UNLESS the fillType ordinal
+   decode is wrong: gfx.rs setFillType maps enum NAME via enum_name —
+   if enum_name fails to resolve the ordinal falls to 0 (correct
+   default), so this can't accidentally produce 2/3. Verify what
+   fill_type the ops actually carry — not yet captured (opsdbg Path
+   detail prints paint color/style but not fill_type — extend).
+2. Wrong cache scale: cache bitmap created at 96x96 (button-bounds
+   size rather than intrinsic 24x24 — the bounds propagation defect
+   family again) with the vector paths drawn at tiny scale in a
+   corner; even a correct nonzero fill then covers only a few percent
+   — BUT inverse of that = 95%+ white. Both mechanics converge on
+   needing the actual fill_type + matrix of the cache raster.
+3. Alternative non-vector candidate: a ripple mask bitmap adopted
+   directly — mask bitmaps in appcompat are solid rounded rects and
+   96px-ish — but masks are drawn white-opaque WITHOUT holes, and the
+   384 transparent px argue against it.
+
+Static verification completed this window: raster_path_to_bitmap
+scanline winding implemention exists and looks correct for standard
+fills; the inverse branch (fill_type >= 2) fills the COMPLEMENT —
+confirm by reading the scanline loop end. If the dex chain somehow
+feeds fill_type=2/3 the output is exactly a white-field-with-glyph-
+hole bitmap.
+
+NEXT concrete steps:
+1. Extend opsdbg Path detail with fill_type (and the bitmap op blit
+   with the paint's colorfilter presence). One probe answers whether
+   inverse fill types are actually flowing.
+2. Trace WHY the cache is 96x96: log createBitmap sizes with caller
+   class when OPSDBG set. If the drawable bounds are 96x96 the
+   ImageView/src bounds propagation is broken (bounds should be the
+   intrinsic 24dp or the ImageView content rect, not the button).
+3. Read the tail of the scanline loop to confirm inverse handling.

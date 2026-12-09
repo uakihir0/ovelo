@@ -591,6 +591,7 @@ const P_CLIP_TO_OUTLINE: u32 = u32::MAX - 642;
 const P_BUTTON_BLEND_MODE: u32 = u32::MAX - 643;
 const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
 const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
+const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -3388,10 +3389,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img))
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
-        scale_type: match attr_find(vm, h, "scaleType") {
-            Some(V::I32(v)) => v,
-            _ => 3,
-        },
+        scale_type: image_scale_type_index(vm, h),
         parent: match pseudo_get(vm, h, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
@@ -4070,6 +4068,81 @@ fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     }
 }
 
+/// Host realization of framework `ArrayAdapter.getView`: inflate the row
+/// layout the adapter was constructed with and bind the item text into it.
+/// Dex resolution fails for the framework skeleton, so this body is the
+/// only `getView` the class ever runs — matching AOSP, where the method
+/// inflates the resource, finds the text target, and sets the item string.
+fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u32 {
+    let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
+        .filter(|v| !is_null(*v))
+        .or_else(|| pseudo_get(vm, parent, P_CONTEXT))
+        .unwrap_or(V::Ref(0));
+    let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+        Some(V::I32(id)) if id != 0 => Some(id as u32),
+        _ => None,
+    };
+    let layout_exists = layout_id.is_some_and(|id| {
+        vm.apk_res
+            .as_ref()
+            .and_then(|r| r.layout_elements(id))
+            .is_some_and(|e| !e.is_empty())
+    });
+    let inflated = match layout_id {
+        Some(id) if layout_exists => inflate_res(vm, id, ctx),
+        _ => V::Ref(0),
+    };
+    let row_h = match inflated {
+        V::Ref(h) if h != 0 => h,
+        _ => {
+            let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+            pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+            if let V::Ref(ctx) = ctx {
+                pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
+            }
+            h
+        }
+    };
+    // Dex subclasses may override getItem with their own data source —
+    // prefer the virtual call; the host arm reads the backing list for
+    // the framework skeleton, so both paths converge on real data.
+    let item = vm
+        .call_virtual(adapter, "getItem", &[V::I32(pos)])
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| {
+            array_adapter_data(vm, adapter)
+                .and_then(|h| list_values(vm, h))
+                .and_then(|items| items.get(pos as usize).copied())
+                .unwrap_or(V::Ref(0))
+        });
+    let text = sv(vm, item).unwrap_or_else(|| match item {
+        V::Ref(h) if h != 0 => vm
+            .call_virtual(h, "toString", &[])
+            .ok()
+            .flatten()
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_else(|| format!("object@{h}")),
+        V::I32(v) => v.to_string(),
+        V::I64(v) => v.to_string(),
+        V::F32(v) => v.to_string(),
+        V::F64(v) => v.to_string(),
+        _ => String::new(),
+    });
+    let text_v = jstr(vm, &text);
+    let text_target = match pseudo_get(vm, adapter, P_ARRAYADAPTER_TEXT_ID) {
+        Some(V::I32(0)) => Some(row_h),
+        Some(V::I32(id)) => find_in_tree(vm, row_h, id),
+        _ => None,
+    };
+    if let Some(target) = text_target {
+        set_text_value(vm, target, text_v);
+    } else {
+        set_adapter_row_text(vm, row_h, text_v, 0);
+    }
+    row_h
+}
+
 fn array_adapter_data(vm: &mut Vm, adapter: u32) -> Option<u32> {
     if let Some(V::Ref(data)) = pseudo_get(vm, adapter, P_ARRAYADAPTER_DATA) {
         if data != 0 {
@@ -4386,74 +4459,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                 }
             }
             _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
-                // Framework ArrayAdapter is a host skeleton without dex
-                // getView bytecode. Inflate the row layout it was constructed
-                // with, falling back to a bare text row when the resource is
-                // unavailable.
-                let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
-                    .filter(|v| !is_null(*v))
-                    .or_else(|| pseudo_get(vm, view, P_CONTEXT))
-                    .unwrap_or(V::Ref(0));
-                let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
-                    Some(V::I32(id)) if id != 0 => Some(id as u32),
-                    _ => None,
-                };
-                let layout_exists = layout_id.is_some_and(|id| {
-                    vm.apk_res
-                        .as_ref()
-                        .and_then(|r| r.layout_elements(id))
-                        .is_some_and(|e| !e.is_empty())
-                });
-                let inflated = match layout_id {
-                    Some(id) if layout_exists => inflate_res(vm, id, ctx),
-                    _ => V::Ref(0),
-                };
-                let row_h = match inflated {
-                    V::Ref(h) if h != 0 => h,
-                    _ => {
-                        let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
-                        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
-                        if let V::Ref(ctx) = ctx {
-                            pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
-                        }
-                        h
-                    }
-                };
-                let item = vm
-                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| {
-                        array_adapter_data(vm, adapter)
-                            .and_then(|h| list_values(vm, h))
-                            .and_then(|items| items.get(pos as usize).copied())
-                            .unwrap_or(V::Ref(0))
-                    });
-                let text = sv(vm, item).unwrap_or_else(|| match item {
-                    V::Ref(h) if h != 0 => vm
-                        .call_virtual(h, "toString", &[])
-                        .ok()
-                        .flatten()
-                        .and_then(|v| sv(vm, v))
-                        .unwrap_or_else(|| format!("object@{h}")),
-                    V::I32(v) => v.to_string(),
-                    V::I64(v) => v.to_string(),
-                    V::F32(v) => v.to_string(),
-                    V::F64(v) => v.to_string(),
-                    _ => String::new(),
-                });
-                let text_v = jstr(vm, &text);
-                let text_target = match pseudo_get(vm, adapter, P_ARRAYADAPTER_TEXT_ID) {
-                    Some(V::I32(0)) => Some(row_h),
-                    Some(V::I32(id)) => find_in_tree(vm, row_h, id),
-                    _ => None,
-                };
-                if let Some(target) = text_target {
-                    set_text_value(vm, target, text_v);
-                } else {
-                    set_adapter_row_text(vm, row_h, text_v, 0);
-                }
-                row_h
+                array_adapter_get_view(vm, adapter, pos, view)
             }
             _ => continue,
         };
@@ -4566,6 +4572,13 @@ pub(crate) fn call(
         let desc = class_of(vm, V::Ref(this));
         is_cursor_adapter_desc(vm, &desc)
     };
+    // Framework ArrayAdapter has no dex definition, so these host arms
+    // only ever fire for receivers whose dex resolution already failed —
+    // dex subclasses that override the methods still win first.
+    let this_array_adapter = this != 0 && {
+        let desc = class_of(vm, V::Ref(this));
+        is_array_adapter_desc(vm, &desc)
+    };
     if input_connection_target(vm, this).is_some() {
         if let Some(r) = input_connection_builtin(vm, this, name, args) {
             return Ok(Some(r));
@@ -4638,6 +4651,37 @@ pub(crate) fn call(
             );
             adapter_notify_views(vm, this);
             Some(None)
+        }
+        "getCount" if this_array_adapter && !this_cursor_adapter => {
+            let n = array_adapter_data(vm, this)
+                .and_then(|h| list_values(vm, h))
+                .map(|items| items.len())
+                .unwrap_or(0);
+            Some(Some(V::I32(n as i32)))
+        }
+        "getItem" if this_array_adapter && !this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(Some(
+                array_adapter_data(vm, this)
+                    .and_then(|h| list_values(vm, h))
+                    .and_then(|items| items.get(pos as usize).copied())
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
+        "getItemId" if this_array_adapter && !this_cursor_adapter => {
+            // AOSP ArrayAdapter does not override getItemId — the stable
+            // id is the row position.
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(Some(V::I64(pos as i64)))
+        }
+        "getView" if this_array_adapter && !this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            let parent = match args.get(3).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let row = array_adapter_get_view(vm, this, pos, parent);
+            Some(Some(V::Ref(row)))
         }
         "getCount" if this_cursor_adapter => Some(Some(V::I32(cursor_adapter_count(vm, this)))),
         "getItem" if this_cursor_adapter => {
@@ -8183,6 +8227,30 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
         ))),
         "getWindowSystemUiVisibility" => Some(Some(V::I32(window_system_ui_visibility(vm, this)))),
+        "getScaleType" if is_image_view(vm, this) => {
+            let names = lang::platform_enum_consts("Landroid/widget/ImageView$ScaleType;")
+                .unwrap_or(&[]);
+            let idx = image_scale_type_index(vm, this).clamp(0, 7) as usize;
+            let name = names.get(idx).copied().unwrap_or("FIT_CENTER");
+            Some(Some(lang::enum_const(
+                vm,
+                "Landroid/widget/ImageView$ScaleType;",
+                name,
+            )))
+        }
+        "setScaleType" if is_image_view(vm, this) => {
+            let input = args.get(1).copied().unwrap_or(V::Ref(0));
+            if is_null(input) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "scaleType"));
+            }
+            let ord = lang::enum_ordinal(vm, input).clamp(0, 7);
+            let old = image_scale_type_index(vm, this);
+            pseudo_set(vm, this, P_IMAGE_SCALE_TYPE, V::I32(ord));
+            if old != ord {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
         "setSystemUiVisibility" => {
             pseudo_set(vm, this, P_SYSUI_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
             Some(None)
@@ -20850,6 +20918,23 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
     None
 }
 
+fn is_image_view(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    desc.contains("ImageView") || vm.assignable_desc(&desc, "Landroid/widget/ImageView;")
+}
+
+pub(crate) fn image_scale_type_index(vm: &Vm, h: u32) -> i32 {
+    if let Some(v) = pseudo_get(vm, h, P_IMAGE_SCALE_TYPE) {
+        return i32v(v).clamp(0, 7);
+    }
+    styled_int_attr(vm, h, "scaleType", 0x0101_011d, true)
+        .unwrap_or(3)
+        .clamp(0, 7)
+}
+
 fn compound_button_drawable(vm: &mut Vm, h: u32) -> V {
     if let Some(v) = pseudo_get(vm, h, P_BUTTON_DRAWABLE) {
         return v;
@@ -28478,6 +28563,39 @@ mod tests {
             matches!(mode, Ok(Some(Some(v))) if v == expected),
             "XML multiply must round-trip as PorterDuff.MULTIPLY even though BlendMode is MODULATE"
         );
+    }
+
+    #[test]
+    fn image_view_scale_type_defaults_xml_and_setter_round_trip() {
+        let mut vm = test_vm();
+        let image = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+        let cls = "Landroid/widget/ImageView;";
+        let sig = "()Landroid/widget/ImageView$ScaleType;";
+        let initial = crate::jdk::call(&mut vm, cls, "getScaleType", sig, &[V::Ref(image)]);
+        let fit_center = lang::enum_const(&mut vm, "Landroid/widget/ImageView$ScaleType;", "FIT_CENTER");
+        assert!(matches!(initial, Ok(Some(Some(v))) if v == fit_center));
+
+        let key = jstr(&mut vm, "scaleType");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(6))]),
+        );
+        pseudo_set(&mut vm, image, P_ATTRS, V::Ref(map));
+        let xml = crate::jdk::call(&mut vm, cls, "getScaleType", sig, &[V::Ref(image)]);
+        let center_crop = lang::enum_const(&mut vm, "Landroid/widget/ImageView$ScaleType;", "CENTER_CROP");
+        assert!(matches!(xml, Ok(Some(Some(v))) if v == center_crop));
+
+        let fit_xy = lang::enum_const(&mut vm, "Landroid/widget/ImageView$ScaleType;", "FIT_XY");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setScaleType",
+            "(Landroid/widget/ImageView$ScaleType;)V",
+            &[V::Ref(image), fit_xy],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getScaleType", sig, &[V::Ref(image)]);
+        assert!(matches!(got, Ok(Some(Some(v))) if v == fit_xy));
+        assert_eq!(image_scale_type_index(&vm, image), 1);
     }
 
     #[test]
