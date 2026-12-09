@@ -11009,7 +11009,6 @@ pub(crate) fn call(
         | "setSoftInputMode"
         | "setFeatureInt"
         | "takeSurface"
-        | "setBackgroundDrawable"
         | "setBackgroundDrawableResource"
         | "setDimAmount"
         | "setWindowAnimations"

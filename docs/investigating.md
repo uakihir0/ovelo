@@ -8712,3 +8712,51 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
   3. Regression test: rasterize the exact failing vector, assert the
      raster is sparse (mostly transparent) rather than solid.
 - Everything banked+pushed through cont.959, 541 tests green.
+
+## cont.960 — VECTOR RASTERS VERIFIED CORRECT: white slabs are NOT rasterization defects (2026-12-10)
+
+- vector_raster_probe (permanent test) rasterizes the entry-toolbar
+  vectors directly: abc_ic_menu_overflow_material = perfect 24x24
+  3-dot ellipsis (6% opaque), ic_content_copy_white_24dp = correct
+  copy glyph (29%). Rasterization, path parsing, relative commands,
+  sizing all CORRECT — strike the entire rasterization hypothesis
+  family (cont.958-959).
+- REVISED theory for the white slabs: the icon is white BY DESIGN
+  (ic_*_white) and material3 icon buttons carry a filled rounded
+  background — if the button background fill renders white (the
+  mining-surface family, partially fixed cont.956) the white icon is
+  invisible on white — the slab IS the button background fill, not
+  the icon. The oversized appearance = the button's full bounds.
+- NEXT EXACT STEPS:
+  1. In a probe capture, check whether the slab bounds match icon-button
+     view bounds (TREEDBG frame correlation) — if yes, confirmed.
+  2. Trace the icon-button background resolution: material3
+     iconButtonStyle background — probably ?attr/colorSurface or a
+     filled tonal style — the same fill-mining chain fixed in cont.956
+     but through the INFLATION path (not setBackground) — the inflate
+     attr materialization does NOT mine (getBackground materialization
+     creates ColorDrawable with correct color, but material shapes
+     attached at INFLATION time need the same mining as the guest
+     setBackground arm).
+  3. Extend mining to the inflation-time background application path.
+- 541+ tests green; everything banked+pushed through cont.960.
+
+## cont.961 — session wrap state: next probe must log the MINED COLOR value (2026-12-10)
+
+- kpbw3 capture was taken WITH the guest-arm mining fix active and still
+  shows white slabs — meaning either (a) mining ran but resolved white
+  (the dex fill genuinely is white/colorSurface and the real defect is
+  alpha/overlay semantics), or (b) the slab pixels come from a different
+  path entirely.
+- NEXT EXACT STEP (cheap, decisive): add the resolved color value to the
+  guest-setBackground bgwrite line —
+  `eprintln!("... drawable={cd} mined={:?}", pseudo_get(vm, dh, P_DRAW_COLOR))`
+  — one probe reveals whether mining resolves white (theory a) or the
+  shape's real fill. If mined=Some(-1 white): the dex fill itself is
+  white — trace WHY (colorStateList resolution of colorSurface in the
+  material3 theme — possibly the elevation-overlay or the wrong theme
+  bound at construction time — view_theme walk cont.942 infrastructure
+  exists).
+- All probe infrastructure permanent: vector_raster_probe,
+  toolbar_style_probe, ctl_toolbar_layout_probe, bgwrite/fillmine/speccomp
+  instrumentation. 541 tests green. Everything pushed through cont.961.
