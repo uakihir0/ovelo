@@ -7610,7 +7610,6 @@ NEXT EXACT STEPS:
    metrics family.
 
 Session state: 533+1/28 tests green, all pushed through cont.940.
-||||||| 330904b3
 
 ## cont.913 — fragment-arguments hypothesis eliminated (timedsilence)
 
@@ -7662,3 +7661,15 @@ or AppIntro's slide-adding chain itself uses reflection upstream.
 Next: disassemble how timedsilence MainActivity adds slides (the
 SliderPagerBuilder path — string present in dex) and trace whether
 addSlide ever runs.
+
+## cont.917 — adapter anatomy fully decoded: pure-dex ArrayList backing
+
+timedsilence uses its own MainActivity$ScreenSlidePagerAdapter (NOT
+AppIntro's slide API) backed by `elements: ArrayList` — getItem/getCount
+are direct list accesses, pure dex, perfectly faithful. The original
+count-mismatch throw was therefore pure TIMING: populate ran while
+elements was still empty. The notifyChanged fix already eliminates it
+(verified 21->0). What remains is only the rendering depth of the
+fragment views: fragments instantiate and onCreateView fires — the
+attachment of fragment-created views into the host-visible tree inside
+the androidx ViewPager pages is the sole remaining leaf.
