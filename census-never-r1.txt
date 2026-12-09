@@ -1,0 +1,8 @@
+org.jpi59.teclado 97
+org.mcxa.vortaro 99
+org.mosad.seil0.projectlaogai nocap
+org.nhcham.hamfisted 96
+org.purple.smoke 485
+org.schabi.jedentageinset nocap
+org.sensorkraken nocap
+org.solovyev.android.calculator nocap
