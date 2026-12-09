@@ -592,6 +592,7 @@ const P_BUTTON_BLEND_MODE: u32 = u32::MAX - 643;
 const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
 const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
 const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
+const P_WEB_URL: u32 = u32::MAX - 647;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -7327,6 +7328,9 @@ pub(crate) fn call(
             queue_webview_find(vm, this, &query, true);
             Some(Some(V::I32((!query.is_empty()) as i32)))
         }
+        "getUrl" | "getOriginalUrl" if is_webview_desc(vm, class) => {
+            Some(Some(pseudo_get(vm, this, P_WEB_URL).unwrap_or(V::Ref(0))))
+        }
         "loadUrl" | "evaluateJavascript" if is_webview_desc(vm, class) => {
             let url = args
                 .get(1)
@@ -7349,6 +7353,8 @@ pub(crate) fn call(
                         .push((this, format!("javascript-eval:{url}"), callback));
                 } else {
                     if !url.starts_with("javascript:") {
+                        let public_url = jstr(vm, &url);
+                        pseudo_set(vm, this, P_WEB_URL, public_url);
                         vm.webview_documents.insert(this, url.clone());
                         vm.webview_activity.insert(this, vm.cur_activity);
                         vm.webview_primary = Some(this);
@@ -7365,6 +7371,7 @@ pub(crate) fn call(
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
+            let raw_html = html.clone();
             let mime_idx = if name == "loadData" { 2 } else { 3 };
             let mime = args
                 .get(mime_idx)
@@ -7425,6 +7432,30 @@ pub(crate) fn call(
                     visible.len()
                 );
             }
+            let public_url = if name == "loadDataWithBaseURL"
+                && !base.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:")) {
+                let history = args
+                    .get(5)
+                    .copied()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                if history.is_empty() {
+                    "about:blank".to_string()
+                } else {
+                    history
+                }
+            } else {
+                // loadData navigates to a data: URL built from the
+                // caller-supplied payload. CTS only requires the
+                // data:mime prefix and payload to remain observable;
+                // preserve base64 framing when that transfer encoding
+                // was selected.
+                let mime_part = if mime.is_empty() { "text/html" } else { mime.as_str() };
+                let base64_part = if encoding == "base64" { ";base64" } else { "" };
+                format!("data:{mime_part}{base64_part},{raw_html}")
+            };
+            let public_url_v = jstr(vm, &public_url);
+            pseudo_set(vm, this, P_WEB_URL, public_url_v);
             if !html.is_empty() {
                 // Unit-separator is invalid in the URL schemes accepted by
                 // Android WebView, so it is safe as an internal encoding.
@@ -28737,6 +28768,75 @@ mod tests {
         );
         let cleared = crate::jdk::call(&mut vm, cls, "getCount", "()I", &[V::Ref(list)]);
         assert!(matches!(cleared, Ok(Some(Some(V::I32(0))))));
+    }
+
+    #[test]
+    fn webview_url_tracks_load_url_and_data_history_url() {
+        let mut vm = test_vm();
+        let web = vm.alloc_host("Landroid/webkit/WebView;", HostState::Empty);
+        let cls = "Landroid/webkit/WebView;";
+        let sig = "()Ljava/lang/String;";
+        let initial = crate::jdk::call(&mut vm, cls, "getUrl", sig, &[V::Ref(web)]);
+        assert!(matches!(initial, Ok(Some(Some(V::Ref(0))))));
+
+        let url = jstr(&mut vm, "https://example.test/start");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "loadUrl",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(web), url],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getUrl", sig, &[V::Ref(web)]);
+        assert!(
+            matches!(got, Ok(Some(Some(v))) if sv(&vm, v).as_deref() == Some("https://example.test/start"))
+        );
+        let original = crate::jdk::call(&mut vm, cls, "getOriginalUrl", sig, &[V::Ref(web)]);
+        assert!(
+            matches!(original, Ok(Some(Some(v))) if sv(&vm, v).as_deref() == Some("https://example.test/start"))
+        );
+
+        let base = jstr(&mut vm, "https://example.test/base");
+        let html = jstr(&mut vm, "<p>hello</p>");
+        let mime = jstr(&mut vm, "text/html");
+        let utf8 = jstr(&mut vm, "utf-8");
+        let history = jstr(&mut vm, "https://example.test/history");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "loadDataWithBaseURL",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[V::Ref(web), base, html, mime, utf8, history],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getUrl", sig, &[V::Ref(web)]);
+        assert!(
+            matches!(got, Ok(Some(Some(v))) if sv(&vm, v).as_deref() == Some("https://example.test/history")),
+            "loadDataWithBaseURL exposes its history URL, never ovelo's internal document scheme"
+        );
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "loadDataWithBaseURL",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[V::Ref(web), base, html, mime, utf8, V::Ref(0)],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getUrl", sig, &[V::Ref(web)]);
+        assert!(matches!(got, Ok(Some(Some(v))) if sv(&vm, v).as_deref() == Some("about:blank")));
+
+        let data_base = jstr(&mut vm, "data:foo");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "loadDataWithBaseURL",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[V::Ref(web), data_base, html, mime, utf8, history],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getUrl", sig, &[V::Ref(web)]);
+        assert!(
+            matches!(got, Ok(Some(Some(v))) if sv(&vm, v).is_some_and(|u| u.starts_with("data:text/html") && u.contains("hello"))),
+            "data-scheme loads expose a data URL payload and ignore historyUrl"
+        );
     }
 
     #[test]
