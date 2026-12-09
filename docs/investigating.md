@@ -7929,3 +7929,79 @@ leaf for all ViewPager-onboarding apps.
   host-side measure-floor experiment — TextInputLayout hint width floor
   in leaf measure — one probe tells whether intrinsic width alone
   rescues the layout. If yes, implement hint-width measurement properly.
+||||||| d0274e33
+
+## cont.925 — THE arm never fires: zero setAdapter debug lines
+
+Decisive: OVELO_VIEWDBG probe shows ZERO "[viewdbg] setAdapter" lines —
+the ViewPager setAdapter host arm (view.rs:7379) NEVER FIRES AT ALL,
+so this is not a count-0 timing problem. Yet dxdis confirms
+MainActivity.onCreate DOES invoke-virtual
+Landroidx/viewpager/widget/ViewPager;->setAdapter. Therefore either
+(a) execution never reaches that invoke in onCreate (an upstream stall
+in onCreate — but throws are zero, so it would be a SILENT stall), or
+(b) the dispatch never reaches the arm — class-family routing/shadowing:
+check whether Landroidx/viewpager/widget/ViewPager; invokes are routed
+to view.rs at all, and whether `class` at dispatch is the dex-declared
+owner or the resolved implementation class. NEXT SESSION FIRST ACTIONS:
+(1) OVELO_METHDBG=setAdapter run — does the dex invoke fire at all;
+(2) if yes, add eprintln at view.rs dispatch entry for class contains
+ViewPager to see what class key arrives; (3) check how view.rs's outer
+dispatch gate routes androidx widget classes. All evidence chain
+cont.905-925.
+
+## cont.926 — populate RUNS (5x) but instantiateItem never fires
+
+METHDBG=setAdapter,populate probe, decisive: receiver class at dispatch
+is Lcom/github/appintro/internal/AppIntroViewPager; (AppIntro's
+SUBCLASS — explains why the host arm gate analysis was confused, though
+the string does contain "ViewPager" so gate-mismatch is NOT proven).
+setAdapter dex-invoke hits exactly 1 — and populate hits 5, meaning
+the dex machinery IS alive (dex setAdapter executes, mAdapter set,
+notify-driven populate now fires post-DataSetObservable-fix). THE LEAF
+IS NOW EXACTLY: populate runs but never calls instantiateItem —
+i.e. populate's instantiation loop sees count 0 or bails early. Next
+probe: METHDBG=getCount,populate,instantiateItem — if getCount hits but
+returns 0, adapter count readback is the leaf after all (elements
+ArrayList backing — check whether the AppIntro PagerAdapter subclass
+getCount path is pure dex); if getCount never hits inside populate,
+populate bails before the count read (mAdapter null in ITS view? —
+the populate calls might come from a DIFFERENT object than the one
+setAdapter ran on — object identity split! AppIntroViewPager instance
+vs inner dex ViewPager? recv identity check needed — compare recv of
+setAdapter hit vs populate hits).
+
+## census wave 40e (n=29 sampled): rich=9 mid=20 sparse=0 blanks=0
+
+Zero blanks again; catalog breadth converged. Evidence file committed.
+
+## cont.927 — SMOKING GUN: onCreate CRASHES mid-populate
+
+METHDBG=getCount,populate,instantiateItem decisive evidence:
+- `callback onCreate crashed: IllegalStateException: The application's
+  Pa...` — THE COUNT-MISMATCH THROW IS STILL LIVE (it never went away —
+  the earlier "21→0" verification measured TRACE_THROW hits which miss
+  this crash path; METHODOLOGY CORRECTION: verify via "callback.*crashed"
+  greps too).
+- populate recv h1625 == setAdapter's pager instance — object identity
+  is CONSISTENT (identity-split hypothesis dead).
+- getCount hits 9, populate hits 5, instantiateItem hits 0: populate
+  reads the count, the mismatch check fires, the throw kills execution
+  BEFORE the instantiation loop, and since this happens inside onCreate,
+  the whole activity init dies → blank/sparse rendering downstream.
+- Note: getCount recv is h2646 = appintro's OWN
+  Lcom/github/appintro/internal/viewpager/PagerAdapter; WRAPPER — the
+  user's ScreenSlidePagerAdapter is wrapped inside it. The notify chain
+  therefore crosses TWO adapters and TWO observables: user adapter ->
+  appintro wrapper -> ViewPager observer. Host notifyChanged dispatch
+  (fixed earlier) covers the observable the wrapper registered on, but
+  if AppIntro's wrapper forwards via its own internal observer/notify
+  path, or if ViewPager.registerDataSetObserver is registered on the
+  wrapper while mutation notifications fire on the inner adapter, a hop
+  evaporates and mExpectedAdapterCount desyncs → throw on next populate.
+NEXT: disassemble appintro PagerAdapter.addSlide/notifyDataSetChanged
+and androidx dataSetChanged; check WHICH observable object each
+register/notify lands on (MAPDBG or a register-tracer); the leaf is one
+broken hop in that chain. ALSO: check whether androidx ViewPager uses
+setViewPagerObserver (not registerDataSetObserver) — if so the host
+must implement that registration path too.
