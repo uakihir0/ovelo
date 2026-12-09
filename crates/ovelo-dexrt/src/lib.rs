@@ -10132,6 +10132,50 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // Host fast path for kotlin's `MapsKt__MapsKt.mapCapacity(Int)` —
+            // pure integer/float arithmetic on a constant formula
+            // (kotlin stdlib: <3 → +1; <2^30 → (n/0.75f+1f).toInt(); else
+            // MAX_VALUE), hot inside the logging frame path. Rust f32
+            // arithmetic and truncating `as i32` match the JVM float ops
+            // and .toInt() exactly for every input.
+            {
+                static MCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *MCC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_mc = {
+                        thread_local! {
+                            static MCC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        MCC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "mapCapacity"
+                                        && s.0.starts_with("Lkotlin/collections/MapsKt__")
+                                        && s.2 == "(I)I"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_mc && args.len() == 1 {
+                        if let V::I32(n) = args[0] {
+                            let r = if n < 3 {
+                                n.wrapping_add(1)
+                            } else if n < (1 << 30) {
+                                ((n as f32 / 0.75f32) + 1.0f32) as i32
+                            } else {
+                                i32::MAX
+                            };
+                            return Ok(void_resolved(Some(V::I32(r))));
+                        }
+                    }
+                }
+            }
             // Host fast path for kotlin's
             // `StringsKt__StringsJVMKt.startsWith(String, String, boolean)` —
             // the single hottest interpreted frame in K-9 boot/navigation
