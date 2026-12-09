@@ -5135,3 +5135,21 @@ narrow: which object feeds the title TextView and why its toString yields
 the identity fallback. HSQLDB LockFile heartbeat WrongLengthException noise
 also observed (lock-file reads mismatch) — benign internally-caught but
 worth fixing for shutdown correctness.
+
+## cont.873 — libresudoku black screen: kotlin-reflect bootstrap chain + metric blind spot
+
+com.kaajjo.libresudoku renders nearly black in ovelo yet strictcompare
+scores mean=82.3/within100=92.1% because the truth capture is also a dark
+screen — METRIC BLIND SPOT documented: dark blank surfaces score
+deceptively well against dark truths. within30=16.7% was the tell.
+Defect chain: `kotlin.jvm.internal.Reflection.<clinit>` throws
+ClassNotFoundException for kotlin/reflect/jvm/internal/ReflectionFactoryImpl
+(kotlin-reflect not bundled in the apk — same as real Android, should fall
+back), then MainActivity.onCreate +001c hits a checkNotNull NPE "null
+cannot be cast to non-null type". The clinit exception itself is expected;
+the leaf is which platform-value the dex fallback path needed was null
+(needs dex disassembly of onCreate). Meanwhile FileChannel read/write/
+position/size implemented — HSQLDB LockFile heartbeat path and NIO copy
+transfers now have a data plane; verification-batch strictcompare deltas
+across 7 apps show no regressions (swatchbeatclock 35.6→32.9 improved,
+qz 87.5→82.7 improved with live database rows).
