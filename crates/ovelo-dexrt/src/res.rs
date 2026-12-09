@@ -903,6 +903,11 @@ impl ApkResources {
             data,
             string: None,
         };
+        let reference = |data: u32| EntryValue {
+            data_type: 0x01,
+            data,
+            string: None,
+        };
         res.styles.insert(
             base,
             StyleDef {
@@ -911,6 +916,7 @@ impl ApkResources {
                     (0x0101_03b1, int(4)),     // android:textAlignment=center
                     (0x0101_00e9, boolean(1)), // android:duplicateParentState=true
                     (0x0101_00af, int(0x11)),  // android:gravity=center
+                    (0x0101_0084, reference(0x7f10_0105)), // textViewStyle
                     (
                         0x7f04_0101, // app:viewStateStyle
                         EntryValue {
@@ -926,7 +932,13 @@ impl ApkResources {
             overlay,
             StyleDef {
                 parent: 0,
-                items: vec![(0x0101_00e9, boolean(0))],
+                items: vec![
+                    (0x0101_00e9, boolean(0)),
+                    // An empty overlay widget style owns the constructor
+                    // default without defining gravity; resolution must then
+                    // fall through to the composed theme's direct gravity.
+                    (0x0101_0084, reference(0x7f10_0106)),
+                ],
             },
         );
         res.styles.insert(
@@ -936,6 +948,7 @@ impl ApkResources {
                 items: vec![
                     (0x0101_03b1, int(5)),
                     (0x0101_00e9, boolean(1)),
+                    (0x0101_00af, int(0x5)), // android:gravity=right
                 ],
             },
         );
@@ -944,6 +957,30 @@ impl ApkResources {
             StyleDef {
                 parent: 0,
                 items: vec![(0x0101_03b1, int(2))],
+            },
+        );
+        res.styles.insert(
+            0x7f10_0105,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_00af, int(0x0080_0005))], // android:gravity=end
+            },
+        );
+        res.styles.insert(
+            0x7f10_0106,
+            StyleDef {
+                parent: 0,
+                items: Vec::new(),
+            },
+        );
+        // A theme with a gravity-carrying textViewStyle but no direct
+        // android:gravity item. It isolates explicit defStyleAttr=0 from
+        // the final theme fallback in the TextView gravity tests.
+        res.styles.insert(
+            0x7f10_0107,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_0084, reference(0x7f10_0105))],
             },
         );
         res.type_names.insert(0x7f04_0101, "attr".into());

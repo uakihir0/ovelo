@@ -3811,6 +3811,10 @@ unhooked inflater variant).
 - A second white bg=Some(16777215) entry in the color census was the same toolbar counted in two
   dumps — dedupe artifact, not a second white view.
 
+## cont.835 kochi bottom-nav icon chain — dex setIcon forwarding implemented; remainder is white-on-white tint leaf
+
+Chain verified end-to-end with OVELO_TRACE_MENU: menu_inflate fires, items carry `android:icon` references, dex `setIcon` now forwards into MenuItemImpl.mIconDrawable (previously only the pseudo mirror was set, invisible to dex getIcon). `[menu_icon]` traces confirm `setIcon=Ok` with real drawable objects. Icons STILL invisible — root cause identified in the drawable itself: stock Material icons (ic_schedule etc.) are `fillColor=@android:color/white` (0x0106000b) by design and depend on the vector root `android:tint=?attr/colorControlNormal` (t0x2 theme-attr hop) for visibility — exactly the SRC_IN recolor case the vector tint post-pass implements. Whether tint resolution yields a non-white color in the bottom-nav theme context is the remaining verification; suspect the resolution falls back unresolved/white, or the host drawable produced by vector::drawable_for_res_pkg does not run the render_vector tint path for this invocation route (pkg-context overload). Next probe: trace the resolved tint color for 0x7f0700a5 inside a live boot.
+
 ## cont.840 — sub-FAB visibility mechanism located (AddNodeButtonView$ViewMenuAnimation)
 
 - addnode_hide_probe disassembly: `ViewMenuAnimation.startAnimation` invokes setVisibility,
@@ -3871,3 +3875,12 @@ Open leaf ranking after cont.841: (a) tab-strip/white-strip rendering
 family, (b) lock-FAB margin decode + position, (c) title 10px metric
 divergence, (d) AlertDialog NPE (timing repro still pending), (e) group-
 screen submenu initial state (needs dedicated capture).
+||||||| 2b4c42ae
+
+## cont.836 bottom-nav icons — tint resolution PROVEN working; leaf isolated to host-drawable→guest-canvas bridge
+
+vector_tint instrumentation shows kochi's nav icons resolve tint correctly: `?attr/colorControlNormal` chain yields `0xff6750a4` (indigo, selected) / `0xff49454f` (dark gray). So the full chain inflate→setIcon→mIconDrawable→vector render→tint is intact, yet nothing paints. Remaining leaf: when dex `NavigationBarItemView`/`ImageView` calls `drawable.draw(canvas)` on the host vector drawable, the host object either never enters the guest canvas op stream or renders at zero size. This is the host-drawable→guest-canvas bridge — core compositing infrastructure shared with every custom-drawn widget. (All instrumentation is OVELO_TRACE_MENU-gated.)
+
+## cont.837 bitcoin-wallet boot chain — two framework leaves fixed, chain now reaches LayerDrawable null
+
+`de.schildbach.wallet` rendered a blank lavender body. Log triage revealed a crash chain, fixed in order: (1) `Context.getFileStreamPath` unimplemented — WalletApplication.onCreate died before any init (implemented per AOSP: join onto files dir); (2) `Activity.setActionBar(Toolbar)` unresolved — the API-21 base-class overload had no host handling outside dialogs (implemented in context_call; unhandled invokes crash the calling onCreate). After both, onCreate progresses into `buildEnterAnimation` where it NPEs on a null LayerDrawable receiver — the enter-animation layer-list drawable resolves to null. Also noted in passing: `CopyOnWriteArrayList.addIfAbsent`, `Integer.toUnsignedLong`, `BluetoothManager.getAdapter` stub warnings. Next leaf: layer-list resource resolution for this app's drawables.

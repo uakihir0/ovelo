@@ -1619,7 +1619,7 @@ impl GuestUi {
                     Some(V::I32(v)) => *v,
                     _ => return Err(crate::err("guest.arg.type")),
                 };
-                vm.set_view_gravity_state(this, gravity);
+                let gravity = vm.set_view_gravity_state(this, gravity);
                 if let Some(rc) = ui.views.get(&this).cloned() {
                     let mut g = rc.borrow_mut();
                     match &mut *g {
