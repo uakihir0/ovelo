@@ -3922,6 +3922,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_else(|| class_of(vm, args[0]));
+            if let Some(primitive) = primitive_name(&d) {
+                return Ok(Some(Some(jstr(vm, primitive))));
+            }
             let base = dotted(&d);
             // Member name per InnerClasses: the part after the last
             // `$` — but when that last `$` is itself preceded by `$`
@@ -8310,7 +8313,7 @@ mod strbuf_utf16_tests {
     #[test]
     fn primitive_class_contract_is_real() {
         let (bytes, _ix) = build(&[C {
-            ext: false, class: "Ljava/lang/Boolean;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            ext: false, class: "Ljava/lang/Boolean;", sup: None, ifaces: &[], sfields: &[], ifields: &[("Z", "primitiveBoolean")], methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         // Boolean.TYPE is the primitive boolean class object.
@@ -8324,6 +8327,12 @@ mod strbuf_utf16_tests {
                 assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("boolean"), "primitive class name");
             }
             _ => panic!("getName unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "getSimpleName", "()Ljava/lang/String;", &[ty]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("boolean"), "primitive class simple name");
+            }
+            _ => panic!("getSimpleName unresolved"),
         }
         // A boxed Boolean's class is NOT primitive and reports the
         // dotted wrapper name.
