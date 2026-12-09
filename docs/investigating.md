@@ -3168,3 +3168,24 @@ docs/evidence/keepassdx-aosp-measure-fix-kp781.png vs kp773/kp776:
 NEXT: tree dump on the kp781 state — identify what the toolbar corner
 boxes are NOW (bg resolution may resolve differently with correct
 measurement), then legacy action bar chrome, AlertDialog NPE, kp239/248.
+
+### cont.816 — toolbar whites: current best leads (post-measure-fix)
+kp776 tree (pre-measure-fix but structural facts stand): MaterialToolbar
+h134268164 `bg=Some(16777215)` — the toolbar ITSELF resolves a pure
+white background, while real KeePassDX shows surface-tinted (greenish)
+toolbar. The corner white boxes in captures align with the nav button
+and action-menu area. Hypotheses ranked: (1) the MaterialToolbar
+background attr resolves through colorSurface/colorSurfaceVariant —
+Material3 tokens — if those attrs resolve to literal white instead of
+the theme's surface tint, the whole toolbar paints white: check
+theme color resolution for material3 `colorSurface`-family attrs in
+KeePassDX themes (static chain probe possible — no runtime needed).
+(2) corner boxes are nav/menu button ripple/shape remnants — but ripple
+mining is already dead, so (1) is primary. NEXT WINDOW exact steps:
+extend chain_probe to resolve colorSurface/colorSurfaceVariant/
+colorOnSurface for theme 0x7f120146 statically; if they yield white or
+nothing, trace why (material3 themes layer colors through
+`?attr/colorSurface` indirections that may need the dot-notation/overlay
+chain). ALSO: rerun kp239+kp248 (group screen + unlock) to collect the
+measure-fix improvements there — expect the unlock collapse gone too.
+Window budget critically deep — resume here.
