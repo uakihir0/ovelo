@@ -3448,13 +3448,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         bg_color,
         corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
-        bg_image: pseudo_get(vm, h, P_BGRES)
-            .and_then(|v| image_pixels(vm, v))
-            .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
-                Some(v) => image_pixels(vm, v),
-                None => None,
-            })
-            .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v))),
+        bg_image: {
+            let img = pseudo_get(vm, h, P_BGRES)
+                .and_then(|v| image_pixels(vm, v))
+                .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                    Some(v) => image_pixels(vm, v),
+                    None => None,
+                })
+                .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v)));
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                if let Some((iw, ih, px)) = &img {
+                    let c0 = px.chunks(4).next().map(|c| (c[0], c[1], c[2], c[3])).unwrap_or((0,0,0,0));
+                    let opaq = px.chunks(4).filter(|c| c[3] == 255).count();
+                    eprintln!(
+                        "[imgdbg2] bgadopt h{h} {} {iw}x{ih} first={:02x}{:02x}{:02x}{:02x} opaq{opaq}/{}",
+                        class_of(vm, V::Ref(h)), c0.0, c0.1, c0.2, c0.3, px.len() / 4
+                    );
+                }
+            }
+            img
+        },
         lp_w,
         lp_h,
         lp_weight,
@@ -3656,14 +3669,37 @@ fn image_pixels_at(
             // Scanning their wider object graph leaks unrelated Bitmaps through
             // context/composition references and then paints that stray
             // bitmap underneath the drawable's real custom draw ops.
-            let owner_drawn = vm.heap.class_of(h).is_some_and(|ci| {
+            let mut owner_drawn = vm.heap.class_of(h).is_some_and(|ci| {
                 vm.find_method_on_chain_sig(ci, "draw", &["Landroid/graphics/Canvas;"])
                     .ok()
                     .flatten()
                     .is_some()
             });
+            if !owner_drawn {
+                // The chain-walk lookup silently fails for multi-dex
+                // anonymous/inner classes (cont.1010: MaterialCardViewHelper$1
+                // reports owner_drawn=false though MaterialShapeDrawable
+                // overrides draw). A dex-instance Drawable subclass is
+                // owner-drawn by construction — every framework bitmap
+                // wrapper is a Host object, never an Instance — so adopt
+                // the safer identity test as the floor.
+                let is_dex_drawable = matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
+                    && vm.extends_named(&class_of(vm, V::Ref(h)), "Drawable");
+                if is_dex_drawable {
+                    owner_drawn = true;
+                }
+            }
             if owner_drawn && pseudo_get(vm, h, P_BITMAP_SLOT).is_none() {
                 return None;
+            }
+            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+                let cd = class_of(vm, V::Ref(h));
+                if cd.contains("Material") || cd.contains("Shape") {
+                    eprintln!(
+                        "[imgdbg2] scanprobe h{h} {cd} owner_drawn={owner_drawn} slot={:?}",
+                        pseudo_get(vm, h, P_BITMAP_SLOT).is_some()
+                    );
+                }
             }
             let direct_bitmap = match vm.heap.get(h) {
                 Some(Obj::Host {
@@ -27125,6 +27161,60 @@ mod tests {
         vm.alloc_instance_raw("Landroid/view/View;").unwrap()
     }
 
+    /// Regression for the welcome-screen black slabs (cont.1010): a
+    /// dex-instance Drawable subclass (MaterialCardViewHelper$1 family)
+    /// must NEVER yield a bitmap scavenged from its wider object graph —
+    /// even when the chain-walk draw-method lookup fails (multi-dex
+    /// anonymous/inner classes). Before the identity-floor guard, the
+    /// scan escaped into unrelated graph objects and adopted a 24x24
+    /// black vector raster, which the background painter stretched across
+    /// the whole card as an opaque black slab.
+    #[test]
+    fn owner_drawn_dex_drawable_never_yields_graph_bitmap() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/graphics/drawable/Drawable;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ltest/AnonShapeDrawable;",
+                sup: Some("Landroid/graphics/drawable/Drawable;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                // No draw() declared even on the chain — reproducing the
+                // chain-walk lookup failure; the identity floor must still
+                // treat the instance as owner-drawn.
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Ltest/AnonShapeDrawable;").unwrap();
+        // Embed a stray bitmap in the graph — exactly what the corrupted
+        // scan adopted for the card background.
+        let bmp = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: 24,
+                h: 24,
+                rgba: std::rc::Rc::new(vec![0xFFu8; 24 * 24 * 4]),
+            },
+        );
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(1, V::Ref(bmp));
+        }
+        assert!(
+            image_pixels(&vm, V::Ref(h)).is_none(),
+            "owner-drawn dex drawable must not yield a graph-scanned bitmap"
+        );
+    }
+
     fn test_vm() -> Vm {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -31000,7 +31090,21 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
                                     }
                                     return;
                                 }
-                                if fm { eprintln!("[fillmine-zero] h{dh} {name} resting=0"); }
+                                if fm {
+                                    let csl_dump = {
+                                        let st = pseudo_get(vm, csl, super::P_CSL_STATES);
+                                        let co = pseudo_get(vm, csl, super::P_CSL_COLORS);
+                                        let slot = super::slot_of(vm, csl);
+                                        let colors: Vec<String> = match co {
+                                            Some(V::Ref(arr)) => {
+                                                (0..4).filter_map(|r| super::list_get(vm, arr, r)).map(|v| format!("{v:?}")).collect()
+                                            }
+                                            _ => vec![],
+                                        };
+                                        format!("states={st:?} colors={colors:?} slot={slot:?}")
+                                    };
+                                    eprintln!("[fillmine-zero] h{dh} {name} resting=0 {csl_dump}");
+                                }
                             }
                             None => if fm { eprintln!("[fillmine-nocsl] h{dh} {name} csl h{csl} resting=None"); },
                         }

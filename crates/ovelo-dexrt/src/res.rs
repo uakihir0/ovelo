@@ -3027,6 +3027,118 @@ mod row_layout_probe {
 }
 
 #[cfg(test)]
+mod style_attr_probe {
+    /// Do the row text styles carry maxLines/ellipsize/singleLine? The
+    /// welcome-row URI textviews have none inline (layout dump) but real
+    /// Android renders them single-line ellipsized — if the style items
+    /// carry them, resolution (not content) is the failure; if absent,
+    /// Android relies on the CL width constraint and wrap IS correct.
+    #[test]
+    fn row_text_styles_carry_line_limits() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        const ELLIPSIZE: u32 = 0x010100ab;
+        const SINGLE_LINE: u32 = 0x0101015f;
+        const MAX_LINES: u32 = 0x01010153;
+        const LINES: u32 = 0x01010154;
+        for style in [2131886452u32, 2131886384] {
+            eprintln!(
+                "style {style}: ellipsize={:?} singleLine={:?} maxLines={:?} lines={:?}",
+                res.style_item(style, ELLIPSIZE),
+                res.style_item(style, SINGLE_LINE),
+                res.style_item(style, MAX_LINES),
+                res.style_item(style, LINES),
+            );
+        }
+        // Card background chain: materialCardViewStyle / cardBackgroundColor
+        // attrs — what does the card style bind, and does the ?attr chain
+        // resolve to a color? data_type 2 = TYPE_ATTRIBUTE (unresolved
+        // indirection = the cont.957 gap).
+        for (label, attr) in [
+            ("cardBackgroundColor", 0x7f040000u32),
+        ] {
+            let _ = (label, attr);
+        }
+        // scan attrs 0x7f040000..0x7f050000 for cardBackgroundColor by name
+        for id in 0x7f040000u32..0x7f050000u32 {
+            if res.entry_name(id).map(|n| n.contains("cardBackgroundColor")) == Some(true) {
+                eprintln!("cardBackgroundColor attr id={id:#x}");
+                for style in [2131886384u32, 2131886452] {
+                    eprintln!("  style {style} binds {:?}", res.style_item(style, id));
+                }
+            }
+        }
+        // materialCardViewStyle in the app theme: scan a few candidate themes
+        for id in 0x7f040000u32..0x7f050000u32 {
+            if res.entry_name(id).map(|n| n == "materialCardViewStyle") == Some(true) {
+                eprintln!("materialCardViewStyle attr id={id:#x}");
+            }
+        }
+        // colorSurface / colorOnSurface chain: do the attrs exist and what
+        // entries do themes bind?
+        for id in 0x7f040000u32..0x7f050000u32 {
+            let n = res.entry_name(id).unwrap_or_default();
+            if n == "colorSurface" || n == "cardBackgroundColor" || n == "materialCardViewStyle" {
+                eprintln!("attr {n} id={id:#x}");
+            }
+        }
+        // find the app theme: scan styles whose name contains 'KeePass' or 'Theme' for a cardBackgroundColor/colorSurface binding
+        let mut hits = 0;
+        for sid in 0x7f120000u32..0x7f130000u32 {
+            let Some(n) = res.entry_name(sid) else { continue };
+            if !(n.contains("Theme") || n.contains("KeePass")) { continue; }
+            for id in 0x7f040000u32..0x7f050000u32 {
+                let an = res.entry_name(id).unwrap_or_default();
+                if an == "colorSurface" || an == "cardBackgroundColor" {
+                    if let Some(ev) = res.style_item(sid, id) {
+                        if hits < 12 {
+                            eprintln!("theme {sid:#x} {n} binds {an} -> type={:#x} data={:#x}", ev.data_type, ev.data);
+                        }
+                        hits += 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod color_chain_probe {
+    /// What do the surface color resources actually contain?
+    /// fillmine shows the card fill CSL is a flat valueOf(0) — the dex
+    /// resolution chain yielded 0 somewhere. Dump the arsc entries.
+    #[test]
+    fn surface_color_entries_decode() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f0602c7u32, 0x7f06025d, 0x7f06009a] {
+            let n = res.entry_name(id).unwrap_or_default();
+            match res.entry_value(id) {
+                Some(ev) => eprintln!(
+                    "color {id:#x} {n} type={:#x} data={:#x} string={:?}",
+                    ev.data_type, ev.data, ev.string
+                ),
+                None => eprintln!("color {id:#x} {n} NO ENTRY"),
+            }
+            // if it's a reference chase one level
+            if let Some(ev) = res.entry_value(id) {
+                if ev.data_type == 0x01 {
+                    let n2 = res.entry_name(ev.data).unwrap_or_default();
+                    match res.entry_value(ev.data) {
+                        Some(e2) => eprintln!("  -> ref {:#x} {n2} type={:#x} data={:#x} string={:?}", ev.data, e2.data_type, e2.data, e2.string),
+                        None => eprintln!("  -> ref {:#x} {n2} NO ENTRY", ev.data),
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod constraint_attr_probe {
     /// Link 1 of 3: do the custom constraint-layout attr ids resolve to
     /// names? Without names the TypedArray population can never match
