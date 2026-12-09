@@ -3267,3 +3267,15 @@ compare against pre-fix evidence; commit the sweep. Then queue order:
 title duplicate (CTL), AlertDialog NPE + async dismiss test, kp239/248,
 URI/perf, regression tests 440+, compat.md refresh — KeePassDX row may
 warrant an upgrade once the sweep lands.
+
+### cont.821 — group screen post-fix: structural rendering healthy (evidence committed)
+docs/evidence/keepassdx-group-postmeasure-kp783.png: "Passwords" title +
+Search/Sort menu TEXT in toolbar, Root group row with icon, green + FAB,
+lock FAB — the unlock chain now completes quickly and the group screen
+structure renders. The AOSP child-spec fix is confirmed broad-spectrum.
+Remaining visible defects here: FAB sits mid-left instead of bottom-end
+(positioning, not measure), small stray orange icon fragments at the
+left edge, white box at the toolbar's end corner, Root row top overlaps
+the toolbar area slightly. NEW small-defect family for the queue:
+positioning (FAB/margins) and icon rasterization fragments — distinct
+from the resolved measure family.
