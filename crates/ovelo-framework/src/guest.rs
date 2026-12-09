@@ -2516,8 +2516,11 @@ impl GuestUi {
                         ovelo_dexrt::CanvasOp::Text { text, x, y, .. } => {
                             Some(format!("T({x:.0},{y:.0},{text})"))
                         }
-                        ovelo_dexrt::CanvasOp::Rect { l, t, r, b, .. } => {
-                            Some(format!("R({l:.0},{t:.0},{r:.0},{b:.0})"))
+                        ovelo_dexrt::CanvasOp::Rect { l, t, r, b, paint, .. } => {
+                            Some(format!("R({l:.0},{t:.0},{r:.0},{b:.0},#{:08x})", paint.draw_argb() as u32))
+                        }
+                        ovelo_dexrt::CanvasOp::Path { paint, .. } => {
+                            Some(format!("P(#{:08x})", paint.draw_argb() as u32))
                         }
                         _ => None,
                     })

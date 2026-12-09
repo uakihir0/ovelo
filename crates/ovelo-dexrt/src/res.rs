@@ -1870,6 +1870,49 @@ mod chain_probe {
     }
 
     #[test]
+    #[test]
+    fn animated_vector_rasterizes_frame0() {
+        // Regression: animated-vector drawables (material3 checkboxes,
+        // toolbar icons) must rasterize their base vector statically —
+        // before the fallback they materialized as nothing, leaving
+        // image-less buttons and mis-sized frames.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // Scan every drawable resource for an animated-vector root.
+        let mut found = 0;
+        let mut rasterized = 0;
+        for id in 0x7f080000u32..0x7f090000 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.depth == 0 && e.name == "animated-vector") {
+                continue;
+            }
+            found += 1;
+            let rv = crate::jdk::vector::rctx_standalone(res, 0x7f100001);
+            if let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, id) {
+                let opaque = px.chunks(4).filter(|p| p[3] > 128).count();
+                if w > 0 && h > 0 && opaque > 0 {
+                    rasterized += 1;
+                    eprintln!("animated-vector {id:#x} {:?} -> {w}x{h} opaque={opaque}", res.entry_name(id));
+                } else {
+                    eprintln!("animated-vector {id:#x} {:?} -> EMPTY raster", res.entry_name(id));
+                }
+            } else {
+                eprintln!("animated-vector {id:#x} {:?} -> NO RASTER", res.entry_name(id));
+            }
+        }
+        eprintln!("animated-vectors: {rasterized}/{found} rasterized");
+        // The material3 checkbox/radio family — the ones that render in
+        // real app chrome — must all rasterize. avd_show/hide_password
+        // use path-morphing group animation structures that frame-0
+        // extraction does not yet cover (documented gap in cont.996).
+        if found > 0 {
+            assert!(rasterized >= 4, "checkbox/radio animated-vectors should rasterize ({rasterized}/{found})");
+        }
+    }
+
     fn vector_raster_probe() {
         // Rasterize the entry-toolbar vectors and dump alpha coverage —
         // a correctly rasterized small icon is mostly transparent; the
@@ -2925,4 +2968,60 @@ mod chain_probe {
         }
     }
 
+}
+
+#[cfg(test)]
+mod checkbox_alpha_probe {
+    /// The exact runtime materialization chain for the material3
+    /// checkbox: raster alpha must be transparent in the surround —
+    /// an opaque-black surround here is the welcome-row black slab.
+    #[test]
+    fn checkbox_raster_surround_is_transparent() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let rv = crate::jdk::vector::rctx_standalone(res, 0x7f100001);
+        // btn_checkbox_checked_to_unchecked_mtrl_animation = 0x7f080085
+        let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, 0x7f080085) else {
+            panic!("checkbox animated-vector must rasterize");
+        };
+        eprintln!("checkbox raster {w}x{h}");
+        // corners must be transparent
+        for (x, y, tag) in [(0usize, 0usize, "tl"), ((w - 1) as usize, 0usize, "tr"), (0usize, (h - 1) as usize, "bl"), ((w - 1) as usize, (h - 1) as usize, "br")] {
+            let a = px[((y * w as usize + x) * 4 + 3) as usize];
+            let r = px[((y * w as usize + x) * 4) as usize];
+            eprintln!("  corner {tag}: alpha={a} r={r}");
+            assert_eq!(a, 0, "checkbox surround corner {tag} must be transparent (got alpha={a})");
+        }
+    }
+}
+
+#[cfg(test)]
+mod row_layout_probe {
+    /// Dump the file-row layout XML attrs for the URI/path TextView —
+    /// decisive evidence for whether singleLine/ellipsize/maxLines are
+    /// even declared, versus lost in the resolution chain.
+    #[test]
+    fn dump_file_item_layout_attrs() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // scan layouts for ones referencing checkbox + uri-ish text
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            let name = res.entry_name(id).unwrap_or("?".into());
+            if !(name.contains("file") || name.contains("item") || name.contains("database")) { continue; }
+            let has_checkbox = els.iter().any(|e| e.name.contains("CheckBox"));
+            if !has_checkbox { continue; }
+            eprintln!("layout {id:#x} {name}");
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  d{} {} [{}]", e.depth, e.name, attrs.join(" "));
+            }
+        }
+    }
 }

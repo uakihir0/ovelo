@@ -135,6 +135,7 @@ fn drawable_bitmap_impl(
         return hit;
     }
     let out = render_vector(rv, res_id)
+        .or_else(|| render_animated_vector(rv, res_id, exif_orientation))
         .or_else(|| render_adaptive(rv, res_id, exif_orientation))
         .or_else(|| render_layer_list(rv, res_id, exif_orientation))
         .or_else(|| render_selector(rv, res_id, exif_orientation))
@@ -254,6 +255,56 @@ fn render_adaptive(
 /// matters: Android picks the first item whose state constraints match,
 /// so `state_pressed=true` is skipped while explicit negative states such
 /// as `state_pressed=false` and the unqualified default item match.
+/// `<animated-vector>` frame-0 fallback: the root either references a
+/// base vector via `android:drawable` or nests it inline. Animations
+/// are a state-transition concern — the resting appearance IS the base
+/// vector, so rasterizing it is correct for every static use. Material3
+/// checkboxes, switches and most animated toolbar icons take this shape;
+/// without the fallback they materialize as nothing at all.
+fn render_animated_vector(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    let root = els
+        .iter()
+        .find(|e| e.depth == 0 && e.name == "animated-vector")?;
+    if let Some(Value::Reference(child)) = root.android("drawable") {
+        return drawable_bitmap_impl(
+            RCtx {
+                depth: rv.depth + 1,
+                ..rv
+            },
+            *child,
+            exif_orientation,
+        );
+    }
+    // Inline base vector: no resource id of its own — rasterize the
+    // elements by re-walking the document as if the vector child were
+    // the root. Cheap correct-first implementation: synthesize through
+    // the shared path renderer is invasive; instead treat the document
+    // as a vector document directly when exactly one vector child exists.
+    if els.iter().any(|e| e.depth == 1 && e.name == "vector") {
+        // Rebase the inline vector subtree to depth 0 so it reads as a
+        // standalone vector document.
+        let rebased: Vec<ovelo_apk::manifest::Element> = els
+            .iter()
+            .filter(|e| e.depth >= 1)
+            .map(|e| {
+                let mut c = e.clone();
+                c.depth -= 1;
+                c
+            })
+            .collect();
+        return render_vector_els(rv, &rebased);
+    }
+    None
+}
+
 fn render_selector(
     rv: RCtx<'_>,
     res_id: u32,
@@ -1092,6 +1143,13 @@ fn root_is(rv: RCtx<'_>, res_id: u32, name: &str) -> bool {
 pub(crate) fn render_vector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let res = rv.res;
     let els = res.document(res_id)?;
+    render_vector_els(rv, &els)
+}
+
+/// Vector rasterization over an already-decoded element list — shared
+/// by the plain vector path and the animated-vector inline-base
+/// fallback (which rebases the nested vector's depths before calling).
+fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let root = els.iter().find(|e| e.depth == 0 && e.name == "vector")?;
     let vw = f32_attr(rv, root, "viewportWidth").unwrap_or(24.0);
     let vh = f32_attr(rv, root, "viewportHeight").unwrap_or(24.0);

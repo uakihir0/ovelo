@@ -2100,7 +2100,10 @@ impl Vm {
         let desc = match self.type_desc_of(class_idx) {
             Ok(d) => d,
             Err(_) => {
-                if dbg { eprintln!("[defloc-notype] ci={class_idx:#x}"); }
+                // GX_NONE is the alloc_host sentinel for host-materialized
+                // objects that never had a dex class index — expected and
+                // benign, logging it spams every probe hundreds of times.
+                if dbg && class_idx != u64::MAX { eprintln!("[defloc-notype] ci={class_idx:#x}"); }
                 return None;
             }
         };

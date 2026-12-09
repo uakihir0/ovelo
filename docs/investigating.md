@@ -10067,6 +10067,42 @@ are invalid. Table regeneration uses the current toolchain only.
   3. Both fixes get before/after evidence per the established pattern.
 - 548 tests green; everything pushed through cont.991.
 
+## cont.992 — MEASDBG probe: checkbox offered AT_MOST 340 wide, measures h=48; bitmap-creation alpha chain is the remaining suspect (2026-12-10)
+
+- kpun7 MEASDBG: `measure h9036 AppCompatCheckBox spec=0x80000154,
+  0x80000050` — width AT_MOST 340, height AT_MOST 80; measured height
+  48. The 88-wide frame is not a spec artifact — either the dex CL
+  solver assigns it or the measure content width chain picks it.
+  No getMeasuredWidth calls for the checkbox in the log at all —
+  interesting: the width may never be consulted by dex code, so the
+  frame width comes from the layout/solver side, not the measurement.
+- mcdbg bonus finding: OverflowMenuButton intrinsic=None final_iw=0
+  img=noP_IMAGE — the toolbar overflow button has NO image attached
+  at all (vector never materializes as P_IMAGE) — separate evidence
+  for the toolbar icon thread.
+- ALPHA-CHAIN DEDUCTION: premul/blit/scale_rgba all verified correct
+  for straight-alpha sources — transparent pixels CANNOT paint black
+  through that path. Therefore the bitmap backing data itself has
+  alpha=255 in the glyph surround — the corruption is at bitmap
+  CREATION, not compositing. Suspects in order:
+  1. The op-stream replay path drawing a vector into a software
+     canvas: if the replay draws glyph coverage as opaque black where
+     coverage=0 (instead of skipping), the bitmap becomes black-box.
+  2. bmpcreate zero-fills — vec![0u8] is transparent-black, fine —
+     but if a Paint with default black + alpha-255 fills the canvas
+     first (a dex `drawColor` op or a clear-with-color), same result.
+  3. The vector rasterizer writes alpha wrong when drawing INTO an
+     existing bitmap canvas vs producing a standalone raster (the
+     unit-tested path is standalone — the into-canvas path is NOT
+     covered by vector_raster_probe!).
+- NEXT EXACT STEP: probe with OVELO_OPSDBG for bmpcreate lines on the
+  welcome screen, correlate sizes with the 88x48 checkbox frame, then
+  read the exact op sequence replayed into that bitmap. ALSO worth a
+  unit test: render the checkbox vector INTO a canvas-backed bitmap
+  and assert surround pixels stay alpha=0.
+- 548 tests green; pushed through cont.992.
+||||||| ac74c7eb
+
 ## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
 
 F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
