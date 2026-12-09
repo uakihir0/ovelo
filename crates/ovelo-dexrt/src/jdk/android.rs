@@ -21741,7 +21741,7 @@ pub(crate) fn bitmap_dims(vm: &Vm, v: V) -> (u32, u32) {
 /// (w, h, pixels) of a Bitmap host — or of a `Drawable`/`ImageView`-
 /// like object holding a bitmap in any ref field (BitmapDrawable.mBitmapState.mBitmap,
 /// Glide's BitmapDrawable, …).
-pub(crate) fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     // Breadth-first wrapper scan: BitmapDrawable/TransitionDrawable
     // graphs contain many unrelated references, and depth-first field
     // order can exhaust the cycle bound before reaching the nearby bitmap.

@@ -4209,3 +4209,46 @@ all. Re-ranked live theories:
 2. The 53px width vs 96px button width mismatch: 53 ≈ content width
    after padding (action item padding 16+16+intrinsic?) — consistent
    with a bounds-clipped background drawable inset by padding.
+
+## cont.854 — white slab forensics: solid-white 96x96 bitmap captured live
+
+kp806 OPSDBG evidence (entry screen):
+- Real icon glyphs ARE correct: `B dst(0,0,24x24) src24x24 nz158/576
+  opaq110 white110` — sparse white glyph bitmaps, exactly what a vector
+  icon cache should be. Vector rasterization is fine at runtime too.
+- THE SLABS: `B dst(78,-72,24x96) src96x96 nz8832/9216 opaq8832
+  white8832` — a 96x96 bitmap that is 100% opaque pure white, drawn
+  squished into 24x96 at negative offsets (canvas-translated). TWO of
+  them (one per corner slab). Fully opaque means it is NOT a vector
+  raster product — vector caches are sparse. It is a SOLID fill bitmap.
+- Same-canvas sequence: transparent zero-geometry RoundRect, then the
+  white bitmap, then a fully transparent 24x24 bitmap — looks like a
+  LayerDrawable painting its layers in order. Prime suspect chain:
+  RippleDrawable/InsetDrawable/LayerDrawable scan in bitmap_pixels
+  descends into the layer array and adopts the mask or content layer's
+  solid bitmap as the drawable's content. P_RIPPLE_MASK skip exists but
+  fails if the bitmap is reachable through a non-mask path OR the layer
+  array holds an unmarked clone (mutate/constantState sharing — same
+  failure mode already documented in findDrawableByLayerId).
+- treedbg now dumps bgd class+bitmap stats per view (committed): nav
+  and overflow buttons carry NO background drawable pseudo (bgd=-) —
+  so the white is not the button background drawable; it rides in
+  through the ICON drawable chain (ImageView src / bitmap scan).
+- MaterialToolbar bgd=MaterialShapeDrawable nobmp — separate suspect
+  for the wide mid-toolbar light band, not the corner slabs.
+- Visual: corner zoom confirms toolbar region mostly white band with
+  gray edge strips; bottom strips unchanged (x80-104,x260-284 white).
+
+NEXT concrete steps:
+1. Instrument bitmap_pixels: when the adopted bitmap is fully opaque
+   single-color, log the scan path (or the immediate parent drawable
+   class). One probe pins whether it comes through the mask, a solid
+   ColorDrawable raster, or createBitmap+eraseColor.
+2. If mask-scan confirmed: propagate P_RIPPLE_MASK across mutate/clone
+   (or check layer-array membership by identity at scan time and skip
+   array positions marked as mask even when reached indirectly).
+3. The 24-wide squish (96x96 → 24x96 dst) is itself wrong — the dst
+   rect math for inset/center inside drawable_draw may be miscomputing
+   when bounds are zero — check the `r > l && b > t` fallback which
+   draws at src size 0,0 — the negative -72 y origin suggests bounds
+   weren't applied at all for these layers.

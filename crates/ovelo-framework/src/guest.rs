@@ -1956,14 +1956,31 @@ impl GuestUi {
                 *n += 1;
                 let Some(info) = vm.dex_view(h) else { return };
                 let fr = vm.dex_view_frame(h);
+                let bgd = match ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
+                    Some(V::Ref(dh)) if dh != 0 => {
+                        let dcls = ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh));
+                        let inner = ovelo_dexrt::dbg_bitmap_pixels(vm, V::Ref(dh));
+                        match inner {
+                            Some((bw, bh, px)) => {
+                                let total = (bw * bh) as usize;
+                                let opaque = px.chunks(4).filter(|c| c[3] == 255).count();
+                                let white_opaque = px.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                                format!("{} bmp{bw}x{bh} opaque{opaque}/{total} white{white_opaque}", dcls.rsplit('/').next().unwrap_or(&dcls))
+                            }
+                            None => format!("{} nobmp", dcls.rsplit('/').next().unwrap_or(&dcls)),
+                        }
+                    }
+                    _ => "-".to_string(),
+                };
                 eprintln!(
-                    "[treedbg]{}h{h} {} vis={} frame={:?} text={:?} bg={:?}",
+                    "[treedbg]{}h{h} {} vis={} frame={:?} text={:?} bg={:?} bgd={}",
                     " ".repeat(depth.min(40)),
                     info.desc,
                     info.visible as u8,
                     fr,
                     info.text.as_ref().map(|t| t.chars().take(16).collect::<String>()),
                     info.bg_color,
+                    bgd,
                 );
                 if std::env::var_os("OVELO_RULEDBG").is_some() {
                     let rules = ovelo_dexrt::dump_rel_rules(vm, h);
