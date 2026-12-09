@@ -10883,3 +10883,13 @@ was the post-Continue paint canvas with toolbars.
 Meta-validation: the regression-detection toolchain caught a real
 self-inflicted regression within one wave of introduction — exactly
 the workflow the user asked for.
+
+## cont.1009 — scribe4 regression-suspect verdict: splash-timing noise, not regression
+
+eu.veldsoft.scribe4 33346->214 flagged after wave52. Probe: full dex
+lifecycle (10 callbacks), SplashActivity completes and launches
+Main. The 214 capture was taken during the splash window before the
+transition — measurement-timing artifact. Toolchain refinement note:
+splash-transitioning apps have bimodal density; the baseline picks the
+max which is always the post-transition state, so any capture timed in
+the splash window flags. Not a defect — watchlist cleared for scribe4.
