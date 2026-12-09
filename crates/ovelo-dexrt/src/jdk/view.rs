@@ -9279,6 +9279,12 @@ pub(crate) fn call(
             // succeeded with half-updated state.
             let mut ws_raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let mut hs_raw = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            if crate::dbg_flag("OVELO_MCDBG") {
+                let cd = vm.dbg_class_of(this);
+                if cd.contains("Toolbar") || cd.contains("ActionMenu") || cd.contains("OverflowMenu") {
+                    eprintln!("[mcdbg] measure h{this} {cd} ws={ws_raw:#x} hs={hs_raw:#x}");
+                }
+            }
             // EXPERIMENT (env-gated): AT_MOST/0 offers are the circular-
             // collapse artifact — a wrap chain that already collapsed
             // offers nothing, and every descendant measure clamps to
@@ -9384,6 +9390,7 @@ pub(crate) fn call(
             let msr_cls = crate::dbg_flag("OVELO_MSRDBG") && {
                 let c = class_of(vm, V::Ref(this));
                 c.contains("TabLayout") || c.contains("CoordinatorLayout") || c.contains("AppBarLayout")
+                    || c.contains("Toolbar") || c.contains("ActionMenu") || c.contains("OverflowMenu")
             };
             if msr_cls {
                 eprintln!(
@@ -14911,9 +14918,51 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // An ImageView's content is its drawable: AOSP ImageView.
         // onMeasure reports the drawable's intrinsic size (still folded
         // through resolveSize below), never the parent's spec size.
-        let (iw, ih) = view_content_image(vm, this, text.is_empty())
-            .map(|(w, h, _)| (w as i32, h as i32))
-            .unwrap_or((0, 0));
+        // AOSP ImageView.onMeasure measures the drawable's INTRINSIC
+        // size — the logical dp extent — never the raster pixel grid:
+        // vector rasterization supersizes pixels for crispness (SS=4),
+        // so bitmap pixels read 4x wide and every wrap-content icon
+        // button measured 96px in the 360px window (kp854/kp858 root).
+        let intrinsic_wh = |vm: &Vm, v: V| -> Option<(i32, i32)> {
+            if let V::Ref(dh) = v {
+                if dh != 0 {
+                    let w = pseudo_get(vm, dh, P_INTRINSIC_W).map(i32v);
+                    let h = pseudo_get(vm, dh, P_INTRINSIC_H).map(i32v);
+                    if let (Some(w), Some(h)) = (w, h) {
+                        if w > 0 && h > 0 {
+                            return Some((w, h));
+                        }
+                    }
+                }
+            }
+            None
+        };
+        let raw_img = pseudo_get(vm, this, P_IMAGE);
+        let intrinsic = raw_img.and_then(|v| intrinsic_wh(vm, v)).or_else(|| {
+            if !text.is_empty() {
+                return None;
+            }
+            match pseudo_get(vm, this, P_COMPOUND_DRAWABLES) {
+                Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().find_map(|v| intrinsic_wh(vm, *v))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            }
+        });
+        let (iw, ih) = intrinsic.unwrap_or_else(|| {
+            view_content_image(vm, this, text.is_empty())
+                .map(|(w, h, _)| (w as i32, h as i32))
+                .unwrap_or((0, 0))
+        });
+        if crate::dbg_flag("OVELO_MCDBG") {
+            let cd = class_of(vm, V::Ref(this));
+            if cd.contains("Button") || cd.contains("ActionMenu") {
+                eprintln!("[mcdbg] leaf h{this} {cd} intrinsic={intrinsic:?} final_iw={iw} ih={ih} text_empty={}", text.is_empty());
+            }
+        }
         let leaf_desc = class_of(vm, V::Ref(this));
         let is_compound = leaf_desc.contains("CompoundButton")
             || leaf_desc.contains("CheckBox")

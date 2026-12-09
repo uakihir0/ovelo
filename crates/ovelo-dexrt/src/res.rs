@@ -1682,6 +1682,92 @@ mod chain_probe {
     }
 
     #[test]
+    fn vector_intrinsic_setting_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = crate::jdk::vector::RCtx { res: &res, theme: 0, depth: 0 };
+        for id in [0x7f080044u32, 0x7f080165] {
+            eprintln!("res {id:#x} intrinsic={:?}", crate::jdk::vector::xml_intrinsic_size(rv, id));
+        }
+    }
+
+    fn button_minwidth_dimen_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for (id, n) in res.entry_names.iter() {
+            if n.contains("min_width") || n.contains("action_button") || n.contains("minwidth") {
+                if let Some(ev) = res.entry_value(*id) {
+                    eprintln!("dimen {id:#x} {n} type={:#x} data={:#x} px={}", ev.data_type, ev.data, crate::res::typed_px(ev));
+                }
+            }
+        }
+    }
+
+    fn overflow_vector_xml_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let id = 0x7f080044u32;
+        eprintln!("type={:?} value={:?}", res.type_name(id), res.entry_value(id).map(|e| (e.data_type, e.data)));
+        if let Some(doc) = res.document(id) {
+            for el in doc.iter().take(2) {
+                eprintln!("el d{} {}", el.depth, el.name);
+                for a in &el.attrs {
+                    eprintln!("   {} = {:?}", a.name, a.value);
+                }
+            }
+        } else {
+            eprintln!("no xml document — probably a raster bitmap");
+        }
+    }
+
+    fn overflow_dimen_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f070007u32, 0x7f070008] {
+            if let Some(ev) = res.entry_value(id) {
+                eprintln!("dimen {id:#x} type={:#x} data={:#x} px={}", ev.data_type, ev.data, crate::res::typed_px(ev));
+            }
+        }
+        for (id, n) in res.entry_names.iter() {
+            if n.starts_with("abc_ic_menu") || n.contains("ic_more") {
+                eprintln!("icon {id:#x} {n}");
+            }
+        }
+    }
+
+    fn overflow_icon_intrinsic_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for (id, n) in res.entry_names.iter() {
+            if n.contains("overflow") || n.contains("ic_info") {
+                eprintln!("cand {id:#x} {n} type={:?}", res.type_name(*id));
+            }
+        }
+        // check a known menu overflow vector's xml attrs
+        for (id, n) in res.entry_names.iter() {
+            if n.contains("abc_ic_menu_overflow") {
+                if let Some(doc) = res.document(*id) {
+                    for el in doc.iter().take(2) {
+                        eprintln!("{n} {id:#x} el {} attrs:", el.name);
+                        for a in &el.attrs {
+                            eprintln!("   {} = {:?}", a.name, a.value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn layout_id_name_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

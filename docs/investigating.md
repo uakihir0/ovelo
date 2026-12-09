@@ -6331,3 +6331,49 @@ generic child sizing could hand out half-window widths; (c) the frames
 may be correct in dex but the COMPOSITE mirror inflates them (check
 one button's dex-side getWidth() vs the treedbg frame). Also still
 open from cont.904: toolbar bg paints 0x00FFFFFF as opaque white band.
+
+## cont.907 — toolbar 96px measure: raster-supersize theory partially falsified (2026-12-09)
+
+### What landed this window
+- OUT_SCALE supersize fallback REMOVED from render_vector: dimension-less
+  vector XML now rasterizes at viewport logical units (24x24), never vw*4.
+  Bitmap pixel extent == logical units everywhere. 531/531 tests green.
+- vector_intrinsic_setting_probe confirms xml_intrinsic_size now resolves
+  abc overflow vector to (24,24) and layer-list to (0,3) correctly.
+- mcdbg leaf instrumentation added in group_measure_fallback (logs
+  intrinsic= / final_iw for Button/ActionMenu classes).
+
+### Key evidence (kp860, pre-raster-fix binary)
+- OverflowMenuButton leaf measure: `intrinsic=None final_iw=96 ih=96
+  text_empty=true`. intrinsic=None means P_INTRINSIC never set — the
+  drawable is created DEX-SIDE (VectorDrawableCompat inflation), not
+  through host drawable_for_res, so no pseudos exist. My leaf-measure
+  intrinsic-preference fix therefore can never fire for these buttons.
+- final_iw=96 despite abc overflow vector declaring explicit 24dp width —
+  meaning the 96px bitmap found in the object graph is NOT the 24x24
+  vector raster. Something ELSE provides a 96px bitmap — probably a
+  raster cached at bounds/canvas size by the dex drawable pipeline, or
+  the pre-fix vw*OUT_SCALE fallback (kp860 binary predates raster fix).
+- ActionMenuItemView text_empty=FALSE — menu items carry text.
+
+### kp861 (post-raster-fix): frames UNCHANGED
+- nav (0,4,96,60), overflow (105,0,201,56), titles overflow to x=519.
+  The raster fix did not move the outcome — need a fresh mcdbg probe to
+  see if final_iw changed. If final_iw is now 24 but frames unchanged,
+  the width is decided by dex-side ActionMenuView cell math from other
+  inputs (density-dependent dimens like abc_action_button_min_width=48dp
+  read through a doubled density?). 96 = 48*2 exactly; 56 = 28*2.
+  STRONG new hypothesis: dimension resources resolve through a 2x-scaled
+  density somewhere in the dex-side path (DisplayMetrics density or
+  TypedArray dimension scaling), while the window/layout space is
+  logical 1x. Re-examine cont.905 mixed-space theory with this lens.
+
+### Next steps (priority order)
+1. Fresh mcdbg probe on post-raster-fix binary: is final_iw now 24?
+   If yes, frames still 96 → dex cell math input is the culprit:
+   instrument TypedArray/getDimensionPixelSize reads for
+   abc_action_button_min_width_material (expect 48 logical, suspect 96).
+2. If final_iw still 96: bitmap in object graph is bounds-sized — find
+   where dex VectorDrawableCompat rasterizes at bounds and fix logical.
+3. Title 10px divergence, AlertDialog dismiss-chain test, kp239+kp248
+   re-runs remain queued per kicker.

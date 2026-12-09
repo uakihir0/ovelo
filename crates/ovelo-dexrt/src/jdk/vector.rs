@@ -861,7 +861,6 @@ pub(crate) fn framework_drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Opti
 }
 
 /// Output pixels per viewport unit — a 24-unit icon renders at 96px.
-const OUT_SCALE: f32 = 4.0;
 /// Supersample factor inside the output raster (AA).
 const SS: u32 = 4;
 
@@ -1082,16 +1081,19 @@ pub(crate) fn render_vector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<V
         return None;
     }
     // `android:width`/`height` are the drawable's intrinsic physical
-    // size (dp converted through resources). Rasterizing every 24-unit
-    // viewport at a fixed 96px made wrap-content ImageViews twice as
-    // large on this runtime's 2x density; only use the fixed supersize
-    // as a fallback when the XML omits dimensions.
+    // size (dp converted through resources). The bitmap's pixel extent
+    // IS the logical unit every consumer measures in — supersizing
+    // beyond it (even as a fallback for dimension-less XML) leaks
+    // raster pixels into wrap-content measurement: icon buttons whose
+    // XML omits dims measured vw*4=96px wide in the 360px window
+    // (kp860). Internal SS anti-aliasing already covers crispness;
+    // viewport units are the logical fallback, never scaled.
     let out_w = xml_dimen_attr(rv, root, "width")
-        .unwrap_or(vw * OUT_SCALE)
+        .unwrap_or(vw)
         .round()
         .clamp(1.0, 1024.0) as u32;
     let out_h = xml_dimen_attr(rv, root, "height")
-        .unwrap_or(vh * OUT_SCALE)
+        .unwrap_or(vh)
         .round()
         .clamp(1.0, 1024.0) as u32;
     let rw = (out_w * SS) as usize;
