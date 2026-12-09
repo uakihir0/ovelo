@@ -2113,6 +2113,9 @@ impl Vm {
         // shadow the dex def the same way: treat it as not defined.
         // `android.support.*` is bundled library code (legacy support
         // lib ships inside the app, not the platform) — never shadow it.
+        if crate::dbg_flag("OVELO_IMGDBG2") && desc.contains("MaterialShape") {
+            eprintln!("[defloc-dbg] ci={class_idx:#x} desc={desc} hit={}", self.defs.contains_key(&desc));
+        }
         if desc.starts_with("Landroid/") && !desc.starts_with("Landroid/support/") {
             return None;
         }
