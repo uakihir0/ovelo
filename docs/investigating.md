@@ -5589,3 +5589,38 @@ OPEN BRANCHES (next window, ordered):
    AppBarLayout) — two competing hierarchies; tree-identity confusion
    may itself be the leaf (the live tree's toolbar differs from the
    dumped one).
+
+## cont.885 — DECISIVE: alpha=0 is the white-band leaf; ALPHA1 forces the toolbar green
+
+Probe kp830 (OVELO_ALPHA1=1): toolbar zone paints green
+(229,246,228 = 0xE5F6E4, the correct light green) at y=60..140 —
+without ALPHA1 the same zone is pure white. treedbg vis values are
+UNCHANGED between the two runs (AppBar vis=1 both times) — so the
+difference is purely the alpha factor in the paint path: the AppBar
+subtree IS captured, IS in the composite tree, has the correct
+resolved green bg, but paints at alpha 0 → fully transparent → the
+white window base shows through. The visibility-propagation analysis
+(cont.883/884) was a red herring: ToolbarSpecial vis=0 is real
+(P_VIS=4/8) but does not block the AppBar paint.
+
+ALPHA WRITE PATHS (view.rs): 10377 setAlpha direct; 4055 animator
+end-state application (P_ANIM_ALPHA). Fade-in animations typically
+write alpha=0 as the start value immediately, then the end-state
+application (alpha=1) runs when duration elapses. Suspect: the
+end-state never lands — either the runnable never re-enqueues, the
+start-time/duration guard reposts forever, or the animation is never
+started at all and the initial alpha=0 write is the only one.
+
+NEXT (ordered):
+1. Probe with OVELO_ALPHADBG=1 — the write log at 4055/10377 shows
+   every alpha write with target class: confirm alpha=0 write on
+   AppBar/ToolbarSpecial/MaterialToolbar and check whether a later
+   alpha=1 write ever follows.
+2. If the end-state write never fires: trace the animator start path —
+   find where P_ANIM_TASK_MARKER/P_ANIM_START_TIME are set and verify
+   the first enqueued run actually executes (enqueue_runnable_delayed
+   with the now-started marker).
+3. Fix the chain so the end-state alpha lands; verify with a normal
+   (no ALPHA1) probe: green toolbar + white band gone. Regression
+   test: an animator that sets alpha 0 -> end 1 must leave P_ALPHA=1
+   after duration elapses.
