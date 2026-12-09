@@ -3840,8 +3840,29 @@ fn adapter_view_live_count(vm: &mut Vm, view: u32) -> i32 {
         })
 }
 
+fn adapter_view_first_visible_position(vm: &Vm, view: u32) -> i32 {
+    let (_, pad_t, _, _) = view_padding(vm, view);
+    let viewport_top = pint(vm, view, P_SCROLL_Y) + pad_t;
+    for child in children(vm, view) {
+        let V::Ref(row) = child else { continue };
+        if row == 0 {
+            continue;
+        }
+        let Some(pos_v) = pseudo_get(vm, row, P_ADAPTER_ROW_POS) else {
+            continue;
+        };
+        if pint(vm, row, P_BOTTOM) > viewport_top {
+            return i32v(pos_v).max(0);
+        }
+    }
+    0
+}
+
 fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
     is_array_adapter_desc(vm, class)
+        || class == "Landroid/widget/Adapter;"
+        || class == "Landroid/widget/ListAdapter;"
+        || class == "Landroid/widget/SpinnerAdapter;"
         || class == "Landroid/widget/BaseAdapter;"
         || vm.assignable_desc(class, "Landroid/widget/BaseAdapter;")
 }
@@ -5286,6 +5307,14 @@ pub(crate) fn call(
         }
         "getCount" if is_adapter_view_desc(vm, class) => {
             Some(Some(V::I32(adapter_view_live_count(vm, this))))
+        }
+        "getAdapter" if is_adapter_view_desc(vm, class) => Some(Some(
+            pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER)
+                .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+                .unwrap_or(V::Ref(0)),
+        )),
+        "getFirstVisiblePosition" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(adapter_view_first_visible_position(vm, this))))
         }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
@@ -28874,6 +28903,71 @@ mod tests {
             matches!(got, Ok(Some(Some(v))) if sv(&vm, v).is_some_and(|u| u.starts_with("data:text/html") && u.contains("hello"))),
             "data-scheme loads expose a data URL payload and ignore historyUrl"
         );
+    }
+
+    #[test]
+    fn adapter_view_accessors_expose_adapter_count_and_first_visible_row() {
+        let mut vm = test_vm();
+        let list = vm.alloc_host("Landroid/widget/ListView;", HostState::Empty);
+        let cls = "Landroid/widget/ListView;";
+        let no_adapter = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getAdapter",
+            "()Landroid/widget/ListAdapter;",
+            &[V::Ref(list)],
+        );
+        assert!(matches!(no_adapter, Ok(Some(Some(V::Ref(0))))));
+
+        let items = vec![jstr(&mut vm, "one"), jstr(&mut vm, "two"), jstr(&mut vm, "three")];
+        let data = vm.alloc_host("Ljava/util/ArrayList;", HostState::List(items));
+        let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
+        pseudo_set(&mut vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setAdapter",
+            "(Landroid/widget/ListAdapter;)V",
+            &[V::Ref(list), V::Ref(adapter)],
+        );
+        let got_adapter = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getAdapter",
+            "()Landroid/widget/ListAdapter;",
+            &[V::Ref(list)],
+        );
+        assert!(matches!(got_adapter, Ok(Some(Some(V::Ref(h)))) if h == adapter));
+
+        let interface_count = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/Adapter;",
+            "getCount",
+            "()I",
+            &[V::Ref(adapter)],
+        );
+        assert!(matches!(interface_count, Ok(Some(Some(V::I32(3))))));
+
+        let rows = match pseudo_get(&vm, list, P_ADAPTERVIEW_ROWS) {
+            Some(V::Ref(rows)) => list_values(&vm, rows).unwrap_or_default(),
+            _ => vec![],
+        };
+        assert_eq!(rows.len(), 3);
+        for (i, row) in rows.iter().enumerate() {
+            let V::Ref(row_h) = row else { continue };
+            let top = i as i32 * 20;
+            pseudo_set(&mut vm, *row_h, P_TOP, V::I32(top));
+            pseudo_set(&mut vm, *row_h, P_BOTTOM, V::I32(top + 20));
+        }
+        pseudo_set(&mut vm, list, P_SCROLL_Y, V::I32(25));
+        let first = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getFirstVisiblePosition",
+            "()I",
+            &[V::Ref(list)],
+        );
+        assert!(matches!(first, Ok(Some(Some(V::I32(1))))));
     }
 
     #[test]
