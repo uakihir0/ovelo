@@ -3279,3 +3279,16 @@ left edge, white box at the toolbar's end corner, Root row top overlaps
 the toolbar area slightly. NEW small-defect family for the queue:
 positioning (FAB/margins) and icon rasterization fragments — distinct
 from the resolved measure family.
+
+### cont.822 — entry post-fix stable (kp783 entry evidence committed)
+Entry screen reproduces the kp781 fixed state exactly — stable, not a
+flake. compat.md KeePassDX row updated: measure-collapse family fix
+credited, remaining caveats revised (positioning artifacts replace the
+collapse items). Full window summary of this arc: (1) ripple mining
+removed (white boxes), (2) AOSP child-spec semantics restored — the
+project's largest single correctness fix this session, validated in
+both directions. NEXT WINDOW queue: title duplicate CTL pair (the
+TextView+View siblings at identical x/w in the toolbar — one is the CTL
+expanded title, one the collapsed — visibility/alpha sync is the leaf),
+AlertDialog NPE + async dismiss test, kp239/248 formal rerun, FAB
+positioning, icon fragment rasterization, regression tests 440+.
