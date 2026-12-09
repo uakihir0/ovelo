@@ -9721,3 +9721,13 @@ comparisons will show obvious mismatches and harvests re-fetch missing.
   4. Probe kpun1 again: black slabs should become light/transparent;
      commit before/after evidence.
 - 544 tests green; pushed through cont.984.
+
+## cont.970 — mindfulscale truth review: strong structural fidelity, minor defects
+
+Nearly faithful render: purple app bar correct, all four intro paragraphs
+present with correct text. Defects: (1) in-content title duplicates
+(two small prints vs one large in reference) — same row/header
+duplication family as teatimer; (2) body text black instead of grey —
+secondary text color attr not applied; (3) bottom button cut off by
+window aspect. Quantified 435 census colors — density consistent with
+near-complete render.
