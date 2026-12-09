@@ -4059,3 +4059,26 @@ Pixel measurements on keepassdx-entry-kp801.png:
   NEXT DISCRIMINATOR: identify whether ActionMenuItemView/OverflowMenuButton
   materialize as texture-backed native widgets (small handle h82407 suggests
   early host allocation); if so their layer clears are the slabs.
+
+## cont.848 — vector raster EXONERATED for the white slabs
+
+kp802 OPSDBG probe + static read of jdk/vector.rs:
+
+- The composite buffer starts as zeros (transparent) and every path paints
+  with proper premultiplied-alpha src-over (line 826-835 unpremultiply
+  logic). Vector rasterization is alpha-correct — NOT the white source.
+- opsdbg shows the button-sized views (88x96) capture `Bitmap x2 + other
+  x2` ops — vector glyphs rasterize then draw as bitmaps. Since the raster
+  is transparent outside the glyph, even an alpha-ignoring bitmap blit
+  would paint BLACK (0,0,0,0) not white — so the bitmap blit is not the
+  slab source either.
+- Remaining candidates, ranked: (a) raster_shape_to_bitmap / the `<shape>`
+  drawable arm — menu item backgrounds are often shape or selector
+  drawables whose solid fill could be white and whose alpha path differs
+  (gfx.rs:810 — unverified); (b) the canvas.rs clear-at-255 paint
+  (canvas.rs:422 in a test only — verify) or a CaptureSurface default;
+  (c) the native-widget clear-color theory of cont.847.
+- NEXT DISCRIMINATOR: read raster_shape_to_bitmap and the shape/selector
+  drawable draw path for a white default fill; check whether selector
+  drawables resolve their default-state child (a miss could fall through
+  to painting nothing-but-white or the item background shape).
