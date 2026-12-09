@@ -19967,3 +19967,31 @@ The selhandle gate now stands as a correct failing-first artifact:
 OCR-discriminated "helloxld" (pass) vs "hellox" (drag dead) — current
 behavior reads hellox with the input path verified end-to-end up to
 the popup surface.
+
+## cont.817 — popup positioning two-model synthesis (working theory for the placement unit)
+
+Reconciling the contradictory probe evidence: compose popup positioning
+comes in two shapes, and the runtime must not confuse them. (1) Wrap-
+sized window at x/y: the window manager positions the window itself;
+content fills it at its origin. (2) Full-screen window with internally
+positioned content: x/y stay (0,0) (both addView readings in k9-sh4
+were exactly that), and the popup's compose layout pass places the
+content child at the computed anchor INSIDE the window. K-9's
+selection handles present as shape (2): the hit-test trace shows the
+window measuring exactly 360x640 and the content child framing at
+(0,0,25,25) — correct internal size, never moved to the anchor.
+Consequences: (a) the P_POPUP_XY sweep translation must not apply to
+full-screen windows — for shape (2) moving the window away from origin
+actively BREAKS the internal model (plausibly why one handle rendered
+at a wrong offset position while the other sat in the corner);
+(b) the actual leaf for handle dragging is inside the dex compose
+layout pass of the popup: the content child placement at the computed
+anchor never happens (or happens once racily — one capture showed a
+correctly-placed handle). The placement is driven by the popup's own
+recomposition/layout — suspect areas: whether the popup owner's measure
+/layout passes are driven at all after the first rescue measure (the
+rescue is one-shot per invalid frame), or whether the position provider
+reads window/display metrics the runtime answers incorrectly. Heuristic
+planned: apply x/y translation only when the measured window is NOT
+full-screen; re-drive popup measure/layout when invalidated, not only
+when unframed.
