@@ -2355,10 +2355,20 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // count). The string content may sit behind a CharSequence
             // host object rather than a plain jstr — extract through the
             // standard string-coercion helpers, then apply the range.
+            // Lane-aware CharSequence extraction: SpannableStringBuilder/
+            // Editable content lives in HostState::StrBuf or the P_DATA
+            // pseudo lane, NEITHER of which plain sv()/toString reach —
+            // measureText on builder-backed text extracted empty and every
+            // wrap_content measurement collapsed (cont.1006: the shared
+            // root of the row-overlap slabs and the 12px ratchet).
             let raw = sv(vm, arg(args, 1))
                 .or_else(|| {
                     if let V::Ref(rh) = arg(args, 1) {
                         if rh != 0 {
+                            let t = super::text::cs_text(vm, rh);
+                            if !t.is_empty() {
+                                return Some(t);
+                            }
                             return vm.call_virtual(rh, "toString", &[])
                                 .ok().flatten()
                                 .and_then(|v| sv(vm, v));
@@ -2389,8 +2399,26 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             let w = measure_text(&text, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
+                let argdesc = match args.get(1).copied() {
+                    Some(V::Ref(ah)) if ah != 0 && text.is_empty() => {
+                        let cd = crate::jdk::class_of(vm, V::Ref(ah));
+                        let lanes = format!(
+                            "{:?}",
+                            match vm.heap.get(ah) {
+                                Some(crate::Obj::Host { state, .. }) => format!("host:{state:?}"),
+                                Some(crate::Obj::Instance { .. }) => {
+                                    let pd = crate::jdk::pseudo_get(vm, ah, crate::jdk::P_DATA);
+                                    format!("instance pdata={pd:?}")
+                                }
+                                other => format!("{other:?}").chars().take(60).collect(),
+                            }
+                        );
+                        format!("{cd} {lanes}").chars().take(180).collect()
+                    }
+                    _ => String::new(),
+                };
                 eprintln!(
-                    "[textmeas] measureText len={} size={size} w={w} cls={:?} empty_extract={}",
+                    "[textmeas] measureText len={} size={size} w={w} cls={:?} empty_extract={} {argdesc}",
                     text.chars().count(),
                     args.get(1).copied().map(|v| matches!(v, V::Ref(_))),
                     text.is_empty()

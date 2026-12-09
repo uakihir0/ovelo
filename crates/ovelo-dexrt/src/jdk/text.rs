@@ -828,7 +828,7 @@ fn strbuf_write(vm: &mut Vm, this: u32, text: String) {
 
 /// The CharSequence text behind a host object — `StrBuf` payload
 /// first, `P_DATA` second.
-fn cs_text(vm: &Vm, h: u32) -> String {
+pub(crate) fn cs_text(vm: &Vm, h: u32) -> String {
     match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::StrBuf(t),

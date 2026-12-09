@@ -10765,3 +10765,30 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
   3. Regression test: measureText over a CharSequence-built object
      must return non-zero width.
 - 553 tests green; pushed through cont.1006.
+
+## cont.1007 — empty-String measureText smoking gun FALSIFIED; real signal: welcome text is never measured at all (2026-12-11)
+
+- cs_text lane-aware extraction landed in gfx measureText (StrBuf /
+  P_DATA lanes now reachable — strictly more correct, kept).
+- kptm3 probe with arg-class logging: the len=0 measureText args are
+  genuine `Ljava/lang/String;` `""` instances — legitimate empty-string
+  measurements, NOT extraction failures. The cont.1006 smoking gun is
+  falsified.
+- REAL signal from the same probe: across the whole boot-to-welcome
+  there are only empty measureText calls (15) plus `Layout.getHeight
+  lines=1 size=0 w=0` (7) — NO measureText call ever carries actual
+  label text. Either (a) TextViews measure entirely host-side and the
+  dex path is never exercised for real text, (b) text is set after
+  measure and never re-measured, or (c) StaticLayout construction
+  diverges before measuring (size=0 in getHeight is suspicious —
+  paint text size not reaching Layout).
+- NEXT EXACT STEPS:
+  1. Trace StaticLayout/Layout construction: OVELO_TEXTMEAS already
+     logs getHeight — add ctor logging with the source CharSequence
+     length and paint text size; one probe decides (b) vs (c).
+  2. If (c): fix paint-size propagation into Layout (host-side text
+     paint object missing setTextSize propagation is the prime suspect).
+  3. Then re-verify CL solver input widths — the wrap slabs may already
+     improve once Layout measures non-zero.
+- 553+ tests green; cs_text extraction improvement + kptm2 evidence
+  committed in this push.
