@@ -562,6 +562,12 @@ pub const P_PINNED_FRAME: u32 = u32::MAX - 618;
 /// translates the measured frame to this position (size preserved),
 /// which is also what moves selection handles while they drag.
 pub const P_POPUP_XY: u32 = u32::MAX - 620;
+/// `WindowManager.LayoutParams.flags` captured at addView/updateViewLayout.
+/// Non-focusable popup windows (FLAG_NOT_FOCUSABLE = 0x8 — compose
+/// selection handles/toolbars) must never become key dispatch targets:
+/// upstream keys keep going to the window that had focus, and routing
+/// them into the popup's compose view kills text input mid-selection.
+pub const P_POPUP_FLAGS: u32 = u32::MAX - 660;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -6748,6 +6754,8 @@ pub(crate) fn call(
                             let packed = (((px as i64) & 0xFFFF_FFFF) << 32)
                                 | ((py as i64) & 0xFFFF_FFFF);
                             pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
+                            let fl = lp_field(vm, lp, "flags").map(i32v).unwrap_or(0);
+                            pseudo_set(vm, ch, P_POPUP_FLAGS, V::I32(fl));
                         }
                     }
                     // AOSP WindowManager.addView only attaches — the
@@ -6791,6 +6799,8 @@ pub(crate) fn call(
                     let packed =
                         (((px as i64) & 0xFFFF_FFFF) << 32) | ((py as i64) & 0xFFFF_FFFF);
                     pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
+                    let fl = lp_field(vm, lp, "flags").map(i32v).unwrap_or(0);
+                    pseudo_set(vm, ch, P_POPUP_FLAGS, V::I32(fl));
                     mark_layout_requested(vm, ch);
                     vm.view_gen = vm.view_gen.wrapping_add(1);
                 }
@@ -19414,6 +19424,19 @@ fn submit_search_query(vm: &mut Vm, view: u32) -> bool {
     }
 }
 
+/// True when a scan root is a window-manager popup whose LayoutParams
+/// carry FLAG_NOT_FOCUSABLE (0x8). Upstream, non-focusable windows never
+/// receive key events — focus stays with the window that had it — so key
+/// dispatch and input-connection scans must skip these roots. Compose
+/// selection-handle/toolbar popups are always non-focusable; dropdown
+/// menus are focusable and keep receiving keys.
+fn key_inert_popup(vm: &Vm, root: u32) -> bool {
+    match pseudo_get(vm, root, P_POPUP_FLAGS) {
+        Some(V::I32(fl)) => fl & 0x8 != 0,
+        _ => false,
+    }
+}
+
 fn key_scan_roots(vm: &Vm) -> Vec<u32> {
     // Decor first, then any inflated-but-detached roots. Fragment
     // materialization can leave a real editor outside the synthetic
@@ -20325,6 +20348,9 @@ fn dispatch_key_inner(
             if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
                 continue;
             }
+            if key_inert_popup(vm, *root) {
+                continue;
+            }
             if let Some(v) = input_view(vm, *root, 0) {
                 ime_view = v;
                 break;
@@ -20405,6 +20431,9 @@ fn dispatch_key_inner(
 
     for root in key_scan_roots(vm).iter().rev() {
         if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
+            continue;
+        }
+        if key_inert_popup(vm, *root) {
             continue;
         }
         if crate::dbg_flag("OVELO_KEYDBG") {
