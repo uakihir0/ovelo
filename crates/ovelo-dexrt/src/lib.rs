@@ -534,6 +534,9 @@ pub struct Vm {
     /// Interned org.json JSONObject.NULL sentinel — reference equality
     /// against the static field must hold across parses and reads.
     pub(crate) json_null_h: u32,
+    /// Process-wide `dalvik.system.ZipPathValidator` callback; zero is
+    /// the default accept-all validator.
+    pub(crate) zip_path_validator_cb: u32,
     /// sun.misc.Unsafe model: offset tokens minted by `objectFieldOffset`,
     /// `(object handle, offset)` -> stored value (CAS/volatile get/put).
     pub(crate) unsafe_offsets: HashMap<(u32, i64), V>,
@@ -1621,6 +1624,7 @@ impl Vm {
             main_dispatcher_h: 0,
             app_h: 0,
             json_null_h: 0,
+            zip_path_validator_cb: 0,
             unsafe_offsets: HashMap::new(),
             unsafe_next_offset: 0,
             trace_field: std::env::var("OVELO_TRACE_FIELD").ok(),
@@ -4148,6 +4152,7 @@ impl Vm {
             self.app_h,
             self.cur_activity,
             self.json_null_h,
+            self.zip_path_validator_cb,
         ]);
         roots.extend(self.view_roots.iter().copied());
         roots.extend(self.prefs_files.values().copied());

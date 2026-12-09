@@ -148,10 +148,30 @@ fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Parse and validate the central directory.
+/// Parse and validate the central directory for installation/APK input.
+/// APK extraction rejects absolute paths, backslashes and traversal before
+/// any caller sees the entries.
 pub fn parse_central_directory(
     bytes: &[u8],
     limits: &ZipLimits,
+) -> Result<(CentralDirectory, Vec<CentralEntry>)> {
+    parse_central_directory_impl(bytes, limits, true)
+}
+
+/// Parse the central directory with `java.util.zip` guest semantics.
+/// Android exposes absolute and `..` entry names to `ZipPathValidator`;
+/// rejecting them in the parser would make the callback unable to decide.
+pub fn parse_central_directory_guest(
+    bytes: &[u8],
+    limits: &ZipLimits,
+) -> Result<(CentralDirectory, Vec<CentralEntry>)> {
+    parse_central_directory_impl(bytes, limits, false)
+}
+
+fn parse_central_directory_impl(
+    bytes: &[u8],
+    limits: &ZipLimits,
+    strict_names: bool,
 ) -> Result<(CentralDirectory, Vec<CentralEntry>)> {
     let cd = find_central_directory(bytes)?;
     if cd.entries as usize > limits.max_entries {
@@ -189,7 +209,9 @@ pub fn parse_central_directory(
         }
         let name_bytes = &bytes[pos + 46..name_end];
         let name = String::from_utf8_lossy(name_bytes).into_owned();
-        check_name(&name)?;
+        if strict_names {
+            check_name(&name)?;
+        }
 
         if compressed == u32::MAX as u64 || uncompressed == u32::MAX as u64 {
             return Err(zip_err("zip.zip64.unsupported"));
@@ -226,10 +248,12 @@ pub fn parse_central_directory(
     if pos > end {
         return Err(zip_err("zip.central.overrun"));
     }
-    let mut seen = std::collections::HashSet::with_capacity(entries.len());
-    for e in &entries {
-        if !seen.insert(e.name.clone()) {
-            return Err(zip_err("zip.duplicate_entry"));
+    if strict_names {
+        let mut seen = std::collections::HashSet::with_capacity(entries.len());
+        for e in &entries {
+            if !seen.insert(e.name.clone()) {
+                return Err(zip_err("zip.duplicate_entry"));
+            }
         }
     }
     Ok((cd, entries))
@@ -467,5 +491,14 @@ mod tests {
             ..Default::default()
         };
         assert!(parse_central_directory(&zip, &limits).is_err());
+    }
+    #[test]
+    fn guest_parser_preserves_absolute_and_traversal_names() {
+        let zip = make_zip(&[("/report.txt", b"x"), ("../evil.txt", b"y")]);
+        assert!(parse_central_directory(&zip, &ZipLimits::default()).is_err());
+        let (_cd, entries) = parse_central_directory_guest(&zip, &ZipLimits::default()).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "/report.txt");
+        assert_eq!(entries[1].name, "../evil.txt");
     }
 }
