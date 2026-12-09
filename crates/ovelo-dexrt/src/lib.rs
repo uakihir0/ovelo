@@ -10983,6 +10983,34 @@ impl Vm {
                             Some(value)
                         }
                     }
+                    fn jclass_of(vm: &mut Vm, h: u32) -> Option<u32> {
+                        let ci = match vm.heap.get(h) {
+                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                            _ => return None,
+                        };
+                        let fid = vm.find_field_by_name(ci, "jClass", false, None)?;
+                        let jc = match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) => {
+                                fields.get(&fid).copied()
+                            }
+                            _ => None,
+                        }?;
+                        match jc {
+                            V::Ref(r) if r != 0 => Some(r),
+                            _ => None,
+                        }
+                    }
+                    fn is_prim_mirror(vm: &Vm, jc: u32) -> bool {
+                        if let Some(Obj::Class { type_idx }) = vm.heap.get(jc) {
+                            if let Ok(d) = vm.type_desc_of(*type_idx) {
+                                return matches!(
+                                    d.as_str(),
+                                    "Z" | "B" | "C" | "S" | "I" | "J" | "F" | "D" | "V"
+                                );
+                            }
+                        }
+                        false
+                    }
                     match kind {
                         SfKind::CtxRead => {
                             if let Some(V::Ref(h)) = args.first().copied() {
@@ -11066,38 +11094,6 @@ impl Vm {
                             }
                         }
                         SfKind::JotType | SfKind::CrHash => {
-                            // Shared core: read the receiver's (or the
-                            // static argument's) jClass field, bail on the
-                            // primitive single-letter descriptors so the
-                            // dex body's wrapper mapping runs for those.
-                            fn jclass_of(vm: &mut Vm, h: u32) -> Option<u32> {
-                                let ci = match vm.heap.get(h) {
-                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
-                                    _ => return None,
-                                };
-                                let fid = vm.find_field_by_name(ci, "jClass", false, None)?;
-                                let jc = match vm.heap.get(h) {
-                                    Some(Obj::Instance { fields, .. }) => {
-                                        fields.get(&fid).copied()
-                                    }
-                                    _ => None,
-                                }?;
-                                match jc {
-                                    V::Ref(r) if r != 0 => Some(r),
-                                    _ => None,
-                                }
-                            }
-                            fn is_prim_mirror(vm: &Vm, jc: u32) -> bool {
-                                if let Some(Obj::Class { type_idx }) = vm.heap.get(jc) {
-                                    if let Ok(d) = vm.type_desc_of(*type_idx) {
-                                        return matches!(
-                                            d.as_str(),
-                                            "Z" | "B" | "C" | "S" | "I" | "J" | "F" | "D" | "V"
-                                        );
-                                    }
-                                }
-                                false
-                            }
                             let recv = args.first().copied();
                             if let Some(V::Ref(h)) = recv {
                                 if h != 0 {
@@ -11176,14 +11172,64 @@ impl Vm {
                                                                         None => break ChmOut::Bail,
                                                                     }
                                                                 }
-                                                                // Reference
-                                                                // mismatch —
-                                                                // the dex would
-                                                                // run equals;
-                                                                // bail so it can.
+                                                                // Reference mismatch — the dex runs
+                                                                // key.equals(ek). Exact handling for
+                                                                // the dominant koin shape: both keys
+                                                                // exactly ClassReference (exact class
+                                                                // match — subclasses could override
+                                                                // equals and must bail). Their dex
+                                                                // equals compares the getJavaObjectType
+                                                                // pair, which for non-primitive jClasses
+                                                                // is the jClass pair itself, and class
+                                                                // equality is the host universal
+                                                                // content equality. False equality
+                                                                // CONTINUES the chain walk exactly as
+                                                                // the dex does; anything indeterminate
+                                                                // bails.
+                                                                let exact_cr = |vm: &mut Vm, h: u32| -> bool {
+                                                                    let ci = match vm.heap.get(h) {
+                                                                        Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                                        _ => return false,
+                                                                    };
+                                                                    vm.type_desc_of(ci)
+                                                                        .map(|d| d == "Lkotlin/jvm/internal/ClassReference;")
+                                                                        .unwrap_or(false)
+                                                                };
+                                                                if let V::Ref(ekh) = ek {
+                                                                    if ekh != 0 && exact_cr(self, kh) && exact_cr(self, ekh) {
+                                                                        let ka = jclass_of(self, kh);
+                                                                        let kb = jclass_of(self, ekh);
+                                                                        if let (Some(ja), Some(jb)) = (ka, kb) {
+                                                                            if is_prim_mirror(self, ja)
+                                                                                || is_prim_mirror(self, jb)
+                                                                            {
+                                                                                break ChmOut::Bail;
+                                                                            }
+                                                                            if crate::jdk::value_eq(
+                                                                                self,
+                                                                                V::Ref(ja),
+                                                                                V::Ref(jb),
+                                                                            ) {
+                                                                                match obj_field(self, cur, "c") {
+                                                                                    Some(v) => break ChmOut::Ret(v),
+                                                                                    None => break ChmOut::Bail,
+                                                                                }
+                                                                            }
+                                                                            // False equality — fall to
+                                                                            // the chain-advance below,
+                                                                            // exactly like the dex.
+                                                                        } else {
+                                                                            break ChmOut::Bail;
+                                                                        }
+                                                                    } else {
+                                                                        break ChmOut::Bail;
+                                                                    }
+                                                                } else {
+                                                                    break ChmOut::Bail;
+                                                                }
+                                                            } else {
                                                                 break ChmOut::Bail;
                                                             }
-                                                            break ChmOut::Bail;
                                                         }
                                                         cur = match obj_field(self, cur, "d") {
                                                             Some(V::Ref(n)) => n,

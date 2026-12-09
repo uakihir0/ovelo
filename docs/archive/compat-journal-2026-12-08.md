@@ -20916,3 +20916,27 @@ remaining CHM cost is the PUT side (putVal f 1515, transfer/CAS
 helpers h/j/b/H) — mutation machinery, deliberately not fast-pathed:
 the CAS-transfer correctness surface is disproportionate to the
 remaining win. dexrt 541/541 green.
+
+## cont.854 — enhanced ChmGet: exact ClassReference equality inside the walk
+
+The decisive cascade insight: this dex's getOrCreateKotlinClass NEWS a
+fresh ClassReference per call (no caching), so koin's CHM keys are
+never reference-equal across lookups — the reference-hit fast path
+alone could not absorb the koin traffic. The enhancement handles the
+exact case inside the chain walk: when both keys are exactly
+ClassReference (exact class_idx match — subclass equals overrides
+bail), equality is the host universal content equality of their
+non-primitive jClass mirrors (dex-verified: ClassReference.equals
+compares the getJavaObjectType pair, which for non-primitives is the
+jClass pair itself). Exactly-determined false equality CONTINUES the
+chain walk as the dex does; anything indeterminate bails untouched.
+
+Census validation: ClassReference.equals completely absent (was 949),
+CHM.get 1687→1110 (the remainder is non-ClassReference-keyed maps and
+treebin shapes, correctly dex). Helpers jclass_of/is_prim_mirror
+hoisted to shared fast-path scope. dexrt 541/541 green, no panics.
+
+The census is now dominated by the CHM PUT side (h/j transfer+CAS
+helpers 3236 each, putVal/put ~1500 each, node init 1217) — mutation
+machinery deliberately deferred in cont.853 — plus getFullName glue
+(2102). The read-side cascade is fully harvested.
