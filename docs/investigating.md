@@ -9411,3 +9411,30 @@ appear (ref: truth-batch1 comparison in app-screenshots).
   The copy buttons being correct = they use the borderless ripple style
   which resolves differently than the toolbar's actionBarItemBackground.
 - 544 tests green; everything pushed through cont.977.
+
+## cont.978 — ripple rest-state verified transparent: every link in the color chain is correct, white is definitively dex-baked (2026-12-10)
+
+- vector.rs:1627-1632: ripple rest state explicitly treated transparent —
+  exonerated. With toolbar_button_bg_probe (cont.977) + ripple logic +
+  face fallback (cont.974) all verified correct, EVERY link in the
+  host-side color-resolution chain is proven sound.
+- CONCLUSION: the opaque white is baked into dex-side canvas ops at
+  MaterialShapeDrawable construction/draw time. The fill color is
+  resolved by DEX code reading theme attrs — if dex-side attr resolution
+  yields surface=white-ish for a container that should be transparent,
+  or the dex constructor for the ripple replacement uses colorSurface —
+  the root is in the DEX-side theme attr resolution for the specific
+  toolbar button style. This reframes the fix: not mining, not
+  compositing — dex-side TypedArray/style resolution for the button
+  background attribute family.
+- NEXT EXACT STEPS:
+  1. OPSDBG canvas-op dump: identify the exact op + filling drawable for
+     one toolbar icon button (handles known from bgwrite lines).
+  2. Trace the drawable's construction-time fill resolution: which attr
+     it read (colorSurface? colorControlHighlight? the ripple color?)
+     and what the correct value is in the material3 theme.
+  3. DEFERRED-by-complexity note: this thread has consumed 30+ probe
+     cycles; the remaining defects are cosmetic-contrast issues on an
+     otherwise functional screen — parallel work on items 2/3 (title
+     metrics, 12px ratchet) may yield more user value per cycle.
+- 544 tests green; everything pushed through cont.978.
