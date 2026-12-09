@@ -9470,3 +9470,12 @@ theme). Text inside cards renders on top of the black. Not a layout or
 measure issue — the card bounds are correct; the fill path rasterization
 itself is broken (possible fill-rule/anti-alias path defect in rounded
 rect rendering). gfx pipeline lane, high-value concrete target.
+
+## cont.962 — census wave46: 24/24 render, zero blanks (ca0656ba)
+
+24 random packages, zero blanks — densest yet: teatimer 24376,
+languagepack.czech 5062, librecontactsbackup 2272, vibecheck 2140,
+appstow 1547, darknetcrawler 1567, tarnhelm 1355. Sparsest:
+murinelauncher 105, unmark 106, hugassist 106. Census waves 43-46
+combined: 112 random packages, zero true blanks (all zeros traced to
+Shizuku dependency or measurement artifacts).
