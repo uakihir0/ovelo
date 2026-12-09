@@ -1415,9 +1415,25 @@ fn push_state(states: &mut Vec<i32>, present: bool, id: i32) {
     }
 }
 
+fn invalidate_duplicate_state_dependents(vm: &mut Vm, view: u32, depth: usize) {
+    if view == 0 || depth > 64 {
+        return;
+    }
+    for child in children(vm, view) {
+        if let V::Ref(ch) = child {
+            if ch != view && duplicate_parent_state_enabled(vm, ch) {
+                pseudo_remove(vm, ch, P_DRAWABLE_STATE_CACHE);
+                bump_invalid_seq(vm, ch);
+                invalidate_duplicate_state_dependents(vm, ch, depth + 1);
+            }
+        }
+    }
+}
+
 fn invalidate_view_drawable_state(vm: &mut Vm, view: u32) {
     pseudo_remove(vm, view, P_DRAWABLE_STATE_CACHE);
     bump_invalid_seq(vm, view);
+    invalidate_duplicate_state_dependents(vm, view, 0);
 }
 
 fn set_view_focused_state(vm: &mut Vm, view: u32, focused: bool) {
@@ -1511,6 +1527,43 @@ fn view_drawable_state_base(
         out.push(V::I32(0));
     }
     Ok(arr(vm, "I", out))
+}
+
+fn view_cached_drawable_state(vm: &mut Vm, view: u32) -> Rt<V> {
+    if let Some(cached @ V::Ref(cache_h)) = pseudo_get(vm, view, P_DRAWABLE_STATE_CACHE) {
+        if cache_h != 0 {
+            return Ok(cached);
+        }
+    }
+    let state = view_drawable_state_dispatch(vm, view, 0, 0)?;
+    pseudo_set(vm, view, P_DRAWABLE_STATE_CACHE, state);
+    Ok(state)
+}
+
+fn view_drawable_state_changed_base(vm: &mut Vm, view: u32) -> Rt<()> {
+    let state = view_cached_drawable_state(vm, view)?;
+    for key in [P_BACKGROUND_DRAWABLE, P_FOREGROUND_DRAWABLE] {
+        let Some(V::Ref(drawable)) = pseudo_get(vm, view, key) else {
+            continue;
+        };
+        if drawable == 0 {
+            continue;
+        }
+        let stateful = vm
+            .call_virtual_sig_exact_rt(drawable, "isStateful", &[], "()Z", &[])?
+            .map(i32v)
+            .unwrap_or(0);
+        if stateful != 0 {
+            let _ = vm.call_virtual_sig_exact_rt(
+                drawable,
+                "setState",
+                &["[I"],
+                "([I)Z",
+                &[state],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Dispatch the protected virtual state hook when a dex view overrides it;
@@ -7235,14 +7288,21 @@ pub(crate) fn call(
             Some(None)
         }
         "getDrawableState" => {
-            if let Some(cached @ V::Ref(cache_h)) = pseudo_get(vm, this, P_DRAWABLE_STATE_CACHE) {
-                if cache_h != 0 {
-                    return Ok(Some(Some(cached)));
-                }
-            }
-            let state = view_drawable_state_dispatch(vm, this, 0, 0)?;
-            pseudo_set(vm, this, P_DRAWABLE_STATE_CACHE, state);
+            let state = view_cached_drawable_state(vm, this)?;
             Some(Some(state))
+        }
+        "refreshDrawableState" => {
+            invalidate_view_drawable_state(vm, this);
+            if vm.has_dex_virtual(this, "drawableStateChanged", &[]) {
+                vm.call_virtual_rt(this, "drawableStateChanged", &[])?;
+            } else {
+                view_drawable_state_changed_base(vm, this)?;
+            }
+            Some(None)
+        }
+        "drawableStateChanged" => {
+            view_drawable_state_changed_base(vm, this)?;
+            Some(None)
         }
         "onCreateDrawableState" => {
             let extra = args.get(1).copied().map(i32v).unwrap_or(0);
@@ -17883,6 +17943,23 @@ fn dispatch_touch_inner(
             }
             return Ok(true);
         }
+        // Host-base pressed feedback for clickable framework widgets. The
+        // direct dispatcher historically performed their click without ever
+        // entering View.onTouchEvent, so even a held button never carried
+        // state_pressed.
+        let press_clickable = matches!(pseudo_get(vm, v, P_LISTENER), Some(V::Ref(l)) if l != 0)
+            || pint(vm, v, P_CLICKABLE) != 0
+            || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
+            || pseudo_get(vm, v, P_MENU_ITEM_OBJ).is_some()
+            || is_compound_desc(vm, &class_of(vm, V::Ref(v)))
+            || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;");
+        if press_clickable {
+            match action {
+                0 => propagate_view_state_flag(vm, v, P_PRESSED, true, 0),
+                1 | 3 => propagate_view_state_flag(vm, v, P_PRESSED, false, 0),
+                _ => {}
+            }
+        }
         // AOSP `View.onTouchEvent`: a clickable view consumes the touch
         // and `performClick` fires the OnClickListener on ACTION_UP.
         // The deepest ancestor with a listener wins.
@@ -27194,6 +27271,56 @@ mod tests {
         );
         assert_eq!(pint(&vm, parent, P_PRESSED), 0);
         assert_eq!(pint(&vm, child, P_PRESSED), 0);
+    }
+
+    #[test]
+    fn drawable_state_refresh_and_parent_invalidation_drop_caches() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        let child_list = arr(&mut vm, "O", vec![V::Ref(child)]);
+        pseudo_set(&mut vm, parent, P_CHILDREN, child_list);
+        pseudo_set(&mut vm, child, P_DUP_PARENT_STATE, V::I32(1));
+        let cls = "Landroid/view/View;";
+        let first = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(child)]);
+        let Ok(Some(Some(V::Ref(first_h)))) = first else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert!(int_array_values(&vm, first_h).contains(&0x0101_009e));
+        let _ = crate::jdk::call(&mut vm, cls, "setEnabled", "(Z)V", &[V::Ref(parent), V::I32(0)]);
+        let refreshed = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(child)]);
+        let Ok(Some(Some(V::Ref(refreshed_h)))) = refreshed else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert!(!int_array_values(&vm, refreshed_h).contains(&0x0101_009e));
+
+        let before = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(parent)]);
+        let Ok(Some(Some(V::Ref(before_h)))) = before else {
+            panic!("getDrawableState must return an int array")
+        };
+        let _ = crate::jdk::call(&mut vm, cls, "refreshDrawableState", "()V", &[V::Ref(parent)]);
+        let after = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(parent)]);
+        assert!(
+            matches!(after, Ok(Some(Some(V::Ref(h)))) if h != before_h),
+            "refreshDrawableState must force a clean-state recreation"
+        );
+    }
+
+    #[test]
+    fn direct_host_touch_dispatch_sets_and_clears_pressed() {
+        let mut vm = test_vm();
+        let button = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(&mut vm, button, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, button, P_CLICKABLE, V::I32(1));
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 100), (P_BOTTOM, 100)] {
+            pseudo_set(&mut vm, button, k, V::I32(v));
+        }
+        vm.view_roots.push(button);
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        assert_eq!(pint(&vm, button, P_PRESSED), 1);
+        let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
+        assert_eq!(pint(&vm, button, P_PRESSED), 0);
     }
 
     #[test]
