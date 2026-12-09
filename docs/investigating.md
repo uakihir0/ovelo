@@ -3706,3 +3706,33 @@ unhooked inflater variant).
   Password '•'), copy buttons now proper bordered icons, edit FAB correct bottom-right green pencil,
   title bar still WHITE with visibly double-drawn overlapping 'NestedEntry' titles, frozen white
   ripple slabs still at bottom, background correct light green.
+
+## cont.835 (2025-12-08 20:40) — RESHAPED: toolbar is correctly TRANSPARENT; the white is the frozen-artifact overlay family
+
+- Decimal/hex confusion correction: the entry toolbar's XML style reference 2131886476 = 0x7f12018c,
+  NOT 0x7f12038c — the earlier 'static proof' chain-tested the wrong style. Correct style:
+  `KeepassDXStyle.Toolbar.Transparent` — the app's OWN style, background = @color 0x7f06054a under
+  BOTH framework and app attrs. The toolbar is MEANT to be transparent over the green CTL.
+- kp795 bgdbg: xmlstyle arm FIRES for the white toolbar h16825230, style_attr_color hits
+  attr 0x10100d4 dtype=0x1 data=0x7f06054a — extraction is CORRECT end-to-end. Resolved bg
+  16777215 = 0x00FFFFFF = ALPHA-ZERO white — fully transparent, and the host pipeline handles it
+  right: src_over early-returns on sa==0, scaled_color passes through, argb() preserves alpha.
+- PIXEL-LEVEL proof (kp794 entry capture): body pixels (229,246,228) == CTL/FrameLayout -1706268
+  (#ffe5f6e4) exactly; the TITLE AREA CENTER at y40 x180 is THE SAME GREEN — the transparent
+  toolbar composites correctly! The white artifacts are NOT the toolbar: pure-white (255,255,255)
+  regions sit at the top strip (y5-20), both top corners (x30 down to y66+, rounded slabs), and
+  the bottom vertical bars — ALL the same frozen-artifact family (ripple/animation overlays that
+  never clear), consistent with the earlier tab-position correlation and pixel-identical-across-30s
+  freeze evidence (cont.831-832).
+- TITLE-DUPLICATION mechanism captured in treedbg: inside the toolbar, AppCompatTextView
+  'NestedEntry' frame=(159,22,519,86) AND a plain View frame=(159,32,519,96) — 10px vertical
+  divergence, both overflowing the 64px toolbar — one is the toolbar title view, the other the
+  CTL collapsing title host view. The metrics divergence quantified.
+- THEREFORE: kicker items (1) title duplication and (3) white corners/bars both reduce to two
+  shared leaves: (a) the frozen-artifact/animation-never-clears leaf — THE highest-value remaining
+  visual defect, and (b) the host-vs-dex text metrics divergence (10px vertical, CTL vs toolbar).
+  The toolbar extraction chain is fully exonerated; the app-namespace fallback fix is correct
+  insurance but was never the active path here.
+- FAB: main FAB anchor logic fully works (bottom-right); remaining defect is the sub-FAB visibility
+  (expandable menu buttons should start hidden — the orange lock-icon square at bottom-left).
+- probes now ~90s boot-to-entry; kp795 evidence corpus in /tmp/kp795-full.log.
