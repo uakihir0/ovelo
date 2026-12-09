@@ -9124,3 +9124,38 @@ The real leaf is TTF parsing/registration in the gfx FontSet layer —
 gfx pipeline territory. Apps bundling custom fonts render in the default
 typeface everywhere; a real visual divergence to fix in the gfx lane.
 >>>>>>> 8e83a8f2aaef014f405bdc4789754098150209f7
+
+## cont.972 — MINING MECHANISM LARGELY EXONERATED: fills are genuinely transparent; the white is a COMPOSITING defect (2026-12-10)
+
+- Unit-test repro (chain_sig_lookup_probe, launcher-first ordering):
+  chain from MaterialShapeDrawable FINDS getFillColor — mechanism works.
+  MaterialCardViewHelper$1's superclass is Landroid/graphics/drawable/
+  InsetDrawable — a FRAMEWORK class — the anonymous card drawable never
+  had getFillColor at all: its 44x nomethod is CORRECT behavior.
+- Probe variant analysis (kpbwb): host objects = framework drawables
+  (legitimately methodless); instance objects = dex classes. ZERO
+  GX_NONE instances in fillmine tries — the typedesc-fail GX_NONE was
+  a different population (host framework shells — expected).
+- MaterialShapeDrawable instances: 13x fillmine-zero (resting color
+  genuinely 0 — TRANSPARENT fills, correct per the Transparent style!)
+  plus 13x nomethod minority (unexplained but small).
+- THE PIVOT: since the fills are correctly transparent and mining
+  works, the white slabs CANNOT be a mining failure. The transparent
+  regions should show the GREEN behind (CTL/AppBar paints green
+  correctly per earlier treedbg). The white is therefore a COMPOSITING
+  defect: either the parent's green is painted UNDER the opaque window
+  base (z-order/back-to-front violation), or the window base is painted
+  ON TOP of the view content, or the parent's own draw is skipped.
+- The android-shadow chainwalk decapitation is HARMLESS for method
+  resolution (proven analytically: dex classes never sit above genuine
+  framework classes in a chain) — not a defect.
+- NEXT EXACT STEPS (compositing thread):
+  1. Capture the draw op stream for the entry screen: is the CTL/AppBar
+     green fill op present BEFORE the toolbar's frame region in paint
+     order? If present but invisible, the window base overpaints —
+     check the compositor's base-paint timing.
+  2. TREEDBG the z-order/elevation of CTL vs toolbar vs window base.
+  3. The remaining 13x MaterialShapeDrawable-instance nomethod is a
+     separate minor mystery — deprioritized.
+- Everything pushed through cont.972; 541+ tests green; chain probe
+  test permanent.
