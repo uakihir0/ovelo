@@ -3190,8 +3190,29 @@ chain). ALSO: rerun kp239+kp248 (group screen + unlock) to collect the
 measure-fix improvements there — expect the unlock collapse gone too.
 Window budget critically deep — resume here.
 
+### cont.817 — surface colors statically CORRECT; toolbar white is elsewhere
+Static resolution in theme 0x7f120146: colorSurface=0xffe5f6e4 (light
+green — correct), surfaceContainer family all proper forest_theme
+greens, surfaceBright chains to m3_ref_palette_neutral98=0xfffdf8fd
+(near-white but that's M3-correct). The theme layer is NOT the leaf.
+So the pure-white MaterialToolbar bg=Some(16777215) seen in the kp776
+tree comes from a resolution path divergence: candidates — (a) the
+toolbar's layout/style background references an attr resolved through
+the WRONG theme (vm.theme_id vs view_theme — the very bug class fixed
+for buttons but maybe not applied on this path); (b) style resolution
+for MaterialToolbar's default style picks a Widget.Material3 style
+whose background attr chain hits a hard white; (c) CTL scrim/background
+interaction. IMPORTANT newer observation: kp781 corners-only white with
+green center suggests the white may be the NAV/MENU BUTTONS (or their
+containers), not the toolbar body — do not over-trust the kp776 reading.
+NEXT WINDOW: fresh treedbg probe on the post-measure-fix tree — read bg
+for MaterialToolbar + nav button + ActionMenuView children directly,
+then trace whichever node still reports white. Layout-scan probe
+approach failed (entry_names layout naming differs — check type_name
+filter). Window budget exhausted — resume here.
 
-### cont.817 — bitmap/density scaling leaf (cross-app oversized canvas art)
+
+### cont.818 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
@@ -3206,7 +3227,7 @@ bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
 
-### cont.818 — bottom-truncation pattern: content cut at window edge
+### cont.819 — bottom-truncation pattern: content cut at window edge
 
 Multiple apps show their bottom-row controls clipped mid-height at the
 window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
@@ -3221,7 +3242,7 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
-### cont.819 — unjumble download yields empty stream before gzip
+### cont.820 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
 invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
@@ -3234,7 +3255,7 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
-### cont.820 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
+### cont.821 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
 RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
