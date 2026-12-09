@@ -6,3 +6,16 @@ org.rubenpgrady.dpcopycat nocap
 org.schabi.nxbookmarks 434
 org.softeg.slartus.forpdaplus nocap
 org.sosalerter.app nocap
+org.sufficientlysecure.keychain nocap
+org.tasks nocap
+org.thosp.yourlocalweather nocap
+org.webgpt.app nocap
+org.woheller69.gptassist nocap
+org.woheller69.spritpreise nocap
+pc.javier.seguime nocap
+player.efis.pfd 95
+rocks.mucke nocap
+ru.aleksandr.dccppthrottle nocap
+ru.natsuru.websdr nocap
+sh.ftp.rocketninelabs.meditationassistant.opensource nocap
+site.aroy.phosphor 95
