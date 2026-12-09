@@ -6142,3 +6142,31 @@ chain is dex-side; check whether the initial offset dispatch fires at
 all — if dex onOffsetChanged never runs with the initial state, CTL
 lays out in a half-state).
  Verification: unicodepad 199/33 post-ArrayAdapter-fix matches its documented pre-fix state (rows blank via CursorLoader leaf, toolbar+buttons render) — no regression; gmdice canary 1158 healthy. ArrayAdapter backing fix is catalog-positive: qz object@ eliminated.
+||||||| 0b9b86bd
+
+## cont.899 — CTL white-block treedbg evidence: toolbar children measure at ~2x width, title pair overflows to x=519
+
+kp850 TREEDBG full entry-screen CTL subtree (committed lines in the
+log; key frames): AppBarLayout (0,0,360,64) collapsed; CTL same;
+MaterialToolbar (0,0,360,64) bg=Some(16777215)=0x00FFFFFF TRANSPARENT
+white — the toolbar's own bg is the white-block paint source (the
+green AppBarLayout shows only where the toolbar doesn't cover). Inside
+the toolbar every child is oversized ~2x: nav AppCompatImageButton
+(0,4,96,60) — 96px wide vs the ~48dp expectation; ActionMenuItemView
+(0,14,105,42); OverflowMenuButton (105,0,201,56) — 96px. The duplicate
+title pair: AppCompatTextView "NestedEntry" (159,22,519,86) PLUS the
+CTL's anonymous title-draw View (159,32,519,96) — BOTH overflow the
+360px window width to x=519, tops differ by exactly 10px (the
+Toolbar-vs-CTL divergence — same root: wrong offered width in
+measure). typed_px itself uses DENSITY=1.0 so the 2x doesn't come from
+dimen scaling — the suspect is the measure-spec width offered to the
+toolbar's children (double-counted padding/margins or UNSPECIFIED
+self-sizing reading minWidth attrs twice). The white blocks visible on
+screen are the correctly-rasterized white nav/menu vector icons drawn
+inside these oversized frames — the frames extend past the window and
+the icons render at wrong positions. NEXT: trace the width measure
+spec the toolbar passes to its children (LAYOUTDBG probe on the entry
+screen; compare the offered spec vs the parent's 360) — check whether
+Toolbar's dex measure logic gets wrong content-inset/padding values
+(getContentInsetStart etc. reading attrs that resolve at 2x or
+double-applied).
