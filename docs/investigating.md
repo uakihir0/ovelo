@@ -10401,3 +10401,24 @@ human review remains the discriminator.
      numerically; if nonzero, THAT is a massive root defect.
   2. Then the solver width enforcement.
 - 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
