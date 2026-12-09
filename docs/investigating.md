@@ -9316,8 +9316,6 @@ TypedArray chain. Catalog-wide impact: material3 apps inflate these
 selectors for nearly every tinted widget. Benign noise in the same log:
 AppLocalesMetadataHolderService NameNotFound (expected/caught on device),
 makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
-<<<<<<< HEAD
->>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
 
 ## cont.975 — current-entry-screen evidence committed; white squares are opaque-white button-region fills, compositing exonerated (2026-12-10)
 
@@ -9345,7 +9343,3 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
      SECOND defect family: black slabs behind file-row texts — inverted
      fill-chain symptom worth its own probe after the toolbar one.
 - Everything pushed through cont.975; 541+ tests green.
-||||||| 43694691
->>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
-=======
->>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
