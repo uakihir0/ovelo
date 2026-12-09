@@ -8781,6 +8781,9 @@ pub(crate) fn call(
         "setBackgroundColor" => {
             // Always a packed ARGB literal — low-alpha colors are
             // positive ints and must not be read as resource ids.
+            if crate::dbg_flag("OVELO_BGWRITE") {
+                eprintln!("[bgwrite] setBackgroundColor h{this} {} val={:?}", class_of(vm, V::Ref(this)), args.get(1));
+            }
             pseudo_set(
                 vm,
                 this,
@@ -8793,6 +8796,10 @@ pub(crate) fn call(
         }
         "setBackground" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_BGWRITE") {
+                let desc = match bg { V::Ref(dh) if dh != 0 => class_of(vm, V::Ref(dh)), _ => "null".into() };
+                eprintln!("[bgwrite] setBackground h{this} {} drawable={desc}", class_of(vm, V::Ref(this)));
+            }
             pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
             pseudo_remove(vm, this, P_BGCOLOR);
             pseudo_remove(vm, this, P_BGRES);

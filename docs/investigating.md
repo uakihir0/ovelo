@@ -3552,3 +3552,25 @@ tonal-vs-filled style discrimination or CSL default-vs-enabled item choice;
 key corner shape still square where truth is circular (shapeAppearance
 leaf, unfixed); small tonal buttons can lose contrast text. Filed for
 follow-up; pipeline itself is proven end-to-end.
+
+## cont.831 — white slabs: frozen-ripple theory (2026-12-09)
+
+parse_color exonerated for 0x00FFFFFF (6-digit hex correctly gets
+0xff000000 alpha). NEW UNIFYING THEORY for the white vertical slabs:
+they are borderless tab ripples FROZEN mid-animation. Evidence fit:
+- position: exactly the tab centers-x; size: bigger than the 24px tab
+  views (borderless ripple ink spreads beyond view bounds); rounded
+  corners; white (ripple color); persistence across frames.
+- mechanism hypothesis: dex RippleDrawable animates radius/alpha on the
+  touch clock — if ovelo's animation clock/frames never advance the
+  ripple object past mid-expansion, the ink freezes as a large white
+  blob and never fades out. The input harness taps constantly during
+  probes, so several tabs may carry frozen ripples simultaneously.
+- falsifiable cheaply: compare two captures seconds apart — frozen
+  slabs identical across time (real ripples vanish in <1s); also they
+  should correlate with harness tap locations. If confirmed the fix is
+  animation-clock advancement for drawable animations, not colors.
+- toolbar body white remains a SEPARATE issue: kp788 BGDBG shows the
+  toolbar resolving green consistently — the white arrives later via
+  dex write. New OVELO_BGWRITE instrumentation (setBackground*/Color
+  arms print target class + value) committed for the next cycle.
