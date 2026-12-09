@@ -5288,3 +5288,19 @@ Post-fix the K-9 startup is silent (zero stub hits) and renders the
 welcome screen cleanly. Expected broad impact: every executor/dispatcher-
 backed app uses these queues — spin starvation was likely a hidden
 contributor to slow-boot blank screens across the catalog.
+
+## cont.877 — stub surface is dry: the defect frontier has moved semantic
+
+After the blocking-queue shadowing fix (cont.876), a systematic OVELO_STUBDBG
+harvest across 18 apps (healthy + blank + partial) produced ZERO unimplemented-
+method hits. The framework-surface gap era is over for the pure-java catalog:
+remaining blank/broken apps fail through wrong-but-silent behavior (deadlocks,
+null-state paths, missing reactive propagation) rather than missing methods.
+Triage tooling must shift accordingly: TRACE_THROW chains, render-state
+inspection and interaction verification are now the primary mines. Also noted:
+several fdref truth images are F-Droid marketing/promo artwork (K-9) rather
+than device captures — strictcompare results against those are meaningless and
+truth entries need a quality flag. Density analysis: the window's logical size
+makes density=1.0 approximately correct for layout geometry; bitmap bucket
+scaling relative to density is the actual defect surface (hero images at
+wrong scale), not the density value itself.
