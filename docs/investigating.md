@@ -5162,3 +5162,30 @@ narrow: which object feeds the title TextView and why its toString yields
 the identity fallback. HSQLDB LockFile heartbeat WrongLengthException noise
 also observed (lock-file reads mismatch) — benign internally-caught but
 worth fixing for shutdown correctness.
+
+## cont.872 — setFillColor implemented; visual unchanged — capture chain broken upstream
+
+- Implemented MaterialShapeDrawable.setFillColor → resting color into
+  P_DRAW_COLOR (same family as the setTint implementation).
+- kp821 verify: toolbar still pure white at (200,30), white runs
+  unchanged. Either setFillColor never fires for the AppBar shape
+  (init path diverges) or the composite capture doesn't reach these
+  views at all. NOTE px(180,50) shifted to (248,255,248) — very faint
+  green tint now present in one spot, hinting the fill color capture
+  partially lands but compositing/coverage is wrong.
+- KEY OPEN QUESTION: does the AppBar light-green background reach the
+  composite at all — the treedbg bg int reads the pseudo directly,
+  while the composite uses info.bg_color from the capture walk —
+  these are DIFFERENT chains. If the capture walk never visits the
+  AppBar/CTL (or visits before the background is set), the green
+  never paints and the white window base shows through everywhere in
+  the toolbar zone — matching the uniform white + sparse artifact
+  pattern exactly.
+
+NEXT concrete steps:
+1. Log capture-walk visits + bg values for the AppBar/CTL handles
+   (h16821251/h16821168) — one probe — decide which chain breaks.
+2. If capture misses MaterialShapeDrawable's color because dex sets
+   the fill in the constructor before the drawable is attached, seed
+   P_DRAW_COLOR at construction time from the shape's default fill.
+3. Regression test: setFillColor resting mining (mirror the tint test).
