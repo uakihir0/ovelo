@@ -10269,6 +10269,52 @@ impl Vm {
                     }
                 }
             }
+            // Host fast path for the desugared `ConcurrentHashMap.k`
+            // (tabAt) — the j$ CHM table read is the hottest leaf pair
+            // in koin DI / compose churn: `k` plus the `Unsafe` shim it
+            // calls internally are ~19% of early-boot frames in the
+            // K-9 census. The dex body is shift arithmetic feeding a
+            // volatile shim whose net effect is `tab[i]`; interpreter
+            // memory is already coherent, so the read is bit-exact.
+            // Null, out-of-range, or non-array inputs fall through to
+            // the dex body unchanged.
+            {
+                static TAC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *TAC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_ta = {
+                        thread_local! {
+                            static TAC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        TAC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
+                                        && s.1 == "k"
+                                        && s.2 == "([Lj$/util/concurrent/l;I)Lj$/util/concurrent/l;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_ta && args.len() == 2 {
+                        if let (V::Ref(h), V::I32(i)) = (args[0], args[1]) {
+                            if h != 0 && i >= 0 {
+                                if let Some(Obj::Array { data, .. }) = self.heap.get(h) {
+                                    if (i as usize) < data.len() {
+                                        return Ok(void_resolved(Some(data[i as usize])));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Host fast path for kotlin's `Intrinsics.areEqual` — the
             // hottest interpreted method in compose workloads (~45k
             // dispatches per focus window, all tiny frames). Null and
@@ -17110,6 +17156,57 @@ fn dispatch_cost_microbench() {
     }
     let el = t0.elapsed().as_nanos() as f64 / n as f64;
     eprintln!("[bench] trivial static dispatch: {el:.0} ns/frame over {n} iterations");
+}
+
+// The desugared `ConcurrentHashMap.k` (tabAt) host fast path must read
+// the table element bit-exactly: in-range reads collapse to `tab[i]`
+// without entering the dex body; out-of-range/null inputs fall through
+// to the dex body unchanged.
+#[test]
+fn chm_tabat_fast_path_reads_element() {
+    let cls = C {
+        ext: false,
+        class: "Lj$/util/concurrent/ConcurrentHashMap;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "k",
+            lits: &[],
+            ret: "Lj$/util/concurrent/l;",
+            params: &["[Lj$/util/concurrent/l;", "I"],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e], // never executes in the fast-pathed cases
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix
+        .m("Lj$/util/concurrent/ConcurrentHashMap;", "k")
+        .into();
+    let e0 = vm.heap.alloc(Obj::Str("a".into()));
+    let e1 = vm.heap.alloc(Obj::Str("b".into()));
+    let tab = vm.heap.alloc(Obj::Array {
+        elem: "Lj$/util/concurrent/l;".into(),
+        data: vec![V::Ref(e0), V::Ref(e1)],
+    });
+    let r = vm
+        .invoke(midx, vec![V::Ref(tab), V::I32(1)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke k");
+    assert_eq!(r, V::Ref(e1), "tabAt must return tab[i]");
+    let r0 = vm
+        .invoke(midx, vec![V::Ref(tab), V::I32(0)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke k0");
+    assert_eq!(r0, V::Ref(e0), "tabAt index 0");
 }
 
 #[test]
