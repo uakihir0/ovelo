@@ -588,6 +588,14 @@ const P_FOCUSED: u32 = u32::MAX - 69;
 const P_FOCUSABLE: u32 = u32::MAX - 5048;
 const P_ENABLED: u32 = u32::MAX - 5051;
 const P_FOCUSABLE_TOUCH: u32 = u32::MAX - 5052;
+/// Drawable-state view flags written by their public setters. They are
+/// pseudos because host-backed framework views have no dex fields.
+const P_SELECTED: u32 = u32::MAX - 625;
+const P_ACTIVATED: u32 = u32::MAX - 626;
+const P_PRESSED: u32 = u32::MAX - 627;
+const P_HOVERED: u32 = u32::MAX - 628;
+/// Cached int[] returned by final `View.getDrawableState` while clean.
+const P_DRAWABLE_STATE_CACHE: u32 = u32::MAX - 629;
 const P_ME_X: u32 = u32::MAX - 5022;
 const P_ME_Y: u32 = u32::MAX - 5023;
 const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
@@ -1377,6 +1385,194 @@ fn view_focusable(vm: &Vm, h: u32) -> bool {
         || vm.extends_named(&desc, "EditText")
         || vm.extends_named(&desc, "Button")
         || vm.extends_named(&desc, "CompoundButton")
+}
+
+fn duplicate_parent_state_enabled(vm: &Vm, h: u32) -> bool {
+    match pseudo_get(vm, h, P_DUP_PARENT_STATE) {
+        Some(v) => i32v(v) != 0,
+        None => styled_bool_attr(vm, h, "duplicateParentState", 0x0101_00e9, true)
+            .unwrap_or(false),
+    }
+}
+
+fn view_enabled_state(vm: &Vm, h: u32) -> bool {
+    match pseudo_get(vm, h, P_ENABLED) {
+        Some(v) => i32v(v) != 0,
+        None => styled_bool_attr(vm, h, "enabled", 0x0101_000e, true).unwrap_or(true),
+    }
+}
+
+fn view_has_window_focus(vm: &Vm, h: u32) -> bool {
+    if pint(vm, h, P_ATTACHED) == 0 {
+        return false;
+    }
+    !background_activity_window(vm, view_window_root(vm, h))
+}
+
+fn push_state(states: &mut Vec<i32>, present: bool, id: i32) {
+    if present {
+        states.push(id);
+    }
+}
+
+fn invalidate_view_drawable_state(vm: &mut Vm, view: u32) {
+    pseudo_remove(vm, view, P_DRAWABLE_STATE_CACHE);
+    bump_invalid_seq(vm, view);
+}
+
+fn set_view_focused_state(vm: &mut Vm, view: u32, focused: bool) {
+    if (pint(vm, view, P_FOCUSED) != 0) != focused {
+        pseudo_set(vm, view, P_FOCUSED, V::I32(focused as i32));
+        invalidate_view_drawable_state(vm, view);
+    }
+}
+
+fn propagate_view_state_flag(vm: &mut Vm, view: u32, key: u32, on: bool, depth: usize) {
+    if view == 0 || depth > 64 {
+        return;
+    }
+    if (pint(vm, view, key) != 0) != on {
+        pseudo_set(vm, view, key, V::I32(on as i32));
+        invalidate_view_drawable_state(vm, view);
+    }
+    for child in children(vm, view) {
+        if let V::Ref(ch) = child {
+            if ch != view {
+                propagate_view_state_flag(vm, ch, key, on, depth + 1);
+            }
+        }
+    }
+}
+
+fn view_window_root(vm: &Vm, view: u32) -> u32 {
+    let mut root = view;
+    for _ in 0..64 {
+        match pseudo_get(vm, root, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 && p != root => root = p,
+            _ => break,
+        }
+    }
+    root
+}
+
+fn background_activity_window(vm: &Vm, root: u32) -> bool {
+    matches!(
+        pseudo_get(vm, root, P_WIN_OWNER),
+        Some(V::Ref(owner))
+            if owner != 0
+                && owner != vm.cur_activity
+                && vm.activity_themes.contains_key(&owner)
+    )
+}
+
+/// Base `View.onCreateDrawableState` state construction. The ordering is
+/// AOSP `ViewDrawableStates`: pressed, focused, selected, window-focused,
+/// enabled, activated, accelerated, hovered, drag states. Unsupported host
+/// drag states are omitted rather than invented.
+fn view_drawable_state_base(
+    vm: &mut Vm,
+    view: u32,
+    extra_space: i32,
+    depth: usize,
+) -> Rt<V> {
+    if depth > 32 {
+        return Ok(arr(vm, "I", vec![]));
+    }
+    if duplicate_parent_state_enabled(vm, view) {
+        if let Some(V::Ref(parent)) = pseudo_get(vm, view, P_PARENT) {
+            if parent != 0 && parent != view {
+                return view_drawable_state_dispatch(vm, parent, extra_space, depth + 1);
+            }
+        }
+    }
+    let mut states = Vec::new();
+    push_state(&mut states, pint(vm, view, P_PRESSED) != 0, 0x0101_00a7);
+    push_state(&mut states, pint(vm, view, P_FOCUSED) != 0, 0x0101_009c);
+    push_state(&mut states, pint(vm, view, P_SELECTED) != 0, 0x0101_00a1);
+    push_state(&mut states, view_has_window_focus(vm, view), 0x0101_009d);
+    push_state(&mut states, view_enabled_state(vm, view), 0x0101_009e);
+    push_state(&mut states, pint(vm, view, P_ACTIVATED) != 0, 0x0101_02fe);
+    push_state(&mut states, pint(vm, view, P_HOVERED) != 0, 0x0101_0367);
+    // CompoundButton.onCreateDrawableState appends state_checked through
+    // mergeDrawableStates. Framework buttons are host skeletons here, so
+    // carry that subclass contribution in the base materialization.
+    let desc = class_of(vm, V::Ref(view));
+    if (desc.contains("CompoundButton")
+        || vm.extends_named(&desc, "CompoundButton")
+        || vm.extends_named(&desc, "CheckBox")
+        || vm.extends_named(&desc, "RadioButton")
+        || vm.extends_named(&desc, "Switch"))
+        && pint(vm, view, P_CHECKED) != 0
+    {
+        states.push(0x0101_00a0);
+    }
+    let mut out: Vec<V> = states.into_iter().map(V::I32).collect();
+    for _ in 0..extra_space.max(0) {
+        out.push(V::I32(0));
+    }
+    Ok(arr(vm, "I", out))
+}
+
+/// Dispatch the protected virtual state hook when a dex view overrides it;
+/// otherwise materialize the framework base implementation directly.
+fn view_drawable_state_dispatch(
+    vm: &mut Vm,
+    view: u32,
+    extra_space: i32,
+    depth: usize,
+) -> Rt<V> {
+    if depth > 32 {
+        return Ok(arr(vm, "I", vec![]));
+    }
+    if vm.has_dex_virtual(view, "onCreateDrawableState", &["I"]) {
+        let out = vm.call_virtual_sig_exact_rt(
+            view,
+            "onCreateDrawableState",
+            &["I"],
+            "(I)[I",
+            &[V::I32(extra_space)],
+        )?;
+        return Ok(out.unwrap_or_else(|| arr(vm, "I", vec![])));
+    }
+    view_drawable_state_base(vm, view, extra_space, depth)
+}
+
+fn int_array_values(vm: &Vm, h: u32) -> Vec<i32> {
+    match vm.heap.get(h) {
+        Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v)).collect(),
+        _ => vec![],
+    }
+}
+
+fn merge_drawable_state_arrays(vm: &mut Vm, base: u32, additional: u32) -> Rt<()> {
+    if base == 0 || additional == 0 {
+        return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null drawable state"));
+    }
+    let additional = int_array_values(vm, additional);
+    let (base_len, mut at) = match vm.heap.get(base) {
+        Some(Obj::Array { data, .. }) => {
+            let mut at = data.len();
+            while at > 0 && i32v(data[at - 1]) == 0 {
+                at -= 1;
+            }
+            (data.len(), at)
+        }
+        _ => (0, 0),
+    };
+    if at + additional.len() > base_len {
+        return Err(vm.throw_builtin(
+            "Ljava/lang/ArrayIndexOutOfBoundsException;",
+            "additional drawable state exceeds the base array padding",
+        ));
+    }
+    let Some(Obj::Array { data, .. }) = vm.heap.get_mut(base) else {
+        return Ok(());
+    };
+    for value in additional {
+        data[at] = V::I32(value);
+        at += 1;
+    }
+    Ok(())
 }
 
 fn attr_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
@@ -7038,17 +7234,39 @@ pub(crate) fn call(
             mark_layout_requested(vm, this);
             Some(None)
         }
-        "isDuplicateParentStateEnabled" => Some(Some(V::I32(
-            (match pseudo_get(vm, this, P_DUP_PARENT_STATE) {
-                Some(v) => i32v(v) != 0,
-                None => styled_bool_attr(vm, this, "duplicateParentState", 0x0101_00e9, true)
-                    .unwrap_or(false),
-            }) as i32,
-        ))),
+        "getDrawableState" => {
+            if let Some(cached @ V::Ref(cache_h)) = pseudo_get(vm, this, P_DRAWABLE_STATE_CACHE) {
+                if cache_h != 0 {
+                    return Ok(Some(Some(cached)));
+                }
+            }
+            let state = view_drawable_state_dispatch(vm, this, 0, 0)?;
+            pseudo_set(vm, this, P_DRAWABLE_STATE_CACHE, state);
+            Some(Some(state))
+        }
+        "onCreateDrawableState" => {
+            let extra = args.get(1).copied().map(i32v).unwrap_or(0);
+            let state = view_drawable_state_base(vm, this, extra, 0)?;
+            Some(Some(state))
+        }
+        "mergeDrawableStates" => {
+            // Static protected method: host calls receive just the two
+            // arrays, while a receiver-preserving bridge may prepend this.
+            let (base_i, additional_i) = if args.len() >= 3 { (1, 2) } else { (0, 1) };
+            let base = args.get(base_i).copied().unwrap_or(V::Ref(0));
+            let additional = args.get(additional_i).copied().unwrap_or(V::Ref(0));
+            if let (V::Ref(base_h), V::Ref(additional_h)) = (base, additional) {
+                merge_drawable_state_arrays(vm, base_h, additional_h)?;
+            }
+            Some(Some(base))
+        }
+        "isDuplicateParentStateEnabled" => {
+            Some(Some(V::I32(duplicate_parent_state_enabled(vm, this) as i32)))
+        }
         "setDuplicateParentStateEnabled" => {
             let enabled = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
             pseudo_set(vm, this, P_DUP_PARENT_STATE, V::I32(enabled as i32));
-            bump_invalid_seq(vm, this);
+            invalidate_view_drawable_state(vm, this);
             Some(None)
         }
         "getCompoundDrawablePadding" => Some(Some(V::I32(
@@ -7124,6 +7342,16 @@ pub(crate) fn call(
                 },
                 _ => -1,
             };
+            let clickable = matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                || pint(vm, this, P_CLICKABLE) != 0
+                || is_edit_text(vm, this);
+            if clickable {
+                match action {
+                    0 => propagate_view_state_flag(vm, this, P_PRESSED, true, 0),
+                    1 | 3 => propagate_view_state_flag(vm, this, P_PRESSED, false, 0),
+                    _ => {}
+                }
+            }
             match pseudo_get(vm, this, P_LISTENER) {
                 Some(V::Ref(l)) if l != 0 => {
                     let down_target = vm.touch_gesture_target;
@@ -7157,7 +7385,7 @@ pub(crate) fn call(
                         // input connection, keys fall through every path.
                         if action == 0 {
                             clear_window_focus(vm);
-                            pseudo_set(vm, this, P_FOCUSED, V::I32(1));
+                            set_view_focused_state(vm, this, true);
                         }
                         Some(Some(V::I32(1)))
                     } else {
@@ -7950,11 +8178,11 @@ pub(crate) fn call(
             Some(Some(pseudo_get(vm, this, P_CLIP_CHILDREN).unwrap_or(V::I32(1))))
         }
         "isShown"
-        | "hasWindowFocus"
         | "isFocusableOnScreen"
         | "hasFocusable"
         | "isImportantForAccessibility" => Some(Some(V::I32(1))),
-        "isEnabled" => Some(Some(pseudo_get(vm, this, P_ENABLED).unwrap_or(V::I32(1)))),
+        "hasWindowFocus" => Some(Some(V::I32(view_has_window_focus(vm, this) as i32))),
+        "isEnabled" => Some(Some(V::I32(view_enabled_state(vm, this) as i32))),
         "isFocusable" => Some(Some(pseudo_get(vm, this, P_FOCUSABLE).unwrap_or(V::I32(1)))),
         "isFocusableInTouchMode" => {
             Some(Some(pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1))))
@@ -7973,21 +8201,8 @@ pub(crate) fn call(
             if pint(vm, this, P_ATTACHED) != 1 {
                 Some(Some(V::I32(8))) // View.GONE
             } else {
-                let mut root = this;
-                for _ in 0..64 {
-                    match pseudo_get(vm, root, P_PARENT) {
-                        Some(V::Ref(p)) if p != 0 && p != root => root = p,
-                        _ => break,
-                    }
-                }
-                let background_activity_window = matches!(
-                    pseudo_get(vm, root, P_WIN_OWNER),
-                    Some(V::Ref(owner))
-                        if owner != 0
-                            && owner != vm.cur_activity
-                            && vm.activity_themes.contains_key(&owner)
-                );
-                Some(Some(V::I32(if background_activity_window {
+                let root = view_window_root(vm, this);
+                Some(Some(V::I32(if background_activity_window(vm, root) {
                     4 // View.INVISIBLE
                 } else {
                     0 // View.VISIBLE
@@ -8005,10 +8220,15 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(any_focused(vm, this, 0) as i32)))
         }
-        "isSelected"
-        | "isActivated"
-        | "isPressed"
-        | "isDirty"
+        "isSelected" | "isActivated" | "isPressed" => {
+            let key = match name {
+                "isSelected" => P_SELECTED,
+                "isActivated" => P_ACTIVATED,
+                _ => P_PRESSED,
+            };
+            Some(Some(V::I32(pint(vm, this, key))))
+        }
+        "isDirty"
         | "isOpaque"
         | "isInEditMode"
         | "isHardwareAccelerated" => Some(Some(V::I32(0))),
@@ -8157,6 +8377,7 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_ATTACH_QUEUED, V::I32(0));
                     if pint(vm, this, P_ATTACHED) != 1 {
                         pseudo_set(vm, this, P_ATTACHED, V::I32(1));
+                        invalidate_view_drawable_state(vm, this);
                         let _ = vm.call_virtual(this, "onAttachedToWindow", &[]);
                     }
                 }
@@ -9265,7 +9486,7 @@ pub(crate) fn call(
         }
         "requestFocus" => {
             clear_window_focus(vm);
-            pseudo_set(vm, this, P_FOCUSED, V::I32(1));
+            set_view_focused_state(vm, this, true);
             Some(Some(V::I32(1)))
         }
         "focusSearch" => {
@@ -9298,7 +9519,7 @@ pub(crate) fn call(
             Some(Some(next.unwrap_or(V::Ref(0))))
         }
         "clearFocus" => {
-            pseudo_set(vm, this, P_FOCUSED, V::I32(0));
+            set_view_focused_state(vm, this, false);
             Some(None)
         }
         "setCompoundDrawables"
@@ -9567,6 +9788,17 @@ pub(crate) fn call(
         "setEnabled" => {
             let v = args.get(1).copied().map(i32v).unwrap_or(1);
             pseudo_set(vm, this, P_ENABLED, V::I32((v != 0) as i32));
+            invalidate_view_drawable_state(vm, this);
+            Some(None)
+        }
+        "setSelected" | "setActivated" | "setPressed" => {
+            let key = match name {
+                "setSelected" => P_SELECTED,
+                "setActivated" => P_ACTIVATED,
+                _ => P_PRESSED,
+            };
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            propagate_view_state_flag(vm, this, key, v != 0, 0);
             Some(None)
         }
         "setFocusableInTouchMode" => {
@@ -9618,9 +9850,6 @@ pub(crate) fn call(
         }
         "setElevation"
         | "setShowDividers"
-        | "setSelected"
-        | "setActivated"
-        | "setPressed"
         | "setLongClickable"
         | "setWillNotDraw"
         | "setDescendantFocusability"
@@ -17417,7 +17646,7 @@ fn dispatch_touch_inner(
     }
     if action == 0 && is_edit_text(vm, target) {
         clear_window_focus(vm);
-        pseudo_set(vm, target, P_FOCUSED, V::I32(1));
+        set_view_focused_state(vm, target, true);
         pseudo_set(vm, target, P_EDIT_SELECT_ALL, V::I32(0));
         // Position the caret at the tapped text offset — Android's
         // Editor does this from the Layout in onTouchEvent.
@@ -17643,7 +17872,7 @@ fn dispatch_touch_inner(
         if class_of(vm, V::Ref(v)).contains("EditText") {
             if action == 0 {
                 clear_window_focus(vm);
-                pseudo_set(vm, v, P_FOCUSED, V::I32(1));
+                set_view_focused_state(vm, v, true);
                 if let Some(off) = tap_text_offset(vm, v, x, y) {
                     pseudo_set(vm, v, P_EDIT_SEL_START, V::I32(off));
                     pseudo_set(vm, v, P_EDIT_SEL_END, V::I32(off));
@@ -17961,7 +18190,7 @@ fn clear_focus_tree(vm: &mut Vm, h: u32, depth: usize) {
     if h == 0 || depth > 40 {
         return;
     }
-    pseudo_set(vm, h, P_FOCUSED, V::I32(0));
+    set_view_focused_state(vm, h, false);
     for c in children(vm, h) {
         if let V::Ref(ch) = c {
             if ch != h {
@@ -18667,7 +18896,7 @@ fn dispatch_key_inner(
             .rev()
             .find_map(|r| first_edit_text(vm, *r, 0));
         if let Some(fe) = focused_edit {
-            pseudo_set(vm, fe, P_FOCUSED, V::I32(1));
+            set_view_focused_state(vm, fe, true);
         }
     }
     if crate::dbg_flag("OVELO_KEYDBG") {
@@ -19592,6 +19821,7 @@ pub(crate) fn deliver_attach_callbacks(vm: &mut Vm) {
             continue;
         }
         pseudo_set(vm, h, P_ATTACHED, V::I32(1));
+        invalidate_view_drawable_state(vm, h);
         let r = vm.call_virtual(h, "onAttachedToWindow", &[]);
         if crate::dbg_flag("OVELO_VIEWDBG") {
             match r {
@@ -19639,6 +19869,7 @@ fn clear_attached(vm: &mut Vm, h: u32, depth: u32) {
         return;
     }
     pseudo_set(vm, h, P_ATTACHED, V::I32(0));
+    invalidate_view_drawable_state(vm, h);
     pseudo_set(vm, h, P_ATTACH_QUEUED, V::I32(0));
     vm.pending_attach_callbacks.retain(|v| *v != h);
     for c in children(vm, h) {
@@ -19938,6 +20169,7 @@ fn set_radio_child_checked(vm: &mut Vm, child: u32, checked: i32) {
         return;
     }
     pseudo_set(vm, child, P_CHECKED, V::I32(checked));
+    invalidate_view_drawable_state(vm, child);
     notify_checked_listener(vm, child, V::I32(checked));
 }
 
@@ -19979,6 +20211,7 @@ fn set_compound_checked(vm: &mut Vm, this: u32, checked: i32) {
     let checked = (checked != 0) as i32;
     let old = pint(vm, this, P_CHECKED);
     pseudo_set(vm, this, P_CHECKED, V::I32(checked));
+    invalidate_view_drawable_state(vm, this);
     let parent = match pseudo_get(vm, this, P_PARENT) {
         Some(V::Ref(p)) => p,
         _ => 0,
@@ -26841,6 +27074,182 @@ mod tests {
             matches!(dup, Ok(Some(Some(V::I32(1))))),
             "an application-context view must use the base theme, not the activity overlay"
         );
+    }
+
+    #[test]
+    fn drawable_state_reflects_view_flags_in_aosp_order() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let cls = "Landroid/view/View;";
+        let state = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(view)]);
+        let Ok(Some(Some(V::Ref(state_h)))) = state else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert_eq!(
+            int_array_values(&vm, state_h),
+            vec![0x0101_009e],
+            "a detached default view is enabled but not window-focused"
+        );
+        let again = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(view)]);
+        assert!(
+            matches!(again, Ok(Some(Some(V::Ref(h)))) if h == state_h),
+            "a clean drawable state must reuse the same array like AOSP"
+        );
+
+        for (method, value) in [("setPressed", 1), ("setSelected", 1), ("setActivated", 1)] {
+            let sig = "(Z)V";
+            let out = crate::jdk::call(&mut vm, cls, method, sig, &[V::Ref(view), V::I32(value)]);
+            assert!(matches!(out, Ok(Some(None))));
+        }
+        pseudo_set(&mut vm, view, P_FOCUSED, V::I32(1));
+        pseudo_set(&mut vm, view, P_ATTACHED, V::I32(1));
+        let state = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(view)]);
+        let Ok(Some(Some(V::Ref(state_h)))) = state else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert_eq!(
+            int_array_values(&vm, state_h),
+            vec![
+                0x0101_00a7, // pressed
+                0x0101_009c, // focused
+                0x0101_00a1, // selected
+                0x0101_009d, // window focused
+                0x0101_009e, // enabled
+                0x0101_02fe, // activated
+            ],
+            "states must use the AOSP ViewDrawableStates order"
+        );
+        for method in ["isPressed", "isSelected", "isActivated"] {
+            let out = crate::jdk::call(&mut vm, cls, method, "()Z", &[V::Ref(view)]);
+            assert!(matches!(out, Ok(Some(Some(V::I32(1))))), "{method} must round-trip");
+        }
+        let _ = crate::jdk::call(&mut vm, cls, "setEnabled", "(Z)V", &[V::Ref(view), V::I32(0)]);
+        let state = crate::jdk::call(&mut vm, cls, "getDrawableState", "()[I", &[V::Ref(view)]);
+        let Ok(Some(Some(V::Ref(state_h)))) = state else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert!(!int_array_values(&vm, state_h).contains(&0x0101_009e));
+    }
+
+    #[test]
+    fn drawable_state_duplicate_parent_uses_parent_state() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_SELECTED, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ATTACHED, V::I32(1));
+        pseudo_set(&mut vm, child, P_PRESSED, V::I32(1));
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        pseudo_set(&mut vm, child, P_DUP_PARENT_STATE, V::I32(1));
+        let state = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getDrawableState",
+            "()[I",
+            &[V::Ref(child)],
+        );
+        let Ok(Some(Some(V::Ref(state_h)))) = state else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert_eq!(
+            int_array_values(&vm, state_h),
+            vec![0x0101_00a1, 0x0101_009d, 0x0101_009e],
+            "duplicateParentState must reproduce the parent's state, not the child's"
+        );
+    }
+
+    #[test]
+    fn drawable_state_pressed_propagates_and_touch_clears_it() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        let child_list = arr(&mut vm, "O", vec![V::Ref(child)]);
+        pseudo_set(&mut vm, parent, P_CHILDREN, child_list);
+        pseudo_set(&mut vm, parent, P_CLICKABLE, V::I32(1));
+        let cls = "Landroid/view/View;";
+        let _ = crate::jdk::call(&mut vm, cls, "setPressed", "(Z)V", &[V::Ref(parent), V::I32(1)]);
+        assert_eq!(pint(&vm, child, P_PRESSED), 1);
+        let _ = crate::jdk::call(&mut vm, cls, "setPressed", "(Z)V", &[V::Ref(parent), V::I32(0)]);
+        assert_eq!(pint(&vm, child, P_PRESSED), 0);
+
+        let ev = vm.alloc_host("Landroid/view/MotionEvent;", HostState::Empty);
+        pseudo_set(&mut vm, ev, P_ME_ACTION, V::I32(0));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "onTouchEvent",
+            "(Landroid/view/MotionEvent;)Z",
+            &[V::Ref(parent), V::Ref(ev)],
+        );
+        assert_eq!(pint(&vm, parent, P_PRESSED), 1);
+        assert_eq!(pint(&vm, child, P_PRESSED), 1);
+        pseudo_set(&mut vm, ev, P_ME_ACTION, V::I32(1));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "onTouchEvent",
+            "(Landroid/view/MotionEvent;)Z",
+            &[V::Ref(parent), V::Ref(ev)],
+        );
+        assert_eq!(pint(&vm, parent, P_PRESSED), 0);
+        assert_eq!(pint(&vm, child, P_PRESSED), 0);
+    }
+
+    #[test]
+    fn drawable_state_extra_space_merge_and_checked_state() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let cls = "Landroid/view/View;";
+        let state = crate::jdk::call(
+            &mut vm,
+            cls,
+            "onCreateDrawableState",
+            "(I)[I",
+            &[V::Ref(view), V::I32(2)],
+        );
+        let Ok(Some(Some(base @ V::Ref(base_h)))) = state else {
+            panic!("onCreateDrawableState must return an int array")
+        };
+        assert_eq!(int_array_values(&vm, base_h), vec![0x0101_009e, 0, 0]);
+        let additional = arr(&mut vm, "I", vec![V::I32(0x0101_00a0), V::I32(0x0101_02fe)]);
+        let merged = crate::jdk::call(
+            &mut vm,
+            cls,
+            "mergeDrawableStates",
+            "([I[I)[I",
+            &[base, additional],
+        );
+        assert!(matches!(merged, Ok(Some(Some(V::Ref(h)))) if h == base_h));
+        assert_eq!(
+            int_array_values(&vm, base_h),
+            vec![0x0101_009e, 0x0101_00a0, 0x0101_02fe],
+            "mergeDrawableStates must fill the first trailing zero slots"
+        );
+        let full_base = arr(&mut vm, "I", vec![V::I32(0x0101_009e)]);
+        let overflow = arr(&mut vm, "I", vec![V::I32(0x0101_00a0)]);
+        let merged = crate::jdk::call(
+            &mut vm,
+            cls,
+            "mergeDrawableStates",
+            "([I[I)[I",
+            &[full_base, overflow],
+        );
+        assert!(merged.is_err(), "overflowing merge must surface AOSP's array exception");
+
+        let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
+        pseudo_set(&mut vm, check, P_CHECKED, V::I32(1));
+        let state = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/CheckBox;",
+            "getDrawableState",
+            "()[I",
+            &[V::Ref(check)],
+        );
+        let Ok(Some(Some(V::Ref(state_h)))) = state else {
+            panic!("getDrawableState must return an int array")
+        };
+        assert_eq!(int_array_values(&vm, state_h), vec![0x0101_009e, 0x0101_00a0]);
     }
 
     #[test]
