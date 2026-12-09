@@ -7929,7 +7929,6 @@ leaf for all ViewPager-onboarding apps.
   host-side measure-floor experiment — TextInputLayout hint width floor
   in leaf measure — one probe tells whether intrinsic width alone
   rescues the layout. If yes, implement hint-width measurement properly.
-||||||| d0274e33
 
 ## cont.925 — THE arm never fires: zero setAdapter debug lines
 
@@ -8027,3 +8026,28 @@ onChanged fires only 1x while wrapper notify is 2x, the broken hop is
 the wrapper's own forwarding (mViewPagerObserver direct call or its
 mObservable host notify) — then check whether appintro wrapper's
 notifyDataSetChanged override calls super or does its own thing.
+
+## cont.929 — leaf narrowed to first-populate mismatch mechanics
+
+Disassembled androidx PagerAdapter.notifyDataSetChanged: monitor-enter
+-> iget mViewPagerObserver -> if non-null invoke onChanged ->
+monitor-exit -> iget mObservable -> notifyChanged. CORRECTED counts
+(the 7 onChanged hits were name-collision noise from
+OnConfigurationChanged — same trap as before): PagerObserver.onChanged
+exactly 1x, dataSetChanged exactly 1x, notifyDataSetChanged 2x, crash
+2x. Chain fires end-to-end ONCE, and the crash occurs ON the first
+notify's own chain. Two live leaf candidates: (a) MONITOR CORRUPTION:
+the throw unwinds through the synchronized region's monitor-exit —
+if exception unwinding corrupts/keeps the adapter's monitor state,
+the second notifyDataSetChanged dies at monitor-enter (explains second
+notify evaporating); (b) FIELD FIDELITY: dataSetChanged updates
+mExpectedAdapterCount before populate in androidx source, so the first
+populate should NEVER mismatch — unless the iput/iget of
+mExpectedAdapterCount hits wrong field slots (obfuscated dex field
+indexes) or populate reads count through a different wrapper path.
+NEXT: METHDBG around the exact throw — use OVELO_TRACE_THROW plus a
+field tracer on mExpectedAdapterCount; verify monitor-exit execution
+on exception unwinding in dexrt (unit test: throw inside synchronized,
+then re-enter — deadlock/error means (a) confirmed). This chain is
+within one or two probes of resolution; every ViewPager-onboarding app
+in the catalog waits on it.
