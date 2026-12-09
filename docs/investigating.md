@@ -5481,3 +5481,49 @@ NEXT WINDOW FIRST ACTIONS:
    ConstraintLayout 360x350 — the recorded-canvas route produces no
    ops — the composite (host-side) route is the ONLY paint path for
    these views — focus there.
+
+## cont.881 — composite materialize pipeline mapped; next is the bg fill emission point
+
+guest.rs composite pipeline confirmed: per dex view, materialize into
+host GuestView via make_dex_view(vm, &info, &fonts) — info.bg_color
+feeds the host view's OWN background paint (line 667: `let bg =
+info.bg_color.map(argb)` inside make_dex_view). Views are reused from
+the `views`/`dex_views` cache — CRITICAL CANDIDATE LEAF: if the view
+was materialized BEFORE its background resolved (bg int captured as
+None at first materialize), the cached host view keeps no-background
+forever — the re-materialize path rebuilds only on kind mismatch
+(Plain/Group/Text), not on bg_color change. KeePassDX: the AppBar
+background resolves LATE (theme-driven), so first-materialize caches
+a bg-less host view and the green never paints — matching the
+"nothing covers the window base" evidence exactly.
+
+NEXT WINDOW FIRST ACTION: read make_dex_view + the host View bg paint
++ the cache-reuse path — confirm whether an updated info.bg_color is
+applied to the cached host view on re-materialize passes (search for
+set_background/update on rc.borrow_mut in the materialize fn). If
+missing: apply bg updates to cached views each frame — small,
+contained fix with immediate visual verification.
+
+## cont.882 — cache-staleness leaf DEAD: update_dex_view applies bg_color every pass
+
+update_dex_view (guest.rs:632) applies `info.bg_color` to the cached
+host view EVERY materialize pass (`v.background = bg`). So the full
+chain — resolve → capture → apply — is intact on paper, yet the green
+never reaches the screen. Remaining leaves, in order:
+(a) the AppBar view never enters the composite tree at all — its
+    ANCESTOR chain may be skipped/invisible (the visibility walk) or
+    the toolbar subtree lives in a window/panel the walker skips;
+(b) the view paints but its FRAME is wrong (zero-height or positioned
+    outside the window) — treedbg frames needed for h2482;
+(c) the host View::draw bg fill paints underneath the window clear
+    (z-inversion — unlikely) or the bg paint requires the view to be
+    dirty and no invalidate fires after `changed`.
+NOTE (c)-adjacent: `changed` feeds... verify what `changed` does at
+the end of update_dex_view — if it doesn't invalidate the view when
+the background alone changed, the frame never repaints! READ THE
+TAIL of update_dex_view FIRST — cheapest possible leaf.
+
+NEXT WINDOW FIRST ACTION: read the tail of update_dex_view (after
+bg_img_changed) — if `changed` doesn't call v.invalidate(), that's
+the fix: one line. Then verify visually. If it does invalidate,
+pivot to (a)/(b) with a treedbg frame dump for h2482.
