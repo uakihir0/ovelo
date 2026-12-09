@@ -1510,6 +1510,32 @@ mod chain_probe {
     }
 
     #[test]
+    fn vector_raster_probe() {
+        // Do the toolbar/tab icon vectors rasterize to non-empty pixels?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = crate::jdk::vector::rctx_standalone(&res, 0x7f120146);
+        // icon ids seen in the entry/group layouts: nav icon, tab icons, copy icons
+        for id in [2131230995u32, 2131230988, 2131231012, 2131230968, 2131230996, 2131230990, 2131230940, 2131231019] {
+            let name = res.entry_name(id).unwrap_or("?");
+            let r = crate::jdk::vector::drawable_bitmap(rv, id);
+            match r {
+                Some((w, h, px)) => {
+                    let nonzero = px.chunks(4).filter(|c| c[3] != 0).count();
+                    let total = (w * h) as usize;
+                    eprintln!("vec {id} {name}: {w}x{h} alpha-px {nonzero}/{total}");
+                }
+                None => eprintln!("vec {id} {name}: NO RASTER"),
+            }
+        }
+    }
+
+    #[test]
     fn title_callers_probe() {
         // Which keepass dex methods invoke setTitle on toolbar/CTL/activity?
         let home = std::env::var("HOME").unwrap();

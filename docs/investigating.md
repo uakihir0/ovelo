@@ -3489,3 +3489,29 @@ fixed). REMAINING white artifacts in the kp787 screenshot:
 kp787 probe still alive at entry screen at handoff; kpscript12 +
 fixed-time harness continue to work post-perf-fix (~20min to entry in
 this run — slower than the 4min best case; boot variance persists).
+
+## cont.830 — white artifacts: geometry + rasterization exonerated (2026-12-09)
+
+kp787 bottom-zoom analysis (3x crop committed mentally, see screenshot):
+- The two white vertical slabs sit EXACTLY at the tab x-positions (78,
+  258) but span y~705-790 — TALLER than the tab strip (tree: TabLayout
+  (0,744,360,768), TabViews 180x24, all bg=None). They are NOT tab-view
+  backgrounds. Rounded corners visible — ripple/oval silhouette.
+  The clock icon (history tab) is visible at the bottom of one slab —
+  icon rendering works; the slab is a separate paint behind/around it.
+- vector_raster_probe: all toolbar/tab vectors rasterize correctly
+  (24x24 proper alpha coverage) EXCEPT ic_file_upload_white_24dp (NO
+  RASTER — minor, worth a look). Vector rasterization exonerated for
+  the white artifacts.
+- kp788 BGDBG: MaterialToolbar inside the CTL inflates with the correct
+  GREEN bg (-1706268) and re-resolves green thousands of times; zero
+  white extractions in the log. Yet the kp787 final tree carried
+  bg=Some(16777215)=0x00FFFFFF on that same toolbar — extraction inputs
+  are exonerated; the white must arrive via a dex-side background WRITE
+  (P_BACKGROUND_DRAWABLE/P_BGRES take precedence over the attr chain)
+  after inflation. 0x00FFFFFF has alpha=0 — suspicious parse artifact
+  (6-digit hex without alpha?) — check parse_color alpha handling AND
+  dynamic-colors material3 runtime writes. Next probe comparison: does
+  kp788's final entry tree also flip white? If yes, instrument
+  setBackground*/setBackgroundColor arms printing the caller class for
+  toolbar handles.
