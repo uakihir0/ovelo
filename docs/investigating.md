@@ -7913,3 +7913,28 @@ owner or the resolved implementation class. NEXT SESSION FIRST ACTIONS:
 ViewPager to see what class key arrives; (3) check how view.rs's outer
 dispatch gate routes androidx widget classes. All evidence chain
 cont.905-925.
+
+## cont.926 — populate RUNS (5x) but instantiateItem never fires
+
+METHDBG=setAdapter,populate probe, decisive: receiver class at dispatch
+is Lcom/github/appintro/internal/AppIntroViewPager; (AppIntro's
+SUBCLASS — explains why the host arm gate analysis was confused, though
+the string does contain "ViewPager" so gate-mismatch is NOT proven).
+setAdapter dex-invoke hits exactly 1 — and populate hits 5, meaning
+the dex machinery IS alive (dex setAdapter executes, mAdapter set,
+notify-driven populate now fires post-DataSetObservable-fix). THE LEAF
+IS NOW EXACTLY: populate runs but never calls instantiateItem —
+i.e. populate's instantiation loop sees count 0 or bails early. Next
+probe: METHDBG=getCount,populate,instantiateItem — if getCount hits but
+returns 0, adapter count readback is the leaf after all (elements
+ArrayList backing — check whether the AppIntro PagerAdapter subclass
+getCount path is pure dex); if getCount never hits inside populate,
+populate bails before the count read (mAdapter null in ITS view? —
+the populate calls might come from a DIFFERENT object than the one
+setAdapter ran on — object identity split! AppIntroViewPager instance
+vs inner dex ViewPager? recv identity check needed — compare recv of
+setAdapter hit vs populate hits).
+
+## census wave 40e (n=29 sampled): rich=9 mid=20 sparse=0 blanks=0
+
+Zero blanks again; catalog breadth converged. Evidence file committed.
