@@ -3364,3 +3364,13 @@ crude lead generator — both-mostly-blank pairs score falsely low (xournalviewe
 and dark-vs-light theme mode dominates honest renders (wortmuehle). High-value
 leaves found so far: missing SwitchCompat toggles, radio-as-checkbox (fixed),
 timeclock compose-white (compose family), primftpd action-bar overlap.
+
+### cont.829 — icon-font placeholder text renders raw (OPEN)
+
+au.com.wallaceit.reddinator loads live Reddit data (real thumbnails + post
+titles — network+image chain works) but the chrome shows raw placeholder
+texts like "{refresh}" "{fa-caret-down}" overlapping the title. The app uses
+an icon font (FontAwesome-style) where glyphs are referenced through a
+typeface the runtime doesn't resolve/substitute, so the raw mnemonic text
+shows instead of icons. Likely affects all icon-font apps. Check
+Typeface.createFromAsset handling for app-bundled icon fonts.
