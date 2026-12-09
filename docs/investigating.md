@@ -8051,3 +8051,26 @@ on exception unwinding in dexrt (unit test: throw inside synchronized,
 then re-enter — deadlock/error means (a) confirmed). This chain is
 within one or two probes of resolution; every ViewPager-onboarding app
 in the catalog waits on it.
+
+## cont.930 — monitor hypothesis dead; dataSetChanged order confirmed correct
+
+- dexrt monitors are single-threaded no-ops (lib.rs:13704) — exception
+  unwinding cannot corrupt them; hypothesis (a) dead.
+- dxdis of ViewPager.dataSetChanged confirms canonical androidx order:
+  getCount -> iput mExpectedAdapterCount FIRST, then item recycling,
+  then populate. A faithfully-executed notify-driven populate can never
+  mismatch. Yet the first notify's chain already throws.
+- REMAINING LEAF CANDIDATES, ranked: (1) mExpectedAdapterCount slot
+  split — the iput in dataSetChanged and iget in populate resolve the
+  same dex field index but land in DIFFERENT storage (e.g. one in dex
+  instance layout, one in host ifield pseudo-slot — AppIntroViewPager
+  instances are created through host inflation, so field-storage
+  routing bugs are plausible); (2) count readback — wrapper delegation
+  returning stale/inconsistent values across the 9 getCount hits;
+  (3) a non-notify populate (measure/layout-driven) firing between
+  mutation and notify — on real android impossible since notify is
+  synchronous in the same call stack, but here layout timing is
+  host-driven and can interleave. NEXT SESSION: OVELO_TRACE_FIELD or
+  targeted pseudo-slot tracing on the pager instance comparing
+  dataSetChanged's written slot vs populate's read slot. Chain
+  cont.905-930 complete; resolution is close.
