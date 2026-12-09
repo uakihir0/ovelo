@@ -6067,3 +6067,26 @@ overridden and partially works, or the row layout binding handles
 multiple fields. Next probe: mtraceret on Message;.toString or the
 MessageAdapter getView, check whether toString override exists in dex
 (methscan MessageAdapter).
+
+## cont.897 — AlertDialog setupView NPE eliminated: getResourceId resource-terminal semantics fixed
+
+kp848 VIEWDBG evidence isolated the exact failure: the dialog content
+inflated with layout id 0 — `inflate_call args=[inflater, I32(0),
+Ref(contentFrame)]`. Root cause was an overcorrection in the cont.896
+fix: TypedArray.getResourceId returned the caller default whenever
+resolution terminated in a non-0x01 entry — but layout/drawable/xml
+resources ARE non-0x01 terminal entries (string file paths, type 0x03).
+The AlertController's `alertDialogLayout` resolution chased the theme
+reference correctly to abc_alert_dialog_material and then zeroed it,
+so selectContentView()=0 and nothing ever inflated into the dialog's
+content frame. Fixed: the rid survives whenever the resolution chain
+reached a real (non-attr) resource in the arsc; the default answers
+only for the bare-attr-to-inline-literal case (the colorForeground
+family the rule was written for). kp849 verification: the setupView
+null-receiver findViewById NPE count is 0 (was the dominant crash
+family — 49 cascading occurrences in kp847). The remaining
+post-attach ContentFrameLayout kids=0 is the attach-time snapshot
+artifact, not necessarily the steady state — the content inflates
+after the window attach. OPEN: visual verification of the dialog
+itself (the input script drives past it before capture) — capture
+timing or a script that parks on the dialog is needed.
