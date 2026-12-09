@@ -6123,3 +6123,21 @@ dex getView receives correct item objects through a DIFFERENT path
 than the host backing. Next: trace ArrayAdapter add/addAll/population
 — the backing list content is corrupted.
  cont.887 followup: array_adapter_data scans adapter FIELD VALUES for the first list-like object — heuristic can bind the wrong field. If the scanned object's list_values yields view-hierarchy children, getItem returns view handles (explains h264 ListView). Fix direction: prefer the field actually written by ArrayAdapter constructors/add methods, or tag the backing at construction time instead of scanning.
+
+## cont.898 — CTL investigation entry: measure-chain primitives already exist
+
+Entry-screen CTL white-block investigation opened (queue item 1).
+Existing machinery found in view.rs: is_appbar_layout_class walks dex
+supers incl. R8-stripped names; measure_child already special-cases
+CollapsingToolbarLayout parents (match-parent children re-measured as
+wrap-content) and CoordinatorLayout scrolling-view behavior (content
+child offered the space below the AppBarLayout, with double-reduction
+guards). The white blocks are correctly-rasterized white vector icons
+rendering at wrong positions/sizes (cont.892) — the CTL expansion
+fraction never reaches the children layout. NEXT: treedbg frame dump
+of the entry screen CTL subtree — compare each child's frame against
+the expanded/collapsed expectation; find where the expansion fraction
+should enter the measure/layout path (AppBarLayout offset listener
+chain is dex-side; check whether the initial offset dispatch fires at
+all — if dex onOffsetChanged never runs with the initial state, CTL
+lays out in a half-state).
