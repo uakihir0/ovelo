@@ -20291,3 +20291,22 @@ it from the profile entirely: boot stall 133s → 106s, inter-tap stalls
 thunderbird log-level check, 22k frames per 400k) and the frame
 dispatch overhead itself. Redrive-off control experiment: no effect —
 the churn is inherent interpreted app workload, not measure cascades.
+
+## cont.831 — editing pipeline validated end-to-end alive; drag failure is calibration, not death
+
+First full-completion selhandle run (extended 420s window, startsWith
+fast path in): every scripted event fired — type/hold/swipe-move
+sequence/type — and the field rendered "hello wXorld". Decode: X
+INSERTED after the 'w' of "world" with nothing deleted — the selection
+was already collapsed when X landed. But the interaction chain is
+alive: longpress selection happens, the drag touch sequence tracks,
+replacement typing lands. The dead-drag hypothesis is dead; what
+remains is (a) whether the swipe starts ON the end handle (positions
+post-popup-fix unmeasured — popanchor re-probe running) and (b) the
+drag distance calibration — 36 input px at current font metrics spans
+~5 chars, overshooting the 2-char shrink the detector models and
+collapsing/inverting the selection. Also noted: the gates' fixed
+windows (75s for typing) sit far below the current boot reality
+(106s+) — gate passes now structurally require the boot cost to come
+down (parallel lane owns the framework layout-pass marathon leaf,
+8b5db73f) or uniform timeout extension.
