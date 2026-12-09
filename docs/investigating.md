@@ -8635,7 +8635,6 @@ cache load failure throws — TRACE_THROW filtered to org.hsqldb.persist.
 - REMAINING THREADS (unchanged): 12px measure collapse (cont.946
   falsification ledger), oversized vector icons, title 10px divergence,
   ?attr resolution gaps (2130968579 color=None family — cont.955).
-||||||| 59ebef5f
 
 ## cont.943 — user-registration leaf: createUser RUNS but get(SA) misses
 

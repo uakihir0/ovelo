@@ -8958,6 +8958,17 @@ pub(crate) fn call(
                     _ => break,
                 }
             }
+            // AOSP fidelity: the window token is null until the view
+            // hierarchy is genuinely attached to a window. androidx
+            // ViewPager.populate() early-returns on a null token — with
+            // the eager mint this guard never fired, so populate ran
+            // mid-onCreate while slides were still being added and the
+            // count-consistency check threw (timedsilence chain,
+            // cont.905-936). Returning null pre-attach is what makes
+            // the real-world ordering safe.
+            if pint(vm, root, P_ATTACHED) != 1 && pint(vm, this, P_ATTACHED) != 1 {
+                return Ok(Some(Some(V::Ref(0))));
+            }
             let token = match pseudo_get(vm, root, P_WINDOW_TOKEN) {
                 Some(t @ V::Ref(h)) if h != 0 => t,
                 _ => {
