@@ -14,3 +14,6 @@
 - census-batch67.txt, census-latest.txt (8a27f234): parallel-safe census by window-title matching — 121 apps swept in ~10min (3 lanes). 62 rich renders including openwith onboarding, tuty.fruty.slot (27353 colors), blokish 2208. Consolidated census: 119/235 rich.
 - canary regression check at 780px window (8a27f234): ALL 26 re-swept canaries within noise of baseline; gmdice improved 760→1140. Window height change verified non-regressing.
 - compare-opencalculator.png, compare-quicktiles.png, compare-miroir.png: ground-truth comparisons exposing (1) material3 shape/tonal-color leaf — flat gray rects vs rounded tinted buttons, (2) windowBackground/colorSurface misresolution — purple instead of dark surface, (3) miroir preset button labels missing.
+- io.github.hathibelagal.mykanji (census batch8q): NEAR-PIXEL-PERFECT quiz app — pastel pink UI, cat mascot, kanji with ruby text (CJK rendering works), rounded answer buttons with flower icons. INTERACTIVE: tapview on "Round, circular" advanced the quiz to the next kanji (川 with new options) — full quiz loop functional.
+- de.hampager.dapnetmobile: DAPNET logo image + full privacy policy text renders — bitmap drawable + scrollable text chain works.
+- timur.webrtc.check: dark blue gradient + watermark + styled typography renders cleanly.
