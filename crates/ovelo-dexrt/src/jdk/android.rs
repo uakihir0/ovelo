@@ -12126,6 +12126,45 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        // Direct AlertDialog mutations — the Builder is not the only
+        // writer: apps legitimately call dialog.setMessage/setButton
+        // post-create, and the materialization reads the same slots.
+        "setMessage" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(
+                    vm,
+                    this,
+                    view::P_DIALOG_MESSAGE,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            None
+        }
+        "setTitle" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(
+                    vm,
+                    this,
+                    view::P_DIALOG_TITLE,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            None
+        }
+        "setButton" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                // which: -1 positive, -2 negative, -3 neutral (DialogInterface constants)
+                let which = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let (lk, nk) = match which {
+                    -1 => (view::P_DIALOG_POS_LABEL, view::P_DIALOG_POS_LISTENER),
+                    -3 => (view::P_DIALOG_NEU_LABEL, view::P_DIALOG_NEU_LISTENER),
+                    _ => (view::P_DIALOG_NEG_LABEL, view::P_DIALOG_NEG_LISTENER),
+                };
+                pseudo_set(vm, this, lk, args.get(2).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, this, nk, args.get(3).copied().unwrap_or(V::Ref(0)));
+            }
+            None
+        }
         "findViewById" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
