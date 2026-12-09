@@ -9343,6 +9343,46 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
      SECOND defect family: black slabs behind file-row texts — inverted
      fill-chain symptom worth its own probe after the toolbar one.
 - Everything pushed through cont.975; 541+ tests green.
+<<<<<<< HEAD
+||||||| 43694691
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
+=======
+>>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
+
+## cont.976 — material3 semantics analysis: standard toolbar icon buttons should be TRANSPARENT, not surface-filled (2026-12-10)
+
+- CanvasOp evidence: ops record paint.argb at replay; slabs visible as
+  sharp squares = the shape's draw ops run with white-ish baked fill.
+- Material3 truth: colorSurface in the light theme IS near-white —
+  so a surface-filled shape rendering near-white is technically correct
+  resolution. THE REAL DEFECT IS UPSTREAM: standard toolbar icon buttons
+  (nav/overflow/FAB-adjacent) should use the STANDARD icon-button style
+  (transparent container, colorOnSurfaceVariant icon) — not a filled
+  container. The filled-square appearance means either:
+  (a) the wrong style resolves (filled tonal instead of standard) —
+      style resolution chain defect in the theme attrs; or
+  (b) correct style but the transparent container color resolves wrong
+      (transparent → opaque white) — the alpha-drop family.
+- DISCRIMINATING FACT already in evidence: the copy-icon buttons in the
+  Username/Password rows render CORRECTLY (transparent, white glyphs) —
+  same app, same material3 — so the defect is specific to the TOOLBAR's
+  buttons. Toolbar icon buttons use actionBarItemBackground / the
+  toolbar button style — the cont.957 actionBarItemBackground ripple
+  resolution gap! The ripple drawable fails to resolve → fallback fill
+  chain → opaque white. CHECK: resolve_ref_color for the toolbar button
+  style background — ripple with solid white fallback?
+- NEXT EXACT STEPS:
+  1. Probe: what background does Widget.Material3.Toolbar's button style
+     declare — resolve the chain in a unit probe (res.probe infra).
+  2. If ripple: the ripple's transparent/no-fill resolution must yield
+     transparent — trace where the white fallback enters.
+- Everything pushed through cont.976; 541+ tests green.
+||||||| 5a98a5dd
+||||||| 43694691
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
+=======
+>>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
+=======
 
 ## cont.959 — calliope.mini blank-tile chain decoded: kotlin-reflect in classes3.dex (multi-dex corroboration)
 
@@ -9361,3 +9401,25 @@ stubs, Typeface$CustomFallbackBuilder stubs, android.icu.util.Calendar
 stubs — recorded for framework-surface work. When the multi-dex
 resolution lands, calliope.mini is the verification app: tiles should
 appear (ref: truth-batch1 comparison in app-screenshots).
+>>>>>>> a9c6ee86e623177af5f35e16e1b52ce9b407abac
+
+## cont.977 — toolbar button bg resolution yields None everywhere: white enters outside the color-resolution chain (2026-12-10)
+
+- toolbar_button_bg_probe (permanent test): actionBarItemBackground is
+  an attr-alias to fw attr 0x101039c; fw selectableItemBackground
+  resolves to 0x1080001 (framework ripple) — resolve_ref_color and
+  flat_color BOTH None (correct for ripples — transparent at rest).
+- So the button background resolution chain legitimately yields nothing
+  — no white anywhere in the color chain. The opaque white squares must
+  be baked in the dex-side canvas op stream (the MaterialShapeDrawable's
+  own draw recording — fill resolved dex-side at construction) — OR the
+  ripple fallback materializing as a white-filled host drawable.
+- REFINED next step: OPSDBG canvas-op dump for the exact icon-button
+  handles in the entry toolbar — find the fill op color and the drawable
+  that emitted it. If the op color is white-ish surface tint: the dex
+  shape fill IS surface-colored and material3-correct — meaning the
+  REAL defect is that these shapes shouldn't be the background at all
+  (wrong drawable attached — the ripple lost and replaced by shape).
+  The copy buttons being correct = they use the borderless ripple style
+  which resolves differently than the toolbar's actionBarItemBackground.
+- 544 tests green; everything pushed through cont.977.
