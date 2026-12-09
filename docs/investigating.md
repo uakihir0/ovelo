@@ -6083,3 +6083,18 @@ they wrap a base CharSequence; toString should yield the plain text.
 This is a catalog-wide fidelity leaf: any app using spanned text
 (really common for styled titles) renders object@ today.
  Note: s_d DOES extract HostState::StrBuf so SpannableStrings created via newSpannable render fine — Ref(200) must be either a dex Instance implementing CharSequence (toString not firing/returning non-string) or a spanned object built through a different path (Html.fromHtml output). Next probe: identify Ref(200)'s class via heap inspection in a live trace.
+
+
+## cont.887 — qz object@ breakthrough evidence: getItem returns the ListView handle
+
+mtraceret: `MessageAdapter.getItem -> h264` — the SAME handle as the
+ListView itself (h264 attaches as ListView in viewdbg). MessageAdapter
+does NOT override getItem (only getView/getSelection/setSelection), so
+the framework skeleton's backing list itself contains the wrong object
+— the backing population path (constructor objects arg or addAll
+forwarding) is storing wrong handles, or the backing fallback yields
+the adapter view. The row texts that DO render (location etc.) come
+from the dex getView binding REAL MessageWrapper fields — meaning the
+dex getView receives correct item objects through a DIFFERENT path
+than the host backing. Next: trace ArrayAdapter add/addAll/population
+— the backing list content is corrupted.
