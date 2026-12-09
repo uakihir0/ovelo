@@ -19405,6 +19405,23 @@ fn graphics_call(
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
+                "setFillColor" => {
+                    // MaterialShapeDrawable: the fill ColorStateList IS the
+                    // drawable's visible color — mine the resting state into
+                    // P_DRAW_COLOR so the composite background capture paints
+                    // it (the AppBar/MaterialToolbar green family).
+                    let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => color_state_list_resting_color(vm, csl)
+                            .map(i32v)
+                            .unwrap_or(0),
+                        v => i32v(v),
+                    };
+                    if c != 0 {
+                        pseudo_set(vm, h, P_DRAW_COLOR, V::I32(c));
+                    }
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
                 "invalidateSelf" => {
                     invalidate_drawable(vm, h)?;
                     Some(None)
