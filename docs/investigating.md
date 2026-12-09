@@ -9592,3 +9592,9 @@ correctly positioned+tinted. Compose depth leaf, parallel lane.
 
 Both evidences in assets/{librecontactsbackup,expense,mindfulscale,
 hebrew,app,randomname,nanji}-truth-compare.png.
+
+## cont.967 — census wave47: 23/24 render, one zero (glucosio)
+
+Dense: scorehub 17941, lidar 9701, mooneva 1720, transdroid 715.
+Zero: org.glucosio.android — probe pending. Wave46+47 combined: 47/48
+render (98%).
