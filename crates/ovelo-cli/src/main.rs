@@ -3007,6 +3007,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     if let Some((cx, cy)) = center {
                         ovelo_dexrt::native_input_push(cx, cy, act);
                         let _ = sup.supervise("touch", move || vm.dispatch_touch(cx, cy, act));
+                    } else if act == 0 && meta < 160 {
+                        // Miss on the down event: compose text resolution is
+                        // timing-sensitive — the target composes seconds to
+                        // minutes into boot (cont.838). Re-arm like clickview
+                        // (~700ms out, ~112s budget) and shift the paired up
+                        // event with it so the two never invert.
+                        let ev_idx = script_pos - 1;
+                        let rearm = script_started.elapsed().as_millis() + 700;
+                        script_events[ev_idx].0 = rearm;
+                        script_events[ev_idx].5 = meta + 1;
+                        if ev_idx + 1 < script_events.len()
+                            && script_events[ev_idx + 1].1 == 3
+                            && script_events[ev_idx + 1].2 == a1
+                        {
+                            script_events[ev_idx + 1].0 = rearm + 90;
+                        }
+                        script_pos -= 1;
+                        break;
                     }
                 } else if kind == 0 {
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {

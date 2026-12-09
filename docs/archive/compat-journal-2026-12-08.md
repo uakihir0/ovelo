@@ -20446,3 +20446,37 @@ microbench dispatch is 443ns/frame yet real boots ran 30-100x slower —
 the difference was never dex-side. Gated behind OVELO_MEMDBG (the only
 consumer); default-off cost is one relaxed atomic load per operation.
 Boot-time validation via the gate suite in progress.
+
+## cont.838 — navigation harness robustness: repeated taps + tapview retry; clickview/tapview compose-negative confirmed
+
+The 02:30 full-suite run split cleanly: typing/del/backspace PASS,
+selection/caret/dpad/longpress FAIL with the capture stuck on the
+welcome or add-account screen. Navigation taps are fixed-coordinate
+fixed-time — whether they land depends on when composition of each
+screen completes, which varies minutes boot-to-boot (cont.834-837).
+Three structural findings:
+
+1. clickview cannot drive compose navigation (re-confirmation of
+   cont.318): view_click_by_text resolves text only in the classic
+   view tree — compose nodes are not classic views, so the needle
+   never matches. A live probe showed tapview "Get started" resolving
+   None across the entire boot; compose semantic resolution is a deep
+   runtime leaf, not a harness gap.
+2. tapview now re-arms on miss like clickview (+700ms, ~112s budget,
+   paired up-event shifted with the down) — useful for classic-view
+   apps, no effect on compose.
+3. Coordinate-safety analysis of the actual screen captures showed
+   every nav tap coordinate falls on inert empty space on every later
+   screen of the flow (welcome → add-account → email-entry): nothing
+   focusable or clickable sits at (221,614), (180,250) or (180,507)
+   on any screen but its target. Blind repetition is therefore safe.
+   All seven editing gates plus the two script files now repeat the
+   get-started/add-account tap pair four times at 7s spacing before
+   the field-focus taps. First validation: sel-verify PASS end-to-end
+   ("shift-selection replaced exactly 3 chars") on a single attempt.
+
+Also this segment: run-all-gates.sh gained a stale-binary guard
+(canonical-sweep never built — a sweep after source edits could
+silently test a stale binary; the suite now builds once up front),
+and selhandle-verify is wired into the suite after longpress with
+its navigation updated to the repeated-tap preamble.
