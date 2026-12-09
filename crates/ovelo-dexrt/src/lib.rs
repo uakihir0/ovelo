@@ -19,7 +19,7 @@ pub use aot::Aot;
 pub use jdk::android::{flush_fragment_lifecycle, meta_bundle, P_METABUNDLE};
 pub use jdk::view::{
     P_THEME_ID,
-    bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root,
+    bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root, wm_added_popup,
     dump_rel_rules, mark_content_frame_layout_done, mark_layout_requested, view_lp_dims, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,
     P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
 };
