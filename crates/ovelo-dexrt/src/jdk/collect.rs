@@ -457,6 +457,28 @@ fn is_list(class: &str) -> bool {
     has_kind(class, LIST_CLASSES)
 }
 
+/// Blocking-queue families are backed by a list host for storage but must
+/// dispatch through the concurrent branch for their blocking semantics
+/// (take/poll-with-timeout) — the plain `!is_list` gate used to exclude
+/// them, so `take` fell through to a stub and callers busy-spun (K-9 Mail
+/// hit it 40k times in 15s).
+const BLOCKING_QUEUE_CLASSES: &[&str] = &[
+    "Ljava/util/concurrent/BlockingQueue;",
+    "Ljava/util/concurrent/LinkedBlockingQueue;",
+    "Ljava/util/concurrent/ArrayBlockingQueue;",
+    "Ljava/util/concurrent/PriorityBlockingQueue;",
+    "Ljava/util/concurrent/SynchronousQueue;",
+    "Ljava/util/concurrent/DelayQueue;",
+    "Ljava/util/concurrent/LinkedTransferQueue;",
+    "Ljava/util/concurrent/LinkedBlockingDeque;",
+    "Ljava/util/concurrent/BlockingDeque;",
+    "Ljava/util/concurrent/TransferQueue;",
+];
+
+fn is_blocking_queue(class: &str) -> bool {
+    has_kind(class, BLOCKING_QUEUE_CLASSES)
+}
+
 fn is_map(class: &str) -> bool {
     has_kind(class, MAP_CLASSES)
 }
@@ -907,7 +929,7 @@ pub(crate) fn call(
     } else if (class == "Ljava/util/concurrent/Executors;"
         || class == "Ljava/util/concurrent/ExecutorService;"
         || class.starts_with("Ljava/util/concurrent/"))
-        && !is_list(class)
+        && (!is_list(class) || is_blocking_queue(class))
         && !is_map(class)
     {
         match name {

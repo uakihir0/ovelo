@@ -5297,3 +5297,19 @@ NEXT concrete steps (pick ONE, cheap first):
 
 State: 522/522 tests green. setFillColor+setTint hooks implemented
 (inert for this app family, correct for others). All pushed.
+||||||| 6d791cab
+
+## cont.876 — blocking-queue shadowing fix: K-9 40k-spin eliminated
+
+STUBDBG harvest found `PriorityBlockingQueue.take` hitting the
+unimplemented-stub path 40092 times in 15 seconds of K-9 Mail startup —
+a busy-spin starving all other workers. Root cause was a gate-logic
+inversion in collect.rs: blocking queues are list-backed for storage, so
+`is_list(class)` is true for them, and the `java/util/concurrent` branch
+gate `!is_list(class)` EXCLUDED them — take/poll-with-timeout never
+reached the real blocking implementation (suspend_worker_until machinery)
+and fell through to the generic stub. Added is_blocking_queue to the gate.
+Post-fix the K-9 startup is silent (zero stub hits) and renders the
+welcome screen cleanly. Expected broad impact: every executor/dispatcher-
+backed app uses these queues — spin starvation was likely a hidden
+contributor to slow-boot blank screens across the catalog.
