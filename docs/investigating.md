@@ -3978,3 +3978,36 @@ theme logic — e.g. canidrive: correct salmon appbar, black content area.
 Takeaway for metric interpretation: strictcompare mean is inflated by
 legitimate theme-mode differences; pair it with the brightness delta before
 triaging.
+
+## cont.845 — entry-screen state after the anchor fix (kp801)
+
+docs/evidence/keepassdx-entry-kp801.png — entry renders username/masked
+password cleanly, edit FAB bottom-right correct, lock FAB present.
+Residual artifact inventory with sharpened positions:
+
+1. **Top-corner white slabs** — y35-90, x0-70 left and x270-360 right,
+   sharp-edged uniform white, the toolbar/CTL green only shows in the
+   middle band. Positions coincide with the nav-icon (left) and
+   action-menu-item (right) zones of the toolbar but the slabs are wider
+   than single action items. No view in the treedbg carries a white bg in
+   that region — consistent with the earlier not-a-view-background
+   finding. Next discriminator: capture with BGDBG and check whether any
+   materialize draws white rects there, or whether the slabs are the
+   STATUS-BAR/window-inset background painting through a toolbar that
+   doesn't extend edge-to-edge (the toolbar frame is (0,0,360,64) though
+   — so something must OVERPAINT it white at the corners).
+2. **Bottom white vertical strips** — x≈80/x≈260, y≈700-800 thin strips,
+   horizontally aligned with the two TabView icon positions (78-102 /
+   258-282). They extend well below the TabLayout's own 24px frame
+   (y744-768). Hypothesis to test next: the TabView or its ImageView
+   renders a white background unclipped by parent bounds, or the strips
+   are a stale-frame artifact region (redrawn though — they survive).
+3. Title overlap much reduced in this capture (possibly single-rendered
+   now — needs pixel zoom to confirm; if still doubled, the 10px metric
+   divergence leaf stands).
+4. Lock FAB still clipped x<0 (cosmetic; XML genuinely negative margins).
+5. treedbg vis semantics reminder: vis is the HOST boolean visible flag
+   (1=visible, 0=hidden), NOT the Android constant — past confusions
+   documented; the orange breadcrumb "1" chip bg=Some(-291840)=0xFFFB8C00
+   orange is a TextView in the breadcrumb RecyclerView (may be correct
+   material-chip rendering, unverified against the real app).
