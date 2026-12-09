@@ -10884,3 +10884,42 @@ known instances — both apps use right angles. capture evidence:
      during measure and inject as exact spec.
   3. Verify: TREEDBG row textview frames single-line + before/after
      screenshots + regression test on the measure-spec injection.
+||||||| 27169eec
+
+## cont.1007 — truth batch7 human review: browser + usagedirectplus
+
+- org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
+  the app UI — reference-quality caveat (store-listing screenshots are
+  app screenshots normally, but this package's listing shot shows the
+  store itself). Ours renders the browser chrome correctly — bottom
+  toolbar with URL bar, menu/bookmark/refresh icons — and the blank
+  content is the WebView surface (out-of-scope lane). NEW black-blob
+  family instance: bottom-left corner shows a corrupted green/black
+  triangular artifact — third independent rasterization-artifact
+  data point after tarnhelm (cont.961) and leafpad (cont.983).
+- aah.mozart.usagedirectplus ref 0.754 vs cap 0.319: partly correct
+  behavior — the usage-stats rows are empty because UsageStatsManager
+  has no data on macOS (no system usage database exists). The missing
+  tab-strip labels (YESTERDAY/TODAY render as an empty bar) are a real
+  defect — material TabLayout text, measure lane.
+
+## cont.1008 — acrylic regression: self-inflicted funnel-list shadowing in requestedOrientation
+
+census_baseline.py flagged anupam.acrylic 2799->105 in wave55. Probe:
+Splash.onCreate CRASHED with dexrt.invoke.unresolved on
+setRequestedOrientation — my own round-trip implementation (5acdf89b)
+removed the name from the OUTER funnel match in context_call while
+adding the implementation only to the INNER match. Two-level dispatch
+means both lists must carry the name: the outer funnel gates entry,
+the inner match discriminates. A third shadowing dimension beyond the
+documented two (else-if ordering + module fan-out): funnel/impl
+two-level matches. FIXED by re-adding both names to the outer funnel.
+
+Verified: acrylic Splash completes the full dex lifecycle, launches
+EasyPaint, renders its intro screen (title/credits/Continue button) —
+367 colors is genuinely sparse content, not a defect. The 2799 baseline
+was the post-Continue paint canvas with toolbars.
+
+Meta-validation: the regression-detection toolchain caught a real
+self-inflicted regression within one wave of introduction — exactly
+the workflow the user asked for.

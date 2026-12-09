@@ -41,6 +41,14 @@ relative to the running script clock, with command-specific padding — see
   a duplicate, compare argument extraction fidelity first — text.rs read
   Number arguments as `_ => 0.0` while io.rs extracted host slots, and
   consolidating naively reintroduced the exact bug being fixed (cont.551).
+- Shadowing is THREE-dimensional in android.rs: beyond else-if chain
+  order and module fan-out, context_call uses funnel/impl two-level
+  matches — an OUTER match whose giant name list gates entry, feeding
+  an INNER match with the per-name implementations. Moving a method
+  from a stub arm to a real implementation requires the name in BOTH
+  lists; dropping it from the outer funnel silently unresolves the
+  method and kills calling activities in onCreate (acrylic regression,
+  cont.1008).
 - Method tracing via OVELO_METHDBG prints to stdout (block-buffered) —
   negative trace evidence is meaningless if the process was pkill'ed
   before flush. eprintln-based flags (draindbg/inputdbg) survive.
