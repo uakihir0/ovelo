@@ -4331,3 +4331,29 @@ NEXT concrete steps:
    ImageView/src bounds propagation is broken (bounds should be the
    intrinsic 24dp or the ImageView content rect, not the button).
 3. Read the tail of the scanline loop to confirm inverse handling.
+
+### cont.843 — host-class hierarchy completeness: check-cast chain fixes
+org.andstatus.app boot triage exposed a systemic gap: check-cast against
+interface superchains failed for host classes missing from the jdk/mod.rs
+hierarchy table. Fixed in two passes: (1) ArrayBlockingQueue was absent and
+BlockingQueue mapped to Object alone — added the full queue family;
+(2) after that fix the boot progressed to EnumMap -> Map failing — added
+EnumMap/EnumSet plus the executor implementation chain (kotlin coroutine
+dispatchers cast through ThreadPoolExecutor/AbstractExecutorService) and
+ResourceBundle family. Boot then progressed into ACRA reporter init where
+the next leaf is a null queue instance — construction semantics, not casting.
+Lesson for future audits: when a blank-app trace shows ClassCastException
+on ordinary JDK types, suspect table completeness before anything else.
+Probe-verified: both casts gone.
+
+### cont.844 — framework ArrayAdapter host realization (unicodepad)
+UnicodePad boot log was a storm of [stub-shell] ArrayAdapter.getView /
+Adapter.getItem. Root cause: framework ArrayAdapter is a host skeleton —
+virtual getView/getItem fell into stub_ret fabrication, and because the
+shell is nonzero the materialization fallback never fired. Implemented
+host arms for getCount/getItem/getItemId/getView reading the constructor
+captured backing list, factored row inflation into array_adapter_get_view.
+Verified: stub storm gone, activity chrome renders (Detail/Copy/Share).
+Remaining leaf: row area still empty — population may be async-loader
+driven (CursorLoader chain) or a measure/composition leaf; needs a deeper
+dive. Also fixed along the way: JSONArray.optJSONObject/optJSONArray.
