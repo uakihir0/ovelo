@@ -1,0 +1,5 @@
+package: nl.devluuk.sleepywifi
+captured: 2026-12-09
+hash: dc2645b4
+colors: 3153
+note: batch15 harvest (12s boot capture)

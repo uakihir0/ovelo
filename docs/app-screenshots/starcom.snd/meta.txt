@@ -1,0 +1,5 @@
+package: starcom.snd
+captured: 2026-12-09
+hash: dc2645b4
+colors: 928
+note: batch15 harvest (12s boot capture)
