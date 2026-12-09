@@ -12011,17 +12011,16 @@ fn child_measure_spec(spec: i32, padding: i32, child_dim: i32) -> i32 {
         m if m == AT_MOST => match child_dim {
             d if d > 0 => (EXACTLY, d),
             0 | -2 => (AT_MOST, size),
-            // MATCH_PARENT under AT_MOST: AOSP answers AT_MOST here and
-            // relies on the solver/second-pass re-measure to exact the
-            // child at the final width. ovelo's constraint solver does
-            // not reliably impose those exact widths (cont.594/596:
-            // exactness never enters the chain, so every wrap_content
-            // aggregate collapses to padding-only bottom-up — the
-            // measure-collapse family). Inject the exactness eagerly:
-            // a match_parent child fills the offer on the first pass,
-            // which matches what the AOSP second pass converges to in
-            // every exactly-anchored real-world chain.
-            _ => (EXACTLY, size),
+            // MATCH_PARENT under AT_MOST: AOSP answers AT_MOST and lets
+            // the parent's second-pass re-measure exact the child at the
+            // resolved size — LinearLayout/FrameLayout implement that
+            // pass in dex bytecode, which executes faithfully here. An
+            // earlier workaround injected EXACTLY on the first pass
+            // (cont.594/596); it fills every content-measured match
+            // child to the whole offer and cascades up through wrap
+            // containers — the TabLayout/TIL/unlock measure-collapse
+            // family (cont.813). AOSP semantics are authoritative.
+            _ => (AT_MOST, size),
         },
         // UNSPECIFIED: a fixed child dimension still measures EXACTLY
         // (AOSP); MATCH_PARENT/WRAP_CONTENT measure at UNSPECIFIED 0.
@@ -23705,6 +23704,39 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
 }
 
 #[cfg(test)]
+mod child_spec_tests {
+    use super::child_measure_spec;
+
+    const EXACTLY: i32 = 1 << 30;
+    const AT_MOST: i32 = 2 << 30;
+
+    #[test]
+    fn aosp_get_child_measure_spec_semantics() {
+        // AOSP getChildMeasureSpec truth table — pinned exactly.
+        // EXACTLY parent: exact dim -> EXACTLY dim; match -> EXACTLY size;
+        // wrap -> AT_MOST size.
+        let p = EXACTLY | 500;
+        assert_eq!(child_measure_spec(p, 20, 100), EXACTLY | 100);
+        assert_eq!(child_measure_spec(p, 20, -1), EXACTLY | 480);
+        assert_eq!(child_measure_spec(p, 20, -2), AT_MOST | 480);
+        // AT_MOST parent: exact dim -> EXACTLY dim; match -> AT_MOST size
+        // (NOT EXACTLY — the parent's second-pass remeasure contracts
+        // match children to the resolved size; injecting exactness on the
+        // first pass fills content-measured chains — the measure-collapse
+        // family, cont.813); wrap -> AT_MOST size.
+        let p = AT_MOST | 500;
+        assert_eq!(child_measure_spec(p, 20, 100), EXACTLY | 100);
+        assert_eq!(child_measure_spec(p, 20, -1), AT_MOST | 480);
+        assert_eq!(child_measure_spec(p, 20, -2), AT_MOST | 480);
+        // UNSPECIFIED parent: exact dim -> EXACTLY dim; match/wrap ->
+        // UNSPECIFIED 0.
+        assert_eq!(child_measure_spec(0, 20, 100), EXACTLY | 100);
+        assert_eq!(child_measure_spec(0, 20, -1), 0);
+        assert_eq!(child_measure_spec(0, 20, -2), 0);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -25715,23 +25747,6 @@ mod tests {
         assert_eq!(pseudo_get(&vm, rect, P_RECT_R), Some(V::I32(411)));
         assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
-    #[test]
-    fn child_spec_match_parent_injects_exactness_under_at_most() {
-        // Regression pin for the measure-collapse root fix (cont.597):
-        // a match_parent child of an AT_MOST parent measures EXACTLY at
-        // the offered size — the exactness the solver would impose.
-        let at_most_304: i32 = (2 << 30) | 304;
-        let spec = child_measure_spec(at_most_304, 0, -1);
-        assert_eq!(spec as u32 & 0xC000_0000, 0x4000_0000, "mode EXACTLY");
-        assert_eq!(spec & 0x3FFF_FFFF, 304, "size = offer");
-        // wrap_content still measures AT_MOST (content-driven).
-        let wrap = child_measure_spec(at_most_304, 0, -2);
-        assert_eq!(wrap as u32 & 0xC000_0000, 0x8000_0000);
-        // padding reduces the offer.
-        let padded = child_measure_spec(at_most_304, 24, -1);
-        assert_eq!(padded & 0x3FFF_FFFF, 280);
-    }
-
     #[test]
     fn typed_array_value_resolves_framework_color_reference_as_color() {
         // Wikipedia's vector painter chain reads `@android:color/white`
