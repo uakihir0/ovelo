@@ -8741,3 +8741,23 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
      setBackground arm).
   3. Extend mining to the inflation-time background application path.
 - 541+ tests green; everything banked+pushed through cont.960.
+
+## cont.961 — session wrap state: next probe must log the MINED COLOR value (2026-12-10)
+
+- kpbw3 capture was taken WITH the guest-arm mining fix active and still
+  shows white slabs — meaning either (a) mining ran but resolved white
+  (the dex fill genuinely is white/colorSurface and the real defect is
+  alpha/overlay semantics), or (b) the slab pixels come from a different
+  path entirely.
+- NEXT EXACT STEP (cheap, decisive): add the resolved color value to the
+  guest-setBackground bgwrite line —
+  `eprintln!("... drawable={cd} mined={:?}", pseudo_get(vm, dh, P_DRAW_COLOR))`
+  — one probe reveals whether mining resolves white (theory a) or the
+  shape's real fill. If mined=Some(-1 white): the dex fill itself is
+  white — trace WHY (colorStateList resolution of colorSurface in the
+  material3 theme — possibly the elevation-overlay or the wrong theme
+  bound at construction time — view_theme walk cont.942 infrastructure
+  exists).
+- All probe infrastructure permanent: vector_raster_probe,
+  toolbar_style_probe, ctl_toolbar_layout_probe, bgwrite/fillmine/speccomp
+  instrumentation. 541 tests green. Everything pushed through cont.961.
