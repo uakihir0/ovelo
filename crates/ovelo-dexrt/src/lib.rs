@@ -6872,6 +6872,82 @@ impl Vm {
                 &["Ljava/lang/Throwable;", "Ljava/lang/Object;"]
             }
             "Ljava/lang/Throwable;" => &["Ljava/lang/Object;"],
+            // Core java.lang number/value hierarchies — check-cast of
+            // an Integer to Number is an everyday legal cast (mixed
+            // numeric arrays, gson polymorphic numbers), but neither the
+            // dex walk nor host_supers carried the chain so it failed.
+            "Ljava/lang/Integer;"
+            | "Ljava/lang/Long;"
+            | "Ljava/lang/Short;"
+            | "Ljava/lang/Byte;"
+            | "Ljava/lang/Float;"
+            | "Ljava/lang/Double;" => &[
+                "Ljava/lang/Number;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/util/concurrent/atomic/AtomicInteger;"
+            | "Ljava/util/concurrent/atomic/AtomicLong;" => &[
+                "Ljava/lang/Number;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/math/BigInteger;" | "Ljava/math/BigDecimal;" => &[
+                "Ljava/lang/Number;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/Character;" | "Ljava/lang/Boolean;" => &[
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/Number;" => &["Ljava/io/Serializable;", "Ljava/lang/Object;"],
+            "Ljava/lang/ref/WeakReference;"
+            | "Ljava/lang/ref/SoftReference;"
+            | "Ljava/lang/ref/PhantomReference;" => {
+                &["Ljava/lang/ref/Reference;", "Ljava/lang/Object;"]
+            }
+            "Ldalvik/system/DexClassLoader;" | "Ldalvik/system/PathClassLoader;" => &[
+                "Ldalvik/system/BaseDexClassLoader;",
+                "Ljava/lang/ClassLoader;",
+                "Ljava/lang/Object;",
+            ],
+            "Ldalvik/system/BaseDexClassLoader;" => {
+                &["Ljava/lang/ClassLoader;", "Ljava/lang/Object;"]
+            },
+            // java.text format family — SimpleDateFormat->DateFormat->
+            // Format chains power every instanceof/cast in date-number
+            // formatting code paths.
+            "Ljava/text/SimpleDateFormat;" => &[
+                "Ljava/text/DateFormat;",
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/DecimalFormat;" => &[
+                "Ljava/text/NumberFormat;",
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/DateFormat;"
+            | "Ljava/text/NumberFormat;"
+            | "Ljava/text/MessageFormat;" => &[
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/Format;" => &[
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
             // Unknown throwable descriptors absent from the dex: a
             // framework `*Error` is an Error subclass, `*Exception` an
             // Exception subclass (not RuntimeException — catching it
