@@ -6090,3 +6090,36 @@ artifact, not necessarily the steady state — the content inflates
 after the window attach. OPEN: visual verification of the dialog
 itself (the input script drives past it before capture) — capture
 timing or a script that parks on the dialog is needed.
+||||||| 6bb39eca
+ MessageWrapper getter / Html.fromHtml / Spannable toString traces all cold — qz row title binding path still unresolved; the object@ value's type unknown. Recommend next: trace setText args on the row TextViews directly (FIELDDBG or a setText arg tracer).
+
+
+## cont.886 — qz object@ RESOLVED to type: non-string CharSequence
+
+setText trace: the row title TextView receives `Ref(200)` — a
+CharSequence-typed object that is NOT a plain string (sv extraction
+fails → object@ fallback downstream). qz titles carry styled road
+labels, so Ref(200) is almost certainly a SpannableString/
+SpannableStringBuilder (or android.text.Html output) whose backing
+text is never extracted. FIX DIRECTION: implement sv()/string
+extraction for android.text.SpannableString(Spanned) host objects —
+they wrap a base CharSequence; toString should yield the plain text.
+This is a catalog-wide fidelity leaf: any app using spanned text
+(really common for styled titles) renders object@ today.
+ Note: s_d DOES extract HostState::StrBuf so SpannableStrings created via newSpannable render fine — Ref(200) must be either a dex Instance implementing CharSequence (toString not firing/returning non-string) or a spanned object built through a different path (Html.fromHtml output). Next probe: identify Ref(200)'s class via heap inspection in a live trace.
+
+
+## cont.887 — qz object@ breakthrough evidence: getItem returns the ListView handle
+
+mtraceret: `MessageAdapter.getItem -> h264` — the SAME handle as the
+ListView itself (h264 attaches as ListView in viewdbg). MessageAdapter
+does NOT override getItem (only getView/getSelection/setSelection), so
+the framework skeleton's backing list itself contains the wrong object
+— the backing population path (constructor objects arg or addAll
+forwarding) is storing wrong handles, or the backing fallback yields
+the adapter view. The row texts that DO render (location etc.) come
+from the dex getView binding REAL MessageWrapper fields — meaning the
+dex getView receives correct item objects through a DIFFERENT path
+than the host backing. Next: trace ArrayAdapter add/addAll/population
+— the backing list content is corrupted.
+ cont.887 followup: array_adapter_data scans adapter FIELD VALUES for the first list-like object — heuristic can bind the wrong field. If the scanned object's list_values yields view-hierarchy children, getItem returns view handles (explains h264 ListView). Fix direction: prefer the field actually written by ArrayAdapter constructors/add methods, or tag the backing at construction time instead of scanning.
