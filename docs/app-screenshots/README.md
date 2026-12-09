@@ -98,3 +98,6 @@ bisected instead of rediscovered.
 | `org.fossify.gallery` | 2026-12-09 | `87932bb4` | dense 2680 colors (assets/org.fossify.gallery-wave59-87932bb4.png) |
 | `org.scoutant.blokish` | 2026-12-09 | `87932bb4` | dense 2298 colors (assets/org.scoutant.blokish-wave59-87932bb4.png) |
 | `com.quaap.phonefonefun` | 2026-12-09 | `87932bb4` | dense 1706 colors (assets/com.quaap.phonefonefun-wave59-87932bb4.png) |
+| `dk.dustytales.sixshooter` | 2026-12-09 | `46ba179d` | dense 18585 colors (assets/dk.dustytales.sixshooter-wave60-46ba179d.png) |
+| `com.santiagorodriguez.countaway` | 2026-12-09 | `46ba179d` | dense 5725 colors (assets/com.santiagorodriguez.countaway-wave60-46ba179d.png) |
+| `app.tally.expenses` | 2026-12-09 | `46ba179d` | dense 2281 colors (assets/app.tally.expenses-wave60-46ba179d.png) |
