@@ -8796,3 +8796,18 @@ Fix: null token until P_ATTACHED. Verified: vp-throws 21→0, crashes 0,
 rendering depth 134→881 colors with the onboarding vector illustration
 visibly rendering inside the ViewPager (fragment pipeline live).
 Regression-pin test updated to assert the AOSP contract.
+=======
+
+## cont.963 — fillmine fires 91x but succeeds only 8x: dex invocation or CSL resolution failing for shapes (2026-12-10)
+
+- kpbw5: fillmine-try 91, fillmine success 8, noclass 0. The mining hook
+  IS reached for the shape drawables — the failure is inside the
+  getFillColor/getColor invocation chain: find_method_on_chain_sig,
+  invoke_pub throwing, or color_state_list_resting_color returning
+  None/zero.
+- NEXT EXACT STEP: split the failure point with one more log level —
+  log inside the loop: method-found?, invoke result, csl handle, resting
+  color — one probe pinpoints the exact failing link. The ci= printout
+  shows raw class indexes (useless) — print class names via
+  vm.class_name(ci) instead.
+- Everything pushed; 541 tests green.
