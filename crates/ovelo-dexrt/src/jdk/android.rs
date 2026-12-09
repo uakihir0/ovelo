@@ -15835,7 +15835,6 @@ fn context_call(
         | "setProgress"
         | "setSecondaryProgress"
         | "setVolumeControlStream"
-        | "setRequestedOrientation"
         | "setFeatureInt"
         | "setTitleColor"
         | "setDefaultKeyMode" => {
@@ -15888,7 +15887,6 @@ fn context_call(
                 | "setProgress"
                 | "setSecondaryProgress"
                 | "setVolumeControlStream"
-                | "setRequestedOrientation"
                 | "setFeatureInt"
                 | "setTitleColor"
                 | "setDefaultKeyMode"
@@ -15902,6 +15900,26 @@ fn context_call(
                 | "shouldUpRecreateTask"
                 | "startActivityIfNeeded"
                 | "startNextMatchingActivity" => Some(Some(V::I32(0))),
+                "setRequestedOrientation" => {
+                    // Record the request so the getter round-trips —
+                    // apps branch on their own orientation lock state.
+                    if let (Some(V::Ref(this)), Some(v)) =
+                        (args.first().copied(), args.get(1).copied())
+                    {
+                        const P_REQ_ORIENT: u32 = u32::MAX - 5031;
+                        pseudo_set(vm, this, P_REQ_ORIENT, v);
+                    }
+                    Some(None)
+                }
+                "getRequestedOrientation" => {
+                    const P_REQ_ORIENT: u32 = u32::MAX - 5031;
+                    let stored = match args.first() {
+                        Some(V::Ref(this)) => pseudo_get(vm, *this, P_REQ_ORIENT),
+                        _ => None,
+                    };
+                    // SCREEN_ORIENTATION_UNSPECIFIED when never set.
+                    Some(Some(stored.unwrap_or(V::I32(-1))))
+                }
                 "getLocalClassName" => {
                     let c = class_of(vm, args[0]);
                     Some(Some(jstr(vm, &dotted(&c))))
