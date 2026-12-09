@@ -9170,3 +9170,26 @@ The pipeline is reusable: F-Droid package pages serve reference
 screenshots at /repo/<pkg>/en-us/phoneScreenshots/NN.png — scale-compare
 against window captures. This is the quantitative visual-diff evidence
 the user directive demands, without needing an emulator.
+
+### cont.954 — materialteatimer duplication is RecyclerView host bridging (parallel lane)
+
+The title-duplication + image-triplication symptom (cont.952) maps to
+`org.ligi.materialteatimer` using `android.support.v7.widget.RecyclerView`:
+TeaAdapter extends `RecyclerView$Adapter`, getItemCount is a plain array
+length read of `TeaProvider.INSTANCE.getTeas()` — the dex side is trivially
+faithful, so row replication cannot originate there. The duplication must
+arise in the host-side RecyclerView bridging (row materialization/scrap).
+That is the measure/adapter-depth lane owned by parallel sessions —
+handing off with this evidence chain. TeaAdapter::onCreateViewHolder
+inflates `tea_card` via `LayoutInflater.from(parent.getContext())` —
+the standard contract, nothing exotic.
+
+### cont.955 — truth-compare reference harvesting
+
+`tools/truth_compare.py` plus `docs/app-screenshots/references/` now form
+the quantitative comparison pipeline demanded in the original quality
+directive. F-Droid reference URLs are inconsistent per package:
+locale is sometimes `en-us` and sometimes `en-US` (case differs!),
+numbering sometimes `1.png` sometimes `01.png`, and format sometimes
+`.jpg`. Harvesting must parse the package index page's `src=` attribute
+rather than constructing URLs.

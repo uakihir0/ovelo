@@ -57,3 +57,7 @@ bisected instead of rediscovered.
 - census wave41: 30 random apps, rich=8 mid=9 sparse=10 zeros all timing artifacts (census41.txt, git 1a5e14f6)
 - census wave42: 24 random, rich=9 mid=7 sparse=7 zero=1(dialog-gated) (census42.txt, git a345fd02); teatimer rich-but-duplicating evidence (assets/teatimer-c42.png)
 - qz truth comparison: F-Droid reference vs our render, quantified deltas (assets/qz-truth-compare-v2.png, git a8771247)
+
+| gmdice truth-compare | assets/gmdice-truth-compare.png | F-Droid reference (left) vs ovelo capture (right): green appbar + gear/overflow, dark theme, bottom colored dice-button row (3D20/1d20/1d6/1d6+4/...) all structurally matching; differences are roll-history state (reference shows post-roll rows) and button corner radius/margins. ref_colors=4884 cap=1158 |
+| countforme truth-compare | assets/countforme-truth-compare.png | F-Droid reference vs ovelo: dark teal-accent theme, bottom nav (Timers/Phases/Cadence), settings gear, form rows with time chips, START button all present and correctly styled; ovelo lands on Phases tab with default values vs reference's configured Timers tab. ref_colors=7590 cap=1282 |
+| census43 | census43.txt | random-24 wave: no zeros; high-density (400+) 7 apps incl. gtfsrealtimemap 1708, contactsimport 1360, minesweeper 895; low end are GL/WebView apps (shatteredpixeldungeon, fennec) |
