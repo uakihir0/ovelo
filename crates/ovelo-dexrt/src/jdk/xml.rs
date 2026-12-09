@@ -30,6 +30,13 @@ pub(crate) fn parser_or_throw(
     match document {
         Some(elements) => {
             let events = xml_events(&elements);
+            if crate::dbg_flag("OVELO_VECDBG") {
+                eprintln!(
+                    "[vecdbg-xml] getXml res #{res_id:08x} -> parser elements={} events={}",
+                    elements.len(),
+                    events.len()
+                );
+            }
             Ok(V::Ref(vm.alloc_host(
                 PARSER,
                 HostState::Xml {
@@ -39,10 +46,15 @@ pub(crate) fn parser_or_throw(
                 },
             )))
         }
-        None => Err(vm.throw_builtin(
-            "Landroid/content/res/Resources$NotFoundException;",
-            &format!("resource id {res_id:#x}"),
-        )),
+        None => {
+            if crate::dbg_flag("OVELO_VECDBG") {
+                eprintln!("[vecdbg-xml] getXml res #{res_id:08x} -> NOT FOUND");
+            }
+            Err(vm.throw_builtin(
+                "Landroid/content/res/Resources$NotFoundException;",
+                &format!("resource id {res_id:#x}"),
+            ))
+        }
     }
 }
 
