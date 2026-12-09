@@ -6312,3 +6312,22 @@ px computation doubles), (c) TypedValue.applyDimension host arm.
 DisplayMetrics is the prime suspect: dex code computes sizes as
 `dp * metrics.density` itself, so metrics.density MUST be 1.0 in the
 logical-space design regardless of the retina backing.
+
+## cont.906 — DisplayMetrics already correct (density 1.0/160dpi everywhere) — dead end, re-theorize
+
+DisplayMetrics density/densityDpi/scaledDensity/Configuration all
+report the logical-space correct values (1.0/160) — the mixed-unit
+theory at the metrics level is dead. The 96px nav/overflow widths are
+NOT dp×density artifacts. Open re-theories, cheapest first: (a) probe
+what the buttons' OWN measure inputs are — LAYOUTDBG/MCDBG targeted at
+the entry screen, specifically the width spec the Toolbar dex measure
+passes each child and what the child returns; the appcompat Toolbar
+measure logic is complex dex code and one wrong primitive inside
+(getPaddingLeft/minWidth/lp reads) multiplies out; (b) check whether
+the wide frames come from the host fallback group_measure rather than
+dex measure at all — if MaterialToolbar/ActionMenuView measure falls
+back to host (dex measure erroring silently), the host fallback's
+generic child sizing could hand out half-window widths; (c) the frames
+may be correct in dex but the COMPOSITE mirror inflates them (check
+one button's dex-side getWidth() vs the treedbg frame). Also still
+open from cont.904: toolbar bg paints 0x00FFFFFF as opaque white band.
