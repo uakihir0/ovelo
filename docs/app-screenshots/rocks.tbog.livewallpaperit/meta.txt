@@ -1,0 +1,5 @@
+package: rocks.tbog.livewallpaperit
+captured: 2026-12-09
+hash: 4b823ca6
+colors: 794
+note: sweep harvest (12s boot capture)
