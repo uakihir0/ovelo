@@ -6948,6 +6948,47 @@ impl Vm {
                 "Ljava/lang/Cloneable;",
                 "Ljava/lang/Object;",
             ],
+            // java.time core — every cast to Temporal/ChronoLocalDate in
+            // date-formatting and comparison paths.
+            "Ljava/time/LocalDate;" => &[
+                "Ljava/time/chrono/ChronoLocalDate;",
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/LocalTime;" => &[
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/LocalDateTime;" => &[
+                "Ljava/time/chrono/ChronoLocalDateTime;",
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/Instant;" => &[
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/lang/Comparable;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/Duration;" | "Ljava/time/Period;" => &[
+                "Ljava/time/temporal/TemporalAmount;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/ZonedDateTime;" | "Ljava/time/OffsetDateTime;" => &[
+                "Ljava/time/temporal/Temporal;",
+                "Ljava/time/temporal/TemporalAdjuster;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Object;",
+            ],
             // Unknown throwable descriptors absent from the dex: a
             // framework `*Error` is an Error subclass, `*Exception` an
             // Exception subclass (not RuntimeException — catching it
