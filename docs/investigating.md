@@ -3774,3 +3774,21 @@ unhooked inflater variant).
   if dirty-region, find why ripple-era pixels escape invalidation; grep host present/composite path.
   The top-corner slabs (x0-150 / x255-360 y30-90, rounded outer corners) still need the same test —
   they do not obviously match any group-screen feature, so hypothesis (a) remains alive for them.
+
+## cont.838 — discriminator INVERTED: bottom pills are ACTIVELY redrawn, not stale pixels
+
+- Key inference: the bottom white pills sit INSIDE the light-green body region, and the green body
+  itself IS current content (it repaints every frame). If the green painted over the pill pixels the
+  pills would disappear — they don't — therefore the pills are painted AFTER the green in z-order,
+  ACTIVELY, as part of the entry screen's own draw pass. Stale-framebuffer hypothesis (b/c) is DEAD
+  for the bottom pills; they are current content: some view or replayed canvas-op in the entry tree.
+  Visual profile: narrow vertical white rounded pills ~20x100px at x≈78/258 near the bottom — candidates
+  to check next window: (1) scrollbar/fast-scroll thumbs at wrong x-positions (measure debris),
+  (2) the sub-FAB menu fragments (the orange sub-FAB is at bottom-left in the same band), (3) ripple
+  drawables that DID get a host render path after all (check ripple placeholder draw arms again —
+  cont.831's 'no ripple render path' note may be outdated given later vector.rs render-chain work).
+  The same active-redraw logic probably applies to the top-corner slabs — which sit INSIDE the green
+  CTL region with the green painting around them.
+- Methodological warning for next window: cont.831's freeze frame comparison may have compared two
+  frames of the SAME live screen — active repainting is also pixel-identical across 30s on a static
+  screen — so the freeze evidence never discriminated active vs passive in the first place.
