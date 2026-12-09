@@ -19995,3 +19995,21 @@ reads window/display metrics the runtime answers incorrectly. Heuristic
 planned: apply x/y translation only when the measured window is NOT
 full-screen; re-drive popup measure/layout when invalidated, not only
 when unframed.
+
+## cont.818 — K-9 navigation regression is harness staleness, not runtime
+
+After the full-screen popup translation skip (be757c52) all K-9 edit
+gates began failing stuck on the welcome screen. Revert-testing proved
+the skip innocent: the failure persisted with it reverted. The actual
+sequence: parallel-session rendering fixes (compose activity theme
+overlays 5817a461, anchorGravity fallback 111f3489) corrected the
+onboarding layout, which MOVED every button — the harness tap
+coordinates were calibrated against the old mis-themed rendering. The
+navigation chain is now mapped from captures: welcome (Get started,
+capture center ~(290,690) → input (221,614)) → Add Account
+intermediate (Add an email account, capture ~(236,302) → input
+(180,250)) → account setup (Email address field, capture ~(236,576) →
+input (180,507)). Gate scripts are being recalibrated to these. Lesson
+recorded in memory: pixel/OCR detectors are not the only
+rendering-sensitive harness parts — fixed tap coordinates are too, and
+any rendering-fidelity fix invalidates them wholesale.
