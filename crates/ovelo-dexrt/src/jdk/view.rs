@@ -4190,13 +4190,48 @@ fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u
                 .and_then(|items| items.get(pos as usize).copied())
                 .unwrap_or(V::Ref(0))
         });
+    // Cursor-backed adapters (SimpleCursorAdapter & friends): getItem
+    // returns the cursor itself positioned at the row, and the
+    // toString fallback renders a useless `object@N`. Pull the row's
+    // string cells directly — the title-ish columns are what the
+    // cursor-to-string converter would concatenate anyway.
+    let cursor_row_text = |vm: &mut Vm, h: u32, pos: i32| -> Option<String> {
+        let rows_h = match pseudo_get(vm, h, crate::jdk::db::P_CUR_ROWS) {
+            Some(V::Ref(rh)) => rh,
+            _ => return None,
+        };
+        let row_arr = match vm.heap.get(rows_h) {
+            Some(Obj::Host {
+                state: HostState::List(rows),
+                ..
+            }) => rows.get(pos as usize).copied(),
+            _ => None,
+        };
+        if let Some(V::Ref(ra)) = row_arr {
+            if let Some(Obj::Array { data: cells, .. }) = vm.heap.get(ra) {
+                let cells = cells.clone();
+                let texts: Vec<String> = cells
+                    .iter()
+                    .filter_map(|c| sv(vm, *c))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !texts.is_empty() {
+                    return Some(texts.join("\n"));
+                }
+            }
+        }
+        None
+    };
     let text = sv(vm, item).unwrap_or_else(|| match item {
-        V::Ref(h) if h != 0 => vm
-            .call_virtual(h, "toString", &[])
-            .ok()
-            .flatten()
-            .and_then(|v| sv(vm, v))
-            .unwrap_or_else(|| format!("object@{h}")),
+        V::Ref(h) if h != 0 => match cursor_row_text(vm, h, pos) {
+            Some(t) => t,
+            None => vm
+                .call_virtual(h, "toString", &[])
+                .ok()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| format!("object@{h}")),
+        },
         V::I32(v) => v.to_string(),
         V::I64(v) => v.to_string(),
         V::F32(v) => v.to_string(),
