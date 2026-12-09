@@ -3736,3 +3736,29 @@ unhooked inflater variant).
 - FAB: main FAB anchor logic fully works (bottom-right); remaining defect is the sub-FAB visibility
   (expandable menu buttons should start hidden — the orange lock-icon square at bottom-left).
 - probes now ~90s boot-to-entry; kp795 evidence corpus in /tmp/kp795-full.log.
+
+## cont.836 (2025-12-08 20:45) — frozen-artifact leaf: open hypotheses ranked; probes/harness state
+
+- Frozen-artifact leaf (THE remaining visual root for entry-screen white corners/bars + bottom slabs):
+  ripples inflate as host placeholders with no render path and color-mining was removed, yet white
+  rounded slabs persist — so they are NOT classic ripples. Ranked hypotheses:
+  (a) mispositioned/mis-sized WHITE-BG VIEWS (cards/rows) — the slabs have rounded corners like
+      MaterialCardView card backgrounds; measure/layout debris could park them at screen corners;
+  (b) stale framebuffer content — dirty-region management never repaints regions no current view
+      covers (pixel-identical-over-30s evidence supports PASSIVE persistence over active redrawing);
+  (c) dex-canvas-op ripple remnants painted once and never cleared.
+  DISCRIMINATOR for next window: capture the SAME screen twice 30s apart AND diff against the live
+  treedbg frames — if any current view frame overlaps a slab exactly, it's (a); if no view covers
+  the slab regions at all, it's (b)/(c). kp794 entry capture + kp795 treedbg are the corpus.
+- Title duplication quantified (cont.835): 10px vertical divergence, toolbar title textview vs CTL
+  host title view, both overflowing the 64px toolbar frame — host/dex text metrics leaf.
+- Sub-FAB visibility leaf: expandable-menu sub-buttons should start hidden; the orange lock-icon
+  square bottom-left is one such sub-button stuck visible at a wrong position.
+- Harness state: lean scripts + auto-retry + consumed-needle skip; probes ~90s to entry. Active
+  debug env for probes: OVELO_BGDBG=1 OVELO_CTORDBG=1 OVELO_INPUTDBG=1 OVELO_TRACE_FIELD=anchor
+  with kplean.txt. CAUTION: bgdbg xmlstyle-arm print is NOT deduped (spams per extraction) —
+  dedupe before next full probe or keep probes short.
+- Probe-test suite in res.rs now includes: correct_toolbar_style_probe, transparent_color_probe,
+  entry_theme_actionbar_probe, toolbar_bgwrite_probe, group_fab_anchor_probe, cl_styleable_names_probe,
+  layout_names_probe, entry_activity_layout_probe, entry_toolbar_extraction_probe — all static,
+  seconds each, no runtime probe needed for resource/dex questions.
