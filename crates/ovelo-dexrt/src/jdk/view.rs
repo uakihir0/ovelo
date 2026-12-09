@@ -568,6 +568,12 @@ pub const P_POPUP_XY: u32 = u32::MAX - 620;
 /// upstream keys keep going to the window that had focus, and routing
 /// them into the popup's compose view kills text input mid-selection.
 pub const P_POPUP_FLAGS: u32 = u32::MAX - 660;
+/// Last rescue-measured size of a wm.addView popup root, packed
+/// `(w << 32) | h` in an I64. The sweep owns these frames: dex-driven
+/// re-measure passes repeatedly clobber wrap-sized popup frames with a
+/// degenerate full-screen layout (cont.841), and the sweep restores the
+/// rescue size at the pinned position each pass.
+pub const P_POPUP_RS: u32 = u32::MAX - 661;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -2413,7 +2419,47 @@ pub(crate) fn collapse_reject_zero(prev: i32, new: i32, prev_real: bool) -> bool
 
 /// Store a view frame; returns whether it changed (View.setFrame's
 /// contract and `layout`'s `changed` argument).
+/// The sweep-owned frame for a wm.addView popup root, when enforcement
+/// applies: pinned x/y plus the wrap rescue-measured size. None for
+/// non-popups, popups without both measurements, and full-screen-rescue
+/// (internal-anchor model) popups.
+fn enforced_popup_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
+    if !matches!(pseudo_get(vm, h, P_POPUP_ROOT), Some(V::Ref(o)) if o == h) {
+        return None;
+    }
+    let (px, py) = match pseudo_get(vm, h, P_POPUP_XY) {
+        Some(V::I64(packed)) => ((packed >> 32) as i32, packed as i32),
+        _ => return None,
+    };
+    let (rw, rh) = match pseudo_get(vm, h, P_POPUP_RS) {
+        Some(V::I64(packed)) => ((packed >> 32) as i32, packed as i32),
+        _ => return None,
+    };
+    if rw <= 0 || rh <= 0 {
+        return None;
+    }
+    // Full-screen rescue = internal-anchor model — the window stays at
+    // the origin and positions content inside; no enforcement.
+    let (ww, wh) = vm.window_size;
+    if rw == ww && rh == wh {
+        return None;
+    }
+    Some((px, py, px + rw, py + rh))
+}
+
 pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
+    // wm.addView popup roots with a wrap rescue measurement have their
+    // frames owned by the sweep (cont.841): dex-driven measure/layout
+    // passes hammer a degenerate full-screen frame over the correct one
+    // every frame, and hit-tests running mid-cycle read the clobbered
+    // value. Enforce at the write site — any frame write inconsistent
+    // with the pinned position + rescue size is corrected here, so every
+    // reader always sees the sweep-owned frame. Popups whose rescue
+    // measure is full-screen (the internal-anchor model) are untouched.
+    let (l, t, r, b) = match enforced_popup_frame(vm, h) {
+        Some(f) => f,
+        None => (l, t, r, b),
+    };
     static FDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     if let Some(f) = FDBG.get_or_init(|| std::env::var("OVELO_FRAMEDBG").ok()) {
         let cd = class_of(vm, V::Ref(h));

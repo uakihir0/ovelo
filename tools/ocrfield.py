@@ -62,12 +62,43 @@ def field_lines(text, y_lo=380, y_hi=540):
     return rows
 
 
+# Glyphs the text caret is misread as. The rendered caret is a thin
+# vertical bar, often with serifs — Vision reads it as l/1/i/|/t/+
+# depending on the font. Interior occurrences matter: after a mid-text
+# edit the caret sits inside the string, not at its end (cont.841 —
+# "hello X<caret>ld" OCR'd as "helloxtd").
+CURSOR_NOISE = "l1i|t+"
+
+
+def _drop_one_noise(tok):
+    """The token with exactly one cursor-noise char removed, every
+    single-position variant (deduped, order-stable)."""
+    out = []
+    for i, c in enumerate(tok):
+        if c in CURSOR_NOISE:
+            v = tok[:i] + tok[i + 1:]
+            if v not in out:
+                out.append(v)
+    return out
+
+
 def ocr_match(tok, exp):
-    """Cursor-tolerant equality: the caret at the end of the field text is
-    frequently misread as a trailing l/1/i/| — accept the exact string or
-    the string plus up to two such trailing noise chars."""
+    """Cursor-tolerant equality: the caret is frequently misread as a
+    noise glyph — trailing at the end of the field, or interior when the
+    edit left the caret mid-text. Accept the exact string, the string
+    plus up to two trailing noise chars, or the string with one noise
+    char inserted anywhere."""
     if tok == exp:
         return True
     if tok.startswith(exp) and 0 < len(tok) - len(exp) <= 2:
         return all(c in "l1i|" for c in tok[len(exp):])
+    if len(tok) - len(exp) == 1:
+        return exp in _drop_one_noise(tok)
+    if len(tok) == len(exp):
+        # Substitution form: the caret glyph merges with its neighbor —
+        # one position differs and the misread char is cursor noise
+        # (cont.841: "hello X<caret>ld" read as "helloxtd", the caret+l
+        # fusing into a single t-shaped glyph).
+        diff = [i for i in range(len(exp)) if tok[i] != exp[i]]
+        return len(diff) == 1 and tok[diff[0]] in CURSOR_NOISE
     return False
