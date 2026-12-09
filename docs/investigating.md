@@ -5834,3 +5834,35 @@ check whether the source is a vector drawable whose raster fills the
 bounds white (the vector viewport/path fill-alpha chain). The vector
 raster path is the prime suspect: path fill commands painting with
 alpha dropped or the bitmap preallocated white instead of transparent.
+
+## cont.892 — white blocks are correctly-rasterized white vector icons in WRONG positions/sizes
+
+vector_raster_probe: the toolbar icons (ic_info_white_24dp etc)
+rasterize CORRECTLY — proper alpha distribution (e.g. 324/576
+alpha-px), no alpha-loss in the vector raster path. The icons ARE
+white-glyph vectors by design (white on transparent, for the green
+toolbar). The "white blocks" are these glyphs rendering large: the
+close crop shows overlapping ⓘ ring icons, not solid slabs. Alpha
+invariance confirmed end-to-end — the whole alpha-loss family is
+closed; remaining defect is LAYOUT, not paint.
+
+Reframed leaf: the CollapsingToolbarLayout expansion state and child
+positioning are wrong — the entry icon/title/scrim render at positions
+matching neither the collapsed nor the expanded state (icons overlap
+the toolbar button strip; title has the 10px Toolbar-vs-CTL
+divergence, kicker item 2). The CTL height is 64px (collapsed) while
+children lay out as if expanded. This UNIFIES kicker item 2 (title
+metrics) with the icon artifacts: fix the CTL expansion/offset model —
+the CTL's expanded height, the scrim visibility rules, and the
+collapsed-title baseline positioning all derive from the same
+expansion fraction the dex CTL computes.
+
+NEXT (kicker item 2 entry point): trace how the CTL expansion
+fraction/offset reaches the dex layout — appcompat CTL uses
+AppBarLayout offset listeners (OnOffsetChangedListener) driven by
+CoordinatorLayout scroll behavior; without scroll events the offset
+stays at its initial value. Check whether the initial offset is
+applied at all (expanded = 0 offset means fully expanded; the
+collapsed-at-64px rendering with expanded-style children suggests the
+offset application is inconsistent — some children see expanded
+positions, the frame is collapsed).
