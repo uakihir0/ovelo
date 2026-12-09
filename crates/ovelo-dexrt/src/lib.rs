@@ -10132,6 +10132,145 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // Host fast path for kotlin's null-check validation frames —
+            // `Intrinsics.checkNotNullParameter(Object, String)`: when the value is non-null
+            // the dex body returns having done nothing observable, so
+            // skipping the frame is bit-exact. Null values fall through to
+            // the dex body, which builds and throws the exact NPE. These
+            // wrap virtually every kotlin method call in the profiled apps.
+            {
+                static CNLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *CNLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_cnl = {
+                        thread_local! {
+                            static CNLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        CNLC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+                                        && s.1 == "checkNotNullParameter"
+                                        && s.2 == "(Ljava/lang/Object;Ljava/lang/String;)V"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_cnl && !args.is_empty() {
+                        if !matches!(args[0], V::Ref(0)) {
+                            return Ok(void_resolved(None));
+                        }
+                    }
+                }
+            }
+            // Host fast path for kotlin's `MapsKt__MapsKt.mapCapacity(Int)` —
+            // pure integer/float arithmetic on a constant formula
+            // (kotlin stdlib: <3 → +1; <2^30 → (n/0.75f+1f).toInt(); else
+            // MAX_VALUE), hot inside the logging frame path. Rust f32
+            // arithmetic and truncating `as i32` match the JVM float ops
+            // and .toInt() exactly for every input.
+            {
+                static MCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *MCC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_mc = {
+                        thread_local! {
+                            static MCC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        MCC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "mapCapacity"
+                                        && s.0.starts_with("Lkotlin/collections/MapsKt__")
+                                        && s.2 == "(I)I"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_mc && args.len() == 1 {
+                        if let V::I32(n) = args[0] {
+                            let r = if n < 3 {
+                                n.wrapping_add(1)
+                            } else if n < (1 << 30) {
+                                ((n as f32 / 0.75f32) + 1.0f32) as i32
+                            } else {
+                                i32::MAX
+                            };
+                            return Ok(void_resolved(Some(V::I32(r))));
+                        }
+                    }
+                }
+            }
+            // Host fast path for kotlin's
+            // `StringsKt__StringsJVMKt.startsWith(String, String, boolean)` —
+            // the single hottest interpreted frame in K-9 boot/navigation
+            // (~57k dispatches per 100k frames, cont.830): the dex body is
+            // parameter-validation churn in front of what lowers to the
+            // already-host-implemented String.regionMatches. Compute the
+            // byte-wise ASCII case fold directly; non-ASCII or non-string
+            // receivers fall through to the dex body unchanged, so edge
+            // semantics (NUL units, surrogate pairs, null NPE paths) are
+            // bit-identical.
+            {
+                static SWTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SWTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_swt = {
+                        thread_local! {
+                            static SWTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        SWTC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "startsWith"
+                                        && s.0 == "Lkotlin/text/StringsKt__StringsJVMKt;"
+                                        && s.2 == "(Ljava/lang/String;Ljava/lang/String;Z)Z"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_swt && args.len() == 3 {
+                        let strs = (crate::jdk::sv(self, args[0]), crate::jdk::sv(self, args[1]));
+                        if let (Some(t), Some(n)) = strs {
+                            if t.is_ascii() && n.is_ascii() {
+                                let ic = matches!(args[2], V::I32(v) if v != 0);
+                                let (ab, bb) = (t.as_bytes(), n.as_bytes());
+                                let hit = if bb.len() > ab.len() {
+                                    false
+                                } else {
+                                    let a = &ab[..bb.len()];
+                                    if ic {
+                                        a.iter()
+                                            .map(|u| u.to_ascii_lowercase())
+                                            .eq(bb.iter().map(|u| u.to_ascii_lowercase()))
+                                    } else {
+                                        a == bb
+                                    }
+                                };
+                                return Ok(void_resolved(Some(V::I32(hit as i32))));
+                            }
+                        }
+                    }
+                }
+            }
             // Host fast path for kotlin's `Intrinsics.areEqual` — the
             // hottest interpreted method in compose workloads (~45k
             // dispatches per focus window, all tiny frames). Null and
@@ -10172,6 +10311,18 @@ impl Vm {
                         }
                         if !null(args[1]) && args[0] == args[1] {
                             return Ok(void_resolved(Some(V::I32(1))));
+                        }
+                        // Both-strings content equality: java String.equals
+                        // IS content comparison, so a host-side byte compare
+                        // is bit-exact and skips the dex dispatch entirely
+                        // (hot inside koin DI lookups and logging filters).
+                        // Non-string operands fall through to the dex body.
+                        if !null(args[1]) && args[0] != args[1] {
+                            let sa = crate::jdk::sv(self, args[0]);
+                            let sb = crate::jdk::sv(self, args[1]);
+                            if let (Some(a), Some(b)) = (sa, sb) {
+                                return Ok(void_resolved(Some(V::I32((a == b) as i32))));
+                            }
                         }
                     }
                     if args.is_empty() {

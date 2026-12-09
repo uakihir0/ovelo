@@ -4542,6 +4542,26 @@ NEXT concrete steps:
 3. Check how the shape placeholder's draw resolves color — the
    draw-color fallback chain (P_DRAW_COLOR set where?).
 
+cont.861 — resource-format string investigation + strictcompare noise-floor
+evidence (devin/1796783796-apk-next4): eurofranc converter labels show
+raw `%1$s` placeholders, but OVELO_FMTDBG instrumentation proves
+format_resource_string is NEVER invoked during the full boot — zero
+getString calls of any kind. All visible strings come from
+inflation-time resolution, so the placeholder text must be resolved
+directly from layout references. Since the truth screen shows the
+substituted "(euros)" text, either the app resolves a different string
+resource on real Android (resource-id misresolution candidate) or the
+substitution path is entirely inside dex code that never runs. Unit-level
+positional formatting (%1$s, %1$,d) is tested and correct — the defect
+is upstream of formatting. Meanwhile strictcompare noise-floor evidence:
+geoperion's +10.6 "regression" is random-per-launch flag imagery on a
+structurally pixel-close layout (cards/text/nav all aligned) — random
+image content inflates diff exactly like state differences; nitter/teyin
++500 "regressions" were 3-lane contention starvation artifacts (nitter
+standalone reprobe: 603 colors vs 75 in-lane). Metric discipline: rf
+captures under ~150 colors are unreliable and must be standalone-reprobed
+(reprobe-low.sh automates this).
+
 ## cont.861 — bitmap_blit_affine verified alpha-correct; entire raster chain exonerated
 
 - bitmap_blit_affine: a==0 skip, correct CLEAR coverage math, correct
@@ -4656,3 +4676,67 @@ NEXT concrete steps:
    the tab bottom — the 96x96 full-bleed raster stretched into slabs
    means the indicator bounds are wrong — likely zero-size or full-
    size because the tab measurement/positions never resolve.
+||||||| 46a3be33
+
+cont.862 — eurofranc %1$s chain fully diagnosed (devin/1796783796-apk-next4):
+end-to-end instrumentation (OVELO_FMTDBG, committed — flag-gated eprintln
+in Context.getString, format_resource_string, and the TextInputLayout
+hint read) proves the formatting pipeline is CORRECT: the app calls
+getString(R.string.sumToConvert, currency) with a real vararg array and
+receives the correctly substituted "Amount to convert (dollars)"
+(dollars not euros because the locale default currency differs — correct
+behavior). The raw %1$s visible on screen is therefore NOT a formatting
+bug: the layout XML sets hint=@string/sumToConvert directly, inflation
+renders the raw format string, and the runtime correction happens in
+onConverterChange → dex-side TextInputLayout.setHint. The remaining leaf
+is hint-propagation/rendering of the material floating label (the update
+never reaches the visible label — zero til-hint read hits suggest the
+render path never consults the parent TextInputLayout for these views).
+Formatting as a defect class is CLOSED — positional substitution,
+vararg unwrapping and plural/select machinery all validated end-to-end.
+
+cont.863 — R8 obfuscation defeats name-based dex field reads
+(devin/1796783796-apk-next4): decisive instrumentation on the eurofranc
+TextInputLayout hint chain — 328 reads, all `present=false idx=false
+kind=instance`. The objects ARE dex instances and the class name
+survives (layout-XML inflation references it by name, so R8 cannot
+rename the class), but `field_index_of` fails because R8 renames
+MEMBER fields even in name-preserved classes — the material
+TextInputLayout.hint field is obfuscated in release APKs. Consequence:
+every host mechanism that reads dex object fields by (owner, name)
+literally is unreliable for minified apps; only signature-shape or
+behavioral hooking is robust. The eurofranc hint leaf is therefore NOT
+a simple propagation bug — closing the investigation as a documented
+limitation rather than a fixable one-off. Format-string handling itself
+is validated correct end-to-end (cont.862).
+
+cont.864 — strictcompare noise-floor conclusion + coverage instrumentation
+(devin/1796783796-apk-next4): systematic visual verification of every
+large-diff outlier in the 226-app refresh confirms the noise-floor model:
+sudoku +186 = mid-game vs welcome state; ccgt 715 = paused-vs-active
+tuner (hardware difference, structure matches); geoperion = random flags;
+whatsopen 33.6 = correct empty call-log on a fresh device vs populated
+truth; eurofranc labels = correct formatting with obfuscation-limited
+hint propagation. After controlling for state, structural fidelity is
+substantially better than raw diff values suggest. Metric discipline is
+now documented: diff outliers must be visually verified before treating
+as real. Coverage: 2155 apps installed, 1900 censused, final 256-app
+never-censused sweep in progress with automatic harvest chain; interact
+refresh (dismissal-assisted captures) chained after for better truth-state
+matching. simbadroid input verification: clickview hit=true with correct
+frame targeting — input pipeline validated as accurate; SMB server start
+failure is a silent non-crash leaf in network-service machinery.
+
+cont.865 — opencalculator interactive chain evidence
+(devin/1796783796-apk-next4): keypad renders with correct M3 tonal design
+(circular buttons, grey digits / blue operators / pink AC — see
+docs/app-screenshots/com.darkempire78.opencalculator/interaction-probe.png).
+INPUTDBG shows digit taps 7/8/9 all fire hit=true — the hit-frame
+targeting is accurate and the tap reaches the view. But the display
+never updates (stays the em-dash placeholder): the downstream chain —
+click listener invocation or the LiveData/observer display update —
+does not complete. Discriminator context: gmdice dice rolls DID execute
+end-to-end earlier, so basic classic-view click dispatch works; the
+opencalc chain involves reactive observer updates (parallel
+coroutine/scheduler territory) — this capture is clean same-screen
+evidence for that leaf.

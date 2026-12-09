@@ -20255,3 +20255,94 @@ offsets, the text content itself) are where to look, not method
 dispatch. Also note offsets 19/20 exceed the 11-char "hello world"
 length — the text being measured during handle positioning may not be
 the field content expected, worth verifying at the next probe.
+
+## cont.829 — boot stall is interpreter-bound dex churn on the main thread, not event-loop sleep
+
+macOS `sample` of the stalled process: the main thread sits inside
+hundreds of nested invoke/exec_frame/step recursion levels — pure
+interpreted bytecode execution, unbroken by host frames. The event
+loop rearms WaitUntil every beat (event_loop.rs:372) so the loop does
+not sleep; one single beat is blocked inside a minutes-long dex
+workload (initial composition/measure cascade after the last visible
+boot milestone, ProfileInstaller — whose writeProfile is already
+no-opped). As rendering convergence makes more of the tree actually
+compose and measure, this boot workload grows — boot time is now the
+dominant gate cost and the source of the input-script compression the
+stall-pacing fix (cont.827) contains. Open question whether the depth
+is legitimate first-composition or redundant re-measure cascading
+(re-drive triggers firing per-subtree); a METHDBG measure-census probe
+during boot would discriminate but is expensive. Recorded as the
+top performance leaf: interpreter throughput + redundant-measure
+elimination bound every gate's floor time.
+
+## cont.830 — startsWith host fast path: boot stall 133s → 106s
+
+OVELO_TOPMETHODS census (built-in per-frame method counter, dumps at
+100k/200k/400k/800k frames): `kotlin/text/StringsKt__StringsJVMKt
+.startsWith` was 44% of ALL interpreter frames at 800k (355k frames)
+and accelerating — the thunderbird logging framework's per-call tag
+filtering chains ~40 startsWith per log attempt, and libraries log
+thousands of times during boot+idle (almost every canLog answers
+false — the cost is pure check overhead, native-cheap on device but
+interpreter-expensive here). Host fast path (byte-wise ASCII case
+fold, non-ASCII falls through to the dex body bit-identically) removed
+it from the profile entirely: boot stall 133s → 106s, inter-tap stalls
+7s → 5s. New top leaf: `Sink$-CC.$default$canLog` (R8-merged
+thunderbird log-level check, 22k frames per 400k) and the frame
+dispatch overhead itself. Redrive-off control experiment: no effect —
+the churn is inherent interpreted app workload, not measure cascades.
+
+## cont.831 — editing pipeline validated end-to-end alive; drag failure is calibration, not death
+
+First full-completion selhandle run (extended 420s window, startsWith
+fast path in): every scripted event fired — type/hold/swipe-move
+sequence/type — and the field rendered "hello wXorld". Decode: X
+INSERTED after the 'w' of "world" with nothing deleted — the selection
+was already collapsed when X landed. But the interaction chain is
+alive: longpress selection happens, the drag touch sequence tracks,
+replacement typing lands. The dead-drag hypothesis is dead; what
+remains is (a) whether the swipe starts ON the end handle (positions
+post-popup-fix unmeasured — popanchor re-probe running) and (b) the
+drag distance calibration — 36 input px at current font metrics spans
+~5 chars, overshooting the 2-char shrink the detector models and
+collapsing/inverting the selection. Also noted: the gates' fixed
+windows (75s for typing) sit far below the current boot reality
+(106s+) — gate passes now structurally require the boot cost to come
+down (parallel lane owns the framework layout-pass marathon leaf,
+8b5db73f) or uniform timeout extension.
+
+## cont.832 — selection-handle popup chain break localized: position math runs, wm.addView never fires
+
+Instrumented popanchor re-probe (POPDBG+METHDBG post-fix): selection
+position queries fire in the exact two-handle pattern (getBoundingBox
+at offsets 0/19 + getHorizontalPosition pairs — cursor positioning
+needs only one, so selection state with two handles exists), yet zero
+popdbg lines — the chain breaks between position computation and
+WindowManager.addView, inside compose's popup materialization. Static
+corroboration at view.rs:12235: "Compose's lifecycle StateFlow
+collection is not yet faithful enough to restart that effect" — the
+known compose snapshot/effect fidelity gap. Selection-handle popups
+are entirely effect+subcomposition driven (DisposableEffect adds the
+window, subcomposition materializes content); the leaf is therefore
+downstream of compose effect fidelity, not of popup positioning
+plumbing — scoped as a deep structural leaf requiring the effects
+machinery, not a positioning fix. Orthogonal anomaly noted: handle
+offsets 0/19 in an 11-char field text — possibly measuring a different
+text node or keystroke duplication; unverified.
+
+## cont.833 — interpreter throughput math: 6.6k frames/sec, ~150us per frame
+
+1.6M frames in a 240s K-9 run (topmethods census) — the interpreter
+dispatches only ~6.6k dex frames/sec, roughly 150us per frame before
+any per-instruction body cost is accounted. Even a tree-walking
+interpreter in optimized Rust should sustain 100k-1M small frames/sec,
+so per-frame dispatch overhead is 20-100x above expectation — the
+prologue chain per frame is the suspect (method_sig cache lookup,
+debug-flag slot scans, thread-local fast-path caches, RegRangeGuard,
+register-file setup) plus per-instruction decode. This bounds every
+gate's floor: boot composition is millions of frames of legitimate
+converged work. Fast paths that skip whole frames are the correct
+tactical tool (startsWith killed 44% of frames for -20% boot); the
+strategic fix is dispatch-cost reduction or compilation. Recording
+for the performance lane: measure prologue cost before optimizing
+instruction decode.
