@@ -9895,6 +9895,37 @@ low scores can hide defects in shared states. The metric needs
 state-matching to be authoritative — human review of comparisons stays
 part of the pipeline.
 
+## cont.988 — normalization falsified for slabs (kpun6 identical); NEW leading theory: elevation shadow painted opaque black (2026-12-10)
+
+- decode_color_data applied to the two TypedArray color paths
+  (typed_entry_color + the explicit-value arm). Probe kpun6: rendering
+  IDENTICAL — RGB8-misdecode fully falsified for the black slabs. The
+  normalization stays as correct AOSP hygiene (548 tests green).
+- CLOSE READING of the welcome screenshot changes the problem: the
+  black slabs are ROUNDED, hug the text extents, and vary in width —
+  they are NOT full-width card fills. They look like either (a) card
+  elevation shadows painted as opaque black rounded rects instead of
+  soft translucent blurs, with the actual card surface failing to
+  paint over them, or (b) per-textview backgrounds. The visible glyph
+  fragments are light-colored over black — inconsistent with dark
+  text on a light card surface that never painted.
+- NEXT EXACT STEPS (ordered):
+  1. Search for elevation/shadow rendering: grep shadow/elevation in
+     widget.rs + view.rs — if the shadow path paints a solid black
+     round-rect scaled to the view, and the card surface itself is
+     transparent because fill never resolves, the EXACT observed
+     picture results: opaque black rounded slab + light text drawn
+     over it (text colors in material3 light theme for these rows may
+     in fact be light-on-dark-inverse or white secondary).
+  2. TREEDBG correlation: the row cards measured w=340 full width,
+     but the slabs hug text extents — measure the slab widths vs the
+     card frames. If slabs match TEXT widths not card widths, they are
+     text-backgrounds; if they match card widths minus insets, shadows.
+  3. Probe with elevation zeroed (env kill-switch if present, or a
+     temporary patch): if slabs vanish, shadow confirmed.
+- 548 tests green; pushed through cont.988.
+||||||| a8ae3d17
+
 ## cont.978 — content_coverage: the honest structural density metric
 
 grid_diff's fatal flaw confirmed with evidence: aggregator rendered
@@ -9929,3 +9960,38 @@ then the activity finishes itself and exits — by design it forwards
 into the Health Connect system app (absent here) and closes. The zero
 is correct behavior, not a defect. Wave50 thereby has zero TRUE blanks
 either: 23/24 render persistently + 1 correct self-exit.
+
+## cont.989 — PIVOT: no shadow renderer exists in widget.rs/view.rs; black slabs re-read as TEXT SMEShed by glyph advance collapse (2026-12-10)
+
+- Grep: ZERO elevation/shadow rendering anywhere in widget.rs/view.rs
+  — the slab-as-shadow theory dies (no shadow painter exists).
+- CLOSEST reading of kpun6: the black slabs hug TEXT extents exactly,
+  varying widths per line, rounded ends consistent with overlapping
+  glyph masses. The readable white-ish fragments are the GAPS. Rows
+  show filename+path lines each as a black smear. The bottom button
+  text is partially smeared too; the large title "KeePass DX Pro"
+  renders PERFECTLY — size-dependent! Small text smears, large text
+  fine.
+- UNIFYING THEORY: glyph advance too small at small sizes → cumulative
+  overlap → small text collapses into solid black rounded smears.
+  This ties directly into the measure-text metrics threads (items b/c)
+  — the same metric defect family, now with a visible smoking gun.
+- FALSIFICATIONS SO FAR (all with probe evidence): RGB8 misdecode
+  (kpun6), resolve_color_id failure-default (kpun3 zero coldbg),
+  throw in constructor chain (kpun5), shadow painter (no such code),
+  vector raster, image scaling, mining chain, chain walk, invalidation.
+- NEXT EXACT STEPS (ordered):
+  1. Compare the text DRAW advance path (gfx::measure_text / fontdue
+     or whatever the renderer uses) vs actual rendered spacing at
+     small sizes — render "mmmm" at 12px/14px and measure ink width
+     vs sum of advances.
+  2. Check whether the text is drawn ONCE or MULTIPLE times at
+     overlapping positions (the dex op stream replay could double-draw
+     text with slight offsets — would also smear). Actually simplest
+     decisive test: FRAMEDUMP or a crop-compare of one smear at pixel
+     level: if glyph shapes are intact but overlapping, advance bug;
+     if smeared uniform, multi-draw or fill.
+  3. If advance bug: fix the measure/draw metric consistency — this
+     single fix may clear slabs, title divergence, AND contribute to
+     the ratchet.
+- 548 tests green; pushed through cont.989.
