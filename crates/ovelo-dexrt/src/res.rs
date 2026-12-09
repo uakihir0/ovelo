@@ -1171,10 +1171,27 @@ fn seed_framework_styles(res: &mut ApkResources) {
         data,
         string: None,
     };
-    let material_items = |bg: u32| -> Vec<(u32, EntryValue)> {
+    // Theme.Material / Theme.Material.Light item values verified against
+    // AOSP android-12.1.0_r1 themes_material.xml + colors_material.xml:
+    // accent = material_deep_teal_200/500, primary = material_grey_900/100,
+    // primaryDark = black/material_grey_600, text colors are the flat
+    // default states of the text_color_primary/secondary selectors
+    // (primary_text_default_material_* / secondary_text_default_material_*).
+    let material_items = |bg: u32,
+                          accent: u32,
+                          primary: u32,
+                          primary_dark: u32,
+                          text_primary: u32,
+                          text_secondary: u32|
+     -> Vec<(u32, EntryValue)> {
         vec![
             (0x0101_0054, attrref(0x0101_0031)), // windowBackground → ?attr/colorBackground
             (0x0101_0031, color(bg)),            // colorBackground
+            (0x0101_0435, color(accent)),        // colorAccent
+            (0x0101_0433, color(primary)),       // colorPrimary
+            (0x0101_0434, color(primary_dark)),  // colorPrimaryDark
+            (0x0101_0036, color(text_primary)),  // textColorPrimary
+            (0x0101_0038, color(text_secondary)), // textColorSecondary
         ]
     };
     // (style id, parent id, items) — Theme.Material extends Theme (dark),
@@ -1189,9 +1206,15 @@ fn seed_framework_styles(res: &mut ApkResources) {
     // chains keep falling back to the framework default (same as before).
     // The Material styles override windowBackground with the colorBackground
     // attr hop exactly as AOSP does.
-    let mut material_dark_items = material_items(0xff30_3030);
+    // dark: bg grey_850, accent teal_200, primary grey_900, primaryDark black,
+    // text primary white / secondary 70% white.
+    let mut material_dark_items =
+        material_items(0xff30_3030, 0xff80_cbc4, 0xff21_2121, 0xff00_0000, 0xffff_ffff, 0xb3ff_ffff);
     material_dark_items.extend(framework_items.iter().cloned());
-    let mut material_light_items = material_items(0xfffa_fafa);
+    // light: bg grey_50, accent teal_500, primary grey_100, primaryDark grey_600,
+    // text primary 87% black / secondary 54% black.
+    let mut material_light_items =
+        material_items(0xfffa_fafa, 0xff00_8577, 0xfff5_f5f5, 0xff75_7575, 0xde00_0000, 0x8a00_0000);
     material_light_items.extend(framework_items.iter().cloned());
     for (id, parent, items) in [
         (0x0103_0005u32, 0u32, framework_items.clone()),          // Theme
