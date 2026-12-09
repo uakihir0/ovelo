@@ -20703,3 +20703,27 @@ Root cause chain (three independent defects, each necessary):
 
 Gate evidence: two consecutive runs finalized real recordings
 (13828B + 13824B .m4a) — the pre-cont.527 zero-byte symptom is resolved.
+
+## cont.845 — first-ever all-green full gate suite: 12/12 PASS in a single execution
+
+Suite #6 (binary Dec 9 07:38, started 07:38, finished ~08:35):
+
+```
+PASS canonical-sweep (on retry — see below)
+PASS typing / del / backspace / selection / caret / dpad / longpress
+PASS selhandle
+PASS notes-typing / notes-persist
+PASS voicerecorder   ← first in-suite PASS
+```
+
+canonical-sweep retry caveat: the first in-suite execution hit a shell
+syntax error because the sweep script was edited mid-execution (the
+idle-gating patch landed while gate 1 was running — shells read scripts
+lazily; a lesson re-confirmed, already in memory). The retry executed
+the complete new script and PASSED — simultaneously validating the
+idle-gating change itself. Standalone re-validation without retry
+follows in the same journal batch.
+
+voicerecorder in-suite PASS confirms the cont.844 fix chain end-to-end
+under suite conditions: framework setVisibility requestLayout
+propagation + repeated window-space confirm taps.

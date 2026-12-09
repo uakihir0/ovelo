@@ -7046,6 +7046,25 @@ Final state of the countforme-class blank pool investigation:
   (3) qz left-edge overlap. All three are scheduler/measure/interpreter
   depth rather than framework semantics.
 
+## cont.925 — spec corruption cascade traced to match_parent propagation (2026-12-10)
+
+kp880 msrdbg evidence (unlock screen):
+- NestedScrollView receives correct EXACTLY 360x668.
+- ConstraintLayout specs degrade across passes: first EXACTLY-100 width,
+  then EXACTLY-12! TextInputLayout likewise EXACTLY-12.
+- The 100 derives from parent RelativeLayouts measuring exactly 100 wide —
+  which is the MaterialSwitch's width (~88+margins): wrap-content parents
+  size to their widest child because the form fields' match_parent width
+  does NOT propagate — the fields resolve as wrap/0dp instead. On real
+  Android the TextInputLayout is match_parent and stretches the column.
+- ROOT LEAD: layout_width=match_parent resolution fails for the custom
+  views mid-chain (KeyFileSelectionView/ConstraintLayout inside the
+  RelativeLayout). Either lp width reads wrong (-2 instead of -1) or
+  child_measure_spec gets bad lp input. Next probe: MCDBG+VIEWDBG lpdbg
+  lines for the form-chain handles — the lpdbg print shows raw/resolved
+  lp values. If lp_w reads -2 where XML says -1: attr/lp resolution bug
+  in len_v/lp_px for the custom-view inflation path.
+
 ## cont.899 — launcher-cache boot fix: measurement game changes
 
 macOS sample of a slow boot: half of main-thread time in
@@ -7065,3 +7084,20 @@ timedsilence 134, passwordgenerator 312, baumann.browser 241, haven 1404
 (onboarding with icon/typography). Canaries at exact baselines
 (gmdice 1158, qz 393, secretsanta 2330) — zero regressions from the
 getClass/hierarchy/resources/timestamp/launcher-cache chain.
+=======
+
+## cont.926 — kp881 lpdbg probe armed (2026-12-10)
+
+- child_measure_spec logic audited: correct AOSP semantics for all mode/lp
+  combinations. lp_px/len_v correct for -1/-2. The corruption must enter
+  through the INPUTS: lp values resolved per-view or padding/margin reads.
+- kp881 launched with VIEWDBG+MCDBG: lpdbg lines show raw_h/attr_h/resolved
+  lp per child in measure_child. ANALYZE NEXT WINDOW: filter lpdbg lines
+  for handles in the unlock form chain (KeyFileSelectionView,
+  ConstraintLayout, TextInputLayout) — check whether lp_w resolves -1
+  (correct match_parent) or -2/0/other (broken). That pinpoints whether
+  the lp read or the parent offer is the broken link.
+- Queue state reminder: toolbar content-pipeline (cont.920 Path A/B) and
+  this ConstraintLayout collapse are the two open measure-chain items;
+  title 10px shares the family. Everything else in the kicker queue is
+  done or banked: dismiss-chain regression ✓ kp239 ✓ kp248 ✓ tests 533 ✓
