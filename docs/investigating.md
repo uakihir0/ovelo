@@ -8884,3 +8884,16 @@ measure/layout fidelity is the frontier.
      instantiate/link the real dex class instead — this is THE core
      inflation-fidelity defect behind the entire white-slab family.
 - Everything pushed through cont.965; 541 tests green.
+
+## cont.946 qz badge-collapse handoff note (for measure-pass lane)
+The cont.937 "dex onMeasure returns Ok(None)" is BY DESIGN of the current
+measure pass: view.rs:9520 skips running dex onMeasure entirely for
+TextView/EditText subclasses (text_simple) — qz's badge column views are
+custom TextView subclasses, so their dex measure logic never executes and
+the simplified host path measures them at zero width → collapse at origin
+with overlapping paint (the left-edge scribble in boot2 capture). ALSO:
+the HSQLDB user-registration failure is STILL PRESENT in boot2 (28501
+user-not-found throws in UserManager.get/Database.connect) — the rows
+render regardless (app falls back gracefully), so cont.945's "RESOLVED"
+is visual-only; the persistence chain underneath still needs the
+UserManager leaf fixed.
