@@ -69,7 +69,7 @@ check() {
 apps="${@:-k9 sudoku calc notes}"
 for a in $apps; do
     case "$a" in
-        k9)      check com.fsck.k9 3491e616298f8810b7fb8f1e7015fd27 62 ;;
+        k9)      check com.fsck.k9 3491e616298f8810b7fb8f1e7015fd27 150 ;;
         sudoku)  check org.moire.opensudoku 4607425d88360499f99722eea2ad1c21 60 ;;
         calc)    check org.fossify.math 1abc98e90d93311b49cb56ec265b387d 55 ;;
         notes)

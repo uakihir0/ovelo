@@ -8282,6 +8282,21 @@ pub(crate) fn call(
         "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
             Some(Some(V::Ref(this)))
         }
+        // AOSP default path: outLocalInsets receives the system-window
+        // insets as a rect and the result is the insets with system
+        // windows consumed then re-inset by that rect. Insets are
+        // uniformly zero here, so the rect empties and the consumed
+        // zero-insets receiver is the truthful return.
+        "computeSystemWindowInsets" if class != "Landroid/view/WindowInsets;" => {
+            if let Some(V::Ref(rect)) = args.get(2).copied() {
+                if rect != 0 {
+                    for k in [P_RECT_L, P_RECT_T, P_RECT_R, P_RECT_B] {
+                        pseudo_set(vm, rect, k, V::I32(0));
+                    }
+                }
+            }
+            Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
+        }
         // View.dispatchApplyWindowInsets / onApplyWindowInsets — the
         // default View implementation applies fitsSystemWindows padding
         // and returns the (possibly consumed) insets. Insets are zero
@@ -29117,6 +29132,36 @@ mod tests {
             &[V::Ref(list)],
         );
         assert!(matches!(first, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn compute_system_window_insets_empties_local_rect_and_passes_insets_through() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        let insets = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
+        let rect = vm.alloc_host("Landroid/graphics/Rect;", HostState::Empty);
+        for k in [P_RECT_L, P_RECT_T, P_RECT_R, P_RECT_B] {
+            pseudo_set(&mut vm, rect, k, V::I32(7));
+        }
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "computeSystemWindowInsets",
+            "(Landroid/view/WindowInsets;Landroid/graphics/Rect;)Landroid/view/WindowInsets;",
+            &[V::Ref(view), V::Ref(insets), V::Ref(rect)],
+        );
+        assert!(
+            matches!(out, Ok(Some(Some(V::Ref(h)))) if h == insets),
+            "zero-insets platform passes the consumed receiver through"
+        );
+        for k in [P_RECT_L, P_RECT_T, P_RECT_R, P_RECT_B] {
+            assert_eq!(
+                pseudo_get(&vm, rect, k),
+                Some(V::I32(0)),
+                "outLocalInsets must be emptied"
+            );
+        }
     }
 
     #[test]
