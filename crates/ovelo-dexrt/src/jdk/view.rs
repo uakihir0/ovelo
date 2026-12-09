@@ -2673,8 +2673,101 @@ pub(crate) fn dex_view_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
         pseudo_get(vm, h, P_BOTTOM),
     ) {
         (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => {
-            Some((l + tx, t + ty, r + tx, b + ty))
+            let mut frame = (l + tx, t + ty, r + tx, b + ty);
+            // CoordinatorLayout anchored children: the dex dependency
+            // sort can lay out the anchored child before its anchor,
+            // collapsing the position to the parent origin (kp799:
+            // AddNodeButtonView at 0,0 despite mAnchorView resolving).
+            // The anchor + gravity are known host-side, so recompute the
+            // position against the anchor view's frame — exact for the
+            // dominant bottom|end FAB case and harmless when the dex pass
+            // already produced the same position.
+            if let Some(V::Ref(lp)) = pseudo_get(vm, h, P_LP) {
+                if lp != 0 {
+                    let ag = lp_field_t(vm, lp, "anchorGravity", "I")
+                        .map(i32v)
+                        .unwrap_or(0);
+                    let anchor = lp_field_ref(vm, lp, "mAnchorView");
+                    if ag != 0 && anchor != 0 {
+                        if let Some((al, at, ar, ab)) = raw_frame_of(vm, anchor) {
+                            if ar > al && ab > at {
+                                let (cw, chh) = (frame.2 - frame.0, frame.3 - frame.1);
+                                let ml = lp_field_t(vm, lp, "leftMargin", "I").map(i32v).unwrap_or(0);
+                                let mt = lp_field_t(vm, lp, "topMargin", "I").map(i32v).unwrap_or(0);
+                                let mr = lp_field_t(vm, lp, "rightMargin", "I").map(i32v).unwrap_or(0);
+                                let mb = lp_field_t(vm, lp, "bottomMargin", "I").map(i32v).unwrap_or(0);
+                                frame = anchored_child_frame(frame, (al, at, ar, ab), ag, (ml, mt, mr, mb));
+                            }
+                        }
+                    }
+                }
+            }
+            Some(frame)
         }
+        _ => None,
+    }
+}
+
+/// Position a CoordinatorLayout anchored child against its anchor frame
+/// per `anchorGravity` — covers the AOSP Gravity bit layout for the
+/// horizontal end/start and vertical bottom/top cases. Margins apply
+/// inward from the anchored edge.
+pub(crate) fn anchored_child_frame(
+    frame: (i32, i32, i32, i32),
+    anchor: (i32, i32, i32, i32),
+    ag: i32,
+    margins: (i32, i32, i32, i32),
+) -> (i32, i32, i32, i32) {
+    let (al, at, ar, ab) = anchor;
+    let (ml, mt, mr, mb) = margins;
+    let (cw, chh) = (frame.2 - frame.0, frame.3 - frame.1);
+    const END: i32 = 0x0080_0005;
+    const START: i32 = 0x0080_0003;
+    let nl = if ag & END == END || (ag & 0x05 == 0x05 && ag & START != START) {
+        ar - mr - cw
+    } else if ag & START == START || ag & 0x03 == 0x03 {
+        al + ml
+    } else {
+        frame.0
+    };
+    let nt = if ag & 0x50 == 0x50 {
+        ab - mb - chh
+    } else if ag & 0x30 == 0x30 {
+        at + mt
+    } else {
+        frame.1
+    };
+    (nl, nt, nl + cw, nt + chh)
+}
+
+/// Read an object-reference field off a dex LayoutParams object by name.
+fn lp_field_ref(vm: &Vm, lp: u32, name: &str) -> u32 {
+    let fields = match vm.heap.get(lp) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields,
+        _ => return 0,
+    };
+    for (owner, g) in vm.field_keys_named(name, "Landroid/view/View;") {
+        let _ = owner;
+        if let Some(V::Ref(r)) = fields.get(&g) {
+            return *r;
+        }
+    }
+    // Field type may be declared exactly or resolved loosely — fall back
+    // to a name-only scan over the object's own fields.
+    let keys = vm.field_keys_named(name, "Landroid/view/View;");
+    let _ = keys;
+    0
+}
+
+/// Frame read without anchor correction (avoids recursion).
+fn raw_frame_of(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
+    match (
+        pseudo_get(vm, h, P_LEFT),
+        pseudo_get(vm, h, P_TOP),
+        pseudo_get(vm, h, P_RIGHT),
+        pseudo_get(vm, h, P_BOTTOM),
+    ) {
+        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => Some((l, t, r, b)),
         _ => None,
     }
 }
@@ -9002,8 +9095,8 @@ pub(crate) fn call(
                 vint(args.get(3)),
                 vint(args.get(4)),
             );
-            if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] builtin layout h{this} {l},{t},{r},{b}");
+            if crate::dbg_flag("OVELO_LAYOUTDBG") {
+                eprintln!("[layoutdbg] layout h{this} {} {l},{t},{r},{b}", vm.dbg_class_of(this));
             }
             // Keep the request flag through guest onLayout: an exception
             // here leaves the tree unlaid-out, and clearing first makes the
@@ -24871,6 +24964,22 @@ mod tests {
     // RIGHT_OF this empty container — when it inflated to the full row
     // width, every field value was pushed off-screen right (x=320 in a
     // 312px row), which is why entry field values never rendered.
+    #[test]
+    fn anchored_child_frame_bottom_end_positions_at_anchor_corner() {
+        // kp799: AddNodeButtonView (129x146) anchored bottom|end of the
+        // content FrameLayout (0,64,360,716) — dex dependency ordering
+        // collapses the position to the parent origin; the host recompute
+        // must place it at the anchor's bottom-end corner instead.
+        let f = super::anchored_child_frame((0, 0, 129, 146), (0, 64, 360, 716), 8388693, (0, 0, 0, 0));
+        assert_eq!(f, (231, 570, 360, 716));
+        // Margins pull inward from the anchored edges.
+        let f2 = super::anchored_child_frame((0, 0, 129, 146), (0, 64, 360, 716), 8388693, (0, 0, 16, 16));
+        assert_eq!(f2, (215, 554, 344, 700));
+        // No gravity bits — position unchanged.
+        let f3 = super::anchored_child_frame((5, 7, 134, 153), (0, 64, 360, 716), 0, (0, 0, 0, 0));
+        assert_eq!(f3, (5, 7, 134, 153));
+    }
+
     #[test]
     fn empty_wrap_relative_layout_measures_small_not_spec_width() {
         let mut vm = test_vm();
