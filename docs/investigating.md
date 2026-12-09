@@ -4524,3 +4524,36 @@ NEXT concrete steps:
    shows whether a white erase/paint hits a 96x96 bitmap.
 3. Check how the shape placeholder's draw resolves color — the
    draw-color fallback chain (P_DRAW_COLOR set where?).
+
+## cont.861 — bitmap_blit_affine verified alpha-correct; entire raster chain exonerated
+
+- bitmap_blit_affine: a==0 skip, correct CLEAR coverage math, correct
+  src-over — no alpha loss.
+- Every raster/blend/blit/erase/decode site in the chain is now
+  statically verified alpha-correct. The white therefore cannot come
+  from a correct-shape-with-lost-alpha — it must be DRAWN as opaque
+  white by correct math given wrong INPUTS: either the paint color is
+  opaque white where it should be transparent (state resolution leaf
+  — a ColorStateList or tint resolving white instead of transparent),
+  or the shape/color resource resolution itself returns opaque white.
+- REFRAME: color/transparent entry was data_type 28 (TYPE_INT_COLOR_
+  ARGB8) data=16777215=0x00FFFFFF — correct in the table. But check
+  the RESOLUTION path: entry_color_depth/csl_resting_color_depth —
+  if either does `(data as i32)` sign-games or an alpha-defaulting
+  branch (e.g. treating data_type 28 vs 29 inconsistently, or a
+  fallback that ORs 0xff000000 when high byte is zero), the resolved
+  color becomes opaque white. data_type 29 = white 0xFFFFFFFF (the
+  ripple color) — note the ripple color IS opaque white — if the
+  resolver ever swaps/confuses solid-vs-ripple-color or the ripple
+  color leaks into the content fill, the oval paints opaque white.
+  THE RIPPLE-COLOR-AS-CONTENT THEORY is numerically exact: opaque
+  white, oval geometry, correct size.
+
+NEXT concrete steps:
+1. Read color_state_list_resting_color + entry_color_depth for alpha
+   handling of data_type 28/29.
+2. Log P_DRAW_COLOR sets with value when OPSDBG — a single probe
+   shows whether the shape placeholder carries 0x00FFFFFF or
+   0xFFFFFFFF.
+3. Check whether the ripple draw path paints the ripple color as a
+   solid content fill — the LayerDrawable topology draw ordering.
