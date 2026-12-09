@@ -6194,3 +6194,30 @@ scale is 2. This single root explains: toolbar white blocks (oversized
 icon frames), the title overflow to x=519, the 10px title divergence
 (pass-dependent CTL height), possibly parts of the status-strip and
 nav-icon duplication artifacts.
+
+## cont.901 — measure-seed audit: main loop already feeds logical size; the 720-pass source still open
+
+Audit results: drive_dex_layout_pass is fed `w.logical_size()` in
+ovelo-cli main loop with an explicit comment describing the double-
+size first-pass bug as already fixed (physical/2x backing divided by
+scale_factor). logical_size() in ovelo-host event_loop.rs divides
+inner_size by scale_factor correctly in steady state. OPEN suspects
+for the kp851 720-wide pass: (a) scale_factor() reads 1.0 during
+early boot before the window realizes its retina backing — the first
+measure pass then runs at physical 720 and the wide frames PERSIST
+into later correct passes (the stale-frame persistence family —
+collapse_reject guards heights, nothing re-measures widths of clean
+subtrees); (b) the 720 ActionMenuView layout line may be a DIFFERENT
+window (overflow popup or the file-select screen) — coordinates there
+aren't necessarily wrong. NEXT concrete steps: (1) probe with
+OVELO_WINSIZE_DBG=1 — log what logical_size returns across the boot;
+if early passes report 720x*, suspect (a) is confirmed — fix by
+seeding scale_factor conservatively (2.0) before the window reports,
+or by forcing a full re-measure when the logical size CHANGES after
+the first pass (the missing piece: nothing invalidates the tree on
+logical-size change); (2) verify whether the entry-screen toolbar
+children wide frames survive into the settled state (they do per
+kp850 treedbg — steady-state frames are 96px wide in the 360 window,
+so even if (b) explains the log line, the width persistence is real).
+The invalidation-on-resize gap is the most promising single fix:
+force view_gen bump / full re-measure when logical_size changes.
