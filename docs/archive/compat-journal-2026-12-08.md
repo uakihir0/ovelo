@@ -20391,3 +20391,38 @@ Note: the cont numbering in this journal and docs/investigating.md
 diverged (investigating.md reuses 830-868 for the rendering lane);
 entries in THIS file continue 835+ independently — cross-references
 should name the file.
+
+## cont.836 — lazy throwable stack capture + Log.println + poll-based gate harness
+
+Three structural fixes from boot-cost and gate-flake evidence:
+
+(1) fillInStackTrace captured eagerly: boot samples showed
+jdk::lang::stack_frames prominent — every throwable created during
+exception-driven control flow (pervasive in Android boot) walked the
+full interpreter nesting (hundreds of frames deep in composition) and
+allocated a host StackTraceElement + method string per frame. Now
+fillInStackTrace stores newline-joined frame descriptions and
+getStackTrace materializes/caches on first read — most throwables are
+never introspected. Post-fix boot samples show zero stack_frames cost.
+
+(2) android.util.Log.println was a discard stub: thunderbird's
+AndroidConsoleLogSink (and most modern frameworks) emit through
+println(priority, tag, msg), so ~74k boot log events were formatted at
+full dex cost then silently dropped. Implemented with priority-letter
+rendering — framework logs now visible in capture logs.
+
+(3) Gate harness converted from fixed sleeps to evidence polling: boot
+cost varies 106s-10min run-to-run (not machine-load-correlated), so
+fixed windows both flaked on slow boots (the 02:24 suite: typing/del/
+backspace/caret/dpad all died with zero input dispatched) and wasted
+minutes on fast ones. The runtime now logs "[inputdbg] script complete"
+when the input script exhausts (cont.835 infrastructure), and gates
+poll for it (cap 400s) then apply the fixed 85s recomposition settle.
+First validation: typing PASSed on a 7-minute boot that would have
+been a guaranteed flake before.
+
+Also this segment: tabAt fast path (desugared ConcurrentHashMap.k —
+~19% of early-boot frame pairs with its Unsafe shim), disk exhaustion
+recovery (stale fingerprint build dirs accumulate multi-GB rcgu
+objects — pruned 9GB), pseudo-slot collision caught by the
+uniqueness integration test (P_VT_SAMPLES owns MAX-1401).
