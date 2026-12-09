@@ -4694,3 +4694,17 @@ refresh (dismissal-assisted captures) chained after for better truth-state
 matching. simbadroid input verification: clickview hit=true with correct
 frame targeting — input pipeline validated as accurate; SMB server start
 failure is a silent non-crash leaf in network-service machinery.
+
+cont.865 — opencalculator interactive chain evidence
+(devin/1796783796-apk-next4): keypad renders with correct M3 tonal design
+(circular buttons, grey digits / blue operators / pink AC — see
+docs/app-screenshots/com.darkempire78.opencalculator/interaction-probe.png).
+INPUTDBG shows digit taps 7/8/9 all fire hit=true — the hit-frame
+targeting is accurate and the tap reaches the view. But the display
+never updates (stays the em-dash placeholder): the downstream chain —
+click listener invocation or the LiveData/observer display update —
+does not complete. Discriminator context: gmdice dice rolls DID execute
+end-to-end earlier, so basic classic-view click dispatch works; the
+opencalc chain involves reactive observer updates (parallel
+coroutine/scheduler territory) — this capture is clean same-screen
+evidence for that leaf.
