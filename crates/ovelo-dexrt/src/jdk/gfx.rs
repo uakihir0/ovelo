@@ -593,6 +593,9 @@ fn raster_path_to_bitmap(
     }
     let even_odd = fill_type % 2 == 1;
     let inverse = fill_type >= 2;
+    if crate::dbg_flag("OVELO_OPSDBG") && inverse {
+        eprintln!("[rasterinv] dst_h{dst_h} {bw}x{bh} fill_type={fill_type} color={:08x}", paint.argb as u32);
+    }
     let mut out = base.as_ref().clone();
     // Scanline rasterization: evaluate each edge once per row instead
     // of running the full point-in-polygon walk for every pixel. These
@@ -1091,7 +1094,7 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             CanvasOp::Color { argb, .. } => format!("C {argb:08x}"),
             CanvasOp::Oval { paint, .. } => format!("O color={:08x}", paint.argb as u32),
             CanvasOp::Circle { paint, .. } => format!("O color={:08x}", paint.argb as u32),
-            CanvasOp::Path { paint, .. } => format!("P color={:08x} style={}", paint.argb as u32, paint.style),
+            CanvasOp::Path { paint, fill_type, .. } => format!("P color={:08x} style={} ft={fill_type}", paint.argb as u32, paint.style),
             CanvasOp::Line { paint, .. } => format!("L color={:08x}", paint.argb as u32),
             CanvasOp::Nested { .. } => "RN".into(),
             CanvasOp::Bitmap { x, y, w, h, src_w, src_h, rgba, .. } => {

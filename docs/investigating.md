@@ -4331,3 +4331,38 @@ NEXT concrete steps:
    ImageView/src bounds propagation is broken (bounds should be the
    intrinsic 24dp or the ImageView content rect, not the button).
 3. Read the tail of the scanline loop to confirm inverse handling.
+
+## cont.856 — white bitmap is BORN white: allocation-time evidence
+
+kp811 bmpalloc central-chokepoint logging (alloc_host):
+- `[bmpalloc] 96x96 opaq8832/9216` — the slab bitmap is allocated
+  ALREADY 95.7% opaque white. It is never painted white; it is born
+  white. Created exactly ONCE, then drawn twice (both corners reuse
+  the same cached bitmap).
+- Ruled out by empty logs: Bitmap.createBitmap (bmpcreate empty),
+  bitmap_decode_resource/vector-raster path (bmpres empty), inverse
+  fill_type (rasterinv empty, all Path ops ft=0).
+- Remaining creation paths that produce a born-white bitmap:
+  (a) raw bitmap_decode of PNG bytes (decodeFile/decodeByteArray/
+  decodeStream/decodeResourceStream) — an actual white-rounded-rect
+  PNG in the apk (384 transparent corner pixels fit rounded-rect
+  corner geometry: 96² × (1 − π/4) corner fraction for r≈24 is in
+  the right ballpark);
+  (b) copyPixels/setPixels from a buffer;
+  (c) nine-patch raster.
+- The single allocation feeding both corner slabs means one shared
+  cached instance — consistent with an appcompat/material resource
+  drawable reused by both buttons (e.g. the overflow/menu item
+  background nine-patch or shape raster).
+- 48x48 bitmaps opaq30/2304 also appear — sparse glyph-ish content —
+  probably correct icons at higher density.
+
+NEXT concrete steps:
+1. Log bitmap_decode (raw bytes path) w/h when >=48 with byte length
+   — pins whether it is a PNG resource and which decode entry point.
+2. Static fallback: scan the apk res/ for white-dominated 96x96 PNGs
+   (python PIL scan of extracted res) — identifies the exact resource.
+3. Once the resource is identified, determine WHY it is drawn at the
+   button corners — a real device would draw it only as a pressed-
+   state ripple content or not at all; the drawable-level state
+   resolution (state pressed/normal) is the likely fidelity leaf.

@@ -20716,6 +20716,9 @@ fn graphics_call(
                 Some((sw, sh, px)) => scale_rgba(sw, sh, &px, w, h),
                 None => vec![0u8; (w * h * 4) as usize],
             };
+            if crate::dbg_flag("OVELO_OPSDBG") && w >= 48 && h >= 48 && src.is_none() {
+                eprintln!("[bmpcreate] {w}x{h}");
+            }
             Some(Some(host(
                 vm,
                 "Landroid/graphics/Bitmap;",
@@ -21551,10 +21554,19 @@ fn bitmap_decode_resource(
         }
     });
     match raster {
-        Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
-            "Landroid/graphics/Bitmap;",
-            HostState::Bitmap { w, h, rgba },
-        ))),
+        Some((w, h, rgba)) => {
+            if crate::dbg_flag("OVELO_OPSDBG") && w >= 48 && h >= 48 {
+                let total = (w * h) as usize;
+                let opaque = rgba.chunks(4).filter(|c| c[3] == 255).count();
+                let white = rgba.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                let name = vm.apk_res.as_ref().and_then(|r| r.entry_name(res_id)).unwrap_or("?");
+                eprintln!("[bmpres] {res_id:#x} {name} {w}x{h} opaq{opaque}/{total} white{white}");
+            }
+            Some(V::Ref(vm.alloc_host(
+                "Landroid/graphics/Bitmap;",
+                HostState::Bitmap { w, h, rgba },
+            )))
+        }
         None => {
             let bytes = match pkg.as_deref() {
                 Some(p) if !p.is_empty() => resources_for_package(vm, p)
