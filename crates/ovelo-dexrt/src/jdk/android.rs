@@ -13220,6 +13220,27 @@ fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Optio
     resting.or(first)
 }
 
+/// AOSP ResourceTypes.cpp color-data decoding: TYPE_INT_COLOR_ARGB8
+/// (0x1c) is already ARGB; RGB8 (0x1d) carries no alpha — implicitly
+/// opaque; ARGB4/RGB4 (0x1e/0x1f) are nibble-packed. Raw-reading the
+/// RGB formats as ARGB drops the implicit alpha to zero, turning
+/// opaque fills transparent — and downstream force-opaque fallbacks
+/// then invert them into opaque black/white slabs.
+pub(crate) fn decode_color_data(data_type: u8, v: u32) -> u32 {
+    match data_type {
+        0x1d => 0xFF00_0000 | (v & 0x00FF_FFFF),
+        0x1e => {
+            let (a, r, g, b) = ((v >> 12) & 0xf, (v >> 8) & 0xf, (v >> 4) & 0xf, v & 0xf);
+            ((a * 0x11) << 24) | ((r * 0x11) << 16) | ((g * 0x11) << 8) | (b * 0x11)
+        }
+        0x1f => {
+            let (r, g, b) = ((v >> 8) & 0xf, (v >> 4) & 0xf, v & 0xf);
+            0xFF00_0000 | ((r * 0x11) << 16) | ((g * 0x11) << 8) | (b * 0x11)
+        }
+        _ => v,
+    }
+}
+
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
@@ -13272,6 +13293,17 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
                     id,
                 )
                 .unwrap_or(0xFF00_0000);
+                break;
+            }
+            // AOSP ResourceTypes.cpp color decoding: RGB8/RGB4 carry no
+            // alpha in the data word — the alpha is implicitly opaque.
+            // Raw-reading them as ARGB yields a transparent color
+            // (0x00RRGGBB), and conversely ARGB8 data like @color/transparent
+            // (0x00FFFFFF) must keep its zero alpha rather than being
+            // force-opaqued by consumers. Normalize at the source so every
+            // downstream consumer sees correct ARGB.
+            0x1c..=0x1f => {
+                data = decode_color_data(ev.data_type, ev.data);
                 break;
             }
             _ => {
@@ -28292,5 +28324,32 @@ mod rect_contains_tests {
             &[outer, V::I32(288), V::I32(568), V::I32(344), V::I32(624)],
         );
         assert!(matches!(edges, Ok(Some(Some(V::I32(1))))), "four-coordinate overload still works");
+    }
+}
+
+#[cfg(test)]
+mod decode_color_data_tests {
+    use super::decode_color_data;
+
+    #[test]
+    fn rgb8_gains_implicit_opaque_alpha() {
+        // TYPE_INT_COLOR_RGB8 white must decode to opaque white —
+        // raw-reading as ARGB yielded transparent white instead.
+        assert_eq!(decode_color_data(0x1d, 0x00FF_FFFF), 0xFFFF_FFFF);
+        assert_eq!(decode_color_data(0x1d, 0x00DC_F1DB), 0xFFDC_F1DB);
+    }
+
+    #[test]
+    fn argb8_keeps_alpha_including_zero() {
+        // @color/transparent (0x00FFFFFF) must keep its zero alpha.
+        assert_eq!(decode_color_data(0x1c, 0x00FF_FFFF), 0x00FF_FFFF);
+        assert_eq!(decode_color_data(0x1c, 0x80FF_0000), 0x80FF_0000);
+    }
+
+    #[test]
+    fn nibble_formats_expand() {
+        // ARGB4 0xfabc → 0xffaabbcc; RGB4 0xabc → opaque 0xffaabbcc.
+        assert_eq!(decode_color_data(0x1e, 0xfabc), 0xFFAA_BBCC);
+        assert_eq!(decode_color_data(0x1f, 0x0abc), 0xFFAA_BBCC);
     }
 }
