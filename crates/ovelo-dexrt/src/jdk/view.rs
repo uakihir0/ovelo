@@ -511,6 +511,8 @@ const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// Memoized `TextView.mLayout` host — refreshed in place as text,
 /// width, or text size changes so repeated getter calls are stable.
 const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
+/// TextView compound drawable spacing in px (`drawablePadding`).
+const P_DRAWABLE_PADDING: u32 = u32::MAX - 622;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
@@ -6618,6 +6620,18 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
+        "getCompoundDrawablePadding" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_DRAWABLE_PADDING)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "drawablePadding").and_then(|v| lp_px(vm, v)))
+                .unwrap_or(0),
+        ))),
+        "setCompoundDrawablePadding" => {
+            let pad = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_DRAWABLE_PADDING, V::I32(pad));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
         "setTextSize" => {
             let size = match args.last() {
                 Some(V::F32(f)) => *f,
@@ -26122,6 +26136,19 @@ mod tests {
             panic!("old layout text must remain readable")
         };
         assert_eq!(sv(&vm, old_text).as_deref(), Some("hello material"));
+    }
+
+    #[test]
+    fn compound_drawable_padding_round_trips() {
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let cls = "Landroid/widget/TextView;";
+        let initial = crate::jdk::call(&mut vm, cls, "getCompoundDrawablePadding", "()I", &[V::Ref(tv)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(0))))));
+        let set = crate::jdk::call(&mut vm, cls, "setCompoundDrawablePadding", "(I)V", &[V::Ref(tv), V::I32(17)]);
+        assert!(matches!(set, Ok(Some(None))));
+        let got = crate::jdk::call(&mut vm, cls, "getCompoundDrawablePadding", "()I", &[V::Ref(tv)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(17))))));
     }
 
     #[test]

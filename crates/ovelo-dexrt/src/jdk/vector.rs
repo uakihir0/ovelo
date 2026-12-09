@@ -1191,10 +1191,6 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
     None
 }
 
-fn entry_color(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue) -> Option<u32> {
-    entry_color_depth(res, ev, 0, None)
-}
-
 fn entry_color_depth(
     res: &crate::res::ApkResources,
     ev: &ovelo_apk::arsc::EntryValue,
