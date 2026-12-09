@@ -1358,7 +1358,7 @@ fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
         0x0101_0031 | 0x0101_0054 | 0x0101_005e => {
             Some(if dark { 0xff30_3030 } else { 0xfffa_fafa })
         }
-        0x0101_0036 => Some(if dark { 0xdeff_ffff } else { 0xde00_0000 }),
+        0x0101_0030 | 0x0101_0036 => Some(if dark { 0xdeff_ffff } else { 0xde00_0000 }),
         0x0101_0038 => Some(if dark { 0xb3ff_ffff } else { 0x8a00_0000 }),
         0x0101_009a => Some(if dark { 0x80ff_ffff } else { 0x8000_0000 }),
         _ => None,
