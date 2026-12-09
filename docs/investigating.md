@@ -4867,3 +4867,30 @@ NEXT concrete steps:
    updateIndicatorPosition dex math — disassemble it.
 3. If tab children positions are broken, the leaf is back in the
    measure/layout chain — the known TIL/TabLayout measure issues.
+
+## cont.867 — FIXED: white pillars gone via XML intrinsic size
+
+ROOT CAUSE of the geometry leaf: getIntrinsicHeight/Width returned the
+RASTER extent (96x96) for layer-list drawables, while the XML declares
+`<size height>` of a few dp on the inline shape. material3's
+SlidingTabIndicator uses the intrinsic height to bound the indicator —
+it stretched to 96 tall, bottom-anchored (hence y=-72..24), producing
+the full-height white pillars.
+
+FIX: xml_intrinsic_size() parses layer-list item insets + inline shape
+`<size width/height>` recursively; drawable_for_res_pkg stores
+P_INTRINSIC_W/H pseudos; getIntrinsicWidth/Height consult them before
+the bitmap extent.
+
+VERIFIED kp818: bottom white pillars GONE — tab icons (list, clock)
+now visible, thin indicator lines render at correct aspect. Tests
+521/521 green incl new layer_list_size_honored_in_intrinsic_extent.
+Evidence: docs/evidence/kp818-tabindicator-fixed.png.
+
+REMAINING white artifacts (y40 toolbar corner slabs + mid band) are a
+DIFFERENT leaf — they persisted unchanged. Also remaining: the tint
+implementation from cont.865-866 is inert (setTintList never fires)
+but correct to keep.
+
+NEXT: toolbar corner slabs — same bmpdraw instrumentation now exists;
+check what large white bitmaps still raster (bmpdraw in kp818 log).
