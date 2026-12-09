@@ -7115,3 +7115,15 @@ observer registration or the count readback is off, it false-positives.
 Concrete next in-lane leaf: check ViewPager DataSetObserver
 registration + getCount dispatch fidelity. timedsilence renders 134
 colors meanwhile (sparse but alive).
+
+## cont.902 — ViewPager host-drive falsified; leaf is dex-side fidelity
+
+Experiment: gated the view.rs setAdapter host drive off
+(OVELO_PAGERDRIVE=0) — timedsilence/AppIntro still threw "PagerAdapter
+changed contents" 21 times per boot. The double-driving hypothesis is
+FALSIFIED. The leaf is inside dex execution: either getCount readback
+fluctuates between populate passes, or item-object identity differs
+across populate() scans. Next instrumentation: trace getCount values
+over time per adapter object. Host drive restored as default-on (it
+serves fragment RESUMED promotion); OVELO_PAGERDRIVE=0 forces off for
+future bisection.
