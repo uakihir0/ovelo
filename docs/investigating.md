@@ -5563,3 +5563,29 @@ NEXT WINDOW FIRST ACTIONS (in order):
    VISIBLE in Android numbering — CHECK what treedbg's vis field means
    before assuming! vis=0 might be VISIBLE and vis=1 INVISIBLE — the
    leaf could be inverted everywhere in this analysis.
+
+## cont.884 — vis semantics confirmed: vis=0 IS invisible; treedbg structure shows toolbar subtree under invisible ToolbarSpecial
+
+guest.rs:1976 prints `info.visible as u8` — vis=1 visible, vis=0
+invisible. The treedbg indentation shows ToolbarSpecial(vis=0) at
+depth 3, AppBarLayout(vis=1) at depth 4, MaterialToolbar at depth 5 —
+the ENTIRE toolbar subtree nests under the invisible ToolbarSpecial,
+so the visibility-propagation walk skips everything: nothing paints
+the toolbar zone — exactly matching the white-window-base evidence.
+
+OPEN BRANCHES (next window, ordered):
+1. Is vis=0 CORRECT app behavior? KeePassDX may genuinely hide the
+   ToolbarSpecial on the entry screen (it appears post-unlock). If
+   yes, the white band is CORRECT rendering of the password-entry
+   screen state and the whole investigation was chasing a non-defect —
+   VERIFY by checking what the screen should look like: the reference
+   screenshots in docs/evidence (kp800 series) show the same screens.
+   Compare against the real app on-device screenshots if available.
+2. If incorrect: the setVisibility(VISIBLE) dex call never lands —
+   probe with visibility-write logging (P_VIS writes on the
+   ToolbarSpecial handle) — check the setVisibility dispatch +
+   GONE/INVISIBLE constant mapping.
+3. NOTE the duplicate parallel trees (h16838973 vs h50400465 both
+   AppBarLayout) — two competing hierarchies; tree-identity confusion
+   may itself be the leaf (the live tree's toolbar differs from the
+   dumped one).
