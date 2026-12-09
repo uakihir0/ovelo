@@ -10647,7 +10647,7 @@ impl Vm {
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
-                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, No }
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, No }
                     let kind = {
                         thread_local! {
                             static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
@@ -10675,6 +10675,29 @@ impl Vm {
                                         && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
                                     {
                                         3u8
+                                    } else if s.1 == "groupIndexToAddress"
+                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+                                        && s.2 == "(I)I"
+                                    {
+                                        // Census 2026-12-09: 5805 frames in the
+                                        // first 200k of K-9 boot — the hottest
+                                        // compose gapbuffer arithmetic. Pure
+                                        // function of groupGapLen/groupGapStart
+                                        // (dex-verified): x + (x >= start ? len : 0).
+                                        4u8
+                                    } else if s.1 == "dataIndexToDataAddress"
+                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+                                        && s.2 == "(I)I"
+                                    {
+                                        // Same shape over slotsGapLen/slotsGapStart
+                                        // (3110 frames/200k).
+                                        5u8
+                                    } else if s.1 == "getCapacity"
+                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+                                        && s.2 == "()I"
+                                    {
+                                        // groups.length / 5 (3587 frames/200k).
+                                        6u8
                                     } else {
                                         0u8
                                     }
@@ -10687,6 +10710,9 @@ impl Vm {
                             1 => SfKind::GetValue,
                             2 => SfKind::ConsoleLevel,
                             3 => SfKind::CompositeLevel,
+                            4 => SfKind::SwGroup,
+                            5 => SfKind::SwData,
+                            6 => SfKind::SwCap,
                             _ => SfKind::No,
                         }
                     };
@@ -10807,6 +10833,85 @@ impl Vm {
                                                 return Ok(void_resolved(Some(r)));
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::SwGroup | SfKind::SwData | SfKind::SwCap => {
+                            // Shared helper: read a dex instance int field;
+                            // None on any shape mismatch falls through to
+                            // the dex body unchanged.
+                            fn int_field(vm: &mut Vm, h: u32, fname: &str) -> Option<i32> {
+                                let ci = match vm.heap.get(h) {
+                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                    _ => return None,
+                                };
+                                let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                match vm.heap.get(h) {
+                                    Some(Obj::Instance { fields, .. }) => {
+                                        match fields.get(&fid).copied() {
+                                            Some(V::I32(v)) => Some(v),
+                                            _ => None,
+                                        }
+                                    }
+                                    _ => None,
+                                }
+                            }
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    match kind {
+                                        SfKind::SwGroup | SfKind::SwData => {
+                                            let (lenf, startf) = if matches!(kind, SfKind::SwGroup) {
+                                                ("groupGapLen", "groupGapStart")
+                                            } else {
+                                                ("slotsGapLen", "slotsGapStart")
+                                            };
+                                            if let Some(V::I32(x)) = args.get(1).copied() {
+                                                if let (Some(len), Some(start)) = (
+                                                    int_field(self, h, lenf),
+                                                    int_field(self, h, startf),
+                                                ) {
+                                                    let gap = if x >= start { len } else { 0 };
+                                                    return Ok(void_resolved(Some(V::I32(
+                                                        x.wrapping_add(gap),
+                                                    ))));
+                                                }
+                                            }
+                                        }
+                                        SfKind::SwCap => {
+                                            // groups.length / 5 — the array
+                                            // length reads through the same
+                                            // heap array machinery alength uses.
+                                            let ci = match self.heap.get(h) {
+                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                _ => GIdx::MAX,
+                                            };
+                                            if ci != GIdx::MAX {
+                                                if let Some(fid) =
+                                                    self.find_field_by_name(ci, "groups", false, None)
+                                                {
+                                                    let arr = match self.heap.get(h) {
+                                                        Some(Obj::Instance { fields, .. }) => {
+                                                            fields.get(&fid).copied()
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    if let Some(V::Ref(ah)) = arr {
+                                                        if ah != 0 {
+                                                            if let Some(Obj::Array { data, .. }) =
+                                                                self.heap.get(ah)
+                                                            {
+                                                                let n = data.len() as i32;
+                                                                return Ok(void_resolved(Some(
+                                                                    V::I32(n / 5),
+                                                                )));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        _ => {}
                                     }
                                 }
                             }

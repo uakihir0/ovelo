@@ -20760,3 +20760,18 @@ the current gates are all green; the workaround tap region overlap
 (286,635) keeps voicerecorder testable. Required for the fix: a probe
 comparing hit-test behavior at y>640 before/after re-rooting the pass,
 plus a full gate suite.
+
+## cont.847 — SlotWriter gapbuffer fast paths: ~16k frames per 200k eliminated
+
+Boot census (OVELO_TOPMETHODS) identified the compose gapbuffer arithmetic
+as the hottest remaining leaf after the logging fast paths:
+groupIndexToAddress 5805, getCapacity 3587, dataIndexToDataAddress 3110
+frames in the first 200k of boot. All three are pure functions of two
+instance int fields (dex-verified against the K-9 classes.dex disassembly:
+x + (x >= gapStart ? gapLen : 0); getCapacity = groups.length / 5) —
+implemented as host fast paths with the same shape as the StateFlow family.
+Validation census: all three methods completely absent from the top-methods
+list post-fix, boot completes cleanly (ProfileInstaller marker, zero
+panics). Next candidates surfaced: IntStack.pop/push 2146 each, CHM
+machinery, koin Module.equals. Unit-test gap noted: validation is
+boot-census + gate-suite level, no synthetic-dex unit test yet.
