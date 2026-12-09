@@ -6533,25 +6533,42 @@ measuring 0x0 should fall back to the drawable's dex getIntrinsicWidth
 dex-cached bitmaps on bounds change, or capping leaf measure of image
 buttons at the intrinsic size even when a larger bitmap is found.
 
-## cont.910 — dex-intrinsic query in leaf measure (kp865 verification in flight) (2026-12-09)
 
-- kp864 result: P_BITMAP_SLOT reordering helped SOME paths (AppCompatImageView
-  frame narrowed 63→32, title x moved) but the OverflowMenuButton leaf still
-  measured final_iw=96 with intrinsic=None — because pure-dex drawables
-  (dex-inflated VectorDrawableCompat not passing through the host
-  ResourceManagerInternal override) carry no P_BITMAP_SLOT at all; the deep
-  scan then finds the dex bounds-cached bitmap and the loop persists.
-- cont.910 fix: group_measure_fallback leaf intrinsic_wh now falls through
-  to vm.call_virtual(dh, "getIntrinsicWidth/Height") on the drawable object
-  itself. For dex VectorDrawableCompat this runs the real dex implementation,
-  whose intrinsic derives from the XML declaration (24dp), breaking the
-  zero-measure→offer-bounds→cached-bitmap loop at its source. 531 tests green.
-- kp865 probe in flight: expect final_iw=24 for overflow/nav buttons, frames
-  narrowing toward real Android (~48dp wide buttons), title overflow receding.
-- If dex intrinsic returns 0/garbage: suspect TypedArray plain getDimension
-  missing from the getter dispatch (android.rs:17620 list has PixelSize/
-  PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
-  parsing reads width/height through exactly that getter.
+## cont.893 — countforme vector leaf: precise handoff state
+
+Established facts (do not re-derive):
+- Check order in obfuscated appcompat Lj/o2.d: null test FIRST (offset
+  0010), then instanceof Lr0/a, THEN class-name string compare.
+- vecdbg-name tracing proves getName is NEVER called on the drawable —
+  the object never reaches the name comparison: the inner load result
+  is null at the null test.
+- No exceptions are thrown anywhere in the inflation window
+  (TRACE_THROW shows only the two appcompat exceptions) — the loader
+  takes a silent null logic path, not a crash.
+- The host vector fallback object IS created (vecdbg prints platform
+  VectorDrawable fallback) — but that trace may come from the
+  Context.getDrawable fallback inside d() OR a later unrelated
+  inflation; either way the value the CHECK sees is null, meaning the
+  null comes out of androidx's own loader a() BEFORE/without the host
+  fallback result being used, or a() returns non-null wrong object and
+  the host fallback never runs (002a: non-null skips fallback).
+- SDK_INT=35 verified, not the cause. assetCookie=1 now filled for
+  .xml-backed entries, not sufficient alone.
+- Lj/o2.a internals (dxdis): TypedValue.c field, Resources.getValue,
+  reads TypedValue.assetCookie+data, WeakHashMap cache keyed lookups,
+  m/h array-map container ops, Drawable$ConstantState.newDrawable,
+  LayerDrawable construction — a full dex reimplementation of the
+  platform resource loader. The silent-null is inside this machinery.
+- NEXT STEP for whoever continues: trace which branch of a() produces
+  the null — strongest candidates: (1) TypedValue field reads on the
+  host TypedValue object return zeros in dex (field-index wiring for
+  host class fields — verify type/data/assetCookie actually readable
+  dex-side), (2) the cache/container ops (WeakHashMap, m/h arraymap)
+  misbehave so the miss-path never populates, (3) Resources.getXml /
+  XmlResourceParser for the vector returns events the dex parser
+  rejects silently. Instrument fill order: verify dex reads back the
+  same values fill_typed_value_ev wrote.
+||||||| 506d7b1b
 
 ## cont.911 — pure-dex inflation path confirmed; first-intrinsic failure is the root (2026-12-09)
 
@@ -6588,3 +6605,25 @@ kp865 evidence chain refined:
    VectorDrawableCompat.inflate/create in the host and stamp
    P_INTRINSIC + P_BITMAP_SLOT from the res id (the dex object carries
    the source res id in its state or the inflate args).
+||||||| 1bc31b42
+
+## cont.910 — dex-intrinsic query in leaf measure (kp865 verification in flight) (2026-12-09)
+
+- kp864 result: P_BITMAP_SLOT reordering helped SOME paths (AppCompatImageView
+  frame narrowed 63→32, title x moved) but the OverflowMenuButton leaf still
+  measured final_iw=96 with intrinsic=None — because pure-dex drawables
+  (dex-inflated VectorDrawableCompat not passing through the host
+  ResourceManagerInternal override) carry no P_BITMAP_SLOT at all; the deep
+  scan then finds the dex bounds-cached bitmap and the loop persists.
+- cont.910 fix: group_measure_fallback leaf intrinsic_wh now falls through
+  to vm.call_virtual(dh, "getIntrinsicWidth/Height") on the drawable object
+  itself. For dex VectorDrawableCompat this runs the real dex implementation,
+  whose intrinsic derives from the XML declaration (24dp), breaking the
+  zero-measure→offer-bounds→cached-bitmap loop at its source. 531 tests green.
+- kp865 probe in flight: expect final_iw=24 for overflow/nav buttons, frames
+  narrowing toward real Android (~48dp wide buttons), title overflow receding.
+- If dex intrinsic returns 0/garbage: suspect TypedArray plain getDimension
+  missing from the getter dispatch (android.rs:17620 list has PixelSize/
+  PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
+  parsing reads width/height through exactly that getter.
+>>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
