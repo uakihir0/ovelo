@@ -1506,6 +1506,7 @@ pub(crate) fn call(
 }
 
 const P_DATA2: u32 = u32::MAX - 1009;
+const P_LINE_NO: u32 = u32::MAX - 1019;
 const P_DATA3: u32 = u32::MAX - 1008;
 const P_URLCONN_DONE: u32 = u32::MAX - 1010;
 const P_URLCONN_CODE: u32 = u32::MAX - 1011;
@@ -3029,6 +3030,16 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // model delegate to the protected `in` field (stored by the
     // `<init>` shim). A guest IOException propagates so the app's own
     // catch blocks see it.
+    if name == "getLineNumber" {
+        // LineNumberReader.getLineNumber — populated by the readLine
+        // assembly above. HSQLDB script parsing reports these in errors.
+        let this_h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let n = pseudo_get(vm, this_h, P_LINE_NO).unwrap_or(V::I32(0));
+        return Ok(Some(Some(n)));
+    }
     if matches!(
         name,
         "read"
@@ -3201,6 +3212,14 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         return Ok(Some(Some(V::Ref(0))));
                     }
                     let line = String::from_utf16_lossy(&units);
+                    // LineNumberReader semantics: the line number counts
+                    // lines consumed. Increment on every assembled line —
+                    // harmless on plain BufferedReaders, which never read it.
+                    let cur = match pseudo_get(vm, this, P_LINE_NO) {
+                        Some(V::I32(n)) => n,
+                        _ => 0,
+                    };
+                    pseudo_set(vm, this, P_LINE_NO, V::I32(cur + 1));
                     return Ok(Some(Some(jstr(vm, &line))));
                 }
                 let mut dargs = args[1..].to_vec();
