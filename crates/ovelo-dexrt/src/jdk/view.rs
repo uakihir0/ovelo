@@ -9747,16 +9747,39 @@ pub(crate) fn call(
                     for child in children(vm, this) {
                         let V::Ref(ch) = child else { continue };
                         let cd = class_of(vm, V::Ref(ch));
-                        if !cd.contains("TextView") && !vm.extends_named(&cd, "TextView") {
-                            continue;
-                        }
                         let (cl, ct, cr, cb) = (
                             pint(vm, ch, P_LEFT),
                             pint(vm, ch, P_TOP),
                             pint(vm, ch, P_RIGHT),
                             pint(vm, ch, P_BOTTOM),
                         );
-                        if cr == cl && cb > ct && inner_w > 0 {
+                        // Zero-width text rows spread to the inner width.
+                        if (cd.contains("TextView") || vm.extends_named(&cd, "TextView"))
+                            && cr == cl && cb > ct && inner_w > 0
+                        {
+                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                            continue;
+                        }
+                        // Match-parent/match-constraint children whose
+                        // frames collapsed far below the inner width: the
+                        // dex solver degenerates when LP constraint fields
+                        // fail to materialize (kp880-882: correct EXACTLY
+                        // 360 offered to the root CL, yet children emitted
+                        // at 100/12 widths). Vertical-form layouts — the
+                        // common family — constrain these children to the
+                        // parent's inner width; re-spreading them here is
+                        // what the solver would have done.
+                        let lpw = match pseudo_get(vm, ch, P_LP) {
+                            Some(V::Ref(lp)) if lp != 0 => lp_field(vm, lp, "width")
+                                .and_then(|f| lp_px(vm, f))
+                                .unwrap_or(-2),
+                            _ => attr_find(vm, ch, "layout_width").map(|f| len_v(vm, f)).unwrap_or(-2),
+                        };
+                        if (lpw == -1 || lpw == 0)
+                            && inner_w > 0
+                            && cr - cl > 0
+                            && cr - cl < inner_w * 3 / 4
+                        {
                             frame_set(vm, ch, cl, ct, cl + inner_w, cb);
                         }
                     }
