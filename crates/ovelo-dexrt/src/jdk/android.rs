@@ -13686,7 +13686,7 @@ fn context_call(
                 if i32v(v) != 0
                     && (vm.extends_named(&desc, "Activity") || desc.contains("Activity"))
                 {
-                    vm.theme_id = i32v(v) as u32;
+                    crate::push_theme_layer(vm, i32v(v) as u32);
                 }
             }
             Some(None)

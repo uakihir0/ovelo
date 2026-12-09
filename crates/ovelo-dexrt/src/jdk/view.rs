@@ -11224,6 +11224,12 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         }
     }
     let res = vm.apk_res.as_ref()?;
+    // The receiver's theme overlay is only the top layer: attrs it does
+    // not define continue through the activity theme stack underneath.
+    let theme_item = |attr: u32| {
+        res.style_item(ta_theme, attr)
+            .or_else(|| crate::theme_style_item(vm, attr))
+    };
     // A style hit may itself be `?attr/x` (TYPE_ATTRIBUTE) — chase it
     // through the theme chain so `indicatorColor=?attr/colorPrimary`
     // lands on the real value.
@@ -11234,7 +11240,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 if ev.data_type != 0x02 {
                     break;
                 }
-                match res.style_item(ta_theme, ev.data) {
+                match theme_item(ev.data) {
                     Some(next) => ev = next.clone(),
                     None => break,
                 }
@@ -11267,7 +11273,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
-        if let Some(style_ref) = res.style_item(ta_theme, a as u32).map(|ev| ev.data) {
+        if let Some(style_ref) = theme_item(a as u32).map(|ev| ev.data) {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 style_hit!(ev);
             }
@@ -11281,18 +11287,8 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 5) The creating context's theme (receiver override, else the
     // activity-wide manifest theme) — Android themes are per-context.
-    if let Some(ev) = res.style_item(ta_theme, attr_id) {
+    if let Some(ev) = theme_item(attr_id) {
         style_hit!(ev);
-    }
-    // 5b) Overlays never replace the base theme on Android — they are
-    // merged over it. When the receiver-keyed theme (often a
-    // `ThemeOverlay.*` applied via a wrapper) lacks the attr, fall
-    // through to the activity-wide theme the way the merged base would
-    // provide it.
-    if ta_theme != vm.theme_id {
-        if let Some(ev) = res.style_item(vm.theme_id, attr_id) {
-            style_hit!(ev);
-        }
     }
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!(
@@ -11358,7 +11354,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
-    let found = res.style_item(vm.theme_id, attr_id);
+    let found = crate::theme_style_item(vm, attr_id);
     if found.is_some() && std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!("[themedbg] hit attr={attr_id:#x} theme={:#x}", vm.theme_id);
     }
@@ -11379,7 +11375,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         if ev.data_type != 0x02 {
             break;
         }
-        match res.style_item(vm.theme_id, ev.data) {
+        match crate::theme_style_item(vm, ev.data) {
             Some(next) => ev = next.clone(),
             None => break,
         }
@@ -23673,7 +23669,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                         // theme (the splash theme for splashscreen apps) forever.
                         let desc = crate::jdk::class_of(vm, V::Ref(cx));
                         if vm.extends_named(&desc, "Activity") || desc.contains("Activity") {
-                            vm.theme_id = i32v(v) as u32;
+                            crate::push_theme_layer(vm, i32v(v) as u32);
                         }
                     }
                 }
