@@ -1,0 +1,5 @@
+package: org.fossify.voicerecorder
+captured: 2026-12-09
+hash: 568043fb
+colors: 659
+note: rest-sweep harvest (12s boot capture)

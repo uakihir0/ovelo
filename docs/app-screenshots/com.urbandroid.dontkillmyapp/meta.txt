@@ -1,0 +1,5 @@
+package: com.urbandroid.dontkillmyapp
+captured: 2026-12-09
+hash: 568043fb
+colors: 492
+note: rest-sweep harvest (12s boot capture)

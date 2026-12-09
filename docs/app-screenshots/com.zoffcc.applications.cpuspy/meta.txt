@@ -1,0 +1,5 @@
+package: com.zoffcc.applications.cpuspy
+captured: 2026-12-09
+hash: 568043fb
+colors: 459
+note: rest-sweep harvest (12s boot capture)

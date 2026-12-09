@@ -146,20 +146,68 @@ impl ApkResources {
                     n <= 35
                 } else {
                     match part {
-                        "port" => {
+                        // Density buckets: the emulated device is exactly
+                        // 160dpi, so `mdpi` is an exact match. AOSP ranks
+                        // other density buckets by distance (with a slight
+                        // preference for downscaling) rather than dropping
+                        // them — resources from a foreign density are still
+                        // loadable, just scaled. `nodpi` matches any density
+                        // but loses to every specific bucket.
+                        "mdpi" => {
+                            misc += 8;
+                            true
+                        }
+                        "ldpi" => {
+                            misc += 6;
+                            true
+                        }
+                        "tvdpi" => {
+                            misc += 5;
+                            true
+                        }
+                        "hdpi" => {
                             misc += 4;
+                            true
+                        }
+                        "xhdpi" => {
+                            misc += 3;
+                            true
+                        }
+                        "xxhdpi" => {
+                            misc += 2;
+                            true
+                        }
+                        "xxxhdpi" => {
+                            misc += 1;
+                            true
+                        }
+                        // AOSP: `anydpi` outranks every specific density
+                        // bucket — it is how vector drawables supersede the
+                        // density-qualified PNG fallbacks. `nodpi` (never
+                        // scale) sits below exact `mdpi` but above foreign
+                        // densities.
+                        "anydpi" => {
+                            misc += 9;
+                            true
+                        }
+                        "nodpi" => {
+                            misc += 7;
+                            true
+                        }
+                        "port" => {
+                            misc += 32;
                             true
                         }
                         "night" => {
                             if crate::day_mode() {
                                 return 0;
                             }
-                            misc += 2;
+                            misc += 16;
                             true
                         }
                         "notnight" => {
                             if crate::day_mode() {
-                                misc += 2;
+                                misc += 16;
                                 true
                             } else {
                                 false

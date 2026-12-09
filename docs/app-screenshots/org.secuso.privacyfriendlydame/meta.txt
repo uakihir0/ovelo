@@ -1,0 +1,5 @@
+package: org.secuso.privacyfriendlydame
+captured: 2026-12-09
+hash: 568043fb
+colors: 868
+note: rest-sweep harvest (12s boot capture)

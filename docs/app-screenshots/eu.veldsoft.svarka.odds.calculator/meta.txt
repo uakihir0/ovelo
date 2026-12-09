@@ -1,0 +1,5 @@
+package: eu.veldsoft.svarka.odds.calculator
+captured: 2026-12-09
+hash: 568043fb
+colors: 54177
+note: rest-sweep harvest (12s boot capture)

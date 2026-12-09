@@ -1,0 +1,5 @@
+package: eu.veldsoft.scribe4
+captured: 2026-12-09
+hash: 568043fb
+colors: 33346
+note: rest-sweep harvest (12s boot capture)

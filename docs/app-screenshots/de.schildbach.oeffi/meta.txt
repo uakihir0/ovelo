@@ -1,0 +1,5 @@
+package: de.schildbach.oeffi
+captured: 2026-12-09
+hash: 568043fb
+colors: 1834
+note: rest-sweep harvest (12s boot capture)

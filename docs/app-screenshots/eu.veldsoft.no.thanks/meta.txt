@@ -1,0 +1,5 @@
+package: eu.veldsoft.no.thanks
+captured: 2026-12-09
+hash: 568043fb
+colors: 43585
+note: rest-sweep harvest (12s boot capture)

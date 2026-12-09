@@ -1,0 +1,5 @@
+package: org.debian.eugen.headingcalculator
+captured: 2026-12-09
+hash: 568043fb
+colors: 591
+note: rest-sweep harvest (12s boot capture)

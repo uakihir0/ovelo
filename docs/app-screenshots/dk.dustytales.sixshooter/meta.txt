@@ -1,0 +1,5 @@
+package: dk.dustytales.sixshooter
+captured: 2026-12-09
+hash: 568043fb
+colors: 18455
+note: rest-sweep harvest (12s boot capture)
