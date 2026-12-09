@@ -9052,6 +9052,7 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
   If len is correct, the type index itself is out of range — canon
   producing garbage — trace type_index_of for the specific desc.
 - Everything pushed through cont.970; 541+ tests green.
+<<<<<<< HEAD
 
 ## cont.971 — ROOT CAUSE CRACKED: objects carry class_idx=GX_NONE (u64::MAX) — type_index_of misses at allocation, permanently (2026-12-10)
 
@@ -9092,3 +9093,34 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
      Obj::Instance (dex, valid ci) or Obj::Host (shell, GX_NONE) — print
      object variant in fillmine-try.
 - Everything pushed through cont.971; 541+ tests green.
+||||||| 4fd998a2
+=======
+
+## cont.949 HSQLDB user-registration leaf — static elimination notes
+Verified dead-ends (so future probes skip them): (1) String.hashCode is
+content-based via java_str_hash — hash consistency is NOT the leaf;
+(2) HashMappedList/BaseHashMap probe loops use virtual Object.equals —
+content equality applies, reference identity is NOT required;
+(3) createUser fires 2x per boot (ltdb+messagecache) with NO throws in
+user/rights paths — registration completes without visible failure;
+(4) FrameworkLogger Log4j throws are benign noise HSQLDB catches.
+Remaining live candidates: (a) removeNewUser/commit merge semantics —
+HSQLDB 2.x stages new users in a temp list merged at a commit point the
+runtime may not trigger; (b) object-graph split — the Database instance
+serving connect differs from the one createUser ran on (reopen hits 2);
+(c) script-replay CREATE USER path stores under a different key form.
+NEXT probe: TRACE_FIELD on the UserManager list field comparing the
+object handles createUser writes vs get reads — one interleaved run.
+This leaf is INTERNAL correctness only: rows render fine regardless.
+
+## cont.950 custom-font chain — honest capability note
+Font/FontFamily/Typeface stubs
+(sweep2) are the API-29+/androidx-core font pipeline. BUT the older
+terminal is itself hollow: Typeface.createFromAsset/createFromFile at
+android.rs:19080 return typeface_with_style(vm, 0) — the DEFAULT
+typeface ignoring the font file entirely. Implementing the builder chain
+would plumb into the same hollow terminal and add zero visual fidelity.
+The real leaf is TTF parsing/registration in the gfx FontSet layer —
+gfx pipeline territory. Apps bundling custom fonts render in the default
+typeface everywhere; a real visual divergence to fix in the gfx lane.
+>>>>>>> 8e83a8f2aaef014f405bdc4789754098150209f7

@@ -1114,10 +1114,22 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         let sql: String = sql.chars().take(80).collect();
         eprintln!("[db] {name}(h={h}) {sql}");
     }
+    const P_CURSOR_CLOSED: u32 = u32::MAX - 1007;
     if name == "close" {
-        // SQLiteClosable/Cursor/connection close: resource release is a host
-        // no-op — nothing is actually held and process exit reclaims state.
+        // Resource release itself is a host no-op — nothing is actually
+        // held — but the closed state is observable through isClosed and
+        // gates later cursor reads, so it must round-trip.
+        if let Some(&V::Ref(h)) = args.first() {
+            pseudo_set(vm, h, P_CURSOR_CLOSED, V::I32(1));
+        }
         return Ok(Some(None));
+    }
+    if name == "isClosed" {
+        let c = match args.first() {
+            Some(&V::Ref(h)) => matches!(pseudo_get(vm, h, P_CURSOR_CLOSED), Some(V::I32(1))),
+            _ => false,
+        };
+        return Ok(Some(Some(V::I32(c as i32))));
     }
     let matrix_cursor = class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor;";
     if matrix_cursor && name == "<init>" {

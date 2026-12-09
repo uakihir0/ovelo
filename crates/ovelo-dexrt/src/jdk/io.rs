@@ -2555,8 +2555,19 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "writeChar"
             | "writeFloat"
             | "writeDouble"
+            | "writeBytes"
+            | "writeChars"
     ) {
+        let strarg = || sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
         let bytes: Vec<u8> = match name {
+            // writeBytes emits the low byte of each char; writeChars the
+            // big-endian UTF-16 pair — both are length-prefixed-string-free
+            // raw encodings per the DataOutput contract.
+            "writeBytes" => strarg().chars().map(|c| (c as u32 & 0xff) as u8).collect(),
+            "writeChars" => strarg()
+                .encode_utf16()
+                .flat_map(|u| u.to_be_bytes())
+                .collect(),
             "writeShort" | "writeChar" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16)
                 .to_be_bytes()
                 .to_vec(),

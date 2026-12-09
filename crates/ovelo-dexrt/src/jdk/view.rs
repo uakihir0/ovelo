@@ -115,17 +115,17 @@ const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 5029;
 const P_DIALOG_BUTTON_WHICH: u32 = u32::MAX - 55;
 const P_DIALOG_HAS_BUTTONS: u32 = u32::MAX - 56;
-const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
-const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
+pub(crate) const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
+pub(crate) const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
-const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
-const P_DIALOG_NEU_LISTENER: u32 = u32::MAX - 818;
-const P_DIALOG_NEU_LABEL: u32 = u32::MAX - 819;
-const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
+pub(crate) const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
+pub(crate) const P_DIALOG_NEU_LISTENER: u32 = u32::MAX - 818;
+pub(crate) const P_DIALOG_NEU_LABEL: u32 = u32::MAX - 819;
+pub(crate) const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 // Keep these clear of the legacy low-numbered dialog keys above:
 // collisions turn title/message storage into phantom neutral-button state.
-const P_DIALOG_TITLE: u32 = u32::MAX - 1185;
-const P_DIALOG_MESSAGE: u32 = u32::MAX - 1186;
+pub(crate) const P_DIALOG_TITLE: u32 = u32::MAX - 1185;
+pub(crate) const P_DIALOG_MESSAGE: u32 = u32::MAX - 1186;
 const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// ViewAnimator/ViewSwitcher index of the one visible child.
 const P_DISPLAYED_CHILD: u32 = u32::MAX - 5039;

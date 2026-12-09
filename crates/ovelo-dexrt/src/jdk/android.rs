@@ -3066,6 +3066,47 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/os/BatteryManager;" {
+        // Plausible charging-device battery readings — apps scale
+        // sync/refresh aggressiveness on these, and zero/negative
+        // reads make several take low-power paths a real device
+        // would not.
+        match name {
+            "getIntProperty" => {
+                // 1=capacity(%), 2=charge counter, 3=current now,
+                // 4=current avg, 5=energy counter — capacity dominates.
+                let prop = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let v = match prop {
+                    1 => 87,
+                    2 => 4000000,
+                    3 => 0,
+                    4 => 0,
+                    5 => 30000000,
+                    _ => 0,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "isCharging" => Some(Some(V::I32(1))),
+            _ => return Ok(None),
+        }
+    } else if class == "Landroid/app/WallpaperManager;" {
+        // Desktop runtime: no live wallpaper surface, but the manager
+        // object itself is real — instance methods return empty/null
+        // exactly as a device with no wallpaper extras would.
+        match name {
+            "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
+            "getDrawable" | "getFastDrawable" | "peekDrawable" | "getWallpaperFile"
+            | "getBitmap" => Some(Some(V::Ref(0))),
+            "getDesiredMinimumWidth" | "getDesiredMinimumHeight" => {
+                Some(Some(V::I32(0)))
+            }
+            "isWallpaperSupported" | "isSetWallpaperAllowed" => Some(Some(V::I32(1))),
+            "setBitmap" | "setStream" | "setResource" | "clear" | "setWallpaperOffsets"
+            | "setWallpaperOffsetSteps" | "addOnColorsChangedListener"
+            | "removeOnColorsChangedListener" => Some(None),
+            "getWallpaperInfo" => Some(Some(V::Ref(0))),
+            _ => return Ok(None),
+        }
     } else if class == "Landroid/os/CountDownTimer;" {
         // AOSP implements CountDownTimer over handler messages on the
         // main looper; here the drain pump (lib.rs countdown_timers)
@@ -12082,6 +12123,45 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "setContentView" => {
             if let Some(V::Ref(this)) = args.first().copied() {
                 view::set_content_view(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            None
+        }
+        // Direct AlertDialog mutations — the Builder is not the only
+        // writer: apps legitimately call dialog.setMessage/setButton
+        // post-create, and the materialization reads the same slots.
+        "setMessage" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(
+                    vm,
+                    this,
+                    view::P_DIALOG_MESSAGE,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            None
+        }
+        "setTitle" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(
+                    vm,
+                    this,
+                    view::P_DIALOG_TITLE,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            None
+        }
+        "setButton" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                // which: -1 positive, -2 negative, -3 neutral (DialogInterface constants)
+                let which = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let (lk, nk) = match which {
+                    -1 => (view::P_DIALOG_POS_LABEL, view::P_DIALOG_POS_LISTENER),
+                    -3 => (view::P_DIALOG_NEU_LABEL, view::P_DIALOG_NEU_LISTENER),
+                    _ => (view::P_DIALOG_NEG_LABEL, view::P_DIALOG_NEG_LISTENER),
+                };
+                pseudo_set(vm, this, lk, args.get(2).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, this, nk, args.get(3).copied().unwrap_or(V::Ref(0)));
             }
             None
         }
