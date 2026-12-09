@@ -5527,3 +5527,39 @@ NEXT WINDOW FIRST ACTION: read the tail of update_dex_view (after
 bg_img_changed) — if `changed` doesn't call v.invalidate(), that's
 the fix: one line. Then verify visually. If it does invalidate,
 pivot to (a)/(b) with a treedbg frame dump for h2482.
+
+## cont.883 — ROOT CAUSE CANDIDATE LOCKED: ToolbarSpecial vis=0 hides the entire toolbar subtree
+
+kp828 treedbg decisive lines:
+- `h16839567 ToolbarSpecial vis=0 frame=(0,0,360,780) bg=Some(-2297381)`
+  — the toolbar's ancestor is INVISIBLE (vis=0) yet spans the whole screen.
+- `h16838973 AppBarLayout vis=1 frame=(0,0,360,64) bg=Some(-1706268)` —
+  child of that subtree: perfectly visible, correct frame, correct green.
+- `h16839283 MaterialToolbar vis=1 frame=(0,0,360,64) bg=Some(-1706268)`
+  and `h50399893 MaterialToolbar vis=1 bg=Some(16777215)` — transparent-white.
+The visibility-propagation walk in materialize (guest.rs) hides children
+of invisible ancestors — if the AppBar descends from ToolbarSpecial, the
+WHOLE toolbar subtree is skipped in composition: nothing paints there,
+the window base shows white. On real Android the ToolbarSpecial is
+invisible but visible siblings/children in OTHER branches still paint —
+WAIT: crucial subtlety — visibility propagation is correct Android
+behavior, so if the AppBar truly descends from a vis=0 ancestor it
+should not paint on device either. Therefore the leaf is more likely:
+the ToolbarSpecial should NOT be vis=0 — the dex-side visibility flag
+is wrong (a setVisibility(VISIBLE) call dropped/misdispatched, or the
+initial XML visibility attr misread). ALSO the duplicate tree pair
+(h16838973+h50400465 both AppBarLayout vis=1) suggests TWO parallel
+trees — an old detached one and a live one — tree identity confusion.
+
+NEXT WINDOW FIRST ACTIONS (in order):
+1. Dump the full treedbg hierarchy around h16839567 with indentation —
+   confirm whether AppBarLayout really nests under ToolbarSpecial.
+2. grep the dex-side visibility writes: OVELO bgwrite-style logging for
+   setVisibility on ToolbarSpecial/AppBar handles — one probe.
+3. If the vis=0 is stale/wrong: find the setVisibility dispatch gap
+   (View.setVisibility int mapping — GONE=8/INVISIBLE=4/VISIBLE=0 —
+   check P_VIS write path for swapped constants!).
+   SUSPECT STRONGLY: vis constants — treedbg prints vis=0 meaning
+   VISIBLE in Android numbering — CHECK what treedbg's vis field means
+   before assuming! vis=0 might be VISIBLE and vis=1 INVISIBLE — the
+   leaf could be inverted everywhere in this analysis.
