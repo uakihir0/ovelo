@@ -5540,3 +5540,66 @@ define, allocate an opaque host shell — faithful to on-device reality where
 the class exists. App/dex classes still error strictly. jrpn's font-chain
 InstantiationException is gone (its remaining blank is a further leaf);
 the chain is shared by every app using support-v4/appcompat font resources.
+||||||| 03693d94
+
+## cont.883 — ROOT CAUSE CANDIDATE LOCKED: ToolbarSpecial vis=0 hides the entire toolbar subtree
+
+kp828 treedbg decisive lines:
+- `h16839567 ToolbarSpecial vis=0 frame=(0,0,360,780) bg=Some(-2297381)`
+  — the toolbar's ancestor is INVISIBLE (vis=0) yet spans the whole screen.
+- `h16838973 AppBarLayout vis=1 frame=(0,0,360,64) bg=Some(-1706268)` —
+  child of that subtree: perfectly visible, correct frame, correct green.
+- `h16839283 MaterialToolbar vis=1 frame=(0,0,360,64) bg=Some(-1706268)`
+  and `h50399893 MaterialToolbar vis=1 bg=Some(16777215)` — transparent-white.
+The visibility-propagation walk in materialize (guest.rs) hides children
+of invisible ancestors — if the AppBar descends from ToolbarSpecial, the
+WHOLE toolbar subtree is skipped in composition: nothing paints there,
+the window base shows white. On real Android the ToolbarSpecial is
+invisible but visible siblings/children in OTHER branches still paint —
+WAIT: crucial subtlety — visibility propagation is correct Android
+behavior, so if the AppBar truly descends from a vis=0 ancestor it
+should not paint on device either. Therefore the leaf is more likely:
+the ToolbarSpecial should NOT be vis=0 — the dex-side visibility flag
+is wrong (a setVisibility(VISIBLE) call dropped/misdispatched, or the
+initial XML visibility attr misread). ALSO the duplicate tree pair
+(h16838973+h50400465 both AppBarLayout vis=1) suggests TWO parallel
+trees — an old detached one and a live one — tree identity confusion.
+
+NEXT WINDOW FIRST ACTIONS (in order):
+1. Dump the full treedbg hierarchy around h16839567 with indentation —
+   confirm whether AppBarLayout really nests under ToolbarSpecial.
+2. grep the dex-side visibility writes: OVELO bgwrite-style logging for
+   setVisibility on ToolbarSpecial/AppBar handles — one probe.
+3. If the vis=0 is stale/wrong: find the setVisibility dispatch gap
+   (View.setVisibility int mapping — GONE=8/INVISIBLE=4/VISIBLE=0 —
+   check P_VIS write path for swapped constants!).
+   SUSPECT STRONGLY: vis constants — treedbg prints vis=0 meaning
+   VISIBLE in Android numbering — CHECK what treedbg's vis field means
+   before assuming! vis=0 might be VISIBLE and vis=1 INVISIBLE — the
+   leaf could be inverted everywhere in this analysis.
+
+## cont.884 — vis semantics confirmed: vis=0 IS invisible; treedbg structure shows toolbar subtree under invisible ToolbarSpecial
+
+guest.rs:1976 prints `info.visible as u8` — vis=1 visible, vis=0
+invisible. The treedbg indentation shows ToolbarSpecial(vis=0) at
+depth 3, AppBarLayout(vis=1) at depth 4, MaterialToolbar at depth 5 —
+the ENTIRE toolbar subtree nests under the invisible ToolbarSpecial,
+so the visibility-propagation walk skips everything: nothing paints
+the toolbar zone — exactly matching the white-window-base evidence.
+
+OPEN BRANCHES (next window, ordered):
+1. Is vis=0 CORRECT app behavior? KeePassDX may genuinely hide the
+   ToolbarSpecial on the entry screen (it appears post-unlock). If
+   yes, the white band is CORRECT rendering of the password-entry
+   screen state and the whole investigation was chasing a non-defect —
+   VERIFY by checking what the screen should look like: the reference
+   screenshots in docs/evidence (kp800 series) show the same screens.
+   Compare against the real app on-device screenshots if available.
+2. If incorrect: the setVisibility(VISIBLE) dex call never lands —
+   probe with visibility-write logging (P_VIS writes on the
+   ToolbarSpecial handle) — check the setVisibility dispatch +
+   GONE/INVISIBLE constant mapping.
+3. NOTE the duplicate parallel trees (h16838973 vs h50400465 both
+   AppBarLayout) — two competing hierarchies; tree-identity confusion
+   may itself be the leaf (the live tree's toolbar differs from the
+   dumped one).
