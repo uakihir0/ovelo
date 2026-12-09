@@ -9438,3 +9438,44 @@ appear (ref: truth-batch1 comparison in app-screenshots).
      otherwise functional screen — parallel work on items 2/3 (title
      metrics, 12px ratchet) may yield more user value per cycle.
 - 544 tests green; everything pushed through cont.978.
+
+## cont.960 — truth-comparison batch findings (gardine/amsprung/mediaphone)
+
+Patterns from the offline harvest batch:
+- gardine: appbar theme color CORRECT (crimson) but androidx.preference
+  settings rows (switches/sliders/color circles) never materialize —
+  preference-screen row inflation gap. The preference fragment inflates
+  (title text present) but row content missing.
+- amsprung: vector icons render correctly (star/clock) but positions
+  scatter — collapsing-toolbar layout breakdown; station rows with
+  transit badges absent (adapter-row depth or network data chain);
+  theme reads light vs reference dark.
+- mediaphone: empty-state fidelity HIGH — theme colors, FAB, typography
+  all correct; reference differences are pure state (populated vs empty).
+CONCLUSION: appbars/vector icons/theme colors are now broadly correct;
+the convergent gap family is ROW MATERIALIZATION (preference rows,
+adapter rows, nav-host content) — the RecyclerView/preference/fragment
+content depth owned by the measure/adapter parallel lane, plus the
+multi-dex kotlin-reflect leaf (cont.959).
+
+## cont.961 — tarnhelm: structure correct but rounded-card fill rasterization broken (gfx lane evidence)
+
+tarnhelm comparison is the cleanest possible isolation of a rendering
+defect: every structural element correct (row order, icons, texts incl.
+the actual status string "Working on EditText Menu, Copy Menu and
+Sharing Dialog mode" and "0 rule(s) recorded") but the rounded-corner
+card backgrounds rasterize as BLACK BLOBS with horizontal streak/ellipse
+artifacts instead of tinted rounded rectangles (green/pink in light
+theme). Text inside cards renders on top of the black. Not a layout or
+measure issue — the card bounds are correct; the fill path rasterization
+itself is broken (possible fill-rule/anti-alias path defect in rounded
+rect rendering). gfx pipeline lane, high-value concrete target.
+
+## cont.962 — census wave46: 24/24 render, zero blanks (ca0656ba)
+
+24 random packages, zero blanks — densest yet: teatimer 24376,
+languagepack.czech 5062, librecontactsbackup 2272, vibecheck 2140,
+appstow 1547, darknetcrawler 1567, tarnhelm 1355. Sparsest:
+murinelauncher 105, unmark 106, hugassist 106. Census waves 43-46
+combined: 112 random packages, zero true blanks (all zeros traced to
+Shizuku dependency or measurement artifacts).
