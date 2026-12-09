@@ -874,6 +874,26 @@ impl ApkResources {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_bool_resource_fixture() -> (Self, u32, u32) {
+        let false_id = 0x7f05_0001;
+        let true_id = 0x7f05_0002;
+        let mut res = Self::test_with_file(0x7f20_0002, "res/layout/x.xml", b"");
+        for (id, value) in [(false_id, 0), (true_id, 1)] {
+            res.type_names.insert(id, "bool".into());
+            res.entry_names.insert(id, if value == 0 { "disabled".into() } else { "enabled".into() });
+            res.entry_values.insert(
+                id,
+                EntryValue {
+                    data_type: 0x12,
+                    data: value,
+                    string: None,
+                },
+            );
+        }
+        (res, false_id, true_id)
+    }
+
     /// Small two-layer theme fixture: the base theme defines a color attr,
     /// while a parentless overlay defines nothing. Overlay composition must
     /// still resolve the base attr instead of treating the overlay as a
