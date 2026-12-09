@@ -13773,6 +13773,11 @@ fn context_call(
             );
             if let V::Ref(th) = t {
                 crate::jdk::pseudo_set(vm, cx, P_THEME_OBJ, V::Ref(th));
+                // Theme.getResources() reads this back — AOSP themes are
+                // always backed by the resources of their owning context.
+                const P_THEME_RES: u32 = u32::MAX - 940;
+                let res = context_resources(vm, cx);
+                crate::jdk::pseudo_set(vm, th, P_THEME_RES, res);
             }
             Some(Some(t))
         }
@@ -17679,6 +17684,21 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
 
 fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
+        ("Landroid/content/res/Resources$Theme;", "getResources") => {
+            // AOSP themes are backed by their owning context's resources —
+            // recorded on the theme object at creation in getTheme.
+            const P_THEME_RES: u32 = u32::MAX - 940;
+            let out = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => crate::jdk::pseudo_get(vm, h, P_THEME_RES),
+                    _ => None,
+                })
+                .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+                .unwrap_or_else(|| host(vm, "Landroid/content/res/Resources;", HostState::Empty));
+            Some(Some(out))
+        }
         (
             "Landroid/content/res/Configuration;"
             | "Landroid/util/TypedValue;"
