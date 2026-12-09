@@ -9789,3 +9789,10 @@ ZERO stubs and ZERO uncaught exceptions. The remaining sparse render is
 purely compose-depth — no defect outside the parallel compose lane
 remains for this app. The earlier gson/interface-ctor fix unblocked the
 lifecycle cascade; verified the window opens in the current build.
+
+## cont.974 — demomusix: same verified state as onelist
+
+Zero stubs, zero exceptions, full lifecycle to window-open. Kicker item
+2's three apps (onelist/demomusix/opensound) now all verified clean of
+in-lane defects — their sparse rendering is uniformly compose-depth,
+parallel lane. No further in-lane work exists for these apps.
