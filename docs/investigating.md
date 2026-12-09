@@ -9211,3 +9211,27 @@ screenshots at /repo/<pkg>/en-us/phoneScreenshots/NN.png — scale-compare
 against window captures. This is the quantitative visual-diff evidence
 the user directive demands, without needing an emulator.
 >>>>>>> f7713a8eeda1c711fc54cbe30b97cf7f67ba0ab3
+
+## cont.973 — image-scale path exonerated; the slabs are the BUTTON FACE color, not the icon (2026-12-10)
+
+- widget.rs image draw: fit=min(w/iw,h/ih).min(1.0) — scales down only,
+  centers — with correct 24x24 rasters the ICON cannot render oversized.
+  Strike the icon-scale hypothesis.
+- Therefore the oversized white squares ARE the button face itself:
+  draw_round_rect(face) paints before the image — a white face + white
+  icon = a solid white slab of the button's full bounds (matches the
+  capture exactly — squares at icon-button positions).
+- NEXT EXACT STEPS:
+  1. Trace face color selection in widget.rs for material3 icon buttons:
+     where bg_color absent/transparent, what fallback fires — the
+     material3 tonal icon-button should resolve colorSurfaceVariant-ish
+     tint; currently white. Correlate with the capture: the face region
+     is exactly the slab.
+  2. The vector icons themselves are white BY DESIGN — correct once the
+     face is dark/tinted. Verify against material3 defaults: standard
+     icon button = transparent face + colorOnSurfaceVariant icon (dark!)
+     — the TINT chain may be the real defect: the icon should be tinted
+     dark, not white — ic_content_copy_white is white-named but the
+     tint chain should override. Check tint application order vs
+     raster (tint applied at draw or bake time?).
+- Everything pushed through cont.973; 541+ tests green.
