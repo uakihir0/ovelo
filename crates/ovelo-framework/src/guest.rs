@@ -1532,7 +1532,8 @@ impl GuestUi {
                     }
                     if std::env::var("OVELO_BGWRITE").is_ok() {
                         let cd = match bg { V::Ref(dh) if dh != 0 => ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh)), _ => "null".into() };
-                        eprintln!("[bgwrite] guest-setBackground h{this} {} drawable={cd}", ovelo_dexrt::dbg_class_of_v(vm, V::Ref(this)));
+                        let mined = match bg { V::Ref(dh) if dh != 0 => ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR), _ => None };
+                        eprintln!("[bgwrite] guest-setBackground h{this} {} drawable={cd} mined={mined:?}", ovelo_dexrt::dbg_class_of_v(vm, V::Ref(this)));
                     }
                     ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE, bg);
                     let Some(rc) = ui.views.get(&this).cloned() else {
