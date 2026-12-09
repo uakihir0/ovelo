@@ -9909,3 +9909,15 @@ qz 0.279 vs 0.432 (ratio 0.65 — consistent with boot2 row collapse);
 flym 0.410 vs 0.552 (correct onboarding-vs-list state difference).
 coverage_ratio = cap/ref is now the primary quantitative fidelity
 signal; grid_diff retained as secondary.
+
+## cont.979 — quantified fidelity table: 85 apps compared
+
+docs/coverage-table.md — the first catalog-scale quantitative fidelity
+artifact. Distribution: ratio >= 0.7 (strong): 12 apps; 0.5-0.7
+(moderate): 9; < 0.5 (significant content gap): the majority — but
+state-difference caveats apply throughout. Ratios far above 1
+(nfcreader 4.97, speedtest 5.07) flag either duplication defects or
+richer runtime state than the reference — both worth review. The
+median structural density ratio sits near 0.5: on average ovelo renders
+about half the content cells of the reference. That is the honest
+quantified state of visual fidelity.
