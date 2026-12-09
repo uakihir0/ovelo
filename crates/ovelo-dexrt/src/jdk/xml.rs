@@ -937,7 +937,12 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     Some(match name {
         "getNodeType" => Some(V::I32(node_type)),
         "getNodeName" => Some(jdynstr(vm, &node_name)),
-        "getLocalName" => Some(jdynstr(vm, &node_name)),
+        "getLocalName" => {
+            // DOM Level 2: local name is the part after the prefix colon
+            // (the whole name when there is no prefix).
+            let local = node_name.rsplit(':').next().unwrap_or(&node_name);
+            Some(jdynstr(vm, local))
+        }
         "getNamespaceURI" | "getPrefix" => {
             // Resolve the node's prefix against xmlns declarations on
             // itself and its ancestors (innermost binding wins).
