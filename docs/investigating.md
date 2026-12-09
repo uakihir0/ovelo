@@ -9457,3 +9457,16 @@ the convergent gap family is ROW MATERIALIZATION (preference rows,
 adapter rows, nav-host content) — the RecyclerView/preference/fragment
 content depth owned by the measure/adapter parallel lane, plus the
 multi-dex kotlin-reflect leaf (cont.959).
+
+## cont.961 — tarnhelm: structure correct but rounded-card fill rasterization broken (gfx lane evidence)
+
+tarnhelm comparison is the cleanest possible isolation of a rendering
+defect: every structural element correct (row order, icons, texts incl.
+the actual status string "Working on EditText Menu, Copy Menu and
+Sharing Dialog mode" and "0 rule(s) recorded") but the rounded-corner
+card backgrounds rasterize as BLACK BLOBS with horizontal streak/ellipse
+artifacts instead of tinted rounded rectangles (green/pink in light
+theme). Text inside cards renders on top of the black. Not a layout or
+measure issue — the card bounds are correct; the fill path rasterization
+itself is broken (possible fill-rule/anti-alias path defect in rounded
+rect rendering). gfx pipeline lane, high-value concrete target.

@@ -68,3 +68,5 @@ bisected instead of rediscovered.
 | amsprung truth-compare | assets/amsprung-truth-compare.png | offline comparison from harvest batch |
 | gardine truth-compare | assets/gardine-truth-compare.png | offline comparison from harvest batch |
 | census45 | census45.txt | random-24 wave: zero:2 (sai.fdroid split-installer + shizuwall shizuku-dependent) low:5 mid:8 high:9 — geojoystick 1640, tessel 1731, livetempo 660, projectlaogai 630 |
+| tarnhelm truth-compare | assets/tarnhelm-truth-compare.png | structure fully correct (rows/icons/texts incl. live status string) but rounded-card fills rasterize as black streaked blobs — concrete rasterization defect isolated, cont.961 |
+| murinelauncher truth-compare | assets/murinelauncher-truth-compare.png | offline comparison from harvest batch |
