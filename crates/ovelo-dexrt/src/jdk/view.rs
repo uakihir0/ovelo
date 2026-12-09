@@ -497,6 +497,14 @@ const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 pub(crate) const P_ANIM_TARGET: u32 = u32::MAX - 604;
 pub(crate) const P_ANIM_ALPHA: u32 = u32::MAX - 605;
+/// ViewPropertyAnimator translationX/Y targets — recorded by the fluent
+/// calls and applied by the end task, mirroring P_ANIM_ALPHA. Without
+/// these the translation fluent calls were chain-swallowed but never
+/// animated: fossify's recording controls (cancel/confirm slide in from
+/// the screen edges) stayed frozen at their pre-animation positions
+/// (cont.842).
+pub(crate) const P_ANIM_TRANSX: u32 = u32::MAX - 662;
+pub(crate) const P_ANIM_TRANSY: u32 = u32::MAX - 663;
 const P_ANIM_START: u32 = u32::MAX - 606;
 pub(crate) const P_ANIM_END: u32 = u32::MAX - 607;
 pub(crate) const P_ANIM_DURATION: u32 = u32::MAX - 608;
@@ -4108,6 +4116,24 @@ pub(crate) fn animator_task_run(
             mark_layout_requested(vm, target);
         }
     }
+    if let V::Ref(target) = target {
+        if target != 0 {
+            for (akey, tkey, label) in [
+                (P_ANIM_TRANSX, P_TRANSX, "x"),
+                (P_ANIM_TRANSY, P_TRANSY, "y"),
+            ] {
+                if let Some(V::F32(v)) = live(vm, akey) {
+                    if crate::dbg_flag("OVELO_ALPHADBG") {
+                        eprintln!(
+                            "[alphadbg-write] animator end applies translation{label}={v} target=h{target}"
+                        );
+                    }
+                    pseudo_set(vm, target, tkey, V::F32(v));
+                    bump_invalid_seq(vm, target);
+                }
+            }
+        }
+    }
     if let Some(V::Ref(listener)) = live(vm, P_ANIM_LISTENER) {
         if listener != 0 {
             let _ = vm.call_virtual(listener, "onAnimationEnd", &[target]);
@@ -5031,7 +5057,24 @@ pub(crate) fn call(
             // chaining even where the host renderer does not yet model the
             // animated property. Swallowing them as void breaks the chain
             // before `start()` (Aegis' FAB menu never became visible).
-            "scaleX" | "scaleY" | "translationX" | "translationY" | "translationZ" | "rotation"
+            "translationX" | "translationY" => {
+                let v = match args.get(1).copied().unwrap_or(V::F32(0.0)) {
+                    V::F32(f) => f,
+                    V::I32(bits) => f32::from_bits(bits as u32),
+                    V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                    V::F64(f) => f as f32,
+                    _ => 0.0,
+                };
+                let key = if name == "translationX" { P_ANIM_TRANSX } else { P_ANIM_TRANSY };
+                pseudo_set(vm, this, key, V::F32(v));
+                // Auto-start like alpha: arming the property begins the
+                // animation without an explicit start() (AOSP).
+                if !matches!(pseudo_get(vm, this, P_ANIM_END_TASK), Some(V::Ref(t)) if t != 0) {
+                    let _ = call(vm, class, "start", sig, args)?;
+                }
+                Some(Some(args[0]))
+            }
+            "scaleX" | "scaleY" | "translationZ" | "rotation"
             | "rotationX" | "rotationY" | "x" | "y" | "alphaBy" | "scaleXBy" | "scaleYBy"
             | "translationXBy" | "translationYBy" | "translationZBy" | "rotationBy"
             | "rotationXBy" | "rotationYBy" | "xBy" | "yBy" | "zBy" => Some(Some(args[0])),
@@ -5138,7 +5181,7 @@ pub(crate) fn call(
                 let mut end_task_h = 0;
                 let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                 if let V::Ref(task_h) = task {
-                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_END, P_ANIM_LISTENER] {
+                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_TRANSX, P_ANIM_TRANSY, P_ANIM_END, P_ANIM_LISTENER] {
                         if let Some(v) = pseudo_get(vm, this, key) {
                             pseudo_set(vm, task_h, key, v);
                         }
