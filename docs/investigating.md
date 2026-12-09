@@ -7569,3 +7569,51 @@ format family, java.time core — all OBJ-lump excavations.
      LL. If MCV width is 0dp match_constraint the solver dependency is
      confirmed as the chain; if match_parent the framework fallback is
      implicated instead.
+
+## type_desc_cache cross-thread race (me.zhanghai.android.files abort)
+
+Fresh-scan evidence (2026-12-10, post-#762 binary): main thread panics
+`RefCell already borrowed` at lib.rs:2493 (`borrow_mut().insert`) — read
+borrows outstanding at insert time. Single-threaded reentrancy is
+IMPOSSIBLE here: the `if let` scrutinee borrow at :2489 drops before
+`dex_of` runs, and recursive re-entry never overlaps borrows. The panic
+requires a second thread inside the cache — confirmed cross-thread.
+
+Mutex-discipline analysis (jni.rs):
+
+- All JNI env fns reach the Vm through `jni::vm()` → `vm_lock()` —
+  a pthread recursive mutex with FIFO policy; no bypass of FALLBACK_VM
+  exists outside `vm()`.
+- `host_thunk` wraps every env table entry and restores host TLS before
+  Rust env code runs, so `VM_DEPTH_TLS` reads inside `vm_lock` are
+  correct on JNI threads.
+- The interpreter takes `vm_lock` per `invoke` (lib.rs ~9246) and drops
+  all levels in `without_vm_lock` during `call_native`; the design
+  comment admits a second window: JNI threads can own the Vm
+  "between dispatches".
+
+Prime suspect: `without_vm_lock` unlock/relock count `n` comes from
+`VM_DEPTH_TLS`. If that count ever diverges from the true recursion
+depth (unbalanced guard, guest-TLS-window corruption on a path that
+misses host_thunk, or offload-thread handoff), the unlock loop either
+under-releases (deadlock) or over-releases the recursive mutex —
+over-release leaves the mutex fully unowned while the interpreter still
+executes, letting a JNI thread in concurrently: exactly the observed
+race. The hashbrown "Went past end of probe sequence" corruption seen
+in earlier sessions is consistent with concurrent HashMap mutation.
+
+Dead ends ruled out: fallback-vm bypass (none), env-fn TLS corruption
+(host_thunk covers the table), single-thread reentrancy (impossible).
+
+Candidate directions for a dedicated session:
+1. Audit every `vm_lock`/`VmLock` drop pairing, especially offload
+   (jni.rs ~2728 `jni_offload`) and the `without_vm_lock` callers, for
+   depth accounting drift; consider asserting `VM_DEPTH_TLS` equals the
+   pthread mutex recursion count at unlock time.
+2. Consider making the memo caches (`type_desc_cache`,
+   `proto_sig_cache`) per-thread or lock-free so a mutex-discipline
+   failure degrades instead of aborting — note `thread_local` is
+   dangerous under the guest-TCB window, so per-thread storage must key
+   off something TLS-independent.
+3. Reproduce with `me.zhanghai.android.files` cold boot; the crash is
+   intermittent (~50% of boots in fresh scan).
