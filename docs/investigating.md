@@ -3154,6 +3154,20 @@ black band below the content in captures is the macOS window shadow
 included by screencapture -l, not clipped content. The regex bottom-bar
 instance not yet re-verified; the narrow-width observation stands but
 truncation at window bottom edge appears resolved for gmdice.
+
+UPDATE 2 (apk-next3): decisive measurements. `w.logical_size()` feeds
+layout exactly the window's true content size (verified 360x780 at
+runtime via OVELO_WINSIZE_DBG) — the truncation is NOT a host metrics
+bug. regex's key row still overflows at both 640 and 780 heights
+unchanged: the app measures its content taller than the window and
+bottom-anchored rows land partially outside — a measure/layout-semantics
+leaf (parallel sessions' measure family), not window geometry. Host
+default portrait window changed 640 → 780 (phone-like 19.5:9); gmdice
+and fossify canaries render correctly at the new height. Input
+conversion correction: capture→input is pure offset (60,79) at scale
+1.0, not the 1.311 scaling recorded before — screencapture includes the
+macOS window shadow (~56px sides) which previously masqueraded as a
+scale factor.
 ### cont.815 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
