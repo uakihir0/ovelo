@@ -6822,3 +6822,43 @@ kp869 msrdbg evidence:
 - Icons render WHITE even at correct size — tint/color chain for menu
   icons still open (toolbar icons should be dark-on-green per theme).
 - Title 10px divergence + position (x=159 mid-toolbar) still open.
+||||||| 4ab1bfb2
+
+## cont.895 — RESOLVED: androidx loader null chain was never the loader
+
+The countforme-class blank-app leaf is CLOSED. Full decode chain:
+
+1. `Lj/o2;.a` (ResourceManagerInternal.loadDrawableInternal) contains ONLY
+   the cache machinery — WeakHashMap per-context `Lm/h` containers keyed by
+   `(assetCookie << 32) | data`. For any non-special resource id it
+   correctly returns null; the general inflation lives in the CALLER.
+2. `Lj/o2;.d` (getDrawable) decoded: verify-once flag; on first entry it
+   loads abc_vector_test (0x7f07004f) through the full pipeline and applies
+   the self-test: null → throw; instanceof Lr0/a → pass; else
+   getClass().getName().equals("android.graphics.drawable.VectorDrawable")
+   → pass; else throw.
+3. The pipeline was CORRECT all along end-to-end: getValue fills
+   TypedValue (type=3, data=0x78, assetCookie=1 — readback verified via
+   OVELO_TRACE_FIELD), `a` misses cache and returns null as designed,
+   `Context.getDrawable` fallback fires and returns the host platform
+   VectorDrawable (verified: `-> Ref(462) cls=Landroid/graphics/drawable/VectorDrawable;`).
+4. THE LEAF: `Object.getClass` on that host object. The intrinsic in
+   lib.rs resolves the class through the dex type index — but
+   `Landroid/graphics/drawable/VectorDrawable;` is a framework type the
+   countforme dex NEVER references, so type_index_of fails, ci=GX_NONE,
+   and the class mirror is garbage. getName on it never even reaches the
+   lang.rs arm (explaining the phantom "silent" null — nothing was null;
+   the name comparison simply compared garbage).
+   Fix: when ci==GX_NONE fall back to `jdk::class_obj` (string-backed host
+   Class form); class_desc_of already handles both mirror forms, so
+   getName then returns the exact dotted name and equals() passes.
+
+Result: countforme boots with ZERO exceptions and renders its full
+Material UI (1282 colors). The entire investigation chain documented in
+cont.891-894 resolved to a one-line-category getClass hole. Lesson:
+**"silent null" hypotheses were wrong — the object was never null; the
+failure was identity/metadata fidelity of host framework types absent
+from the dex type table.** getClass fidelity for non-dex types is a
+cross-cutting contract: anything doing reflection on host framework
+objects (kotlin reflection, Gson type adapters, androidx internals)
+depends on it.

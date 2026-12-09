@@ -6138,6 +6138,14 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             &["Landroid/os/BaseBundle;", "Landroid/os/Parcelable;", OBJ]
         }
         "Landroid/os/Parcelable;" | "Landroid/os/Parcel;" | "Landroid/os/IBinder;" => &[OBJ],
+        // Nested parcelable creator interfaces: ClassLoaderCreator
+        // extends Creator — compose/runtime snapshot states and custom
+        // view saved-state hierarchies check-cast dex CREATOR
+        // implementations to Creator through this chain.
+        "Landroid/os/Parcelable$ClassLoaderCreator;" => {
+            &["Landroid/os/Parcelable$Creator;", OBJ]
+        }
+        "Landroid/os/Parcelable$Creator;" => &[OBJ],
         "Landroid/os/Binder;" => &["Landroid/os/IBinder;", OBJ],
         "Landroid/os/Looper;"
         | "Landroid/os/Handler;"
