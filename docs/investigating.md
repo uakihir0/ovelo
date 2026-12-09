@@ -7610,7 +7610,6 @@ NEXT EXACT STEPS:
    metrics family.
 
 Session state: 533+1/28 tests green, all pushed through cont.940.
-||||||| 330904b3
 
 ## cont.913 — fragment-arguments hypothesis eliminated (timedsilence)
 
@@ -7661,3 +7660,44 @@ in the mid-density pool — confirming the frontier moved to depth.
 - Probe kptm2 in flight with correct OVELO_TEXTMEAS — next window:
   grep text size/width pairs during form measurement; zero-width or
   size-12-only patterns discriminate.
+||||||| 2ced7312
+
+## cont.915 — sliderPage put never happens (mapdbg decisive probe)
+
+OVELO_MAPDBG=sliderPage on timedsilence: ZERO puts and zero gets for the
+fragment-arguments key — the AppIntroFragment.newInstance(sliderPage)
+path NEVER RUNS, yet fragments exist (onCreateView x26) and log "Slide
+null". Conclusion: fragments are instantiated through a path that bypasses
+newInstance — most likely androidx FragmentFactory's reflective no-arg
+instantiation, which cannot supply arguments. That is the leaf: either
+(a) the dex-side newInstance call chain dies before reaching the bundle
+put (silent exception upstream), or (b) the fragments come from factory
+instantiation because the dex FragmentManager state machine diverges.
+Discriminator for the next session: METHDBG=newInstance positive hits
+(count them; if >0 the factory path theory dies).
+
+## cont.916 — reflective-only instantiation confirmed
+
+METHDBG=newInstance timedsilence: 7 hits ALL java/lang/reflect/
+Constructor.newInstance — the STATIC FACTORY AppIntroFragment.newInstance
+never runs. Reflective instantiation happens (7x) — if those are the
+slide fragments, they are born argument-less (matches "Slide null").
+Who reflectively instantiates fragments on a fresh boot? androidx
+FragmentFactory — normally only for RESTORE. Hypothesis: the dex
+FragmentManager's state machine treats initial population as restore,
+or AppIntro's slide-adding chain itself uses reflection upstream.
+Next: disassemble how timedsilence MainActivity adds slides (the
+SliderPagerBuilder path — string present in dex) and trace whether
+addSlide ever runs.
+
+## cont.917 — adapter anatomy fully decoded: pure-dex ArrayList backing
+
+timedsilence uses its own MainActivity$ScreenSlidePagerAdapter (NOT
+AppIntro's slide API) backed by `elements: ArrayList` — getItem/getCount
+are direct list accesses, pure dex, perfectly faithful. The original
+count-mismatch throw was therefore pure TIMING: populate ran while
+elements was still empty. The notifyChanged fix already eliminates it
+(verified 21->0). What remains is only the rendering depth of the
+fragment views: fragments instantiate and onCreateView fires — the
+attachment of fragment-created views into the host-visible tree inside
+the androidx ViewPager pages is the sole remaining leaf.
