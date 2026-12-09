@@ -587,6 +587,8 @@ const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
 const P_EDIT_SEL_START: u32 = u32::MAX - 616;
 const P_EDIT_SEL_END: u32 = u32::MAX - 617;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
+const P_COMPOSE_START: u32 = u32::MAX - 639;
+const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
 const P_FOCUSABLE: u32 = u32::MAX - 5048;
 const P_ENABLED: u32 = u32::MAX - 5051;
@@ -2691,7 +2693,6 @@ pub(crate) fn dex_view_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
                     if ag != 0 && anchor != 0 {
                         if let Some((al, at, ar, ab)) = raw_frame_of(vm, anchor) {
                             if ar > al && ab > at {
-                                let (_cw, _chh) = (frame.2 - frame.0, frame.3 - frame.1);
                                 let ml = lp_field_t(vm, lp, "leftMargin", "I").map(i32v).unwrap_or(0);
                                 let mt = lp_field_t(vm, lp, "topMargin", "I").map(i32v).unwrap_or(0);
                                 let mr = lp_field_t(vm, lp, "rightMargin", "I").map(i32v).unwrap_or(0);
@@ -4490,6 +4491,11 @@ pub(crate) fn call(
         let desc = class_of(vm, V::Ref(this));
         is_cursor_adapter_desc(vm, &desc)
     };
+    if input_connection_target(vm, this).is_some() {
+        if let Some(r) = input_connection_builtin(vm, this, name, args) {
+            return Ok(Some(r));
+        }
+    }
     Ok(match name {
         // ArrayAdapter.createFromResource(context, textArrayResId, resource).
         // The framework implementation resolves the resource array and then
@@ -7286,44 +7292,7 @@ pub(crate) fn call(
                 eprintln!("[keydbg] getText h{this} class={} -> {cur:?}", class_of(vm, V::Ref(this)));
             }
             if edit {
-                let text = match raw {
-                    // Android normalizes setText(null) to the empty editable;
-                    // getText never exposes a null CharSequence.
-                    Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
-                    Some(v) => text_value_string(vm, v).unwrap_or_default(),
-                    // Constructors consume the inflated android:text attr
-                    // internally in AOSP. The runtime keeps that attr in
-                    // P_ATTRS when no dex setText call ran, so expose the
-                    // same initial value instead of an empty Editable.
-                    None => attr_find(vm, this, "text")
-                        .and_then(|v| text_value_string(vm, v))
-                        .unwrap_or_default(),
-                };
-                let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
-                let editable = match cached {
-                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
-                    _ => {
-                        let v = host(
-                            vm,
-                            "Landroid/text/SpannableStringBuilder;",
-                            HostState::StrBuf(String::new()),
-                        );
-                        if let V::Ref(h) = v {
-                            pseudo_set(vm, this, P_EDIT_TEXT_OBJ, V::Ref(h));
-                        }
-                        v
-                    }
-                };
-                if let V::Ref(h) = editable {
-                    if let Some(Obj::Host {
-                        state: HostState::StrBuf(buf),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        *buf = text;
-                    }
-                }
-                editable
+                input_editable_object(vm, this)
             } else {
                 match raw {
                     Some(V::Ref(0)) | Some(V::I32(0)) => jstr(vm, ""),
@@ -7700,6 +7669,15 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "setInputType" => {
+            pseudo_set(
+                vm,
+                this,
+                P_INPUT_TYPE,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
+        }
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
                 if parent != 0 {
@@ -8067,12 +8045,19 @@ pub(crate) fn call(
         }
         // Residual notes surface (cont.559 tail) — text-input state
         // queries, attr/pseudo-backed:
-        "getInputType" => Some(Some(V::I32(
-            pseudo_get(vm, this, P_INPUT_TYPE)
-                .map(i32v)
-                .or_else(|| attr_find(vm, this, "inputType").map(i32v))
-                .unwrap_or(0),
+        "getInputType" => Some(Some(V::I32(text_input_type(vm, this)))),
+        "onCheckIsTextEditor" => Some(Some(V::I32(
+            (is_text_view(vm, this)
+                && text_input_type(vm, this) != 0
+                && view_enabled_state(vm, this)) as i32,
         ))),
+        "onCreateInputConnection" if is_text_view(vm, this) => {
+            let editor = match args.get(1).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            Some(Some(create_text_input_connection(vm, this, editor)))
+        }
         "getSystemUiVisibility" => Some(Some(V::I32(
             pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
         ))),
@@ -10032,7 +10017,6 @@ pub(crate) fn call(
         | "setTransitionName"
         | "setImportantForAccessibility"
         | "setAccessibilityLiveRegion"
-        | "setInputType"
         | "setError"
         | "setMovementMethod"
         | "setMarqueeRepeatLimit"
@@ -18450,6 +18434,408 @@ pub(crate) fn current_focus_in_activity(vm: &Vm, activity: u32) -> u32 {
         .into_iter()
         .find_map(|root| focused_tree(vm, root, 0))
         .unwrap_or(0)
+}
+
+fn is_text_view(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    desc.contains("TextView") || vm.extends_named(&desc, "TextView")
+}
+
+fn text_input_type(vm: &Vm, h: u32) -> i32 {
+    pseudo_get(vm, h, P_INPUT_TYPE)
+        .map(i32v)
+        .or_else(|| attr_find(vm, h, "inputType").map(i32v))
+        .unwrap_or(if is_edit_text(vm, h) { 1 } else { 0 })
+}
+
+fn write_named_field(vm: &mut Vm, h: u32, owner: &str, name: &str, v: V) {
+    if let Some(fidx) = vm.field_index_of(owner, name).map(|g| vm.canon_field(g)) {
+        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(fidx, v);
+        }
+    }
+}
+
+fn editor_info_write(vm: &mut Vm, editor: u32, name: &str, key: u32, v: V) {
+    pseudo_set(vm, editor, key, v);
+    write_named_field(vm, editor, "Landroid/view/inputmethod/EditorInfo;", name, v);
+}
+
+fn input_text_string(vm: &Vm, view: u32) -> String {
+    pseudo_get(vm, view, P_TEXT)
+        .or_else(|| attr_find(vm, view, "text"))
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default()
+}
+
+fn utf16_len(text: &str) -> i32 {
+    text.encode_utf16().count() as i32
+}
+
+fn input_selection(vm: &Vm, view: u32, len: i32) -> (i32, i32) {
+    let pos = |key: u32| {
+        pseudo_get(vm, view, key)
+            .map(i32v)
+            .unwrap_or(len)
+            .clamp(0, len)
+    };
+    (pos(P_EDIT_SEL_START), pos(P_EDIT_SEL_END))
+}
+
+fn create_text_input_connection(vm: &mut Vm, view: u32, editor: u32) -> V {
+    let input_type = text_input_type(vm, view);
+    if input_type == 0 || !view_enabled_state(vm, view) {
+        return V::Ref(0);
+    }
+    let text = input_text_string(vm, view);
+    let len = utf16_len(&text);
+    let (sel_start, sel_end) = input_selection(vm, view, len);
+    if editor != 0 {
+        let mut ime_options = pseudo_get(vm, view, P_IME_OPTIONS)
+            .map(i32v)
+            .or_else(|| attr_find(vm, view, "imeOptions").map(i32v))
+            .unwrap_or(0);
+        if ime_options & 0xff == 0 {
+            ime_options |= 6; // EditorInfo.IME_ACTION_DONE
+        }
+        if input_type & 0x20000 != 0 {
+            ime_options |= 0x4000_0000; // EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        }
+        editor_info_write(vm, editor, "inputType", P_EI_INPUT_TYPE, V::I32(input_type));
+        editor_info_write(vm, editor, "imeOptions", P_EI_IME_OPTIONS, V::I32(ime_options));
+        editor_info_write(vm, editor, "initialSelStart", P_EI_INITIAL_SEL_START, V::I32(sel_start));
+        editor_info_write(vm, editor, "initialSelEnd", P_EI_INITIAL_SEL_END, V::I32(sel_end));
+        editor_info_write(vm, editor, "initialCapsMode", P_EI_INITIAL_CAPS_MODE, V::I32(0));
+        let hint = pseudo_get(vm, view, P_HINT)
+            .or_else(|| attr_find(vm, view, "hint"))
+            .and_then(|v| text_value_string(vm, v))
+            .map(|h| jdynstr(vm, &h))
+            .unwrap_or(V::Ref(0));
+        editor_info_write(vm, editor, "hintText", P_EI_HINT_TEXT, hint);
+        let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+        let pkg_v = jstr(vm, &pkg);
+        editor_info_write(vm, editor, "packageName", P_EI_PACKAGE_NAME, pkg_v);
+        let field_id = pseudo_get(vm, view, P_VIEW_ID).map(i32v).unwrap_or(0);
+        editor_info_write(vm, editor, "fieldId", P_EI_FIELD_ID, V::I32(field_id));
+    }
+    let conn = host(
+        vm,
+        "Landroid/view/inputmethod/BaseInputConnection;",
+        HostState::Empty,
+    );
+    if let V::Ref(ch) = conn {
+        pseudo_set(vm, ch, P_TARGET, V::Ref(view));
+    }
+    conn
+}
+
+fn input_connection_target(vm: &Vm, conn: u32) -> Option<u32> {
+    if conn == 0 {
+        return None;
+    }
+    let desc = class_of(vm, V::Ref(conn));
+    if !desc.contains("InputConnection") {
+        return None;
+    }
+    match pseudo_get(vm, conn, P_TARGET) {
+        Some(V::Ref(target)) if target != 0 => Some(target),
+        _ => None,
+    }
+}
+
+fn commit_input_units(
+    vm: &mut Vm,
+    view: u32,
+    units: &[u16],
+    start: i32,
+    removed: i32,
+    added: i32,
+    cursor: i32,
+) {
+    let new_text = String::from_utf16_lossy(units);
+    let old_text = input_text_string(vm, view);
+    let old_v = jdynstr(vm, &old_text);
+    notify_before_text_watchers(vm, view, old_v, start, removed, added);
+    let new_v = jdynstr(vm, &new_text);
+    set_text_value(vm, view, new_v);
+    let _ = input_editable_object(vm, view);
+    let len = utf16_len(&new_text);
+    let cursor = cursor.clamp(0, len);
+    pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(cursor));
+    pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(cursor));
+    notify_text_changed_watchers(vm, view, new_v, start, removed, added);
+    notify_search_query_changed(vm, view, new_v);
+}
+
+fn replace_input_units(
+    vm: &mut Vm,
+    view: u32,
+    start: usize,
+    end: usize,
+    replacement: &str,
+    cursor: usize,
+) {
+    let text = input_text_string(vm, view);
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    let start = start.min(units.len());
+    let end = end.min(units.len()).max(start);
+    let replacement_units: Vec<u16> = replacement.encode_utf16().collect();
+    let added = replacement_units.len();
+    let removed = end - start;
+    units.splice(start..end, replacement_units.iter().copied());
+    commit_input_units(
+        vm,
+        view,
+        &units,
+        start as i32,
+        removed as i32,
+        added as i32,
+        cursor as i32,
+    );
+}
+
+fn input_edit_span(vm: &Vm, target: u32, len: i32) -> (i32, i32) {
+    let compose_start = pseudo_get(vm, target, P_COMPOSE_START).map(i32v).unwrap_or(-1);
+    let compose_end = pseudo_get(vm, target, P_COMPOSE_END).map(i32v).unwrap_or(-1);
+    if compose_start >= 0 && compose_end >= compose_start && compose_end <= len {
+        return (compose_start, compose_end);
+    }
+    input_selection(vm, target, len)
+}
+
+fn input_connection_replace_selection(
+    vm: &mut Vm,
+    target: u32,
+    replacement: String,
+    new_cursor_position: i32,
+    composing: bool,
+) -> bool {
+    let text = input_text_string(vm, target);
+    let len = utf16_len(&text);
+    let (ss, se) = input_edit_span(vm, target, len);
+    let a = ss.min(se) as usize;
+    let b = ss.max(se) as usize;
+    let replacement_len = replacement.encode_utf16().count();
+    let cursor = if new_cursor_position > 0 {
+        a + replacement_len + (new_cursor_position as usize).saturating_sub(1)
+    } else {
+        a.saturating_sub(new_cursor_position.unsigned_abs() as usize)
+    };
+    replace_input_units(vm, target, a, b, &replacement, cursor);
+    if composing {
+        pseudo_set(vm, target, P_COMPOSE_START, V::I32(a as i32));
+        pseudo_set(vm, target, P_COMPOSE_END, V::I32((a + replacement_len) as i32));
+    } else {
+        pseudo_set(vm, target, P_COMPOSE_START, V::I32(-1));
+        pseudo_set(vm, target, P_COMPOSE_END, V::I32(-1));
+    }
+    true
+}
+
+fn is_high_surrogate(u: u16) -> bool {
+    (0xd800..0xdc00).contains(&u)
+}
+
+fn is_low_surrogate(u: u16) -> bool {
+    (0xdc00..0xe000).contains(&u)
+}
+
+fn utf16_back_codepoints(units: &[u16], mut pos: usize, mut count: usize) -> usize {
+    while count > 0 && pos > 0 {
+        pos -= 1;
+        if pos > 0 && is_low_surrogate(units[pos]) && is_high_surrogate(units[pos - 1]) {
+            pos -= 1;
+        }
+        count -= 1;
+    }
+    pos
+}
+
+fn utf16_forward_codepoints(units: &[u16], mut pos: usize, mut count: usize) -> usize {
+    while count > 0 && pos < units.len() {
+        if is_high_surrogate(units[pos]) && pos + 1 < units.len() && is_low_surrogate(units[pos + 1]) {
+            pos += 1;
+        }
+        pos += 1;
+        count -= 1;
+    }
+    pos
+}
+
+fn input_connection_delete(
+    vm: &mut Vm,
+    target: u32,
+    before: usize,
+    after: usize,
+    code_points: bool,
+) -> bool {
+    let text = input_text_string(vm, target);
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let len = units.len() as i32;
+    let (ss, se) = input_selection(vm, target, len);
+    let a = ss.min(se).max(0) as usize;
+    let b = ss.max(se).max(0) as usize;
+    let (start, end) = if code_points {
+        (
+            utf16_back_codepoints(&units, a, before),
+            utf16_forward_codepoints(&units, b, after),
+        )
+    } else {
+        (a.saturating_sub(before), (b + after).min(units.len()))
+    };
+    let removed_before = a - start;
+    if end > b {
+        replace_input_units(vm, target, b, end, "", b);
+    }
+    if start < a {
+        replace_input_units(vm, target, start, a, "", start);
+    }
+    if removed_before > 0 || end > b {
+        let adj = removed_before as i32;
+        pseudo_set(vm, target, P_EDIT_SEL_START, V::I32((ss - adj).clamp(0, len)));
+        pseudo_set(vm, target, P_EDIT_SEL_END, V::I32((se - adj).clamp(0, len)));
+    }
+    true
+}
+
+fn input_editable_object(vm: &mut Vm, view: u32) -> V {
+    let text = input_text_string(vm, view);
+    let editable = match pseudo_get(vm, view, P_EDIT_TEXT_OBJ) {
+        Some(v @ V::Ref(h)) if h != 0 => v,
+        _ => {
+            let v = host(
+                vm,
+                "Landroid/text/SpannableStringBuilder;",
+                HostState::StrBuf(String::new()),
+            );
+            if let V::Ref(h) = v {
+                pseudo_set(vm, view, P_EDIT_TEXT_OBJ, V::Ref(h));
+            }
+            v
+        }
+    };
+    if let V::Ref(h) = editable {
+        pseudo_set(vm, h, P_EDITABLE_TARGET, V::Ref(view));
+        if let Some(Obj::Host {
+            state: HostState::StrBuf(buf),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            *buf = text;
+        }
+    }
+    editable
+}
+
+fn input_connection_builtin(vm: &mut Vm, conn: u32, name: &str, args: &[V]) -> Option<Option<V>> {
+    let target = input_connection_target(vm, conn)?;
+    match name {
+        "commitText" | "setComposingText" => {
+            let replacement = args.get(1).copied().map(|v| cs_text_arg(vm, v)).unwrap_or_default();
+            let ncp = args.get(2).copied().map(i32v).unwrap_or(1);
+            let composing = name == "setComposingText";
+            Some(Some(V::I32(input_connection_replace_selection(
+                vm, target, replacement, ncp, composing,
+            ) as i32)))
+        }
+        "deleteSurroundingText" | "deleteSurroundingTextInCodePoints" => {
+            let before = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize;
+            let after = args.get(2).copied().map(i32v).unwrap_or(0).max(0) as usize;
+            Some(Some(V::I32(input_connection_delete(
+                vm,
+                target,
+                before,
+                after,
+                name == "deleteSurroundingTextInCodePoints",
+            ) as i32)))
+        }
+        "setSelection" => {
+            let text = input_text_string(vm, target);
+            let len = utf16_len(&text);
+            let start = args.get(1).copied().map(i32v).unwrap_or(0).clamp(0, len);
+            let end = args.get(2).copied().map(i32v).unwrap_or(start).clamp(0, len);
+            pseudo_set(vm, target, P_EDIT_SEL_START, V::I32(start));
+            pseudo_set(vm, target, P_EDIT_SEL_END, V::I32(end));
+            Some(Some(V::I32(1)))
+        }
+        "setComposingRegion" => {
+            let text = input_text_string(vm, target);
+            let len = utf16_len(&text);
+            let start = args.get(1).copied().map(i32v).unwrap_or(0).clamp(0, len);
+            let end = args.get(2).copied().map(i32v).unwrap_or(start).clamp(0, len);
+            pseudo_set(vm, target, P_COMPOSE_START, V::I32(start));
+            pseudo_set(vm, target, P_COMPOSE_END, V::I32(end));
+            Some(Some(V::I32(1)))
+        }
+        "finishComposingText" => {
+            pseudo_set(vm, target, P_COMPOSE_START, V::I32(-1));
+            pseudo_set(vm, target, P_COMPOSE_END, V::I32(-1));
+            Some(Some(V::I32(1)))
+        }
+        "closeConnection" => {
+            pseudo_set(vm, target, P_COMPOSE_START, V::I32(-1));
+            pseudo_set(vm, target, P_COMPOSE_END, V::I32(-1));
+            Some(None)
+        }
+        "getTextBeforeCursor" | "getTextAfterCursor" | "getSelectedText" => {
+            let text = input_text_string(vm, target);
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let len = units.len() as i32;
+            let (ss, se) = input_selection(vm, target, len);
+            let a = ss.min(se).max(0) as usize;
+            let b = ss.max(se).max(0) as usize;
+            let out = match name {
+                "getSelectedText" => {
+                    if a == b {
+                        return Some(Some(V::Ref(0)));
+                    }
+                    String::from_utf16_lossy(&units[a..b])
+                }
+                "getTextBeforeCursor" => {
+                    let n = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize;
+                    String::from_utf16_lossy(&units[a.saturating_sub(n)..a])
+                }
+                _ => {
+                    let n = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize;
+                    String::from_utf16_lossy(&units[b..(b + n).min(units.len())])
+                }
+            };
+            Some(Some(jdynstr(vm, &out)))
+        }
+        "getCursorCapsMode" => Some(Some(V::I32(0))),
+        "getEditable" => Some(Some(input_editable_object(vm, target))),
+        "performEditorAction" => {
+            let action = args.get(1).copied().unwrap_or(V::I32(0));
+            let handled = match pseudo_get(vm, target, P_EDITOR_LISTENER) {
+                Some(V::Ref(listener)) if listener != 0 => vm
+                    .call_virtual(
+                        listener,
+                        "onEditorAction",
+                        &[V::Ref(target), action, V::Ref(0)],
+                    )
+                    .ok()
+                    .flatten()
+                    .map(|v| i32v(v) != 0)
+                    .unwrap_or(false),
+                _ => false,
+            };
+            Some(Some(V::I32(handled as i32)))
+        }
+        "beginBatchEdit" | "endBatchEdit" | "clearMetaKeyStates" => Some(Some(V::I32(1))),
+        "commitCompletion"
+        | "commitCorrection"
+        | "commitContent"
+        | "performContextMenuAction"
+        | "performPrivateCommand"
+        | "reportFullscreenMode"
+        | "requestCursorUpdates"
+        | "sendKeyEvent" => Some(Some(V::I32(0))),
+        "getExtractedText" | "getSurroundingText" | "getHandler" => Some(Some(V::Ref(0))),
+        _ => None,
+    }
 }
 
 /// Ask a view for the InputConnection the system IME would use and keep
@@ -27269,6 +27655,293 @@ mod tests {
         assert!(
             matches!(dup, Ok(Some(Some(V::I32(1))))),
             "an application-context view must use the base theme, not the activity overlay"
+        );
+    }
+
+    #[test]
+    fn textview_input_connection_honors_editor_state_and_editor_info() {
+        let mut vm = test_vm();
+        let params = ["Landroid/view/inputmethod/EditorInfo;"];
+        let plain = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let editor = vm.alloc_host("Landroid/view/inputmethod/EditorInfo;", HostState::Empty);
+        let out = vm
+            .call_virtual_sig(plain, "onCreateInputConnection", &params, &[V::Ref(editor)])
+            .expect("plain TextView input-connection probe");
+        assert!(
+            matches!(out, Some(V::Ref(0))),
+            "a non-editable TextView must answer null like AOSP"
+        );
+
+        let edit = vm.alloc_host("Landroid/widget/EditText;", HostState::Empty);
+        let initial = jdynstr(&mut vm, "abc");
+        set_text_value(&mut vm, edit, initial);
+        pseudo_set(&mut vm, edit, P_EDIT_SEL_START, V::I32(1));
+        pseudo_set(&mut vm, edit, P_EDIT_SEL_END, V::I32(3));
+        let editor = vm.alloc_host("Landroid/view/inputmethod/EditorInfo;", HostState::Empty);
+        let out = vm
+            .call_virtual_sig(edit, "onCreateInputConnection", &params, &[V::Ref(editor)])
+            .expect("EditText input-connection probe");
+        let Some(V::Ref(conn)) = out else {
+            panic!("enabled EditText must create an InputConnection")
+        };
+        assert_ne!(conn, 0);
+        let owner = "Landroid/view/inputmethod/EditorInfo;";
+        assert_eq!(
+            crate::jdk::ifield(&vm, editor, owner, "inputType"),
+            Some(V::I32(1)),
+            "an otherwise unconfigured EditText uses TYPE_CLASS_TEXT"
+        );
+        assert_eq!(
+            crate::jdk::ifield(&vm, editor, owner, "initialSelStart"),
+            Some(V::I32(1))
+        );
+        assert_eq!(
+            crate::jdk::ifield(&vm, editor, owner, "initialSelEnd"),
+            Some(V::I32(3))
+        );
+        let Some(V::I32(ime)) = crate::jdk::ifield(&vm, editor, owner, "imeOptions") else {
+            panic!("imeOptions must be an int")
+        };
+        assert_eq!(ime & 0xff, 6, "unspecified single-line action becomes DONE");
+
+        let check = vm
+            .call_virtual_sig(edit, "onCheckIsTextEditor", &[], &[])
+            .expect("onCheckIsTextEditor");
+        assert!(matches!(check, Some(V::I32(1))));
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/EditText;",
+            "setEnabled",
+            "(Z)V",
+            &[V::Ref(edit), V::I32(0)],
+        );
+        let out = vm
+            .call_virtual_sig(edit, "onCreateInputConnection", &params, &[V::Ref(editor)])
+            .expect("disabled EditText input-connection probe");
+        assert!(
+            matches!(out, Some(V::Ref(0))),
+            "a disabled editor must not create an input connection"
+        );
+    }
+
+    #[test]
+    fn input_connection_commits_reads_and_deletes_around_selection() {
+        let mut vm = test_vm();
+        let edit = vm.alloc_host("Landroid/widget/EditText;", HostState::Empty);
+        let initial = jdynstr(&mut vm, "hello");
+        set_text_value(&mut vm, edit, initial);
+        let editor = vm.alloc_host("Landroid/view/inputmethod/EditorInfo;", HostState::Empty);
+        let out = vm
+            .call_virtual_sig(
+                edit,
+                "onCreateInputConnection",
+                &["Landroid/view/inputmethod/EditorInfo;"],
+                &[V::Ref(editor)],
+            )
+            .expect("create input connection");
+        let Some(V::Ref(conn)) = out else {
+            panic!("enabled EditText must create an InputConnection")
+        };
+        assert_ne!(conn, 0);
+
+        let bang = jdynstr(&mut vm, "!");
+        let committed = vm
+            .call_virtual_sig(
+                conn,
+                "commitText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[bang, V::I32(1)],
+            )
+            .expect("commitText");
+        assert!(matches!(committed, Some(V::I32(1))));
+        assert_eq!(input_text_string(&vm, edit), "hello!");
+        assert_eq!(pseudo_get(&vm, edit, P_EDIT_SEL_START), Some(V::I32(6)));
+
+        let selected = vm
+            .call_virtual_sig(conn, "setSelection", &["I", "I"], &[V::I32(1), V::I32(4)])
+            .expect("setSelection");
+        assert!(matches!(selected, Some(V::I32(1))));
+        let sel = vm
+            .call_virtual_sig(conn, "getSelectedText", &["I"], &[V::I32(0)])
+            .expect("getSelectedText")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(sel.as_deref(), Some("ell"));
+
+        let replacement = jdynstr(&mut vm, "E");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "commitText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[replacement, V::I32(1)],
+            )
+            .expect("replace selection");
+        assert_eq!(input_text_string(&vm, edit), "hEo!");
+        let before = vm
+            .call_virtual_sig(conn, "getTextBeforeCursor", &["I", "I"], &[V::I32(20), V::I32(0)])
+            .expect("getTextBeforeCursor")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(before.as_deref(), Some("hE"));
+        let after = vm
+            .call_virtual_sig(conn, "getTextAfterCursor", &["I", "I"], &[V::I32(20), V::I32(0)])
+            .expect("getTextAfterCursor")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(after.as_deref(), Some("o!"));
+
+        let deleted = vm
+            .call_virtual_sig(
+                conn,
+                "deleteSurroundingText",
+                &["I", "I"],
+                &[V::I32(1), V::I32(0)],
+            )
+            .expect("deleteSurroundingText");
+        assert!(matches!(deleted, Some(V::I32(1))));
+        assert_eq!(input_text_string(&vm, edit), "ho!");
+        let before = vm
+            .call_virtual_sig(conn, "getTextBeforeCursor", &["I", "I"], &[V::I32(20), V::I32(0)])
+            .expect("post-delete readback")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(before.as_deref(), Some("h"));
+    }
+
+    #[test]
+    fn input_connection_composing_region_utf16_and_disjoint_delete() {
+        let mut vm = test_vm();
+        let edit = vm.alloc_host("Landroid/widget/EditText;", HostState::Empty);
+        let initial = jdynstr(&mut vm, "hello");
+        set_text_value(&mut vm, edit, initial);
+        let editor = vm.alloc_host("Landroid/view/inputmethod/EditorInfo;", HostState::Empty);
+        let out = vm
+            .call_virtual_sig(
+                edit,
+                "onCreateInputConnection",
+                &["Landroid/view/inputmethod/EditorInfo;"],
+                &[V::Ref(editor)],
+            )
+            .expect("create input connection");
+        let Some(V::Ref(conn)) = out else {
+            panic!("enabled EditText must create an InputConnection")
+        };
+
+        let composing = jdynstr(&mut vm, "xy");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "setComposingText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[composing, V::I32(1)],
+            )
+            .expect("setComposingText");
+        assert_eq!(input_text_string(&vm, edit), "helloxy");
+        let commit = jdynstr(&mut vm, "Z");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "commitText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[commit, V::I32(1)],
+            )
+            .expect("commit over composing text");
+        assert_eq!(
+            input_text_string(&vm, edit),
+            "helloZ",
+            "commitText must replace the active composing region, not append after it"
+        );
+
+        let initial = jdynstr(&mut vm, "a😀z");
+        set_text_value(&mut vm, edit, initial);
+        let _ = vm
+            .call_virtual_sig(conn, "setSelection", &["I", "I"], &[V::I32(3), V::I32(3)])
+            .expect("select after surrogate pair");
+        let x = jdynstr(&mut vm, "X");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "commitText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[x, V::I32(1)],
+            )
+            .expect("insert after surrogate pair");
+        assert_eq!(input_text_string(&vm, edit), "a😀Xz");
+
+        let initial = jdynstr(&mut vm, "abcdef");
+        set_text_value(&mut vm, edit, initial);
+        let _ = vm
+            .call_virtual_sig(conn, "setSelection", &["I", "I"], &[V::I32(2), V::I32(4)])
+            .expect("select cd");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "deleteSurroundingText",
+                &["I", "I"],
+                &[V::I32(1), V::I32(1)],
+            )
+            .expect("delete around selection");
+        assert_eq!(input_text_string(&vm, edit), "acdf");
+        let sel = vm
+            .call_virtual_sig(conn, "getSelectedText", &["I"], &[V::I32(0)])
+            .expect("read surviving selection")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(
+            sel.as_deref(),
+            Some("cd"),
+            "deleting outside a selection must preserve the selected text"
+        );
+    }
+
+    #[test]
+    fn input_connection_editable_tracks_view_text_in_both_directions() {
+        let mut vm = test_vm();
+        let edit = vm.alloc_host("Landroid/widget/EditText;", HostState::Empty);
+        let initial = jdynstr(&mut vm, "abc");
+        set_text_value(&mut vm, edit, initial);
+        let editor = vm.alloc_host("Landroid/view/inputmethod/EditorInfo;", HostState::Empty);
+        let out = vm
+            .call_virtual_sig(
+                edit,
+                "onCreateInputConnection",
+                &["Landroid/view/inputmethod/EditorInfo;"],
+                &[V::Ref(editor)],
+            )
+            .expect("create input connection");
+        let Some(V::Ref(conn)) = out else {
+            panic!("enabled EditText must create an InputConnection")
+        };
+        let editable = vm
+            .call_virtual_sig(conn, "getEditable", &[], &[])
+            .expect("getEditable");
+        let Some(V::Ref(editable_h)) = editable else {
+            panic!("input connection must expose an editable")
+        };
+
+        let _ = vm
+            .call_virtual_sig(editable_h, "append", &["C"], &[V::I32('!' as i32)])
+            .expect("append through editable");
+        assert_eq!(
+            input_text_string(&vm, edit),
+            "abc!",
+            "mutating the exposed editable must update the owning editor"
+        );
+
+        let suffix = jdynstr(&mut vm, "?");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "commitText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[suffix, V::I32(1)],
+            )
+            .expect("commit through input connection");
+        assert_eq!(input_text_string(&vm, edit), "abc!?");
+        let editable_text = vm
+            .call_virtual_sig(editable_h, "toString", &[], &[])
+            .expect("editable toString")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(
+            editable_text.as_deref(),
+            Some("abc!?"),
+            "an already exposed editable must observe input-connection writes"
         );
     }
 

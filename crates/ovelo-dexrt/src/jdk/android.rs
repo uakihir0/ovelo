@@ -7719,7 +7719,9 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
-    } else if class.ends_with("LayoutParams;")
+    } else if class == "Landroid/view/inputmethod/InputConnection;"
+        || class == "Landroid/view/inputmethod/BaseInputConnection;"
+        || class.ends_with("LayoutParams;")
         || view::is_viewish(vm, class, args)
         || class == "Landroid/widget/Filter;"
         || matches!(args.first(), Some(V::Ref(h)) if *h != 0 && vm.assignable_desc(&class_of(vm, V::Ref(*h)), "Landroid/widget/Filter;"))
@@ -17996,6 +17998,31 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/content/res/ColorStateList;", "valueOf") => {
             Some(Some(host(vm, class, HostState::Slot(args[0]))))
         }
+        ("Landroid/content/res/ColorStateList;", "isStateful") => Some(Some(match args[0] {
+            // AOSP: stateful when any state spec row carries bits, or
+            // there is more than one row — a lone empty (default-only)
+            // row is NOT stateful. Flat `valueOf` colors have no rows
+            // at all and report false, matching AOSP's one-entry list.
+            V::Ref(h) => {
+                let rows: Vec<V> = match pseudo_get(vm, h, P_CSL_STATES) {
+                    Some(V::Ref(outer)) => match vm.heap.get(outer) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let row_len = |r: V| match r {
+                    V::Ref(inner) => match vm.heap.get(inner) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let stateful = rows.len() > 1 || rows.iter().any(|r| row_len(*r) > 0);
+                V::I32(stateful as i32)
+            }
+            _ => V::I32(0),
+        })),
         ("Landroid/content/res/ColorStateList;", "getDefaultColor") => Some(Some(match args[0] {
             V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
             v => v,

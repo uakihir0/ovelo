@@ -20101,3 +20101,31 @@ Unblocked path once approved: `revyl` cloud emulator session → install
 pinned K-9 apk (sha256 f2b7f38371f331636a5100bbc89b1c0bf8996548246c3a7966f13b188c897876)
 → capture the same onboarding screens the canonical pins cover →
 pixel/structure diff vs ovelo captures → fidelity fixes.
+
+## cont.823 — popup internal-placement leaf: re-drive machinery verified present, leaf isolated to dex compose-space anchor resolution
+
+Static verification of the popup re-layout machinery (no probe — gates
+occupied the window): the rescue sweep DOES re-drive measure+layout of
+popup roots whenever P_LAYOUT_REQ is set (lib.rs sweep_popup_frames),
+mark_layout_requested propagates the flag up the ancestor chain on the
+0->1 transition (view.rs:2155-2159), and the flag clears inside the
+measure/layout pass (view.rs:9164/9169) plus the sweep's own
+clear_layout_requested — so host-side re-layout after recomposition is
+NOT missing. Consequence: the cont.816 leaf (content child stuck at
+(0,0,25,25), start handle rendering in the top-left corner while the
+end handle placed correctly) is isolated to INSIDE the dex compose
+execution: either (a) the anchor coordinate the position provider
+computes resolves to (0,0) for the start handle — the selection-start
+offset's coordinate lookup in the compose text layout returning zeros
+where the end lookup succeeds — or (b) the handle placement inside the
+compose layout pass executes in compose-space and never becomes a view
+frame at all, making the (0,0,25,25) inner frame a red herring and the
+true failure the anchor computation. Probe design (next window-free
+slot): OVELO_POPDBG + METHDBG filter on PopupLayout position-provider
+methods (providePopupBounds/anchor coordinate reads) during the
+longpress-selection sequence, discriminating (a) vs (b) by whether the
+anchor coordinates in dex are zeros or correct. If (a): the leaf joins
+the text-layout coordinate lookup family (same machinery as
+getOffsetForHorizontal — measured-advance fidelity, cont.821). Note:
+the selhandle-verify gate itself may already pass post longpress fix —
+it has not been re-run since; verify first before deep-diving.

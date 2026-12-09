@@ -29,8 +29,19 @@ def compare(pkg, fdref=os.path.expanduser('~/ovelo-work/fdref'),
             base='/Users/devin/repos/ovelo/docs/app-screenshots', page=1):
     mine_p = os.path.join(base, pkg, 'main.png')
     if not os.path.exists(mine_p): return None
-    truth, tf = load_truth(fdref, pkg, page)
-    if truth is None: return None
+    # truth page-1 is not always the main screen (drawer open, mid-flow
+    # states) — evaluate every available page and keep the closest pairing.
+    cands = sorted(f for f in os.listdir(fdref) if f.startswith(pkg + '_'))
+    if not cands: return None
+    best = None
+    for f in cands[:4]:
+        r = _compare_one(pkg, os.path.join(fdref, f), mine_p, f)
+        if r and (best is None or r['mean'] < best['mean']):
+            best = r
+    return best
+
+def _compare_one(pkg, truth_path, mine_p, tf):
+    truth = Image.open(truth_path).convert('RGB')
     full = Image.open(mine_p).convert('RGB')
     w, h = full.size
     mine = content_crop(full.crop((0, 32, w, h)))
