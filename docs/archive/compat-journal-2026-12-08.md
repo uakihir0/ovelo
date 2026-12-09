@@ -20511,3 +20511,48 @@ pathological retry loop or faithful app behavior has been invisible;
 the next boot probe answers that and decides whether the cascade
 should exist at all (algorithmic root fix) rather than merely cost
 less (fast paths).
+
+## cont.840 — longpress selection dead: non-focusable popup windows stole key dispatch (root cause + fix)
+
+Third full suite after the fast-path segment: 9/12 with longpress and
+selhandle both FAIL reading 'helloworld' (X never landed) and captures
+pixel-identical between the two gates. Discriminator chain:
+
+1. Capture evidence: the selection handles DO appear (end-handle below
+   the text, start-handle at the top-left cont.823 position) — selection
+   commits (updateSelection sel 6/11 = "world" in the keydbg trace), but
+   the text is entirely unchanged afterward: X neither replaces nor
+   inserts anywhere.
+2. NO_SWTFAST=1 run (all five cascade fast paths disabled) FAILS
+   identically — the fast paths are INNOCENT; the regression came from
+   elsewhere (timing shifts or parallel-lane changes merely exposed it).
+3. KEYDBG trace isolates the exact mechanism: keystrokes for "hello
+   world" dispatch to the activity's AndroidComposeView and commitText
+   lands; after the selection handles materialize, the X down/up events
+   scan `focused_edit=None`, the input-connection scan picks the POPUP's
+   own compose view (`input conn h0 view h…` — conn zero), and the root
+   dispatch loop tries `PopupLayout` FIRST (scan order reversed, popup
+   roots appended last). Keys die in the popup composition, which has no
+   input connection and no text field.
+
+Upstream semantics: compose selection-handle popups are non-focusable
+windows — PopupProperties precomputes flags = 262152 (0x40008) for
+focusable=false (dex-verified in the K-9 build: bit 0x8
+FLAG_NOT_FOCUSABLE set; focusable=true dropdowns get 0x40000 with the
+bit clear). Non-focusable windows never receive key events; focus stays
+with the previous window.
+
+Fix: capture `WindowManager.LayoutParams.flags` at addView/
+updateViewLayout into P_POPUP_FLAGS (MAX-660 — first attempt at 629
+collided with P_DRAWABLE_STATE_CACHE and was caught by the
+pseudo_slot_uniqueness integration test), and skip key-inert popup
+roots in both the input-connection scan and the key dispatch loop.
+Touch hit-testing is unchanged — handles remain draggable.
+
+Verification: identical input script, keys now dispatch to the activity
+ViewGroup roots and the gate detector reads "hellox" — PASS. dexrt
+527/527 + integration 1/1 green.
+
+Also: voicerecorder-verify harness fix — the mic tap fired at a fixed
+15s wall time regardless of boot state; now gated on waitidle 2000 like
+the K-9 editing gates.
