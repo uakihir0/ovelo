@@ -1727,6 +1727,42 @@ mod chain_probe {
     }
 
     #[test]
+    #[test]
+    fn vector_raster_probe() {
+        // Rasterize the entry-toolbar vectors and dump alpha coverage —
+        // a correctly rasterized small icon is mostly transparent; the
+        // white-slab rendering suggests a solid or mis-scaled raster.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [0x7f080044u32, 0x7f0800ffu32] {
+            eprintln!("vector {id:#x} name={:?}", res.entry_name(id));
+            let rv = crate::jdk::vector::rctx_standalone(res, 0x7f100001);
+            match crate::jdk::vector::drawable_bitmap(rv, id) {
+                Some((w, h, px)) => {
+                    let total = (w * h) as usize;
+                    let mut opaque = 0usize;
+                    for p in px.chunks(4) { if p[3] > 128 { opaque += 1; } }
+                    eprintln!("  raster {w}x{h} opaque={opaque}/{total} ({:.0}%)", opaque as f64 / total.max(1) as f64 * 100.0);
+                    // ASCII art downsampled to 24 cols
+                    if w > 0 && h > 0 && w <= 64 && h <= 64 {
+                        for y in 0..h {
+                            let mut line = String::new();
+                            for x in 0..w {
+                                let a = px[((y * w + x) * 4 + 3) as usize];
+                                line.push(if a > 128 { '#' } else if a > 20 { '+' } else { '.' });
+                            }
+                            eprintln!("  {line}");
+                        }
+                    }
+                }
+                None => eprintln!("  NO RASTER"),
+            }
+        }
+    }
+
     fn ctl_toolbar_layout_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -2042,32 +2078,6 @@ mod chain_probe {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn vector_raster_probe() {
-        // Do the toolbar/tab icon vectors rasterize to non-empty pixels?
-        let home = std::env::var("HOME").unwrap();
-        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
-        let Ok(bytes) = std::fs::read(&path) else {
-            eprintln!("apk not present — skipping");
-            return;
-        };
-        let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = crate::jdk::vector::rctx_standalone(&res, 0x7f120146);
-        // icon ids seen in the entry/group layouts: nav icon, tab icons, copy icons
-        for id in [2131230995u32, 2131230988, 2131231012, 2131230968, 2131230996, 2131230990, 2131230940, 2131231019] {
-            let name = res.entry_name(id).unwrap_or("?");
-            let r = crate::jdk::vector::drawable_bitmap(rv, id);
-            match r {
-                Some((w, h, px)) => {
-                    let nonzero = px.chunks(4).filter(|c| c[3] != 0).count();
-                    let total = (w * h) as usize;
-                    eprintln!("vec {id} {name}: {w}x{h} alpha-px {nonzero}/{total}");
-                }
-                None => eprintln!("vec {id} {name}: NO RASTER"),
             }
         }
     }
