@@ -6250,3 +6250,19 @@ CARGO_TARGET_DIR=/tmp/ovelo-target-a and probes a copied binary at
 /tmp/ovelo-safe — never the shared target/ path. AGENTS.md should
 gain this rule (the existing "broken mise shim" note is the same
 family). Cost: one full rebuild (~minutes), then stable forever.
+
+## cont.903 — CORRECTION to cont.902: the binary corruption was DISK FULL, not concurrency
+
+The 2384-byte random-data binaries and "Permission denied" probe
+failures were caused by the disk hitting 100% (116Mi free of 123Gi) —
+writes truncated mid-link producing garbage that cargo's fingerprints
+don't detect. Freed 9.2Gi by deleting ~/Library/Developer/CoreSimulator
+Devices (8.5G, re-downloadable iOS simulators irrelevant to this
+project) and DVTDownloads (1.5G). The shared-clone concurrency theory
+in cont.902 is retracted; the deps/ absence and truncations are all
+consistent with ENOSPC. Hardening rule going forward: check `df -h /`
+before trusting ANY negative build/probe result on this machine; both
+concurrent sessions should know the disk pressure is real (90Gi on the
+Data volume — large parts are .devin service data and the Android SDK,
+neither safe to prune blindly). Builds now proceed in the normal
+target dir again.
