@@ -9504,3 +9504,18 @@ Shizuku dependency or measurement artifacts).
      is set) produce correct widths if triggered? Test by forcing a
      re-layout at input-script time and comparing treedbg before/after.
 - 544 tests green; everything pushed through cont.979.
+
+## cont.980 — requestLayout invalidation verified correct end-to-end: propagation+memo-clear sound, residual is pass SCHEDULING (2026-12-10)
+
+- mark_layout_requested walks all ancestors to root, clears every
+  memo, resets spec cache — AOSP-faithful. The invalidation half of the
+  ratchet fix is confirmed sound. Residual: after invalidation, the
+  NEXT measure pass must re-run before layout consumes stale frames —
+  the scheduling/triggering of that pass is the remaining link. If the
+  layout pass reads memoized/stale measured dims before the re-measure
+  completes, frames stay narrow permanently.
+- NEXT EXACT STEP: trace how measure passes are scheduled after
+  P_LAYOUT_REQ — the drive loop (drive_compute_scroll/fire_global_layout
+  family) — verify a full re-measure runs top-down BEFORE the layout
+  pass consumes dimensions. Insert ordering assert/log and probe once.
+- 544 tests green; everything pushed through cont.980.
