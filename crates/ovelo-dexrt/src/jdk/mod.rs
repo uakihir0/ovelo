@@ -271,6 +271,10 @@ pub(crate) const P_MSG_WHAT: u64 = 0xFFFD_FEE8;
 pub(crate) const P_LAYERS: u64 = 0xFFFD_FEE9;
 /// A `DrawableWrapper`/`InsetDrawable`'s wrapped drawable.
 pub(crate) const P_WRAPPED_DRAWABLE: u64 = 0xFFFD_FF31;
+/// Marks a drawable used as a RippleDrawable mask. Masks constrain the
+/// ripple effect but are not content and must not be bitmap-walked as
+/// the drawable's rendered image.
+pub(crate) const P_RIPPLE_MASK: u64 = 0xFFFD_FF32;
 /// `Message.arg1`/`arg2` int payloads — separate keys so they don't
 /// alias `what`.
 pub(crate) const P_MSG_ARG1: u64 = 0xFFFD_FEEA;

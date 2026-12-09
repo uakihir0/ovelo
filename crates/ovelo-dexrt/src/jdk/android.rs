@@ -20013,6 +20013,11 @@ fn graphics_call(
                     .into_iter()
                     .filter(|v| !matches!(v, V::Ref(0)))
                     .collect::<Vec<_>>();
+                if let V::Ref(mask_h) = mask {
+                    if mask_h != 0 {
+                        pseudo_set(vm, mask_h, P_RIPPLE_MASK, V::I32(1));
+                    }
+                }
                 let layers = arr(vm, "Landroid/graphics/drawable/Drawable;", children);
                 pseudo_set(vm, *this, P_LAYERS, layers);
             }
@@ -21649,7 +21654,7 @@ pub(crate) fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<
             continue;
         }
         let V::Ref(h) = cur else { continue };
-        if !seen.insert(h) {
+        if !seen.insert(h) || pseudo_get(vm, h, P_RIPPLE_MASK).is_some() {
             continue;
         }
         match vm.heap.get(h) {
