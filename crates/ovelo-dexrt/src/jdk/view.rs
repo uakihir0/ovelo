@@ -10565,6 +10565,22 @@ pub(crate) fn call(
             };
             if let (Some(cf), V::Ref(cv)) = (content_frame_of(vm, this), content) {
                 attach(vm, cf, V::Ref(cv));
+                if crate::dbg_flag("OVELO_DLGDBG") && cv != 0 {
+                    // Post-attach structural truth: does the tree the
+                    // window just received carry the abc panel ids the
+                    // AlertController setupView chain will look up?
+                    let pp = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.id_named("parentPanel"))
+                        .unwrap_or(0) as i32;
+                    let mut ids = String::new();
+                    dump_ids(vm, cv, 0, &mut ids);
+                    eprintln!(
+                        "[dlgdbg] win h{this} post-attach content h{cv} parentPanel({pp:#x})_in_tree={} cf h{cf}\n{ids}",
+                        pp != 0 && find_in_tree(vm, cv, pp).is_some()
+                    );
+                }
                 // The renderer keys content off the owning Activity's
                 // P_CONTENT — mirror it there (the window's owner was
                 // stored on P_TARGET by window_of).

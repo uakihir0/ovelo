@@ -5924,3 +5924,42 @@ Dialog.show — check whether setupView can execute before the
 setContentView completion in ovelo's dispatch order (e.g. if
 setContentView is posted/deferred through a looper but setupView runs
 inline). If yes — that's the ordering leaf, no race needed.
+
+## cont.895 — BREAKTHROUGH: abc dialog content never inflates — theme-attr resolution failure aborts dex inflation
+
+kp844 post-attach structural proof: the dialog window's sub-decor
+(FitWindowsFrameLayout) installs with ContentFrameLayout(0x1020002)
+**kids=0** — EMPTY. The abc dialog content never lands inside. The
+companion TRACE_THROW evidence shows WHY: during the dex-side
+inflation, AppCompatDelegateImpl.onCreateView → AppCompatViewInflater
+→ AppCompatImageView.<init> → AppCompatBackgroundHelper.
+loadFromAttributes → TintTypedArray.getColorStateList THROWS
+NotFoundException "resource id 0x1010030" — the exception propagates
+out of createView and the whole inflation aborts, leaving the empty
+content frame. setupView then misses parentPanel → the NPE. The
+"timing-dependent" character: whether the abort happens depends on
+which widgets the inflation reaches before the throw — the ordering
+varies with boot state.
+
+0x1010030 = android framework attr colorForeground. The leaf: the
+typed-array/attr resolution stores the RAW framework attr id where
+real Android resolves the theme attribute reference (?attr/…) to a
+concrete color/colorStateList resource BEFORE the dex code reads it.
+TintTypedArray.getColorStateList then tries to load the attr id as a
+color resource — impossible — NotFoundException. This family hits
+EVERY appcompat widget whose background/text/ tint attrs reference
+theme attrs — far beyond the dialog (also explains the
+onCreateOptionsMenu findItem NPE family seen in the same trace and
+likely missing/wrong-colored widgets across apps).
+
+NEXT (the actual fix): find where inflation-time AttributeSet values
+are materialized into TypedArray items (typed_array/entry_v chain in
+view.rs) and resolve Value::Reference entries that point at ATTR ids
+(0x0101xxxx framework attrs and app attrs) through the active theme to
+their concrete values before the dex consumer reads them. The theme
+resolution machinery exists (theme_color_apk/theme layers); the gap
+is wiring it into the typed-array population. Regression test:
+inflate-time attr referencing a theme color must resolve to the
+theme's color, not the raw attr id — plus the abc dialog inflation
+must complete with non-empty ContentFrameLayout (extend the cont.893
+test with a dex-side-style resolution pass).
