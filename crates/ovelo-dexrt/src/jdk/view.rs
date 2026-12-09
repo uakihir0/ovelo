@@ -2368,7 +2368,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                 }
                             }
                             if bgdbg {
-                                eprintln!("[bgdbg] h{h} ctor def_attr={def_attr:#x} def_res={def_res:#x} theme={theme:#x} -> {:?}", ev_out.as_ref().map(|e| (e.data_type, format!("{:#x}", e.data))));
+                                static CTOR_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(u32, u32, u32)>>> =
+                                    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+                                if CTOR_LOGGED.lock().unwrap().insert((h, def_attr, def_res)) {
+                                    eprintln!("[bgdbg] h{h} ctor def_attr={def_attr:#x} def_res={def_res:#x} theme={theme:#x} -> {:?}", ev_out.as_ref().map(|e| (e.data_type, format!("{:#x}", e.data))));
+                                }
                             }
                             return ev_out
                                 .and_then(|ev| match ev.data_type {
