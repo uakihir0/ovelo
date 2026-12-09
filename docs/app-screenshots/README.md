@@ -74,3 +74,4 @@ bisected instead of rediscovered.
 | librecontactsbackup truth-compare | assets/librecontactsbackup-truth-compare.png | compose rows fully materialize (texts/values/links all correct) but dark theme renders light — theme-inversion leaf, cont.966 |
 | expense truth-compare | assets/expense-truth-compare.png | near-total compose collapse: only FAB correct vs rich dark dashboard reference |
 | truth batch3 extras | assets/nanji-truth-compare.png | offline batch from census46 captures: mindfulscale, hebrew, app, randomname, nanji also in assets/ |
+| truth batch4 (15 apps, grid_diff) | assets/flym-truth-compare.png | flym 0.206: exact teal theme match, correct onboarding render; nav buttons unstyled white circles. batch incl. vlc 0.338, kurdish 0.390, dhizuku 0.260 — cont.976 |

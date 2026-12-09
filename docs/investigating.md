@@ -9839,3 +9839,14 @@ VLC renders (912), ashell 1842, signalsense 1618, nellessen 6781,
 paintroid 479, omninotes 441. Waves 46-49: 95/96 render, single zero
 (glucosio — splash-stall, scheduler lane). The sparse tail is now
 dominated by compose-depth and empty-first-run states.
+
+## cont.976 — truth batch4 with grid_diff scores: 15 comparisons
+
+flym 0.206 (best): correct first-run onboarding render — teal theme
+EXACTLY matches reference, typography correct; state difference
+(onboarding vs article list) dominates the score. Quantifiable defect:
+onboarding navigation buttons render as plain white circles — unstyled,
+missing icons. vlc 0.338, privacyfriendlyboardgameclock 0.346, kurdish
+0.390, dhizuku 0.260, hypezigapp 0.249, v2compose 0.250. Worst: sync
+0.749, foss(omninotes) 0.584 — pending review whether state or defect.
+grid_diff is now the standard quantifier in truth evidence.
