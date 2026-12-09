@@ -7895,6 +7895,42 @@ adapter mutations), optionally keeping a deferred host re-drive at
 first layout instead of drive-at-setAdapter. This is the culmination
 leaf for all ViewPager-onboarding apps.
 
+## cont.943 — setText-invalidation + SETTEXT_DEX both landed/falsified visually; solver spread is the remaining explanation (2026-12-10)
+
+- Landed: setText now requests layout + invalidates measure memo (AOSP
+  semantics, regression test, 537 green) — correct regardless.
+- Landed: measureText CharSequence/range variant extraction.
+- kpst probe (setText invalidation): visual unchanged.
+- kpsd probe (OVELO_SETTEXT_DEX=1 — dex-side mText populated): visual
+  unchanged. The dex text measure path is NOT the difference either.
+- Every incremental hypothesis now falsified except the structural one:
+  on real Android the form width comes from the CL solver's
+  match_constraint spread behavior — 0dp children under AT_MOST parents
+  get measured at the constraint width (spread) rather than wrap-content,
+  breaking the circular dependency. ovelo's dex solver execution
+  degenerates for a reason inside the solver's dependency-graph/host-
+  surface interaction. This is now the single remaining theory consistent
+  with ALL evidence (EXACTLY propagation correct where inputs correct,
+  constraints resolve, texts measure fine elsewhere, memo/invalidation/
+  dex-text all falsified).
+- CONCRETE NEXT (next window, high confidence): implement the AOSP
+  MATCH_CONSTRAINT_SPREAD measurement semantic host-side: in
+  measure_child, when parent extends ConstraintLayout AND child lp_w==0
+  AND parent spec is AT_MOST, offer the child AT_MOST (not wrap) — the
+  solver then reads a wide measurement and the circularity breaks.
+  Actually simpler correct approximation: treat lp 0dp width under CL as
+  match_parent in ALL parent spec modes — currently the conversion is
+  unconditional lp 0→-1 (already landed) — verify it fires in the MCV
+  case: MCV's inner LL lp — if it is NOT 0dp but match_parent the
+  conversion is irrelevant and the circularity is real even on AOSP —
+  meaning real Android MUST get width from intrinsic content — implying
+  the intrinsic-width-of-empty-fields theory again: the escape on real
+  android would be EditText hint width. FINAL discriminating experiment:
+  host-side measure-floor experiment — TextInputLayout hint width floor
+  in leaf measure — one probe tells whether intrinsic width alone
+  rescues the layout. If yes, implement hint-width measurement properly.
+||||||| d0274e33
+
 ## cont.925 — THE arm never fires: zero setAdapter debug lines
 
 Decisive: OVELO_VIEWDBG probe shows ZERO "[viewdbg] setAdapter" lines —
