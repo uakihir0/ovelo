@@ -56,6 +56,12 @@ def _compare_one(pkg, truth_path, mine_p, tf):
     mean = float(d.mean())
     p30 = float((d < 30).mean() * 100)
     p100 = float((d < 100).mean() * 100)
+    # brightness delta: large gaps mean the truth was captured in dark mode
+    # and the probe in light (DayNight correct behavior) — a theme-state
+    # artifact, not a layout defect.
+    tb = float(np.asarray(t2.convert('L')).mean())
+    mb = float(np.asarray(m2.convert('L')).mean())
+    bdelta = abs(tb - mb)
     # heatmap: white=match, red=diff
     heat = np.clip(d.astype(np.float32) / 3.0, 0, 255).astype(np.uint8)
     him = np.zeros((H, tw, 3), dtype=np.uint8)
@@ -64,7 +70,7 @@ def _compare_one(pkg, truth_path, mine_p, tf):
     out.paste(t2, (0, 0)); out.paste(m2, (tw + 8, 0)); out.paste(Image.fromarray(him), (tw * 2 + 16, 0))
     outp = os.path.expanduser(f'~/ovelo-work/compares/strict_{pkg}.png')
     out.save(outp)
-    return dict(pkg=pkg, mean=round(mean, 1), p30=round(p30, 1), p100=round(p100, 1), sheet=outp, truth=tf)
+    return dict(pkg=pkg, mean=round(mean, 1), p30=round(p30, 1), p100=round(p100, 1), sheet=outp, truth=tf, bdelta=round(bdelta, 1))
 
 if __name__ == '__main__':
     pkgs = sys.argv[1:]
@@ -75,4 +81,5 @@ if __name__ == '__main__':
         else: print(f'{pkg}: no truth or no capture', file=sys.stderr)
     results.sort(key=lambda r: r['mean'])
     for r in results:
-        print(f"{r['pkg']}: mean={r['mean']} within30={r['p30']}% within100={r['p100']}%")
+        theme = ' THEME-MISMATCH?' if r.get('bdelta', 0) > 60 else ''
+        print(f"{r['pkg']}: mean={r['mean']} within30={r['p30']}% within100={r['p100']}% bdelta={r.get('bdelta', 0)}{theme}")
