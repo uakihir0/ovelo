@@ -1,204 +1,228 @@
-strict-compare coverage: 203
+strict-compare v2 (best-truth-page) coverage: 227
    11.2  96.2%w30 de.buttercookie.simbadroid
    15.7  88.4%w30 com.aistra.hail
+   23.2  94.0%w30 com.pep1lo.bakerspercentagecalculator
+   25.7  91.5%w30 com.bobek.compass
    27.6  89.1%w30 de.qwerty287.ftpclient
    28.2  93.3%w30 dev.patri9ck.a2ln
-   31.1  90.5%w30 com.pep1lo.bakerspercentagecalculator
-   32.1  89.8%w30 com.bobek.compass
+   33.6  88.4%w30 com.harshalbhatia.whatsopen
    34.9  86.3%w30 de.maniac103.squeezeclient
-   37.4  90.6%w30 eu.mirkodi.swatchbeatclock
+   35.2  86.3%w30 com.mikifus.padland
+   35.7  90.1%w30 eu.mirkodi.swatchbeatclock
    38.4  87.1%w30 com.opensetlist.app
+   39.7  88.8%w30 com.robertmengual.toberquizz
+   43.7  86.9%w30 com.plum0.jabralibre
    44.8  79.4%w30 com.blueapps.egyptianwriter
+   47.0  73.8%w30 com.dtsykunov.pause
    47.6  91.8%w30 org.wentura.getflow
    48.0  76.2%w30 com.tharunbirla.fetchit
-   49.8  85.0%w30 com.mikifus.padland
+   48.7  91.0%w30 io.github.vipaol.mobapp.game
+   49.5  49.7%w30 com.k2040.escaagnellis
    50.1  63.2%w30 dev.tagmacro
+   51.4  82.4%w30 app.solyto
+   51.8  75.1%w30 biz.binarysolutions.vatcalculator
+   54.0  65.6%w30 dev.corruptedark.diditakemymeds
+   56.3  26.6%w30 cn.ac.lz233.tarnhelm
    56.3  80.5%w30 de.wivewa.android
-   56.6  82.8%w30 app.solyto
-   61.9  47.6%w30 com.k2040.escaagnellis
-   62.6  60.0%w30 dev.corruptedark.diditakemymeds
-   62.8  80.7%w30 fr.corenting.convertisseureurofranc
-   63.5  51.6%w30 com.example.wiprober
+   58.5  85.2%w30 com.bbzone.isitprime
+   58.6  78.3%w30 com.example.wiprober
+   59.4  73.7%w30 de.miraisoft.wadoku
+   62.4  80.9%w30 fr.corenting.convertisseureurofranc
+   64.1  39.5%w30 com.darkempire78.opencalculator
    64.9  67.9%w30 com.babytouchlock
-   65.1  25.7%w30 cn.ac.lz233.tarnhelm
-   65.8  83.8%w30 com.bbzone.isitprime
+   65.0  44.0%w30 de.hohnepeople.keepadb
+   66.2  11.6%w30 com.thesis.yokatta
+   66.8  65.7%w30 com.seeker.seekprivacy
+   66.8  77.2%w30 dev.cyberme0w.openbike
    67.1  66.2%w30 ch.pocketpc.nearbyglasses
    67.1  71.3%w30 com.tserumula.dbcleanerforwhatsapp
    67.2  88.8%w30 com.rama.teyin
-   67.6  80.7%w30 com.robertmengual.toberquizz
    68.2  89.5%w30 com.rama.mako
-   70.4  66.8%w30 dev.cyberme0w.openbike
-   70.7  79.2%w30 com.dtsykunov.pause
-   73.7  72.0%w30 io.github.hathibelagal.mykanji
-   74.4  34.8%w30 com.darkempire78.opencalculator
+   72.6  72.2%w30 io.github.hathibelagal.mykanji
+   75.9  49.5%w30 com.mooneva.app
    76.3  74.0%w30 de.duenndns.gmdice
    76.6  43.4%w30 com.bookstash.app
-   84.0   4.0%w30 com.thesis.yokatta
+   81.7  81.2%w30 aah.mozart.usagedirectplus
+   83.8  78.1%w30 systems.sieber.fsclock
    84.2  68.8%w30 com.github.gotify
    84.4  65.4%w30 com.gianlu.dnshero
    87.1  73.8%w30 espero.jiofibatterynotifier
+   87.3  44.6%w30 nl.hansdezwart.bgclock
    87.8  43.1%w30 com.otpextractor.secureotp
+   88.0  68.8%w30 com.kolloware.hypezigapp
+   90.6  85.3%w30 simbio.se.nheengare
    92.3  78.8%w30 com.rechnen.app
    94.3  71.8%w30 biz.binarysolutions.healthybatterycharging
-   95.1  60.9%w30 com.koshai_limited.klock
+   94.4  56.7%w30 com.danhasting.radar
+   95.0  60.0%w30 com.koshai_limited.klock
    95.2  64.2%w30 de.chadenas.cpudefense
+   95.3  70.4%w30 com.kingalex.kingpong
+   97.4  65.2%w30 com.covertwogames.dozeoff.foss
+   98.3  68.2%w30 de.varengold.activeTAN
    98.5  79.4%w30 com.thirumalai.calllimiter
    98.6  59.6%w30 de.mwvb.blockpuzzle
    98.8  66.4%w30 com.lukeneedham.braillekeyboard
+  102.9  75.0%w30 net.xtlive.EDL.Dashboard
+  104.3  40.4%w30 com.git.amarradi.leafpad
   105.2  72.7%w30 com.plexer0.nitter
+  105.2  71.3%w30 de.chaosdorf.meteroid
   105.4  70.8%w30 fr.guillaumevillena.opendnsupdater
+  105.8  68.6%w30 com.helloworld3003.livewallpaperdinogame
   106.7  77.0%w30 com.mine.autoprofiles
   107.3  75.2%w30 eu.webdragon.storygame
+  107.4  57.2%w30 com.cliambrown.pilltime
   107.5  56.3%w30 com.upbad.apps.autonotify
   107.5  65.9%w30 grmpl.mk.stepandheightcounter
-  109.2  59.4%w30 com.kingalex.kingpong
-  111.2  62.5%w30 de.varengold.activeTAN
-  112.6  16.8%w30 com.git.amarradi.leafpad
+  107.9  67.9%w30 de.tap.easy_xkcd
+  109.2  72.4%w30 de.jl.notificationlog
+  110.9  76.6%w30 de.mwarning.memento
+  112.4  42.5%w30 de.huepping.wortmuehle
   114.2  57.8%w30 com.agatamessina.quandointv
+  114.3  54.9%w30 org.asafonov.blockbuster
+  114.5  17.5%w30 com.iyps
+  114.7  46.0%w30 eu.uwot.fabio.altcoinprices
+  116.9  58.3%w30 sithakuru.sinhala.keyboard
   117.5   0.5%w30 com.qralarm.app
+  117.8  62.7%w30 com.uli.bokyfivavahana2
   118.1  64.1%w30 tech.techlore.plexus
-  121.6  58.5%w30 com.cliambrown.pilltime
-  122.9  43.7%w30 com.helloworld3003.livewallpaperdinogame
-  124.7  35.6%w30 com.mooneva.app
-  124.9  56.4%w30 com.uli.bokyfivavahana2
+  118.3  30.8%w30 com.nfcalarmclock
   125.3   2.3%w30 com.vrem.wifianalyzer
   125.7   8.1%w30 com.anysoftkeyboard.theme.israel64
+  127.7   7.7%w30 de.cyberit.wasgeht
   128.7  28.1%w30 app.fedilab.nitterizeme
+  130.4  16.4%w30 com.marktka.calculatorYou
   130.7  63.0%w30 com.ml.proximitysensorfix
+  133.5   1.0%w30 evil.spin
   134.0  32.0%w30 com.chess.clock
-  135.1  17.3%w30 com.nfcalarmclock
-  135.8  54.8%w30 de.chaosdorf.meteroid
+  134.1  67.3%w30 at.manuelbichler.octalsuntime
+  134.1  20.1%w30 biz.binarysolutions.weatherusa
   136.9  70.2%w30 com.mendhak.sheepyhorn
   137.1  60.5%w30 com.github.timboode.statefulspeedometer
   138.9  32.0%w30 com.vecturagames.android.app.passwordgenerator
-  140.9  66.6%w30 com.atr.hiit
-  143.3  65.0%w30 de.tap.easy_xkcd
+  140.0  67.0%w30 com.atr.hiit
+  143.0  65.6%w30 livio.rssreader
   143.6  62.5%w30 com.akdev.nofbeventscraper
-  146.1  31.4%w30 de.hohnepeople.keepadb
-  149.3  64.5%w30 at.manuelbichler.octalsuntime
+  147.5  56.7%w30 com.vulnerabbity.geoperion
+  149.3  54.0%w30 com.hardcodecoder.pulsemusic
+  152.5   3.1%w30 com.robertmengual.open_pros_cons
+  153.8   0.9%w30 org.videolan.vlc
   154.0  33.3%w30 com.blogspot.e_kanivets.moneytracker
   155.2   4.4%w30 dev.spiegl.flyingcarpet
+  155.4  50.1%w30 com.lloydtorres.stately
   155.4  51.6%w30 de.bahnvorhersage.app
+  155.4  26.6%w30 de.kaffeemitkoffein.feinstaubwidget
   155.9  57.8%w30 org.secuso.privacyfriendlysudoku
+  157.2  47.7%w30 com.anysoftkeyboard.languagepack.ossturkish
   159.0  15.9%w30 com.giacomomensio.ricevapp
-  159.3  24.9%w30 de.kaffeemitkoffein.feinstaubwidget
+  159.8   9.5%w30 com.librelynx.lite
+  162.9  50.4%w30 com.anysoftkeyboard.languagepack.russian2
   164.2  70.9%w30 com.fediphoto.lineage
   168.4  29.7%w30 ch.cryptobit.letterbox
   168.4  26.6%w30 com.antony.muzei.pixiv
-  171.4   8.7%w30 com.librelynx.lite
-  172.2  47.1%w30 com.lloydtorres.stately
-  172.4  55.3%w30 de.jl.notificationlog
-  173.1  18.3%w30 com.danhasting.radar
+  169.4  29.3%w30 com.kingalexgilbert.kingpost
+  172.3  43.8%w30 bou.amine.apps.readerforselfossv2.android
+  173.1   4.4%w30 de.kaffeemitkoffein.tinyweatherforecastgermany
   176.5  33.5%w30 com.zoffcc.applications.aod
   177.1   7.3%w30 com.anysoftkeyboard.theme.three_d
-  186.4  39.1%w30 com.anysoftkeyboard.languagepack.romanian
+  181.0   2.6%w30 org.herrlado.ask.languagepack.czech
+  184.0   4.5%w30 com.anysoftkeyboard.languagepack.romanian
+  186.4  35.1%w30 com.fmsys.snapdrop
   187.9   9.2%w30 com.mohasi.glucoglance
+  188.2  56.2%w30 org.secuso.privacyfriendlyminesweeper
   189.3  38.7%w30 org.woheller69.audiometry
+  190.7  48.5%w30 com.anysoftkeyboard.languagepack.french
   190.8  11.9%w30 com.github.muellerma.mute_reminder
+  191.0  60.2%w30 de.pritcloud.appstow
+  192.5   7.7%w30 com.vonglasow.michael.qz
   192.6  35.9%w30 com.tacticmaster
-  192.7   7.9%w30 com.vonglasow.michael.qz
   192.7   8.8%w30 org.asafonov.monly
   198.9  46.9%w30 com.manimarank.websitemonitor
-  199.9  37.2%w30 com.fmsys.snapdrop
-  201.0  59.9%w30 org.secuso.privacyfriendlyboardgameclock
-  205.6  55.0%w30 com.miroir
-  206.2  33.7%w30 com.kingalexgilbert.kingpost
-  210.1  45.2%w30 bou.amine.apps.readerforselfossv2.android
-  215.9  42.2%w30 de.cyberit.wasgeht
+  200.3  61.4%w30 org.secuso.privacyfriendlyboardgameclock
+  200.7  57.1%w30 com.miroir
+  204.8  39.3%w30 com.anysoftkeyboard.languagepack.catalan
+  213.3  40.0%w30 com.anysoftkeyboard.languagepack.spain
   216.3  50.0%w30 com.mlkyh.hertz
-  218.3  19.1%w30 com.seeker.seekprivacy
+  217.6  44.9%w30 com.anysoftkeyboard.languagepack.indonesian
+  219.0   0.6%w30 host.stjin.anonaddy
+  219.1   0.3%w30 org.dkf.jmule
+  219.6  45.2%w30 com.anysoftkeyboard.languagepack.german
+  219.8  20.3%w30 app.fedilab.mobilizon
   220.0  17.5%w30 com.trikset.gamepad2
   221.2  30.3%w30 com.dozingcatsoftware.bouncy
   224.6  38.8%w30 com.nishantboro.splititeasy
   225.2  38.3%w30 com.anysoftkeyboard.theme.classic_pc
+  226.1   0.7%w30 app.motionui.android
+  228.9   3.4%w30 com.github.mofosyne.tagdrop
   229.1  40.8%w30 com.example.booklistingapk
+  229.7  44.8%w30 com.anysoftkeyboard.languagepack.norwegian
+  231.8  44.5%w30 com.anysoftkeyboard.languagepack.dutch_oss
+  232.0  44.4%w30 com.anysoftkeyboard.languagepack.hungarian_oss
+  232.0   0.2%w30 com.mkulesh.micromath.plus
+  235.4  36.6%w30 br.com.gualandi.dailypill
   238.4   2.2%w30 agrigolo.opendrummer
-  240.0  16.0%w30 evil.spin
-  243.8  14.0%w30 com.covertwogames.dozeoff.foss
-  245.4   0.6%w30 app.motionui.android
-  247.4  25.9%w30 br.com.gualandi.dailypill
-  261.1   0.0%w30 com.robertmengual.open_pros_cons
-  261.9   5.1%w30 eu.uwot.fabio.altcoinprices
-  265.4   5.5%w30 com.cax.pmk.ext
+  244.7  30.7%w30 com.anysoftkeyboard.languagepack.danish
+  252.5   0.1%w30 com.maze_squirrel
+  255.0  28.7%w30 com.anysoftkeyboard.languagepack.ukrainian
+  262.8  17.1%w30 com.cax.pmk.ext
   268.8  13.6%w30 com.daemon.ssh
-  270.6  34.0%w30 aah.mozart.usagedirectplus
+  270.9  29.5%w30 dev.konraditurbe.osmosis
   272.6   9.6%w30 com.dozingcatsoftware.dodge
+  280.6  34.0%w30 com.ktprograms.watertracker
+  282.8  25.5%w30 one.scarecrow.games.OPMT
+  286.7   1.9%w30 de.kaffeemitkoffein.imagepipe
   287.4   2.7%w30 com.bri1.soundbored2
-  290.5  33.5%w30 com.ktprograms.watertracker
+  289.1   1.0%w30 com.dozingcatsoftware.vectorcamera
   292.9   0.1%w30 com.gyorog.polycal
-  295.6   9.7%w30 de.kaffeemitkoffein.imagepipe
-  299.9  18.5%w30 org.secuso.privacyfriendlyminesweeper
-  301.4   0.1%w30 com.mkulesh.micromath.plus
+  295.7   0.2%w30 fr.nocle.passegares
+  298.9   2.7%w30 com.anysoftkeyboard.languagepack.greek
   301.6  35.9%w30 com.anysoftkeyboard.theme.ics
   305.0  35.0%w30 com.DartChecker
   305.5   0.4%w30 com.anysoftkeyboard.languagepack.armenian2
-  305.9  21.6%w30 com.anysoftkeyboard.languagepack.german
   307.4  25.4%w30 com.tasomaniac.openwith.floss
-  326.7  20.4%w30 com.anysoftkeyboard.languagepack.indonesian
-  327.2   3.4%w30 com.marktka.calculatorYou
-  330.2  19.0%w30 com.anysoftkeyboard.languagepack.dutch_oss
-  330.4  18.9%w30 com.anysoftkeyboard.languagepack.hungarian_oss
-  332.6  18.5%w30 com.anysoftkeyboard.languagepack.greek
-  332.9  18.4%w30 com.anysoftkeyboard.languagepack.norwegian
+  337.0   5.3%w30 de.tobiasbielefeld.searchbar
   340.5  19.2%w30 com.buge.appmanager
-  342.5   0.6%w30 fr.nocle.passegares
+  343.0   2.3%w30 com.timenotclocks.bookcase
   344.8  11.6%w30 com.anysoftkeyboard.languagepack.arabic
-  345.9   0.3%w30 com.maze_squirrel
-  350.2   8.7%w30 com.anysoftkeyboard.languagepack.danish
-  351.2  21.4%w30 com.anysoftkeyboard.languagepack.catalan
-  366.9  18.8%w30 com.anysoftkeyboard.languagepack.french
   369.4   0.4%w30 com.secuso.torchlight2
-  377.4  18.3%w30 com.anysoftkeyboard.languagepack.ukrainian
-  378.1   2.2%w30 com.timenotclocks.bookcase
-  388.4   5.8%w30 de.tobiasbielefeld.searchbar
+  375.6   0.2%w30 ca.littlesvr.everyonestimetable
+  377.3   1.3%w30 com.kazufukurou.nanji
+  380.8   0.9%w30 com.sunilpaulmathew.snotz
   390.1  21.5%w30 com.fsck.k9
-  392.3   0.4%w30 ca.littlesvr.everyonestimetable
-  395.2  19.5%w30 com.anysoftkeyboard.languagepack.spain
   397.4  28.8%w30 com.anysoftkeyboard.languagepack.tamazight
+  397.6   3.8%w30 org.secuso.privacyfriendlynotes
   398.0  19.3%w30 com.anysoftkeyboard.languagepack.portuguese
+  417.2   2.4%w30 biz.binarysolutions.mindfulscale
+  425.9   0.4%w30 com.sbv.linkdroid
   427.9   2.3%w30 com.swatian.oceannex.free
   436.8   1.7%w30 com.micoyc.speakthat
-  437.1   3.6%w30 biz.binarysolutions.mindfulscale
-  439.6   8.3%w30 com.vulnerabbity.geoperion
-  440.3   1.8%w30 com.sbv.linkdroid
-  440.7   4.9%w30 com.dozingcatsoftware.vectorcamera
-  453.2   9.5%w30 com.anysoftkeyboard.languagepack.russian2
-  461.2   1.1%w30 app.vger.voyager
-  473.9   2.0%w30 eu.woshicado.circletoshare
-  494.2   0.5%w30 org.videolan.vlc
+  454.3   8.1%w30 app.vger.voyager
+  458.9   2.8%w30 eu.woshicado.circletoshare
+  461.0   0.2%w30 com.ericlowry.dnstoggle
   495.6   5.2%w30 art.tessell.editor
-  500.8   0.3%w30 com.ericlowry.dnstoggle
-  500.9   0.2%w30 com.sunilpaulmathew.snotz
-  504.7   0.6%w30 dev.konraditurbe.osmosis
+  514.9   0.0%w30 com.apk.editor
   526.7   2.1%w30 com.ciphernotes.twa
-  533.8   1.0%w30 biz.binarysolutions.weatherusa
   536.6   4.9%w30 com.asdoi.quicktiles
   537.7   1.0%w30 xyz.stignarnia.shelfly
-  556.4   0.1%w30 de.kaffeemitkoffein.tinyweatherforecastgermany
-  565.4   0.3%w30 ch.tichu.counter
+  562.9   0.4%w30 app.chompass
+  564.7   0.2%w30 ch.tichu.counter
+  565.2  12.5%w30 com.vaudibert.canidrive
   566.2   0.2%w30 app.agneldev.kochitransitgo
-  572.7  12.5%w30 com.vaudibert.canidrive
-  575.1   0.6%w30 app.chompass
-  589.4   0.1%w30 com.yeapguy.volumescroll
-  595.4   1.4%w30 de.huepping.wortmuehle
+  574.5   1.1%w30 de.pritcloud.scalelauncher
+  576.0   0.1%w30 com.yeapguy.volumescroll
+  602.5   0.2%w30 com.mrsep.ttlchanger
+  602.8   3.5%w30 de.thefeiter.liedgutverzeichnis
   605.1   1.0%w30 deltazero.amarok.foss
-  609.8   0.8%w30 biz.binarysolutions.vatcalculator
+  613.3   0.2%w30 com.santiagorodriguez.countaway
+  614.1   0.3%w30 com.imi.smartedge.sidebar.panel
+  614.4   0.1%w30 com.github.librerandonaut.librerandonaut
   614.9   0.9%w30 agrigolo.chubbyclick
   618.6   0.4%w30 com.github.muellerma.coffee
   624.2   0.4%w30 com.binaryunit.aodled
-  625.4   0.3%w30 com.santiagorodriguez.countaway
-  626.1   0.2%w30 com.github.mofosyne.tagdrop
-  626.1   3.7%w30 de.thefeiter.liedgutverzeichnis
-  627.9   0.2%w30 com.mrsep.ttlchanger
-  628.5   0.5%w30 com.plum0.jabralibre
-  628.7   0.1%w30 com.github.librerandonaut.librerandonaut
+  630.1   0.4%w30 com.github.sourzo.a_rithist
   630.2   0.6%w30 com.dumberkit.calculator
-  633.1   2.9%w30 com.anysoftkeyboard.languagepack.ossturkish
+  636.6   1.1%w30 com.zygisk_enc.notivault
   638.4   0.1%w30 com.dowardev.onespend
-  639.1   0.5%w30 com.github.sourzo.a_rithist
-  640.8   0.8%w30 com.zygisk_enc.notivault
-  645.1   0.2%w30 com.akylas.enforcedoze
-  657.5   0.0%w30 com.apk.editor
+  640.2   0.3%w30 com.akylas.enforcedoze
+  650.2   0.4%w30 app.xcy7e.contextium
   662.8   0.2%w30 com.github.muellerma.prepaidbalance
-  664.7   0.4%w30 app.xcy7e.contextium
   714.7   0.0%w30 de.fff.ccgt
