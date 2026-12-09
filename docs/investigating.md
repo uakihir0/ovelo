@@ -6532,6 +6532,7 @@ measuring 0x0 should fall back to the drawable's dex getIntrinsicWidth
 (query the dex object) rather than the spec offer. Also consider clearing
 dex-cached bitmaps on bounds change, or capping leaf measure of image
 buttons at the intrinsic size even when a larger bitmap is found.
+<<<<<<< HEAD
 
 
 ## cont.893 — countforme vector leaf: precise handoff state
@@ -6568,3 +6569,26 @@ Established facts (do not re-derive):
   XmlResourceParser for the vector returns events the dex parser
   rejects silently. Instrument fill order: verify dex reads back the
   same values fill_typed_value_ev wrote.
+||||||| 506d7b1b
+=======
+
+## cont.910 — dex-intrinsic query in leaf measure (kp865 verification in flight) (2026-12-09)
+
+- kp864 result: P_BITMAP_SLOT reordering helped SOME paths (AppCompatImageView
+  frame narrowed 63→32, title x moved) but the OverflowMenuButton leaf still
+  measured final_iw=96 with intrinsic=None — because pure-dex drawables
+  (dex-inflated VectorDrawableCompat not passing through the host
+  ResourceManagerInternal override) carry no P_BITMAP_SLOT at all; the deep
+  scan then finds the dex bounds-cached bitmap and the loop persists.
+- cont.910 fix: group_measure_fallback leaf intrinsic_wh now falls through
+  to vm.call_virtual(dh, "getIntrinsicWidth/Height") on the drawable object
+  itself. For dex VectorDrawableCompat this runs the real dex implementation,
+  whose intrinsic derives from the XML declaration (24dp), breaking the
+  zero-measure→offer-bounds→cached-bitmap loop at its source. 531 tests green.
+- kp865 probe in flight: expect final_iw=24 for overflow/nav buttons, frames
+  narrowing toward real Android (~48dp wide buttons), title overflow receding.
+- If dex intrinsic returns 0/garbage: suspect TypedArray plain getDimension
+  missing from the getter dispatch (android.rs:17620 list has PixelSize/
+  PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
+  parsing reads width/height through exactly that getter.
+>>>>>>> origin/main

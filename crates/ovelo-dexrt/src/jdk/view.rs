@@ -14943,7 +14943,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // vector rasterization supersizes pixels for crispness (SS=4),
         // so bitmap pixels read 4x wide and every wrap-content icon
         // button measured 96px in the 360px window (kp854/kp858 root).
-        let intrinsic_wh = |vm: &Vm, v: V| -> Option<(i32, i32)> {
+        fn intrinsic_wh(vm: &mut Vm, v: V) -> Option<(i32, i32)> {
             if let V::Ref(dh) = v {
                 if dh != 0 {
                     let w = pseudo_get(vm, dh, P_INTRINSIC_W).map(i32v);
@@ -14953,25 +14953,39 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                             return Some((w, h));
                         }
                     }
+                    // Dex-backed drawables (VectorDrawableCompat & co)
+                    // carry no host pseudos — ask the object itself. Its
+                    // intrinsic extent derives from the XML declaration,
+                    // which is what wrap-content measurement needs; the
+                    // bitmap graph scan is no substitute because dex
+                    // draw-caching sizes bitmaps by BOUNDS — a zero first
+                    // measure bootstraps bounds from the spec offer and
+                    // the cached bitmap then self-reinforces (kp863/864).
+                    let dw = vm.call_virtual(dh, "getIntrinsicWidth", &[])
+                        .ok().flatten().map(i32v);
+                    let dhgt = vm.call_virtual(dh, "getIntrinsicHeight", &[])
+                        .ok().flatten().map(i32v);
+                    if let (Some(w), Some(h)) = (dw, dhgt) {
+                        if w > 0 && h > 0 {
+                            return Some((w, h));
+                        }
+                    }
                 }
             }
             None
-        };
+        }
         let raw_img = pseudo_get(vm, this, P_IMAGE);
-        let intrinsic = raw_img.and_then(|v| intrinsic_wh(vm, v)).or_else(|| {
-            if !text.is_empty() {
-                return None;
-            }
-            match pseudo_get(vm, this, P_COMPOUND_DRAWABLES) {
+        let mut intrinsic = raw_img.and_then(|v| intrinsic_wh(vm, v));
+        if intrinsic.is_none() && text.is_empty() {
+            let items = match pseudo_get(vm, this, P_COMPOUND_DRAWABLES) {
                 Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
-                    Some(Obj::Array { data, .. }) => {
-                        data.iter().find_map(|v| intrinsic_wh(vm, *v))
-                    }
-                    _ => None,
+                    Some(Obj::Array { data, .. }) => data.clone(),
+                    _ => Vec::new(),
                 },
-                _ => None,
-            }
-        });
+                _ => Vec::new(),
+            };
+            intrinsic = items.iter().find_map(|v| intrinsic_wh(vm, *v));
+        }
         let (iw, ih) = intrinsic.unwrap_or_else(|| {
             view_content_image(vm, this, text.is_empty())
                 .map(|(w, h, _)| (w as i32, h as i32))
