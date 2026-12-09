@@ -6552,3 +6552,39 @@ buttons at the intrinsic size even when a larger bitmap is found.
   missing from the getter dispatch (android.rs:17620 list has PixelSize/
   PixelOffset/LayoutDimension but NOT plain getDimension) — androidx vector
   parsing reads width/height through exactly that getter.
+
+## cont.911 — pure-dex inflation path confirmed; first-intrinsic failure is the root (2026-12-09)
+
+kp865 evidence chain refined:
+- mcdbg: OverflowMenuButton first measure intrinsic=None final_iw=0;
+  second measure intrinsic=Some((96,96)) — the dex getIntrinsicWidth call
+  RETURNS 96 once the bounds-cache bitmap exists.
+- drawable_for_res_pkg ALREADY sets P_INTRINSIC_W/H + P_BITMAP_SLOT on
+  every drawable it creates (vector.rs:~102-108). intrinsic=None in the
+  leaf measure therefore PROVES these toolbar icon drawables never pass
+  through the host pipeline — they are purely dex-inflated
+  VectorDrawableCompat instances.
+- The dex getIntrinsicWidth on such objects: either the dex impl runs
+  and misreads XML attrs, or call_virtual dispatch lands on the HOST
+  Drawable impl (android.rs:19465) which falls to bitmap_pixels deep
+  scan → bounds-cache bitmap → 96. Either way the FIRST measure failing
+  (no correct 24 available) is the true root — everything downstream
+  (offer-sized bounds, cached bitmap) is the self-reinforcing consequence.
+
+### Next window — precise steps
+1. Determine whether dex VectorDrawableCompat.getIntrinsicWidth dex-impl
+   actually runs: METHDBG filter getIntrinsicWidth or a targeted eprintln
+   in the host arm printing receiver class. If host arm serves dex
+   objects, the dispatch shadowing itself is the first bug — host impl
+   must ONLY serve host-class drawables, not dex overrides.
+2. Trace how dex inflate parses width/height attrs: androidx uses
+   TypedArray.getDimension(index, default=viewport). Check what
+   ta_lookup yields for inline dimension literals in XML (type-5 complex
+   data — e.g. 24dp = data 6145). The getDimension arm at android.rs:17723
+   does `other => V::F32(f64v(other))` — if the lookup yields raw complex
+   bits as I32, dex receives garbage (6145 or worse) instead of 24.0.
+   VERIFY FIRST with a unit probe in res.rs chain_probe style.
+3. If attrs can't be fixed generically, alternative: hook
+   VectorDrawableCompat.inflate/create in the host and stamp
+   P_INTRINSIC + P_BITMAP_SLOT from the res id (the dex object carries
+   the source res id in its state or the inflate args).
