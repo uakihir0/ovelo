@@ -9880,3 +9880,17 @@ grid_diff is now the standard quantifier in truth evidence.
      the same family — find what differs (maybe direct color vs attr
      chain depth).
 - 548 tests green; pushed through cont.987.
+||||||| e1c2b58c
+
+## cont.977 — omninotes onboarding: near-perfect vector+typography render
+
+The 0.584 grid_diff is pure state difference (onboarding vs post-setup
+notes list) — the actual render quality is excellent: layered vector
+illustration (blue circle + document + red pencil badge) renders
+correctly, title/description typography correct, pager dots with correct
+active state, next-arrow button with icon, dark intro background. One of
+the strongest demonstrations of vector drawable fidelity. grid_diff
+caveat documented: high scores can reflect state difference, not defect;
+low scores can hide defects in shared states. The metric needs
+state-matching to be authoritative — human review of comparisons stays
+part of the pipeline.
