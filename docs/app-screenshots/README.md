@@ -17,6 +17,7 @@ bisected instead of rediscovered.
 ## Index
 
 | Package | Date | Git hash | State |
+|  | 2026-12-10 |  | rich 1752 colors — census zero was probe-collision artifact, re-probe confirms dense rendering (assets/secureotp-rich-e2983fec.png) |
 |---------|------|----------|-------|
 | sweep-2026-12-06 (87 apps) | 2026-12-06 | `b5dcac15` | full-store launch sweep: 58 PASS / 21 PARTIAL / 8 FAIL — see `sweep-2026-12-06/README.md` + `results.txt` + per-app JPEGs |
 | `org.schabi.kiba` | 2026-12-09 | `ea9b4bdb` | game board renders — green piece grid in cross formation + red capture markers; custom-drawn board correct |
