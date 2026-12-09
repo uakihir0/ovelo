@@ -138,6 +138,7 @@ fn drawable_bitmap_impl(
         .or_else(|| render_adaptive(rv, res_id, exif_orientation))
         .or_else(|| render_layer_list(rv, res_id, exif_orientation))
         .or_else(|| render_selector(rv, res_id, exif_orientation))
+        .or_else(|| render_rotate(rv, res_id, exif_orientation))
         .or_else(|| render_bitmap_xml(rv, res_id, exif_orientation))
         .or_else(|| {
             let path = rv.res.file_path(res_id)?;
@@ -279,6 +280,58 @@ fn render_selector(
         *child,
         exif_orientation,
     )
+}
+
+/// Resolve a `<rotate android:drawable="..."/>` wrapper: rasterize the
+/// inner drawable, then rotate the pixels for right-angle cases (the
+/// dominant static-rotation usage, e.g. a flipped upload icon). Other
+/// angles fall back to the unrotated raster — a slight cosmetic lie
+/// strictly better than no icon at all.
+fn render_rotate(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    let els = rv.res.document(res_id)?;
+    let root = els.iter().find(|e| e.depth == 0 && e.name == "rotate")?;
+    let Some(Value::Reference(child)) = root.android("drawable") else {
+        return None;
+    };
+    let degrees = match root.android("fromDegrees") {
+        Some(Value::Float(f)) => *f as i64,
+        Some(Value::Int(i)) => *i,
+        Some(Value::Other { data, .. }) => *data as i64,
+        _ => 0,
+    } as i32;
+    let (w, h, px) = drawable_bitmap_impl(
+        RCtx {
+            depth: rv.depth + 1,
+            ..rv
+        },
+        *child,
+        exif_orientation,
+    )?;
+    let quarter = ((degrees % 360) + 360) % 360 / 90;
+    if quarter == 0 || (degrees % 90) != 0 {
+        return Some((w, h, px));
+    }
+    let (w, h) = (w as usize, h as usize);
+    let src = &*px;
+    let (nw, nh) = if quarter % 2 == 1 { (h, w) } else { (w, h) };
+    let mut out = vec![0u8; nw * nh * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let (dx, dy) = match quarter {
+                1 => (h - 1 - y, x),       // 90° clockwise
+                2 => (w - 1 - x, h - 1 - y), // 180°
+                _ => (y, w - 1 - x),       // 270° clockwise
+            };
+            let s = (y * w + x) * 4;
+            let d = (dy * nw + dx) * 4;
+            out[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    Some((nw as u32, nh as u32, Rc::new(out)))
 }
 
 /// Resolve a `<bitmap android:src="..."/>` wrapper to its image pixels.
