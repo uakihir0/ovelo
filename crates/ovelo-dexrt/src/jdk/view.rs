@@ -9612,6 +9612,9 @@ pub(crate) fn call(
             // instead of letting the white window base show through.
             if let Some(V::Ref(bdh)) = pseudo_get(vm, this, P_BACKGROUND_DRAWABLE) {
                 if bdh != 0 && pseudo_get(vm, bdh, P_DRAW_COLOR).is_none() {
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[fillmine-hook] h{this} bdh{bdh} class={:?}", vm.heap.class_of(bdh));
+                    }
                     mine_dex_fill_color(vm, bdh);
                 }
             }
@@ -30062,8 +30065,16 @@ pub(crate) fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     }
     let ci = match vm.heap.class_of(dh) {
         Some(ci) => ci,
-        None => return,
+        None => {
+            if crate::dbg_flag("OVELO_OPSDBG") {
+                eprintln!("[fillmine-noclass] h{dh}");
+            }
+            return;
+        }
     };
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        eprintln!("[fillmine-try] h{dh} ci={ci}");
+    }
     for name in ["getFillColor", "getColor"] {
         if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
             if let Ok(Some(V::Ref(csl))) = vm.invoke_pub(

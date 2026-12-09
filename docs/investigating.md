@@ -5407,3 +5407,29 @@ one probe, decide (a)/(b)/(c). If (a): pivot to the bgres/attr chain —
 the AppBar layout XML carries the green as a color attr/ref and the
 capture already has arms for it — check why those arms resolve None
 (style_attr_color chain for the Material3 theme attrs).
+
+## cont.879 — discriminator result: branch (a) dominant — only 3 hook fires, getter never resolves
+
+kp826: fillmine-hook fires only 3 times across the ENTIRE tree, all for
+the same view/drawable pair (h16819565/bdh16819549, ci=91), and the
+getter lookup never resolves (no fillmine output). Conclusions:
+1. Almost no views carry P_BACKGROUND_DRAWABLE — inflated backgrounds
+   exist only in the bgres/attr int chain. Mining is a marginal fix;
+   the dominant leaf is the ATTR RESOLUTION chain.
+2. The one dex drawable present (ci=91) has neither getFillColor nor
+   getColor — likely an appcompat/material wrapper class.
+3. KEY CONFLATION CORRECTED: the treedbg `bg=` int reads the pseudo,
+   not the composite capture — the capture may resolve green while
+   nothing paints it, OR the capture arms return None.
+
+NEXT WINDOW — PIVOT to the attr chain with evidence already in hand:
+- The capture walk (view.rs ~3004) has arms: P_DRAW_COLOR of bg
+  drawable, P_BGRES color_v, attr background color_v, backgroundTint
+  color_v, style attrs. For the AppBar (light green expected): probe
+  with OVELO_BGWRITE + bgdbg on — log every arm's verdict for the
+  AppBar/CTL handles — find which arm SHOULD fire and why it doesn't.
+- bgdbg flag exists in the capture fn — enable via env and capture the
+  h-ranged output; one probe decides the exact broken link.
+- If the green resolves in capture but doesn't paint: the composite
+  fill itself is missing for nobmp-drawable-backed views — check the
+  composite painting arm for bg colors in ovelo-framework guest.rs.
