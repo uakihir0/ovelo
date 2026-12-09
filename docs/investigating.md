@@ -7046,3 +7046,22 @@ Final state of the countforme-class blank pool investigation:
   measurement until cont.897; (2) onelist/opensound measure collapse;
   (3) qz left-edge overlap. All three are scheduler/measure/interpreter
   depth rather than framework semantics.
+
+## cont.925 — spec corruption cascade traced to match_parent propagation (2026-12-10)
+
+kp880 msrdbg evidence (unlock screen):
+- NestedScrollView receives correct EXACTLY 360x668.
+- ConstraintLayout specs degrade across passes: first EXACTLY-100 width,
+  then EXACTLY-12! TextInputLayout likewise EXACTLY-12.
+- The 100 derives from parent RelativeLayouts measuring exactly 100 wide —
+  which is the MaterialSwitch's width (~88+margins): wrap-content parents
+  size to their widest child because the form fields' match_parent width
+  does NOT propagate — the fields resolve as wrap/0dp instead. On real
+  Android the TextInputLayout is match_parent and stretches the column.
+- ROOT LEAD: layout_width=match_parent resolution fails for the custom
+  views mid-chain (KeyFileSelectionView/ConstraintLayout inside the
+  RelativeLayout). Either lp width reads wrong (-2 instead of -1) or
+  child_measure_spec gets bad lp input. Next probe: MCDBG+VIEWDBG lpdbg
+  lines for the form-chain handles — the lpdbg print shows raw/resolved
+  lp values. If lp_w reads -2 where XML says -1: attr/lp resolution bug
+  in len_v/lp_px for the custom-view inflation path.

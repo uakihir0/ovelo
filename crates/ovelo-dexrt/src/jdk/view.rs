@@ -9420,6 +9420,7 @@ pub(crate) fn call(
                 let c = class_of(vm, V::Ref(this));
                 c.contains("TabLayout") || c.contains("CoordinatorLayout") || c.contains("AppBarLayout")
                     || c.contains("Toolbar") || c.contains("ActionMenu") || c.contains("OverflowMenu")
+                    || c.contains("ConstraintLayout") || c.contains("TextInput") || c.contains("NestedScroll")
             };
             if msr_cls {
                 eprintln!(
