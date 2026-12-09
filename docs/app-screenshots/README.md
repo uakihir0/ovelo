@@ -19,6 +19,8 @@ bisected instead of rediscovered.
 | Package | Date | Git hash | State |
 |---------|------|----------|-------|
 | sweep-2026-12-06 (87 apps) | 2026-12-06 | `b5dcac15` | full-store launch sweep: 58 PASS / 21 PARTIAL / 8 FAIL — see `sweep-2026-12-06/README.md` + `results.txt` + per-app JPEGs |
+| `org.schabi.kiba` | 2026-12-09 | `ea9b4bdb` | game board renders — green piece grid in cross formation + red capture markers; custom-drawn board correct |
+| `com.vonglasow.michael.qz` | 2026-12-09 | `ea9b4bdb` | **real DB rows end-to-end** — titles "Marijampolė → Vilnius" etc from 96MB HSQLDB after readLine + ArrayAdapter backing fixes; minor left-edge overlap leaf remains |
 | `org.fdroid.fdroid` | 2026-12-06 | `dc8b2efe` | **REGRESSED** — scaffold only (title bar + bottom nav); feed content empty. Historical: full Discover feed with rows + Coil icons + working search verified around 2026-12-03/04 era (see commit range `31d62a3a`..`4037ca02` and compat.md). Root cause under active investigation: repoCountDownLatch never counts down — RepoManager init coroutine stalls inside Room blocking-DAO runBlocking path |
 | `org.schabi.newpipe` | 2026-12-06 | `dc8b2efe` | **REGRESSED** — chrome + tab icons render, feed area empty red. Historical: Live tab listed real Innertube videos with thumbnails (compat.md) |
 | `org.wikipedia` | 2026-12-06 | `dc8b2efe` | partial — Community/For you tabs + descriptive text render; feed cards empty |
