@@ -3448,13 +3448,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         bg_color,
         corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
-        bg_image: pseudo_get(vm, h, P_BGRES)
-            .and_then(|v| image_pixels(vm, v))
-            .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
-                Some(v) => image_pixels(vm, v),
-                None => None,
-            })
-            .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v))),
+        bg_image: {
+            let img = pseudo_get(vm, h, P_BGRES)
+                .and_then(|v| image_pixels(vm, v))
+                .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                    Some(v) => image_pixels(vm, v),
+                    None => None,
+                })
+                .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v)));
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                if let Some((iw, ih, px)) = &img {
+                    let c0 = px.chunks(4).next().map(|c| (c[0], c[1], c[2], c[3])).unwrap_or((0,0,0,0));
+                    let opaq = px.chunks(4).filter(|c| c[3] == 255).count();
+                    eprintln!(
+                        "[imgdbg2] bgadopt h{h} {} {iw}x{ih} first={:02x}{:02x}{:02x}{:02x} opaq{opaq}/{}",
+                        class_of(vm, V::Ref(h)), c0.0, c0.1, c0.2, c0.3, px.len() / 4
+                    );
+                }
+            }
+            img
+        },
         lp_w,
         lp_h,
         lp_weight,
@@ -3664,6 +3677,15 @@ fn image_pixels_at(
             });
             if owner_drawn && pseudo_get(vm, h, P_BITMAP_SLOT).is_none() {
                 return None;
+            }
+            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+                let cd = class_of(vm, V::Ref(h));
+                if cd.contains("Material") || cd.contains("Shape") {
+                    eprintln!(
+                        "[imgdbg2] scanprobe h{h} {cd} owner_drawn={owner_drawn} slot={:?}",
+                        pseudo_get(vm, h, P_BITMAP_SLOT).is_some()
+                    );
+                }
             }
             let direct_bitmap = match vm.heap.get(h) {
                 Some(Obj::Host {
@@ -31000,7 +31022,21 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
                                     }
                                     return;
                                 }
-                                if fm { eprintln!("[fillmine-zero] h{dh} {name} resting=0"); }
+                                if fm {
+                                    let csl_dump = {
+                                        let st = pseudo_get(vm, csl, super::P_CSL_STATES);
+                                        let co = pseudo_get(vm, csl, super::P_CSL_COLORS);
+                                        let slot = super::slot_of(vm, csl);
+                                        let colors: Vec<String> = match co {
+                                            Some(V::Ref(arr)) => {
+                                                (0..4).filter_map(|r| super::list_get(vm, arr, r)).map(|v| format!("{v:?}")).collect()
+                                            }
+                                            _ => vec![],
+                                        };
+                                        format!("states={st:?} colors={colors:?} slot={slot:?}")
+                                    };
+                                    eprintln!("[fillmine-zero] h{dh} {name} resting=0 {csl_dump}");
+                                }
                             }
                             None => if fm { eprintln!("[fillmine-nocsl] h{dh} {name} csl h{csl} resting=None"); },
                         }

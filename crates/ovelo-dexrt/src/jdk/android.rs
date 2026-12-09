@@ -17354,6 +17354,9 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getColor" => {
             let id = res_id();
             let color = resolve_pkg_color(vm, args, id).unwrap_or_else(|| resolve_color_id(vm, id));
+            if crate::dbg_flag("OVELO_COLDBG") {
+                eprintln!("[coldbg] getColor id={id:#x} -> {color:#x}");
+            }
             Some(Some(V::I32(color as i32)))
         }
         "getDimension" | "getFraction" => Some(Some(V::F32(
@@ -18723,6 +18726,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         } else {
                             break;
                         }
+                    }
+                    if crate::dbg_flag("OVELO_COLDBG") {
+                        eprintln!(
+                            "[coldbg] resolveAttribute attr={attr:#x} final type={:#x} data={:#x} res_id={res_id:#x}",
+                            ev.data_type, ev.data
+                        );
                     }
                     if let Some(tv) = args.get(2).copied() {
                         fill_typed_value_ev(vm, tv, &ev, res_id);

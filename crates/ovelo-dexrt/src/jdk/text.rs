@@ -1306,7 +1306,11 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
     };
     let size = pseudo_get(vm, this, P_LSIZE).map(f64v).unwrap_or(12.0) as f32;
     let width = pseudo_get(vm, this, P_LWIDTH).map(i64v).unwrap_or(0);
-    let line_h = (size * 1.25).ceil().max(1.0);
+    // Degenerate sizes never survive on real devices (the dimension chain
+    // resolves), so floor the line pitch at a usable pitch rather than the
+    // literal 1px a zero size yields — overlapping 1px-pitch lines are the
+    // dense black slab artifact.
+    let line_h = (size.max(8.0) * 1.25).ceil().max(1.0);
     let i = |k: usize| args.get(k).copied().map(i64v).unwrap_or(0);
     Some(Some(match name {
         "getLineCount" => V::I32(layout_lines(vm, this).len() as i32),

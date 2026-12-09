@@ -2257,6 +2257,22 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 V::F32(f) => V::F32(f),
                 x => V::F32(f64v(x) as f32),
             };
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                let f = match v { V::F32(f) => f, _ => -1.0 };
+                if f <= 0.0 {
+                    eprintln!("[textmeas] setTextSize-ZERO h{h} v={f}");
+                }
+            }
+            // A zero/negative text size is never meaningful on real
+            // Android — it only arises here from unresolved dimension
+            // chains (density/attr artifacts). Real devices resolve those
+            // chains, so the honest compat behavior is to keep the prior
+            // size rather than accept 0: layouts built over such a paint
+            // otherwise measure line pitch 1px and overlap into a solid
+            // slab (cont.1009: 19 setTextSize(0) calls in one boot).
+            if matches!(v, V::F32(f) if f <= 0.0) {
+                return Ok(Some(None));
+            }
             pseudo_set(vm, h, PK_TSIZE, v);
             Some(None)
         }
