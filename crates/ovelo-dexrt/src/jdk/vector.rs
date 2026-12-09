@@ -1302,10 +1302,16 @@ pub(crate) fn csl_resting_color_depth(
     if depth > 6 {
         return None;
     }
-    // Only `res/color*` files can be color state lists — without this gate
-    // every reference chase parses the whole drawable/layout XML corpus.
+    // Only color-typed XML files can be color state lists — without this
+    // gate every reference chase parses the whole drawable/layout corpus.
+    // AndResGuard-obfuscated packages flatten `res/color/foo.xml` into
+    // `res/x1.xml`, so the type string (which survives obfuscation in the
+    // arsc) is authoritative; the path prefix is the fast path.
     let path = res.file_path(res_id)?;
-    if !path.starts_with("res/color") || !path.ends_with(".xml") {
+    if !path.ends_with(".xml") {
+        return None;
+    }
+    if !path.starts_with("res/color") && res.type_name(res_id) != Some("color") {
         return None;
     }
     let els = res.document(res_id)?;

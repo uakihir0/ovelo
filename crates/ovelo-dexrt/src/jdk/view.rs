@@ -753,6 +753,69 @@ fn drawable_res_id(vm: &Vm, v: V) -> Option<u32> {
     None
 }
 
+/// Corner radius resolution for buttons: XML `cornerRadius` first (the
+/// MaterialButton layout attr), then the style chain's shapeAppearance —
+/// M3 stadium buttons encode cornerSize as a 50% fraction, surfaced here
+/// as -1 (half-height at draw time).
+fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
+    if !vm.extends_named(desc, "Button") {
+        return 0;
+    }
+    if let Some(V::I32(raw)) = attr_find(vm, h, "cornerRadius") {
+        if raw != 0 {
+            let px = crate::res::complex_to_float(raw as u32);
+            if px > 0.0 {
+                return px as i32;
+            }
+        }
+    }
+    // shapeAppearance chain: the button's resolved style carries a
+    // shapeAppearance reference whose cornerSize is a dimension (px) or a
+    // fraction (0.5 = stadium).
+    let theme = view_theme(vm, h);
+    let style = themed_widget_style_in(vm, desc, theme).or_else(|| {
+        match attr_find(vm, h, "style") {
+            Some(V::I32(sid)) if sid > 0 => Some(sid as u32),
+            _ => None,
+        }
+    });
+    let res = vm.apk_res.as_ref();
+    let Some(res) = res else { return 0 };
+    let shape_attr = res.attr_id_named("shapeAppearance");
+    let corner_attr = res.attr_id_named("cornerSize");
+    let (Some(shape_attr), Some(corner_attr)) = (shape_attr, corner_attr) else {
+        return 0;
+    };
+    let Some(style) = style else { return 0 };
+    let Some(shape_ev) = res.style_item(style, shape_attr).cloned() else {
+        return 0;
+    };
+    if shape_ev.data_type != 0x01 {
+        return 0;
+    }
+    let Some(ev) = res.style_item(shape_ev.data, corner_attr).cloned() else {
+        return 0;
+    };
+    match ev.data_type {
+        0x06 => {
+            // TYPE_FRACTION — M3 buttons encode 50% (stadium).
+            let f = crate::res::complex_to_float(ev.data);
+            if f >= 0.49 { -1 } else { 0 }
+        }
+        0x05 => {
+            let px = crate::res::complex_to_float(ev.data);
+            if px > 0.0 { px as i32 } else { 0 }
+        }
+        0x01 => {
+            if let Some(px) = res.dimen(ev.data) {
+                if px > 0.0 { return px as i32 }
+            }
+            0
+        }
+        _ => 0,
+    }
+}
+
 fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
     let res_id = pseudo_get(vm, h, P_BGRES)
         .and_then(|v| drawable_res_id(vm, v))
@@ -792,6 +855,9 @@ pub struct DexViewInfo {
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
+    /// Button corner radius px; `-1` means half-height (stadium), the M3
+    /// shapeAppearance cornerSize fraction encoding.
+    pub corner_radius: i32,
     /// Shape drawable stroke `(ARGB, width_px)` when the background is a
     /// shape/selector shape. Strokes are spatial and cannot be folded
     /// into `bg_color`.
@@ -2577,6 +2643,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         text
     };
+    let corner_rad = view_corner_radius(vm, h, &desc);
     Some(DexViewInfo {
         desc,
         is_group,
@@ -2585,6 +2652,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         bg_color,
+        corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
         bg_image: pseudo_get(vm, h, P_BGRES)
             .and_then(|v| image_pixels(vm, v))
