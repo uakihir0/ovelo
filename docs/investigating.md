@@ -9052,3 +9052,20 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
   If len is correct, the type index itself is out of range — canon
   producing garbage — trace type_index_of for the specific desc.
 - Everything pushed through cont.970; 541+ tests green.
+
+## cont.949 HSQLDB user-registration leaf — static elimination notes
+Verified dead-ends (so future probes skip them): (1) String.hashCode is
+content-based via java_str_hash — hash consistency is NOT the leaf;
+(2) HashMappedList/BaseHashMap probe loops use virtual Object.equals —
+content equality applies, reference identity is NOT required;
+(3) createUser fires 2x per boot (ltdb+messagecache) with NO throws in
+user/rights paths — registration completes without visible failure;
+(4) FrameworkLogger Log4j throws are benign noise HSQLDB catches.
+Remaining live candidates: (a) removeNewUser/commit merge semantics —
+HSQLDB 2.x stages new users in a temp list merged at a commit point the
+runtime may not trigger; (b) object-graph split — the Database instance
+serving connect differs from the one createUser ran on (reopen hits 2);
+(c) script-replay CREATE USER path stores under a different key form.
+NEXT probe: TRACE_FIELD on the UserManager list field comparing the
+object handles createUser writes vs get reads — one interleaved run.
+This leaf is INTERNAL correctness only: rows render fine regardless.
