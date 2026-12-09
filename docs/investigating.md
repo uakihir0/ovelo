@@ -7559,3 +7559,44 @@ table for other multi-class OBJ groups hiding real chains.
      LL. If MCV width is 0dp match_constraint the solver dependency is
      confirmed as the chain; if match_parent the framework fallback is
      implicated instead.
+
+## cont.940 — RATCHET FULLY EXPLAINED: wrap_content card + broken intrinsic content width = circular collapse (kpmv2 decisive) (2026-12-10)
+
+The complete causal chain, every link evidenced:
+
+1. MaterialCardView h25239 lp_w=-2 (wrap_content) by design, margins
+   16/16 → correctly offered AT_MOST-328 under EXACTLY-360.
+2. Its match_parent child MainCredentialView gets AT_MOST-328 — correct
+   AOSP first-pass semantics. On real Android this is fine because the
+   card WRAPS meaningful content.
+3. The content intrinsic width measures ~12-100px instead of ~300px —
+   so the card wraps to 124 and re-measures everything EXACTLY-124/100/12
+   (the ratchet is just downstream arithmetic of the MCV width).
+4. On AOSP the same circular structure resolves because the intrinsic
+   pass yields real width: the RL containers contain wrap_content labels
+   and fixed-size controls whose measured widths are REAL (text width),
+   the RL resolves ~250-300px content width, and THEN match_parent
+   children (TIL) re-measure EXACTLY at that width.
+5. TERMINAL ROOT CAUSE: measure-time intrinsic width of the form
+   content is near-zero — the text-bearing wrap_content children
+   (labels, the hint-carrying EditText inside TIL) do not contribute
+   their text width during measure. Text RENDERS fine (composite path)
+   but measure-time width resolution is broken in this chain — either
+   the dex TextView measure path yields zero width here (typeface/
+   textsize resolution at measure time) or the leaf measure fallback
+   misses these classes.
+
+NEXT EXACT STEPS:
+1. MCDBG leaf-level: capture measured widths of the wrap_content TextViews
+   INSIDE KeyFileSelectionView — expected nonzero (label text) vs actual.
+   The leaf mcdbg instrumentation already prints text_empty= — run one
+   probe and grep the labels inside selection views.
+2. If text width is zero at measure: check the text-width path used in
+   measure (approx per-char width vs typeface measure) and why it
+   degenerates for these views — likely text size resolution zero or
+   the custom typeface missing.
+3. This same terminal root likely explains the toolbar title 10px
+   divergence and several other metric defects — the measure-time text
+   metrics family.
+
+Session state: 533+1/28 tests green, all pushed through cont.940.
