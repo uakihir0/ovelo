@@ -5748,3 +5748,26 @@ Remaining known artifacts on the file-select screen (kp837):
 4. Toolbar overflow icon (three dots) itself doesn't render — image
    decode for the overflow vector likely missing (invisible at rest is
    correct for the BG, but the icon should paint).
+
+## cont.889 — e2e unlock flow VERIFIED end-to-end (kp840); entry-screen white blocks identified as next leaf
+
+kp840 (kplean.txt full chain: select vault → type password → unlock →
+navigate to NestedEntry) — docs/evidence/kp840-entry-detail-e2e.png:
+the unlock chain works end-to-end; the entry detail renders title,
+username, masked password, copy icons, orange lock FAB + green edit
+FAB with correct colors on the green background.
+
+NEW leaf visible on this screen: three large white rounded blocks
+inside the toolbar zone (~x15-75, x90-160, x270-350, y35-90) plus
+small white halos around the bottom-bar icons. Same family as the
+original white slab: opaque-white painting where the real rendering is
+transparent. Note the file-select screen (kp837) does NOT show them —
+entry-screen-specific backgrounds. Suspects: (a) icon-button
+backgrounds on this screen resolve to an opaque white captured color;
+(b) the parallel-tree duplicate artifacts render white-toolbar pieces;
+(c) ripple content solid painting opaque again but through the
+captured-bg path rather than the face fallback fixed in cont.887/888.
+
+NEXT: treedbg the entry screen state (input script then dump) — read
+the bg/bgd of the toolbar icon buttons; if bg=Some(opaque white) trace
+which capture arm produced it (the bgdbg decision log arms).
