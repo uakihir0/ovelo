@@ -10087,3 +10087,14 @@ now: bitmap/vector path rasterization produces black pixel-block or
 streak artifacts under scaling/rotation. gfx lane, evidence strengthened.
 High coverage ratios in the table (leafpad 3.4, hiit 4.8) partly reflect
 these black artifact blobs adding false "content" density.
+
+## cont.984 — imagepipe: full double-icon-toolbar render (strong evidence)
+
+imagepipe renders both complete icon toolbars correctly — app bar action
+row (add/share/save/settings/info/close/overflow) AND the tool row
+(crop/rotate/text/brush/palette/dropper/undo/redo) — plus the tip dialog
+with correct text+checkbox+OK, central action button, quality slider,
+and bottom button row. Reference shows the image-loaded filter grid;
+ours is the correct empty state with the first-run tip. State-difference
+dominated comparison, but the chrome fidelity is reference-grade:
+coverage ratio 0.76.
