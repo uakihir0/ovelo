@@ -3664,23 +3664,43 @@ fn image_pixels_at(
                 Some(Obj::Host {
                     state: HostState::Bitmap { w, h, rgba },
                     ..
-                }) => Some((*w, *h, rgba.clone())),
+                }) => {
+                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                        eprintln!("[img2] direct h{h} {w}x{h} depth{depth}");
+                    }
+                    Some((*w, *h, rgba.clone()))
+                }
                 _ => None,
             };
             direct_bitmap
+                .or_else(|| {
+                    // The host raster bound at resource-load time is the
+                    // drawable's logical content — it must win over any
+                    // bitmap discovered in the dex object graph. androidx
+                    // VectorDrawableCompat draw() caches a bitmap sized by
+                    // the drawable's BOUNDS, and early zero-measurement
+                    // bootstraps those bounds from the spec offer: the
+                    // cached 96px bitmap then self-reinforces through
+                    // measurement (kp863: deepscan hit 96x96 while the
+                    // logical raster in P_BITMAP_SLOT was correct at 24).
+                    pseudo_get(vm, h, P_BITMAP_SLOT)
+                        .and_then(|bmp| image_pixels_at(vm, bmp, depth + 1, seen))
+                })
                 .or_else(|| {
                     // The outermost bitmap search already walks the wrapper
                     // graph. Repeating that deep search at every nested node
                     // multiplies cyclic drawable graphs into unbounded work.
                     if depth == 0 {
-                        super::android::bitmap_pixels(vm, v)
+                        let hit = super::android::bitmap_pixels(vm, v);
+                        if crate::dbg_flag("OVELO_IMGDBG2") {
+                            if let Some((bw, bh, _)) = &hit {
+                                eprintln!("[img2] deepscan h{h} {bw}x{bh}");
+                            }
+                        }
+                        hit
                     } else {
                         None
                     }
-                })
-                .or_else(|| {
-                    pseudo_get(vm, h, P_BITMAP_SLOT)
-                        .and_then(|bmp| image_pixels_at(vm, bmp, depth + 1, seen))
                 })
                 .or_else(|| {
                     let path = image_source_path(vm, v)?;

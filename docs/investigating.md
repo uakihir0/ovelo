@@ -6456,3 +6456,79 @@ dex-side inflation fidelity (XmlResourceParser event fidelity for
 vector XML + ConstantState semantics), a deeper infrastructure piece.
 "incorrect configuration" check order verified by dxdis: null test
 FIRST, then instanceof, then class-name compare.
+||||||| a63287b2
+
+## cont.908 — toolbar 96px: raster fix falsified as root cause; dex-side bitmap chain is next (2026-12-09)
+
+### Established facts (do not re-verify)
+- typed_px / getDimensionPixelSize resolve at density 1.0 — NO doubling
+  in host resource resolution. 48dp reads as 48. Density-doubling theory
+  dead at that layer.
+- kp862 (POST raster-fix binary): OverflowMenuButton leaf measure STILL
+  final_iw=96 ih=96, intrinsic=None. First measure 0, later 96 — a 96px
+  bitmap APPEARS in the object graph after inflation.
+- The 96px bitmap is NOT render_vector output anymore (post-fix that's
+  24px logical). It must come from a DIFFERENT rasterization path.
+- render_vector is correct: dimension-less XML now rasterizes at viewport
+  logical units (kp862 binary verified via 531 green tests + probe).
+
+### Leading theory (next window start here)
+The dex-side androidx VectorDrawableCompat pipeline rasterizes the vector
+into a cached bitmap sized by INTRINSIC dims read DEX-SIDE through
+TypedArray.getDimension — NOTE: plain "getDimension" is NOT in the
+TypedArray getter list at android.rs:17620 (only PixelSize/PixelOffset/
+LayoutDimension). Check what handles Landroid/content/res/TypedArray;
+getDimension — if it falls through to a default or misdecodes, dex-side
+intrinsic could be garbage/96. ALSO check: TypedArray dimen scaling for
+dex-side reads may applyDisplayMetrics density — search for where
+TypedArray dimension values get scaled by DisplayMetrics density (the
+dex VM may report density=2.0 to guest code even though host layout is
+logical-1x — THAT would exactly produce 48→96 and 24→96-style doubling).
+VERIFY FIRST: `grep -n "density" crates/ovelo-dexrt/src/jdk/android.rs`
+around DisplayMetrics/densityDpi arms — what value does the guest see?
+If guest-visible density is 2.0 while layout space is logical, EVERYTHING
+dex-measured doubles — this unifies the 96px buttons, the 2x-wide titles,
+AND the 10px divergence family.
+
+### Quick verification path
+mcdbg leaf probe printing the bitmap source: instrument image_pixels_at
+to eprintln the dims + depth + whether hit was direct_bitmap/bitmap_pixels
+deep-search/P_BITMAP_SLOT. One probe tells which path produces 96.
+Then fix the density mismatch at its root.
+
+### Queue reminder (kicker order)
+1. THIS toolbar/CTL root cause (in progress, hot)
+2. Title 10px divergence — likely same root if density theory confirms
+3. AlertDialog async 12/12 dismiss-chain regression test (NPE already fixed)
+4. kp239+kp248 formal re-run + docs/evidence commit
+5. Test count growth, docs, URI/perf, harness robustness
+
+## cont.909 — 96px self-reinforcing bounds-cache loop found; bitmap-order fix (2026-12-09)
+
+### Root cause identified (kp863 instrumented probe)
+- img2 instrumentation: the OverflowMenuButton leaf measure adopts its
+  bitmap via `deepscan` (bitmap_pixels breadth-first dex-graph scan) —
+  a 96x96 bitmap living in the dex VectorDrawableCompat object graph.
+- Mechanism: androidx VectorDrawableCompat.draw() caches a bitmap sized
+  by the drawable's BOUNDS. First measure finds no bitmap (final_iw=0),
+  so the spec-clamp/offer fallback inflates the measured size toward the
+  AT_MOST offer; layout sets bounds from that; the dex draw then caches
+  a bitmap at those bounds; every later measure discovers the cached
+  bitmap and re-adopts 96px — a self-reinforcing loop.
+- The host raster in P_BITMAP_SLOT was correct all along (24x24 logical
+  post raster-fix), but image_pixels_at ran the depth-0 deep scan BEFORE
+  consulting P_BITMAP_SLOT, so the stray bounds-cache always won.
+
+### Fix (kp864 verification in flight)
+image_pixels_at order changed: direct bitmap → P_BITMAP_SLOT → deep scan.
+The host raster bound at resource-load time is the drawable's logical
+content and must win over graph-discovered bitmaps. Deep scan remains as
+fallback for drawables without host raster (owner-drawn custom drawables).
+531/531 tests green pre-probe.
+
+### If kp864 still shows 96
+Next suspect: the zero-measure bootstrap itself — a textless image view
+measuring 0x0 should fall back to the drawable's dex getIntrinsicWidth
+(query the dex object) rather than the spec offer. Also consider clearing
+dex-cached bitmaps on bounds change, or capping leaf measure of image
+buttons at the intrinsic size even when a larger bitmap is found.
