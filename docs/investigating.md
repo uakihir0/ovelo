@@ -3792,3 +3792,21 @@ unhooked inflater variant).
 - Methodological warning for next window: cont.831's freeze frame comparison may have compared two
   frames of the SAME live screen — active repainting is also pixel-identical across 30s on a static
   screen — so the freeze evidence never discriminated active vs passive in the first place.
+
+## cont.839 — bottom pills IDENTIFIED: expandable-FAB-menu items stuck visible (one leaf with the orange square)
+
+- treedbg has NO white-bg view at the pill positions (only white bg in the whole tree is the
+  transparent-alpha toolbar) — the pills are not view backgrounds. Visual re-read of kp795 capture:
+  the right bottom pill carries a small clock/history icon at its bottom, the left pill is overlapped
+  by the orange lock-icon sub-FAB. These are the AddNodeButtonView EXPANDABLE MENU's sub-buttons —
+  white pill/card chips with icons — stuck visible (and mispositioned/mis-stacked) when the menu
+  should be collapsed. ONE leaf now explains: bottom white pills + orange lock square + probably the
+  'small orange squares' minor from cont.832. The leaf: sub-menu items never get hidden — candidate
+  mechanisms: initial visibility/alpha/scale setup not applying (the menu's closed state is driven
+  by dex animation/alpha setup that may no-op in ovelo), or the close/hide animation never running.
+  Next: disassemble AddNodeButtonView init/expand/collapse logic statically; check whether it uses
+  View.setVisibility/alpha/translation or ObjectAnimator end-values.
+- Top-corner slabs remain a SEPARATE unfixed family (no group-screen correlate; inside CTL region,
+  actively redrawn) — candidates: ripple remnant render paths or menu/action-item backgrounds.
+- A second white bg=Some(16777215) entry in the color census was the same toolbar counted in two
+  dumps — dedupe artifact, not a second white view.
