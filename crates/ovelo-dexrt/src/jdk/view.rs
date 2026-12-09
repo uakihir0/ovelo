@@ -1601,6 +1601,16 @@ pub fn is_popup_root(vm: &Vm, h: u32) -> bool {
     h != 0 && pseudo_get(vm, h, P_POPUP_ROOT).is_some()
 }
 
+/// True only for popup roots added through `WindowManager.addView` —
+/// genuine independent windows (compose popup/handle/toolbar layouts),
+/// as opposed to content views that merely carry a popup tag. The
+/// inline materialize walk skips popup-tagged children on the premise
+/// that the overlay pass composites them, so these must composite as
+/// overlays even when attached inside the activity tree.
+pub fn wm_added_popup(vm: &Vm, h: u32) -> bool {
+    h != 0 && pseudo_get(vm, h, P_WIN_OWNER).is_some()
+}
+
 /// GridLayoutManager positions columns by pitch even when the generic
 /// measure pass under-measures a wrap_content item. Preserve that pitch
 /// in the laid-out child frame; vertically stacked lists have no positive
