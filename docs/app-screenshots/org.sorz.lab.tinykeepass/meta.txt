@@ -1,0 +1,5 @@
+package: org.sorz.lab.tinykeepass
+captured: 2026-12-09
+hash: 953ed837
+colors: 571
+note: batch16 harvest (12s boot capture)
