@@ -10167,3 +10167,26 @@ human review remains the discriminator.
   canvas-backed bitmap via the op-replay path, assert corner pixel
   alpha==0. That is the decisive experiment for the whole slab family.
 - 548 tests green; everything pushed through cont.993.
+
+## cont.994 — selector/rotate renderers audited correct; animated-vector question open (2026-12-10)
+
+- render_selector correctly picks the resting-state item and delegates
+  to the referenced drawable — innocent. render_rotate ditto. NOTE:
+  selectors whose items carry INLINE vector children (not references)
+  return None — a materialization gap matching mcdbg's
+  `img=noP_IMAGE` evidence for the overflow button.
+- OPEN QUESTION (next window start): KeePassDX/material checkboxes are
+  typically `animated-vector` or `animated-selector` drawables. If
+  those fail to rasterize host-side, what renders? The white glyph
+  inside the black box proves SOMETHING rasterizes — find which path
+  produces it and why its surround is opaque black. Candidates:
+  animated-vector fallback rendering only the base vector with wrong
+  canvas initialization, or the layer-list flattening compositing
+  over an opaque black base instead of transparent.
+- NEXT EXACT STEPS (ordered):
+  1. Grep vector.rs for animated-vector/animated-selector handling —
+     if absent, that's a confirmed materialization gap; the fix either
+     rasterizes the base vector or the first frame.
+  2. Check render_layer_list base initialization — must be transparent.
+  3. Then the decisive unit test from cont.993.
+- 548 tests green; everything pushed through cont.994.
