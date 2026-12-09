@@ -824,6 +824,53 @@ impl ApkResources {
         }
     }
 
+    /// Small two-layer theme fixture: the base theme defines a color attr,
+    /// while a parentless overlay defines nothing. Overlay composition must
+    /// still resolve the base attr instead of treating the overlay as a
+    /// replacement theme.
+    #[cfg(test)]
+    pub(crate) fn test_theme_overlay_fixture() -> (Self, u32, u32, u32, u32) {
+        let base = 0x7f10_0001;
+        let overlay = 0x7f10_0002;
+        let attr = 0x7f04_0001;
+        let color = 0x7f06_0001;
+        let mut res = Self::test_with_file(0x7f20_0001, "res/layout/x.xml", b"");
+        res.type_names.insert(attr, "attr".into());
+        res.type_names.insert(color, "color".into());
+        res.entry_names.insert(attr, "fixtureColor".into());
+        res.entry_names.insert(color, "fixture_color".into());
+        res.entry_values.insert(
+            color,
+            EntryValue {
+                data_type: 0x1c,
+                data: 0xff11_2233,
+                string: None,
+            },
+        );
+        res.styles.insert(
+            base,
+            StyleDef {
+                parent: 0,
+                items: vec![(
+                    attr,
+                    EntryValue {
+                        data_type: 0x01,
+                        data: color,
+                        string: None,
+                    },
+                )],
+            },
+        );
+        res.styles.insert(
+            overlay,
+            StyleDef {
+                parent: 0,
+                items: Vec::new(),
+            },
+        );
+        (res, base, overlay, attr, color)
+    }
+
     /// Parse a layout's binary XML into flat start-elements (depth-sorted).
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;

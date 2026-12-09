@@ -735,6 +735,12 @@ pub struct Vm {
     /// The Activity/theme res id (`android:theme` from the manifest) that
     /// theme-scoped `obtainStyledAttributes` resolves attributes against.
     pub theme_id: u32,
+    /// Theme styles applied over the activity's base theme, ordered from
+    /// base to most recent overlay. Android's ContextThemeWrapper applies
+    /// repeated `setTheme` calls cumulatively with `Theme.applyStyle`;
+    /// replacing the theme id would erase every color attr underneath a
+    /// parentless ThemeOverlay (AnkiDroid's ThemeOverlay.Xiaomi).
+    pub theme_layers: Vec<u32>,
     /// Total interpreter steps across all `run()` calls — `OVELO_STALLDBG`
     /// uses it to distinguish a still-running guest from a host-side loop.
     pub total_steps: u64,
@@ -1170,6 +1176,11 @@ pub struct Vm {
     pub activity_callers: HashMap<u32, (u32, i32)>,
     /// Theme resource selected while each activity is foregrounded.
     pub activity_themes: HashMap<u32, u32>,
+    /// Full cumulative style stack selected while each activity is
+    /// foregrounded. The top layer alone is not enough: a parentless
+    /// overlay must still fall through to that activity's base theme
+    /// after another activity is launched and popped.
+    pub activity_theme_layers: HashMap<u32, Vec<u32>>,
     /// Framework singleton host objects keyed by class descriptor —
     /// `ActivityThread.currentActivityThread`, `WindowManagerGlobal
     /// .getInstance` and friends must be identity-stable because guest
@@ -1423,6 +1434,53 @@ pub fn theme_has_action_bar(vm: &Vm, theme_id: u32) -> bool {
     false
 }
 
+/// Replace the current theme stack with a fresh activity/manifest theme.
+/// Launching or returning to an activity starts a distinct theme object;
+/// unlike `setTheme`, this is not cumulative.
+pub fn reset_theme_layers(vm: &mut Vm, theme_id: u32) {
+    vm.theme_id = theme_id;
+    vm.theme_layers.clear();
+    if theme_id != 0 {
+        vm.theme_layers.push(theme_id);
+    }
+}
+
+/// Apply another style over the current theme, mirroring
+/// `Resources.Theme.applyStyle`. Later layers win, but attrs they do not
+/// define continue to resolve through the layers beneath them.
+pub fn push_theme_layer(vm: &mut Vm, theme_id: u32) {
+    if theme_id == 0 {
+        return;
+    }
+    if vm.theme_layers.is_empty() && vm.theme_id != 0 && vm.theme_id != theme_id {
+        vm.theme_layers.push(vm.theme_id);
+    }
+    if vm.theme_layers.last().copied() != Some(theme_id) {
+        vm.theme_layers.push(theme_id);
+    }
+    vm.theme_id = theme_id;
+    if vm.cur_activity != 0 {
+        vm.activity_theme_layers
+            .insert(vm.cur_activity, vm.theme_layers.clone());
+    }
+}
+
+/// Theme lookup across the layered styles Android composes with
+/// `applyStyle`, most recently applied layer first. With no layer history
+/// this is exactly the legacy single-theme lookup.
+pub fn theme_style_item(
+    vm: &Vm,
+    attr_id: u32,
+) -> Option<&ovelo_apk::arsc::EntryValue> {
+    let res = vm.apk_res.as_ref()?;
+    for theme in vm.theme_layers.iter().rev() {
+        if let Some(ev) = res.style_item(*theme, attr_id) {
+            return Some(ev);
+        }
+    }
+    res.style_item(vm.theme_id, attr_id)
+}
+
 /// Resolve a theme attribute from APK-supplied theme resources to an
 /// ARGB color. Chases `?attr` hops and `@drawable` references without
 /// substituting platform defaults, so callers can prefer app colors.
@@ -1430,7 +1488,7 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
     if let Some(res) = vm.apk_res.as_ref() {
         let mut cur = attr_id;
         for _ in 0..8 {
-            let Some(ev) = res.style_item(vm.theme_id, cur).cloned() else {
+            let Some(ev) = theme_style_item(vm, cur).cloned() else {
                 break;
             };
             match ev.data_type {
@@ -1696,12 +1754,14 @@ impl Vm {
             pending_jobs: Vec::new(),
             last_job_runs: hashbrown::HashMap::new(),
             theme_id: 0,
+            theme_layers: Vec::new(),
             total_steps: 0,
             pending_activity: None,
             activity_back: Vec::new(),
             pending_activity_caller: None,
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
+            activity_theme_layers: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
             provider_authorities: HashMap::new(),
@@ -5758,6 +5818,7 @@ impl Vm {
             self.view_roots.retain(|h| *h != root);
         }
         self.activity_themes.remove(&activity);
+        self.activity_theme_layers.remove(&activity);
         self.activity_menu_created.remove(&activity);
     }
 
@@ -14077,6 +14138,32 @@ mod tests {
         );
         let vis = crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_VIS);
         assert_eq!(vis, Some(V::I32(8)), "P_VIS must be 8 after setVisibility(8)");
+    }
+
+    #[test]
+    fn theme_overlay_layers_fall_through_to_base_theme() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let (res, base, overlay, attr, color) = res::ApkResources::test_theme_overlay_fixture();
+        vm.apk_res = Some(Box::new(res));
+        reset_theme_layers(&mut vm, base);
+        assert_eq!(theme_color_apk(&vm, attr), Some(0xff11_2233));
+        push_theme_layer(&mut vm, overlay);
+        assert_eq!(vm.theme_id, overlay);
+        assert_eq!(
+            theme_color_apk(&vm, attr),
+            Some(0xff11_2233),
+            "a parentless overlay must not erase the base theme's colors"
+        );
+        assert_eq!(color, 0x7f06_0001);
     }
 
     #[test]
