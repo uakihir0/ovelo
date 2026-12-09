@@ -513,6 +513,10 @@ const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
 /// TextView compound drawable spacing in px (`drawablePadding`).
 const P_DRAWABLE_PADDING: u32 = u32::MAX - 622;
+/// View text alignment (`TEXT_ALIGNMENT_GRAVITY` is the platform default).
+const P_TEXT_ALIGNMENT: u32 = u32::MAX - 623;
+/// Whether this view duplicates its parent's drawable state.
+const P_DUP_PARENT_STATE: u32 = u32::MAX - 624;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
@@ -966,28 +970,256 @@ pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     None
 }
 
-fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
-    if let Some(v) = attr_find(vm, h, name) {
-        return match v {
-            V::I32(v) => Some(v),
-            _ => None,
-        };
+fn push_theme_once(out: &mut Vec<u32>, theme: u32) {
+    if theme != 0 && !out.contains(&theme) {
+        out.push(theme);
     }
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(s)) if s > 0 => s as u32,
-        _ => return None,
-    };
-    if pseudo_get(vm, h, P_TA_XML_ONLY).is_some() {
-        return None;
+}
+
+/// Theme lookup order for one view, outermost override first. A
+/// ContextThemeWrapper applies its theme over the base context rather
+/// than replacing it, so a parentless overlay must still fall through
+/// to the activity/manifest theme beneath it.
+fn view_theme_chain(vm: &Vm, h: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    if let Some(V::I32(t)) = pseudo_get(vm, h, P_THEME_ID) {
+        push_theme_once(&mut out, t as u32);
     }
+    let mut cur = pseudo_get(vm, h, P_CONTEXT);
+    let mut saw_application = false;
+    let mut saw_activity = false;
+    for _ in 0..6 {
+        let Some(V::Ref(cx)) = cur else { break };
+        if cx == 0 {
+            break;
+        }
+        if cx == vm.app_h {
+            saw_application = true;
+        }
+        if vm.activity_theme_layers.contains_key(&cx)
+            || class_of(vm, V::Ref(cx)).contains("Activity")
+        {
+            saw_activity = true;
+        }
+        if let Some(layers) = vm.activity_theme_layers.get(&cx) {
+            for theme in layers.iter().rev() {
+                push_theme_once(&mut out, *theme);
+            }
+        }
+        if let Some(V::I32(t)) = pseudo_get(vm, cx, P_THEME_ID) {
+            push_theme_once(&mut out, t as u32);
+        }
+        cur = pseudo_get(vm, cx, P_CONTEXT);
+    }
+    if saw_application && !saw_activity {
+        // Application contexts do not acquire the foreground Activity's
+        // theme. The first layer is the closest record this runtime has
+        // of the manifest/application base; activity overlays remain
+        // activity-scoped.
+        if let Some(theme) = vm.theme_layers.first() {
+            push_theme_once(&mut out, *theme);
+        }
+    } else {
+        for theme in vm.theme_layers.iter().rev() {
+            push_theme_once(&mut out, *theme);
+        }
+        push_theme_once(&mut out, vm.theme_id);
+    }
+    out
+}
+
+fn style_entry_in_themes(
+    vm: &Vm,
+    themes: &[u32],
+    attr_id: u32,
+) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
-    let mut ev = res.style_item(style, attr_id)?.clone();
+    let mut cur = attr_id;
+    for _ in 0..8 {
+        let mut found = None;
+        for theme in themes {
+            if let Some(ev) = res.style_item(*theme, cur) {
+                found = Some(ev.clone());
+                break;
+            }
+        }
+        let ev = found?;
+        if ev.data_type != 0x02 {
+            return Some(ev);
+        }
+        cur = ev.data;
+    }
+    None
+}
+
+fn resource_entry_int(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue, themes: &[u32]) -> Option<i32> {
+    let mut ev = ev.clone();
     for _ in 0..8 {
         match ev.data_type {
             0x10..=0x12 => return Some(ev.data as i32),
-            0x01 => ev = res.entry_value(ev.data)?.clone(),
-            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
+            0x03 => return ev.string.as_deref()?.parse::<i32>().ok(),
+            0x01 => {
+                if let Some(v) = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.integer_of(ev.data))
+                    .and_then(|v| i32::try_from(v).ok())
+                {
+                    return Some(v);
+                }
+                ev = vm.apk_res.as_ref()?.entry_value(ev.data)?.clone();
+            }
+            0x02 => ev = style_entry_in_themes(vm, themes, ev.data)?,
             _ => return None,
+        }
+    }
+    None
+}
+
+fn xml_int_value(vm: &Vm, v: V, themes: &[u32]) -> Option<i32> {
+    match v {
+        V::I32(n) if n >= 0x0100_0000 => {
+            let id = n as u32;
+            style_entry_in_themes(vm, themes, id)
+                .and_then(|ev| resource_entry_int(vm, &ev, themes))
+                .or_else(|| {
+                    vm.apk_res
+                        .as_ref()
+                        .and_then(|r| r.integer_of(id))
+                        .and_then(|v| i32::try_from(v).ok())
+                })
+        }
+        V::I32(n) => Some(n),
+        V::Ref(r) => s(vm, r).and_then(|t| t.parse::<i32>().ok()),
+        _ => None,
+    }
+}
+
+fn theme_style_ref_in_themes(vm: &Vm, themes: &[u32], attr_id: u32) -> Option<u32> {
+    let ev = style_entry_in_themes(vm, themes, attr_id)?;
+    (ev.data != 0).then_some(ev.data)
+}
+
+fn xml_style_id(vm: &Vm, h: u32, themes: &[u32]) -> Option<u32> {
+    let Some(V::I32(style)) = attr_find(vm, h, "style") else {
+        return None;
+    };
+    if style <= 0 {
+        return None;
+    }
+    let id = style as u32;
+    let is_attr = vm.apk_res.as_ref().is_some_and(|r| r.type_name(id) == Some("attr"))
+        || crate::res_attrs::framework_attr_name(id).is_some();
+    if is_attr {
+        theme_style_ref_in_themes(vm, themes, id)
+    } else {
+        Some(id)
+    }
+}
+
+fn ctor_style_ids(vm: &Vm, h: u32, themes: &[u32]) -> Vec<u32> {
+    let mut out = Vec::new();
+    if let Some(style) = xml_style_id(vm, h, themes) {
+        out.push(style);
+    }
+    let mut def_style_resolved = false;
+    if let Some(V::I32(def_attr)) = pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+        if def_attr > 0 {
+            if let Some(style) = theme_style_ref_in_themes(vm, themes, def_attr as u32) {
+                out.push(style);
+                def_style_resolved = true;
+            }
+        }
+    }
+    // defStyleRes is only the fallback when defStyleAttr did not resolve
+    // to a style at all. Once a style exists it owns the full defaults
+    // chain, including attributes it chooses not to define.
+    if !def_style_resolved {
+        if let Some(V::I32(def_res)) = pseudo_get(vm, h, P_CTOR_DEF_RES) {
+            if def_res > 0 {
+                out.push(def_res as u32);
+            }
+        }
+    }
+    out
+}
+
+fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: bool) -> Option<i32> {
+    let theme_cache = std::cell::OnceCell::new();
+    let themes = || theme_cache.get_or_init(|| view_theme_chain(vm, h)).as_slice();
+    if let Some(v) = attr_find(vm, h, name) {
+        if let Some(n) = xml_int_value(vm, v, themes()) {
+            return Some(n);
+        }
+    }
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        for style in ctor_style_ids(vm, h, themes()) {
+            if let Some(ev) = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style, attr_id))
+                .cloned()
+            {
+                if let Some(n) = resource_entry_int(vm, &ev, themes()) {
+                    return Some(n);
+                }
+            }
+        }
+    }
+    if theme_default {
+        if let Some(ev) = style_entry_in_themes(vm, themes(), attr_id) {
+            return resource_entry_int(vm, &ev, themes());
+        }
+    }
+    None
+}
+
+fn xml_bool_value(vm: &Vm, v: V, themes: &[u32]) -> Option<bool> {
+    match v {
+        V::I32(0) => Some(false),
+        V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => {
+            let id = n as u32;
+            style_entry_in_themes(vm, themes, id)
+                .and_then(|ev| resource_entry_bool(vm, ev, themes))
+                .or_else(|| attr_bool_ref(vm, id))
+        }
+        V::I32(n) => Some(n != 0),
+        V::Ref(r) => s(vm, r).map(|t| t.trim() != "false" && t.trim() != "0"),
+        _ => None,
+    }
+}
+
+fn styled_bool_attr(
+    vm: &Vm,
+    h: u32,
+    name: &str,
+    attr_id: u32,
+    theme_default: bool,
+) -> Option<bool> {
+    let theme_cache = std::cell::OnceCell::new();
+    let themes = || theme_cache.get_or_init(|| view_theme_chain(vm, h)).as_slice();
+    if let Some(v) = attr_find(vm, h, name) {
+        if let Some(b) = xml_bool_value(vm, v, themes()) {
+            return Some(b);
+        }
+    }
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        for style in ctor_style_ids(vm, h, themes()) {
+            if let Some(ev) = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style, attr_id))
+                .cloned()
+            {
+                if let Some(b) = resource_entry_bool(vm, ev, themes()) {
+                    return Some(b);
+                }
+            }
+        }
+    }
+    if theme_default {
+        if let Some(ev) = style_entry_in_themes(vm, themes(), attr_id) {
+            return resource_entry_bool(vm, ev, themes());
         }
     }
     None
@@ -1020,14 +1252,14 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
     }
 }
 
-fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue) -> Option<bool> {
-    let res = vm.apk_res.as_ref()?;
+fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue, themes: &[u32]) -> Option<bool> {
+    let _res = vm.apk_res.as_ref()?;
     for _ in 0..8 {
         match ev.data_type {
             0x12 | 0x10 | 0x11 | 0x04 => return Some(ev.data != 0),
             0x01 => return attr_bool_ref(vm, ev.data),
             // A style item may itself be a theme-attribute reference.
-            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
+            0x02 => ev = style_entry_in_themes(vm, themes, ev.data)?,
             0x03 => {
                 return ev
                     .string
@@ -1065,7 +1297,7 @@ fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
             .as_ref()
             .and_then(|r| r.style_item(style, 0x0101_00da))?
             .clone();
-        return resource_entry_bool(vm, ev);
+        return resource_entry_bool(vm, ev, &view_theme_chain(vm, h));
     }
     None
 }
@@ -2562,7 +2794,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(V::Ref(l)) => l,
         _ => 0,
     };
-    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
+    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af, false) {
         Some(g) => g,
         None => match attr_find(vm, h, "gravity") {
             Some(V::I32(g)) => g,
@@ -6743,6 +6975,52 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
+        "getTextAlignment" => {
+            // INHERIT walks the real parent chain; a root with no explicit
+            // alignment resolves to TEXT_ALIGNMENT_GRAVITY.
+            let mut resolved = 1;
+            let mut cur = Some(this);
+            for _ in 0..64 {
+                let Some(h) = cur else { break };
+                let raw = pseudo_get(vm, h, P_TEXT_ALIGNMENT)
+                    .map(i32v)
+                    .or_else(|| styled_int_attr(vm, h, "textAlignment", 0x0101_03b1, true));
+                match raw {
+                    Some(0) => {}
+                    Some(value) => {
+                        resolved = value;
+                        break;
+                    }
+                    // Absent is not INHERIT: ordinary views default to
+                    // GRAVITY unless they explicitly opt into inheritance.
+                    None => break,
+                }
+                cur = match pseudo_get(vm, h, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != h => Some(p),
+                    _ => None,
+                };
+            }
+            Some(Some(V::I32(resolved)))
+        }
+        "setTextAlignment" => {
+            let alignment = args.get(1).copied().map(i32v).unwrap_or(1);
+            pseudo_set(vm, this, P_TEXT_ALIGNMENT, V::I32(alignment));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "isDuplicateParentStateEnabled" => Some(Some(V::I32(
+            (match pseudo_get(vm, this, P_DUP_PARENT_STATE) {
+                Some(v) => i32v(v) != 0,
+                None => styled_bool_attr(vm, this, "duplicateParentState", 0x0101_00e9, true)
+                    .unwrap_or(false),
+            }) as i32,
+        ))),
+        "setDuplicateParentStateEnabled" => {
+            let enabled = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
+            pseudo_set(vm, this, P_DUP_PARENT_STATE, V::I32(enabled as i32));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "getCompoundDrawablePadding" => Some(Some(V::I32(
             pseudo_get(vm, this, P_DRAWABLE_PADDING)
                 .map(i32v)
@@ -9320,7 +9598,6 @@ pub(crate) fn call(
         | "startNestedScroll"
         | "stopNestedScroll"
         | "setSaveEnabled"
-        | "setDuplicateParentStateEnabled"
         | "setLayerType"
         | "setKeepScreenOn"
         | "setFitsSystemWindows"
@@ -14178,7 +14455,7 @@ fn view_gravity(vm: &Vm, view: u32) -> i32 {
     if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
         return i32v(v);
     }
-    match styled_int_attr(vm, view, "gravity", 0x0101_00af) {
+    match styled_int_attr(vm, view, "gravity", 0x0101_00af, false) {
         Some(g) => g,
         None => match attr_find(vm, view, "gravity") {
             Some(V::I32(g)) => g,
@@ -26290,6 +26567,206 @@ mod tests {
             panic!("old layout text must remain readable")
         };
         assert_eq!(sv(&vm, old_text).as_deref(), Some("hello material"));
+    }
+
+    #[test]
+    fn text_alignment_and_duplicate_parent_state_round_trip() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let cls = "Landroid/view/View;";
+        let initial = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(1))))));
+        let initial_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(view)]);
+        assert!(matches!(initial_dup, Ok(Some(Some(V::I32(0))))));
+        let set = crate::jdk::call(&mut vm, cls, "setTextAlignment", "(I)V", &[V::Ref(view), V::I32(4)]);
+        assert!(matches!(set, Ok(Some(None))));
+        let got = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(4))))));
+        let set_dup = crate::jdk::call(&mut vm, cls, "setDuplicateParentStateEnabled", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(set_dup, Ok(Some(None))));
+        let got_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got_dup, Ok(Some(Some(V::I32(1))))));
+
+        // TEXT_ALIGNMENT_INHERIT resolves through the nearest parent with
+        // an explicit alignment rather than surfacing raw zero.
+        let parent = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_TEXT_ALIGNMENT, V::I32(4));
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_TEXT_ALIGNMENT, V::I32(0));
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        let inherited = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(child)]);
+        assert!(matches!(inherited, Ok(Some(Some(V::I32(4))))));
+        let plain_child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, plain_child, P_PARENT, V::Ref(parent));
+        let not_inherited = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(plain_child)]);
+        assert!(
+            matches!(not_inherited, Ok(Some(Some(V::I32(1))))),
+            "absent alignment must default to GRAVITY, not implicitly inherit"
+        );
+
+        // Inflation-time XML attrs are the fallback when runtime setters
+        // have not written state.
+        let xml_view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let align_key = jstr(&mut vm, "textAlignment");
+        let dup_key = jstr(&mut vm, "duplicateParentState");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(align_key, V::I32(4)), (dup_key, V::I32(1))]),
+        );
+        pseudo_set(&mut vm, xml_view, P_ATTRS, V::Ref(map));
+        let xml_align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(xml_view)]);
+        assert!(matches!(xml_align, Ok(Some(Some(V::I32(4))))));
+        let xml_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(xml_view)]);
+        assert!(matches!(xml_dup, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn view_state_attrs_use_layered_view_theme_defaults() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let cls = "Landroid/view/View;";
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(4))))),
+            "theme-only textAlignment must be honored"
+        );
+        let dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(dup, Ok(Some(Some(V::I32(1))))),
+            "theme-only duplicateParentState must be honored"
+        );
+
+        crate::push_theme_layer(&mut vm, overlay);
+        let layered_align =
+            crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(layered_align, Ok(Some(Some(V::I32(4))))),
+            "a parentless overlay must not erase the base theme alignment"
+        );
+        let layered_dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(layered_dup, Ok(Some(Some(V::I32(0))))),
+            "the overlay's explicit duplicateParentState=false must win"
+        );
+
+        // android:gravity is not a universal View attribute. Keeping it out
+        // of this generic View-state theme fallback prevents a theme value
+        // from becoming FrameLayout/child positioning input.
+        assert_eq!(
+            styled_int_attr(&vm, view, "gravity", 0x0101_00af, false),
+            None,
+            "theme gravity must not leak through the generic View fallback"
+        );
+    }
+
+    #[test]
+    fn view_state_theme_overlay_falls_through_context_wrapper_base() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        pseudo_set(&mut vm, activity, P_THEME_ID, V::I32(base as i32));
+        let wrapper = vm.alloc_host("Landroid/view/ContextThemeWrapper;", HostState::Empty);
+        pseudo_set(&mut vm, wrapper, P_THEME_ID, V::I32(overlay as i32));
+        pseudo_set(&mut vm, wrapper, P_CONTEXT, V::Ref(activity));
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_CONTEXT, V::Ref(wrapper));
+        let cls = "Landroid/view/View;";
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(4))))),
+            "wrapper overlay must fall through to the wrapped activity theme"
+        );
+        let dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(dup, Ok(Some(Some(V::I32(0))))),
+            "wrapper overlay value must override the activity base theme"
+        );
+    }
+
+    #[test]
+    fn view_state_attrs_use_ctor_style_before_theme_default() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_CTOR_DEF_ATTR, V::I32(0x7f04_0101));
+        pseudo_set(&mut vm, view, P_CTOR_DEF_RES, V::I32(0x7f10_0104));
+        let cls = "Landroid/view/View;";
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(5))))),
+            "defStyleAttr's resolved style must outrank the direct theme default"
+        );
+    }
+
+    #[test]
+    fn view_state_attrs_resolve_theme_referenced_xml_style() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "style");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f04_0101))]),
+        );
+        pseudo_set(&mut vm, view, P_ATTRS, V::Ref(map));
+        let cls = "Landroid/view/View;";
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(5))))),
+            "style=\"?attr/viewStateStyle\" must resolve to the referenced style"
+        );
+    }
+
+    #[test]
+    fn application_context_does_not_acquire_activity_overlay_theme() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        crate::push_theme_layer(&mut vm, overlay);
+        let app = vm.alloc_host("Landroid/app/Application;", HostState::Empty);
+        vm.app_h = app;
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_CONTEXT, V::Ref(app));
+        let cls = "Landroid/view/View;";
+        let dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(dup, Ok(Some(Some(V::I32(1))))),
+            "an application-context view must use the base theme, not the activity overlay"
+        );
     }
 
     #[test]
