@@ -6082,3 +6082,4 @@ extraction for android.text.SpannableString(Spanned) host objects —
 they wrap a base CharSequence; toString should yield the plain text.
 This is a catalog-wide fidelity leaf: any app using spanned text
 (really common for styled titles) renders object@ today.
+ Note: s_d DOES extract HostState::StrBuf so SpannableStrings created via newSpannable render fine — Ref(200) must be either a dex Instance implementing CharSequence (toString not firing/returning non-string) or a spanned object built through a different path (Html.fromHtml output). Next probe: identify Ref(200)'s class via heap inspection in a live trace.
