@@ -1,0 +1,5 @@
+package: org.secuso.privacyfriendlytapemeasure
+captured: 2026-12-09
+hash: e6016af0
+colors: 6978
+note: sweep harvest (12s boot capture)
