@@ -9739,3 +9739,12 @@ letterbox 1387, ocsinventory 878, limecore.nexus 843. Sparse: connectbot
 116 (mature app — sparse render noteworthy), felicity/aksharam/
 regis_cat 105-116. Waves 46-48 combined: 71/72 render with the single
 zero (glucosio) under investigation.
+
+## cont.972 — glucosio zero verified: pure-dex splash stall, no exception
+
+org.glucosio.android (census47's lone zero): pure dex, zero native libs.
+Log stops immediately after SplashActivity launch with only the runtime's
+own mach-exc setup line — no exception, no stub storm, no dex activity.
+Consistent with splash-screen delayed-navigation never firing (coroutine
+delay / handler timing family — scheduler lane). Not a boot defect in
+the classic sense: the process is alive, the navigation never happens.
