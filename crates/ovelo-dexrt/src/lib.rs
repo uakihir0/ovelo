@@ -7232,6 +7232,24 @@ impl Vm {
     }
 
     fn assignable_desc_uncached(&self, sub: &str, sup: &str) -> bool {
+        // Array covariance: `[T` is assignable to `[S` when T is
+        // assignable to S (recursively — nested arrays included), and
+        // every reference array is assignable to Object/Cloneable/
+        // Serializable. Without this, storing String[] into an
+        // Object[][] slot threw ArrayStoreException even though the
+        // store is legal Java (HSQLDB writeDDL/writeScript in qz).
+        if sub.starts_with('[') {
+            if matches!(
+                sup,
+                "Ljava/lang/Object;" | "Ljava/lang/Cloneable;" | "Ljava/io/Serializable;"
+            ) {
+                return true;
+            }
+            if let Some(p) = sup.strip_prefix('[') {
+                return self.elem_assignable(&sub[1..], p);
+            }
+            return false;
+        }
         if Self::builtin_supers(sub).contains(&sup) || jdk::host_supers(sub).contains(&sup) {
             return true;
         }
