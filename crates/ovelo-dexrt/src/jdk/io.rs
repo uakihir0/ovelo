@@ -17951,6 +17951,60 @@ mod zip_path_validator_tests {
     }
 
     #[test]
+    fn cookie_handler_default_round_trips_exactly() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cm = host(
+            &mut vm,
+            "Ljava/net/CookieManager;",
+            HostState::Empty,
+        );
+        // Constructing a CookieManager self-installs when no default
+        // exists — the most common app wiring pattern.
+        if let V::Ref(cmh) = cm {
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Ljava/net/CookieManager;",
+                "<init>",
+                "()V",
+                &[V::Ref(cmh)],
+            );
+            assert_eq!(vm.cookie_handler, cmh, "constructor must self-install");
+        }
+        let got = crate::jdk::call(
+            &mut vm,
+            "Ljava/net/CookieHandler;",
+            "getDefault",
+            "()Ljava/net/CookieHandler;",
+            &[],
+        );
+        match (&got, cm) {
+            (Ok(Some(Some(V::Ref(g)))), V::Ref(cmh)) => assert_eq!(*g, cmh),
+            _ => panic!("getDefault must return the installed manager"),
+        }
+        // An explicit setDefault replaces it.
+        let other = host(&mut vm, "Ljava/net/CookieManager;", HostState::Empty);
+        if let V::Ref(oh) = other {
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Ljava/net/CookieHandler;",
+                "setDefault",
+                "(Ljava/net/CookieHandler;)V",
+                &[V::Ref(oh)],
+            );
+            assert_eq!(vm.cookie_handler, oh);
+        }
+    }
+
+    #[test]
     fn zip_input_stream_exposes_absolute_paths_to_validator() {
         let mut vm = validator_vm();
         let cb = vm.instantiate("Ltest/ZipCallback;").expect("callback");
