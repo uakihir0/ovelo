@@ -12002,3 +12002,27 @@ app class fluctuates with resolver state. Watchlist.
   rotation in the font pipeline, a deeper change. tunerly's vector
   triangles (path ops) would rotate correctly with just the wiring.
   Right-angle bitmap content could use exact pixel remaps.
+
+## cont.5444 — truth batch8 review: melodeon + fossify.contacts + fossify.gallery (2026-12-10)
+22 comparisons auto-generated (wave57-60 caps × fdref references).
+- **melodeon** (cap 19093 colors, richer than ref): bellows texture and
+  pearl-button layout structurally accurate — left column + 2 right
+  buttons all correct. Residual defects: (1) app bar inverted light
+  instead of dark, (2) title double-rendered (black box + white text),
+  (3) bottom toggle missing, small checkbox artifact instead.
+- **fossify.contacts**: empty state high fidelity — search bar, "No
+  contacts found" + "Change filter", bottom nav (Contacts/Favorites/
+  Groups) all correct. Residual: two dial-pad grid artifacts floating
+  mid-screen (dark green box + dashed grid) — FAB duplication/
+  misplacement family; search bar theme color blue vs ref teal.
+- **fossify.gallery** (state-limited: no photos on macOS): one folder
+  tile renders but its thumbnail is a GREEN-STRIPED diagonal pattern —
+  same artifact family as the Music Player green-stripe decode defect,
+  recurring through the glide thumbnail path. Grid doesn't fill
+  (single tile + loading spinner persists). Investigate: which bitmap
+  decode path glide uses (BitmapFactory vs inBitmap reuse) and whether
+  stride/format conversion is faithful there.
+- Observation: empty-state screens now frequently reach reference-grade
+  fidelity; the recurring residual families are theme inversion,
+  title double-render, FAB/grid artifact placement, and bitmap decode
+  fidelity — all measure/gfx lane items already handed off.
