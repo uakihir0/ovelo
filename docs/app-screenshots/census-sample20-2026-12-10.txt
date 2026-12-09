@@ -1,0 +1,21 @@
+org.nuclearfog.smither 115
+de.wellenvogel.bonjourbrowser 228
+com.theskillapp.skillapp 380
+app.udderance 472
+agrigolo.chubbyclick 336
+de.mwarning.memento 549
+br.com.gualandi.dailypill 371
+com.chancehorizon.just24hoursplus 249
+com.prangesoftwaresolutions.audioanchor 215
+com.sakusaku3939.datranslator 196
+eu.woshicado.circletoshare 871
+org.dmfs.tasks 214
+ar.kevinroberts.nicotind.tv 17872
+de.schlikk.calls 356
+com.fredhappyface.ewesticker 842
+app.mcevoy.syncrecordapp 1084
+de.schildbach.wallet 317
+com.pocket_plan.j7_003 116
+nodomain.freeyourgadget.tpmsmonitor 230
+org.woheller69.level 363
+censusdone
