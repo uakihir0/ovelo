@@ -3826,3 +3826,48 @@ unhooked inflater variant).
 - Disassemble next: AddNodeButtonView.<init>/setupViews/addButtons and the menu-item layout XML.
 - The entry screen copy-button rows: treedbg shows their small dark-green -291840 views at
   (315,9)-(351,45) and (292,32)-(328,68) parent-relative — plausibly correct.
+
+## cont.841 — FAB-submenu hypothesis DEAD; bottom artifacts are the entry's OWN legitimate views
+
+kp796 probe (fresh, entry screen captured + treedbg dumped) decisive corrections:
+
+1. **AddNodeButtonView/ExtendedFloatingActionButton appear NOWHERE in the
+   entry-screen treedbg** — the expandable menu belongs to the group
+   activity only. The bottom artifacts on the entry screen are NOT the
+   FAB submenu. Kicker item (1) premise as written is dead for the entry
+   screen; the submenu-initial-state question remains open ONLY for the
+   group screen (unverified there — needs a group-state capture, which
+   the lean script passes in ~2s; use a group-stopping script variant).
+2. Static layout probe (`entry_layout_full_probe` in res.rs) of
+   activity_entry 0x7f0c001d: the entry screen legitimately contains a
+   **TabLayout (id 2131296544, two TabItems)** as a direct CoordinatorLayout
+   child, plus `include` of view_button_lock (0x7f0c00d3 — the lock FAB,
+   XML visibility=Int(0)=VISIBLE) and another include 2131493086. So the
+   orange lock bottom-left and the tab strip are SUPPOSED to exist — the
+   defects are their geometry/rendering, not their presence.
+3. treedbg facts (entry state): TabLayout frame (0,744,360,768) 24px high
+   at the window bottom with bg=Some(-1706268) (light green) and two
+   TabViews 180px wide each carrying a 24px AppCompatImageView (eye/clock
+   icons visible in capture at bottom-right y~775 — the tab icons).
+   Lock FAB bg=Some(-689152) orange-ish inside FrameLayout (0,713,62,780),
+   frame (-6,0,62,74) — x=-6 clipped at the window edge, margins not
+   applied. The lock FAB's XML margins are typed-dimension values
+   (data 4294965505/4294965761) — suspect margin decode for these complex
+   dimension encodings.
+4. The two white VERTICAL strips in the capture (x≈80/x≈260, y~705-800)
+   align horizontally with the tab icons (TabView image x-ranges
+   78-102/258-282). They are the tab-item artifacts rendered far taller
+   than the TabLayout's own 24px frame — white strip family unresolved;
+   candidates: tab item backgrounds drawn without clipping to the strip,
+   or the CoordinatorLayout bottom-inset region painted white behind
+   transparent items.
+5. Main edit FAB (id 2131296556) carries XML visibility=Int(2)=GONE —
+   entry FABs start gone and dex code flips them visible after data load
+   (vis=1 in tree is plausibly correct end-state).
+6. Title duplication visible again in capture: "NestedEntry" overlapping
+   a second text — CTL vs Toolbar metric divergence remains the live leaf.
+
+Open leaf ranking after cont.841: (a) tab-strip/white-strip rendering
+family, (b) lock-FAB margin decode + position, (c) title 10px metric
+divergence, (d) AlertDialog NPE (timing repro still pending), (e) group-
+screen submenu initial state (needs dedicated capture).

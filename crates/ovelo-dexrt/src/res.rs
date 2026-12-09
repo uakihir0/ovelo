@@ -2346,4 +2346,107 @@ mod chain_probe {
         }
     }
 
+
+    #[test]
+    fn addnode_init_probe() {
+        // 1) Which layouts contain FloatingActionButton elements, and do they
+        //    carry visibility/alpha attrs? 2) What does AddNodeButtonView's
+        //    <init>/setup chain invoke?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in 0x7f0c0000u32..0x7f0c0200 {
+            let Some(doc) = res.document(id) else { continue };
+            let mut hits = Vec::new();
+            for el in doc.iter() {
+                if el.name.contains("FloatingActionButton") || el.name.contains("AddNodeButton") {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    hits.push(format!("  d{} {} {:?}", el.depth, el.name, attrs));
+                }
+            }
+            if !hits.is_empty() {
+                eprintln!("layout {id:#x} {}", res.entry_name(id).unwrap_or("?"));
+                for h in hits { eprintln!("{h}"); }
+            }
+        }
+    }
+
+
+    #[test]
+    fn addnode_layout_full_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        if let Some(doc) = res.document(0x7f0c00d2u32) {
+            for el in doc.iter() {
+                let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("d{} {} {:?}", el.depth, el.name, attrs);
+            }
+        }
+    }
+
+
+    #[test]
+    fn addnode_ctor_probe() {
+        // Disassemble AddNodeButtonView constructors + key methods fully.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("AddNodeButtonView") { continue }
+                let Ok(mid2) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid2.name_idx).unwrap_or_default();
+                if cname.contains('$') && !mname.contains("startAnimation") && !mname.contains("init") { continue }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                for insn in insns.iter().take(90) {
+                    if insn.name.starts_with("invoke") || insn.name.starts_with("sget") || insn.name.starts_with("iput") || insn.name.starts_with("iget") {
+                        let mut line = format!("  +{:04x}: {}", insn.offset, insn.name);
+                        if let Some(idx) = insn.idx {
+                            if insn.name.starts_with("invoke") {
+                                if let Ok(mm) = dex.method(idx) {
+                                    let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                    let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                    line += &format!(" {}.{}", cn.rsplit('/').next().unwrap_or(&*cn), mn);
+                                }
+                            } else if let Ok(f) = dex.field(idx) {
+                                let cn = dex.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                                let fn_ = dex.string(f.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}", cn.rsplit('/').next().unwrap_or(&*cn), fn_);
+                            }
+                        }
+                        eprintln!("{}", line);
+                    }
+                }
+            }
+        }
+    }
+
+
+    #[test]
+    fn entry_layout_full_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f0c001du32, 0x7f0c00d3u32] {
+            eprintln!("== layout {id:#x}");
+            if let Some(doc) = res.document(id) {
+                for el in doc.iter() {
+                    let vis: Vec<String> = el.attrs.iter().filter(|a| a.name=="visibility" || a.name=="layout" || a.name=="id").map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("d{} {} {:?}", el.depth, el.name, vis);
+                }
+            }
+        }
+    }
+
 }
