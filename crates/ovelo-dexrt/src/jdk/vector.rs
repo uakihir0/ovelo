@@ -1270,6 +1270,13 @@ pub(crate) fn csl_resting_color_depth(
             let positive =
                 matches!(a.value, ovelo_apk::manifest::Value::Bool(true) | ovelo_apk::manifest::Value::Int(1));
             if positive && a.name != "state_enabled" {
+                // Positive constraints on states absent at rest never match.
+                matches = false;
+                break;
+            }
+            if !positive && a.name == "state_enabled" {
+                // `state_enabled=false` rows are the disabled presentation —
+                // the resting state IS enabled, so they never match it.
                 matches = false;
                 break;
             }
