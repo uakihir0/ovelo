@@ -3153,3 +3153,18 @@ AlertDialog NPE, kp239/248, URI/perf. NOTE: the db test
 enable_write_ahead_logging flake is pre-existing on main (fails
 intermittently even unmodified — environment/timing sensitive; worth a
 look when convenient, low priority).
+
+### cont.815 — AOSP measure fix VERIFIED (kp781 capture committed)
+docs/evidence/keepassdx-aosp-measure-fix-kp781.png vs kp773/kp776:
+- Username/Password rows VISIBLE with values — the TabLayout full-height
+  occlusion is gone (rows measure and paint; no collapse-to-padding
+  regression either — direction (b) of cont.814 passes).
+- Mid-screen stray white boxes (the mismeasured tab strip) GONE.
+- Bottom white vertical bars largely GONE — small fragments remain.
+- REMAINING: toolbar corner white/grey boxes persist (possibly the same
+  unresolved nav/menu button backgrounds or the CTL geometry mismatch —
+  needs a fresh treedbg pass now that measure is correct); title
+  duplicate draw persists (CTL 64px vs text 86px overlap visible).
+NEXT: tree dump on the kp781 state — identify what the toolbar corner
+boxes are NOW (bg resolution may resolve differently with correct
+measurement), then legacy action bar chrome, AlertDialog NPE, kp239/248.
