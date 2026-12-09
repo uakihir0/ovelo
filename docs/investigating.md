@@ -3706,3 +3706,107 @@ unhooked inflater variant).
   Password '•'), copy buttons now proper bordered icons, edit FAB correct bottom-right green pencil,
   title bar still WHITE with visibly double-drawn overlapping 'NestedEntry' titles, frozen white
   ripple slabs still at bottom, background correct light green.
+
+## cont.835 (2025-12-08 20:40) — RESHAPED: toolbar is correctly TRANSPARENT; the white is the frozen-artifact overlay family
+
+- Decimal/hex confusion correction: the entry toolbar's XML style reference 2131886476 = 0x7f12018c,
+  NOT 0x7f12038c — the earlier 'static proof' chain-tested the wrong style. Correct style:
+  `KeepassDXStyle.Toolbar.Transparent` — the app's OWN style, background = @color 0x7f06054a under
+  BOTH framework and app attrs. The toolbar is MEANT to be transparent over the green CTL.
+- kp795 bgdbg: xmlstyle arm FIRES for the white toolbar h16825230, style_attr_color hits
+  attr 0x10100d4 dtype=0x1 data=0x7f06054a — extraction is CORRECT end-to-end. Resolved bg
+  16777215 = 0x00FFFFFF = ALPHA-ZERO white — fully transparent, and the host pipeline handles it
+  right: src_over early-returns on sa==0, scaled_color passes through, argb() preserves alpha.
+- PIXEL-LEVEL proof (kp794 entry capture): body pixels (229,246,228) == CTL/FrameLayout -1706268
+  (#ffe5f6e4) exactly; the TITLE AREA CENTER at y40 x180 is THE SAME GREEN — the transparent
+  toolbar composites correctly! The white artifacts are NOT the toolbar: pure-white (255,255,255)
+  regions sit at the top strip (y5-20), both top corners (x30 down to y66+, rounded slabs), and
+  the bottom vertical bars — ALL the same frozen-artifact family (ripple/animation overlays that
+  never clear), consistent with the earlier tab-position correlation and pixel-identical-across-30s
+  freeze evidence (cont.831-832).
+- TITLE-DUPLICATION mechanism captured in treedbg: inside the toolbar, AppCompatTextView
+  'NestedEntry' frame=(159,22,519,86) AND a plain View frame=(159,32,519,96) — 10px vertical
+  divergence, both overflowing the 64px toolbar — one is the toolbar title view, the other the
+  CTL collapsing title host view. The metrics divergence quantified.
+- THEREFORE: kicker items (1) title duplication and (3) white corners/bars both reduce to two
+  shared leaves: (a) the frozen-artifact/animation-never-clears leaf — THE highest-value remaining
+  visual defect, and (b) the host-vs-dex text metrics divergence (10px vertical, CTL vs toolbar).
+  The toolbar extraction chain is fully exonerated; the app-namespace fallback fix is correct
+  insurance but was never the active path here.
+- FAB: main FAB anchor logic fully works (bottom-right); remaining defect is the sub-FAB visibility
+  (expandable menu buttons should start hidden — the orange lock-icon square at bottom-left).
+- probes now ~90s boot-to-entry; kp795 evidence corpus in /tmp/kp795-full.log.
+
+## cont.836 (2025-12-08 20:45) — frozen-artifact leaf: open hypotheses ranked; probes/harness state
+
+- Frozen-artifact leaf (THE remaining visual root for entry-screen white corners/bars + bottom slabs):
+  ripples inflate as host placeholders with no render path and color-mining was removed, yet white
+  rounded slabs persist — so they are NOT classic ripples. Ranked hypotheses:
+  (a) mispositioned/mis-sized WHITE-BG VIEWS (cards/rows) — the slabs have rounded corners like
+      MaterialCardView card backgrounds; measure/layout debris could park them at screen corners;
+  (b) stale framebuffer content — dirty-region management never repaints regions no current view
+      covers (pixel-identical-over-30s evidence supports PASSIVE persistence over active redrawing);
+  (c) dex-canvas-op ripple remnants painted once and never cleared.
+  DISCRIMINATOR for next window: capture the SAME screen twice 30s apart AND diff against the live
+  treedbg frames — if any current view frame overlaps a slab exactly, it's (a); if no view covers
+  the slab regions at all, it's (b)/(c). kp794 entry capture + kp795 treedbg are the corpus.
+- Title duplication quantified (cont.835): 10px vertical divergence, toolbar title textview vs CTL
+  host title view, both overflowing the 64px toolbar frame — host/dex text metrics leaf.
+- Sub-FAB visibility leaf: expandable-menu sub-buttons should start hidden; the orange lock-icon
+  square bottom-left is one such sub-button stuck visible at a wrong position.
+- Harness state: lean scripts + auto-retry + consumed-needle skip; probes ~90s to entry. Active
+  debug env for probes: OVELO_BGDBG=1 OVELO_CTORDBG=1 OVELO_INPUTDBG=1 OVELO_TRACE_FIELD=anchor
+  with kplean.txt. CAUTION: bgdbg xmlstyle-arm print is NOT deduped (spams per extraction) —
+  dedupe before next full probe or keep probes short.
+- Probe-test suite in res.rs now includes: correct_toolbar_style_probe, transparent_color_probe,
+  entry_theme_actionbar_probe, toolbar_bgwrite_probe, group_fab_anchor_probe, cl_styleable_names_probe,
+  layout_names_probe, entry_activity_layout_probe, entry_toolbar_extraction_probe — all static,
+  seconds each, no runtime probe needed for resource/dex questions.
+
+## cont.837 — artifact discriminator first pass: bottom pills are FOREIGN to the entry screen
+
+- kp795 entry capture (docs/evidence/keepassdx-entry-kp795.png, pixel-identical layout to kp794 —
+  stable repro): the bottom white vertical pills sit at x≈78/258 — the SAME x-positions as the group
+  screen's tab ripples (cont.832) — but the entry screen HAS NO tabs and no entry-tree views belong
+  there: the pills are FOREIGN OBJECTS carried across the activity transition. This supports the
+  stale-persistence family (hypotheses b/c) over mispositioned-current-views (a) for the bottom bars.
+  Next discriminator step: check whether the host framebuffer repaints full-frame or dirty-region —
+  if dirty-region, find why ripple-era pixels escape invalidation; grep host present/composite path.
+  The top-corner slabs (x0-150 / x255-360 y30-90, rounded outer corners) still need the same test —
+  they do not obviously match any group-screen feature, so hypothesis (a) remains alive for them.
+
+## cont.838 — discriminator INVERTED: bottom pills are ACTIVELY redrawn, not stale pixels
+
+- Key inference: the bottom white pills sit INSIDE the light-green body region, and the green body
+  itself IS current content (it repaints every frame). If the green painted over the pill pixels the
+  pills would disappear — they don't — therefore the pills are painted AFTER the green in z-order,
+  ACTIVELY, as part of the entry screen's own draw pass. Stale-framebuffer hypothesis (b/c) is DEAD
+  for the bottom pills; they are current content: some view or replayed canvas-op in the entry tree.
+  Visual profile: narrow vertical white rounded pills ~20x100px at x≈78/258 near the bottom — candidates
+  to check next window: (1) scrollbar/fast-scroll thumbs at wrong x-positions (measure debris),
+  (2) the sub-FAB menu fragments (the orange sub-FAB is at bottom-left in the same band), (3) ripple
+  drawables that DID get a host render path after all (check ripple placeholder draw arms again —
+  cont.831's 'no ripple render path' note may be outdated given later vector.rs render-chain work).
+  The same active-redraw logic probably applies to the top-corner slabs — which sit INSIDE the green
+  CTL region with the green painting around them.
+- Methodological warning for next window: cont.831's freeze frame comparison may have compared two
+  frames of the SAME live screen — active repainting is also pixel-identical across 30s on a static
+  screen — so the freeze evidence never discriminated active vs passive in the first place.
+
+## cont.839 — bottom pills IDENTIFIED: expandable-FAB-menu items stuck visible (one leaf with the orange square)
+
+- treedbg has NO white-bg view at the pill positions (only white bg in the whole tree is the
+  transparent-alpha toolbar) — the pills are not view backgrounds. Visual re-read of kp795 capture:
+  the right bottom pill carries a small clock/history icon at its bottom, the left pill is overlapped
+  by the orange lock-icon sub-FAB. These are the AddNodeButtonView EXPANDABLE MENU's sub-buttons —
+  white pill/card chips with icons — stuck visible (and mispositioned/mis-stacked) when the menu
+  should be collapsed. ONE leaf now explains: bottom white pills + orange lock square + probably the
+  'small orange squares' minor from cont.832. The leaf: sub-menu items never get hidden — candidate
+  mechanisms: initial visibility/alpha/scale setup not applying (the menu's closed state is driven
+  by dex animation/alpha setup that may no-op in ovelo), or the close/hide animation never running.
+  Next: disassemble AddNodeButtonView init/expand/collapse logic statically; check whether it uses
+  View.setVisibility/alpha/translation or ObjectAnimator end-values.
+- Top-corner slabs remain a SEPARATE unfixed family (no group-screen correlate; inside CTL region,
+  actively redrawn) — candidates: ripple remnant render paths or menu/action-item backgrounds.
+- A second white bg=Some(16777215) entry in the color census was the same toolbar counted in two
+  dumps — dedupe artifact, not a second white view.
