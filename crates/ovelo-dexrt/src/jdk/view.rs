@@ -12927,6 +12927,27 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // attrs that app layouts depend on get their AOSP default-theme
         // values so `?attr/actionBarSize` toolbars measure at 56dp
         // instead of collapsing to wrap-content/zero.
+        // Framework color attrs resolve against the default (light)
+        // theme in AOSP: colorForeground = bright_foreground_light,
+        // colorBackground = background_light, text colors from the
+        // primary/secondary_text_light constants. Apps referencing
+        // `?android:attr/colorForeground` for text/ripple colors
+        // otherwise dead-end into NotFoundException spam.
+        let fw_color: Option<u32> = match ev.data {
+            0x01010030 => Some(0xff00_0000), // colorForeground
+            0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
+            0x01010031 => Some(0xffff_ffff), // colorBackground
+            0x01010036 => Some(0xde00_0000), // textColorPrimary
+            0x01010038 => Some(0x8a00_0000), // textColorSecondary
+            _ => None,
+        };
+        if let Some(color) = fw_color {
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: color,
+                string: None,
+            });
+        }
         let fw_dimen_dp: Option<i32> = match ev.data {
             0x010102eb => Some(56), // android:attr/actionBarSize
             _ => None,
