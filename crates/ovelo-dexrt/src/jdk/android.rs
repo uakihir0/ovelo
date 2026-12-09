@@ -19480,6 +19480,9 @@ fn graphics_call(
                         _ => None,
                     }),
                 ) {
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[drawfill] {c} color={argb:08x}");
+                    }
                     let (l, t, r, b) = rect_edges(vm, bounds_h(vm, dh).unwrap_or(0));
                     if r > l && b > t {
                         gfx::rec(
@@ -21604,6 +21607,15 @@ fn bitmap_decode_impl(vm: &mut Vm, bytes: &[u8], exif_orientation: bool) -> Opti
     } else {
         super::vector::decode_image_rgba8(bytes)
     };
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        if let Some((w, h, rgba)) = &decoded {
+            if *w >= 48 && *h >= 48 {
+                let total = (*w * *h) as usize;
+                let whiteop = rgba.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                eprintln!("[bmpdec] {w}x{h} white{whiteop}/{total} bytes={}", bytes.len());
+            }
+        }
+    }
     let Some((w, h, rgba)) = decoded else {
         if crate::dbg_flag("OVELO_IMGDBG") {
             eprintln!(

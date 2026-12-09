@@ -444,10 +444,19 @@ pub(crate) fn bitmap_commit(vm: &mut Vm, dst_h: u32, out: Vec<u8>) {
         return;
     }
     if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
+        state: HostState::Bitmap { rgba: dst, w, h, .. },
         ..
     }) = vm.heap.get_mut(dst_h)
     {
+        if crate::dbg_flag("OVELO_OPSDBG") && *w >= 48 && *h >= 48 {
+            let total = (*w * *h) as usize;
+            let whiteop = out.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+            if whiteop * 100 / total.max(1) > 80 {
+                let bt = std::backtrace::Backtrace::force_capture().to_string();
+                let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("at ./")).take(3).collect();
+                eprintln!("[bmpwhite] h{dst_h} {w}x{h} white{whiteop}/{total} via:{}", frames.join(" | ").chars().take(300).collect::<String>());
+            }
+        }
         *dst = std::rc::Rc::new(out);
     }
     super::view::invalidate_bitmap_users(vm, dst_h);

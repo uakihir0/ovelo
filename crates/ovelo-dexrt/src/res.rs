@@ -1509,7 +1509,7 @@ mod chain_probe {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        for cid in [2131101002u32, 2131101003] {
+        for cid in [2130968872u32, 2131101002, 2131101003] {
             eprintln!("color {cid:#x} {:?} = {:?}", res.entry_name(cid), res.entry_value(cid));
         }
         for id in [0x7f08007cu32] {

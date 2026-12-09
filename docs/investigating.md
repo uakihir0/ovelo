@@ -4625,3 +4625,34 @@ NEXT concrete steps:
    to come from stroke — unlikely — but verify the ref anyway.
 3. Instrument the actual runtime draw of the button background with
    DRAWDBG — one probe showing what color/what drawable paints.
+
+## cont.863 — IDENTIFIED: white bitmap = m3_tabs_rounded_line_indicator
+
+kp815 bmpdraw logging (drawable_bitmap birth-path instrumentation):
+- **`0x7f080165 m3_tabs_rounded_line_indicator 96x96 white8832/9216`**
+  — EXACT match with the slab bitmap pixel stats (8832/9216 = 95.7%).
+  The slabs are the Material3 TabLayout rounded line indicator, not
+  the nav/overflow buttons.
+- The bitmap is born white IN THE RESOURCE RASTER — either the shape
+  XML solid is genuinely white (meant to be tinted at runtime by
+  tabIndicatorColor/colorPrimary) or the raster resolves wrongly.
+- Position mystery explained: the indicator is drawn at wrong
+  positions/sizes because TabLayout indicator positioning runs in dex
+  — the squished dst(78,-72,24x96) blits are the indicator drawn with
+  broken position/size math. This also explains the BOTTOM white
+  strips (x80-104, x260-284) — same drawable, different wrong
+  positions. ONE leaf explains corner slabs AND bottom strips.
+- background_rounded_square (96x96 white0) rasters correctly
+  transparent — raster chain fine for other shapes.
+
+NEXT concrete steps:
+1. Statically read the m3_tabs_rounded_line_indicator XML — is the
+   solid genuinely white or a reference? (probe extension)
+2. Check how material3 TabLayout tints/positions the indicator in dex
+   — the tint application (DrawableCompat.setTint) is the color leaf;
+   the position math (setIndicatorPosition / indicator bounds) is the
+   geometry leaf.
+3. Even if tinted correctly, the indicator should be a thin line at
+   the tab bottom — the 96x96 full-bleed raster stretched into slabs
+   means the indicator bounds are wrong — likely zero-size or full-
+   size because the tab measurement/positions never resolve.
