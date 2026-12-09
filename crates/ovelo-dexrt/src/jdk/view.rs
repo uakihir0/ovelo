@@ -513,6 +513,10 @@ const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
 /// TextView compound drawable spacing in px (`drawablePadding`).
 const P_DRAWABLE_PADDING: u32 = u32::MAX - 622;
+/// View text alignment (`TEXT_ALIGNMENT_GRAVITY` is the platform default).
+const P_TEXT_ALIGNMENT: u32 = u32::MAX - 623;
+/// Whether this view duplicates its parent's drawable state.
+const P_DUP_PARENT_STATE: u32 = u32::MAX - 624;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
@@ -6620,6 +6624,30 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
+        "getTextAlignment" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_TEXT_ALIGNMENT)
+                .map(i32v)
+                .or_else(|| attr_int(vm, this, "textAlignment"))
+                .unwrap_or(1),
+        ))),
+        "setTextAlignment" => {
+            let alignment = args.get(1).copied().map(i32v).unwrap_or(1);
+            pseudo_set(vm, this, P_TEXT_ALIGNMENT, V::I32(alignment));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "isDuplicateParentStateEnabled" => Some(Some(V::I32(
+            (match pseudo_get(vm, this, P_DUP_PARENT_STATE) {
+                Some(v) => i32v(v) != 0,
+                None => xml_attr_bool(vm, this, "duplicateParentState").unwrap_or(false),
+            }) as i32,
+        ))),
+        "setDuplicateParentStateEnabled" => {
+            let enabled = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
+            pseudo_set(vm, this, P_DUP_PARENT_STATE, V::I32(enabled as i32));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "getCompoundDrawablePadding" => Some(Some(V::I32(
             pseudo_get(vm, this, P_DRAWABLE_PADDING)
                 .map(i32v)
@@ -9197,7 +9225,6 @@ pub(crate) fn call(
         | "startNestedScroll"
         | "stopNestedScroll"
         | "setSaveEnabled"
-        | "setDuplicateParentStateEnabled"
         | "setLayerType"
         | "setKeepScreenOn"
         | "setFitsSystemWindows"
@@ -26143,6 +26170,40 @@ mod tests {
             panic!("old layout text must remain readable")
         };
         assert_eq!(sv(&vm, old_text).as_deref(), Some("hello material"));
+    }
+
+    #[test]
+    fn text_alignment_and_duplicate_parent_state_round_trip() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let cls = "Landroid/view/View;";
+        let initial = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(1))))));
+        let initial_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(view)]);
+        assert!(matches!(initial_dup, Ok(Some(Some(V::I32(0))))));
+        let set = crate::jdk::call(&mut vm, cls, "setTextAlignment", "(I)V", &[V::Ref(view), V::I32(4)]);
+        assert!(matches!(set, Ok(Some(None))));
+        let got = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(4))))));
+        let set_dup = crate::jdk::call(&mut vm, cls, "setDuplicateParentStateEnabled", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(set_dup, Ok(Some(None))));
+        let got_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got_dup, Ok(Some(Some(V::I32(1))))));
+
+        // Inflation-time XML attrs are the fallback when runtime setters
+        // have not written state.
+        let xml_view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let align_key = jstr(&mut vm, "textAlignment");
+        let dup_key = jstr(&mut vm, "duplicateParentState");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(align_key, V::I32(4)), (dup_key, V::I32(1))]),
+        );
+        pseudo_set(&mut vm, xml_view, P_ATTRS, V::Ref(map));
+        let xml_align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(xml_view)]);
+        assert!(matches!(xml_align, Ok(Some(Some(V::I32(4))))));
+        let xml_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(xml_view)]);
+        assert!(matches!(xml_dup, Ok(Some(Some(V::I32(1))))));
     }
 
     #[test]
