@@ -7001,3 +7001,28 @@ troubles (cont.729ish) but now precisely localized to ConstraintLayout.
 Next: mcdbg/msrdbg probe on the unlock screen focused on
 ConstraintLayout handles — check whether the solver runs at all
 (has_virtual) and what spec offers it makes to children.
+
+## cont.924 — ConstraintLayout never crosses the host measure arm (2026-12-10)
+
+kp879 decisive evidence: ZERO msrdbg lines for ConstraintLayout AND
+TextInputEditText — these views never pass through the host measure arm.
+ConstraintLayout is a dex class with real dex onMeasure — the solver
+runs entirely inside the dex VM. Therefore the 12px squash is either:
+  (a) INPUT defect: the measure specs offered to the solver are wrong
+      (host fallback chain above it — NestedScrollView/RelativeLayout
+      skeletons compute child specs; scroll-family width spec handling
+      is suspect), or
+  (b) DEX-EXEC defect: the solver arithmetic itself misexecutes in the
+      dex VM (bit ops, math intrinsics, or field access on solver objects).
+Discriminator needed: MSRDBG prints only when the host arm runs — for
+dex-measured views the specs are invisible there. NEXT instrumentation:
+log spec args at the dex-measure dispatch entry (the has_dex_virtual
+branch) for ConstraintLayout+TextInput* classes — one probe shows the
+specs the solver actually receives. If specs are sane (AT_MOST/EXACTLY
+wide), it's (b) and the fix belongs in dex-execution correctness; if
+specs are narrow/broken, it's (a) host-side.
+NOTE the roundish numbers: frames 100x100 and 12-wide look like DEFAULT
+outputs not computed ones — group_measure_fallback assigns defaults when
+measure yields nothing. The RelativeLayout parents being exactly 100
+suggests THEY are framework-fallback products too, i.e. the chain above
+ConstraintLayout is already collapsed before the solver even runs.
