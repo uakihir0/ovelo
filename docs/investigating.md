@@ -5653,3 +5653,36 @@ phone.vishnu.quotes, com.hifnawy.caffeinate, com.bombfork.opensecretsanta —
 all formerly blank, now rendering rich functional UIs (screenshots banked).
 System apps (launchers, tiles, captive-portal helpers) legitimately produce
 no window and should be excluded from blank statistics.
+
+## cont.886 — white band RESOLVED (state as of kp831); remaining toolbar-edge gray slab + status strip
+
+INVERSION of cont.885's framing: kp831 (NO ALPHA1) shows the SAME
+green toolbar — ALPHA1 was a no-op coincidence; the band already
+paints green in current main (the mining chain/tint work or an
+earlier fix landed it). Evidence: docs/evidence/kp831-fileselect-green.png
+— file-select screen renders with correct green background, title,
+file list, green FAB.
+
+REMAINING defects visible in kp831 (in priority order):
+1. Gray rounded-rect slabs (221,221,221) — one large at the toolbar
+   top-right (~x270-355,y35-80) and one per file row at the right.
+   These are the dropdown/overflow button backgrounds painting opaque
+   gray instead of transparent — the SAME family as the original white
+   slab (ripple content solid=0x00FFFFFF painting visibly), now gray.
+   The leaf: these buttons' backgrounds should be transparent at rest.
+2. White status-bar strip y0-32 — should be green (statusBarColor /
+   decor inset paint missing).
+3. Top-left overlapping white circular icons — duplicated/mispositioned
+   nav icons (parallel-tree artifact?).
+4. File-path text overflows into the checkbox column — text layout/
+   truncation defect.
+
+NEXT (ordered):
+1. Identify the gray slab view: treedbg the row/button handles —
+   check whether the button bg is the ripple whose content solid
+   (0x00FFFFFF transparent) is being painted as opaque gray, or a
+   colorStateList resolving to gray wrongly. The gray 0xDDDDDD is
+   suspiciously concrete — grep the APK arsc for it.
+2. Status strip: check windowBackground/statusBarColor resolution in
+   the decor paint path.
+3. Regression test + evidence for each fix; keep suite green.
