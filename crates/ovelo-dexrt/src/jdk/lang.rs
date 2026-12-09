@@ -3013,6 +3013,31 @@ fn boxed_call(
             };
             Some(Some(jstr(vm, &t)))
         }
+        // Widening unsigned conversions — Java spec: zero-extension of
+        // the receiver width. bitcoinj threads these through its u32
+        // protocol math; stubbed zeros corrupt every length field.
+        "toUnsignedLong" => {
+            let u = if class == "Ljava/lang/Long;" {
+                i64v(args[0]) as u64
+            } else if class == "Ljava/lang/Short;" {
+                (i32v(args[0]) as u16) as u64
+            } else if class == "Ljava/lang/Byte;" {
+                (i32v(args[0]) as u8) as u64
+            } else {
+                (i32v(args[0]) as u32) as u64
+            };
+            Some(Some(V::I64(u as i64)))
+        }
+        "toUnsignedInt" => {
+            let u = if class == "Ljava/lang/Short;" {
+                (i32v(args[0]) as u16) as u32
+            } else if class == "Ljava/lang/Byte;" {
+                (i32v(args[0]) as u8) as u32
+            } else {
+                i32v(args[0]) as u32
+            };
+            Some(Some(V::I32(u as i32)))
+        }
         "toUnsignedString" => {
             // Width follows the receiver class — Long.toUnsignedString
             // renders the full u64.

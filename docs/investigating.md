@@ -3911,3 +3911,8 @@ kp797 group-state capture (docs/evidence/keepassdx-group-kp797.png) decisive:
    therefore real layout behavior or a host FrameLayout/RelativeLayout
    positioning gap, not a decode bug. Deprioritized: cosmetic.
 5. complex_to_float/typed_px decode chain exonerated by the 12/16dp test.
+||||||| 7a9d77d9
+
+## cont.838 utility-method stubs fixed — toUnsignedLong/toUnsignedInt zero-extension, addIfAbsent equals-scan
+
+From bitcoin-wallet's stub warnings: implemented Integer/Long/Short/Byte.toUnsignedLong/toUnsignedInt (Java spec zero-extension — bitcoinj threads these through u32 protocol math; stubbed zeros corrupt length fields) and CopyOnWriteArrayList.addIfAbsent routed through the guest's own equals() per the Java contract (stubbed false made every caller treat additions as duplicates and silently drop state). The remaining bitcoin-wallet leaf is the enter-animation layer-list resolving to a null LayerDrawable receiver in buildEnterAnimation.

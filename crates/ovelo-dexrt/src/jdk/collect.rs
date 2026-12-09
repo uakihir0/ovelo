@@ -1790,6 +1790,49 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         return Ok(None);
     };
     Ok(match name {
+        // CopyOnWriteArrayList contract: append only when `equals`-absent,
+        // answering whether the element was added. Routed through the
+        // generic list shape since COW lists share the HostState::List
+        // backing — stubbed false made every caller treat additions as
+        // duplicates and silently drop state (bitcoinj peer bookkeeping).
+        "addIfAbsent" => {
+            let el = args.get(1).copied().unwrap_or(V::Ref(0));
+            // Java uses equals(), not identity — route reference elements
+            // through the guest's own equals like the real COW scan does.
+            let snapshot: Vec<V> = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) => l.clone(),
+                _ => vec![],
+            };
+            let mut present = false;
+            for x in snapshot {
+                let eq = match (x, el) {
+                    (V::Ref(a), V::Ref(b)) if a != 0 && b != 0 => {
+                        if a == b {
+                            true
+                        } else {
+                            matches!(
+                                vm.call_virtual_rt(a, "equals", &[V::Ref(b)]),
+                                Ok(Some(V::I32(1)))
+                            )
+                        }
+                    }
+                    _ => x == el,
+                };
+                if eq {
+                    present = true;
+                    break;
+                }
+            }
+            if present {
+                Some(Some(V::I32(0)))
+            } else {
+                let _ = list_call(vm, "add", sig, args)?;
+                Some(Some(V::I32(1)))
+            }
+        }
         // Capacity hints — the backing store is already dynamic.
         "ensureCapacity" | "trimToSize" => Some(None),
         // java.util.Vector legacy method surface — exact aliases of the
