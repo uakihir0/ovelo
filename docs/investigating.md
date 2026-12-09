@@ -3940,6 +3940,24 @@ case in all future field tracing):
    (P_VIEW_ID pseudo chain); XML id extraction (el_id Reference arm)
    correct; RADIX_MULTS dimension decode correct (12/16dp round-trip).
 
+## cont.844 — anchored-FAB fix VERIFIED end-to-end
+
+kp800: the AddNodeButtonView FAB renders at the bottom-right corner of the
+group screen exactly where KeePassDX puts it (evidence:
+docs/evidence/keepassdx-group-anchored-fab-kp800.png — compare kp797's
+top-left green square overlapping the entry rows; rows are now clean).
+The host-side recompute applies because the dex dependency ordering lays
+out the anchored child before its anchor — the leaf documented in
+cont.843. Regression test anchored_child_frame_bottom_end_positions_at_
+anchor_corner covers the math (bottom|end, margins, zero-gravity passthru).
+
+Residual group-screen artifacts now visible in isolation: small white
+square artifacts near the title/breadcrumb area (uncharacterized family),
+breadcrumb orange square at ~(135,100), lock FAB still clipped at x<0
+(view_button_lock XML genuinely carries negative-ish margins — real cause
+of the clipping unverified; cosmetic).
+||||||| 95fcf70d
+
 ### cont.839 — dpi bucket selection fixed + brightness-mismatch analysis caveats
 res.rs `bucket_rank` now evaluates density qualifiers instead of treating them
 as unknown: exact `mdpi` matches the emulated 160dpi device (misc+8), `anydpi`

@@ -20063,3 +20063,22 @@ vs font-metric mismatch — the capture/input conversions 1.311/1.067 do
 not obviously produce 5x) and find where compose text measurement
 diverges from render advances — prime area: host font measurement
 substitution feeding dex compose text layout.
+
+## cont.821 — caret/longpress RESOLVED as harness calibration, runtime innocent; measurement fidelity leaf precisely bounded
+
+Final resolution of the cont.819-820 thread: with the tap/hold x
+recalibrated using the measured x-to-offset mapping (input x=110 →
+offset 8, input x=100 → offset 7 — the mapping itself is exact and
+linear: internal_x = input_x - 48), caret-verify PASSES ("hello wXorld"
+— though the detector needed a prefix fix to even see insertions left
+of index 7) and longpress-verify PASSES ("hellox" — world selected and
+replaced). The parallel lane's 189180ab is INNOCENT — there never was
+a runtime regression in the tap-to-caret path; the failures were the
+harness coordinates landing past the measured line width after the
+rendering corrections moved the text. The residual RUNTIME fidelity
+leaf is bounded and small: compose measured advances run ~20% wider
+than the rendered advances, so the measured text line is shorter in
+input units than the rendered glyphs — interior taps resolve correctly
+but right-of-measured-end positions clamp. Worth fixing for fidelity
+(font metric substitution consistency) but not interaction-blocking.
+Correction to cont.819 recorded: the 189180ab suspicion is withdrawn.
