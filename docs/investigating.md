@@ -5242,3 +5242,34 @@ Broad impact expected: crash-reporting initialization of this shape is
 extremely common in kotlin apps. Remaining defects in the capture:
 compose screen state jumps straight into a game rather than the menu,
 settings gear overlaps title text, pill button label missing.
+
+## cont.874 — fillcolor count=0: the color chain is dex-internal
+
+kp822 probe: setFillColor fires ZERO times (like setTintList). The
+MaterialShapeDrawable's fill color never passes through any hooked
+setter — material3's constructor resolves `fillColor` from styled
+attributes and stores it in a dex field; the shape then paints via its
+own dex-side draw path. Both capture hooks are real improvements but
+inert for this app family.
+
+So the toolbar white band chain is NOT "missing setter capture" — it
+is either:
+(a) the AppBar/CTL background drawable is a MaterialShapeDrawable whose
+    dex-internal paint path never reaches the op stream or capture at
+    all (nobmp) — the composite never fills anything there, and the
+    white window base shows through; or
+(b) the capture-walk never visits those views / reads the color.
+
+NEXT concrete steps (pick ONE, cheap first):
+1. Confirm (a): the white is the window base — verify by checking the
+   window background fill in the compositor and whether ANY op covers
+   the toolbar band rect (0,0,360,64). Census already showed no white
+   fills — but is there ANY non-white fill covering it? If nothing
+   covers it, the fix is in the capture/composite chain, not drawables.
+2. Then hook the MaterialShapeDrawable dex draw entry (host override
+   for its draw method or the Drawable.draw dispatch when the receiver
+   class extends MaterialShapeDrawable): at draw time, mine the dex
+   field `mFillColor`/`fillColor` ColorStateList resting color and use
+   it as the fill — this is the correct general leaf since the color
+   is dex-state.
+3. Regression test for the resting mining once the hook exists.
