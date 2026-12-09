@@ -199,7 +199,7 @@ pub(crate) const P_ACTIVITY_TITLE: u32 = u32::MAX - 945;
 pub(crate) const P_ACTIONBAR_ACTIVITY: u32 = u32::MAX - 946;
 /// The toolbar an Activity handed to `setActionBar` — the stand-in
 /// action container for the legacy sync path.
-pub(crate) const P_ACTIONBAR_VIEW: u32 = u32::MAX - 5011;
+pub(crate) const P_ACTIONBAR_VIEW: u32 = u32::MAX - 630;
 pub(crate) const P_ACTIONBAR_CUSTOM: u32 = u32::MAX - 947;
 pub(crate) const P_ACTIONBAR_TITLE: u32 = u32::MAX - 948;
 pub(crate) const P_ACTIONBAR_SUBTITLE: u32 = u32::MAX - 949;
@@ -7085,6 +7085,9 @@ pub(crate) fn call(
                 pseudo_get(vm, this, P_RADIO_CHECKED).unwrap_or(V::I32(-1)),
             ))
         }
+        "getCurrentWebViewPackage" => Some(Some(
+            super::android::mint_host_webview_package_info(vm),
+        )),
         "getSettings" if is_webview_desc(vm, class) => Some(Some(host(
             vm,
             "Landroid/webkit/WebSettings;",
@@ -27266,6 +27269,31 @@ mod tests {
         assert!(
             matches!(dup, Ok(Some(Some(V::I32(1))))),
             "an application-context view must use the base theme, not the activity overlay"
+        );
+    }
+
+    #[test]
+    fn webview_current_package_is_live_package_info() {
+        let mut vm = test_vm();
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/webkit/WebView;",
+            "getCurrentWebViewPackage",
+            "()Landroid/content/pm/PackageInfo;",
+            &[],
+        );
+        let Ok(Some(Some(V::Ref(info)))) = out else {
+            panic!("current WebView package must be a PackageInfo")
+        };
+        assert_ne!(info, 0);
+        let owner = "Landroid/content/pm/PackageInfo;";
+        let pkg = crate::jdk::ifield(&vm, info, owner, "packageName").and_then(|v| sv(&vm, v));
+        assert_eq!(pkg.as_deref(), Some("com.google.android.webview"));
+        let version = crate::jdk::ifield(&vm, info, owner, "versionName").and_then(|v| sv(&vm, v));
+        assert_eq!(version.as_deref(), Some("120.0.6099.193"));
+        assert_eq!(
+            crate::jdk::ifield(&vm, info, owner, "longVersionCode"),
+            Some(V::I64(609_919_333))
         );
     }
 
