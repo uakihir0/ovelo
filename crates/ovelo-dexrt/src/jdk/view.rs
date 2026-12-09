@@ -549,7 +549,7 @@ pub const P_PINNED_FRAME: u32 = u32::MAX - 618;
 /// layout pass always places an independent root at (0,0); the sweep
 /// translates the measured frame to this position (size preserved),
 /// which is also what moves selection handles while they drag.
-pub const P_POPUP_XY: u32 = u32::MAX - 619;
+pub const P_POPUP_XY: u32 = u32::MAX - 620;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
