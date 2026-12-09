@@ -8812,6 +8812,22 @@ Regression-pin test updated to assert the AOSP contract.
   vm.class_name(ci) instead.
 - Everything pushed; 541 tests green.
 
+## cont.945 qz round-trip RESOLVED (git e1345bd9)
+boot2 with ltdb.data present now renders 393 colors with real data rows
+(Marijampolė→Vilnius etc.) — the user-registration/cache-load failure is
+gone. The cumulative io/math/collect fidelity fixes (array covariance,
+BigDecimal.toBigInteger, Properties.propertyNames, LineNumberReader)
+plus the fresh reinstall path apparently covered whatever the cache-load
+path needed. Also fixed en route: v1 JAR-signature fallback was dead for
+block-less APKs in both install chains (verify_v3 propagates the same
+sig.block.missing), so legacy F-Droid apks could not reinstall — qz
+itself was a casualty.
+REMAINING qz defects (visual, from boot2 capture): left-edge white
+scribble overlap (badge column measure collapse, the cont.937
+dex-onMeasure-None leaf), floating traffic-sign icon, sparse rows —
+measure/layout fidelity is the frontier.
+=======
+
 ## cont.964 — fillmine failure pinpointed to find_method_on_chain_sig: getFillColor/getColor NOT FOUND on the chain (2026-12-10)
 
 - kpbw6 branch logging decisive: failure mode counts —
@@ -8897,3 +8913,17 @@ Regression-pin test updated to assert the AOSP contract.
      white-slab family should collapse: correct surface tint everywhere.
 - Also legitimate: fillmine-zero 13x = genuinely transparent fills.
 - Everything pushed through cont.966; 541 tests green.
+||||||| a7a2da03
+
+## cont.946 qz badge-collapse handoff note (for measure-pass lane)
+The cont.937 "dex onMeasure returns Ok(None)" is BY DESIGN of the current
+measure pass: view.rs:9520 skips running dex onMeasure entirely for
+TextView/EditText subclasses (text_simple) — qz's badge column views are
+custom TextView subclasses, so their dex measure logic never executes and
+the simplified host path measures them at zero width → collapse at origin
+with overlapping paint (the left-edge scribble in boot2 capture). ALSO:
+the HSQLDB user-registration failure is STILL PRESENT in boot2 (28501
+user-not-found throws in UserManager.get/Database.connect) — the rows
+render regardless (app falls back gracefully), so cont.945's "RESOLVED"
+is visual-only; the persistence chain underneath still needs the
+UserManager leaf fixed.
