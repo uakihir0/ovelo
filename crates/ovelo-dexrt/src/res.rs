@@ -1682,6 +1682,19 @@ mod chain_probe {
     }
 
     #[test]
+    fn res_name_scan_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f080044u32, 0x7f08003b, 0x7f08008c, 0x7f0800ff] {
+            let nm = res.entry_name(id).unwrap_or("?");
+            let tn = res.type_name(id).unwrap_or("?");
+            let is_vec = res.document(id).map(|els| els.iter().any(|e| e.depth == 0 && e.name == "vector"));
+            eprintln!("res {id:#x} type={tn} name={nm} vector={is_vec:?}");
+        }
+    }
+
     fn vector_intrinsic_setting_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

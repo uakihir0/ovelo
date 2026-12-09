@@ -15045,6 +15045,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .or(lines_attr)
         };
         let hint = raw_view_hint(vm, this).unwrap_or_default();
+        // AOSP View.measure floors every dimension at the suggested
+        // minimum (minWidth/minHeight attrs or the background's own
+        // minimum). Action-menu icon buttons carry minWidth=48dp precisely
+        // so a small/absent icon still yields the correct touch-target
+        // measurement; without the floor, a missing bitmap collapses the
+        // button to zero (kp877: menu buttons measuring final_iw=0 in
+        // steady state while their frames floated at bootstrap sizes).
+        let suggested_min_w = min_dim(vm, this, P_MINW, "minWidth");
+        let suggested_min_h = min_dim(vm, this, P_MINH, "minHeight");
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
@@ -26521,6 +26530,40 @@ mod tests {
         assert!(
             mw <= 8,
             "empty wrap container must measure near-zero width, got {mw} (full spec = 312)"
+        );
+    }
+
+    // Regression for cont.918: AOSP ImageView.setImageDrawable calls
+    // requestLayout when the drawable extent differs — the host arm must
+    // invalidate the measurement memo, or a pre-icon first measure
+    // memoizes and freezes the view at bootstrap sizes forever (kp869-876
+    // toolbar icon frames).
+    #[test]
+    fn set_image_drawable_invalidates_measure_memo() {
+        let mut vm = test_vm();
+        let iv = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+        pseudo_set(&mut vm, iv, P_IS_VIEW, V::I32(1));
+        // Seed a memoized measurement the way a completed measure pass
+        // would, then clear the layout-request flag as the layout pass
+        // does when it consumes the request.
+        vm.measure_memo.insert((iv, 100, 100), (96, 96));
+        pseudo_set(&mut vm, iv, P_LAYOUT_REQ, V::I32(0));
+        let d = vm.alloc_host("Landroid/graphics/drawable/BitmapDrawable;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/ImageView;",
+            "setImageDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(iv), V::Ref(d)],
+        );
+        assert!(
+            vm.measure_memo.get(&(iv, 100, 100)).is_none(),
+            "setImageDrawable must invalidate memoized measurements"
+        );
+        assert_ne!(
+            pint(&vm, iv, P_LAYOUT_REQ),
+            0,
+            "setImageDrawable must mark layout requested"
         );
     }
 
