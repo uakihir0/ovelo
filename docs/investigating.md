@@ -4489,3 +4489,38 @@ NEXT concrete steps:
    alpha 0 — tinting zero-alpha gives zero — the oval should stay
    transparent. UNLESS the tint path treats rgb-only or multiplies
    wrong. This is the exact leaf to verify in the colorfilter impl.
+
+## cont.860 — eraseColor alpha-correct; draw_argb tint math reviewed
+
+- eraseColor writes exact argb including alpha byte — correct.
+- PaintState::draw_argb tint: a = tint_a*paint_a/255, rgb = tint rgb —
+  reasonable modulation for solid fills — probably not the leaf.
+- OPEN QUESTION sharpened: bmpalloc catches content AT BIRTH — the
+  96x96 was born white. But a born-transparent createBitmap later
+  erased/painted white would NOT appear white in bmpalloc — EXCEPT
+  bmpcreate logging (which covers birth-time) was empty. Resolution
+  of this paradox: bitmap_commit may replace the Rc content without
+  reallocating the host object, so the white pixels can enter AFTER
+  birth invisibly to both loggers. The white must enter through one
+  of: eraseColor(white), canvas-on-bitmap paint ops (the
+  raster_*_to_bitmap family), or copyPixels. The canvas-on-bitmap
+  path is the prime one: a dex androidx/material class creates the
+  96x96 cache, then a SHAPE drawable draws into it — the
+  GradientDrawable placeholder draw — CHECK: what does the generic
+  drawable draw arm do for a shape placeholder — it scans bitmaps
+  (none) and falls back to P_DRAW_COLOR — hmm — but if
+  drawable_flat_color mining (extraction-time) or a draw-color
+  fallback paints the shape as its solid color with ALPHA LOSS
+  (e.g. color 0x00FFFFFF becoming 0xFFFFFFFF through a | 0xff000000
+  or a sign-extension bug), the transparent-white oval paints opaque
+  white. 0x00FFFFFF as i32 is POSITIVE 16777215 — if any path does
+  `(c as u32) | 0xff000000` or sign-extends incorrectly, alpha-zero
+  white becomes opaque white — grep for alpha-forcing patterns next.
+
+NEXT concrete steps:
+1. grep `0xff000000\|0xFF000000\|ff00_0000\|force.*alpha\|alpha.*255`
+   in the drawable/paint pipeline — find alpha-forcing sites.
+2. Log eraseColor+bitmap_commit payload stats (OPSDBG) — one probe
+   shows whether a white erase/paint hits a 96x96 bitmap.
+3. Check how the shape placeholder's draw resolves color — the
+   draw-color fallback chain (P_DRAW_COLOR set where?).
