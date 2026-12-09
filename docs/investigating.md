@@ -10678,3 +10678,20 @@ refreshes visible dialogs; strictly superior).
   Layout from the real dexes — compare positional ids against the
   0x7f0402xx anchor ids in table order. Any mismatch = root found.
 - 553 tests green; pushed through cont.1004.
+||||||| 6a71fa87
+
+## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
+
+Strong rows: org.secuso.privacyfriendlydicer cap 0.458 vs ref 0.474
+(near parity); de.kaffeemitkoffein.imagepipe cap 0.563 vs ref 0.745
+(state difference — reference has a loaded image). Inflated rows:
+com.git.amarradi.leafpad cap 0.530 vs ref 0.155 — the black-blob
+artifact inflates density (cont.983 family). net.nhiroki.bluesquarespeedometer
+cap 0.444 vs ref 0.293 — needs human review (rich state or artifact).
+com.atr.hiit cap 0.370 vs ref 0.077 — the known sparse-reference
+inflation (cont.985). Full data /tmp/truthbatch6.txt.
+
+sai.fdroid follow-up (cont.963 chain): the getResourcesForApplication
+fix moved the stall later — log now passes ViewUtils into setContentView
+but onCreate never completes: total silence, zero exceptions. Shape
+matches the coroutine-dispatcher lane, not app-level framework surface.
