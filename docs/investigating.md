@@ -9519,3 +9519,20 @@ Shizuku dependency or measurement artifacts).
   family) — verify a full re-measure runs top-down BEFORE the layout
   pass consumes dimensions. Insert ordering assert/log and probe once.
 - 544 tests green; everything pushed through cont.980.
+
+## cont.981 — turn boundary: all static verification exhausted, next phase is measure-pass scheduling implementation (2026-12-10)
+
+- Verified sound this window: invalidation chain (mark_layout_requested
+  walks to root clearing memos), bg color resolution chain, mining
+  mechanism, chain walk, vector rasters, image scaling, face fallbacks,
+  ripple rest-state, compositing. compat.md current per kpbg1.
+- The two remaining implementation threads, in priority order:
+  1. MEASURE-PASS SCHEDULING (12px ratchet terminal): trace how the
+     drive loop consumes P_LAYOUT_REQ — does a full top-down re-measure
+     run before the layout pass reads dimensions? fire_global_layout/
+     fire_vto is the entry; the layout builtin clears P_LAYOUT_REQ at
+     view.rs:9905 — check ordering between measure dispatch and layout
+     dispatch in that path. This is implementation work, not analysis.
+  2. WHITE-SQUARE dex-baked fills: OPSDBG op-stream dump for toolbar
+     icon buttons — cosmetic, deprioritized per cont.978.
+- 544 tests green; everything pushed through cont.981.
