@@ -904,30 +904,69 @@ pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     None
 }
 
-fn style_entry_in_theme(
+fn push_theme_once(out: &mut Vec<u32>, theme: u32) {
+    if theme != 0 && !out.contains(&theme) {
+        out.push(theme);
+    }
+}
+
+/// Theme lookup order for one view, outermost override first. A
+/// ContextThemeWrapper applies its theme over the base context rather
+/// than replacing it, so a parentless overlay must still fall through
+/// to the activity/manifest theme beneath it.
+fn view_theme_chain(vm: &Vm, h: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    if let Some(V::I32(t)) = pseudo_get(vm, h, P_THEME_ID) {
+        push_theme_once(&mut out, t as u32);
+    }
+    let mut cur = pseudo_get(vm, h, P_CONTEXT);
+    for _ in 0..6 {
+        let Some(V::Ref(cx)) = cur else { break };
+        if cx == 0 {
+            break;
+        }
+        if let Some(layers) = vm.activity_theme_layers.get(&cx) {
+            for theme in layers.iter().rev() {
+                push_theme_once(&mut out, *theme);
+            }
+        }
+        if let Some(V::I32(t)) = pseudo_get(vm, cx, P_THEME_ID) {
+            push_theme_once(&mut out, t as u32);
+        }
+        cur = pseudo_get(vm, cx, P_CONTEXT);
+    }
+    for theme in vm.theme_layers.iter().rev() {
+        push_theme_once(&mut out, *theme);
+    }
+    push_theme_once(&mut out, vm.theme_id);
+    out
+}
+
+fn style_entry_in_themes(
     vm: &Vm,
-    theme: u32,
+    themes: &[u32],
     attr_id: u32,
 ) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
-    let mut ev = res.style_item(theme, attr_id)?.clone();
+    let mut cur = attr_id;
     for _ in 0..8 {
+        let mut found = None;
+        for theme in themes {
+            if let Some(ev) = res.style_item(*theme, cur) {
+                found = Some(ev.clone());
+                break;
+            }
+        }
+        let ev = found?;
         if ev.data_type != 0x02 {
-            break;
+            return Some(ev);
         }
-        match res.style_item(theme, ev.data) {
-            Some(next) => ev = next.clone(),
-            None => break,
-        }
+        cur = ev.data;
     }
-    Some(ev)
+    None
 }
 
-fn resource_entry_int(
-    vm: &Vm,
-    ev: &ovelo_apk::arsc::EntryValue,
-    theme: u32,
-) -> Option<i32> {
+fn resource_entry_int(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue, themes: &[u32]) -> Option<i32> {
     let mut ev = ev.clone();
     for _ in 0..8 {
         match ev.data_type {
@@ -944,19 +983,19 @@ fn resource_entry_int(
                 }
                 ev = vm.apk_res.as_ref()?.entry_value(ev.data)?.clone();
             }
-            0x02 => ev = style_entry_in_theme(vm, theme, ev.data)?,
+            0x02 => ev = style_entry_in_themes(vm, themes, ev.data)?,
             _ => return None,
         }
     }
     None
 }
 
-fn xml_int_value(vm: &Vm, v: V, theme: u32) -> Option<i32> {
+fn xml_int_value(vm: &Vm, v: V, themes: &[u32]) -> Option<i32> {
     match v {
         V::I32(n) if n >= 0x0100_0000 => {
             let id = n as u32;
-            style_entry_in_theme(vm, theme, id)
-                .and_then(|ev| resource_entry_int(vm, &ev, theme))
+            style_entry_in_themes(vm, themes, id)
+                .and_then(|ev| resource_entry_int(vm, &ev, themes))
                 .or_else(|| {
                     vm.apk_res
                         .as_ref()
@@ -970,32 +1009,45 @@ fn xml_int_value(vm: &Vm, v: V, theme: u32) -> Option<i32> {
     }
 }
 
-fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
-    let theme = view_theme(vm, h);
+fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: bool) -> Option<i32> {
+    let theme_cache = std::cell::OnceCell::new();
+    let themes = || theme_cache.get_or_init(|| view_theme_chain(vm, h)).as_slice();
     if let Some(v) = attr_find(vm, h, name) {
-        return xml_int_value(vm, v, theme);
+        if let Some(n) = xml_int_value(vm, v, themes()) {
+            return Some(n);
+        }
     }
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(s)) if s > 0 => s as u32,
-        _ => return None,
-    };
-    if pseudo_get(vm, h, P_TA_XML_ONLY).is_some() {
-        return None;
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        if let Some(V::I32(style)) = attr_find(vm, h, "style") {
+            if style > 0 {
+                if let Some(ev) = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.style_item(style as u32, attr_id))
+                    .cloned()
+                {
+                    if let Some(n) = resource_entry_int(vm, &ev, themes()) {
+                        return Some(n);
+                    }
+                }
+            }
+        }
     }
-    let ev = vm
-        .apk_res
-        .as_ref()
-        .and_then(|r| r.style_item(style, attr_id))?;
-    resource_entry_int(vm, &ev.clone(), theme)
+    if theme_default {
+        if let Some(ev) = style_entry_in_themes(vm, themes(), attr_id) {
+            return resource_entry_int(vm, &ev, themes());
+        }
+    }
+    None
 }
 
-fn xml_bool_value(vm: &Vm, v: V, theme: u32) -> Option<bool> {
+fn xml_bool_value(vm: &Vm, v: V, themes: &[u32]) -> Option<bool> {
     match v {
         V::I32(0) => Some(false),
         V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => {
             let id = n as u32;
-            style_entry_in_theme(vm, theme, id)
-                .and_then(|ev| resource_entry_bool(vm, ev, theme))
+            style_entry_in_themes(vm, themes, id)
+                .and_then(|ev| resource_entry_bool(vm, ev, themes))
                 .or_else(|| attr_bool_ref(vm, id))
         }
         V::I32(n) => Some(n != 0),
@@ -1004,23 +1056,42 @@ fn xml_bool_value(vm: &Vm, v: V, theme: u32) -> Option<bool> {
     }
 }
 
-fn styled_bool_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<bool> {
-    let theme = view_theme(vm, h);
+fn styled_bool_attr(
+    vm: &Vm,
+    h: u32,
+    name: &str,
+    attr_id: u32,
+    theme_default: bool,
+) -> Option<bool> {
+    let theme_cache = std::cell::OnceCell::new();
+    let themes = || theme_cache.get_or_init(|| view_theme_chain(vm, h)).as_slice();
     if let Some(v) = attr_find(vm, h, name) {
-        return xml_bool_value(vm, v, theme);
+        if let Some(b) = xml_bool_value(vm, v, themes()) {
+            return Some(b);
+        }
     }
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(s)) if s > 0 => s as u32,
-        _ => return None,
-    };
-    if pseudo_get(vm, h, P_TA_XML_ONLY).is_some() {
-        return None;
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        if let Some(V::I32(style)) = attr_find(vm, h, "style") {
+            if style > 0 {
+                if let Some(ev) = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.style_item(style as u32, attr_id))
+                    .cloned()
+                {
+                    if let Some(b) = resource_entry_bool(vm, ev, themes()) {
+                        return Some(b);
+                    }
+                }
+            }
+        }
     }
-    let ev = vm
-        .apk_res
-        .as_ref()
-        .and_then(|r| r.style_item(style, attr_id))?;
-    resource_entry_bool(vm, ev.clone(), theme)
+    if theme_default {
+        if let Some(ev) = style_entry_in_themes(vm, themes(), attr_id) {
+            return resource_entry_bool(vm, ev, themes());
+        }
+    }
+    None
 }
 
 fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
@@ -1050,14 +1121,14 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
     }
 }
 
-fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue, theme: u32) -> Option<bool> {
+fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue, themes: &[u32]) -> Option<bool> {
     let _res = vm.apk_res.as_ref()?;
     for _ in 0..8 {
         match ev.data_type {
             0x12 | 0x10 | 0x11 | 0x04 => return Some(ev.data != 0),
             0x01 => return attr_bool_ref(vm, ev.data),
             // A style item may itself be a theme-attribute reference.
-            0x02 => ev = style_entry_in_theme(vm, theme, ev.data)?,
+            0x02 => ev = style_entry_in_themes(vm, themes, ev.data)?,
             0x03 => {
                 return ev
                     .string
@@ -1095,7 +1166,7 @@ fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
             .as_ref()
             .and_then(|r| r.style_item(style, 0x0101_00da))?
             .clone();
-        return resource_entry_bool(vm, ev, view_theme(vm, h));
+        return resource_entry_bool(vm, ev, &view_theme_chain(vm, h));
     }
     None
 }
@@ -2551,7 +2622,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(V::Ref(l)) => l,
         _ => 0,
     };
-    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
+    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af, false) {
         Some(g) => g,
         None => match attr_find(vm, h, "gravity") {
             Some(V::I32(g)) => g,
@@ -6725,7 +6796,7 @@ pub(crate) fn call(
                 let Some(h) = cur else { break };
                 let raw = pseudo_get(vm, h, P_TEXT_ALIGNMENT)
                     .map(i32v)
-                    .or_else(|| styled_int_attr(vm, h, "textAlignment", 0x0101_03b1));
+                    .or_else(|| styled_int_attr(vm, h, "textAlignment", 0x0101_03b1, true));
                 match raw {
                     Some(0) => {}
                     Some(value) => {
@@ -6752,7 +6823,7 @@ pub(crate) fn call(
         "isDuplicateParentStateEnabled" => Some(Some(V::I32(
             (match pseudo_get(vm, this, P_DUP_PARENT_STATE) {
                 Some(v) => i32v(v) != 0,
-                None => styled_bool_attr(vm, this, "duplicateParentState", 0x0101_00e9)
+                None => styled_bool_attr(vm, this, "duplicateParentState", 0x0101_00e9, true)
                     .unwrap_or(false),
             }) as i32,
         ))),
@@ -14181,7 +14252,7 @@ fn view_gravity(vm: &Vm, view: u32) -> i32 {
     if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
         return i32v(v);
     }
-    match styled_int_attr(vm, view, "gravity", 0x0101_00af) {
+    match styled_int_attr(vm, view, "gravity", 0x0101_00af, false) {
         Some(g) => g,
         None => match attr_find(vm, view, "gravity") {
             Some(V::I32(g)) => g,
@@ -26335,6 +26406,92 @@ mod tests {
         assert!(matches!(xml_align, Ok(Some(Some(V::I32(4))))));
         let xml_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(xml_view)]);
         assert!(matches!(xml_dup, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn view_state_attrs_use_layered_view_theme_defaults() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let cls = "Landroid/view/View;";
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(4))))),
+            "theme-only textAlignment must be honored"
+        );
+        let dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(dup, Ok(Some(Some(V::I32(1))))),
+            "theme-only duplicateParentState must be honored"
+        );
+
+        crate::push_theme_layer(&mut vm, overlay);
+        let layered_align =
+            crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(layered_align, Ok(Some(Some(V::I32(4))))),
+            "a parentless overlay must not erase the base theme alignment"
+        );
+        let layered_dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(layered_dup, Ok(Some(Some(V::I32(0))))),
+            "the overlay's explicit duplicateParentState=false must win"
+        );
+
+        // android:gravity is not a universal View attribute. Keeping it out
+        // of this generic View-state theme fallback prevents a theme value
+        // from becoming FrameLayout/child positioning input.
+        assert_eq!(
+            styled_int_attr(&vm, view, "gravity", 0x0101_00af, false),
+            None,
+            "theme gravity must not leak through the generic View fallback"
+        );
+    }
+
+    #[test]
+    fn view_state_theme_overlay_falls_through_context_wrapper_base() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        pseudo_set(&mut vm, activity, P_THEME_ID, V::I32(base as i32));
+        let wrapper = vm.alloc_host("Landroid/view/ContextThemeWrapper;", HostState::Empty);
+        pseudo_set(&mut vm, wrapper, P_THEME_ID, V::I32(overlay as i32));
+        pseudo_set(&mut vm, wrapper, P_CONTEXT, V::Ref(activity));
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_CONTEXT, V::Ref(wrapper));
+        let cls = "Landroid/view/View;";
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(4))))),
+            "wrapper overlay must fall through to the wrapped activity theme"
+        );
+        let dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(dup, Ok(Some(Some(V::I32(0))))),
+            "wrapper overlay value must override the activity base theme"
+        );
     }
 
     #[test]
