@@ -3089,6 +3089,13 @@ pub(crate) fn call(
             "isCharging" => Some(Some(V::I32(1))),
             _ => return Ok(None),
         }
+    } else if class == "Landroid/os/VibratorManager;" {
+        match name {
+            "getDefaultVibrator" => Some(Some(host(vm, "Landroid/os/Vibrator;", HostState::Empty))),
+            "getVibratorIds" => Some(Some(vm.alloc_array("I", Vec::new()))),
+            "cancel" => Some(None),
+            _ => return Ok(None),
+        }
     } else if class == "Landroid/app/WallpaperManager;" {
         // Desktop runtime: no live wallpaper surface, but the manager
         // object itself is real — instance methods return empty/null
@@ -5370,6 +5377,13 @@ pub(crate) fn call(
                     None
                 })
             }
+            // Messenger IPC endpoints collapse to a single binder token —
+            // cross-process delivery is out of scope, but the token must
+            // exist so comparisons and death-recipient bookkeeping work.
+            "getBinder" if class == "Landroid/os/Messenger;" => {
+                Some(Some(host(vm, "Landroid/os/Binder;", HostState::Empty)))
+            }
+            "send" if class == "Landroid/os/Messenger;" => Some(None),
             "getData" | "peekData" | "getMessenger" => Some(Some(V::Ref(0))),
             "getWhen" | "getSendingUid" => Some(Some(V::I64(0))),
             "setData" | "copyFrom" => Some(None),

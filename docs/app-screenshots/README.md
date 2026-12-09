@@ -55,3 +55,5 @@ bisected instead of rediscovered.
 - timedsilence (de.felixnuesse.timedsilence): 881 colors, onboarding vector illustration renders inside ViewPager — window-token attachment-timing fix closed the multi-week leaf (assets/timedsilence-fixed.png, git de72630f)
 - qz boot2 persistence: 393 colors with real data rows across reboot (assets/qz-boot2-persist.png, git e1345bd9)
 - census wave41: 30 random apps, rich=8 mid=9 sparse=10 zeros all timing artifacts (census41.txt, git 1a5e14f6)
+- census wave42: 24 random, rich=9 mid=7 sparse=7 zero=1(dialog-gated) (census42.txt, git a345fd02); teatimer rich-but-duplicating evidence (assets/teatimer-c42.png)
+- qz truth comparison: F-Droid reference vs our render, quantified deltas (assets/qz-truth-compare-v2.png, git a8771247)

@@ -9052,7 +9052,6 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
   If len is correct, the type index itself is out of range — canon
   producing garbage — trace type_index_of for the specific desc.
 - Everything pushed through cont.970; 541+ tests green.
-<<<<<<< HEAD
 
 ## cont.971 — ROOT CAUSE CRACKED: objects carry class_idx=GX_NONE (u64::MAX) — type_index_of misses at allocation, permanently (2026-12-10)
 
@@ -9093,7 +9092,6 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
      Obj::Instance (dex, valid ci) or Obj::Host (shell, GX_NONE) — print
      object variant in fillmine-try.
 - Everything pushed through cont.971; 541+ tests green.
-||||||| 4fd998a2
 =======
 
 ## cont.949 HSQLDB user-registration leaf — static elimination notes
@@ -9123,6 +9121,7 @@ would plumb into the same hollow terminal and add zero visual fidelity.
 The real leaf is TTF parsing/registration in the gfx FontSet layer —
 gfx pipeline territory. Apps bundling custom fonts render in the default
 typeface everywhere; a real visual divergence to fix in the gfx lane.
+<<<<<<< HEAD
 >>>>>>> 8e83a8f2aaef014f405bdc4789754098150209f7
 
 ## cont.972 — MINING MECHANISM LARGELY EXONERATED: fills are genuinely transparent; the white is a COMPOSITING defect (2026-12-10)
@@ -9159,3 +9158,56 @@ typeface everywhere; a real visual divergence to fix in the gfx lane.
      separate minor mystery — deprioritized.
 - Everything pushed through cont.972; 541+ tests green; chain probe
   test permanent.
+||||||| 6fae4741
+>>>>>>> 8e83a8f2aaef014f405bdc4789754098150209f7
+=======
+
+## cont.951 mundraub blank — first-run dialog gate leaf (chain evidence)
+StartupActivity renders a progress splash, runs an AsyncTask that
+COMPLETES (onPostExecute fires 2x), then the flow hits
+shouldAskTheUserToOpenThePrivacyPolicy → Dialog.askYesNo — a first-run
+privacy-policy gate. startActivity NEVER fires (routing is behind the
+dialog's positive button), finish() DOES fire (app exits — the runtime
+correctly honors it). Leaf structure: the user can never proceed because
+the dialog's buttons are either not rendering or not clickable — the
+app is deadlocked behind an unanswered dialog, then exits. CATALOG-WIDE
+PATTERN: first-run consent/onboarding dialogs gate many apps; the direct
+AlertDialog.setMessage/setButton implementation (this window) covers the
+rendering side, but BUTTON CLICK-THROUGH on dialogs is the unverified
+interactive half. Next probe: does an AlertDialog's positive button
+receive click events and fire its listener? Verify with any dialog-first
+app; the listener dispatch chain is view.rs click → P_DIALOG_POS_LISTENER.
+=======
+
+## cont.952 census wave42 (24 random, 15s budget, git a345fd02) + visual fidelity notes
+n=24 rich=9(37.5%) mid=7 sparse=7 zero=1 — longer budget confirms wave41's
+zeros were timing artifacts; density distribution stable across waves.
+Single zero: eu.quelltext.mundraub — NOT a rendering failure but the
+first-run dialog gate (cont.951).
+VISUAL FIDELITY review of rich captures (user directive — function is
+not enough): materialteatimer (24k colors!) renders green appbar, timer
+text, real tea photo — BUT (a) the title DUPLICATES (appbar plus an
+in-content row), (b) the tea image appears THREE times (center large,
+bottom-right small thumbnail at FAB position, partially at bottom edge)
+suggesting adapter/list row materialization replicating content or image
+resource reuse confusion. Rich color counts do NOT equal correct rendering
+— duplication defects hide inside dense captures. Census evidence must
+evolve toward structural correctness checks, not just pixel diversity.
+
+## cont.953 qz truth-comparison pipeline — F-Droid reference screenshots (git a8771247)
+Downloaded the F-Droid store reference screenshot (same app, real device)
+and compared side-by-side with our boot2 render (assets/qz-truth-compare-v2.png).
+QUANTIFIED DELTAS: (1) row height ~330px on device vs ~30px ours — a 10x
+vertical collapse per row; (2) road badge (colored rounded rect + white
+text, e.g. green S16) renders as a white scribble collapsed at the row
+origin in ours; (3) warning-sign icon should sit in the row's left column
+but floats detached mid-screen in ours; (4) title is two-line bold white
+wrapping on device, single-line flat in ours; (5) appbar reads "Qz (12)"
+with count + overflow menu on device vs bare "Qz" in ours; (6) footer row
+elements (OE3 / time / updates) exist in both — footer structure correct.
+CORRECT already: dark theme colors, description text, data rows present.
+The pipeline is reusable: F-Droid package pages serve reference
+screenshots at /repo/<pkg>/en-us/phoneScreenshots/NN.png — scale-compare
+against window captures. This is the quantitative visual-diff evidence
+the user directive demands, without needing an emulator.
+>>>>>>> f7713a8eeda1c711fc54cbe30b97cf7f67ba0ab3
