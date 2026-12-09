@@ -5273,3 +5273,27 @@ NEXT concrete steps (pick ONE, cheap first):
    it as the fill — this is the correct general leaf since the color
    is dex-state.
 3. Regression test for the resting mining once the hook exists.
+
+## cont.875 — Drawable.draw host arm confirmed present but shadowed for material shapes
+
+- android.rs:19546 `(c, "draw") if c.ends_with("Drawable;")` handles
+  P_DRAW_COLOR fills + bitmap ops — BUT material3 shapes override draw
+  entirely in dex bytecode (the dex method body runs, the host arm
+  only fires when the guest calls super.draw or invokes through the
+  Drawable base type). The dex-side MaterialShapeDrawable.draw does
+  its own canvas path fills with its dex-resolved Paint — IF it runs
+  at all, green fills would appear in the op stream; census shows none
+  in the toolbar zone.
+- Two mutually exclusive branches remain:
+  (a) the shape's dex draw never runs (the view's draw dispatch skips
+      the background because nobmp/transparent captures mark it absent),
+  (b) the dex draw runs but its path-fill ops don't reach the recorded
+      canvas (host Canvas dispatch gap for drawPath with the shape's
+      paint).
+- DECISIVE PROBE: OVELO_DRAWDBG=1 already logs [drawdbg] entries for
+  Drawable.draw — grep the next probe log for drawdbg entries with a
+  MaterialShapeDrawable-ish class AND grep for drawPath ops in the
+  toolbar y-range. One probe, two greps, decides (a) vs (b).
+
+State: 522/522 tests green. setFillColor+setTint hooks implemented
+(inert for this app family, correct for others). All pushed.
