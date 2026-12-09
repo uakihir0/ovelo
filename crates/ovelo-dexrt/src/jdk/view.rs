@@ -12580,10 +12580,26 @@ fn measure_child(
     if crate::dbg_flag("OVELO_MEASDBG") && (ws as u32 & 0xC000_0000) == 0x4000_0000 {
         eprintln!("[measdbg] MC-EXACT h{child} spec={ws:#x},{hs:#x} lpw={lp_w} lph={lp_h}");
     }
+    let msr = crate::dbg_flag("OVELO_MSRDBG") && {
+        let c = class_of(vm, V::Ref(child));
+        c.contains("CoordinatorLayout")
+            || c.contains("TabLayout")
+            || c.contains("AppBarLayout")
+            || c.contains("NestedScrollView")
+            || c.contains("CollapsingToolbarLayout")
+    };
+    if msr {
+        eprintln!("[msrdbg] cascade h{child} {} lp=({lp_w:?},{lp_h:?}) spec=({ws:#x},{hs:#x})", class_of(vm, V::Ref(child)));
+    }
     if let Err(e) = vm.call_virtual(child, "measure", &[V::I32(ws), V::I32(hs)]) {
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] measureChild h{child} err {e}");
         }
+        if msr {
+            eprintln!("[msrdbg] cascade ERR h{child} {e}");
+        }
+    } else if msr {
+        eprintln!("[msrdbg] cascade ok h{child} frame_after={:?}", vm.dex_view_frame(child));
     }
     vm.measure_active.pop();
     // AOSP ScrollView fillViewport: when the content is smaller than
