@@ -5603,3 +5603,17 @@ OPEN BRANCHES (next window, ordered):
    AppBarLayout) — two competing hierarchies; tree-identity confusion
    may itself be the leaf (the live tree's toolbar differs from the
    dumped one).
+
+## cont.880 — post-fix blank classification: silent measure-zero syndrome
+
+After cont.876/878/879, re-probing the pure-java blank pool shows a consistent
+pattern: zero throws, zero stubs, activity launches, window appears white
+(~95 colors). jrpn is the cleanest case — all exceptions eliminated by the
+FontFamily shell fix, yet still blank-white. This is the signature of
+layout/measure collapse (content exists but measures zero or draws nothing
+visible), not of framework-method gaps. These cases belong to the
+measure-collapse/composition lanes. Unlock evidence from the same sweep:
+phone.vishnu.quotes, com.hifnawy.caffeinate, com.bombfork.opensecretsanta —
+all formerly blank, now rendering rich functional UIs (screenshots banked).
+System apps (launchers, tiles, captive-portal helpers) legitimately produce
+no window and should be excluded from blank statistics.
