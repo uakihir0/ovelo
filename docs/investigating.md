@@ -4116,3 +4116,23 @@ Pixel-grid scan of kp801 entry capture (4px sampling):
   the row copy icons — they render CORRECTLY as gray glyphs — diff their
   drawable construction path vs the toolbar buttons' (appcompat tint /
   selector wrapper differences).
+
+## cont.850 — white-slab draw-path mechanism mapped (leaf narrowed to vector-draw emission)
+
+gfx.rs capture path for the buttons (no onDraw override): P_IMAGE/first
+drawable field → lightweight drawable_draw → fit drawable into full
+content rect (scaleType default 3 = fitXY-ish when intrinsic <= 0 — the
+whole 88x96 button) → drawable.draw(canvas) records ops. Since the slabs
+are content-independent pure-white rectangles and NO white Color/Rect ops
+were captured, the white must enter as the BITMAP op payload: either
+(a) the vector draw renders into an intermediate bitmap whose buffer is
+white-filled or alpha-mangled when composited into the recording canvas,
+or (b) the recorded Bitmap op rgba for a vector-sourced bitmap is a
+white placeholder. The row copy icons render correctly — they are plain
+ImageViews; the toolbar buttons route through appcompat tint/selector
+wrappers (VectorDrawableCompat inside a wrapper drawable). NEXT: probe
+the draw chain of one wrapper — when a wrapper (DrawableWrapper/
+RippleDrawable/selector) is asked to draw, does ovelo recurse into the
+inner vector, or rasterize the wrapper itself into a white/blank bitmap?
+Check the `draw` dispatch for wrapper classes — a missing recursion would
+exactly produce content-independent white rects of bounds size.
