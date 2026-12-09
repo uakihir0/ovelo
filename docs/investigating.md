@@ -10031,3 +10031,31 @@ either: 23/24 render persistently + 1 correct self-exit.
      check scale_rgba channel handling in android.rs bmpcreate.
 - 548 tests green; everything pushed through cont.990. Context
   exhausted — resume at step 1.
+
+## cont.991 — checkbox frame correlation: AppCompatCheckBox measures 88x48 at x=204-292 inside each row — matches the black rect position (2026-12-10)
+
+- TREEDBG (kpun1 evidence): every file row has
+  `AppCompatCheckBox frame=Some((204, 16, 292, 64))` — 88x48px at
+  mid-right — PLUS an AppCompatImageButton at (292,16,340,64).
+  The black rect in the zoomed crop sits exactly in this region.
+  A textless checkbox should measure ~24-32dp square — 88px wide is
+  oversized. The white-outlined square inside the black = the checkbox
+  button glyph; the black surround = its transparent background/bitmap
+  painting opaque black, scaled to the oversized frame.
+- UNIFIED DEFECT: welcome-row black slabs == toolbar white squares ==
+  oversized icon family: (i) the button/icon measurement is too wide
+  (88px for a checkbox), (ii) the scaled bitmap's transparent surround
+  paints opaque (black here — checkbox vector transparent pixels are
+  rgb(0,0,0); toolbar icons may carry white rgb).
+- NEXT EXACT STEPS (ordered):
+  1. Why does the checkbox measure 88 wide? wrap_content with button
+     drawable intrinsic — check the compound-button measure path:
+     `iw.max(28)` floor is correct for a 24dp-ish button, but if the
+     intrinsic width of the checkbox vector is being read as the
+     viewport/width scaled wrongly (e.g. 88), the measure follows.
+     Dump the checkbox button drawable intrinsic size at runtime.
+  2. Why does the scaled bitmap paint opaque black: scale_rgba in
+     android.rs bmpcreate or the canvas-draw-bitmap op path — check
+     channel order/alpha premultiplication there.
+  3. Both fixes get before/after evidence per the established pattern.
+- 548 tests green; everything pushed through cont.991.
