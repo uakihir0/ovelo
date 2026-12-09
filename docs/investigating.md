@@ -6266,3 +6266,24 @@ concurrent sessions should know the disk pressure is real (90Gi on the
 Data volume — large parts are .devin service data and the Android SDK,
 neither safe to prune blindly). Builds now proceed in the normal
 target dir again.
+
+## cont.904 — NEGATIVE: resize-invalidation doesn't change settled toolbar frames — the 2x widths are steady-state
+
+kp854 verification probe (valid binary post disk-full fix): entry-
+screen toolbar children remain wide in the SETTLED treedbg — nav
+AppCompatImageButton (0,4,96,60), OverflowMenuButton (105,0,201,56),
+title pair still overflowing to x=519. The early-wrong-width-pass
+hypothesis is DEAD: these widths are produced consistently by the
+steady-state measure itself. New prime suspect: the drawable size the
+measure path consumes — vector raster pixel dimensions (render_vector
+out_w with OUT_SCALE supersize or xml_dimen_attr scaling) leaking as
+the intrinsic/logical size into wrap-content measurement, so a 24dp
+icon measures as a 48/96px-wide button. NEXT: read how the dex/host
+measure path resolves an ImageButton/ImageView content size — does it
+use P_INTRINSIC_W (correct logical dp) or the bitmap's pixel w (2x/4x
+raster)? Check OUT_SCALE and SS constants in vector.rs and the
+intrinsic hand-off in measure. ALSO note the toolbar bg is still
+0x00FFFFFF-transparent-white painted opaque somewhere (bg=Some(
+16777215)) — the white band over the green AppBar persists as a
+separate leaf. The window_size invalidation fix is correct regardless
+and stays. Regression test count: 531+1 dexrt, 28 framework.
