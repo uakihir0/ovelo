@@ -25870,12 +25870,16 @@ mod tests {
         // absent; surfacing the raw data word as integer 1 makes the widget
         // believe its managed background was overwritten.
         let mut vm = test_vm();
-        let (res, base, _overlay, _attr, _color) =
+        let (res, base, _overlay, value_attr, _color) =
             crate::res::ApkResources::test_theme_overlay_fixture();
         vm.apk_res = Some(Box::new(res));
         crate::reset_theme_layers(&mut vm, base);
         let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
-        let attrs = arr(&mut vm, "I", vec![V::I32(0x0101_00d4)]);
+        let attrs = arr(
+            &mut vm,
+            "I",
+            vec![V::I32(0x0101_00d4), V::I32(value_attr as i32)],
+        );
         pseudo_set(&mut vm, ta, P_TA_ATTRS, attrs);
         let set = vm.alloc_host("Landroid/util/AttributeSet;", HostState::Empty);
         pseudo_set(&mut vm, ta, P_TA_SET, V::Ref(set));
@@ -25888,7 +25892,7 @@ mod tests {
             matches!(ta_lookup_state(&mut vm, ta, 0), TaLookup::Null(1)),
             "the empty-null state must remain distinguishable"
         );
-        for (method, want) in [("hasValue", 0), ("hasValueOrEmpty", 1), ("getIndexCount", 1)] {
+        for (method, want) in [("hasValue", 0), ("hasValueOrEmpty", 1), ("getIndexCount", 2)] {
             let indexed = method != "getIndexCount";
             let sig = if indexed { "(I)Z" } else { "()I" };
             let call_args = if indexed {
@@ -25906,6 +25910,19 @@ mod tests {
             assert!(
                 matches!(out, Ok(Some(Some(V::I32(v)))) if v == want),
                 "{method} must see the Android null/empty distinction"
+            );
+        }
+        for (nth, want) in [(0, 0), (1, 1)] {
+            let out = crate::jdk::call(
+                &mut vm,
+                "Landroid/content/res/TypedArray;",
+                "getIndex",
+                "(I)I",
+                &[V::Ref(ta), V::I32(nth)],
+            );
+            assert!(
+                matches!(out, Ok(Some(Some(V::I32(v)))) if v == want),
+                "getIndex must include the empty-null slot in the populated index list"
             );
         }
     }

@@ -17831,7 +17831,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // The i-th *set* attribute's position in the
                         // styleable array (AOSP `mIndices` entry).
                         (0..attrs.len())
-                            .filter(|j| view::ta_lookup(vm, h, *j).is_some())
+                            .filter(|j| {
+                                matches!(
+                                    view::ta_lookup_state(vm, h, *j),
+                                    view::TaLookup::Value(_) | view::TaLookup::Null(1)
+                                )
+                            })
                             .nth(i)
                             .map(|j| j as i32)
                     } else {
