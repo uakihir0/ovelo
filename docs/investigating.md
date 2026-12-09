@@ -5527,3 +5527,16 @@ NEXT WINDOW FIRST ACTION: read the tail of update_dex_view (after
 bg_img_changed) — if `changed` doesn't call v.invalidate(), that's
 the fix: one line. Then verify visually. If it does invalidate,
 pivot to (a)/(b) with a treedbg frame dump for h2482.
+
+## cont.879 — hidden-API reflective instantiation: opaque framework shells
+
+jrpn triage: support-v4's TypefaceCompatApi26Impl reflectively instantiates
+`android.graphics.FontFamily` — a hidden-API class present on real devices
+but never in the app dex (the entire reason the support library uses
+reflection). instantiate()/instantiate_with() threw class.missing, breaking
+the font-resource chain with InstantiationException. Fix: for framework
+namespaces (Landroid/, Lcom/android/) that the dex references but doesn't
+define, allocate an opaque host shell — faithful to on-device reality where
+the class exists. App/dex classes still error strictly. jrpn's font-chain
+InstantiationException is gone (its remaining blank is a further leaf);
+the chain is shared by every app using support-v4/appcompat font resources.
