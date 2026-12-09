@@ -7126,7 +7126,6 @@ kp882 speccomp decisive evidence:
      solver fidelity but matches the common vertical-form layout family.
      Prototype behind an env flag first (OVELO_CL_SIMPLE=1), compare
      unlock-screen captures with/without.
-||||||| 1262a04a
 
 ## cont.901 — fresh exception harvest leads (fast-boot era)
 
@@ -7153,3 +7152,20 @@ across populate() scans. Next instrumentation: trace getCount values
 over time per adapter object. Host drive restored as default-on (it
 serves fragment RESUMED promotion); OVELO_PAGERDRIVE=0 forces off for
 future bisection.
+
+## cont.903 — measure-collapse anatomy (for the measure lane owner)
+
+onelist VIEWDBG trace: full lifecycle completes, window opens, inflation
+works (inflate 0x7f0c0015 3 elems), Window.setContentView fires with the
+decor — then EVERY view measures zero:
+  measureChild h2316 lp=-2x-2 in=EXACTLY 360x780 -> AT_MOST 360x780
+  hdv h2316 (Lv0/b0 appcompat interior) onMeasure -> Ok(Some)
+  builtin measure h2316 onMeasure=true meas=0x0
+  glf h2278 child h2316 mh=0
+Specs are correct (EXACTLY 360x780 root, AT_MOST for wrap_content
+children), dex onMeasure methods DO execute and return — yet
+setMeasuredDimension lands at 0x0 even for appcompat interior views.
+The collapse is inside the measure-value write/readback or the
+dimension computation inputs (text metrics/density) — not inflation,
+not specs, not the lifecycle. onelist/opensound/demomusix all match
+this exact syndrome (exception-free, full-lifecycle, white window).
