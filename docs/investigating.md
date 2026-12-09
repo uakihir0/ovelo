@@ -10752,7 +10752,7 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
   tnefextractor/healthconnect: correct behavior given absent system
   surface (widget hosts are a launcher concern).
 
-## cont.990 — tunerly rotation defect: second independent view-level rotation instance
+## cont.1006 — tunerly rotation defect: second independent view-level rotation instance
 
 truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
 when the reference shows UP above "Play" and DOWN below. Static
