@@ -7310,3 +7310,21 @@ census-sample40-2026-12-10.txt: all 40 render. rich(400+): 10, mid(200-400):
 16, sparse(<200): 14. No zero-color apps in the sample. The catalog's center
 of mass is now clearly rendering; remaining work is depth (fidelity,
 interaction) not breadth.
+
+## cont.931 — match_constraint 0dp fix landed; TIL input specs corrected but visual unchanged (2026-12-10)
+
+- measure_child: lp 0dp (match_constraint) children of ConstraintLayout
+  now measure as match_parent — the circular self-narrowing amplifier
+  (scrollview 0dp → content-width measure → 124/100 collapse) is removed.
+  533 tests green.
+- kpmc2 verification: the trailing narrow pass is GONE — final TIL specs
+  are correct AT_MOST-304 (was AT_MOST-100). Yet the unlock visual is
+  unchanged: fields still squashed.
+- Remaining defect isolated: even with correct AT_MOST-304 input specs,
+  match_parent children never get upgraded to EXACTLY — the scrollview/
+  LinearLayout chain's second-pass match_parent expansion does not run
+  (dex NestedScrollView measure semantics), AND/OR the layout pass
+  positions come from the dex solver regardless of measure. The frames
+  are what matter: next discriminator is TREEDBG frame widths of the TIL
+  chain vs measured widths — if measured-wide but frame-narrow, the
+  defect is purely in layout; if both narrow, in measure expansion.

@@ -14402,7 +14402,26 @@ fn measure_child(
             "[viewdbg] lpdbg h{child} raw_h={raw_h_dbg:?} attr_h={attr_h_dbg:?} resolved={lp_h:?}/{lp_w:?} theme={:#x}", vm.theme_id
         );
     }
-    let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    let (mut lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    // ConstraintLayout match_constraint (0dp) children: the parent's
+    // width constraint is the inner width — measuring them as literal
+    // zero/wrap content collapses the whole chain circularly (kpms:
+    // NestedScrollView 0dp under CL → content-width measurement →
+    // self-reinforcing 124/100px narrowing). Under both the dex solver
+    // path (degenerate constraints) and the CL_SIMPLE fallback the
+    // correct offer for a horizontal match_constraint child is the
+    // parent's full inner width.
+    {
+        let pclass = class_of(vm, V::Ref(parent));
+        if vm.extends_named(&pclass, "ConstraintLayout") {
+            if lp_w == 0 {
+                lp_w = -1;
+            }
+            if lp_h == 0 {
+                lp_h = -1;
+            }
+        }
+    }
     // A match-parent child inside a wrap-content parent contributes its
     // natural size on the first measure pass. Measuring it exactly as
     // tall as the already-sized grandparent instead makes wrap-content
