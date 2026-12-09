@@ -8362,3 +8362,18 @@ the concrete leaf for kicker item (3) qz overlap.
      whether it declares android:background — if not, any painted
      background is a defect.
   3. Fix + kp806-style verification + regression test.
+
+## cont.949 — fillmine audit: white is colorSurface — question is whether the shape should be the toolbar bg at all (2026-12-10)
+
+- mine_dex_fill_color audited: only mines nonzero fills — correct in
+  isolation. The white (16777215 = 0xFFFFFF opaque) is consistent with
+  MaterialShapeDrawable's default fill = colorSurface (white in light
+  theme) — the mining is technically correct; the defect is upstream:
+  either the drawable should never be the toolbar's background (design
+  intends transparency inside CTL), or the background assignment is
+  spurious (window-background propagation or a material-default the dex
+  applies that real Android doesn't in this context).
+- kpfm probe in flight: OPSDBG fillmine lines + TREEDBG — correlate
+  which drawable handle the toolbar background is, when it was attached
+  (bgset lines if present), and whether the mined fill existed before
+  attachment. Next window: grep fillmine + toolbar bgd chain.
