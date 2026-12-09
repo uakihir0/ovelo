@@ -8227,3 +8227,27 @@ are genuinely different objects in the dex, then the mutation ordering
 fidelity is fine and the divergence is in populate's getCount path
 resolution (interface dispatch reaching the wrong implementation).
 Everything needed is in this note chain cont.905-934.
+
+## cont.935 — constructor read: backing list is the shared fragments list
+
+PagerAdapter.<init> stores the passed `fragments` reference directly
+into field 22450 (iput-object regs=[3,1]) — the SAME object identity
+as whatever the caller passes. No defensive copy. So count visibility
+depends entirely on whether addSlide mutates that same list object or
+a different one — the two List.adds in addSlide (000e indexed 3-reg,
+0014 2-reg) target possibly TWO different lists. RESOLUTION PATH
+(final): disassemble AppIntroBase.onCreate / the addSlide object
+provenance — determine which list object the PagerAdapter receives vs
+which objects addSlide mutates. If dex genuinely mutates the adapter's
+backing list before populate, then real android would throw too — in
+which case the divergence is in populate's early-return behavior on
+unmeasured/unlaid-out state (check whether real androidx populate
+depends on layout state the host hasn't reproduced — e.g. mCurItem
+invariants or the mAdapter null-window timing: if host inflation
+triggers setAdapter EARLIER than on-device — before or after user
+addSlides — the whole sequence shifts; compare setAdapter timing
+against addSlide ordering — in our trace setAdapter precedes all
+addSlides; if on-device it lands AFTER them, count is consistent from
+the start and no throw ever happens — THIS IS THE SIMPLEST REMAINING
+EXPLANATION: an ordering/timing divergence in activity initialization,
+not a data fidelity bug).
