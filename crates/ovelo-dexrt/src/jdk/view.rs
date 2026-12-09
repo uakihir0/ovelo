@@ -4736,6 +4736,48 @@ pub(crate) fn call(
             }
             Some(Some(V::Ref(adapter)))
         }
+        "<init>" if this_array_adapter && !this_cursor_adapter => {
+            if let Some(V::Ref(ctx)) = args.get(1).copied() {
+                if ctx != 0 {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_CONTEXT, V::Ref(ctx));
+                }
+            }
+            if let Some(V::I32(layout)) = args.get(2).copied() {
+                pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(layout));
+            }
+            // The objects backing arrives as either a List or a T[] array
+            // in the last constructor arg. Tag it directly — the fallback
+            // field scan grabs whichever object-valued field happens to
+            // look list-like, and binds view-hierarchy objects instead
+            // (qz getItem returning the ListView itself).
+            for a in args.iter().skip(3) {
+                if let V::Ref(ah) = a {
+                    if *ah == 0 {
+                        continue;
+                    }
+                    let is_list = matches!(
+                        vm.heap.get(*ah),
+                        Some(Obj::Host {
+                            state: HostState::List(_),
+                            ..
+                        })
+                    );
+                    if is_list {
+                        pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(*ah));
+                        break;
+                    }
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                        let items = data.clone();
+                        let list = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+                        if let V::Ref(lh) = list {
+                            pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(lh));
+                        }
+                        break;
+                    }
+                }
+            }
+            Some(None)
+        }
         "<init>" if this_cursor_adapter => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {
                 if ctx != 0 {
