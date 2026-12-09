@@ -10751,3 +10751,27 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
   without one the cascade ends after onCreate. Same structural family as
   tnefextractor/healthconnect: correct behavior given absent system
   surface (widget hosts are a launcher concern).
+
+## cont.990 — tunerly rotation defect: second independent view-level rotation instance
+
+truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
+when the reference shows UP above "Play" and DOWN below. Static
+evidence:
+
+- res/Bx.xml: the arrow vector asset — pathData `M7,14 L12,9 L17,14
+  L7,14 Z` (up-pointing) inside a `<group>` carrying pivotX/pivotY/
+  rotation. Vector-internal group rotation IS fully implemented in
+  vector.rs (group_mat + affine stack, verified reading the rasterizer).
+- res/Fi.xml: the LAYOUT — ImageViews carry the `rotation` attribute
+  directly (view-level rotation). View.setRotation stores to P_ROT
+  (view.rs:10077) but NOTHING in the render pipeline ever reads P_ROT —
+  confirmed by grep: the only references are the setter/getter
+  round-trip.
+
+This is the second independent confirmation of the view-level rotation
+leaf after chess clock (batch1: the top player's clock should rotate
+180). The implementation belongs to the gfx lane (affine in the
+rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
+remap at composite time, same approach as render_rotate) covers both
+known instances — both apps use right angles. capture evidence:
+/tmp/tb7-com.tunerly.png.
