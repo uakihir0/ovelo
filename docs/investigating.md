@@ -7235,6 +7235,31 @@ this throw fires in a loop (21/boot) and blocks onboarding completion in
 many apps. Next: trace FragmentTransaction.commit execution + fragment
 store registration.
 
+## cont.929 — collapse localized: CL dex solver emits AT_MOST-304 downward (kpmc evidence) (2026-12-10)
+
+- MCDBG unlock probe decisive: KeyFileSelectionView/TextInputLayout speccomp
+  shows parent specs pw=0x80000130 (AT_MOST 304) on first pass — correct
+  AOSP behavior for match_parent under a non-EXACTLY parent — but the
+  RelativeLayout then resolves to 100 and re-measures children
+  EXACTLY-100 (pw=0x40000064) in the second pass.
+- Chain logic: root CL receives correct EXACTLY-360 (kp880-882) yet its
+  NestedScrollView child chain ends up AT_MOST-304 — meaning the CL dex
+  solver itself derives wrong child specs. 304 = 360 - 56px of margins,
+  and AT_MOST instead of EXACTLY: the solver sees no effective width
+  constraint on the child (0dp/match_constraint degenerating) — consistent
+  with constraint LP fields (layout_constraint* attrs) failing to
+  materialize during styleable inflation.
+- Host grep: zero layout_constraint* handling anywhere — but the parsing
+  is dex-side; the host only needs TypedArray/obtainStyledAttributes to
+  resolve app-namespace attrs. NEXT DISCRIMINATOR: check whether
+  styleable resolution maps app attrs for androidx styleables at all
+  (probe one LP field of a CL child — leftToLeft — nonzero vs absent).
+- If absent: the fix is in the styleable/TypedArray bridge — resolving
+  app-namespace attr ids through the APK resource table for custom
+  styleables. That single fix should restore the whole CL solver family
+  (and likely the title 10px CTL divergence shares it).
+||||||| 9163d124
+
 ## cont.906 — 20/20 random-sample census: everything renders
 
 Random 20-app sample from the install store (census-sample20-2026-12-10.txt):
