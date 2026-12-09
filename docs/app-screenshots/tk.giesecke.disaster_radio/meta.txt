@@ -1,0 +1,5 @@
+package: tk.giesecke.disaster_radio
+captured: 2026-12-09
+hash: 29252a5f
+colors: 405
+note: sweep harvest (12s boot capture)

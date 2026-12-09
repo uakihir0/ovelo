@@ -1,0 +1,5 @@
+package: io.github.z3r0c00l_2k.aquadroid
+captured: 2026-12-09
+hash: 29252a5f
+colors: 885
+note: sweep harvest (12s boot capture)

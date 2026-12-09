@@ -3979,6 +3979,16 @@ Takeaway for metric interpretation: strictcompare mean is inflated by
 legitimate theme-mode differences; pair it with the brightness delta before
 triaging.
 
+### cont.840 — positional-format (%1$s) leaf is NOT simple_format; likely dataflow
+convertisseureurofranc shows raw templates ("Amount to convert (%1$s)") where
+truth shows substituted text. simple_format positional substitution is unit-
+tested and passing (io.rs:15151). OVELO_METHDBG boot trace shows zero
+java/lang/String.format invocations — the app never reaches its formatting
+call. Hypothesis: labels are (re)set with formatted strings after the currency
+data finishes loading; that load (local JSON asset or network) never completes
+in ovelo, so views keep the raw template. Leaf moved to the data-loading path —
+needs asset/network chain verification, not string machinery.
+
 ## cont.845 — entry-screen state after the anchor fix (kp801)
 
 docs/evidence/keepassdx-entry-kp801.png — entry renders username/masked

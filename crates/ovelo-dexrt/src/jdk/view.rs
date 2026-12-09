@@ -2691,7 +2691,7 @@ pub(crate) fn dex_view_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
                     if ag != 0 && anchor != 0 {
                         if let Some((al, at, ar, ab)) = raw_frame_of(vm, anchor) {
                             if ar > al && ab > at {
-                                let (cw, chh) = (frame.2 - frame.0, frame.3 - frame.1);
+                                let (_cw, _chh) = (frame.2 - frame.0, frame.3 - frame.1);
                                 let ml = lp_field_t(vm, lp, "leftMargin", "I").map(i32v).unwrap_or(0);
                                 let mt = lp_field_t(vm, lp, "topMargin", "I").map(i32v).unwrap_or(0);
                                 let mr = lp_field_t(vm, lp, "rightMargin", "I").map(i32v).unwrap_or(0);

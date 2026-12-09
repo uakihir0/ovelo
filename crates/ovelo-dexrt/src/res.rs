@@ -151,8 +151,10 @@ impl ApkResources {
                         // other density buckets by distance (with a slight
                         // preference for downscaling) rather than dropping
                         // them — resources from a foreign density are still
-                        // loadable, just scaled. `nodpi` matches any density
-                        // but loses to every specific bucket.
+                        // loadable, just scaled. `nodpi` matches any density;
+                        // ranking it just below exact mdpi follows AOSP, where
+                        // density-independent resources beat foreign-density
+                        // ones (the author explicitly forbids scaling).
                         "mdpi" => {
                             misc += 8;
                             true
