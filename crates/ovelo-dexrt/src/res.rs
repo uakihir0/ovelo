@@ -1510,6 +1510,100 @@ mod chain_probe {
     }
 
     #[test]
+    fn toolbar_style_chain_probe2() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // walk the style parent chain for 0x7f12038c and list bg-ish items
+        let mut style = 0x7f12038cu32;
+        for depth in 0..10 {
+            let name = res.entry_name(style).unwrap_or("?");
+            let items = res.styles_dbg(style).map(|(_, v)| v).unwrap_or_default();
+            eprintln!("style {style:#x} {name}: {} items", items.len());
+            for (attr, it) in items.iter() {
+                let aname = res.attr_name(*attr).unwrap_or("?");
+                if aname.contains("background") || aname.contains("Background") || *attr == 0x010100d4 {
+                    eprintln!("  bg item attr={:#x} {} dtype={:#x} data={:#x}", attr, aname, it.data_type, it.data);
+                }
+            }
+            match res.style_parent(style) {
+                Some(p) if p != 0 && p != style => { style = p; }
+                _ => break,
+            }
+            if depth > 8 { break; }
+        }
+        // what is attr 0x7f040120 and what does the activity theme assign?
+        let an = res.attr_name(0x7f040120).unwrap_or("?");
+        eprintln!("attr 0x7f040120 = {an}");
+        let theme = 0x7f120146u32;
+        let mut t = theme;
+        for _ in 0..10 {
+            if let Some(ev) = res.style_item(t, 0x7f040120) {
+                eprintln!("theme {t:#x} assigns 0x7f040120 dtype={:#x} data={:#x} {:?}", ev.data_type, ev.data, ev.string);
+                if ev.data_type == 0x01 {
+                    let mut cur = ev.data;
+                    for _ in 0..8 {
+                        if let Some(cv) = res.entry_value(cur) {
+                            eprintln!("  -> entry {cur:#x} dtype={:#x} data={:#x} {:?}", cv.data_type, cv.data, cv.string);
+                            if cv.data_type == 0x01 { cur = cv.data; continue; }
+                        }
+                        break;
+                    }
+                }
+                break;
+            }
+            match res.style_parent(t) {
+                Some(p) if p != 0 && p != t => { t = p; }
+                _ => { eprintln!("theme chain exhausted without 0x7f040120"); break; }
+            }
+        }
+        // also: what is the style attr VALUE on the entry toolbar element?
+        for id in [0x7f0c001fu32] {
+            if let Some(doc) = res.document(id) {
+                for el in doc.iter() {
+                    if el.name.contains("MaterialToolbar") {
+                        for a in el.attrs.iter() {
+                            if a.name == "style" {
+                                eprintln!("toolbar xml style attr raw: {:?}", a.value);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn vector_raster_probe() {
+        // Do the toolbar/tab icon vectors rasterize to non-empty pixels?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = crate::jdk::vector::rctx_standalone(&res, 0x7f120146);
+        // icon ids seen in the entry/group layouts: nav icon, tab icons, copy icons
+        for id in [2131230995u32, 2131230988, 2131231012, 2131230968, 2131230996, 2131230990, 2131230940, 2131231019] {
+            let name = res.entry_name(id).unwrap_or("?");
+            let r = crate::jdk::vector::drawable_bitmap(rv, id);
+            match r {
+                Some((w, h, px)) => {
+                    let nonzero = px.chunks(4).filter(|c| c[3] != 0).count();
+                    let total = (w * h) as usize;
+                    eprintln!("vec {id} {name}: {w}x{h} alpha-px {nonzero}/{total}");
+                }
+                None => eprintln!("vec {id} {name}: NO RASTER"),
+            }
+        }
+    }
+
+    #[test]
     fn title_callers_probe() {
         // Which keepass dex methods invoke setTitle on toolbar/CTL/activity?
         let home = std::env::var("HOME").unwrap();

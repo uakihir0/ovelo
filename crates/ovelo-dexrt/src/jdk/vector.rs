@@ -97,6 +97,12 @@ fn decode_image_rgba8_impl(
 /// Pixels for a `res/drawable` id: `<vector>` rasterized,
 /// `<adaptive-icon>` composited, or PNG/JPEG/WebP decoded. `None` for
 /// non-image resources.
+/// Test/probe constructor: an RCtx over bare resources + a theme id.
+#[cfg(test)]
+pub(crate) fn rctx_standalone<'a>(res: &'a ApkResources, theme: u32) -> RCtx<'a> {
+    RCtx { res, theme, depth: 0 }
+}
+
 pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     drawable_bitmap_impl(rv, res_id, false)
 }
@@ -445,9 +451,6 @@ fn record_layer_items(vm: &mut Vm, dh: u32, res_id: u32, pkg: Option<&str>) {
             })
             .collect()
     };
-    if ids.iter().all(|i| *i == 0) {
-        return;
-    }
     let mut layer_vs: Vec<V> = Vec::new();
     for id in ids {
         let ld = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);

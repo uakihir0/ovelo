@@ -511,6 +511,8 @@ const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// Memoized `TextView.mLayout` host — refreshed in place as text,
 /// width, or text size changes so repeated getter calls are stable.
 const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
+/// TextView compound drawable spacing in px (`drawablePadding`).
+const P_DRAWABLE_PADDING: u32 = u32::MAX - 622;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
@@ -2283,12 +2285,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     })
                     .or_else(|| match attr_find(vm, h, "style") {
                         Some(V::I32(style)) if style > 0 => {
-                            style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
-                                vm.apk_res
-                                    .as_ref()
-                                    .and_then(|r| r.attr_id_named("backgroundTint"))
-                                    .and_then(|attr| style_attr_color(vm, style as u32, attr))
-                            })
+                            style_attr_color(vm, style as u32, 0x0101_00d4)
+                                .or_else(|| {
+                                    // Appcompat styles key the same concept
+                                    // under the app-namespace `background`
+                                    // attr (e.g. ActionBar.Solid chains);
+                                    // the framework-id lookup alone misses
+                                    // them and the resolution falls through
+                                    // to less specific guesses.
+                                    vm.apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.attr_id_named("background"))
+                                        .filter(|a| *a != 0x0101_00d4)
+                                        .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                                })
+                                .or_else(|| {
+                                    vm.apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.attr_id_named("backgroundTint"))
+                                        .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                                })
                         }
                         _ => None,
                     })
@@ -6686,6 +6702,18 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
+        "getCompoundDrawablePadding" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_DRAWABLE_PADDING)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "drawablePadding").and_then(|v| lp_px(vm, v)))
+                .unwrap_or(0),
+        ))),
+        "setCompoundDrawablePadding" => {
+            let pad = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_DRAWABLE_PADDING, V::I32(pad));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
         "setTextSize" => {
             let size = match args.last() {
                 Some(V::F32(f)) => *f,
@@ -8849,6 +8877,9 @@ pub(crate) fn call(
         "setBackgroundColor" => {
             // Always a packed ARGB literal — low-alpha colors are
             // positive ints and must not be read as resource ids.
+            if crate::dbg_flag("OVELO_BGWRITE") {
+                eprintln!("[bgwrite] setBackgroundColor h{this} {} val={:?}", class_of(vm, V::Ref(this)), args.get(1));
+            }
             pseudo_set(
                 vm,
                 this,
@@ -8861,6 +8892,10 @@ pub(crate) fn call(
         }
         "setBackground" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_BGWRITE") {
+                let desc = match bg { V::Ref(dh) if dh != 0 => class_of(vm, V::Ref(dh)), _ => "null".into() };
+                eprintln!("[bgwrite] setBackground h{this} {} drawable={desc}", class_of(vm, V::Ref(this)));
+            }
             pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
             pseudo_remove(vm, this, P_BGCOLOR);
             pseudo_remove(vm, this, P_BGRES);
@@ -26190,6 +26225,19 @@ mod tests {
             panic!("old layout text must remain readable")
         };
         assert_eq!(sv(&vm, old_text).as_deref(), Some("hello material"));
+    }
+
+    #[test]
+    fn compound_drawable_padding_round_trips() {
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let cls = "Landroid/widget/TextView;";
+        let initial = crate::jdk::call(&mut vm, cls, "getCompoundDrawablePadding", "()I", &[V::Ref(tv)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(0))))));
+        let set = crate::jdk::call(&mut vm, cls, "setCompoundDrawablePadding", "(I)V", &[V::Ref(tv), V::I32(17)]);
+        assert!(matches!(set, Ok(Some(None))));
+        let got = crate::jdk::call(&mut vm, cls, "getCompoundDrawablePadding", "()I", &[V::Ref(tv)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(17))))));
     }
 
     #[test]

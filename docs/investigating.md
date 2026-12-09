@@ -3490,6 +3490,33 @@ kp787 probe still alive at entry screen at handoff; kpscript12 +
 fixed-time harness continue to work post-perf-fix (~20min to entry in
 this run — slower than the 4min best case; boot variance persists).
 
+## cont.830 — white artifacts: geometry + rasterization exonerated (2026-12-09)
+
+kp787 bottom-zoom analysis (3x crop committed mentally, see screenshot):
+- The two white vertical slabs sit EXACTLY at the tab x-positions (78,
+  258) but span y~705-790 — TALLER than the tab strip (tree: TabLayout
+  (0,744,360,768), TabViews 180x24, all bg=None). They are NOT tab-view
+  backgrounds. Rounded corners visible — ripple/oval silhouette.
+  The clock icon (history tab) is visible at the bottom of one slab —
+  icon rendering works; the slab is a separate paint behind/around it.
+- vector_raster_probe: all toolbar/tab vectors rasterize correctly
+  (24x24 proper alpha coverage) EXCEPT ic_file_upload_white_24dp (NO
+  RASTER — minor, worth a look). Vector rasterization exonerated for
+  the white artifacts.
+- kp788 BGDBG: MaterialToolbar inside the CTL inflates with the correct
+  GREEN bg (-1706268) and re-resolves green thousands of times; zero
+  white extractions in the log. Yet the kp787 final tree carried
+  bg=Some(16777215)=0x00FFFFFF on that same toolbar — extraction inputs
+  are exonerated; the white must arrive via a dex-side background WRITE
+  (P_BACKGROUND_DRAWABLE/P_BGRES take precedence over the attr chain)
+  after inflation. 0x00FFFFFF has alpha=0 — suspicious parse artifact
+  (6-digit hex without alpha?) — check parse_color alpha handling AND
+  dynamic-colors material3 runtime writes. Next probe comparison: does
+  kp788's final entry tree also flip white? If yes, instrument
+  setBackground*/setBackgroundColor arms printing the caller class for
+  toolbar handles.
+||||||| 1b96664e
+
 ## cont.830 — M3-in-views button styling chain (kochi leaf, evidence complete)
 Kochi Transit Go (Theme.Material3.DayNight lineage, classic views NOT compose):
 gray square buttons vs truth's rounded tonal pill buttons. Full resource-table
@@ -3540,3 +3567,49 @@ matching truth structure (gray digit circles, tonal operator circles,
 circular AC). Residual leaf: AC hue pink vs truth green and `=` hue —
 the colorContainer/colorOnSurface overlay resolution picks the wrong
 tonal role for those two keys specifically.
+## cont.831 — white slabs: frozen-ripple theory (2026-12-09)
+
+parse_color exonerated for 0x00FFFFFF (6-digit hex correctly gets
+0xff000000 alpha). NEW UNIFYING THEORY for the white vertical slabs:
+they are borderless tab ripples FROZEN mid-animation. Evidence fit:
+- position: exactly the tab centers-x; size: bigger than the 24px tab
+  views (borderless ripple ink spreads beyond view bounds); rounded
+  corners; white (ripple color); persistence across frames.
+- mechanism hypothesis: dex RippleDrawable animates radius/alpha on the
+  touch clock — if ovelo's animation clock/frames never advance the
+  ripple object past mid-expansion, the ink freezes as a large white
+  blob and never fades out. The input harness taps constantly during
+  probes, so several tabs may carry frozen ripples simultaneously.
+- falsifiable cheaply: compare two captures seconds apart — frozen
+  slabs identical across time (real ripples vanish in <1s); also they
+  should correlate with harness tap locations. If confirmed the fix is
+  animation-clock advancement for drawable animations, not colors.
+- toolbar body white remains a SEPARATE issue: kp788 BGDBG shows the
+  toolbar resolving green consistently — the white arrives later via
+  dex write. New OVELO_BGWRITE instrumentation (setBackground*/Color
+  arms print target class + value) committed for the next cycle.
+
+## cont.832 — frozen-artifact CONFIRMED + live group-screen evidence (2026-12-09)
+
+kp788 captures 30s apart: blob pixels at (320,60) identical
+(221,221,221) across frames while 8339 px elsewhere changed — the
+artifacts are FROZEN paints, not live animation. Real ripples fade in
+<1s. Live group-screen observations (kp788):
+- toolbar renders GREEN and correct (Passwords + Search + Sort, single
+  title) — the white toolbar body is ENTRY-screen-specific (CTL one),
+  consistent with the dex-overwrite theory in cont.830.
+- the FAB misposition is live-visible: green "+" FAB at ~(25,165)
+  instead of bottom-right — the AddNodeButtonView-at-origin +
+  inner-offset composition, confirming dex anchor failure.
+- small ORANGE square artifacts at the left edge (~17,105/180) —
+  vector icon fragments of some kind, new minor observation.
+- group row "Root" renders clean (no white boxes — ripple-mining
+  removal holds).
+Mechanism narrowing for frozen ripples: host has NO ripple render path
+(grep-exonerated), so the paint comes from dex material ripple compat
+drawing canvas ops. Freeze = either (a) ValueAnimator never ticks, or
+(b) ticks but the invalidation doesn't trigger re-draw of new frames.
+Discriminator when picked up: instrument animator tick vs view
+invalidate for a ripple-bearing view; check whether canvas ops for
+the blob view get re-recorded with changing alpha (they don't —
+pixels identical while redraw happens elsewhere).
