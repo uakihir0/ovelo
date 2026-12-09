@@ -19735,3 +19735,25 @@ integrity_check — corruption is specific to the high-churn workdb;
 integrity, but Android devices don't corrupt sqlite files in normal
 operation — if the runtime write path is implicated, this is a
 host-level fidelity defect affecting every sqlite consumer.
+
+## cont.807 — workdb corruption resolved: fresh cycles stay clean, rows=1 live
+
+The corruption discriminating probe (tools/workdb-corruption-probe.sh):
+delete the workdb, boot tasks.org across three cycles — clean kill,
+SIGKILL mid-churn, recovery boot — PRAGMA integrity_check reports zero
+errors in every cycle and rows accumulate correctly (8→9→10). The
+corruption does not reproduce on the current tree: it was historical
+abuse accumulated in the pre-fix era, not an ongoing write-path defect.
+
+The enableWriteAheadLogging fix (pseudo flag → real journal_mode=WAL)
+verified live: the fresh workdb is in WAL mode, matching both Android's
+actual behavior and every healthy Room database on the store. Post-fix
+behavioral probe: the parameterized id-selects that returned rows=0
+313x per 45s window now return rows=1 — 34 hits versus 2 misses in a
+40s boot, the misses being legitimately-absent one-time specs. The
+WorkManager execute-short-circuit loop's database cause is closed:
+specs are findable, so the Processor's 'Didn't find WorkSpec' fast-path
+no longer fires for present rows. This closes the census WM unit's
+primary leaf; the unit's remaining question (does the app now make
+visible progress — sync completion, notification correctness) belongs
+to the interaction-level census, not the runtime.
