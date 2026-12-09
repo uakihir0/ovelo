@@ -6349,3 +6349,94 @@ documented as the next leaf. ALSO documented: nondeterministic boot
 stall — sometimes zero callbacks run after "dexes verified" (affects
 countforme and qz intermittently; pre-exists this change; scheduler or
 lifecycle-race territory).
+||||||| bf268add
+
+## cont.905 — vector intrinsic fix insufficient: the 96px widths persist — coordinate-space mixed units are the deeper root
+
+kp855 verification: toolbar children STILL wide (nav 96px, overflow 96,
+title pair overflow x=519) even after vectors report logical intrinsic
+sizes. So the width does NOT come (only) from drawable intrinsics.
+Reframed theory — the layout coordinate space is mixed: match-parent
+containers span exactly 360 (logical points) while wrap-content
+children measure in what looks like PHYSICAL pixels (48dp x density-2
+= 96px). The presenter buffer is hardcoded 2x (main.rs comment), the
+window is 360pt logical = 720 retina px. If dp→px conversion inside
+dex measure paths uses density 2.0 while the offered width specs are
+logical 360, the tree mixes units exactly as observed: parents
+constrain to 360, children measure to physical sizes and overflow.
+DESIGN INTENT per the main.rs comment is LOGICAL throughout — so the
+bug is any density != 1.0 inside the dex-facing dp conversion.
+NEXT: find every dp→px conversion fed to dex code — typed_px uses
+DENSITY=1.0, but check (a) dimen resolution through Resources.
+getDimension/getDimensionPixelSize host arms, (b) DisplayMetrics
+density/densityDpi/scaledDensity values handed to dex (grep
+densityDpi — if it reports 320/420 instead of 160, every dex-side
+px computation doubles), (c) TypedValue.applyDimension host arm.
+DisplayMetrics is the prime suspect: dex code computes sizes as
+`dp * metrics.density` itself, so metrics.density MUST be 1.0 in the
+logical-space design regardless of the retina backing.
+
+## cont.906 — DisplayMetrics already correct (density 1.0/160dpi everywhere) — dead end, re-theorize
+
+DisplayMetrics density/densityDpi/scaledDensity/Configuration all
+report the logical-space correct values (1.0/160) — the mixed-unit
+theory at the metrics level is dead. The 96px nav/overflow widths are
+NOT dp×density artifacts. Open re-theories, cheapest first: (a) probe
+what the buttons' OWN measure inputs are — LAYOUTDBG/MCDBG targeted at
+the entry screen, specifically the width spec the Toolbar dex measure
+passes each child and what the child returns; the appcompat Toolbar
+measure logic is complex dex code and one wrong primitive inside
+(getPaddingLeft/minWidth/lp reads) multiplies out; (b) check whether
+the wide frames come from the host fallback group_measure rather than
+dex measure at all — if MaterialToolbar/ActionMenuView measure falls
+back to host (dex measure erroring silently), the host fallback's
+generic child sizing could hand out half-window widths; (c) the frames
+may be correct in dex but the COMPOSITE mirror inflates them (check
+one button's dex-side getWidth() vs the treedbg frame). Also still
+open from cont.904: toolbar bg paints 0x00FFFFFF as opaque white band.
+
+## cont.907 — toolbar 96px measure: raster-supersize theory partially falsified (2026-12-09)
+
+### What landed this window
+- OUT_SCALE supersize fallback REMOVED from render_vector: dimension-less
+  vector XML now rasterizes at viewport logical units (24x24), never vw*4.
+  Bitmap pixel extent == logical units everywhere. 531/531 tests green.
+- vector_intrinsic_setting_probe confirms xml_intrinsic_size now resolves
+  abc overflow vector to (24,24) and layer-list to (0,3) correctly.
+- mcdbg leaf instrumentation added in group_measure_fallback (logs
+  intrinsic= / final_iw for Button/ActionMenu classes).
+
+### Key evidence (kp860, pre-raster-fix binary)
+- OverflowMenuButton leaf measure: `intrinsic=None final_iw=96 ih=96
+  text_empty=true`. intrinsic=None means P_INTRINSIC never set — the
+  drawable is created DEX-SIDE (VectorDrawableCompat inflation), not
+  through host drawable_for_res, so no pseudos exist. My leaf-measure
+  intrinsic-preference fix therefore can never fire for these buttons.
+- final_iw=96 despite abc overflow vector declaring explicit 24dp width —
+  meaning the 96px bitmap found in the object graph is NOT the 24x24
+  vector raster. Something ELSE provides a 96px bitmap — probably a
+  raster cached at bounds/canvas size by the dex drawable pipeline, or
+  the pre-fix vw*OUT_SCALE fallback (kp860 binary predates raster fix).
+- ActionMenuItemView text_empty=FALSE — menu items carry text.
+
+### kp861 (post-raster-fix): frames UNCHANGED
+- nav (0,4,96,60), overflow (105,0,201,56), titles overflow to x=519.
+  The raster fix did not move the outcome — need a fresh mcdbg probe to
+  see if final_iw changed. If final_iw is now 24 but frames unchanged,
+  the width is decided by dex-side ActionMenuView cell math from other
+  inputs (density-dependent dimens like abc_action_button_min_width=48dp
+  read through a doubled density?). 96 = 48*2 exactly; 56 = 28*2.
+  STRONG new hypothesis: dimension resources resolve through a 2x-scaled
+  density somewhere in the dex-side path (DisplayMetrics density or
+  TypedArray dimension scaling), while the window/layout space is
+  logical 1x. Re-examine cont.905 mixed-space theory with this lens.
+
+### Next steps (priority order)
+1. Fresh mcdbg probe on post-raster-fix binary: is final_iw now 24?
+   If yes, frames still 96 → dex cell math input is the culprit:
+   instrument TypedArray/getDimensionPixelSize reads for
+   abc_action_button_min_width_material (expect 48 logical, suspect 96).
+2. If final_iw still 96: bitmap in object graph is bounds-sized — find
+   where dex VectorDrawableCompat rasterizes at bounds and fix logical.
+3. Title 10px divergence, AlertDialog dismiss-chain test, kp239+kp248
+   re-runs remain queued per kicker.
