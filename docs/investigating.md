@@ -9659,3 +9659,10 @@ hebrew,app,randomname,nanji}-truth-compare.png.
      whether this black default leaks into tint-less menu icons.
 - 544 tests green; pushed through cont.983 (merge conflict auto-resolved
   concatenate-both-sides as usual).
+||||||| 7fa4a47e
+
+## cont.967 — census wave47: 23/24 render, one zero (glucosio)
+
+Dense: scorehub 17941, lidar 9701, mooneva 1720, transdroid 715.
+Zero: org.glucosio.android — probe pending. Wave46+47 combined: 47/48
+render (98%).
