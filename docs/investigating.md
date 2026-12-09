@@ -9554,3 +9554,15 @@ overload discriminators — audit any `sv()` use on polymorphic arguments.
   2. WHITE-SQUARE dex-baked fills: OPSDBG op-stream dump for toolbar
      icon buttons — cosmetic, deprioritized per cont.978.
 - 544 tests green; everything pushed through cont.981.
+
+## cont.964 — sv() P_DATA coercion audit: remaining overload-discriminator risk
+
+Same-pattern `find_map(|a| sv(vm, *a))` discriminators remain at
+android.rs 4724, 14332, 16618, 16648, 16675, 16836, 16859, 16929. Most
+are PackageManager methods whose real-world callers pass strings, so
+the blast radius is smaller than getResourcesForApplication's — but any
+polymorphic overload (object form) misreads P_DATA-carrying objects.
+The systemic fix (narrowing the P_DATA string-coercion fallthrough in
+s_d() to genuine string-copy instances) needs a careful audit of what
+relies on the coercion — deferred as a dedicated change with probe
+coverage, not a drive-by.
