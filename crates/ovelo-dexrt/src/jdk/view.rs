@@ -30960,26 +30960,43 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     if crate::dbg_flag("OVELO_OPSDBG") {
         eprintln!("[fillmine-try] h{dh} ci={ci}");
     }
+    let fm = crate::dbg_flag("OVELO_OPSDBG");
     for name in ["getFillColor", "getColor"] {
-        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
-            if let Ok(Some(V::Ref(csl))) = vm.invoke_pub(
-                midx,
-                vec![V::Ref(dh)],
-                crate::InvokeKind::Virtual,
-            ) {
-                if csl != 0 {
-                    if let Some(c) = color_state_list_resting_color(vm, csl) {
-                        let argb = i32v(c);
-                        if argb != 0 {
-                            pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb));
-                            if crate::dbg_flag("OVELO_OPSDBG") {
-                                eprintln!("[fillmine] h{dh} {name} -> {argb:08x}");
+        match vm.find_method_on_chain_sig(ci, name, &[]) {
+            Ok(Some(midx)) => {
+                match vm.invoke_pub(midx, vec![V::Ref(dh)], crate::InvokeKind::Virtual) {
+                    Ok(Some(V::Ref(csl))) if csl != 0 => {
+                        match color_state_list_resting_color(vm, csl) {
+                            Some(c) => {
+                                let argb = i32v(c);
+                                if argb != 0 {
+                                    pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb));
+                                    if fm {
+                                        eprintln!("[fillmine] h{dh} {name} -> {argb:08x}");
+                                    }
+                                    return;
+                                }
+                                if fm { eprintln!("[fillmine-zero] h{dh} {name} resting=0"); }
                             }
-                            return;
+                            None => if fm { eprintln!("[fillmine-nocsl] h{dh} {name} csl h{csl} resting=None"); },
                         }
                     }
+                    Ok(v) => {
+                        // getColor on plain drawables returns the int directly.
+                        if let Some(V::I32(raw)) = v {
+                            if raw != 0 && name == "getColor" {
+                                pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(raw));
+                                if fm { eprintln!("[fillmine] h{dh} {name} direct -> {raw:08x}"); }
+                                return;
+                            }
+                        }
+                        if fm { eprintln!("[fillmine-nulret] h{dh} {name} ret={v:?}"); }
+                    }
+                    Err(_) => if fm { eprintln!("[fillmine-throw] h{dh} {name}"); },
                 }
             }
+            Ok(None) => if fm { eprintln!("[fillmine-nomethod] h{dh} {name}"); },
+            Err(_) => if fm { eprintln!("[fillmine-finderr] h{dh} {name}"); },
         }
     }
 }

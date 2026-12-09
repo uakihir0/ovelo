@@ -8826,3 +8826,61 @@ REMAINING qz defects (visual, from boot2 capture): left-edge white
 scribble overlap (badge column measure collapse, the cont.937
 dex-onMeasure-None leaf), floating traffic-sign icon, sparse rows —
 measure/layout fidelity is the frontier.
+=======
+
+## cont.964 — fillmine failure pinpointed to find_method_on_chain_sig: getFillColor/getColor NOT FOUND on the chain (2026-12-10)
+
+- kpbw6 branch logging decisive: failure mode counts —
+  fillmine-nomethod getColor 83x, getFillColor 78x (dominant),
+  fillmine-zero resting=0 13x, success 8x. The dex invocation never
+  happens: the METHOD LOOKUP fails walking the class chain.
+- ci values (0x100001671 etc) are valid GIdx encodings (bit32 = dex
+  group tag), not corruption. So for MaterialShapeDrawable instances
+  the chain walk legitimately fails to find methods that material
+  shapes DO declare — meaning either:
+  (a) the instance's class index is NOT the dex MaterialShapeDrawable
+      class — the objects may be host shells or wrong-class objects
+      whose chain lacks the methods (inflation creating mis-typed
+      drawables — the cont.950 inflation-time chain!);
+  (b) multi-dex superclass re-encoding gx(gd(cg), sup) breaks for
+      classes whose superclass is in a DIFFERENT dex group — superclass
+      resolution across dex files may produce an index def_loc_of can't
+      resolve, terminating the walk before reaching the declaring class.
+- NEXT EXACT STEPS (cheap, no probe needed for (a)):
+  1. Unit test: load the KeePassDX dex set, resolve the
+     MaterialShapeDrawable class, walk find_method_on_chain_sig for
+     getFillColor — if found, theory (a) confirmed: the probe-time
+     objects are mis-typed shells, and the fix is in the inflation-time
+     drawable materialization typing (the cont.950 thread).
+  2. If not found, theory (b): fix the cross-dex superclass re-encode.
+- Also actionable now: fillmine-zero 13x — resting color genuinely 0
+  for some shapes (transparent fills — correct behavior, no action).
+- Everything pushed through cont.964; 541 tests green.
+
+## cont.965 — getFillColor EXISTS in classes.dex: chain-walk failure is object-typing or index-encoding, not missing methods (2026-12-10)
+
+- material_shape_drawable_method_probe (permanent test): classes.dex
+  declares MaterialShapeDrawable.getFillColor/setFillColor — the methods
+  ARE present in the primary dex. The chain walk should find them in
+  iteration 1.
+- Yet fillmine-nomethod dominates at probe time. Refined theories:
+  (a) the huge ci values (0x100001671 = bit32 set) belong to HOST SHELL
+      pseudo-classes registered for inflation-time drawable shells —
+      these pseudo-classes have no dex methods, hence nomethod. The
+      ci=91-class successes are genuine dex objects. If so, the real
+      defect is INFLATION-TYPE confusion: drawables materialize as host
+      shells typed MaterialShapeDrawable-by-name but lacking the dex
+      class linkage — the fill mining can never work for them, AND any
+      dex method call on them silently no-ops (much wider defect!).
+  (b) bit32 IS legitimate dex-group encoding and def_loc_of mishandles
+      it for some groups.
+- NEXT EXACT STEPS:
+  1. Print the class NAME (not raw ci) in fillmine-try — one probe
+     discriminates: if the nomethod objects print MaterialShapeDrawable
+     but the walk fails, (b); if they print shell/host-ish names, (a).
+     Change: `eprintln!("[fillmine-try] h{dh} ci={ci} cname={}",
+       vm.type_desc_of(...))` or use class_of(vm, V::Ref(dh)) string.
+  2. If (a): trace where inflation creates drawable shells and make it
+     instantiate/link the real dex class instead — this is THE core
+     inflation-fidelity defect behind the entire white-slab family.
+- Everything pushed through cont.965; 541 tests green.
