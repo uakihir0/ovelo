@@ -3,3 +3,6 @@
 - `kaba.yucata.envoy/launch.png` (61ecd253): yucata board-game client renders.
 - `gmdice-fullrow.png` (61ecd253): gmdice bottom dice-button row now renders FULLY — earlier bottom-truncation (cont.813) no longer reproduces in gmdice after upstream measure fixes; the capture black band is window-shadow artifact, not clipped content. Entry needs revisit.
 - `org.codeberg.scovillo.bubble/nickname.png` (61ecd253): bubble nickname screen; tapview resolves "Play offline" but app requires typing a name first — type into EditText did not land (focus/type path).
+
+- `org.secuso.privacyfriendlyboardgameclock/main-780.png`, `newgame-form.png` (30e0eef2): at the new 780px window height the main menu buttons render fully (no truncation), New Game tap navigates to a complete game-setup form — Game Name/Mode spinner, Chess Clock checkbox, h/m/s time pickers (game 1h0m0s, round 0h5m0s), Reset/Increase checkboxes, CONFIRM button (correctly greyed-disabled while validation unmet). Deep interactive navigation verified end-to-end.
+- `regex-640-clipped.png` vs `regex-780.png` (30e0eef2): bottom key row clipped identically at both window heights — proof the regex overflow is measure-semantics, not host window geometry (cont.814 resolved).
