@@ -8336,3 +8336,29 @@ the concrete leaf for kicker item (3) qz overlap.
   Then: for icons still oversized, trace which path produced their
   bitmap (IMGDBG2 direct/deepscan lines) and whether P_INTRINSIC_W/H are
   set on the drawable.
+
+## cont.948 — toolbar white slab identified: MaterialToolbar bg paints WHITE over green CTL (kpen decisive) (2026-12-10)
+
+- kpen entry-screen capture + treedbg: copy-icon AppCompatImageButtons
+  now measure CORRECT 24x24 ((288,0,312,24)) — the measure fixes work.
+  The remaining big white slab is NOT an icon: MaterialToolbar carries
+  bg=Some(16777215) (0xFFFFFF white) while its parent
+  CollapsingToolbarLayout correctly carries green bg=Some(-1706268).
+  The toolbar painting white over the green CTL IS the white block.
+  bgd=MaterialShapeDrawable-ish — consistent with the fill-color mining
+  (cont.876-onward) resolving white instead of the correct transparent/
+  colorPrimary. On real Android the toolbar background here is
+  transparent (the CTL provides the color).
+- Also visible: nav/overflow pencil icon oversized (~40px) and white —
+  the vector tint/size family — but secondary to the background slab.
+- NEXT EXACT STEPS:
+  1. Trace where the toolbar's P_DRAW_COLOR/bg white comes from:
+     grep the mining path (mine_dex_fill_color / onDraw hook) — log the
+     mined color for MaterialToolbar backgrounds specifically. If the
+     fill color mining defaults white when the dex getFillColor returns
+     null/absent, the correct behavior is NO color (transparent) — the
+     mining should only apply when a real fill exists.
+  2. Verify against the XML: the KeePassDX entry layout toolbar —
+     whether it declares android:background — if not, any painted
+     background is a defect.
+  3. Fix + kp806-style verification + regression test.
