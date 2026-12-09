@@ -7001,3 +7001,22 @@ troubles (cont.729ish) but now precisely localized to ConstraintLayout.
 Next: mcdbg/msrdbg probe on the unlock screen focused on
 ConstraintLayout handles — check whether the solver runs at all
 (has_virtual) and what spec offers it makes to children.
+
+## cont.898 — blank-pool closure: framework lane exhausted, handoff state
+
+Final state of the countforme-class blank pool investigation:
+- All framework-semantics leaves FIXED and pushed: getClass non-dex-type
+  fallback (the master fix), Parcelable$ClassLoaderCreator hierarchy,
+  object-form getResourcesForApplication, AudioTrack.getTimestamp +
+  MediaTimestamp.
+- Verified unlocked with 40s boot budgets: countforme, ticktock, nyan,
+  nicotind, passky, StudyDesk, paperphoneplus, e6bflightcomputer.
+  Evidence in docs/app-screenshots/.
+- onelist + opensound: full lifecycle completes, zero exceptions, white
+  screen — textbook measure-collapse syndrome, parallel-lane territory.
+  No framework exceptions remain in their traces.
+- NEXT HIGH-VALUE ITEMS: (1) boot-time performance — 30-40s cold boots
+  for appcompat apps is the dominant structural cost and confounded all
+  measurement until cont.897; (2) onelist/opensound measure collapse;
+  (3) qz left-edge overlap. All three are scheduler/measure/interpreter
+  depth rather than framework semantics.
