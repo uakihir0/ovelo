@@ -11020,3 +11020,21 @@ app class fluctuates with resolver state. Watchlist.
   runtime-wide method-resolution failure (multi-dex anonymous classes)
   is still open — manual chainwalk trace instrumentation is in place
   gated on MaterialCardViewHelper + OVELO_IMGDBG2.
+
+## cont.1012 — chainwalk mystery RESOLVED as not-a-bug; owner-drawn floor confirmed correct shape (2026-12-11)
+
+- Offline dex parse (python, classes.dex): `MaterialCardViewHelper$1`
+  extends **`Landroid/graphics/drawable/InsetDrawable;`** — an android
+  framework class, not MaterialShapeDrawable. The chain walk dies there
+  BY DESIGN (android-stub shadowing in def_loc_of) and there is no dex
+  `draw` anywhere up that chain: the class's own methods are only
+  getPaddingLeft/Right/End. owner_drawn=false was CORRECT all along.
+- The runtime-wide "chainwalk silently kills method resolution" theory
+  collapses: shadow truncation at Landroid/ boundaries is intended and
+  correct — no dex defs exist above framework classes in any chain.
+- The real defect was purely the image_pixels object-graph scan
+  scavenging bitmaps out of a dex Drawable subclass's internals; the
+  identity floor (dex-instance Drawable ⇒ owner-drawn) is the right
+  shape for it — confirmed by the slab-free welcome evidence.
+- Instrumentation added this window: manual chainwalk trace +
+  defloc-dbg in lib.rs (IMGDBG2-gated, diagnostic only, harmless).
