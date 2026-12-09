@@ -9924,3 +9924,39 @@ part of the pipeline.
   3. Probe with elevation zeroed (env kill-switch if present, or a
      temporary patch): if slabs vanish, shadow confirmed.
 - 548 tests green; pushed through cont.988.
+||||||| a8ae3d17
+
+## cont.978 — content_coverage: the honest structural density metric
+
+grid_diff's fatal flaw confirmed with evidence: aggregator rendered
+nearly blank (bottom bar only) yet scored 0.125 because both images are
+dominated by dark background. Added content_diff + coverage metrics:
+cells matching each image's dominant color are excluded, and coverage
+is the fraction of non-background cells. Calibration validates the
+signal: aggregator ref 0.580 vs cap 0.279 (ratio 0.48 — matches the
+visible collapse); mindfulscale cap 0.605 vs ref 0.538 (ratio >1 —
+consistent with the documented title-duplication defect adding content);
+qz 0.279 vs 0.432 (ratio 0.65 — consistent with boot2 row collapse);
+flym 0.410 vs 0.552 (correct onboarding-vs-list state difference).
+coverage_ratio = cap/ref is now the primary quantitative fidelity
+signal; grid_diff retained as secondary.
+
+## cont.979 — quantified fidelity table: 85 apps compared
+
+docs/coverage-table.md — the first catalog-scale quantitative fidelity
+artifact. Distribution: ratio >= 0.7 (strong): 12 apps; 0.5-0.7
+(moderate): 9; < 0.5 (significant content gap): the majority — but
+state-difference caveats apply throughout. Ratios far above 1
+(nfcreader 4.97, speedtest 5.07) flag either duplication defects or
+richer runtime state than the reference — both worth review. The
+median structural density ratio sits near 0.5: on average ovelo renders
+about half the content cells of the reference. That is the honest
+quantified state of visual fidelity.
+
+## cont.980 — shortcut.healthconnect zero: correct self-finishing behavior
+
+The app is a router shortcut: onCreate completes, the window OPENS,
+then the activity finishes itself and exits — by design it forwards
+into the Health Connect system app (absent here) and closes. The zero
+is correct behavior, not a defect. Wave50 thereby has zero TRUE blanks
+either: 23/24 render persistently + 1 correct self-exit.
