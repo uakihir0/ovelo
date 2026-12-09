@@ -5924,3 +5924,26 @@ Dialog.show — check whether setupView can execute before the
 setContentView completion in ovelo's dispatch order (e.g. if
 setContentView is posted/deferred through a looper but setupView runs
 inline). If yes — that's the ordering leaf, no race needed.
+
+## cont.882 — readLine root-caused: blank-line EOF confusion + resolution shadowing (fixed)
+
+qz post-wipe regression traced to two compounding defects in the
+BufferedReader/LineNumberReader readLine assembly:
+
+1. `vm.call_virtual_rt(this, "read", &[])` inside the assembly never
+   reached the wrapper delegation — method resolution shadows it, so
+   every single-char read failed instantly and readLine always returned
+   null. Fix: pop UTF-16 units directly from the inner reader's
+   materialized Chars/Bytes host state.
+2. Blank lines yielded null instead of the empty string — any blank
+   line looked like EOF. HSQLDB's LineGroupReader abandoned the
+   lob-schema resource parse at the license header's trailing blank
+   line, the section map came out empty, and createSchema compiled a
+   null SQL string. Fresh-database-only path — pre-wipe databases skip
+   createSchema, which is why it presented as a wipe-triggered
+   "regression" rather than a latent bug.
+
+Verification: LineNumberReader readLine returns real resource lines
+(/*lob_schema_definition*/ etc.), CSV rows parse, qz 393 colors
+post-wipe, gmdice canary 1158 unaffected. Affects every line-oriented
+parse: .properties, CSV, text protocols.
