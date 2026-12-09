@@ -95,3 +95,6 @@ bisected instead of rediscovered.
 | `io.github.cinocinorob.gruzzolo` | 2026-12-09 | `44ee6b75` | dense 17777 colors (assets/io.github.cinocinorob.gruzzolo-wave58-44ee6b75.png) |
 | `com.bombfork.opensecretsanta` | 2026-12-09 | `44ee6b75` | dense 2439 colors (assets/com.bombfork.opensecretsanta-wave58-44ee6b75.png) |
 | `org.ghostrain` | 2026-12-09 | `44ee6b75` | dense 1161 colors (assets/org.ghostrain-wave58-44ee6b75.png) |
+| `org.fossify.gallery` | 2026-12-09 | `87932bb4` | dense 2680 colors (assets/org.fossify.gallery-wave59-87932bb4.png) |
+| `org.scoutant.blokish` | 2026-12-09 | `87932bb4` | dense 2298 colors (assets/org.scoutant.blokish-wave59-87932bb4.png) |
+| `com.quaap.phonefonefun` | 2026-12-09 | `87932bb4` | dense 1706 colors (assets/com.quaap.phonefonefun-wave59-87932bb4.png) |
