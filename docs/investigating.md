@@ -7026,7 +7026,6 @@ outputs not computed ones — group_measure_fallback assigns defaults when
 measure yields nothing. The RelativeLayout parents being exactly 100
 suggests THEY are framework-fallback products too, i.e. the chain above
 ConstraintLayout is already collapsed before the solver even runs.
-||||||| 261d638f
 
 ## cont.898 — blank-pool closure: framework lane exhausted, handoff state
 
@@ -7065,7 +7064,6 @@ kp880 msrdbg evidence (unlock screen):
   lines for the form-chain handles — the lpdbg print shows raw/resolved
   lp values. If lp_w reads -2 where XML says -1: attr/lp resolution bug
   in len_v/lp_px for the custom-view inflation path.
-||||||| 0b12238c
 
 ## cont.899 — launcher-cache boot fix: measurement game changes
 
@@ -7077,6 +7075,16 @@ confound is gone; probes now converge in seconds. Post-fix verification:
 demomusix/onelist/opensound confirmed genuinely sparse (measure-collapse,
 parallel lane) while meshcore unlocked at 3046 colors with a dense
 settings/dashboard UI.
+
+## cont.900 — breadth verification sweep (random never-probed sample)
+
+Post-fix random sample of 6 never-before-probed installed apps, all
+rendering content with fast reliable boots: hertz 749, bimba.czwek 303,
+timedsilence 134, passwordgenerator 312, baumann.browser 241, haven 1404
+(onboarding with icon/typography). Canaries at exact baselines
+(gmdice 1158, qz 393, secretsanta 2330) — zero regressions from the
+getClass/hierarchy/resources/timestamp/launcher-cache chain.
+=======
 
 ## cont.926 — kp881 lpdbg probe armed (2026-12-10)
 
@@ -7118,3 +7126,18 @@ kp882 speccomp decisive evidence:
      solver fidelity but matches the common vertical-form layout family.
      Prototype behind an env flag first (OVELO_CL_SIMPLE=1), compare
      unlock-screen captures with/without.
+||||||| 1262a04a
+
+## cont.901 — fresh exception harvest leads (fast-boot era)
+
+With 2s boots, TRACE_THROW harvests are cheap. First round on random
+sample: hertz clean; baumann.browser throws WebView unsupported (deep
+WebView lane, out of scope); **timedsilence throws
+IllegalStateException "PagerAdapter changed contents without calling
+notifyDataSetChanged"** — in real Android an app bug, here almost
+certainly OURS: ViewPager's dataset-change detection compares the
+expected adapter count against getCount() at layout time; if the
+observer registration or the count readback is off, it false-positives.
+Concrete next in-lane leaf: check ViewPager DataSetObserver
+registration + getCount dispatch fidelity. timedsilence renders 134
+colors meanwhile (sparse but alive).

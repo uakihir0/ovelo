@@ -27,6 +27,7 @@ bisected instead of rediscovered.
 | `org.tasks` | 2026-12-06 | `dc8b2efe` | onboarding renders fully (logo, Add account, Continue without sync, Import backup) |
 | `org.fossify.calendar` | 2026-12-06 | `dc8b2efe` | month view renders fully — day grid, weekday headers, week numbers, navigation |
 | `org.fdroid.fdroid` | 2026-12-06 | `f883ac7e` | **FEED WITH REAL ICONS** — carousels render with Coil-loaded network icons end-to-end (icons need LocalizedFile rows; host-imported). Non-BMP localized text still crashes the parse (isolated, root cause open) — real-update chain blocked on it |
+| `io.github.kennethchoinfosec.haven` | 2026-12-10 | `82d46f56` | onboarding renders — icon, typography, paragraphs; 1404 colors (`io.github.kennethchoinfosec.haven-2026-12-10-onboarding.png`) |
 | `cz.kyblsoft.meshcore.signaltester` | 2026-12-10 | `82d46f56` | **dense full UI** — connection buttons, spinners, slider, counters, collapsible sections; 3046 colors (`cz.kyblsoft.meshcore.signaltester-2026-12-10-full-ui.png`) |
 | `ar.kevinroberts.nicotind` | 2026-12-10 | `061e1e14` | **full login UI** — gradient bg, elevated card, fields, gradient button; 17633 colors (`ar.kevinroberts.nicotind-2026-12-10-login.png`) |
 | `com.rabbitcompany.passky` | 2026-12-10 | `061e1e14` | full dark-theme login after getResourcesForApplication object-overload fix; 1460 colors (`com.rabbitcompany.passky-2026-12-10-login.png`) |
