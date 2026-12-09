@@ -20310,3 +20310,39 @@ windows (75s for typing) sit far below the current boot reality
 (106s+) — gate passes now structurally require the boot cost to come
 down (parallel lane owns the framework layout-pass marathon leaf,
 8b5db73f) or uniform timeout extension.
+
+## cont.832 — selection-handle popup chain break localized: position math runs, wm.addView never fires
+
+Instrumented popanchor re-probe (POPDBG+METHDBG post-fix): selection
+position queries fire in the exact two-handle pattern (getBoundingBox
+at offsets 0/19 + getHorizontalPosition pairs — cursor positioning
+needs only one, so selection state with two handles exists), yet zero
+popdbg lines — the chain breaks between position computation and
+WindowManager.addView, inside compose's popup materialization. Static
+corroboration at view.rs:12235: "Compose's lifecycle StateFlow
+collection is not yet faithful enough to restart that effect" — the
+known compose snapshot/effect fidelity gap. Selection-handle popups
+are entirely effect+subcomposition driven (DisposableEffect adds the
+window, subcomposition materializes content); the leaf is therefore
+downstream of compose effect fidelity, not of popup positioning
+plumbing — scoped as a deep structural leaf requiring the effects
+machinery, not a positioning fix. Orthogonal anomaly noted: handle
+offsets 0/19 in an 11-char field text — possibly measuring a different
+text node or keystroke duplication; unverified.
+
+## cont.833 — interpreter throughput math: 6.6k frames/sec, ~150us per frame
+
+1.6M frames in a 240s K-9 run (topmethods census) — the interpreter
+dispatches only ~6.6k dex frames/sec, roughly 150us per frame before
+any per-instruction body cost is accounted. Even a tree-walking
+interpreter in optimized Rust should sustain 100k-1M small frames/sec,
+so per-frame dispatch overhead is 20-100x above expectation — the
+prologue chain per frame is the suspect (method_sig cache lookup,
+debug-flag slot scans, thread-local fast-path caches, RegRangeGuard,
+register-file setup) plus per-instruction decode. This bounds every
+gate's floor: boot composition is millions of frames of legitimate
+converged work. Fast paths that skip whole frames are the correct
+tactical tool (startsWith killed 44% of frames for -20% boot); the
+strategic fix is dispatch-cost reduction or compilation. Recording
+for the performance lane: measure prologue cost before optimizing
+instruction decode.

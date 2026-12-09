@@ -10132,6 +10132,43 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // Host fast path for kotlin's null-check validation frames —
+            // `Intrinsics.checkNotNullParameter(Object, String)`: when the value is non-null
+            // the dex body returns having done nothing observable, so
+            // skipping the frame is bit-exact. Null values fall through to
+            // the dex body, which builds and throws the exact NPE. These
+            // wrap virtually every kotlin method call in the profiled apps.
+            {
+                static CNLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *CNLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_cnl = {
+                        thread_local! {
+                            static CNLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        CNLC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+                                        && s.1 == "checkNotNullParameter"
+                                        && s.2 == "(Ljava/lang/Object;Ljava/lang/String;)V"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_cnl && !args.is_empty() {
+                        if !matches!(args[0], V::Ref(0)) {
+                            return Ok(void_resolved(None));
+                        }
+                    }
+                }
+            }
             // Host fast path for kotlin's `MapsKt__MapsKt.mapCapacity(Int)` —
             // pure integer/float arithmetic on a constant formula
             // (kotlin stdlib: <3 → +1; <2^30 → (n/0.75f+1f).toInt(); else
@@ -10274,6 +10311,18 @@ impl Vm {
                         }
                         if !null(args[1]) && args[0] == args[1] {
                             return Ok(void_resolved(Some(V::I32(1))));
+                        }
+                        // Both-strings content equality: java String.equals
+                        // IS content comparison, so a host-side byte compare
+                        // is bit-exact and skips the dex dispatch entirely
+                        // (hot inside koin DI lookups and logging filters).
+                        // Non-string operands fall through to the dex body.
+                        if !null(args[1]) && args[0] != args[1] {
+                            let sa = crate::jdk::sv(self, args[0]);
+                            let sb = crate::jdk::sv(self, args[1]);
+                            if let (Some(a), Some(b)) = (sa, sb) {
+                                return Ok(void_resolved(Some(V::I32((a == b) as i32))));
+                            }
                         }
                     }
                     if args.is_empty() {

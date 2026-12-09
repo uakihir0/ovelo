@@ -1,0 +1,8 @@
+org.kore.kolabnotes.android 100
+org.moire.ultrasonic 95
+org.mosad.teapod 124
+org.phramusca.jamuz 220
+org.rubenpgrady.dpcopycat nocap
+org.schabi.nxbookmarks 434
+org.softeg.slartus.forpdaplus nocap
+org.sosalerter.app nocap
