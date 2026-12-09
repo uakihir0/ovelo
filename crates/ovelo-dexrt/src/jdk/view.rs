@@ -72,7 +72,7 @@ const P_FOCUS_LISTENER: u32 = u32::MAX - 72;
 const P_KEY_LISTENER: u32 = u32::MAX - 73;
 const P_ATTACH_LISTENER: u32 = u32::MAX - 74;
 const P_EDITOR_LISTENER: u32 = u32::MAX - 5030;
-const P_IME_OPTIONS: u32 = u32::MAX - 5031;
+const P_IME_OPTIONS: u32 = u32::MAX - 1508;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
 pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
@@ -14744,9 +14744,27 @@ fn em_width(c: char) -> f32 {
 }
 
 fn estimated_text_width(text: &str, ts: f32) -> i32 {
-    (text.chars().map(em_width).sum::<f32>() * 1.15)
-        .mul_add(ts, 0.0)
-        .ceil() as i32
+    if text.is_empty() {
+        return 0;
+    }
+    // Real font advances where the shaper covers the glyph; the em_width
+    // heuristic fills in only for glyphs the font can't shape (advance 0).
+    // The pure-heuristic width both clipped narrow text and over-reserved
+    // for wide text — the measure-phase widths feeding the CL solver were
+    // wrong in both directions (cont.1007: dex-side StaticLayout is nearly
+    // never used on real screens; THIS host estimate is the measure-phase
+    // text width the kicker items mean).
+    let advances = super::gfx::bitmap_fonts(|fonts| fonts.char_advances(text, ts));
+    let mut sum = 0.0f32;
+    for (ci, ch) in text.chars().enumerate() {
+        let adv = advances.get(ci).copied().unwrap_or(0.0);
+        if adv > 0.0 {
+            sum += adv;
+        } else {
+            sum += em_width(ch) * 1.15 * ts;
+        }
+    }
+    sum.ceil() as i32
 }
 
 fn direct_edit_child(vm: &Vm, h: u32) -> Option<u32> {

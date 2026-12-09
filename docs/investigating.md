@@ -10846,6 +10846,46 @@ remap at composite time, same approach as render_rotate) covers both
 known instances — both apps use right angles. capture evidence:
 /tmp/tb7-com.tunerly.png.
 
+## cont.1008 — real font-advance measure width landed; pseudo-slot suite fixed; black slab persists → CL width chain is the remaining root (2026-12-11)
+
+- LANDED: `estimated_text_width` now uses real shaped font advances
+  (bitmap_fonts char_advances) per glyph, em_width heuristic only for
+  unshapeable glyphs. This IS the "real measure-phase text width" the
+  kicker items mean — dex StaticLayout is essentially never constructed
+  on real screens (1 SL.obtain in entire boot, len=0).
+- LANDED: pseudo_slot_uniqueness suite repaired — cross-name collisions
+  (URLCONN_*/CDT_*/TREE_COMPARATOR/IME_OPTIONS vs DP_*/DATA*/THEME_RES)
+  reassigned to free slots 1500-1508; test semantics fixed to only flag
+  DISTINCT names sharing a slot (same-name redefinitions in disjoint
+  scopes are the same logical slot). 552+1 green.
+- EVIDENCE: docs/evidence/keepassdx-welcome-realfont-kptw1.png — row
+  text renders (filenames visible) but black slabs persist: long URI
+  text still wraps to overlapping lines. Measure width improvement did
+  NOT resolve the slabs → the wrap is NOT caused by wrong intrinsic
+  width but by the width CONSTRAINT never reaching the TextView: with
+  correct intrinsic widths, a properly-constrained CL child gets a
+  max-width AT_MOST spec and single-line-ish layout; instead lines wrap
+  without limit, so the constraint propagation chain (LP width=0dp
+  match-constraint → solver → measure spec) is broken — confirming the
+  cont.1003/1005 CL-solver-degeneracy root as the ONE remaining cause.
+- NEXT EXACT STEPS:
+  1. LP-anchor → dex-solver 3-link verification (cont.1003 spec, still
+     unrun): does the dex ConstraintLayout solver receive the anchor
+     constraints for the row textviews? Instrument the dex
+     ConstraintLayout onMeasure/onLayout entry — count solver passes.
+  2. DECISION POINT (cont.1005, now forced): the re-spreading hack at
+     view.rs ~9880 already does a primitive host-side constraint pass.
+     Extending it — host-side resolution of width=0dp children against
+     their anchor targets inside ConstraintLayout containers — is
+     likely cheaper than fixing dex solver execution end-to-end and
+     would fix both screens at once. Recommend implementing host-side
+     0dp resolution: for each ConstraintLayout child with lp width==0,
+     compute width from start/end anchors (parent or sibling edges)
+     during measure and inject as exact spec.
+  3. Verify: TREEDBG row textview frames single-line + before/after
+     screenshots + regression test on the measure-spec injection.
+||||||| 27169eec
+
 ## cont.1007 — truth batch7 human review: browser + usagedirectplus
 
 - org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
