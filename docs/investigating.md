@@ -8424,7 +8424,6 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
      (the toolbar theme overlay may be missing — material3 themes use
      surface-tinted toolbars in some variants, transparent in CTL).
 - Session state: 538 tests green, all banked through cont.950, pushed.
-||||||| c556739e
 
 ## cont.939 — round-trip leaf refined: binary read path, not timing
 
