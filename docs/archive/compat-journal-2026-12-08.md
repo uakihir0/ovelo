@@ -20426,3 +20426,23 @@ Also this segment: tabAt fast path (desugared ConcurrentHashMap.k —
 recovery (stale fingerprint build dirs accumulate multi-GB rcgu
 objects — pruned 9GB), pseudo-slot collision caught by the
 uniqueness integration test (P_VT_SAMPLES owns MAX-1401).
+
+## cont.837 — allocation instrumentation was the hidden boot-cost center
+
+Native sample analysis of a live boot stall (proper count-weighted
+parse, not frame-presence counting): the hot symbols were not dex
+interpretation at all but host infrastructure — core::fmt::write (1831),
+format_inner (975), Backtrace capture/symbolication (931/863),
+count_alloc_ptr (1037), env::current_dir (825). Root cause: the
+rustzone allocation census (cont.493-502 leak-hunt machinery) ran
+unconditionally — three atomic RMWs per alloc, two per dealloc, and
+every 4093rd allocation in the hot size bins paid a
+Backtrace::force_capture + format!("{:?}") cost of hundreds of
+microseconds each (symbolication pulls in path resolution — the
+current_dir hits — and the fmt machinery). During composition churn
+small allocations dominate, so captures fired hundreds of times a
+second. This also explains the frame-rate paradox (cont.834-835):
+microbench dispatch is 443ns/frame yet real boots ran 30-100x slower —
+the difference was never dex-side. Gated behind OVELO_MEMDBG (the only
+consumer); default-off cost is one relaxed atomic load per operation.
+Boot-time validation via the gate suite in progress.
