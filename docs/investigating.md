@@ -7569,3 +7569,26 @@ format family, java.time core — all OBJ-lump excavations.
      LL. If MCV width is 0dp match_constraint the solver dependency is
      confirmed as the chain; if match_parent the framework fallback is
      implicated instead.
+
+## cont.913 — fragment-arguments hypothesis eliminated (timedsilence)
+
+"Slide null has been selected" suggested fragment argument bundle
+round-trip loss. ELIMINATED: Bundle host implementation is a complete
+generic string-keyed map (put/get all types incl. serializable), and
+map keys use hash+equality machinery not reference identity. setArguments/
+getArguments pseudo round-trip is direct. The null slide must originate
+upstream: either getItem itself yields null (fragment instantiation path
+through kotlin reflection/FactorySerializer) or the fragment list the
+adapter reads is empty at selection time. Next probe: METHDBG trace of
+AppIntroFragment.newInstance + getItem return values (needs
+return-value tracing — positive-only METHDBG insufficient; add an
+eprintln-based retval tracer for specific methods).
+
+## cont.914 — harvest snapshot: remaining dominant throw families
+
+12 mid-density apps: (1) FontRequestWorker/EmojiCompat downloadable-font
+machinery — cosmetic, low value; (2) kotlin ReflectionFactoryImpl
+ClassNotFoundException — expected control flow (kotlin handles absence);
+(3) org.tasks coroutine JobCancellationException x32 — parallel lane;
+(4) kandroid FAB array covariance — FIXED. No new large in-lane leaves
+in the mid-density pool — confirming the frontier moved to depth.
