@@ -8542,6 +8542,28 @@ window). True blank count is zero. Rich density steady at ~33%.
   cont.950-952 (toolbar transparent resolution correct, downstream
   defect), cont.953 (attachment path negative).
 
+## cont.942 — binary-read leaf bisected: .data presence corrupts the open
+
+Decisive experiments on qz boot-2 state: (1) aux files (.lck/.log/.tmp/
+.version) irrelevant — still 167; (2) WITH ltdb.data present: connect
+FAILS with "28501: invalid authorization specification - not found: SA"
+— yet the script provably contains CREATE USER SA and processing is
+fine; (3) WITH ltdb.data removed: connect SUCCEEDS (zero SA throws)
+but rows absent (all row data lives in the 100MB cached-table binary,
+script carries schema only). CONCLUSION: script execution is healthy;
+the .data CACHE LOAD corrupts or aborts the database open — user state
+(and everything else) lost in the failure. Boot-1 fresh works because
+the first open happens before any .data exists (empty create), and the
+data arrives through the live import path; the shutdown persist then
+writes the binary that poisons all later boots. NEXT: filedbg trace of
+boot-2 focusing on ltdb.data read operations — look for short reads,
+wild offsets, or exceptions during cache load; compare against the
+positional FileChannel fidelity (cont.940 found io layer clean —
+suspect now shifts to channel usage details or CRC/space-bitmap logic
+inside HSQLDB dex hitting a host-method gap). Also verify whether the
+cache load failure throws — TRACE_THROW filtered to org.hsqldb.persist.
+=======
+
 ## cont.954 — View.setBackgroundDrawable was never dispatched — now aliased to setBackground + regression test (2026-12-10)
 
 - grep count: setBackgroundDrawable existed only in the Window no-op arm
@@ -8613,3 +8635,25 @@ window). True blank count is zero. Rich density steady at ~33%.
 - REMAINING THREADS (unchanged): 12px measure collapse (cont.946
   falsification ledger), oversized vector icons, title 10px divergence,
   ?attr resolution gaps (2130968579 color=None family — cont.955).
+||||||| 59ebef5f
+
+## cont.943 — user-registration leaf: createUser RUNS but get(SA) misses
+
+Decisive chain on boot-2: script processing executes fully
+(processStatement 71, readDDL 1, reopen 2 — reopen x2 is ltdb +
+messagecache, two databases). UserManager.createUser FIRES once with
+valid args — the CREATE USER SA statement executes. Yet connect's
+UserManager.get("SA") then throws not-found. Both add and lookup go
+through the same HashMappedList instance field (userList). Candidate
+mechanics, ranked: (1) createUser aborts between granteeManager.addUser
+and userList.add via a swallowed guest exception (setPassword digest
+processing — the PASSWORD DIGEST hex path); (2) object-identity split —
+TWO UserManager/Database instances for ltdb (reopen fired twice —
+though likely one per database); (3) hash/equals fidelity in
+HashMappedList key lookup (unlikely — string hashing works catalog-wide).
+NEXT probes: METHDBG=addUser,setPassword,removeNewUser ordering; check
+whether createUser completes by tracing the userList.add invoke (use a
+targeted trace on HashMappedList size field); verify single vs double
+UserManager instances via recv-handle comparison across createUser vs
+get hits. NOTE: pivoting to breadth — this leaf is documented enough
+for direct resumption; it is HSQLDB-specific (qz + a handful of apps).

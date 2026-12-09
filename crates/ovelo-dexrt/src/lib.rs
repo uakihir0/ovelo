@@ -10782,7 +10782,7 @@ impl Vm {
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
-                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, No }
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, JotType, CrHash, No }
                     let kind = {
                         thread_local! {
                             static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
@@ -10868,6 +10868,25 @@ impl Vm {
                                         // field is null we fall through so
                                         // the dex body throws the real NPE).
                                         9u8
+                                    } else if s.1 == "getJavaObjectType"
+                                        && s.0 == "Lio/ktor/network/tls/ParserKt;"
+                                        && s.2 == "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"
+                                    {
+                                        // Census top (4536 frames/200k).
+                                        // Dex-verified: non-primitive jClass
+                                        // returns unchanged (sparse-switch
+                                        // only maps the 9 primitive names to
+                                        // wrappers); primitives fall through.
+                                        10u8
+                                    } else if s.1 == "hashCode"
+                                        && s.0 == "Lkotlin/jvm/internal/ClassReference;"
+                                        && s.2 == "()I"
+                                    {
+                                        // = getJavaObjectType(this).hashCode()
+                                        // — for non-primitive jClass that is
+                                        // the universal host hashcode of the
+                                        // class object itself (2638 frames).
+                                        11u8
                                     } else {
                                         0u8
                                     }
@@ -10886,6 +10905,8 @@ impl Vm {
                             7 => SfKind::IsPop,
                             8 => SfKind::KoinEq,
                             9 => SfKind::CtxRead,
+                            10 => SfKind::JotType,
+                            11 => SfKind::CrHash,
                             _ => SfKind::No,
                         }
                     };
@@ -11019,6 +11040,59 @@ impl Vm {
                                                     (a == b) as i32,
                                                 ))));
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::JotType | SfKind::CrHash => {
+                            // Shared core: read the receiver's (or the
+                            // static argument's) jClass field, bail on the
+                            // primitive single-letter descriptors so the
+                            // dex body's wrapper mapping runs for those.
+                            fn jclass_of(vm: &mut Vm, h: u32) -> Option<u32> {
+                                let ci = match vm.heap.get(h) {
+                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                    _ => return None,
+                                };
+                                let fid = vm.find_field_by_name(ci, "jClass", false, None)?;
+                                let jc = match vm.heap.get(h) {
+                                    Some(Obj::Instance { fields, .. }) => {
+                                        fields.get(&fid).copied()
+                                    }
+                                    _ => None,
+                                }?;
+                                match jc {
+                                    V::Ref(r) if r != 0 => Some(r),
+                                    _ => None,
+                                }
+                            }
+                            fn is_prim_mirror(vm: &Vm, jc: u32) -> bool {
+                                if let Some(Obj::Class { type_idx }) = vm.heap.get(jc) {
+                                    if let Ok(d) = vm.type_desc_of(*type_idx) {
+                                        return matches!(
+                                            d.as_str(),
+                                            "Z" | "B" | "C" | "S" | "I" | "J" | "F" | "D" | "V"
+                                        );
+                                    }
+                                }
+                                false
+                            }
+                            let recv = args.first().copied();
+                            if let Some(V::Ref(h)) = recv {
+                                if h != 0 {
+                                    if let Some(jc) = jclass_of(self, h) {
+                                        if !is_prim_mirror(self, jc) {
+                                            if matches!(kind, SfKind::JotType) {
+                                                return Ok(void_resolved(Some(V::Ref(jc))));
+                                            }
+                                            // CrHash: exactness comes from
+                                            // calling the same host
+                                            // implementation the virtual
+                                            // hashCode dispatch reaches for
+                                            // class mirror objects.
+                                            let hv = crate::jdk::lang::hashcode(self, &[V::Ref(jc)]);
+                                            return Ok(void_resolved(Some(hv)));
                                         }
                                     }
                                 }

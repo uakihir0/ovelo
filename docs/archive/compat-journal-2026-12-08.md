@@ -20876,3 +20876,23 @@ translucent maroon fill over the glyph run); (b) no floating
 Cut/Copy/Select-all toolbar pill above the selection (truth: pill
 overlapping the field outline). Both are draw-pipeline/composition
 leaves, not anchor-computation leaves.
+
+## cont.852 — kotlin-reflection cascade decapitated: getJavaObjectType + ClassReference.hashCode fast paths
+
+Dex-verified exact semantics: getJavaObjectType returns the receiver's
+jClass unchanged for non-primitive classes (the sparse-switch only maps
+the 9 primitive names to wrapper classes) — the fast path reads the
+`jClass` instance field and returns it directly, falling through to the
+dex body for single-letter primitive descriptors so the wrapper mapping
+still runs there. ClassReference.hashCode = getJavaObjectType(this)
+.hashCode(); since the class-object hashCode dispatch reaches the
+universal host implementation for mirror objects, the fast path calls
+`jdk::lang::hashcode` directly on the jClass — exact by construction,
+not by replication.
+
+Census validation: both completely absent from the 200k window —
+4536 + 2638 frames eliminated. dexrt 540/540 green, no panics, boot
+clean. The census top is now the desugared j$ ConcurrentHashMap
+machinery itself (~11.7k frames combined: get 3031, transfer/CAS
+helpers h/j/b/H ~9500) driven by koin's per-resolution class-name
+cache lookups.
