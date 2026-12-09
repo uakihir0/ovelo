@@ -27,5 +27,21 @@ def main():
     canvas.save(out_path)
     print(f"ref_colors={len(set(ref_r.getdata()))} cap_colors={len(set(cap.getdata()))}")
 
+    # Quantitative similarity: normalize both to the same small grid and
+    # compare per-cell mean colors. The reference includes a phone frame
+    # and status bar the capture lacks, so perfect alignment is
+    # impossible — the score is a comparative signal across apps and
+    # across time for the same app, not an absolute verdict. 0.0 means
+    # identical grids; higher means more divergence.
+    gw, gh = 32, 64
+    rn = ref_r.resize((gw, gh))
+    cn = cap.resize((gw, gh))
+    rd, cd = list(rn.getdata()), list(cn.getdata())
+    total = 0.0
+    for (r1, g1, b1), (r2, g2, b2) in zip(rd, cd):
+        total += abs(r1 - r2) + abs(g1 - g2) + abs(b1 - b2)
+    score = total / (len(rd) * 3 * 255)
+    print(f"grid_diff={score:.3f}")
+
 if __name__ == "__main__":
     main()
