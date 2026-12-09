@@ -9153,3 +9153,20 @@ suggesting adapter/list row materialization replicating content or image
 resource reuse confusion. Rich color counts do NOT equal correct rendering
 — duplication defects hide inside dense captures. Census evidence must
 evolve toward structural correctness checks, not just pixel diversity.
+
+## cont.953 qz truth-comparison pipeline — F-Droid reference screenshots (git a8771247)
+Downloaded the F-Droid store reference screenshot (same app, real device)
+and compared side-by-side with our boot2 render (assets/qz-truth-compare-v2.png).
+QUANTIFIED DELTAS: (1) row height ~330px on device vs ~30px ours — a 10x
+vertical collapse per row; (2) road badge (colored rounded rect + white
+text, e.g. green S16) renders as a white scribble collapsed at the row
+origin in ours; (3) warning-sign icon should sit in the row's left column
+but floats detached mid-screen in ours; (4) title is two-line bold white
+wrapping on device, single-line flat in ours; (5) appbar reads "Qz (12)"
+with count + overflow menu on device vs bare "Qz" in ours; (6) footer row
+elements (OE3 / time / updates) exist in both — footer structure correct.
+CORRECT already: dark theme colors, description text, data rows present.
+The pipeline is reusable: F-Droid package pages serve reference
+screenshots at /repo/<pkg>/en-us/phoneScreenshots/NN.png — scale-compare
+against window captures. This is the quantitative visual-diff evidence
+the user directive demands, without needing an emulator.
