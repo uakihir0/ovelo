@@ -80,3 +80,5 @@ bisected instead of rediscovered.
 | `com.iceout.app` | 2026-12-09 | `28ccad3c` | dense 1962 colors (assets/com.iceout.app-wave53-28ccad3c.png) |
 | `eu.veldsoft.broker` | 2026-12-09 | `28ccad3c` | REGRESSION SUSPECT: best 845 -> 216 (assets/eu.veldsoft.broker-wave53-28ccad3c-regressed.png) |
 | `eu.veldsoft.hungarian.rings` | 2026-12-09 | `28ccad3c` | REGRESSION SUSPECT: best 76143 -> 5347 (assets/eu.veldsoft.hungarian.rings-wave53-28ccad3c-regressed.png) |
+| `org.secuso.privacyfriendlydicer` | 2026-12-10 | `39bf1ce2` | truth-compare coverage ratio 0.96 — dice pips correct, vertical measure collapse on faces label (assets/truth-org.secuso.privacyfriendlydicer-39bf1ce2.png) |
+| `net.nhiroki.bluesquarespeedometer` | 2026-12-10 | `39bf1ce2` | truth-compare — structure near-correct incl. GPS-absent banner; missing Digital Speedometer button (assets/truth-net.nhiroki.bluesquarespeedometer-39bf1ce2.png) |
