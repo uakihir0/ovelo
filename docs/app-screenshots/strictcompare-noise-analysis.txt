@@ -1,195 +1,197 @@
-strictcompare noise-corrected analysis (cont.866) — 192 measurable pairs
-columns: mean-diff | capture-colors | brightness-delta | verdict | package
+strictcompare noise-corrected analysis (cont.866, corrected color counting) — 192 measurable pairs
+mean-diff | capture-colors | brightness-delta | verdict | package
+verdicts: theme-artifact = rich capture + brightness gap >60 (DayNight truth vs light probe; unmeasurable)
+          blank-capture = sparse window content (real defect class: boot/measure/render failure)
 
-   11.2 |   174 |  55.3 | blank-or-sparse capture (real defect) | de.buttercookie.simbadroid
-   14.2 |   162 |  57.2 | blank-or-sparse capture (real defect) | com.aistra.hail
-   21.0 |   178 |  48.5 | blank-or-sparse capture (real defect) | com.pep1lo.bakerspercentagecalculator
-   23.3 |   274 |  52.8 | blank-or-sparse capture (real defect) | com.bobek.compass
-   25.3 |   114 |  55.6 | blank-or-sparse capture (real defect) | dev.patri9ck.a2ln
-   33.6 |   143 |  48.3 | blank-or-sparse capture (real defect) | com.harshalbhatia.whatsopen
-   34.4 |   120 |  50.2 | blank-or-sparse capture (real defect) | de.maniac103.squeezeclient
-   35.2 |   366 |  47.4 | blank-or-sparse capture (real defect) | com.mikifus.padland
-   35.6 |   267 |  53.5 | blank-or-sparse capture (real defect) | eu.mirkodi.swatchbeatclock
-   38.4 |   374 |  57.4 | blank-or-sparse capture (real defect) | com.opensetlist.app
-   39.7 |   310 |  47.1 | blank-or-sparse capture (real defect) | com.robertmengual.toberquizz
-   43.7 |   267 | 157.7 | blank-or-sparse capture (real defect) | com.plum0.jabralibre
-   44.4 |   323 |  47.4 | blank-or-sparse capture (real defect) | com.blueapps.egyptianwriter
-   44.9 |   124 |   8.5 | blank-or-sparse capture (real defect) | org.wentura.getflow
-   47.4 |   459 |  37.9 | good structural match | com.dtsykunov.pause
-   48.7 |   184 |  11.6 | blank-or-sparse capture (real defect) | io.github.vipaol.mobapp.game
-   49.1 |   266 |  53.3 | blank-or-sparse capture (real defect) | com.tharunbirla.fetchit
-   49.5 |   296 |  48.0 | blank-or-sparse capture (real defect) | com.k2040.escaagnellis
-   50.1 |   399 |  53.8 | blank-or-sparse capture (real defect) | dev.tagmacro
-   51.8 |   190 | 141.7 | blank-or-sparse capture (real defect) | biz.binarysolutions.vatcalculator
-   55.9 |   212 |  40.3 | blank-or-sparse capture (real defect) | de.miraisoft.wadoku
-   55.9 |   385 |  53.7 | blank-or-sparse capture (real defect) | fr.corenting.convertisseureurofranc
-   56.3 |   435 |  52.2 | good structural match | de.wivewa.android
-   58.1 |   378 |  50.2 | blank-or-sparse capture (real defect) | app.solyto
-   58.5 |   293 |  20.0 | blank-or-sparse capture (real defect) | com.bbzone.isitprime
-   59.0 |   238 |  60.5 | blank-or-sparse capture (real defect) | com.atr.hiit
-   59.5 |   313 |  55.2 | blank-or-sparse capture (real defect) | cn.ac.lz233.tarnhelm
-   62.5 |   465 |  50.3 | good structural match | com.darkempire78.opencalculator
-   63.0 |   685 |  15.6 | good structural match | de.hohnepeople.keepadb
-   63.7 |   260 |   4.9 | blank-or-sparse capture (real defect) | com.rama.teyin
-   67.1 |   319 |  42.2 | blank-or-sparse capture (real defect) | com.tserumula.dbcleanerforwhatsapp
-   68.2 |   151 |  10.7 | blank-or-sparse capture (real defect) | com.rama.mako
-   70.2 |   618 |  58.2 | good structural match | io.github.hathibelagal.mykanji
-   74.8 |   198 |  25.1 | blank-or-sparse capture (real defect) | nl.hansdezwart.bgclock
-   75.3 |   579 |  52.7 | good structural match | com.babytouchlock
-   75.4 |   326 |  49.6 | blank-or-sparse capture (real defect) | com.example.wiprober
-   76.2 |   530 |   0.0 | good structural match | de.duenndns.gmdice
-   78.4 |   467 |  64.7 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.thesis.yokatta
-   79.3 |   185 |   2.5 | blank-or-sparse capture (real defect) | systems.sieber.fsclock
-   82.6 |   124 |  32.8 | blank-or-sparse capture (real defect) | aah.mozart.usagedirectplus
-   83.6 |   110 |  12.8 | blank-or-sparse capture (real defect) | com.nfcalarmclock
-   84.0 |   356 |  74.0 | blank-or-sparse capture (real defect) | ch.pocketpc.nearbyglasses
-   87.1 |   529 |  56.2 | mid — state artifacts likely, verify visually | espero.jiofibatterynotifier
-   87.7 |   262 |  35.6 | blank-or-sparse capture (real defect) | com.kolloware.hypezigapp
-   90.7 |   743 |   3.8 | mid — state artifacts likely, verify visually | de.chadenas.cpudefense
-   91.6 |   586 |  39.1 | mid — state artifacts likely, verify visually | de.varengold.activeTAN
-   91.9 |   544 |  43.4 | mid — state artifacts likely, verify visually | com.otpextractor.secureotp
-   92.3 |   233 |  31.6 | blank-or-sparse capture (real defect) | com.rechnen.app
-   92.7 |   464 |  36.7 | mid — state artifacts likely, verify visually | com.github.gotify
-   92.7 |   342 |   1.7 | blank-or-sparse capture (real defect) | de.mwvb.blockpuzzle
-   92.8 |   491 |   8.9 | mid — state artifacts likely, verify visually | com.kingalex.kingpong
-   94.3 |   279 |   4.9 | blank-or-sparse capture (real defect) | biz.binarysolutions.healthybatterycharging
-   95.0 |   210 |   7.5 | blank-or-sparse capture (real defect) | com.koshai_limited.klock
-   95.2 |   292 |  29.7 | blank-or-sparse capture (real defect) | com.chess.clock
-   96.5 |   249 |  51.6 | blank-or-sparse capture (real defect) | simbio.se.nheengare
-   97.0 |   202 |  54.4 | blank-or-sparse capture (real defect) | com.lukeneedham.braillekeyboard
-   97.4 |   432 |  76.5 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.covertwogames.dozeoff.foss
-   98.9 |   367 |  35.0 | blank-or-sparse capture (real defect) | com.thirumalai.calllimiter
-   99.9 |   172 |  26.6 | blank-or-sparse capture (real defect) | com.vaudibert.canidrive
-  100.0 |   175 |  10.4 | blank-or-sparse capture (real defect) | de.chaosdorf.meteroid
-  102.0 |   314 |  22.7 | blank-or-sparse capture (real defect) | com.plexer0.nitter
-  102.8 |   103 |   0.3 | blank-or-sparse capture (real defect) | com.tasomaniac.openwith.floss
-  103.9 |   121 |  32.3 | blank-or-sparse capture (real defect) | grmpl.mk.stepandheightcounter
-  104.1 |   417 |  30.3 | mid — state artifacts likely, verify visually | com.upbad.apps.autonotify
-  104.9 |   441 |  47.2 | mid — state artifacts likely, verify visually | com.cliambrown.pilltime
-  105.4 |   520 |   7.3 | mid — state artifacts likely, verify visually | fr.guillaumevillena.opendnsupdater
-  105.8 |   324 |   8.7 | blank-or-sparse capture (real defect) | com.helloworld3003.livewallpaperdinogame
-  106.4 |   177 |  15.0 | blank-or-sparse capture (real defect) | de.tap.easy_xkcd
-  110.6 |   282 |  12.9 | blank-or-sparse capture (real defect) | com.secuso.torchlight2
-  111.2 |   364 |  49.8 | blank-or-sparse capture (real defect) | com.git.amarradi.leafpad
-  111.7 |   693 | 148.6 | theme-artifact (DayNight truth vs light probe — unmeasurable) | de.huepping.wortmuehle
-  113.8 |   262 |  18.1 | blank-or-sparse capture (real defect) | com.qralarm.app
-  114.3 |   569 |   4.9 | mid — state artifacts likely, verify visually | org.asafonov.blockbuster
-  114.5 |   118 |  18.6 | blank-or-sparse capture (real defect) | com.iyps
-  114.7 |   115 |  20.8 | blank-or-sparse capture (real defect) | eu.uwot.fabio.altcoinprices
-  115.5 |   505 |   2.0 | mid — state artifacts likely, verify visually | app.fedilab.nitterizeme
-  116.7 |   100 |  23.4 | blank-or-sparse capture (real defect) | tech.techlore.plexus
-  116.9 |   233 |  11.8 | blank-or-sparse capture (real defect) | sithakuru.sinhala.keyboard
-  118.4 |   293 |  29.3 | blank-or-sparse capture (real defect) | biz.binarysolutions.mindfulscale
-  119.6 |   307 |  33.9 | blank-or-sparse capture (real defect) | com.ml.proximitysensorfix
-  122.4 |   789 |  32.5 | mid — state artifacts likely, verify visually | com.uli.bokyfivavahana2
-  123.9 |   681 |   7.9 | mid — state artifacts likely, verify visually | de.cyberit.wasgeht
-  128.5 |    79 |   0.6 | blank-or-sparse capture (real defect) | ca.littlesvr.everyonestimetable
-  128.8 |   677 |  32.9 | mid — state artifacts likely, verify visually | com.anysoftkeyboard.theme.israel64
-  129.1 |   234 |  57.9 | blank-or-sparse capture (real defect) | evil.spin
-  130.4 |   270 |  46.6 | blank-or-sparse capture (real defect) | com.marktka.calculatorYou
-  132.4 |   521 |  44.2 | mid — state artifacts likely, verify visually | at.manuelbichler.octalsuntime
-  133.9 |   276 |  18.5 | blank-or-sparse capture (real defect) | com.akdev.nofbeventscraper
-  134.7 |   287 | 117.3 | blank-or-sparse capture (real defect) | biz.binarysolutions.weatherusa
-  136.2 |   271 |   9.5 | blank-or-sparse capture (real defect) | com.gianlu.dnshero
-  136.9 |   491 |  14.7 | mid — state artifacts likely, verify visually | com.mendhak.sheepyhorn
-  138.6 |   415 |  40.9 | mid — state artifacts likely, verify visually | com.github.timboode.statefulspeedometer
-  140.7 |  2619 |   8.7 | mid — state artifacts likely, verify visually | de.kaffeemitkoffein.feinstaubwidget
-  143.4 |   127 |  41.2 | blank-or-sparse capture (real defect) | com.robertmengual.open_pros_cons
-  144.7 |    91 | 178.2 | blank-or-sparse capture (real defect) | com.gyorog.polycal
-  149.3 |   145 |   9.5 | blank-or-sparse capture (real defect) | com.hardcodecoder.pulsemusic
-  150.9 |   233 |  22.3 | blank-or-sparse capture (real defect) | com.lloydtorres.stately
-  154.7 |   147 |  13.4 | blank-or-sparse capture (real defect) | com.blogspot.e_kanivets.moneytracker
-  156.3 |   321 | 137.5 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.ossturkish
-  156.4 |   313 |  19.0 | blank-or-sparse capture (real defect) | dev.spiegl.flyingcarpet
-  157.2 |   121 |   4.0 | blank-or-sparse capture (real defect) | com.giacomomensio.ricevapp
-  157.8 |   727 |   9.3 | large diff — verify visually before treating as defect | de.bahnvorhersage.app
-  158.1 |   415 |  79.9 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.vulnerabbity.geoperion
-  158.7 |   364 |   2.9 | blank-or-sparse capture (real defect) | com.miroir
-  159.8 |   179 |  26.1 | blank-or-sparse capture (real defect) | com.librelynx.lite
-  161.9 |   702 |   1.6 | large diff — verify visually before treating as defect | com.kingalexgilbert.kingpost
-  162.9 |   170 |  66.1 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.russian2
-  164.2 |   119 |   8.2 | blank-or-sparse capture (real defect) | com.fediphoto.lineage
-  165.9 |   150 |  11.8 | blank-or-sparse capture (real defect) | bou.amine.apps.readerforselfossv2.android
-  168.3 |   425 |  50.2 | large diff — verify visually before treating as defect | ch.cryptobit.letterbox
-  168.4 |   136 |   8.0 | blank-or-sparse capture (real defect) | com.antony.muzei.pixiv
-  169.4 |   290 |  71.3 | blank-or-sparse capture (real defect) | com.agatamessina.quandointv
-  173.1 |   381 | 135.3 | blank-or-sparse capture (real defect) | de.kaffeemitkoffein.tinyweatherforecastgermany
-  177.1 |   596 |  16.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.theme.three_d
-  183.8 |   288 |  70.9 | blank-or-sparse capture (real defect) | com.fmsys.snapdrop
-  187.0 |   303 |  40.1 | blank-or-sparse capture (real defect) | com.tacticmaster
-  187.9 |   299 |   6.0 | blank-or-sparse capture (real defect) | com.mohasi.glucoglance
-  188.0 |   514 |  13.7 | large diff — verify visually before treating as defect | org.herrlado.ask.languagepack.czech
-  188.4 |   246 |   0.0 | blank-or-sparse capture (real defect) | com.github.muellerma.mute_reminder
-  192.7 |   492 |  61.5 | theme-artifact (DayNight truth vs light probe — unmeasurable) | org.asafonov.monly
-  195.5 |   265 |  62.3 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.french
-  195.6 |   822 |  21.8 | large diff — verify visually before treating as defect | de.kaffeemitkoffein.imagepipe
-  198.0 |   383 |   1.0 | blank-or-sparse capture (real defect) | com.manimarank.websitemonitor
-  199.4 |   324 |  40.1 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlyboardgameclock
-  204.8 |   644 |  30.2 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.catalan
-  209.1 |   295 |  57.7 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlyminesweeper
-  211.0 |   448 |  38.9 | large diff — verify visually before treating as defect | com.trikset.gamepad2
-  213.3 |   622 |  69.4 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.anysoftkeyboard.languagepack.spain
-  216.1 |   433 |  54.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.indonesian
-  216.3 |   654 |  31.0 | large diff — verify visually before treating as defect | com.mlkyh.hertz
-  219.0 |   320 |  18.2 | blank-or-sparse capture (real defect) | com.dozingcatsoftware.bouncy
-  219.0 |   271 | 170.2 | blank-or-sparse capture (real defect) | host.stjin.anonaddy
-  219.6 |   340 |  54.2 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.german
-  223.8 |  1262 |  42.2 | large diff — verify visually before treating as defect | com.example.booklistingapk
-  224.5 |   340 |  83.1 | blank-or-sparse capture (real defect) | com.nishantboro.splititeasy
-  225.2 |   616 |  15.5 | large diff — verify visually before treating as defect | com.anysoftkeyboard.theme.classic_pc
-  226.1 |   140 |  30.9 | blank-or-sparse capture (real defect) | app.motionui.android
-  227.1 |   241 |  74.2 | blank-or-sparse capture (real defect) | com.mkulesh.micromath.plus
-  228.5 |   372 |  54.9 | blank-or-sparse capture (real defect) | com.DartChecker
-  230.1 |   373 | 153.9 | blank-or-sparse capture (real defect) | com.github.mofosyne.tagdrop
-  230.7 |   224 |  12.6 | blank-or-sparse capture (real defect) | br.com.gualandi.dailypill
-  231.8 |   407 |  54.1 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.dutch_oss
-  232.0 |   415 |  54.1 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.hungarian_oss
-  232.0 |   410 |  53.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.norwegian
-  235.9 |   683 |  87.7 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.knirirr.beecount
-  244.7 |   515 |  32.5 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.danish
-  255.0 |   309 |  33.9 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.ukrainian
-  262.7 |   806 |  12.2 | large diff — verify visually before treating as defect | com.cax.pmk.ext
-  268.7 |   189 |  14.9 | blank-or-sparse capture (real defect) | com.dozingcatsoftware.vectorcamera
-  270.0 |   179 | 116.3 | blank-or-sparse capture (real defect) | dev.konraditurbe.osmosis
-  272.6 |   303 |  59.4 | blank-or-sparse capture (real defect) | com.dozingcatsoftware.dodge
-  282.6 |   903 |  65.4 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.bri1.soundbored2
-  293.6 |   123 |  21.1 | blank-or-sparse capture (real defect) | one.scarecrow.games.OPMT
-  294.8 |   410 |  54.1 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.greek
-  300.8 |   350 |  10.9 | blank-or-sparse capture (real defect) | com.ktprograms.watertracker
-  301.6 |   318 |  17.3 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.theme.ics
-  322.8 |   145 |  93.4 | blank-or-sparse capture (real defect) | com.danhasting.radar
-  337.0 |   129 | 136.7 | blank-or-sparse capture (real defect) | de.tobiasbielefeld.searchbar
-  341.5 |   584 |  30.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.arabic
-  342.6 |   296 | 126.5 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlysudoku
-  349.8 |   160 |  58.0 | blank-or-sparse capture (real defect) | com.timenotclocks.bookcase
-  377.3 |   244 |  82.0 | blank-or-sparse capture (real defect) | com.kazufukurou.nanji
-  394.6 |   277 | 128.3 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlynotes
-  395.7 |   120 |  76.8 | blank-or-sparse capture (real defect) | com.fsck.k9
-  398.0 |   320 |  77.3 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.portuguese
-  425.4 |   411 |  98.8 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.sbv.linkdroid
-  458.9 |   527 | 107.1 | theme-artifact (DayNight truth vs light probe — unmeasurable) | eu.woshicado.circletoshare
-  461.1 |   875 | 122.0 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.ericlowry.dnstoggle
-  495.6 |   465 | 114.5 | theme-artifact (DayNight truth vs light probe — unmeasurable) | art.tessell.editor
-  507.8 |  1389 | 119.9 | theme-artifact (DayNight truth vs light probe — unmeasurable) | app.vger.voyager
-  511.9 |   220 | 163.6 | blank-or-sparse capture (real defect) | com.apk.editor
-  535.5 |   380 | 127.9 | blank-or-sparse capture (real defect) | com.asdoi.quicktiles
-  564.7 |   243 | 136.9 | blank-or-sparse capture (real defect) | ch.tichu.counter
-  574.6 |   413 | 137.7 | theme-artifact (DayNight truth vs light probe — unmeasurable) | app.agneldev.kochitransitgo
-  574.8 |   455 | 143.4 | theme-artifact (DayNight truth vs light probe — unmeasurable) | app.chompass
-  575.7 |   203 | 140.9 | blank-or-sparse capture (real defect) | de.pritcloud.scalelauncher
-  581.5 |   456 | 150.0 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.yeapguy.volumescroll
-  590.5 |   355 | 142.4 | blank-or-sparse capture (real defect) | com.github.muellerma.coffee
-  597.5 |   733 | 148.3 | theme-artifact (DayNight truth vs light probe — unmeasurable) | de.pritcloud.appstow
-  602.3 |   663 | 147.3 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.binaryunit.aodled
-  602.8 |   319 | 151.9 | blank-or-sparse capture (real defect) | de.thefeiter.liedgutverzeichnis
-  603.5 |   182 | 155.5 | blank-or-sparse capture (real defect) | com.mrsep.ttlchanger
-  605.9 |   388 | 147.8 | blank-or-sparse capture (real defect) | deltazero.amarok.foss
-  608.1 |   277 | 151.7 | blank-or-sparse capture (real defect) | com.github.librerandonaut.librerandonaut
-  612.0 |   407 | 156.1 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.santiagorodriguez.countaway
-  614.1 |   361 | 157.5 | blank-or-sparse capture (real defect) | com.imi.smartedge.sidebar.panel
-  629.2 |   203 | 156.8 | blank-or-sparse capture (real defect) | com.github.sourzo.a_rithist
-  631.1 |   180 | 153.7 | blank-or-sparse capture (real defect) | com.dumberkit.calculator
-  635.1 |   246 | 159.4 | blank-or-sparse capture (real defect) | com.akylas.enforcedoze
-  637.5 |   148 | 159.0 | blank-or-sparse capture (real defect) | com.zygisk_enc.notivault
-  650.3 |   196 | 166.1 | blank-or-sparse capture (real defect) | app.xcy7e.contextium
-  670.7 |   204 | 167.3 | blank-or-sparse capture (real defect) | com.github.muellerma.prepaidbalance
+   11.2 |   576 |  55.3 | near-match | de.buttercookie.simbadroid
+   14.2 |   613 |  57.2 | near-match | com.aistra.hail
+   21.0 |   751 |  48.5 | near-match | com.pep1lo.bakerspercentagecalculator
+   23.3 |  1179 |  52.8 | near-match | com.bobek.compass
+   25.3 |   312 |  55.6 | blank-capture | dev.patri9ck.a2ln
+   33.6 |   463 |  48.3 | good-structural-match | com.harshalbhatia.whatsopen
+   34.4 |   384 |  50.2 | blank-capture | de.maniac103.squeezeclient
+   35.2 |  1434 |  47.4 | good-structural-match | com.mikifus.padland
+   35.6 |   891 |  53.5 | good-structural-match | eu.mirkodi.swatchbeatclock
+   38.4 |  1632 |  57.4 | good-structural-match | com.opensetlist.app
+   39.7 |  1076 |  47.1 | good-structural-match | com.robertmengual.toberquizz
+   43.7 |  1078 | 157.7 | theme-artifact | com.plum0.jabralibre
+   44.4 |  1381 |  47.4 | good-structural-match | com.blueapps.egyptianwriter
+   44.9 |   436 |   8.5 | good-structural-match | org.wentura.getflow
+   47.4 |  2120 |  37.9 | good-structural-match | com.dtsykunov.pause
+   48.7 |   410 |  11.6 | good-structural-match | io.github.vipaol.mobapp.game
+   49.1 |   882 |  53.3 | good-structural-match | com.tharunbirla.fetchit
+   49.5 |  1442 |  48.0 | good-structural-match | com.k2040.escaagnellis
+   50.1 |  1559 |  53.8 | good-structural-match | dev.tagmacro
+   51.8 |   778 | 141.7 | theme-artifact | biz.binarysolutions.vatcalculator
+   55.9 |   734 |  40.3 | good-structural-match | de.miraisoft.wadoku
+   55.9 |  1316 |  53.7 | good-structural-match | fr.corenting.convertisseureurofranc
+   56.3 |  1484 |  52.2 | good-structural-match | de.wivewa.android
+   58.1 |  1989 |  50.2 | good-structural-match | app.solyto
+   58.5 |   845 |  20.0 | good-structural-match | com.bbzone.isitprime
+   59.0 |   636 |  60.5 | theme-artifact | com.atr.hiit
+   59.5 |  1307 |  55.2 | good-structural-match | cn.ac.lz233.tarnhelm
+   62.5 |   928 |  50.3 | good-structural-match | com.darkempire78.opencalculator
+   63.0 |  2639 |  15.6 | good-structural-match | de.hohnepeople.keepadb
+   63.7 |   676 |   4.9 | good-structural-match | com.rama.teyin
+   67.1 |   680 |  42.2 | good-structural-match | com.tserumula.dbcleanerforwhatsapp
+   68.2 |   567 |  10.7 | good-structural-match | com.rama.mako
+   70.2 |  3019 |  58.2 | good-structural-match | io.github.hathibelagal.mykanji
+   74.8 |   333 |  25.1 | blank-capture | nl.hansdezwart.bgclock
+   75.3 |  2272 |  52.7 | good-structural-match | com.babytouchlock
+   75.4 |  1266 |  49.6 | good-structural-match | com.example.wiprober
+   76.2 |  1545 |   0.0 | good-structural-match | de.duenndns.gmdice
+   78.4 |  1269 |  64.7 | theme-artifact | com.thesis.yokatta
+   79.3 |   365 |   2.5 | blank-capture | systems.sieber.fsclock
+   82.6 |   342 |  32.8 | blank-capture | aah.mozart.usagedirectplus
+   83.6 |   383 |  12.8 | blank-capture | com.nfcalarmclock
+   84.0 |  1347 |  74.0 | theme-artifact | ch.pocketpc.nearbyglasses
+   87.1 |  1989 |  56.2 | mid-state-artifacts-likely | espero.jiofibatterynotifier
+   87.7 |   955 |  35.6 | mid-state-artifacts-likely | com.kolloware.hypezigapp
+   90.7 |  3366 |   3.8 | mid-state-artifacts-likely | de.chadenas.cpudefense
+   91.6 |  2023 |  39.1 | mid-state-artifacts-likely | de.varengold.activeTAN
+   91.9 |  2234 |  43.4 | mid-state-artifacts-likely | com.otpextractor.secureotp
+   92.3 |   934 |  31.6 | mid-state-artifacts-likely | com.rechnen.app
+   92.7 |  2059 |  36.7 | mid-state-artifacts-likely | com.github.gotify
+   92.7 |   898 |   1.7 | mid-state-artifacts-likely | de.mwvb.blockpuzzle
+   92.8 |  2218 |   8.9 | mid-state-artifacts-likely | com.kingalex.kingpong
+   94.3 |  1095 |   4.9 | mid-state-artifacts-likely | biz.binarysolutions.healthybatterycharging
+   95.0 |   636 |   7.5 | mid-state-artifacts-likely | com.koshai_limited.klock
+   95.2 |   575 |  29.7 | mid-state-artifacts-likely | com.chess.clock
+   96.5 |   888 |  51.6 | mid-state-artifacts-likely | simbio.se.nheengare
+   97.0 |   578 |  54.4 | mid-state-artifacts-likely | com.lukeneedham.braillekeyboard
+   97.4 |  1607 |  76.5 | theme-artifact | com.covertwogames.dozeoff.foss
+   98.9 |  1364 |  35.0 | mid-state-artifacts-likely | com.thirumalai.calllimiter
+   99.9 |   334 |  26.6 | blank-capture | com.vaudibert.canidrive
+  100.0 |   587 |  10.4 | mid-state-artifacts-likely | de.chaosdorf.meteroid
+  102.0 |  1101 |  22.7 | mid-state-artifacts-likely | com.plexer0.nitter
+  102.8 |   184 |   0.3 | blank-capture | com.tasomaniac.openwith.floss
+  103.9 |   223 |  32.3 | blank-capture | grmpl.mk.stepandheightcounter
+  104.1 |   806 |  30.3 | mid-state-artifacts-likely | com.upbad.apps.autonotify
+  104.9 |  1210 |  47.2 | mid-state-artifacts-likely | com.cliambrown.pilltime
+  105.4 |  1251 |   7.3 | mid-state-artifacts-likely | fr.guillaumevillena.opendnsupdater
+  105.8 |   750 |   8.7 | mid-state-artifacts-likely | com.helloworld3003.livewallpaperdinogame
+  106.4 |   371 |  15.0 | blank-capture | de.tap.easy_xkcd
+  110.6 |   958 |  12.9 | mid-state-artifacts-likely | com.secuso.torchlight2
+  111.2 |  1469 |  49.8 | mid-state-artifacts-likely | com.git.amarradi.leafpad
+  111.7 |  2409 | 148.6 | theme-artifact | de.huepping.wortmuehle
+  113.8 |   950 |  18.1 | mid-state-artifacts-likely | com.qralarm.app
+  114.3 |  2672 |   4.9 | mid-state-artifacts-likely | org.asafonov.blockbuster
+  114.5 |   461 |  18.6 | mid-state-artifacts-likely | com.iyps
+  114.7 |   338 |  20.8 | blank-capture | eu.uwot.fabio.altcoinprices
+  115.5 |  1792 |   2.0 | mid-state-artifacts-likely | app.fedilab.nitterizeme
+  116.7 |   251 |  23.4 | blank-capture | tech.techlore.plexus
+  116.9 |   594 |  11.8 | mid-state-artifacts-likely | sithakuru.sinhala.keyboard
+  118.4 |   576 |  29.3 | mid-state-artifacts-likely | biz.binarysolutions.mindfulscale
+  119.6 |   905 |  33.9 | mid-state-artifacts-likely | com.ml.proximitysensorfix
+  122.4 |  2369 |  32.5 | mid-state-artifacts-likely | com.uli.bokyfivavahana2
+  123.9 |  2786 |   7.9 | mid-state-artifacts-likely | de.cyberit.wasgeht
+  128.5 |   182 |   0.6 | blank-capture | ca.littlesvr.everyonestimetable
+  128.8 |  4388 |  32.9 | mid-state-artifacts-likely | com.anysoftkeyboard.theme.israel64
+  129.1 |   777 |  57.9 | mid-state-artifacts-likely | evil.spin
+  130.4 |   930 |  46.6 | mid-state-artifacts-likely | com.marktka.calculatorYou
+  132.4 |   861 |  44.2 | mid-state-artifacts-likely | at.manuelbichler.octalsuntime
+  133.9 |   744 |  18.5 | mid-state-artifacts-likely | com.akdev.nofbeventscraper
+  134.7 |  1305 | 117.3 | theme-artifact | biz.binarysolutions.weatherusa
+  136.2 |  1122 |   9.5 | mid-state-artifacts-likely | com.gianlu.dnshero
+  136.9 |  1232 |  14.7 | mid-state-artifacts-likely | com.mendhak.sheepyhorn
+  138.6 |   705 |  40.9 | mid-state-artifacts-likely | com.github.timboode.statefulspeedometer
+  140.7 | 18685 |   8.7 | mid-state-artifacts-likely | de.kaffeemitkoffein.feinstaubwidget
+  143.4 |   416 |  41.2 | mid-state-artifacts-likely | com.robertmengual.open_pros_cons
+  144.7 |   208 | 178.2 | blank-capture | com.gyorog.polycal
+  149.3 |   610 |   9.5 | mid-state-artifacts-likely | com.hardcodecoder.pulsemusic
+  150.9 |   687 |  22.3 | large-diff-verify-visually | com.lloydtorres.stately
+  154.7 |   409 |  13.4 | large-diff-verify-visually | com.blogspot.e_kanivets.moneytracker
+  156.3 |   727 | 137.5 | theme-artifact | com.anysoftkeyboard.languagepack.ossturkish
+  156.4 |  1019 |  19.0 | large-diff-verify-visually | dev.spiegl.flyingcarpet
+  157.2 |   369 |   4.0 | blank-capture | com.giacomomensio.ricevapp
+  157.8 |  1727 |   9.3 | large-diff-verify-visually | de.bahnvorhersage.app
+  158.1 |  1266 |  79.9 | theme-artifact | com.vulnerabbity.geoperion
+  158.7 |  1035 |   2.9 | large-diff-verify-visually | com.miroir
+  159.8 |   751 |  26.1 | large-diff-verify-visually | com.librelynx.lite
+  161.9 |  2782 |   1.6 | large-diff-verify-visually | com.kingalexgilbert.kingpost
+  162.9 |   470 |  66.1 | theme-artifact | com.anysoftkeyboard.languagepack.russian2
+  164.2 |   503 |   8.2 | large-diff-verify-visually | com.fediphoto.lineage
+  165.9 |   315 |  11.8 | blank-capture | bou.amine.apps.readerforselfossv2.android
+  168.3 |  1115 |  50.2 | large-diff-verify-visually | ch.cryptobit.letterbox
+  168.4 |   539 |   8.0 | large-diff-verify-visually | com.antony.muzei.pixiv
+  169.4 |  1070 |  71.3 | theme-artifact | com.agatamessina.quandointv
+  173.1 |  1484 | 135.3 | theme-artifact | de.kaffeemitkoffein.tinyweatherforecastgermany
+  177.1 |  1751 |  16.9 | large-diff-verify-visually | com.anysoftkeyboard.theme.three_d
+  183.8 |  1190 |  70.9 | theme-artifact | com.fmsys.snapdrop
+  187.0 |   979 |  40.1 | large-diff-verify-visually | com.tacticmaster
+  187.9 |   989 |   6.0 | large-diff-verify-visually | com.mohasi.glucoglance
+  188.0 |  2577 |  13.7 | large-diff-verify-visually | org.herrlado.ask.languagepack.czech
+  188.4 |   991 |   0.0 | large-diff-verify-visually | com.github.muellerma.mute_reminder
+  192.7 |  1258 |  61.5 | theme-artifact | org.asafonov.monly
+  195.5 |   560 |  62.3 | theme-artifact | com.anysoftkeyboard.languagepack.french
+  195.6 |  1302 |  21.8 | large-diff-verify-visually | de.kaffeemitkoffein.imagepipe
+  198.0 |  1588 |   1.0 | large-diff-verify-visually | com.manimarank.websitemonitor
+  199.4 |   976 |  40.1 | large-diff-verify-visually | org.secuso.privacyfriendlyboardgameclock
+  204.8 |  2438 |  30.2 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.catalan
+  209.1 |   978 |  57.7 | large-diff-verify-visually | org.secuso.privacyfriendlyminesweeper
+  211.0 |  1502 |  38.9 | large-diff-verify-visually | com.trikset.gamepad2
+  213.3 |  3339 |  69.4 | theme-artifact | com.anysoftkeyboard.languagepack.spain
+  216.1 |  1563 |  54.9 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.indonesian
+  216.3 |  1290 |  31.0 | large-diff-verify-visually | com.mlkyh.hertz
+  219.0 |   580 |  18.2 | large-diff-verify-visually | com.dozingcatsoftware.bouncy
+  219.0 |   958 | 170.2 | theme-artifact | host.stjin.anonaddy
+  219.6 |   597 |  54.2 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.german
+  223.8 | 15418 |  42.2 | large-diff-verify-visually | com.example.booklistingapk
+  224.5 |  1079 |  83.1 | theme-artifact | com.nishantboro.splititeasy
+  225.2 |  2472 |  15.5 | large-diff-verify-visually | com.anysoftkeyboard.theme.classic_pc
+  226.1 |   528 |  30.9 | large-diff-verify-visually | app.motionui.android
+  227.1 |   444 |  74.2 | theme-artifact | com.mkulesh.micromath.plus
+  228.5 |   691 |  54.9 | large-diff-verify-visually | com.DartChecker
+  230.1 |  1329 | 153.9 | theme-artifact | com.github.mofosyne.tagdrop
+  230.7 |   456 |  12.6 | large-diff-verify-visually | br.com.gualandi.dailypill
+  231.8 |  1721 |  54.1 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.dutch_oss
+  232.0 |  1721 |  54.1 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.hungarian_oss
+  232.0 |  1721 |  53.9 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.norwegian
+  235.9 |  2002 |  87.7 | theme-artifact | com.knirirr.beecount
+  244.7 |  1020 |  32.5 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.danish
+  255.0 |   524 |  33.9 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.ukrainian
+  262.7 |  2072 |  12.2 | large-diff-verify-visually | com.cax.pmk.ext
+  268.7 |   324 |  14.9 | blank-capture | com.dozingcatsoftware.vectorcamera
+  270.0 |   640 | 116.3 | theme-artifact | dev.konraditurbe.osmosis
+  272.6 |   681 |  59.4 | large-diff-verify-visually | com.dozingcatsoftware.dodge
+  282.6 |  6268 |  65.4 | theme-artifact | com.bri1.soundbored2
+  293.6 |   327 |  21.1 | blank-capture | one.scarecrow.games.OPMT
+  294.8 |  1721 |  54.1 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.greek
+  300.8 |  1113 |  10.9 | large-diff-verify-visually | com.ktprograms.watertracker
+  301.6 |   701 |  17.3 | large-diff-verify-visually | com.anysoftkeyboard.theme.ics
+  322.8 |   357 |  93.4 | blank-capture | com.danhasting.radar
+  337.0 |   467 | 136.7 | theme-artifact | de.tobiasbielefeld.searchbar
+  341.5 |  2516 |  30.9 | large-diff-verify-visually | com.anysoftkeyboard.languagepack.arabic
+  342.6 |   806 | 126.5 | theme-artifact | org.secuso.privacyfriendlysudoku
+  349.8 |   522 |  58.0 | large-diff-verify-visually | com.timenotclocks.bookcase
+  377.3 |   955 |  82.0 | theme-artifact | com.kazufukurou.nanji
+  394.6 |   990 | 128.3 | theme-artifact | org.secuso.privacyfriendlynotes
+  395.7 |   467 |  76.8 | theme-artifact | com.fsck.k9
+  398.0 |   967 |  77.3 | theme-artifact | com.anysoftkeyboard.languagepack.portuguese
+  425.4 |  1648 |  98.8 | theme-artifact | com.sbv.linkdroid
+  458.9 |  2316 | 107.1 | theme-artifact | eu.woshicado.circletoshare
+  461.1 |  3546 | 122.0 | theme-artifact | com.ericlowry.dnstoggle
+  495.6 |  1932 | 114.5 | theme-artifact | art.tessell.editor
+  507.8 | 15045 | 119.9 | theme-artifact | app.vger.voyager
+  511.9 |  1065 | 163.6 | theme-artifact | com.apk.editor
+  535.5 |   806 | 127.9 | theme-artifact | com.asdoi.quicktiles
+  564.7 |  1051 | 136.9 | theme-artifact | ch.tichu.counter
+  574.6 |  1785 | 137.7 | theme-artifact | app.agneldev.kochitransitgo
+  574.8 |  1991 | 143.4 | theme-artifact | app.chompass
+  575.7 |   564 | 140.9 | theme-artifact | de.pritcloud.scalelauncher
+  581.5 |  2332 | 150.0 | theme-artifact | com.yeapguy.volumescroll
+  590.5 |  1358 | 142.4 | theme-artifact | com.github.muellerma.coffee
+  597.5 |  2244 | 148.3 | theme-artifact | de.pritcloud.appstow
+  602.3 |  2894 | 147.3 | theme-artifact | com.binaryunit.aodled
+  602.8 |   870 | 151.9 | theme-artifact | de.thefeiter.liedgutverzeichnis
+  603.5 |   684 | 155.5 | theme-artifact | com.mrsep.ttlchanger
+  605.9 |  1559 | 147.8 | theme-artifact | deltazero.amarok.foss
+  608.1 |   966 | 151.7 | theme-artifact | com.github.librerandonaut.librerandonaut
+  612.0 |  2274 | 156.1 | theme-artifact | com.santiagorodriguez.countaway
+  614.1 |  1750 | 157.5 | theme-artifact | com.imi.smartedge.sidebar.panel
+  629.2 |   826 | 156.8 | theme-artifact | com.github.sourzo.a_rithist
+  631.1 |   731 | 153.7 | theme-artifact | com.dumberkit.calculator
+  635.1 |  1149 | 159.4 | theme-artifact | com.akylas.enforcedoze
+  637.5 |   629 | 159.0 | theme-artifact | com.zygisk_enc.notivault
+  650.3 |  1096 | 166.1 | theme-artifact | app.xcy7e.contextium
+  670.7 |   804 | 167.3 | theme-artifact | com.github.muellerma.prepaidbalance
