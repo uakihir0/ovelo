@@ -19836,3 +19836,29 @@ Interim mitigation note: the failure is boot-variant — the same binary
 passes on boots where composition lands correctly — so the gate
 exercises real product behavior whenever composition is healthy, and
 the flake is itself the defect under investigation.
+
+## cont.811 — compose popup window positioning implemented (selection-handle prerequisite)
+
+Static analysis of the selection-handle input path (kicker item 2)
+revealed a hard prerequisite defect: `WindowManager.addView` discarded
+the LayoutParams entirely, so every compose popup — selection handles,
+the floating toolbar, dropdown menus — laid out at (0,0) regardless of
+its intended window position, and `updateViewLayout` was a no-op so
+nothing ever moved. AOSP positions these windows from the params x/y
+(gravity-anchored; compose universally uses TOP|START, making the
+offsets effectively absolute). Fix: pin x/y on the popup root at
+addView/updateViewLayout time (P_POPUP_XY) and translate the measured
+frame in the popup sweep, preserving measured size; updateViewLayout
+additionally bumps view_gen so the sweep re-runs mid-gesture. The input
+side was already wired: dispatch_touch_inner scans popup roots first in
+z-order and abs_origin stops the parent climb at P_POPUP_ROOT. K-9 dex
+verification: compose foundation in k9 uses the newer HandlePopup /
+HandlePositionProvider model — handles are separate popup windows whose
+drag input arrives at the popup's own compose subcomposition, exactly
+the path this fix enables. Failing-first coverage:
+popup_window_frames_follow_the_pinned_layout_params_position (initial
+placement + mid-gesture move). The pseudo_slot_uniqueness integration
+test caught a MAX-619 collision with P_ANIM_START_TIME on first push —
+renumbered to MAX-620 (memory rule recorded). e2e verification pending
+the selection-handle calibration capture (tools/selhandle-calibrate.sh,
+gate tools/selhandle-verify.sh already harnessed).
