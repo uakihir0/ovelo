@@ -4662,3 +4662,18 @@ never reaches the visible label — zero til-hint read hits suggest the
 render path never consults the parent TextInputLayout for these views).
 Formatting as a defect class is CLOSED — positional substitution,
 vararg unwrapping and plural/select machinery all validated end-to-end.
+
+cont.863 — R8 obfuscation defeats name-based dex field reads
+(devin/1796783796-apk-next4): decisive instrumentation on the eurofranc
+TextInputLayout hint chain — 328 reads, all `present=false idx=false
+kind=instance`. The objects ARE dex instances and the class name
+survives (layout-XML inflation references it by name, so R8 cannot
+rename the class), but `field_index_of` fails because R8 renames
+MEMBER fields even in name-preserved classes — the material
+TextInputLayout.hint field is obfuscated in release APKs. Consequence:
+every host mechanism that reads dex object fields by (owner, name)
+literally is unreliable for minified apps; only signature-shape or
+behavioral hooking is robust. The eurofranc hint leaf is therefore NOT
+a simple propagation bug — closing the investigation as a documented
+limitation rather than a fixable one-off. Format-string handling itself
+is validated correct end-to-end (cont.862).

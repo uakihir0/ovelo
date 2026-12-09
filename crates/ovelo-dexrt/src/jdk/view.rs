@@ -2711,7 +2711,17 @@ fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
             "hint",
         );
         if crate::dbg_flag("OVELO_FMTDBG") {
-            eprintln!("[fmt] til-hint h{h} field-present={}", fv.is_some());
+            let idx_ok = vm.field_index_of(
+                "Lcom/google/android/material/textfield/TextInputLayout;",
+                "hint",
+            ).is_some();
+            let obj_kind = match vm.heap.get(h) {
+                Some(crate::value::Obj::Instance{..}) => "instance",
+                Some(crate::value::Obj::Host{..}) => "host",
+                Some(_) => "other",
+                None => "absent",
+            };
+            eprintln!("[fmt] til-hint h{h} present={} idx={idx_ok} kind={obj_kind}", fv.is_some());
         }
         if let Some(v) = fv {
             return resolve(v);
