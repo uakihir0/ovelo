@@ -1094,7 +1094,13 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             CanvasOp::Path { paint, .. } => format!("P color={:08x} style={}", paint.argb as u32, paint.style),
             CanvasOp::Line { paint, .. } => format!("L color={:08x}", paint.argb as u32),
             CanvasOp::Nested { .. } => "RN".into(),
-            CanvasOp::Bitmap { .. } => "B".into(),
+            CanvasOp::Bitmap { x, y, w, h, src_w, src_h, rgba, .. } => {
+                let total = (*src_w * *src_h) as usize;
+                let opaque = rgba.chunks(4).filter(|c| c[3] == 255).count();
+                let whiteop = rgba.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                let nonzero = rgba.chunks(4).filter(|c| c[3] != 0).count();
+                format!("B dst({x:.0},{y:.0},{w}x{h}) src{src_w}x{src_h} nz{nonzero}/{total} opaq{opaque} white{whiteop}")
+            }
             CanvasOp::Save => "S".into(),
             CanvasOp::Restore => "s".into(),
             CanvasOp::Translate { .. } => "t".into(),

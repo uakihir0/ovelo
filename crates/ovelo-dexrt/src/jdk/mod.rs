@@ -3183,7 +3183,7 @@ pub(crate) fn ret(sig: &str) -> &str {
     sig.split_once(')').map(|(_, r)| r).unwrap_or("V")
 }
 
-pub(crate) fn class_of(vm: &Vm, v: V) -> String {
+pub fn class_of(vm: &Vm, v: V) -> String {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Instance { class_idx, .. }) => {
