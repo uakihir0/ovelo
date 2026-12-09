@@ -9285,3 +9285,20 @@ splash/first-run flow. Documented for the scheduler lane.
   (ProfileInstaller present) — compose-depth parallel lane, not a boot
   defect. Callbacks after onCreate are framework-only as expected for
   compose.
+
+## cont.958 — notificationalerter stall leaf: color-XML item attr resolution inside dex inflation
+
+MainActivity.onCreate DOES run (correcting the "zero-callback" first
+impression) — it dies inside setContentView inflation. Decisive throw:
+Resources$NotFoundException for 0x7f0300f6 raised inside androidx's
+ColorStateListInflaterCompat.createFromXmlInner (c.e) — the failure is
+downstream of getXml (parser produced events), in the item-color
+resolution. The app ships 227 material color XMLs whose items reference
+theme attrs (?attr/colorSurface etc.); the getValue attr-leak rescue
+covers direct resolution but the inflation-time item chain inside
+createFromXmlInner goes through obtainAttributes/TypedArray extraction
+instead. Leaf family: color-XML item theme-attr resolution in the
+TypedArray chain. Catalog-wide impact: material3 apps inflate these
+selectors for nearly every tinted widget. Benign noise in the same log:
+AppLocalesMetadataHolderService NameNotFound (expected/caught on device),
+makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
