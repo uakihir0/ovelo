@@ -1199,6 +1199,60 @@ mod chain_probe {
     }
 
     #[test]
+    fn material3_surface_color_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // find attrs named colorSurface* and resolve them in theme 0x7f120146
+        let mut surface_attrs = Vec::new();
+        for (id, name) in res.entry_names.iter() {
+            if name.starts_with("colorSurface") || name == "colorPrimary" || name == "colorPrimarySurface" {
+                surface_attrs.push((*id, name.clone()));
+            }
+        }
+        surface_attrs.sort();
+        for (aid, aname) in surface_attrs.iter().take(8) {
+            match res.style_item(0x7f120146, *aid) {
+                Some(ev) => eprintln!("theme item {} ({aid:#x}): dtype={:#x} data={:#x} str={:?}", aname, ev.data_type, ev.data, ev.string),
+                None => eprintln!("theme item {aname} ({aid:#x}): NONE"),
+            }
+        }
+        // resolve what the toolbar xml actually references: scan layouts
+        // containing MaterialToolbar for background attrs
+        for (lid, lname) in res.entry_names.clone().iter() {
+            if !lname.starts_with("layout/") && res.type_name(*lid) != Some("layout") { continue; }
+            if let Some(doc) = res.document(*lid) {
+                for el in doc.iter() {
+                    if el.name.contains("MaterialToolbar") || el.name.contains("Toolbar") {
+                        for a in el.attrs.iter() {
+                            if a.name == "background" {
+                                eprintln!("layout {} {} bg = {:?}", lname, el.name, a.value);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for cid in [0x7f060207u32] {
+            match res.entry_value(cid) {
+                Some(ev) => eprintln!("color {cid:#x}: dtype={:#x} data={:#x} name={:?}", ev.data_type, ev.data, res.entry_names.get(&cid)),
+                None => eprintln!("color {cid:#x}: NO ENTRY"),
+            }
+        }
+        // resolve the actual surface colors
+        for cid in [0x7f06010eu32, 0x7f060113, 0x7f060114, 0x7f0602c8] {
+            match res.entry_value(cid) {
+                Some(ev) => eprintln!("color {cid:#x}: dtype={:#x} data={:#x} str={:?} name={:?}", ev.data_type, ev.data, ev.string, res.entry_names.get(&cid)),
+                None => eprintln!("color {cid:#x}: NO ENTRY"),
+            }
+        }
+    }
+
+    #[test]
     fn image_button_style_chain_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
