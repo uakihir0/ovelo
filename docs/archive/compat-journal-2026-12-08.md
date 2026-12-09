@@ -20346,3 +20346,20 @@ tactical tool (startsWith killed 44% of frames for -20% boot); the
 strategic fix is dispatch-cost reduction or compilation. Recording
 for the performance lane: measure prologue cost before optimizing
 instruction decode.
+
+## cont.834 — correction to cont.833: dispatch is 443ns/frame — the cost is instruction VOLUME, not dispatch overhead
+
+Host-side microbenchmark (dispatch_cost_microbench unit test, trivial
+static method invoked in a loop): 443 ns/frame for the full
+invoke_inner prologue + frame setup + one-instruction body + teardown.
+The naive 150us/frame division in cont.833 conflated nesting: frames
+count invoke entries, but wall time inside a parent frame includes all
+its descendants, so dividing wall-clock by frame count wildly
+overstates per-frame cost. The real throughput question is dex
+instructions/sec (total_steps — OVELO_STEPDBG exists for exactly this,
+needs a probe run). Implication for the performance lane: prologue
+micro-optimization is worth little (0.4us floor vs seconds of boot
+work); the workload itself — millions of legitimate instructions of
+composition, koin DI, and logging-filter churn — is the cost. Whole
+body-skipping fast paths remain the correct tactical tool; AOT/JIT is
+the only strategic leap.

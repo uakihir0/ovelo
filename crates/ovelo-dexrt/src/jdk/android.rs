@@ -19359,6 +19359,28 @@ fn graphics_call(
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
+                "setTint" => {
+                    let c = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "setTintList" => {
+                    // ColorStateList: resting-state color is the dominant
+                    // tint for a static capture.
+                    let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => color_state_list_resting_color(vm, csl)
+                            .map(i32v)
+                            .unwrap_or(0),
+                        v => i32v(v),
+                    };
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[tintset] h{h} color={c:08x}");
+                    }
+                    pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
                 "invalidateSelf" => {
                     invalidate_drawable(vm, h)?;
                     Some(None)
@@ -19512,6 +19534,31 @@ fn graphics_call(
                 }
             }
             if let Some((sw, sh, rgba)) = px {
+                // Drawable tint (setTint/setTintList): PorterDuff SRC_IN-ish
+                // modulation — tint color rgb+alpha scaled by the source
+                // alpha per pixel, the material/appcompat tint contract.
+                let tint = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_TINT_COLOR),
+                    _ => None,
+                }).map(i32v).unwrap_or(0);
+                let rgba = if tint != 0 {
+                    let ta = ((tint as u32) >> 24) as u32;
+                    let tr = ((tint as u32) >> 16) & 0xff;
+                    let tg = ((tint as u32) >> 8) & 0xff;
+                    let tb = (tint as u32) & 0xff;
+                    let mut px2 = (*rgba).clone();
+                    for p in px2.as_chunks_mut::<4>().0 {
+                        let sa = p[3] as u32;
+                        if sa == 0 { continue; }
+                        p[0] = (tr * sa / 255) as u8;
+                        p[1] = (tg * sa / 255) as u8;
+                        p[2] = (tb * sa / 255) as u8;
+                        p[3] = (ta * sa / 255) as u8;
+                    }
+                    std::rc::Rc::new(px2)
+                } else {
+                    rgba
+                };
                 let rect_h = args
                     .first()
                     .and_then(|a| match a {

@@ -4808,3 +4808,62 @@ NEXT concrete steps:
    shape size height in the raster so the bitmap is at least the
    correct thin-line aspect — even at wrong positions the artifacts
    become thin lines rather than slabs.
+
+## cont.865 — tint chain implemented (setTint/setTintList were missing entirely)
+
+- setTint/setTintList had NO host implementation — drawable tinting
+  was completely absent. Implemented: P_TINT_COLOR pseudo +
+  ColorStateList resting resolution + SRC_IN-ish per-pixel modulation
+  in the generic drawable draw arm (alpha-scaled tint rgb/alpha).
+- kp816 verify: NO visual change — slabs still white. Conclusion:
+  either the TabLayout dex tint chain never runs for the indicator
+  (init broken upstream), or the indicator is drawn through the
+  direct-bitmap chain rather than the generic drawable draw arm
+  (consistent with cont.856 — the white bitmaps are direct
+  Canvas.drawBitmap calls in dex, which bypass drawable-level tint
+  entirely — real tinting happens at the paint level there).
+- REMAINING LEAF sharpened: the direct-bitmap draw chain in material3
+  SlidingTabIndicator — the indicator drawable IS drawn via
+  drawable.draw(canvas) in real Android, so the direct-bitmap ops
+  mean ovelo's BitmapDrawable-like wrapper rasterizes and the dex
+  chain blits the bitmap — the tint belongs INSIDE the bitmap
+  modulation at capture OR the dex chain needs paint-level tinting.
+
+NEXT concrete steps:
+1. Verify whether setTintList ever fires for the indicator at runtime
+   (log P_TINT_COLOR sets — one probe). If it never fires, the leaf
+   is TabLayout init — disassemble setSelectedTabIndicatorColor/
+   initTabLayout chain.
+2. If it fires but visual unchanged, the draw path bypass — modulate
+   inside bitmap_pixels scan-time or at the CanvasOp::Bitmap record
+   for tinted drawables.
+3. The geometry leaf (positions) is independent — the slabs would
+   remain even correctly colored; the position math fix is the
+   dominant visual win.
+
+## cont.866 — setTintList never fires: tint chain is NOT the leaf for the indicator
+
+kp817: tintset count=0 across the whole run — the material3 TabLayout
+never calls setTintList on the indicator in this runtime. Either the
+real chain doesn't tint here (white may be correct for the theme —
+m3 default tabIndicatorColor is colorPrimary, but KeePassDX may
+restyle), or dex init diverges before the tint call. Either way, the
+dominant visual defect is GEOMETRY — the white slabs at toolbar
+corners are mispositioned/missized regardless of color.
+
+REFOCUS on the geometry leaf: dst(78,-72,24x96) — negative Y and
+extreme horizontal squish. The material3 SlidingTabIndicator positions
+the indicator via setIndicatorPosition using child tab view
+getLeft/getRight plus interpolation; the draw stretches the indicator
+drawable to those bounds. If child positions are wrong (tab children
+never measured/laid out correctly — the measure chain again) the
+indicator bounds math produces garbage — including negative offsets.
+
+NEXT concrete steps:
+1. Check where the TabLayout actually sits in the entry layout and
+   whether its children have sane positions in treedbg (kp804 dump —
+   search SlidingTabIndicator/tab view frames).
+2. If tab children positions are sane, the leaf is inside
+   updateIndicatorPosition dex math — disassemble it.
+3. If tab children positions are broken, the leaf is back in the
+   measure/layout chain — the known TIL/TabLayout measure issues.
