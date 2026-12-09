@@ -4926,3 +4926,33 @@ NEXT concrete steps:
    DID render correctly as sparse 24x24 glyphs per cont.855 — so the
    white slabs may NOT be the icons but something else in the button
    — verify via bmpdraw first).
+
+## cont.869 — toolbar slabs are NOT bitmap/rect/path ops in the recorded stream
+
+kp819 OPSDBG forensic (after intrinsic fix):
+- The ONLY white-dominant bitmap ops anywhere: the m3 indicator now
+  correctly drawn as 24x3 thin lines (src96x96 dstsz24x3 at (78,21)
+  canvas-local, count4). The intrinsic fix confirmed working at the
+  op level.
+- NO white rect fills (all RR ops are color=00000000 or small), NO
+  white path fills (Path color=000001ca style=1 — transparent stroke).
+  Op kind census: R266 B105 T122 P6.
+- CONCLUSION: the toolbar corner slabs are NOT produced by any op in
+  the recorded canvas stream. Remaining candidates: (a) they are drawn
+  by the host-side view compositing itself — a view BACKGROUND fill
+  applied at composite time rather than recorded as an op (the
+  MaterialShapeDrawable nobmp path — the host may paint nobmp
+  drawables as a default white/gray rounded rect placeholder!);
+  (b) the gray rims + white centers look EXACTLY like a placeholder
+  rendering for an unrasterizable drawable.
+
+NEXT concrete steps (highest value first):
+1. GREP the framework/host compositor for how nobmp drawables
+   (MaterialShapeDrawable esp.) are painted at composite time — if a
+   default white/gray fill or rounded-rect placeholder exists, that is
+   the slab source. The MaterialToolbar bgd=MaterialShapeDrawable nobmp
+   and the buttons' missing backgrounds fit perfectly: slabs match
+   button frames exactly.
+2. If confirmed: implement MaterialShapeDrawable color resolution
+   (fillColor tint from the shape's theme/style) or at minimum make
+   the placeholder transparent.
