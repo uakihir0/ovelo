@@ -15837,6 +15837,8 @@ fn context_call(
         | "setVolumeControlStream"
         | "setFeatureInt"
         | "setTitleColor"
+        | "setRequestedOrientation"
+        | "getRequestedOrientation"
         | "setDefaultKeyMode" => {
             match name {
                 "getTaskId" => Some(Some(V::I32(1))),
