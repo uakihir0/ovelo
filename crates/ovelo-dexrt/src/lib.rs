@@ -10162,10 +10162,8 @@ impl Vm {
                             v
                         })
                     };
-                    if is_cnl && !args.is_empty() {
-                        if !matches!(args[0], V::Ref(0)) {
-                            return Ok(void_resolved(None));
-                        }
+                    if is_cnl && !args.is_empty() && !matches!(args[0], V::Ref(0)) {
+                        return Ok(void_resolved(None));
                     }
                 }
             }
@@ -17069,6 +17067,49 @@ fn text_height_floor_lifts_zero_measured_text_leaf() {
     crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(48));
     crate::jdk::view::text_height_floor(&mut vm, h);
     assert_eq!(crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF, 48);
+}
+
+#[test]
+fn dispatch_cost_microbench() {
+    // Deterministic host-side throughput metric for the performance lane
+    // (cont.833): invoke a trivial static dex method in a loop and report
+    // ns/frame. Not an assertion test — the value goes to stderr for
+    // `cargo test -- --nocapture` reads; a regression alarm would need a
+    // machine-independent baseline, which does not exist.
+    let cls = C {
+        ext: false,
+        class: "Lbench/B;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "f",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![0x000e], // return-void
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lbench/B;", "f").into();
+    let n = 5000u32;
+    // warm
+    for _ in 0..200 {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        let _ = vm.invoke(midx, vec![], InvokeKind::Static);
+    }
+    let el = t0.elapsed().as_nanos() as f64 / n as f64;
+    eprintln!("[bench] trivial static dispatch: {el:.0} ns/frame over {n} iterations");
 }
 
 #[test]
