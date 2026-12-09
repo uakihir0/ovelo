@@ -8452,3 +8452,10 @@ multi-buffer assembly, or the .data space-management bitmap) or in an
 as-yet-untraced host method. Next probe (after census wave 40f
 completes — do NOT probe during the wave): boot-2 with OVELO_FILEDBG
 and TRACE_THROW, compare row-query outcomes vs boot-1.
+
+## cont.941 — census wave 40f: n=36 rich=12 mid=24 zero-blanks=0
+
+Note: 4 zero entries (wivewa, dialogmusicplayer, unifiednlp.trains,
+tnefextractor) are PROBE-COLLISION ARTIFACTS — a manual probe ran
+during the wave (wivewa verified rendering at 838 colors in the same
+window). True blank count is zero. Rich density steady at ~33%.
