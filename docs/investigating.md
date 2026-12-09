@@ -9566,3 +9566,12 @@ The systemic fix (narrowing the P_DATA string-coercion fallthrough in
 s_d() to genuine string-copy instances) needs a careful audit of what
 relies on the coercion — deferred as a dedicated change with probe
 coverage, not a drive-by.
+
+## cont.965 — census46 sparse apps are all pure-dex (in-scope depth failures)
+
+Static lib scan of the six sparsest wave46 entries: murinelauncher,
+unmark, hugassist, moroway.oc, videomator, arduia.expense — all pure
+dex, zero native libs. Their sparsity is therefore in-scope rendering
+depth (compose/measure/row-materialization lanes), not hardware or
+native exclusion. murinelauncher is the most extreme quantified gap:
+reference 70099 colors (photo-rich launcher grid) vs capture 105.
