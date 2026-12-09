@@ -2249,7 +2249,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         };
                         if def_attr != 0 || def_res != 0 {
                             let theme = view_theme(vm, h);
-                            let mut ev_out = ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme);
+                            // XML `style` outranks defStyleAttr in the real
+                            // constructor chain — digit-pad tonal buttons only
+                            // diverge from the filled materialButtonStyle
+                            // through their layout style.
+                            let xml_style = match attr_find(vm, h, "style") {
+                                Some(V::I32(sid)) if sid > 0 => sid as u32,
+                                _ => 0,
+                            };
+                            let mut ev_out = ctor_style_entry_themed(vm, xml_style, def_attr, def_res, 0x0101_00d4, theme);
                             // M3 styles set android:background to `@null`
                             // (TYPE_NULL) — the fill lives in backgroundTint;
                             // a null entry must not count as resolved.
@@ -2266,7 +2274,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                     .as_ref()
                                     .and_then(|r| r.attr_id_named("backgroundTint"))
                                 {
-                                    ev_out = ctor_style_entry_themed(vm, 0, def_attr, def_res, tint, theme);
+                                    ev_out = ctor_style_entry_themed(vm, xml_style, def_attr, def_res, tint, theme);
                                 }
                             }
                             if bgdbg {
