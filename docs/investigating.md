@@ -7468,3 +7468,29 @@ compose depth is semantic, not starvation (parallel lane confirmed).
   arm to dump the actual Map keys once per set handle (gated, first
   miss per set). Compare with expected local names. Then fix the key
   materialization. This is THE highest-value fix in the measure family.
+
+## cont.937 — CORRECTION to cont.936: constraint attrs DO hit; values resolve to real references or 0=parent (2026-12-10)
+
+- cont.936's "zero hits" was a misread: `ta_miss` lines are the FIRST
+  lookup stage only (xml::cur_attr_value path for live parsers); the
+  flow falls through to the Map iteration which hits — 971 ta_map_hit
+  for layout_constraint* (3635 total). Values like
+  layout_constraintTop_toTopOf=I32(0) are legitimate `parent` references
+  (parent id is 0).
+- The 32724 map-misses are mostly legitimate absence (attrs the view
+  never declared — every LP constructor queries the full styleable).
+- Revised understanding: constraint resolution substantially WORKS. The
+  solver degeneration must come from a narrower defect: (a) non-parent
+  references — verify a hit whose target is a real sibling id
+  (@+id/x, nonzero) resolves nonzero; (b) dimension/percent constraints;
+  (c) solver-side host surface missing (constraint target id→view
+  resolution happens dex-side through the parent ViewGroup.findViewById
+  — id lookup is a known-fragile area). NOTE the unlock form's inner
+  chain may not even depend on solver correctness — the AT_MOST
+  injection at the LinearLayout level (cont.933-934) is a SEPARATE
+  still-open link: LL under EXACTLY-360 scrollview offers AT_MOST to
+  match_parent children. That link is framework-skeleton fallback
+  territory and is the more tractable next target: trace ONE RL child's
+  measure — lp match_parent, parent LL pw — if pw is AT_MOST the LL's
+  own input was AT_MOST, contradicting the scrollview's EXACTLY — find
+  which arm converts.
