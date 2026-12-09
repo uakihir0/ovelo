@@ -593,6 +593,7 @@ const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
 const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
 const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_WEB_URL: u32 = u32::MAX - 647;
+const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -8247,11 +8248,17 @@ pub(crate) fn call(
         // voicerecorder interaction census (cont.559) — recording-start
         // surface, dominated by progressbar/animation state queries:
         "hasTransientState" => Some(Some(V::I32(0))),
-        "isIndeterminate" if class.contains("ProgressBar") || desc_is_a(class, "Landroid/widget/ProgressBar;") => {
-            Some(Some(V::I32(match attr_find(vm, this, "indeterminate") {
-                Some(V::I32(n)) if n != 0 => 1,
-                _ => 0,
-            })))
+        "isIndeterminate" if is_progress_bar_receiver(vm, class, this) => {
+            Some(Some(V::I32(progress_bar_indeterminate(vm, this))))
+        }
+        "setIndeterminate" if is_progress_bar_receiver(vm, class, this) => {
+            let value = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
+            let old = progress_bar_indeterminate(vm, this) != 0;
+            pseudo_set(vm, this, P_PROGRESS_INDETERMINATE, V::I32(value as i32));
+            if old != value {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
         }
         "getMaxLines" => {
             let n = pseudo_get(vm, this, P_MAX_LINES)
@@ -10293,7 +10300,6 @@ pub(crate) fn call(
         | "setFilters"
         | "setEnabled_true"
         | "setCheckMarkDrawable"
-        | "setIndeterminate"
         | "setMinWidth"
         | "setMinHeight"
         | "setIndeterminateDrawableTiled"
@@ -20985,6 +20991,26 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
     None
 }
 
+fn is_progress_bar_desc(vm: &Vm, desc: &str) -> bool {
+    desc.contains("ProgressBar")
+        || desc.contains("ProgressIndicator")
+        || vm.assignable_desc(desc, "Landroid/widget/ProgressBar;")
+}
+
+fn is_progress_bar_receiver(vm: &Vm, class: &str, h: u32) -> bool {
+    if is_progress_bar_desc(vm, class) {
+        return true;
+    }
+    h != 0 && is_progress_bar_desc(vm, &class_of(vm, V::Ref(h)))
+}
+
+fn progress_bar_indeterminate(vm: &Vm, h: u32) -> i32 {
+    if let Some(v) = pseudo_get(vm, h, P_PROGRESS_INDETERMINATE) {
+        return (i32v(v) != 0) as i32;
+    }
+    styled_bool_attr(vm, h, "indeterminate", 0x0101_0139, true).unwrap_or(false) as i32
+}
+
 fn is_image_view(vm: &Vm, h: u32) -> bool {
     if h == 0 {
         return false;
@@ -28848,6 +28874,48 @@ mod tests {
             matches!(got, Ok(Some(Some(v))) if sv(&vm, v).is_some_and(|u| u.starts_with("data:text/html") && u.contains("hello"))),
             "data-scheme loads expose a data URL payload and ignore historyUrl"
         );
+    }
+
+    #[test]
+    fn progress_bar_indeterminate_reads_xml_and_round_trips_material_receiver() {
+        let mut vm = test_vm();
+        let progress = vm.alloc_host(
+            "Lcom/google/android/material/progressindicator/BaseProgressIndicator;",
+            HostState::Empty,
+        );
+        pseudo_set(&mut vm, progress, P_IS_VIEW, V::I32(1));
+        let cls = "Lcom/google/android/material/progressindicator/BaseProgressIndicator;";
+        let initial = crate::jdk::call(&mut vm, cls, "isIndeterminate", "()Z", &[V::Ref(progress)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(0))))));
+
+        let key = jstr(&mut vm, "indeterminate");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(1))]),
+        );
+        pseudo_set(&mut vm, progress, P_ATTRS, V::Ref(map));
+        let xml = crate::jdk::call(&mut vm, cls, "isIndeterminate", "()Z", &[V::Ref(progress)]);
+        assert!(matches!(xml, Ok(Some(Some(V::I32(1))))));
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setIndeterminate",
+            "(Z)V",
+            &[V::Ref(progress), V::I32(0)],
+        );
+        let cleared = crate::jdk::call(&mut vm, cls, "isIndeterminate", "()Z", &[V::Ref(progress)]);
+        assert!(matches!(cleared, Ok(Some(Some(V::I32(0))))));
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setIndeterminate",
+            "(Z)V",
+            &[V::Ref(progress), V::I32(1)],
+        );
+        let set = crate::jdk::call(&mut vm, cls, "isIndeterminate", "()Z", &[V::Ref(progress)]);
+        assert!(matches!(set, Ok(Some(Some(V::I32(1))))));
     }
 
     #[test]
