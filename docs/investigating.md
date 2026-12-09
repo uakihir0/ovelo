@@ -8927,3 +8927,32 @@ user-not-found throws in UserManager.get/Database.connect) — the rows
 render regardless (app falls back gracefully), so cont.945's "RESOLVED"
 is visual-only; the persistence chain underneath still needs the
 UserManager leaf fixed.
+
+## cont.967 — find_method_by_sig WORKS in isolation: probe-time failure must be instance class-index resolution (2026-12-10)
+
+- chain_sig_lookup_probe (permanent test, real KeePassDX dex merge):
+  find_method_by_sig("Lcom/google/android/material/shape/MaterialShapeDrawable;",
+  "getFillColor") = Ok(Some(0xbc0b)) — THE LOOKUP WORKS with a plain
+  classes*.dex merge. MaterialCardViewHelper$1 = None (correct — it
+  inherits rather than declares).
+- Therefore the probe-time nomethod failures are NOT in the lookup
+  logic. The break must be in the FIRST step: def_loc_of(instance_ci)
+  or type_desc_of returning Err/None for the instance's class index —
+  the chain walk silently `break`s on the first None (see the
+  `let Some((cg, def)) = ... else { break; }` — silent, no log).
+- KEY open question: are the probe-time MaterialShapeDrawable objects
+  real dex objects (dex new-instance) or host-shell objects whose
+  pseudo-class indexes don't resolve through def_loc_of? The dex
+  constructor evidence (bgwrite dex-side attach) suggests real dex
+  objects — but the anonymous MaterialCardViewHelper$1 failures even
+  for inherited lookup contradict unless the walk dies at def_loc_of.
+- NEXT EXACT STEPS:
+  1. Log inside find_method_on_chain_sig when def_loc_of returns None
+     (the silent break) with the ci value — one probe discriminates.
+  2. Check how dex-side `new MaterialShapeDrawable` instantiates:
+     if object creation goes through host alloc_host paths instead of
+     dex new-instance, the class index is a pseudo-class — THE fix is
+     linking pseudo-classes to dex defs.
+  3. Note: gx/gd encoding is sound (verified in lib.rs); caches clear
+     on add_dex so ordering is not the issue.
+- Everything pushed through cont.967; 541+ tests green.

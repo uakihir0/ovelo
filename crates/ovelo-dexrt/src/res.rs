@@ -1577,6 +1577,46 @@ mod chain_probe {
     }
 
     #[test]
+    fn chain_sig_lookup_probe() {
+        // Reproduce the fillmine-nomethod failure deterministically:
+        // build a Vm from the real KeePassDX dex set and walk
+        // find_method_on_chain_sig for getFillColor on
+        // MaterialShapeDrawable (cont.966).
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        let mut dexes: Vec<_> = entries.iter()
+            .filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex"))
+            .collect();
+        dexes.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut vm_opt: Option<crate::Vm> = None;
+        for e in dexes {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            match &mut vm_opt {
+                None => vm_opt = crate::Vm::new(dex).ok(),
+                Some(vm) => { let _ = vm.add_dex(dex); }
+            }
+        }
+        let Some(vm) = vm_opt else { eprintln!("no vm"); return; };
+        // Directly exercise the lookup that fails at probe time:
+        // find_method_by_sig on the declaring class descriptor itself.
+        for desc in [
+            "Lcom/google/android/material/shape/MaterialShapeDrawable;",
+            "Lcom/google/android/material/card/MaterialCardViewHelper$1;",
+        ] {
+            for name in ["getFillColor", "getColor"] {
+                let r = vm.find_method_by_sig(desc, name, &[]);
+                eprintln!("find_method_by_sig {desc} {name}: {:?}", r.as_ref().map(|o| o.map(|g| format!("{g:#x}"))));
+            }
+        }
+    }
+
+    #[test]
     fn material_shape_drawable_method_probe() {
         // Does the dex set declare getFillColor/getColor on
         // MaterialShapeDrawable or its ancestors? fillmine-nomethod
