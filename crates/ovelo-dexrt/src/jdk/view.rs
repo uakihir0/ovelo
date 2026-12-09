@@ -9605,6 +9605,16 @@ pub(crate) fn call(
             Some(None)
         }
         "onDraw" => {
+            // Dex-class backgrounds (MaterialShapeDrawable) carry the fill
+            // purely in dex state and never transit a hooked setter — mine
+            // it into P_DRAW_COLOR in this &mut per-frame context so the
+            // immutable capture pass below can paint the view background
+            // instead of letting the white window base show through.
+            if let Some(V::Ref(bdh)) = pseudo_get(vm, this, P_BACKGROUND_DRAWABLE) {
+                if bdh != 0 && pseudo_get(vm, bdh, P_DRAW_COLOR).is_none() {
+                    mine_dex_fill_color(vm, bdh);
+                }
+            }
             if vm.assignable_desc(class, "Landroid/widget/ImageView;") {
                 if let Some((sw, sh, rgba)) = view_content_image(vm, this, false) {
                     if sw != 0 && sh != 0 {
