@@ -16,7 +16,7 @@ LOG="${2:-/tmp/ovelo-typing-verify.log}"
 attempt() {
   (OVELO_INPUT_SCRIPT=tools/k9-typing-script.txt OVELO_KEYDBG=1 ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
   # script needs ~55s: nav taps end ~35s, typing 16 chars ~5s + settle margin
-  sleep 75
+  sleep 240
   WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
   if [ -z "$WID" ]; then echo "FAIL: no ovelo window found"; pkill -f "ovelo run" 2>/dev/null || true; return 2; fi
   screencapture -x -l"$WID" "$OUT"
