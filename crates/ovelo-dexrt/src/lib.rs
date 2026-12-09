@@ -6875,6 +6875,17 @@ impl Vm {
     /// Allocate a host-provided object: `class_idx` is `GX_NONE` when no
     /// dex references the type (builtin-created helpers).
     pub(crate) fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
+        if crate::dbg_flag("OVELO_OPSDBG") {
+            if let HostState::Bitmap { w, h, rgba } = &state {
+                if *w >= 48 && *h >= 48 {
+                    let total = (*w * *h) as usize;
+                    let opaque = rgba.chunks(4).filter(|c| c[3] == 255).count();
+                    let bt = std::backtrace::Backtrace::force_capture().to_string();
+                    let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).skip(4).take(4).collect();
+                    eprintln!("[bmpalloc] {w}x{h} opaq{opaque}/{total} via:{}", frames.join(" | ").chars().take(400).collect::<String>());
+                }
+            }
+        }
         if desc == "Ljava/lang/CharSequence;" && crate::dbg_flag("OVELO_CHARSEQDBG") {
             let bt = std::backtrace::Backtrace::force_capture().to_string();
             let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).take(9).collect();
