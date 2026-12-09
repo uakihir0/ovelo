@@ -122,8 +122,10 @@ pub(crate) fn call(
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Inflater;" {
         inflater_call(vm, name, args)?
+    } else if class == "Ldalvik/system/ZipPathValidator;" {
+        zip_path_validator_call(vm, name, args)?
     } else if class == "Ljava/util/zip/ZipInputStream;" {
-        zip_stream_call(vm, name, args)
+        zip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/GZIPInputStream;" {
         gzip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/GZIPOutputStream;"
@@ -131,7 +133,7 @@ pub(crate) fn call(
     {
         gzip_out_stream_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
-        zip_file_call(vm, class, name, args)
+        zip_file_call(vm, class, name, args)?
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
         zip_entry_call(vm, name, args)
     } else if class == "Landroid/util/AtomicFile;" {
@@ -11677,15 +11679,76 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
     }))
 }
 
-fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+fn zip_path_validator_default(vm: &mut Vm) -> V {
+    const KEY: &str = "Ldalvik/system/ZipPathValidator;:DEFAULT";
+    if let Some(&h) = vm.fw_singletons.get(KEY) {
+        return V::Ref(h);
+    }
+    let v = host(
+        vm,
+        "Ldalvik/system/ZipPathValidator$Callback;",
+        HostState::Empty,
+    );
+    if let V::Ref(h) = v {
+        vm.fw_singletons.insert(KEY.to_string(), h);
+    }
+    v
+}
+
+fn zip_path_validator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "setCallback" => {
+            let cb = match args.first().copied() {
+                Some(V::Ref(h)) if h != 0 => h,
+                _ => {
+                    return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null"));
+                }
+            };
+            vm.zip_path_validator_cb = cb;
+            None
+        }
+        "clearCallback" => {
+            vm.zip_path_validator_cb = 0;
+            None
+        }
+        "getInstance" => Some(match vm.zip_path_validator_cb {
+            0 => zip_path_validator_default(vm),
+            h => V::Ref(h),
+        }),
+        "isClear" => {
+            let default = zip_path_validator_default(vm);
+            let current = match vm.zip_path_validator_cb {
+                0 => default,
+                h => V::Ref(h),
+            };
+            Some(V::I32((current == default) as i32))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// Invoke the process-wide zip-entry validator. The libcore default is
+/// accept-all, so the zero handle is a fast no-validation path; custom
+/// callbacks are guest implementations and may throw ZipException.
+fn validate_zip_path(vm: &mut Vm, path: &str) -> Rt<()> {
+    let cb = vm.zip_path_validator_cb;
+    if cb == 0 {
+        return Ok(());
+    }
+    let path = jdynstr(vm, path);
+    vm.call_virtual_rt(cb, "onZipEntryAccess", &[path])?;
+    Ok(())
+}
+
+fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = args.first().copied().unwrap_or(V::Ref(0));
-    match name {
+    let out = match name {
         "<init>" => {
             let source = args.get(1).copied().unwrap_or(V::Ref(0));
             let (bytes, _) = byte_stream_snapshot(vm, source, 0)
                 .unwrap_or_else(|| (std::rc::Rc::new(Vec::new()), 0));
             let data = bytes.as_ref().clone();
-            let mut entries = ovelo_apk::zip::parse_central_directory(
+            let mut entries = ovelo_apk::zip::parse_central_directory_guest(
                 &data,
                 &ovelo_apk::zip::ZipLimits::default(),
             )
@@ -11714,35 +11777,31 @@ fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Entry {
                     bytes: std::rc::Rc<Vec<u8>>,
                     entry: ovelo_apk::zip::CentralEntry,
+                    index: usize,
                 },
             }
+            // Inspect without staging the entry: Android invokes the path
+            // validator before the entry becomes current, so a throwing
+            // callback must not leave its bytes readable.
             let action = match this {
-                V::Ref(h) => match vm.heap.get_mut(h) {
+                V::Ref(h) => match vm.heap.get(h) {
                     Some(Obj::Host {
                         state:
                             HostState::ZipStream {
                                 bytes,
                                 entries,
                                 next,
-                                current,
-                                pos,
+                                ..
                             },
                         ..
                     }) => {
                         if *next >= entries.len() {
                             Next::End
                         } else {
-                            let entry = entries[*next].clone();
-                            *next += 1;
-                            let data = ovelo_apk::zip::read_entry(bytes, &entry)
-                                .ok()
-                                .unwrap_or_default();
-                            let current_bytes = std::rc::Rc::new(data);
-                            *current = Some(current_bytes.clone());
-                            *pos = 0;
                             Next::Entry {
                                 bytes: bytes.clone(),
-                                entry,
+                                entry: entries[*next].clone(),
+                                index: *next,
                             }
                         }
                     }
@@ -11752,15 +11811,46 @@ fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             match action {
                 Next::End => Some(Some(V::Ref(0))),
-                Next::Entry { bytes, entry, .. } => Some(Some(host(
-                    vm,
-                    "Ljava/util/zip/ZipEntry;",
-                    HostState::ZipEntry {
-                        bytes,
-                        entry,
-                        cert_der: None,
-                    },
-                ))),
+                Next::Entry {
+                    bytes,
+                    entry,
+                    index,
+                } => {
+                    validate_zip_path(vm, &entry.name)?;
+                    let data = ovelo_apk::zip::read_entry(&bytes, &entry)
+                        .ok()
+                        .unwrap_or_default();
+                    let staged = match this {
+                        V::Ref(h) => match vm.heap.get_mut(h) {
+                            Some(Obj::Host {
+                                state:
+                                    HostState::ZipStream {
+                                        next, current, pos, ..
+                                    },
+                                ..
+                            }) if *next == index => {
+                                *next += 1;
+                                *current = Some(std::rc::Rc::new(data));
+                                *pos = 0;
+                                true
+                            }
+                            _ => false,
+                        },
+                        _ => false,
+                    };
+                    if !staged {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/zip/ZipEntry;",
+                        HostState::ZipEntry {
+                            bytes,
+                            entry,
+                            cert_der: None,
+                        },
+                    )))
+                }
             }
         }
         "closeEntry" => {
@@ -11834,7 +11924,7 @@ fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         ..
                     }) => {
                         let Some(bytes) = current.clone() else {
-                            return Some(Some(V::I32(-1)));
+                            return Ok(Some(Some(V::I32(-1))));
                         };
                         if *pos >= bytes.len() {
                             ReadOut::End
@@ -11876,19 +11966,25 @@ fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
         }
         _ => None,
-    }
+    };
+    Ok(out)
 }
 
-fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if name == "<init>" {
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         let bytes = stream_arg_path(vm, arg)
             .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
             .unwrap_or_default();
-        let entries =
-            ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default())
-                .map(|(_, entries)| entries)
-                .unwrap_or_default();
+        let entries = ovelo_apk::zip::parse_central_directory_guest(
+            &bytes,
+            &ovelo_apk::zip::ZipLimits::default(),
+        )
+        .map(|(_, entries)| entries)
+        .unwrap_or_default();
+        for entry in &entries {
+            validate_zip_path(vm, &entry.name)?;
+        }
         let cert_der = if class == "Ljava/util/jar/JarFile;" {
             ovelo_apk::sig::verify_v1(&bytes).ok().and_then(|infos| {
                 infos
@@ -11908,7 +12004,7 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 cert_der,
             },
         );
-        return Some(None);
+        return Ok(Some(None));
     }
     let archive = match args.first() {
         Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -11926,16 +12022,16 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
         _ => None,
     };
     let Some((bytes, entries, cert_der)) = archive else {
-        return Some(Some(stub_ret(vm, "")));
+        return Ok(Some(Some(stub_ret(vm, ""))));
     };
-    match name {
+    let out = match name {
         "close" => Some(None),
         "size" => Some(Some(V::I32(entries.len() as i32))),
         "getEntry" | "getJarEntry" => {
             let wanted = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let entry = entries.iter().find(|e| e.name == wanted).cloned();
             let Some(entry) = entry else {
-                return Some(Some(V::Ref(0)));
+                return Ok(Some(Some(V::Ref(0))));
             };
             let desc = if class == "Ljava/util/jar/JarFile;" {
                 "Ljava/util/jar/JarEntry;"
@@ -11985,7 +12081,8 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
         }
         "getManifest" => Some(Some(host(vm, "Ljava/util/jar/Manifest;", HostState::Empty))),
         _ => Some(Some(stub_ret(vm, ""))),
-    }
+    };
+    Ok(out)
 }
 
 fn signer_arr(vm: &mut Vm, cert_der: Option<std::rc::Rc<Vec<u8>>>) -> V {
@@ -16478,5 +16575,280 @@ mod grouping_tests {
         } else {
             panic!("format returned nothing");
         }
+    }
+}
+
+#[cfg(test)]
+mod zip_path_validator_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C, M};
+
+    fn hexbytes(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn zip_bytes() -> Vec<u8> {
+        hexbytes(concat!(
+            "504b0304140000000000003d895d86a6103605000000050000000900000068656c6c6f2e74787468656c6c6f",
+            "504b0304140000000000003d895d4311773a05000000050000000d0000006469722f776f726c642e747874776f726c64",
+            "504b01021403140000000000003d895d86a61036050000000500000009000000000000000000000080010000000068656c6c6f2e747874",
+            "504b01021403140000000000003d895d4311773a05000000050000000d000000000000000000000080012c0000006469722f776f726c642e747874",
+            "504b05060000000002000200720000005c0000000000"
+        ))
+    }
+
+    fn leading_zip_bytes() -> Vec<u8> {
+        hexbytes(concat!(
+            "504b03041400000000004140895d8ca61b010500000005000000090000006e6f7465732e7478746e6f746573",
+            "504b03041400000000004140895d84772fc406000000060000000b0000002f7265706f72742e7478747265706f7274",
+            "504b010214031400000000004140895d8ca61b0105000000050000000900000000000000000000008001000000006e6f7465732e747874",
+            "504b010214031400000000004140895d84772fc406000000060000000b000000000000000000000080012c0000002f7265706f72742e747874",
+            "504b05060000000002000200700000005b0000000000"
+        ))
+    }
+
+    fn validator_vm() -> Vm {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/ZipCallback;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Ljava/lang/String;", "path")],
+                methods: vec![M {
+                    name: "onZipEntryAccess",
+                    ret: "V",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    // iput v1, v0, field@0; return-void — records the validated path.
+                    insns: vec![0x0159, 0x0000, 0x000e],
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ltest/ZipThrowingCallback;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Ljava/util/zip/ZipException;", "failure")],
+                methods: vec![M {
+                    name: "onZipEntryAccess",
+                    ret: "V",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    // iget-object v0, v1, field@1; athrow v0. Parameters start
+                    // at v1 because regs(3) - ins(2) leaves v0 as the local.
+                    insns: vec![0x1054, 0x0001, 0x0027],
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+        ]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn callback_path(vm: &Vm, cb: u32) -> Option<String> {
+        let key = vm
+            .field_keys_named("path", "Ljava/lang/String;")
+            .first()
+            .map(|(_, g)| *g)?;
+        let Some(Obj::Instance { fields, .. }) = vm.heap.get(cb) else {
+            return None;
+        };
+        fields.get(&key).copied().and_then(|v| sv(vm, v))
+    }
+
+    #[test]
+    fn zip_path_validator_set_get_and_clear_roundtrip() {
+        let mut vm = validator_vm();
+        let cb = vm.instantiate("Ltest/ZipCallback;").expect("callback");
+        let zc = "Ldalvik/system/ZipPathValidator;";
+        let set = crate::jdk::call(&mut vm, zc, "setCallback", "(Ldalvik/system/ZipPathValidator$Callback;)V", &[V::Ref(cb)]);
+        assert!(matches!(set, Ok(Some(None))), "setCallback is absorbed");
+        let got = crate::jdk::call(&mut vm, zc, "getInstance", "()Ldalvik/system/ZipPathValidator$Callback;", &[]);
+        assert!(matches!(got, Ok(Some(Some(V::Ref(h)))) if h == cb), "custom callback is current");
+        let clear_flag = crate::jdk::call(&mut vm, zc, "isClear", "()Z", &[]);
+        assert!(matches!(clear_flag, Ok(Some(Some(V::I32(0))))));
+        let clear = crate::jdk::call(&mut vm, zc, "clearCallback", "()V", &[]);
+        assert!(matches!(clear, Ok(Some(None))));
+        let clear_flag = crate::jdk::call(&mut vm, zc, "isClear", "()Z", &[]);
+        assert!(matches!(clear_flag, Ok(Some(Some(V::I32(1))))));
+        let d1 = crate::jdk::call(&mut vm, zc, "getInstance", "()Ldalvik/system/ZipPathValidator$Callback;", &[]);
+        let d2 = crate::jdk::call(&mut vm, zc, "getInstance", "()Ldalvik/system/ZipPathValidator$Callback;", &[]);
+        match (d1, d2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                assert_eq!(a, b, "default callback is a stable singleton");
+                assert_ne!(a, cb);
+            }
+            _ => panic!("default getInstance unresolved"),
+        }
+    }
+
+    #[test]
+    fn rejected_zip_entry_is_not_left_readable() {
+        let mut vm = validator_vm();
+        let cb = vm
+            .instantiate("Ltest/ZipThrowingCallback;")
+            .expect("callback");
+        let failure = match vm.throw_builtin("Ljava/util/zip/ZipException;", "deny hello.txt") {
+            crate::E::Throw(h) => h,
+            _ => panic!("throw_builtin always returns a throw"),
+        };
+        let key = vm
+            .field_keys_named("failure", "Ljava/util/zip/ZipException;")
+            .first()
+            .map(|(_, g)| *g)
+            .expect("failure field");
+        let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(cb) else {
+            panic!("throwing callback is a guest instance");
+        };
+        fields.insert(key, V::Ref(failure));
+
+        let zc = "Ldalvik/system/ZipPathValidator;";
+        let _ = crate::jdk::call(
+            &mut vm,
+            zc,
+            "setCallback",
+            "(Ldalvik/system/ZipPathValidator$Callback;)V",
+            &[V::Ref(cb)],
+        );
+        let input = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(zip_bytes()), 0),
+        );
+        let zis = host(&mut vm, "Ljava/util/zip/ZipInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/zip/ZipInputStream;",
+            "<init>",
+            "(Ljava/io/InputStream;)V",
+            &[zis, input],
+        );
+        let next = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/zip/ZipInputStream;",
+            "getNextEntry",
+            "()Ljava/util/zip/ZipEntry;",
+            &[zis],
+        );
+        assert!(
+            matches!(next, Err(crate::E::Throw(h)) if h == failure),
+            "validator exception propagates"
+        );
+        let read = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/zip/ZipInputStream;",
+            "read",
+            "()I",
+            &[zis],
+        );
+        assert!(
+            matches!(read, Ok(Some(Some(V::I32(-1))))),
+            "rejected entry is never staged"
+        );
+    }
+
+    #[test]
+    fn zip_file_constructor_validates_central_directory_entries() {
+        let mut vm = validator_vm();
+        let cb = vm.instantiate("Ltest/ZipCallback;").expect("callback");
+        let zc = "Ldalvik/system/ZipPathValidator;";
+        let _ = crate::jdk::call(&mut vm, zc, "setCallback", "(Ldalvik/system/ZipPathValidator$Callback;)V", &[V::Ref(cb)]);
+        let host_path = fspath(&vm, "/validator-test.zip");
+        if let Some(parent) = host_path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&host_path, zip_bytes()).unwrap();
+
+        let path = jstr(&mut vm, "/validator-test.zip");
+        let zf = host(&mut vm, "Ljava/util/zip/ZipFile;", HostState::Empty);
+        let init = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "<init>", "(Ljava/lang/String;)V", &[zf, path]);
+        assert!(matches!(init, Ok(Some(None))), "zip file constructor absorbed");
+        assert_eq!(callback_path(&vm, cb).as_deref(), Some("dir/world.txt"));
+        let size = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "size", "()I", &[zf]);
+        assert!(matches!(size, Ok(Some(Some(V::I32(2))))), "valid archive still opens");
+    }
+
+    #[test]
+    fn zip_input_stream_exposes_absolute_paths_to_validator() {
+        let mut vm = validator_vm();
+        let cb = vm.instantiate("Ltest/ZipCallback;").expect("callback");
+        let zc = "Ldalvik/system/ZipPathValidator;";
+        let _ = crate::jdk::call(
+            &mut vm,
+            zc,
+            "setCallback",
+            "(Ldalvik/system/ZipPathValidator$Callback;)V",
+            &[V::Ref(cb)],
+        );
+        let input = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(leading_zip_bytes()), 0),
+        );
+        let zis = host(&mut vm, "Ljava/util/zip/ZipInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/zip/ZipInputStream;",
+            "<init>",
+            "(Ljava/io/InputStream;)V",
+            &[zis, input],
+        );
+        for want in ["notes.txt", "/report.txt"] {
+            let next = crate::jdk::call(
+                &mut vm,
+                "Ljava/util/zip/ZipInputStream;",
+                "getNextEntry",
+                "()Ljava/util/zip/ZipEntry;",
+                &[zis],
+            );
+            assert!(
+                matches!(next, Ok(Some(Some(V::Ref(h)))) if h != 0),
+                "{want} must not be dropped by APK path policy"
+            );
+            assert_eq!(callback_path(&vm, cb).as_deref(), Some(want));
+        }
+    }
+
+    #[test]
+    fn zip_input_stream_invokes_validator_for_each_entry_until_cleared() {
+        let mut vm = validator_vm();
+        let cb = vm.instantiate("Ltest/ZipCallback;").expect("callback");
+        let zc = "Ldalvik/system/ZipPathValidator;";
+        let _ = crate::jdk::call(&mut vm, zc, "setCallback", "(Ldalvik/system/ZipPathValidator$Callback;)V", &[V::Ref(cb)]);
+
+        let input = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(zip_bytes()), 0),
+        );
+        let zis = host(&mut vm, "Ljava/util/zip/ZipInputStream;", HostState::Empty);
+        let init = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[zis, input]);
+        assert!(matches!(init, Ok(Some(None))), "zip stream constructor absorbed");
+        let first = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipInputStream;", "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+        assert!(matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0), "first entry returned");
+        assert_eq!(callback_path(&vm, cb).as_deref(), Some("hello.txt"));
+
+        let _ = crate::jdk::call(&mut vm, zc, "clearCallback", "()V", &[]);
+        let second = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipInputStream;", "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+        assert!(matches!(second, Ok(Some(Some(V::Ref(h)))) if h != 0), "second entry returned");
+        assert_eq!(
+            callback_path(&vm, cb).as_deref(),
+            Some("hello.txt"),
+            "cleared validator no longer observes entry paths"
+        );
     }
 }
