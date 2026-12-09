@@ -6934,3 +6934,17 @@ every icon drawable carries a correct logical raster:
 3. Capture post-fix screenshot evidence with the caploop harness
    (owner=ovelo-safe; app window is 360x812 — the 500x500 window is a
    DIFFERENT window, skip it in capture filters).
+
+## cont.897 — CRITICAL methodology correction: boot latency, not stall
+
+The "zero-callback boot stall" is NOT a stall — onelist boots fine given
+45s instead of 15-20s. The nondeterministic zero-callback boots are
+extreme boot-latency variance (appcompat dex initialization cost under
+scheduling load). Re-probing the "exception-free blank" pool with a 40s
+budget unlocked FIVE apps that every prior probe called blank:
+nicotind 17633 colors (polished gradient login), passky 1460 (dark login),
+StudyDesk 3360, paperphoneplus 8662, e6bflightcomputer 1091. All render
+correct Material UI. **Any negative boot measurement under ~40s is
+unreliable.** Remaining genuinely-sparse: onelist 104, opensound 105.
+Boot-time performance is now a first-class work item: 30-40s cold boots
+for appcompat apps vs near-instant on real devices.
