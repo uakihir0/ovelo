@@ -10668,3 +10668,18 @@ sai.fdroid follow-up (cont.963 chain): the getResourcesForApplication
 fix moved the stall later — log now passes ViewUtils into setContentView
 but onCreate never completes: total silence, zero exceptions. Shape
 matches the coroutine-dispatcher lane, not app-level framework surface.
+
+## cont.988 — wave53 zero + regression-suspect triage
+
+- com.starapps.tools.tnefextractor zero is STRUCTURAL: its onCreate
+  immediately fires startActivityForResult with
+  android.intent.action.OPEN_DOCUMENT_TREE — a SAF system picker the
+  runtime has no implementation of (nor should it display one
+  automatically). Same family as shortcut.healthconnect's correct
+  self-exit: correct behavior given the missing system surface.
+- eu.veldsoft.broker 845->216 and eu.veldsoft.hungarian.rings
+  76143->5347 flagged by census_baseline.py: rings at 5347 is still a
+  dense render — state noise rather than regression; broker moderate
+  drop, no corroborating evidence, watchlist.
+- tools/census_baseline.py validated on wave52 where it exactly
+  re-flagged the kiba UDP regression.
