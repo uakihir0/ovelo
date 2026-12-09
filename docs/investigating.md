@@ -8318,3 +8318,21 @@ interface); trace WHY the dex onMeasure yields None — exception
 inside (TRACE_THROW during a measure-only window), missing method
 resolution, or host ifield the dex measure logic depends on. This is
 the concrete leaf for kicker item (3) qz overlap.
+
+## cont.947 — pivot to toolbar icon pipeline; Resources.getDrawable audit state (2026-12-10)
+
+- Resources.getDrawable hook (android.rs:17065) already handles vector
+  rasterization + framework VectorDrawable shell + BitmapDrawable
+  fallback by XML root type. Menu icons that bypass this (dex
+  AppCompatResources static path decides wrapping dex-side) arrive as
+  pure-dex VectorDrawableCompat instances with no host backing.
+- Known state from cont.906-920: vector logical intrinsic size fixed,
+  OUT_SCALE supersize removed; the overflow icon is a BitmapDrawable
+  with a genuine 96px bitmap (= 24dp at SS=4 — raster correct, but
+  pixel-vs-logical interpretation may still be wrong at measure time).
+- NEXT WINDOW exact steps: fresh TREEDBG+screenshot of the entry screen
+  toolbar post-all-measure-fixes (many landed since the last look) —
+  the icon slabs may have changed size with the intrinsic-size fixes.
+  Then: for icons still oversized, trace which path produced their
+  bitmap (IMGDBG2 direct/deepscan lines) and whether P_INTRINSIC_W/H are
+  set on the drawable.
