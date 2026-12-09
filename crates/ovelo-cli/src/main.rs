@@ -2344,28 +2344,79 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 v.activity_intent_filters = map_filters(&info.manifest.activity_intent_filters);
                 v.service_intent_filters = map_filters(&info.manifest.service_intent_filters);
                 // Launcher queries (home screen) enumerate every
-                // installed app's launcher activity — parse each
-                // record's manifest once at startup.
+                // installed app's launcher activity. Parsing every
+                // installed APK on every boot cost half the cold-boot
+                // time once the store held ~2k apps — cache the three
+                // products keyed by a fingerprint of the installed
+                // records; any install/remove/upgrade invalidates it.
+                let cache_path = store.root().join("launcher-cache-v1.txt");
+                let mut fp: u64 = 1469598103934665603;
                 for r in store.installed() {
-                    let Ok(bytes) = store.apk_bytes(&r) else {
-                        continue;
-                    };
-                    let Ok(ai) = ovelo_apk::inspect_apk(&bytes) else {
-                        continue;
-                    };
-                    if let Some(act) = ai.manifest.launcher_activity {
-                        v.installed_launchers
-                            .push((ai.manifest.package.clone(), act));
+                    for b in format!("{}@{};{}|", r.app.package, r.app.signer, r.installed_at).bytes() {
+                        fp = (fp ^ u64::from(b)).wrapping_mul(1099511628211);
                     }
-                    // Icon/label readers re-read the APK lazily — keep
-                    // the path, not the bytes, so non-launcher apps
-                    // don't pin every installed APK in memory.
-                    v.installed_apk_updated_at_ms.insert(
-                        ai.manifest.package.clone(),
-                        i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
-                    );
-                    v.installed_apk_paths
-                        .insert(ai.manifest.package, r.apk_path.clone());
+                }
+                let mut cache_hit = false;
+                if let Ok(text) = std::fs::read_to_string(&cache_path) {
+                    let mut lines = text.lines();
+                    if lines.next() == Some(format!("fp {fp}").as_str()) {
+                        for line in lines {
+                            let mut parts = line.splitn(3, ' ');
+                            match (parts.next(), parts.next(), parts.next()) {
+                                (Some("launcher"), Some(pkg), Some(act)) => {
+                                    v.installed_launchers.push((pkg.to_string(), act.to_string()));
+                                }
+                                (Some("apkpath"), Some(pkg), Some(path)) => {
+                                    v.installed_apk_paths.insert(pkg.to_string(), std::path::PathBuf::from(path));
+                                }
+                                (Some("updated"), Some(pkg), Some(ms)) => {
+                                    if let Ok(ms) = ms.parse::<i64>() {
+                                        v.installed_apk_updated_at_ms.insert(pkg.to_string(), ms);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        cache_hit = true;
+                    }
+                }
+                if !cache_hit {
+                    for r in store.installed() {
+                        let Ok(bytes) = store.apk_bytes(&r) else {
+                            continue;
+                        };
+                        let Ok(ai) = ovelo_apk::inspect_apk(&bytes) else {
+                            continue;
+                        };
+                        if let Some(act) = ai.manifest.launcher_activity {
+                            v.installed_launchers
+                                .push((ai.manifest.package.clone(), act));
+                        }
+                        // Icon/label readers re-read the APK lazily — keep
+                        // the path, not the bytes, so non-launcher apps
+                        // don't pin every installed APK in memory.
+                        v.installed_apk_updated_at_ms.insert(
+                            ai.manifest.package.clone(),
+                            i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+                        );
+                        v.installed_apk_paths
+                            .insert(ai.manifest.package, r.apk_path.clone());
+                    }
+                    let mut out = format!("fp {fp}
+");
+                    for (pkg, act) in &v.installed_launchers {
+                        out.push_str(&format!("launcher {pkg} {act}
+"));
+                    }
+                    for (pkg, path) in &v.installed_apk_paths {
+                        out.push_str(&format!("apkpath {pkg} {}
+", path.display()));
+                    }
+                    for (pkg, ms) in &v.installed_apk_updated_at_ms {
+                        out.push_str(&format!("updated {pkg} {ms}
+"));
+                    }
+                    let _ = std::fs::write(&cache_path, out);
                 }
                 // Seed shared external storage once so file managers
                 // have something to list (safe: only fills what's absent).

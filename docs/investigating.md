@@ -7065,3 +7065,15 @@ kp880 msrdbg evidence (unlock screen):
   lines for the form-chain handles — the lpdbg print shows raw/resolved
   lp values. If lp_w reads -2 where XML says -1: attr/lp resolution bug
   in len_v/lp_px for the custom-view inflation path.
+||||||| 0b12238c
+
+## cont.899 — launcher-cache boot fix: measurement game changes
+
+macOS sample of a slow boot: half of main-thread time in
+InstallStore::apk_bytes read syscalls — startup parsed EVERY installed
+APK (2k+) to enumerate launcher activities. Cached products keyed by
+installed-record fingerprint: warm boot 30-40s -> 2s. The "boot stall"
+confound is gone; probes now converge in seconds. Post-fix verification:
+demomusix/onelist/opensound confirmed genuinely sparse (measure-collapse,
+parallel lane) while meshcore unlocked at 3046 colors with a dense
+settings/dashboard UI.
