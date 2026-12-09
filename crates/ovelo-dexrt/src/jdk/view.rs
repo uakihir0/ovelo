@@ -4056,6 +4056,7 @@ pub(crate) fn animator_task_run(
 const P_ADAPTERVIEW_ADAPTER: u32 = u32::MAX - 800;
 const P_ADAPTERVIEW_ROWS: u32 = u32::MAX - 801;
 const P_ARRAYADAPTER_DATA: u32 = u32::MAX - 802;
+const P_NESTED_SCROLLING: u32 = u32::MAX - 803;
 const P_ARRAYADAPTER_VIEWS: u32 = u32::MAX - 803;
 const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
@@ -4723,6 +4724,19 @@ pub(crate) fn call(
                     .and_then(|items| items.get(pos as usize).copied())
                     .unwrap_or(V::Ref(0)),
             ))
+        }
+        "getPosition" if this_array_adapter && !this_cursor_adapter => {
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            let items = array_adapter_data(vm, this)
+                .and_then(|h| list_values(vm, h))
+                .unwrap_or_default();
+            // AOSP uses identity-or-null equality on the raw object.
+            let pos = items
+                .iter()
+                .position(|x| *x == item)
+                .map(|i| i as i32)
+                .unwrap_or(-1);
+            Some(Some(V::I32(pos)))
         }
         "getItemId" if this_array_adapter && !this_cursor_adapter => {
             // AOSP ArrayAdapter does not override getItemId — the stable
@@ -10299,13 +10313,29 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
+        "setNestedScrollingEnabled" => {
+            // Real state store — androidx nested-scrolling chains gate
+            // behaviour on isNestedScrollingEnabled, and a stubbed false
+            // after an enabling set is a contract violation.
+            let on = match args.get(1).copied() {
+                Some(V::I32(i)) => i,
+                _ => 0,
+            };
+            pseudo_set(vm, this, P_NESTED_SCROLLING, V::I32(on));
+            Some(None)
+        }
+        "isNestedScrollingEnabled" => {
+            Some(Some(match pseudo_get(vm, this, P_NESTED_SCROLLING) {
+                Some(V::I32(i)) => V::I32(i),
+                _ => V::I32(0),
+            }))
+        }
         "setElevation"
         | "setShowDividers"
         | "setLongClickable"
         | "setWillNotDraw"
         | "setDescendantFocusability"
         | "setClipToPadding"
-        | "setNestedScrollingEnabled"
         | "startNestedScroll"
         | "stopNestedScroll"
         | "setSaveEnabled"
