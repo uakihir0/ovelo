@@ -1,81 +1,133 @@
 # Quantified fidelity table — coverage_ratio across compared apps
 
-Generated 2026-12-09 from census-wave captures vs F-Droid reference screenshots.
-coverage_ratio = cap_coverage / ref_coverage — the fraction of non-background grid
-cells in each image. 1.0 means equal structural density. Caveats: state differences
-(onboarding vs post-setup, empty vs populated content) shift the ratio in BOTH
-directions — ratios >1 can mean duplication defects OR richer runtime state;
-ratios <1 can mean missing content OR emptier runtime state. Human review of the
-side-by-side comparisons in docs/app-screenshots/assets/ stays part of the pipeline.
-Method: tools/truth_compare.py (content_diff + coverage metrics), cont.978.
+Generated 2026-12-09 by tools/coverage_table.py from census-wave
+captures vs F-Droid reference screenshots. coverage_ratio = cap_coverage / ref_coverage
+— the fraction of non-background grid cells in each image. 1.0 means equal structural
+density. Caveats: state differences (onboarding vs post-setup, empty vs populated
+content) shift the ratio in BOTH directions — ratios >1 can mean duplication defects
+OR richer runtime state; ratios <1 can mean missing content OR emptier runtime state.
+Human review of the side-by-side comparisons in docs/app-screenshots/assets/ stays
+part of the pipeline. Metric semantics: docs/investigating.md cont.978.
 
 ```
  ratio pkg                                           cdiff refcov capcov  refcol  capcol
   0.31 org.videomator                                0.164  0.742  0.233   54583     112
+  0.35 com.garyodernichts.downgrader                 0.211  0.978  0.344    2308     227
+  0.35 io.cardijey.schulrechner                      0.476  0.949  0.334   38810     134
   0.35 io.github.buildsbyben.shoppinglistcalc        0.150  0.891  0.314    2223     630
+  0.36 com.nima.mymood                               0.669  0.942  0.336    1842     107
+  0.36 com.soumikshah.investmenttracker              0.216  0.924  0.332   23503     107
   0.36 com.nathaniel.motus.cavevin                   0.150  0.803  0.289   13227     239
+  0.37 com.anysoftkeyboard.languagepack.basque       0.298  0.958  0.353    9425     221
+  0.37 ml.vivekthazhathattil.chalachithram           0.478  0.892  0.332   91450     107
   0.38 com.anysoftkeyboard.languagepack.hebrew       0.300  0.958  0.364    9425     222
   0.39 com.anysoftkeyboard.languagepack.kurdish      0.400  0.927  0.361    1020     229
   0.40 com.geekorum.ttrss.free                       0.405  0.840  0.336   26771     289
   0.42 com.antony.muzei.pixiv                        0.365  0.821  0.342   81772     409
   0.42 me.testcase.ognarviewer                       0.416  0.797  0.334   41509     134
+  0.43 org.schabi.newpipe                            0.556  0.839  0.357   40901     222
   0.44 org.videolan.vlc                              0.386  0.768  0.340  216943     912
+  0.47 de.live.gdev.timetracker                      0.483  0.632  0.295   31516     153
+  0.48 org.mozilla.fennec_fdroid                     0.314  0.695  0.334    6309     107
   0.48 com.tughi.aggregator                          0.187  0.580  0.279    1724     210
+  0.49 eu.jonahbauer.qed.fdroid                      0.312  0.923  0.451    1866     275
   0.51 io.github.friesi23.mhabit                     0.291  0.654  0.334    5964     107
   0.51 de.moroway.oc                                 0.447  0.676  0.346   48212     127
+  0.51 io.github.marietetbc.littlepainter            0.355  0.810  0.417    5361     229
+  0.52 com.iyps                                      0.306  0.541  0.284    4922     458
   0.53 com.anysoftkeyboard.languagepack.pilaga       0.634  0.910  0.480     858     253
   0.53 org.nhcham.hamfisted                          0.309  0.633  0.335    8236     106
+  0.53 protectedwp.safespace                         0.663  0.827  0.438     635     245
   0.53 com.example.regis_cat                         0.763  0.462  0.247   46991     116
+  0.57 cc.calliope.mini                              0.382  0.499  0.282    9908     226
   0.57 com.lukeneedham.vibrator                      0.461  0.581  0.334    1215     107
+  0.58 com.sanskritbasics.memory                     0.341  0.819  0.479   58140     190
   0.59 com.polar.nextcloudservices                   0.217  0.843  0.501    4777     417
   0.61 com.subtitlescreen                            0.537  0.802  0.492   77314     645
+  0.64 net.xzos.upgradeall                           0.458  0.806  0.516    1088     532
+  0.64 fr.corenting.convertisseureurofranc           0.315  0.690  0.443    3858     875
   0.65 com.github.cvzi.screenshottile                0.364  0.905  0.584    4858     424
   0.65 com.vonglasow.michael.qz                      0.171  0.432  0.279    1420     167
+  0.68 com.github.muellerma.tabletoptools            0.510  0.494  0.335    2322     361
+  0.69 de.kaffeemitkoffein.imagepipe                 0.304  0.858  0.592  115469     462
   0.69 org.secuso.privacyfriendlyboardgameclock      0.368  0.849  0.587    3945     608
   0.69 com.vladrip.drgassistant                      0.452  0.749  0.520    8786     207
+  0.70 com.forrestguice.suntimeswidget               0.470  0.509  0.355    3756     178
   0.71 com.asdoi.timetable                           0.375  0.571  0.406    2530     303
   0.74 org.decsync.flym                              0.210  0.552  0.410   16749     512
   0.76 cn.ac.lz233.tarnhelm                          0.462  0.841  0.635    2962    1355
+  0.78 miccah.mpvremote                              0.158  0.441  0.346    1773     201
+  0.79 com.chess.clock                               0.227  0.611  0.485    1320     456
   0.84 org.herrlado.ask.languagepack.czech           0.279  0.717  0.600   21805    5062
+  0.84 superfreeze.tool.android                      0.473  0.437  0.367    1051     134
+  0.85 com.vecturagames.android.app.passwordgenerator  0.375  0.591  0.502   35742     404
   0.88 org.asteroidos.sync                           0.665  0.364  0.320    1529     470
   0.90 io.github.v2compose                           0.407  0.374  0.335    9432     107
+  0.90 org.billthefarmer.gridle                      0.350  0.354  0.318    1657     532
+  0.92 com.jakubhlavacek.gtfsrealtimemap             0.347  0.731  0.673   45334    1708
   0.92 de.pritcloud.appstow                          0.532  0.468  0.431    8540    1547
+  0.92 io.github.smailzhu.ibeacontasker              0.290  0.831  0.768     800     229
   0.94 com.trikset.gamepad2                          0.188  0.857  0.803  216866     574
+  0.95 com.gitlab.cyberghost13337.socialthreadmarkdown  0.141  0.291  0.276    7135     116
   0.95 com.micoyc.speakthat                          0.394  0.758  0.719   17501     912
   0.96 app.fedilab.nitterizemelite                   0.151  0.753  0.721    2843     257
   0.96 com.mooneva.app                               0.332  0.438  0.420   10708    1720
   0.97 net.vantulder.tessel                          0.274  0.843  0.817    7063    1731
   0.97 de.westnordost.luftlinie                      0.737  0.951  0.924     271     256
+  0.98 net.stargw.contactsimport                     0.207  0.677  0.661    4899    1360
   0.99 com.hello.randomname                          0.276  0.958  0.950     897     462
   1.00 corewala.gemini.buran                         0.256  0.879  0.877     371     285
+  1.00 com.daemon.ssh                                0.279  0.728  0.731   36184     929
+  1.01 org.wentura.getflow                           0.047  0.977  0.982     954     332
   1.04 eu.veldsoft.svarka.odds.calculator            0.184  0.495  0.513   29354   11826
   1.04 com.robertmengual.toberquizz                  0.256  0.830  0.862    2623     700
+  1.05 org.malinux.lectureFrancais.actLecture        0.379  0.818  0.858   65598    4888
+  1.05 io.github.aoc_normal                          0.188  0.911  0.960     256     256
+  1.06 app.scratchpad.launcher                       0.066  0.941  0.998     256     115
   1.07 com.pierreduchemin.smsforward                 0.223  0.917  0.977    3376     105
   1.09 com.parishod.watomatic                        0.440  0.900  0.979   18987     197
   1.09 com.rafapps.simplenotes                       0.319  0.882  0.960    1817     257
   1.10 com.DartChecker                               0.221  0.867  0.958    5708     478
   1.12 biz.binarysolutions.mindfulscale              0.304  0.538  0.605    1772     435
   1.13 com.ashkanrafiee.librecontactsbackup          0.539  0.510  0.575   21644    2272
+  1.13 exe.bbllw8.anemo                              0.229  0.868  0.980    1500     105
   1.14 com.limecore.nexus                            0.171  0.281  0.320    6804     843
+  1.14 com.memetro.android                           0.485  0.281  0.320    4268     523
+  1.14 com.sleistikow.roamingborders                 0.391  0.390  0.445    6719    1126
   1.15 in.sunilpaulmathew.ashell                     0.454  0.747  0.859    2730    1842
   1.15 com.zygisk_enc.notivault                      0.470  0.315  0.363    6060     791
   1.16 gmdice                                        0.212  0.321  0.373    4884    1158
   1.17 com.kazufukurou.nanji                         0.458  0.772  0.906   47778     513
+  1.18 com.rascarlo.aurdroid                         0.177  0.824  0.973    2355     111
   1.19 de.rampro.activitydiary                       0.405  0.824  0.979   54381     105
   1.19 com.github.timboode.statefulspeedometer       0.248  0.763  0.907     574     579
   1.22 it.feio.android.omninotes.foss                0.579  0.744  0.904   40145     441
+  1.22 com.shatteredpixel.shatteredpixeldungeon      0.160  0.818  0.998   19657     115
   1.22 com.quaap.fishberserker                       0.461  0.759  0.927   45817     255
+  1.22 systems.sieber.fsclock                        0.085  0.801  0.979    3495     368
   1.23 me.lucky.sentry                               0.207  0.792  0.971    2037     140
   1.23 net.ibbaa.keepitup                            0.235  0.795  0.976    1564     363
   1.24 net.tlfoxhuman.droidstress                    0.393  0.359  0.444    1150     227
   1.26 ch.cryptobit.letterbox                        0.466  0.415  0.524    6128    1387
   1.27 ac.stresa.uturn                               0.886  0.774  0.982    4634     370
+  1.27 io.github.subhamtyagi.openinwhatsapp          0.518  0.349  0.444    2113     595
+  1.27 biz.binarysolutions.stress                    0.270  0.514  0.654    1495     254
   1.29 com.terokarvinen.x54ask                       0.465  0.315  0.406    1805     129
   1.29 com.kolloware.hypezigapp                      0.403  0.340  0.439    4277     918
   1.30 com.rosan.dhizuku                             0.450  0.258  0.336    3596     133
+  1.31 ru.glesik.wifireminders                       0.182  0.217  0.284     269     199
+  1.31 com.danhasting.radar                          0.517  0.748  0.979   37277     283
+  1.31 com.tistory.deque.previewmaker                0.224  0.724  0.951   15985     331
+  1.32 com.yahyaoui.prayermode                       0.446  0.677  0.896   43190     744
+  1.33 ru.seva.finder                                0.408  0.338  0.449    1185     255
   1.36 com.arduia.expense                            0.673  0.719  0.980    2653     125
   1.36 com.gnzalobnites.dailywallpapers              0.441  0.716  0.977  187441     105
+  1.38 me.velc.devqs                                 0.648  0.709  0.981   19206     105
   1.39 app.murinelauncher                            0.457  0.704  0.979   70099     105
+  1.40 de.HS_Aalen.don                               0.228  0.340  0.476   38067   12263
+  1.43 com.cax.pmk.ext                               0.274  0.641  0.918    9880    1401
+  1.46 com.ominous.batterynotification               0.608  0.668  0.977   88444     288
+  1.47 org.jfo.app.makesomenoise                     0.275  0.647  0.951    2934    1156
   1.49 com.signalsense.app                           0.167  0.325  0.484   13193    1618
   1.50 com.clicc                                     0.264  0.216  0.325    1124     322
   1.51 io.github.installalogs                        0.442  0.293  0.441    6021     270
@@ -83,18 +135,34 @@ Method: tools/truth_compare.py (content_diff + coverage metrics), cont.978.
   1.58 org.darknetcrawler.mobile                     0.127  0.323  0.509   36404    1567
   1.60 it.danieleverducci.lunatracker                0.152  0.398  0.635    6917     475
   1.60 org.connectbot                                0.763  0.172  0.276    5401     116
+  1.62 ca.ramzan.virtuosity                          0.238  0.604  0.980    4500     105
+  1.65 com.yinmik.waterquality                       0.389  0.203  0.334    1634     107
+  1.68 com.sleeptimer                                0.494  0.246  0.414    2305     366
   1.87 app.simple.felicity                           0.394  0.525  0.980   45251     105
+  1.93 com.derpbiscuit.boop                          0.427  0.174  0.336   17695     275
   1.95 org.andstatus.app                             0.257  0.513  0.998   12470     115
   1.96 it.livetempo.app                              0.137  0.340  0.666    1249     660
   1.96 com.gasperpintar.smokingtracker               0.261  0.498  0.977     256     105
+  2.02 app.starlingmap                               0.467  0.224  0.453    3297     390
+  2.06 org.billthefarmer.crossword                   0.202  0.159  0.328    2395     638
+  2.21 com.git.amarradi.leafpad                      0.501  0.370  0.817    5114    1435
   2.21 in.digistorm.aksharam                         0.278  0.443  0.979    3462     105
+  2.35 com.upbad.apps.autonotify                     0.315  0.240  0.564    2591     469
   2.43 org.tengel.planisphere                        0.398  0.207  0.504   14967     795
   3.13 com.tortel.syslog                             0.434  0.167  0.523    2541     633
+  3.13 com.nickspatties.timeclock                    0.684  0.312  0.978    3991     105
   3.27 fr.ralala.hexviewer                           0.632  0.291  0.953     255     222
   3.33 org.zephyrsoft.sdbviewer                      0.570  0.104  0.346    1126     491
+  3.40 com.sunilpaulmathew.debloater                 0.406  0.117  0.398    2226     633
+  4.11 com.germainz.identiconizer                    0.582  0.081  0.333    1963     107
   4.50 countforme                                    0.233  0.104  0.468    7590    1282
+  4.77 io.github.fm_elpac.azi_demo                   0.294  0.205  0.978   18141     105
+  4.92 com.knirirr.beecount                          0.308  0.183  0.900    2880     747
   4.97 com.github.muellerma.nfcreader                0.189  0.189  0.939    2415     387
   5.07 com.dosse.speedtest                           0.301  0.072  0.365    1608     548
   5.11 io.rebble.charon                              0.368  0.090  0.460     799     363
-total compared: 85
+  5.28 app.snapfade                                  0.610  0.167  0.881     256     249
+  5.44 io.github.munzzyy.sepia                       0.681  0.180  0.979    3007     105
+  5.53 io.github.rickymohk.opendefault               0.672  0.176  0.973    1495     132
+total compared: 153
 ```
