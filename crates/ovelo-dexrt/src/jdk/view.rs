@@ -7791,6 +7791,18 @@ pub(crate) fn call(
                     );
                 }
             }
+            let msr_cls = crate::dbg_flag("OVELO_MSRDBG") && {
+                let c = class_of(vm, V::Ref(this));
+                c.contains("TabLayout") || c.contains("CoordinatorLayout") || c.contains("AppBarLayout")
+            };
+            if msr_cls {
+                eprintln!(
+                    "[msrdbg] arm h{this} {} has_virtual={} cache={} memo={} spec=({:#x},{:#x})",
+                    class_of(vm, V::Ref(this)),
+                    vm.has_dex_virtual(this, "onMeasure", &["I", "I"]),
+                    cache_hit, memo_hit, ws_raw, hs_raw
+                );
+            }
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(0));
@@ -7804,6 +7816,16 @@ pub(crate) fn call(
                     ],
                 );
                 pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                if msr_cls {
+                    eprintln!(
+                        "[msrdbg] arm-result h{this} ok={} setdim={:?} meas={}x{} err={:?}",
+                        r.is_ok(),
+                        pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v),
+                        pint(vm, this, P_MEAS_W) & 0x00FF_FFFF,
+                        pint(vm, this, P_MEAS_H) & 0x00FF_FFFF,
+                        r.as_ref().err().map(|_| "err")
+                    );
+                }
                 // Silent-corruption detector: a dex measure that returns
                 // cleanly but NEVER called setMeasuredDimension leaves the
                 // raw-spec preseed standing as the measured dim — full-height
