@@ -13814,8 +13814,9 @@ fn context_call(
             };
             if crate::dbg_flag("OVELO_TRACE_DRAW") {
                 eprintln!(
-                    "[ctx.getDrawable] class={class} args={:?} -> {r:?}",
-                    args.get(1)
+                    "[ctx.getDrawable] class={class} args={:?} -> {r:?} cls={}",
+                    args.get(1),
+                    crate::jdk::class_of(vm, r)
                 );
             }
             Some(Some(r))
@@ -17244,6 +17245,9 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // callers (ColorStateListInflaterCompat, …) branch on
                 // `tv.type`, so an unfilled value misroutes them.
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                if crate::dbg_flag("OVELO_VECDBG") {
+                    eprintln!("[vecdbg-gv] getValue res #{id:08x}");
+                }
                 // getValueForDensity(id, density, outValue, resolveRefs)
                 // has an extra density arg before the out TypedValue.
                 let tv_idx = if name == "getValueForDensity" { 3 } else { 2 };
@@ -17535,6 +17539,9 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
     } else {
         res_id as i32
     };
+    if crate::dbg_flag("OVELO_VECDBG") {
+        eprintln!("[vecdbg-fill] fill dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+    }
     // assetCookie must be nonzero for file-backed XML resources —
     // androidx's ResourceManagerInternal treats a zero cookie as
     // "not a real asset file" and abandons the XML inflation path,

@@ -8116,6 +8116,19 @@ impl Vm {
                     let cd = self.type_desc_of(ci).unwrap_or_else(|_| "???".to_string());
                     eprintln!("[getclass] recv={} -> ci={} {}", rd, ci, cd);
                 }
+                if ci == GX_NONE {
+                    // Host framework objects frequently carry types the
+                    // app dex never references (e.g. the platform
+                    // VectorDrawable an API-21+ device returns for a
+                    // vector resource). With no dex type index there is
+                    // no Obj::Class mirror — but the class object must
+                    // still exist, or getClass().getName() garbage fails
+                    // androidx's VectorDrawable self-test even though the
+                    // runtime handed back exactly what a real device
+                    // would. Fall back to the string-backed host form.
+                    let desc = jdk::class_of(self, this);
+                    return Ok(Some(jdk::class_obj(self, desc)));
+                }
                 Ok(Some(V::Ref(self.class_mirror(ci))))
             }
             ("Ljava/lang/String;", "length") => {
