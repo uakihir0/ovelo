@@ -8440,3 +8440,36 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
   row-deserialization dependencies. NOTE: the 393 fresh-boot baseline
   remains intact; canaries unaffected (gmdice 1158 exact post-fix).
   Repro: wipe data dir -> boot1 393 -> boot2 167 deterministically.
+
+## cont.951 — XML truth: toolbar style is "KeepassDXStyle.Toolbar.Transparent" with @color/transparent background (2026-12-10)
+
+- Layout probe (ctl_toolbar_layout_probe, now a permanent test-probe):
+  activity_entry's MaterialToolbar declares NO android:background — only
+  style=Reference(2131886476).
+- Style probe: 2131886476 = "KeepassDXStyle.Toolbar.Transparent" whose
+  background item = Reference(2131101002) = @color/transparent. The
+  design intent is a fully TRANSPARENT toolbar — the green comes from
+  the CollapsingToolbarLayout behind it.
+- Yet treedbg shows the toolbar with bgd=MaterialShapeDrawable + white.
+  Chain: inflation correctly resolves transparent — then the dex
+  MaterialToolbar/material3 constructor or the material3 elevation-
+  overlay machinery attaches a MaterialShapeDrawable with a white
+  colorSurface fill ON TOP of the transparent declaration. On real
+  Android material3 this same drawable exists — open question whether
+  real KeePassDX renders the top bar green (transparent win) or
+  surface-tinted (white-ish correct-ish). The pure 0xFFFFFF flat white
+  is wrong either way: material3 surface in this theme is the green-
+  tinted surface color visible in the rest of the screen, and the
+  oversized icon slabs are independent defects.
+- NEXT EXACT STEPS:
+  1. Verify what real KeePassDX material3 renders (screenshot refs) —
+     determines whether the fix is transparency-win or correct surface
+     tint resolution.
+  2. Either way: the MaterialShapeDrawable fill must resolve the theme
+     colorSurface WITH the elevation overlay (tinted), not flat white —
+     trace where the shape fill resolves during inflation-time attach
+     (not fillmine — the inflation attr chain per cont.950).
+  3. The oversized white nav/overflow icons remain the independent
+     vector-size defect family.
+- 538+ tests green, probes added as permanent test infrastructure,
+  everything pushed through cont.951.

@@ -1695,6 +1695,51 @@ mod chain_probe {
         }
     }
 
+    #[test]
+    fn toolbar_style_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let style = 2131886476u32;
+        eprintln!("style {style:#x} name={:?}", res.entry_name(style));
+        for attr in [0x10100d4u32, 0x7f0400c9, 0x7f04010e] {
+            eprintln!("  item {attr:#x} ({:?}) = {:?}", res.attr_name(attr), res.style_item(style, attr));
+        }
+        let colr = 2131101002u32;
+        eprintln!("bg color ref {colr:#x} name={:?} type={:?}", res.entry_name(colr), res.type_name(colr));
+        // scan ALL style items for background-ish attrs
+        for attr in 0x01010000u32..0x01010200u32 {
+            if let Some(ev) = res.style_item(style, attr) {
+                eprintln!("  fw-attr {attr:#x} {:?} = dt{:#x} data={:#x}", res.attr_name(attr), ev.data_type, ev.data);
+            }
+        }
+    }
+
+    #[test]
+    fn ctl_toolbar_layout_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // Scan layout ids in the app package space and print any document
+        // containing a Toolbar, with the toolbar element's attrs.
+        for id in 0x7f0a0000u32..0x7f0c0100u32 {
+            let Some(doc) = res.document(id) else { continue };
+            let doc: &[ovelo_apk::Element] = &doc;
+            let has_tb = doc.iter().any(|e| e.name.contains("Toolbar"));
+            if !has_tb { continue }
+            let nm = res.entry_name(id).unwrap_or("?");
+            eprintln!("layout {id:#x} {nm}:");
+            for el in doc {
+                if el.name.contains("Toolbar") || el.name.contains("CollapsingToolbar") {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("  d{} {} [{}]", el.depth, el.name, attrs.join(" "));
+                }
+            }
+        }
+    }
+
     #[allow(dead_code)]
     fn vector_intrinsic_setting_probe() {
         let home = std::env::var("HOME").unwrap();
