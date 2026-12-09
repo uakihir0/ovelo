@@ -963,7 +963,23 @@ pub(crate) fn call(
                 })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
-                    V::Ref(h) => match vm.heap.get(h) {
+                    V::Ref(h) => match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => {
+                            // File-backed source streams: the reader contract
+                            // decodes from the stream's CURRENT position —
+                            // eagerly consume the remainder. Without this arm
+                            // only Bytes-backed streams materialized, every
+                            // file-backed text read (HSQLDB .script, config
+                            // files) silently produced null lines.
+                            use std::io::Read as _;
+                            let mut rest = Vec::new();
+                            let _ = f.read_to_end(&mut rest);
+                            let s = String::from_utf8_lossy(&rest).into_owned();
+                            Some(ovelo_dex::utf16_units(&s))
+                        }
                         Some(Obj::Host {
                             state: HostState::Bytes(b, p),
                             ..
@@ -987,7 +1003,34 @@ pub(crate) fn call(
                             }
                             Some(ovelo_dex::utf16_units(&s))
                         }
-                        _ => None,
+                        // Dex-custom stream classes (HSQLDB's
+                        // InputStreamInterface wrappers et al) carry no
+                        // host bytes — drain them eagerly through virtual
+                        // single-byte reads. The reader design here is
+                        // already eager materialization, so this is
+                        // consistent; without it every text parse over a
+                        // dex stream silently yields null lines.
+                        _ => {
+                            let mut rest: Vec<u8> = Vec::new();
+                            let mut eof = false;
+                            while rest.len() < 64 * 1024 * 1024 && !eof {
+                                match vm.call_virtual_rt(h, "read", &[]) {
+                                    Ok(Some(V::I32(c))) if c >= 0 => {
+                                        rest.push(c as u8);
+                                    }
+                                    Ok(Some(V::I32(_))) => eof = true,
+                                    Ok(Some(V::Ref(0))) | Ok(None) => eof = true,
+                                    Ok(_) => eof = true,
+                                    Err(_) => eof = true,
+                                }
+                            }
+                            if rest.is_empty() {
+                                None
+                            } else {
+                                let s = String::from_utf8_lossy(&rest).into_owned();
+                                Some(ovelo_dex::utf16_units(&s))
+                            }
+                        }
                     },
                     _ => None,
                 }
@@ -3086,47 +3129,75 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     // repeated single-char reads through the ordinary
                     // delegation machinery — Reader.read() yields UTF-16
                     // code units or -1 at EOF.
+                    // Pop one UTF-16 unit straight from the inner reader's
+                    // materialized state. Virtual re-dispatch of read() on
+                    // the wrapper never reaches this delegation (method
+                    // resolution shadows it — zero delegate-read hits in
+                    // stream traces), so readLine must not depend on it.
+                    macro_rules! pop_unit {
+                        () => {{
+                            let direct = match vm.heap.get_mut(inner) {
+                                Some(Obj::Host {
+                                    state: HostState::Chars(data, pos, _),
+                                    ..
+                                }) => Some(if *pos < data.len() {
+                                    let ch = data[*pos] as i32;
+                                    *pos += 1;
+                                    ch
+                                } else {
+                                    -1
+                                }),
+                                Some(Obj::Host {
+                                    state: HostState::Bytes(data, pos),
+                                    ..
+                                }) => Some(if *pos < data.len() {
+                                    let b = data[*pos] as i32;
+                                    *pos += 1;
+                                    b
+                                } else {
+                                    -1
+                                }),
+                                _ => None,
+                            };
+                            match direct {
+                                Some(ch) => ch,
+                                None => match vm.call_virtual_rt(inner, "read", &[]) {
+                                    Ok(Some(V::I32(ch))) => ch,
+                                    _ => -1,
+                                },
+                            }
+                        }};
+                    }
+                    // EOF-with-no-chars yields null; a bare newline is a
+                    // valid EMPTY line. Conflating them made every blank
+                    // line look like end-of-stream — LineGroupReader then
+                    // abandoned the section parse at the license header's
+                    // trailing blank line and the lob schema map came out
+                    // empty (qz createSchema NPE).
+                    let mut hit_eof = false;
                     let mut units: Vec<u16> = Vec::new();
-                    let mut eof = false;
                     loop {
                         if units.len() >= 65536 {
                             break;
                         }
-                        let r = vm.call_virtual_rt(this, "read", &[]);
-                        match r {
-                            Ok(Some(V::I32(c))) if c >= 0 => {
-                                if c == 10 {
-                                    break;
-                                }
-                                if c == 13 {
-                                    // swallow a following LF if present —
-                                    // single-char readers can't unread, but
-                                    // the CRLF pair is the only 13-starting
-                                    // sequence in practice for the text
-                                    // formats this path serves.
-                                    if let Ok(Some(V::I32(n2))) =
-                                        vm.call_virtual_rt(this, "read", &[])
-                                    {
-                                        if n2 != 10 && n2 >= 0 {
-                                            units.push(n2 as u16);
-                                        }
-                                    }
-                                    break;
-                                }
-                                units.push(c as u16);
-                            }
-                            Ok(Some(V::I32(_))) | Ok(Some(V::Ref(0))) | Ok(None) => {
-                                eof = units.is_empty();
-                                break;
-                            }
-                            _ => {
-                                eof = units.is_empty();
-                                break;
-                            }
+                        let c = pop_unit!();
+                        if c < 0 {
+                            hit_eof = true;
+                            break;
                         }
+                        if c == 10 {
+                            break;
+                        }
+                        if c == 13 {
+                            let n2 = pop_unit!();
+                            if n2 != 10 && n2 >= 0 {
+                                units.push(n2 as u16);
+                            }
+                            break;
+                        }
+                        units.push(c as u16);
                     }
-                    let _ = eof;
-                    if units.is_empty() {
+                    if units.is_empty() && hit_eof {
                         return Ok(Some(Some(V::Ref(0))));
                     }
                     let line = String::from_utf16_lossy(&units);
