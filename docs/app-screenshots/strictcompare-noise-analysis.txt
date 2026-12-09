@@ -1,0 +1,195 @@
+strictcompare noise-corrected analysis (cont.866) — 192 measurable pairs
+columns: mean-diff | capture-colors | brightness-delta | verdict | package
+
+   11.2 |   174 |  55.3 | blank-or-sparse capture (real defect) | de.buttercookie.simbadroid
+   14.2 |   162 |  57.2 | blank-or-sparse capture (real defect) | com.aistra.hail
+   21.0 |   178 |  48.5 | blank-or-sparse capture (real defect) | com.pep1lo.bakerspercentagecalculator
+   23.3 |   274 |  52.8 | blank-or-sparse capture (real defect) | com.bobek.compass
+   25.3 |   114 |  55.6 | blank-or-sparse capture (real defect) | dev.patri9ck.a2ln
+   33.6 |   143 |  48.3 | blank-or-sparse capture (real defect) | com.harshalbhatia.whatsopen
+   34.4 |   120 |  50.2 | blank-or-sparse capture (real defect) | de.maniac103.squeezeclient
+   35.2 |   366 |  47.4 | blank-or-sparse capture (real defect) | com.mikifus.padland
+   35.6 |   267 |  53.5 | blank-or-sparse capture (real defect) | eu.mirkodi.swatchbeatclock
+   38.4 |   374 |  57.4 | blank-or-sparse capture (real defect) | com.opensetlist.app
+   39.7 |   310 |  47.1 | blank-or-sparse capture (real defect) | com.robertmengual.toberquizz
+   43.7 |   267 | 157.7 | blank-or-sparse capture (real defect) | com.plum0.jabralibre
+   44.4 |   323 |  47.4 | blank-or-sparse capture (real defect) | com.blueapps.egyptianwriter
+   44.9 |   124 |   8.5 | blank-or-sparse capture (real defect) | org.wentura.getflow
+   47.4 |   459 |  37.9 | good structural match | com.dtsykunov.pause
+   48.7 |   184 |  11.6 | blank-or-sparse capture (real defect) | io.github.vipaol.mobapp.game
+   49.1 |   266 |  53.3 | blank-or-sparse capture (real defect) | com.tharunbirla.fetchit
+   49.5 |   296 |  48.0 | blank-or-sparse capture (real defect) | com.k2040.escaagnellis
+   50.1 |   399 |  53.8 | blank-or-sparse capture (real defect) | dev.tagmacro
+   51.8 |   190 | 141.7 | blank-or-sparse capture (real defect) | biz.binarysolutions.vatcalculator
+   55.9 |   212 |  40.3 | blank-or-sparse capture (real defect) | de.miraisoft.wadoku
+   55.9 |   385 |  53.7 | blank-or-sparse capture (real defect) | fr.corenting.convertisseureurofranc
+   56.3 |   435 |  52.2 | good structural match | de.wivewa.android
+   58.1 |   378 |  50.2 | blank-or-sparse capture (real defect) | app.solyto
+   58.5 |   293 |  20.0 | blank-or-sparse capture (real defect) | com.bbzone.isitprime
+   59.0 |   238 |  60.5 | blank-or-sparse capture (real defect) | com.atr.hiit
+   59.5 |   313 |  55.2 | blank-or-sparse capture (real defect) | cn.ac.lz233.tarnhelm
+   62.5 |   465 |  50.3 | good structural match | com.darkempire78.opencalculator
+   63.0 |   685 |  15.6 | good structural match | de.hohnepeople.keepadb
+   63.7 |   260 |   4.9 | blank-or-sparse capture (real defect) | com.rama.teyin
+   67.1 |   319 |  42.2 | blank-or-sparse capture (real defect) | com.tserumula.dbcleanerforwhatsapp
+   68.2 |   151 |  10.7 | blank-or-sparse capture (real defect) | com.rama.mako
+   70.2 |   618 |  58.2 | good structural match | io.github.hathibelagal.mykanji
+   74.8 |   198 |  25.1 | blank-or-sparse capture (real defect) | nl.hansdezwart.bgclock
+   75.3 |   579 |  52.7 | good structural match | com.babytouchlock
+   75.4 |   326 |  49.6 | blank-or-sparse capture (real defect) | com.example.wiprober
+   76.2 |   530 |   0.0 | good structural match | de.duenndns.gmdice
+   78.4 |   467 |  64.7 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.thesis.yokatta
+   79.3 |   185 |   2.5 | blank-or-sparse capture (real defect) | systems.sieber.fsclock
+   82.6 |   124 |  32.8 | blank-or-sparse capture (real defect) | aah.mozart.usagedirectplus
+   83.6 |   110 |  12.8 | blank-or-sparse capture (real defect) | com.nfcalarmclock
+   84.0 |   356 |  74.0 | blank-or-sparse capture (real defect) | ch.pocketpc.nearbyglasses
+   87.1 |   529 |  56.2 | mid — state artifacts likely, verify visually | espero.jiofibatterynotifier
+   87.7 |   262 |  35.6 | blank-or-sparse capture (real defect) | com.kolloware.hypezigapp
+   90.7 |   743 |   3.8 | mid — state artifacts likely, verify visually | de.chadenas.cpudefense
+   91.6 |   586 |  39.1 | mid — state artifacts likely, verify visually | de.varengold.activeTAN
+   91.9 |   544 |  43.4 | mid — state artifacts likely, verify visually | com.otpextractor.secureotp
+   92.3 |   233 |  31.6 | blank-or-sparse capture (real defect) | com.rechnen.app
+   92.7 |   464 |  36.7 | mid — state artifacts likely, verify visually | com.github.gotify
+   92.7 |   342 |   1.7 | blank-or-sparse capture (real defect) | de.mwvb.blockpuzzle
+   92.8 |   491 |   8.9 | mid — state artifacts likely, verify visually | com.kingalex.kingpong
+   94.3 |   279 |   4.9 | blank-or-sparse capture (real defect) | biz.binarysolutions.healthybatterycharging
+   95.0 |   210 |   7.5 | blank-or-sparse capture (real defect) | com.koshai_limited.klock
+   95.2 |   292 |  29.7 | blank-or-sparse capture (real defect) | com.chess.clock
+   96.5 |   249 |  51.6 | blank-or-sparse capture (real defect) | simbio.se.nheengare
+   97.0 |   202 |  54.4 | blank-or-sparse capture (real defect) | com.lukeneedham.braillekeyboard
+   97.4 |   432 |  76.5 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.covertwogames.dozeoff.foss
+   98.9 |   367 |  35.0 | blank-or-sparse capture (real defect) | com.thirumalai.calllimiter
+   99.9 |   172 |  26.6 | blank-or-sparse capture (real defect) | com.vaudibert.canidrive
+  100.0 |   175 |  10.4 | blank-or-sparse capture (real defect) | de.chaosdorf.meteroid
+  102.0 |   314 |  22.7 | blank-or-sparse capture (real defect) | com.plexer0.nitter
+  102.8 |   103 |   0.3 | blank-or-sparse capture (real defect) | com.tasomaniac.openwith.floss
+  103.9 |   121 |  32.3 | blank-or-sparse capture (real defect) | grmpl.mk.stepandheightcounter
+  104.1 |   417 |  30.3 | mid — state artifacts likely, verify visually | com.upbad.apps.autonotify
+  104.9 |   441 |  47.2 | mid — state artifacts likely, verify visually | com.cliambrown.pilltime
+  105.4 |   520 |   7.3 | mid — state artifacts likely, verify visually | fr.guillaumevillena.opendnsupdater
+  105.8 |   324 |   8.7 | blank-or-sparse capture (real defect) | com.helloworld3003.livewallpaperdinogame
+  106.4 |   177 |  15.0 | blank-or-sparse capture (real defect) | de.tap.easy_xkcd
+  110.6 |   282 |  12.9 | blank-or-sparse capture (real defect) | com.secuso.torchlight2
+  111.2 |   364 |  49.8 | blank-or-sparse capture (real defect) | com.git.amarradi.leafpad
+  111.7 |   693 | 148.6 | theme-artifact (DayNight truth vs light probe — unmeasurable) | de.huepping.wortmuehle
+  113.8 |   262 |  18.1 | blank-or-sparse capture (real defect) | com.qralarm.app
+  114.3 |   569 |   4.9 | mid — state artifacts likely, verify visually | org.asafonov.blockbuster
+  114.5 |   118 |  18.6 | blank-or-sparse capture (real defect) | com.iyps
+  114.7 |   115 |  20.8 | blank-or-sparse capture (real defect) | eu.uwot.fabio.altcoinprices
+  115.5 |   505 |   2.0 | mid — state artifacts likely, verify visually | app.fedilab.nitterizeme
+  116.7 |   100 |  23.4 | blank-or-sparse capture (real defect) | tech.techlore.plexus
+  116.9 |   233 |  11.8 | blank-or-sparse capture (real defect) | sithakuru.sinhala.keyboard
+  118.4 |   293 |  29.3 | blank-or-sparse capture (real defect) | biz.binarysolutions.mindfulscale
+  119.6 |   307 |  33.9 | blank-or-sparse capture (real defect) | com.ml.proximitysensorfix
+  122.4 |   789 |  32.5 | mid — state artifacts likely, verify visually | com.uli.bokyfivavahana2
+  123.9 |   681 |   7.9 | mid — state artifacts likely, verify visually | de.cyberit.wasgeht
+  128.5 |    79 |   0.6 | blank-or-sparse capture (real defect) | ca.littlesvr.everyonestimetable
+  128.8 |   677 |  32.9 | mid — state artifacts likely, verify visually | com.anysoftkeyboard.theme.israel64
+  129.1 |   234 |  57.9 | blank-or-sparse capture (real defect) | evil.spin
+  130.4 |   270 |  46.6 | blank-or-sparse capture (real defect) | com.marktka.calculatorYou
+  132.4 |   521 |  44.2 | mid — state artifacts likely, verify visually | at.manuelbichler.octalsuntime
+  133.9 |   276 |  18.5 | blank-or-sparse capture (real defect) | com.akdev.nofbeventscraper
+  134.7 |   287 | 117.3 | blank-or-sparse capture (real defect) | biz.binarysolutions.weatherusa
+  136.2 |   271 |   9.5 | blank-or-sparse capture (real defect) | com.gianlu.dnshero
+  136.9 |   491 |  14.7 | mid — state artifacts likely, verify visually | com.mendhak.sheepyhorn
+  138.6 |   415 |  40.9 | mid — state artifacts likely, verify visually | com.github.timboode.statefulspeedometer
+  140.7 |  2619 |   8.7 | mid — state artifacts likely, verify visually | de.kaffeemitkoffein.feinstaubwidget
+  143.4 |   127 |  41.2 | blank-or-sparse capture (real defect) | com.robertmengual.open_pros_cons
+  144.7 |    91 | 178.2 | blank-or-sparse capture (real defect) | com.gyorog.polycal
+  149.3 |   145 |   9.5 | blank-or-sparse capture (real defect) | com.hardcodecoder.pulsemusic
+  150.9 |   233 |  22.3 | blank-or-sparse capture (real defect) | com.lloydtorres.stately
+  154.7 |   147 |  13.4 | blank-or-sparse capture (real defect) | com.blogspot.e_kanivets.moneytracker
+  156.3 |   321 | 137.5 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.ossturkish
+  156.4 |   313 |  19.0 | blank-or-sparse capture (real defect) | dev.spiegl.flyingcarpet
+  157.2 |   121 |   4.0 | blank-or-sparse capture (real defect) | com.giacomomensio.ricevapp
+  157.8 |   727 |   9.3 | large diff — verify visually before treating as defect | de.bahnvorhersage.app
+  158.1 |   415 |  79.9 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.vulnerabbity.geoperion
+  158.7 |   364 |   2.9 | blank-or-sparse capture (real defect) | com.miroir
+  159.8 |   179 |  26.1 | blank-or-sparse capture (real defect) | com.librelynx.lite
+  161.9 |   702 |   1.6 | large diff — verify visually before treating as defect | com.kingalexgilbert.kingpost
+  162.9 |   170 |  66.1 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.russian2
+  164.2 |   119 |   8.2 | blank-or-sparse capture (real defect) | com.fediphoto.lineage
+  165.9 |   150 |  11.8 | blank-or-sparse capture (real defect) | bou.amine.apps.readerforselfossv2.android
+  168.3 |   425 |  50.2 | large diff — verify visually before treating as defect | ch.cryptobit.letterbox
+  168.4 |   136 |   8.0 | blank-or-sparse capture (real defect) | com.antony.muzei.pixiv
+  169.4 |   290 |  71.3 | blank-or-sparse capture (real defect) | com.agatamessina.quandointv
+  173.1 |   381 | 135.3 | blank-or-sparse capture (real defect) | de.kaffeemitkoffein.tinyweatherforecastgermany
+  177.1 |   596 |  16.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.theme.three_d
+  183.8 |   288 |  70.9 | blank-or-sparse capture (real defect) | com.fmsys.snapdrop
+  187.0 |   303 |  40.1 | blank-or-sparse capture (real defect) | com.tacticmaster
+  187.9 |   299 |   6.0 | blank-or-sparse capture (real defect) | com.mohasi.glucoglance
+  188.0 |   514 |  13.7 | large diff — verify visually before treating as defect | org.herrlado.ask.languagepack.czech
+  188.4 |   246 |   0.0 | blank-or-sparse capture (real defect) | com.github.muellerma.mute_reminder
+  192.7 |   492 |  61.5 | theme-artifact (DayNight truth vs light probe — unmeasurable) | org.asafonov.monly
+  195.5 |   265 |  62.3 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.french
+  195.6 |   822 |  21.8 | large diff — verify visually before treating as defect | de.kaffeemitkoffein.imagepipe
+  198.0 |   383 |   1.0 | blank-or-sparse capture (real defect) | com.manimarank.websitemonitor
+  199.4 |   324 |  40.1 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlyboardgameclock
+  204.8 |   644 |  30.2 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.catalan
+  209.1 |   295 |  57.7 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlyminesweeper
+  211.0 |   448 |  38.9 | large diff — verify visually before treating as defect | com.trikset.gamepad2
+  213.3 |   622 |  69.4 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.anysoftkeyboard.languagepack.spain
+  216.1 |   433 |  54.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.indonesian
+  216.3 |   654 |  31.0 | large diff — verify visually before treating as defect | com.mlkyh.hertz
+  219.0 |   320 |  18.2 | blank-or-sparse capture (real defect) | com.dozingcatsoftware.bouncy
+  219.0 |   271 | 170.2 | blank-or-sparse capture (real defect) | host.stjin.anonaddy
+  219.6 |   340 |  54.2 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.german
+  223.8 |  1262 |  42.2 | large diff — verify visually before treating as defect | com.example.booklistingapk
+  224.5 |   340 |  83.1 | blank-or-sparse capture (real defect) | com.nishantboro.splititeasy
+  225.2 |   616 |  15.5 | large diff — verify visually before treating as defect | com.anysoftkeyboard.theme.classic_pc
+  226.1 |   140 |  30.9 | blank-or-sparse capture (real defect) | app.motionui.android
+  227.1 |   241 |  74.2 | blank-or-sparse capture (real defect) | com.mkulesh.micromath.plus
+  228.5 |   372 |  54.9 | blank-or-sparse capture (real defect) | com.DartChecker
+  230.1 |   373 | 153.9 | blank-or-sparse capture (real defect) | com.github.mofosyne.tagdrop
+  230.7 |   224 |  12.6 | blank-or-sparse capture (real defect) | br.com.gualandi.dailypill
+  231.8 |   407 |  54.1 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.dutch_oss
+  232.0 |   415 |  54.1 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.hungarian_oss
+  232.0 |   410 |  53.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.norwegian
+  235.9 |   683 |  87.7 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.knirirr.beecount
+  244.7 |   515 |  32.5 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.danish
+  255.0 |   309 |  33.9 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.ukrainian
+  262.7 |   806 |  12.2 | large diff — verify visually before treating as defect | com.cax.pmk.ext
+  268.7 |   189 |  14.9 | blank-or-sparse capture (real defect) | com.dozingcatsoftware.vectorcamera
+  270.0 |   179 | 116.3 | blank-or-sparse capture (real defect) | dev.konraditurbe.osmosis
+  272.6 |   303 |  59.4 | blank-or-sparse capture (real defect) | com.dozingcatsoftware.dodge
+  282.6 |   903 |  65.4 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.bri1.soundbored2
+  293.6 |   123 |  21.1 | blank-or-sparse capture (real defect) | one.scarecrow.games.OPMT
+  294.8 |   410 |  54.1 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.greek
+  300.8 |   350 |  10.9 | blank-or-sparse capture (real defect) | com.ktprograms.watertracker
+  301.6 |   318 |  17.3 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.theme.ics
+  322.8 |   145 |  93.4 | blank-or-sparse capture (real defect) | com.danhasting.radar
+  337.0 |   129 | 136.7 | blank-or-sparse capture (real defect) | de.tobiasbielefeld.searchbar
+  341.5 |   584 |  30.9 | large diff — verify visually before treating as defect | com.anysoftkeyboard.languagepack.arabic
+  342.6 |   296 | 126.5 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlysudoku
+  349.8 |   160 |  58.0 | blank-or-sparse capture (real defect) | com.timenotclocks.bookcase
+  377.3 |   244 |  82.0 | blank-or-sparse capture (real defect) | com.kazufukurou.nanji
+  394.6 |   277 | 128.3 | blank-or-sparse capture (real defect) | org.secuso.privacyfriendlynotes
+  395.7 |   120 |  76.8 | blank-or-sparse capture (real defect) | com.fsck.k9
+  398.0 |   320 |  77.3 | blank-or-sparse capture (real defect) | com.anysoftkeyboard.languagepack.portuguese
+  425.4 |   411 |  98.8 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.sbv.linkdroid
+  458.9 |   527 | 107.1 | theme-artifact (DayNight truth vs light probe — unmeasurable) | eu.woshicado.circletoshare
+  461.1 |   875 | 122.0 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.ericlowry.dnstoggle
+  495.6 |   465 | 114.5 | theme-artifact (DayNight truth vs light probe — unmeasurable) | art.tessell.editor
+  507.8 |  1389 | 119.9 | theme-artifact (DayNight truth vs light probe — unmeasurable) | app.vger.voyager
+  511.9 |   220 | 163.6 | blank-or-sparse capture (real defect) | com.apk.editor
+  535.5 |   380 | 127.9 | blank-or-sparse capture (real defect) | com.asdoi.quicktiles
+  564.7 |   243 | 136.9 | blank-or-sparse capture (real defect) | ch.tichu.counter
+  574.6 |   413 | 137.7 | theme-artifact (DayNight truth vs light probe — unmeasurable) | app.agneldev.kochitransitgo
+  574.8 |   455 | 143.4 | theme-artifact (DayNight truth vs light probe — unmeasurable) | app.chompass
+  575.7 |   203 | 140.9 | blank-or-sparse capture (real defect) | de.pritcloud.scalelauncher
+  581.5 |   456 | 150.0 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.yeapguy.volumescroll
+  590.5 |   355 | 142.4 | blank-or-sparse capture (real defect) | com.github.muellerma.coffee
+  597.5 |   733 | 148.3 | theme-artifact (DayNight truth vs light probe — unmeasurable) | de.pritcloud.appstow
+  602.3 |   663 | 147.3 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.binaryunit.aodled
+  602.8 |   319 | 151.9 | blank-or-sparse capture (real defect) | de.thefeiter.liedgutverzeichnis
+  603.5 |   182 | 155.5 | blank-or-sparse capture (real defect) | com.mrsep.ttlchanger
+  605.9 |   388 | 147.8 | blank-or-sparse capture (real defect) | deltazero.amarok.foss
+  608.1 |   277 | 151.7 | blank-or-sparse capture (real defect) | com.github.librerandonaut.librerandonaut
+  612.0 |   407 | 156.1 | theme-artifact (DayNight truth vs light probe — unmeasurable) | com.santiagorodriguez.countaway
+  614.1 |   361 | 157.5 | blank-or-sparse capture (real defect) | com.imi.smartedge.sidebar.panel
+  629.2 |   203 | 156.8 | blank-or-sparse capture (real defect) | com.github.sourzo.a_rithist
+  631.1 |   180 | 153.7 | blank-or-sparse capture (real defect) | com.dumberkit.calculator
+  635.1 |   246 | 159.4 | blank-or-sparse capture (real defect) | com.akylas.enforcedoze
+  637.5 |   148 | 159.0 | blank-or-sparse capture (real defect) | com.zygisk_enc.notivault
+  650.3 |   196 | 166.1 | blank-or-sparse capture (real defect) | app.xcy7e.contextium
+  670.7 |   204 | 167.3 | blank-or-sparse capture (real defect) | com.github.muellerma.prepaidbalance
