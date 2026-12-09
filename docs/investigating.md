@@ -9238,6 +9238,25 @@ locale is sometimes `en-us` and sometimes `en-US` (case differs!),
 numbering sometimes `1.png` sometimes `01.png`, and format sometimes
 `.jpg`. Harvesting must parse the package index page's `src=` attribute
 rather than constructing URLs.
+<<<<<<< HEAD
+>>>>>>> 725d2d66c7a4d1cc7396b07e70f597e5ce203e97
+
+## cont.974 — probe kpbg1 running for next window: bgdbg+treedbg capture of icon-button bg resolution (2026-12-10)
+
+- RESUME HERE: /tmp/kpbg1.log — probe launched with OVELO_BGDBG=1
+  OVELO_TREEDBG=1 on the current binary (all instrumentation through
+  cont.971). Extract: bgdbg lines for views whose frames match the
+  white-slab positions (top-right ~55x55 squares at the toolbar end,
+  bottom-right FAB area) — the bg_color resolution chain (P_BGCOLOR /
+  drawable_arm / bgres / attr / xmlstyle / backgroundTint) will show
+  exactly which arm produces the white.
+- Face fallback verified transparent for image buttons (widget.rs:867)
+  — the white must enter through info.bg_color itself, i.e. the capture-
+  side bg resolution in view.rs:3057-3271, not the widget fallback.
+- Everything pushed through cont.974; 541+ tests green.
+||||||| 32d6d786
+>>>>>>> 725d2d66c7a4d1cc7396b07e70f597e5ce203e97
+=======
 
 ## cont.956 — mundraub exit chain FULLY RESOLVED to scheduler-ordering leaf (parallel lane handoff)
 
@@ -9302,3 +9321,4 @@ TypedArray chain. Catalog-wide impact: material3 apps inflate these
 selectors for nearly every tinted widget. Benign noise in the same log:
 AppLocalesMetadataHolderService NameNotFound (expected/caught on device),
 makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
