@@ -4011,3 +4011,29 @@ Residual artifact inventory with sharpened positions:
    documented; the orange breadcrumb "1" chip bg=Some(-291840)=0xFFFB8C00
    orange is a TextView in the breadcrumb RecyclerView (may be correct
    material-chip rendering, unverified against the real app).
+
+## cont.846 — white corner slabs == nav/overflow button regions exactly (bg=None though)
+
+kp801 entry treedbg + BGDBG correlation:
+
+- Left slab x0-70,y35-95 ≈ nav AppCompatImageButton frame (0,4,96,60) —
+  96px wide (overstretched vs the ~48dp it should be).
+- Right slab x264-360 ≈ OverflowMenuButton parent-rel (105,0,201,56)
+  inside ActionMenuView abs (159,4,360,60) → abs x264-360 — EXACT match;
+  also 96px wide overstretched. ActionMenuView itself (159,4,360,60) is
+  201px wide — far wider than real items need.
+- BUT both buttons resolve bg=None in BGDBG — no view background paints
+  the slabs. MaterialToolbar bg=Some(16777215)=alpha-zero transparent
+  white (exonerated compositing-wise; middle band is green proof).
+- Therefore the slabs are painted by something inside the buttons that
+  covers them fully: strongest candidates now (a) the button's drawable
+  content (icon/ripple) rasterizing as a full-button white surface — the
+  ripple-family white-mining was removed for EXTRACTION, but the render
+  path may still paint ripples as opaque white when the drawable is
+  asked to draw; (b) the overstretched widths are themselves suspicious —
+  action item measure uses host guesswork for these dex-inflated menu
+  views. The width inflation (48→96) matches slab widths exactly, so
+  whatever paints them is sized by the same broken measure.
+- Next discriminator: render-path instrumentation — log when a
+  RippleDrawable/vector is drawn white, or disable ripple drawing in a
+  probe build (experiment flag) and see if the slabs vanish.
