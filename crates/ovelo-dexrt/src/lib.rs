@@ -5494,6 +5494,39 @@ impl Vm {
                     changed = true;
                 }
             }
+            // WindowRoot measure driver: nothing else measures popup
+            // roots added through WindowManager.addView — the activity
+            // tree has its own driver, dialogs have layout_dialog_root,
+            // but compose popups (selection handles, toolbars, dropdowns)
+            // sat zero-framed forever. Measure wrap-style at most the
+            // window (AOSP sizes these windows to their LayoutParams,
+            // WRAP_CONTENT in the compose case) and lay out at the
+            // origin; the P_POPUP_XY translation below positions the
+            // result. Rescue-only: a root with a valid frame is left to
+            // the dex/compose measure machinery undisturbed.
+            if matches!(jdk::pseudo_get(self, r, jdk::view::P_POPUP_ROOT), Some(V::Ref(o)) if o != 0)
+            {
+                let unframed = match self.dex_view_frame(r) {
+                    Some((l, t, rr, b)) => rr - l <= 0 || b - t <= 0,
+                    None => true,
+                };
+                if unframed {
+                    let (ww, wh) = self.window_size;
+                    let spec_w = (0x8000_0000u32 as i32) | ww;
+                    let spec_h = (0x8000_0000u32 as i32) | wh;
+                    let _ = self.call_virtual(r, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+                    let mw = jdk::view::pint(self, r, jdk::view::P_MEAS_W) & 0x00ff_ffff;
+                    let mh = jdk::view::pint(self, r, jdk::view::P_MEAS_H) & 0x00ff_ffff;
+                    if mw > 0 && mh > 0 {
+                        let _ = self.call_virtual(
+                            r,
+                            "layout",
+                            &[V::I32(0), V::I32(0), V::I32(mw), V::I32(mh)],
+                        );
+                        changed = true;
+                    }
+                }
+            }
             if jdk::view::ensure_subtree_frames(self, r) {
                 changed = true;
             }
