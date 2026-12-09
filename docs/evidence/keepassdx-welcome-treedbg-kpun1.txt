@@ -1,0 +1,120 @@
+[treedbg]       h7501 Landroid/widget/FrameLayout; vis=0 frame=Some((0, 48, 360, 196)) text=None bg=None bgd=-
+[treedbg]        h7506 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((10, 0, 350, 148)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h7688 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]          h7765 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 0, 48, 48)) text=None bg=None bgd=-
+[treedbg]          h7808 Landroid/widget/LinearLayout; vis=1 frame=Some((66, 0, 406, 63)) text=None bg=None bgd=-
+[treedbg]           h7836 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 8, 59, 23)) text=Some("Modified") bg=None bgd=-
+[treedbg]           h7871 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 23, 167, 63)) text=Some("2026-12-06 00:14") bg=None bgd=-
+[treedbg]          h7905 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((251, 35, 591, 63)) text=Some("1.44 KB") bg=None bgd=-
+[treedbg]          h7963 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((0, 100, 48, 148)) text=None bg=None bgd=-
+[treedbg]          h8005 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((48, 63, 340, 148)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]      h8712 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 56, 360, 144)) text=None bg=Some(-1706268) bgd=-
+[treedbg]       h8716 Landroid/widget/ViewSwitcher; vis=1 frame=Some((10, 0, 350, 80)) text=None bg=None bgd=-
+[treedbg]        h8722 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h8904 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h8978 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((18, 0, 358, 80)) text=Some("/document/primar") bg=None bgd=-
+[treedbg]          h9036 Landroidx/appcompat/widget/AppCompatCheckBox; vis=1 frame=Some((204, 16, 292, 64)) text=None bg=None bgd=-
+[treedbg]          h9106 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]        h9145 Lcom/google/android/material/card/MaterialCardView; vis=0 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h9326 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h9400 Landroidx/appcompat/widget/AppCompatEditText; vis=1 frame=Some((24, 0, 364, 80)) text=None bg=None bgd=-
+[treedbg]          h9456 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]       h9495 Landroid/widget/FrameLayout; vis=0 frame=Some((0, 80, 360, 228)) text=None bg=None bgd=-
+[treedbg]        h9500 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((10, 0, 350, 148)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h9682 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]          h9756 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 0, 48, 48)) text=None bg=None bgd=-
+[treedbg]          h9799 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]           h9827 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 60, 340, 208)) text=Some("Modified") bg=None bgd=-
+[treedbg]           h9862 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 75, 340, 223)) text=None bg=None bgd=-
+[treedbg]          h9896 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((292, -27, 632, 0)) text=Some("0 B") bg=None bgd=-
+[treedbg]          h9953 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((0, 100, 48, 148)) text=None bg=None bgd=-
+[treedbg]          h9992 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((48, 0, 340, 148)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]      h10749 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 144, 360, 232)) text=None bg=Some(-1706268) bgd=-
+[treedbg]       h10753 Landroid/widget/ViewSwitcher; vis=1 frame=Some((10, 0, 350, 80)) text=None bg=None bgd=-
+[treedbg]        h10759 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h10941 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h11015 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((18, 0, 358, 80)) text=Some("/document/primar") bg=None bgd=-
+[treedbg]          h11073 Landroidx/appcompat/widget/AppCompatCheckBox; vis=1 frame=Some((204, 16, 292, 64)) text=None bg=None bgd=-
+[treedbg]          h11143 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]        h11182 Lcom/google/android/material/card/MaterialCardView; vis=0 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h11363 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h11437 Landroidx/appcompat/widget/AppCompatEditText; vis=1 frame=Some((24, 0, 364, 80)) text=None bg=None bgd=-
+[treedbg]          h11493 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]       h11532 Landroid/widget/FrameLayout; vis=0 frame=Some((0, 80, 360, 228)) text=None bg=None bgd=-
+[treedbg]        h11537 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((10, 0, 350, 148)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h11719 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]          h11793 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 0, 48, 48)) text=None bg=None bgd=-
+[treedbg]          h11836 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]           h11864 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 60, 340, 208)) text=Some("Modified") bg=None bgd=-
+[treedbg]           h11899 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 75, 340, 223)) text=None bg=None bgd=-
+[treedbg]          h11933 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((292, -27, 632, 0)) text=Some("0 B") bg=None bgd=-
+[treedbg]          h11990 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((0, 100, 48, 148)) text=None bg=None bgd=-
+[treedbg]          h12029 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((48, 0, 340, 148)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]      h15287 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 232, 360, 320)) text=None bg=Some(-1706268) bgd=-
+[treedbg]       h15291 Landroid/widget/ViewSwitcher; vis=1 frame=Some((10, 0, 350, 80)) text=None bg=None bgd=-
+[treedbg]        h15297 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h15479 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h15553 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((18, 0, 358, 80)) text=Some("/document/primar") bg=None bgd=-
+[treedbg]          h15611 Landroidx/appcompat/widget/AppCompatCheckBox; vis=1 frame=Some((204, 16, 292, 64)) text=None bg=None bgd=-
+[treedbg]          h15681 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]        h15720 Lcom/google/android/material/card/MaterialCardView; vis=0 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h15901 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h15975 Landroidx/appcompat/widget/AppCompatEditText; vis=1 frame=Some((24, 0, 364, 80)) text=None bg=None bgd=-
+[treedbg]          h16031 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]       h16070 Landroid/widget/FrameLayout; vis=0 frame=Some((0, 80, 360, 228)) text=None bg=None bgd=-
+[treedbg]        h16075 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((10, 0, 350, 148)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h16257 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]          h16331 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 0, 48, 48)) text=None bg=None bgd=-
+[treedbg]          h16374 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]           h16402 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 60, 340, 208)) text=Some("Modified") bg=None bgd=-
+[treedbg]           h16437 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 75, 340, 223)) text=None bg=None bgd=-
+[treedbg]          h16471 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((292, -27, 632, 0)) text=Some("0 B") bg=None bgd=-
+[treedbg]          h16528 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((0, 100, 48, 148)) text=None bg=None bgd=-
+[treedbg]          h16567 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((48, 0, 340, 148)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]      h18091 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 320, 360, 408)) text=None bg=Some(-1706268) bgd=-
+[treedbg]       h18095 Landroid/widget/ViewSwitcher; vis=1 frame=Some((10, 0, 350, 80)) text=None bg=None bgd=-
+[treedbg]        h18101 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h18283 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h18357 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((18, 0, 358, 80)) text=Some("/document/primar") bg=None bgd=-
+[treedbg]          h18415 Landroidx/appcompat/widget/AppCompatCheckBox; vis=1 frame=Some((204, 16, 292, 64)) text=None bg=None bgd=-
+[treedbg]          h18485 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]        h18524 Lcom/google/android/material/card/MaterialCardView; vis=0 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h18705 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 80)) text=None bg=None bgd=-
+[treedbg]          h18779 Landroidx/appcompat/widget/AppCompatEditText; vis=1 frame=Some((24, 0, 364, 80)) text=None bg=None bgd=-
+[treedbg]          h18835 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 16, 340, 64)) text=None bg=None bgd=-
+[treedbg]       h18874 Landroid/widget/FrameLayout; vis=0 frame=Some((0, 80, 360, 228)) text=None bg=None bgd=-
+[treedbg]        h18879 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((10, 0, 350, 148)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h19061 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]          h19135 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 0, 48, 48)) text=None bg=None bgd=-
+[treedbg]          h19178 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]           h19206 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 60, 340, 208)) text=Some("Modified") bg=None bgd=-
+[treedbg]           h19241 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 75, 340, 223)) text=None bg=None bgd=-
+[treedbg]          h19275 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((292, -27, 632, 0)) text=Some("0 B") bg=None bgd=-
+[treedbg]          h19332 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((0, 100, 48, 148)) text=None bg=None bgd=-
+[treedbg]          h19371 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((48, 0, 340, 148)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]      h20956 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 408, 360, 464)) text=None bg=Some(-1706268) bgd=-
+[treedbg]       h20960 Landroid/widget/ViewSwitcher; vis=1 frame=Some((10, 0, 350, 48)) text=None bg=None bgd=-
+[treedbg]        h20966 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((0, 0, 340, 48)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h21148 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 48)) text=None bg=None bgd=-
+[treedbg]          h21222 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((18, 14, 358, 34)) text=Some("keepass.kdbx") bg=None bgd=-
+[treedbg]          h21280 Landroidx/appcompat/widget/AppCompatCheckBox; vis=1 frame=Some((204, 0, 292, 48)) text=None bg=None bgd=-
+[treedbg]          h21350 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 0, 340, 48)) text=None bg=None bgd=-
+[treedbg]        h21389 Lcom/google/android/material/card/MaterialCardView; vis=0 frame=Some((0, 0, 340, 48)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h21570 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 48)) text=None bg=None bgd=-
+[treedbg]          h21644 Landroidx/appcompat/widget/AppCompatEditText; vis=1 frame=Some((24, 0, 364, 48)) text=None bg=None bgd=-
+[treedbg]          h21700 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((292, 0, 340, 48)) text=None bg=None bgd=-
+[treedbg]       h21739 Landroid/widget/FrameLayout; vis=0 frame=Some((0, 48, 360, 196)) text=None bg=None bgd=-
+[treedbg]        h21744 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((10, 0, 350, 148)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]         h21926 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 340, 148)) text=None bg=None bgd=-
+[treedbg]          h22000 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 0, 48, 48)) text=None bg=None bgd=-
+[treedbg]          h22043 Landroid/widget/LinearLayout; vis=1 frame=Some((66, 0, 406, 63)) text=None bg=None bgd=-
+[treedbg]           h22071 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 8, 59, 23)) text=Some("Modified") bg=None bgd=-
+[treedbg]           h22106 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 23, 167, 63)) text=Some("2026-12-05 03:54") bg=None bgd=-
+[treedbg]          h22140 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((251, 35, 591, 63)) text=Some("2.09 KB") bg=None bgd=-
+[treedbg]          h22197 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((0, 100, 48, 148)) text=None bg=None bgd=-
+[treedbg]          h22236 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((48, 63, 340, 148)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]    h3111 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 720, 360, 780)) text=None bg=Some(-1706268) bgd=-
+[treedbg]     h3209 Landroidx/constraintlayout/widget/Guideline; vis=0 frame=Some((180, 0, 540, 60)) text=None bg=None bgd=-
+[treedbg]     h3269 Lcom/google/android/material/button/MaterialButton; vis=1 frame=Some((0, 0, 360, 60)) text=Some("Create new vault") bg=Some(0) bgd=RippleDrawable; bmp24x24 opaque165/576 white165
+[treedbg]     h3583 Lcom/google/android/material/button/MaterialButton; vis=1 frame=Some((180, 0, 540, 60)) text=Some("Open existing va") bg=Some(-12345273) bgd=RippleDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h3877 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=Some((0, 0, 360, 780)) text=Some("Screenshot mode") bg=Some(-8170240) bgd=-
