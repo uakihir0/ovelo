@@ -6287,3 +6287,28 @@ intrinsic hand-off in measure. ALSO note the toolbar bg is still
 16777215)) — the white band over the green AppBar persists as a
 separate leaf. The window_size invalidation fix is correct regardless
 and stays. Regression test count: 531+1 dexrt, 28 framework.
+
+## cont.905 — vector intrinsic fix insufficient: the 96px widths persist — coordinate-space mixed units are the deeper root
+
+kp855 verification: toolbar children STILL wide (nav 96px, overflow 96,
+title pair overflow x=519) even after vectors report logical intrinsic
+sizes. So the width does NOT come (only) from drawable intrinsics.
+Reframed theory — the layout coordinate space is mixed: match-parent
+containers span exactly 360 (logical points) while wrap-content
+children measure in what looks like PHYSICAL pixels (48dp x density-2
+= 96px). The presenter buffer is hardcoded 2x (main.rs comment), the
+window is 360pt logical = 720 retina px. If dp→px conversion inside
+dex measure paths uses density 2.0 while the offered width specs are
+logical 360, the tree mixes units exactly as observed: parents
+constrain to 360, children measure to physical sizes and overflow.
+DESIGN INTENT per the main.rs comment is LOGICAL throughout — so the
+bug is any density != 1.0 inside the dex-facing dp conversion.
+NEXT: find every dp→px conversion fed to dex code — typed_px uses
+DENSITY=1.0, but check (a) dimen resolution through Resources.
+getDimension/getDimensionPixelSize host arms, (b) DisplayMetrics
+density/densityDpi/scaledDensity values handed to dex (grep
+densityDpi — if it reports 320/420 instead of 160, every dex-side
+px computation doubles), (c) TypedValue.applyDimension host arm.
+DisplayMetrics is the prime suspect: dex code computes sizes as
+`dp * metrics.density` itself, so metrics.density MUST be 1.0 in the
+logical-space design regardless of the retina backing.
