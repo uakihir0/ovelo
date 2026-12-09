@@ -1192,6 +1192,19 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
 }
 
 fn entry_color(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue) -> Option<u32> {
+    entry_color_depth(res, ev, 0)
+}
+
+fn entry_color_depth(
+    res: &crate::res::ApkResources,
+    ev: &ovelo_apk::arsc::EntryValue,
+    depth: u32,
+) -> Option<u32> {
+    // Selector item colors chain back through reference hops; a cyclic
+    // color resource must not recurse without bound.
+    if depth > 6 {
+        return None;
+    }
     // TYPE_REFERENCE chains are walked iteratively — a cyclic or
     // self-referencing color resource must not recurse without bound.
     let mut ev = ev;
@@ -1199,15 +1212,101 @@ fn entry_color(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue)
         match ev.data_type {
             0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
             // `android.R.color` ids live outside the app table.
-            0x01 => match res.entry_value(ev.data) {
-                Some(next) => ev = next,
-                None => return crate::res::framework_color(ev.data),
-            },
-            0x03 => return ev.string.as_deref().and_then(parse_color),
+            0x01 => {
+                // `Resources.getColor` on an XML color state list yields its
+                // resting-state (enabled, unpressed) item color — M3 widget
+                // styles route backgroundTint through such selectors.
+                if let Some(c) = csl_resting_color_depth(res, ev.data, depth + 1) {
+                    return Some(c);
+                }
+                match res.entry_value(ev.data) {
+                    Some(next) => ev = next,
+                    None => return crate::res::framework_color(ev.data),
+                }
+            }
+            0x03 => {
+                return ev
+                    .string
+                    .as_deref()
+                    .and_then(parse_color)
+                    .or_else(|| csl_resting_color_depth(res, ev.data, depth + 1));
+            }
             _ => return None,
         }
     }
     None
+}
+
+/// Resting-state color of an XML `<selector>` color state list: positive
+/// state constraints other than `state_enabled` never match the resting
+/// state, negative constraints and the unqualified default item do. The
+/// item colors themselves may chain further references.
+fn csl_resting_color_depth(res: &crate::res::ApkResources, res_id: u32, depth: u32) -> Option<u32> {
+    if depth > 6 {
+        return None;
+    }
+    // Only `res/color*` files can be color state lists — without this gate
+    // every reference chase parses the whole drawable/layout XML corpus.
+    let path = res.file_path(res_id)?;
+    if !path.starts_with("res/color") || !path.ends_with(".xml") {
+        return None;
+    }
+    let els = res.document(res_id)?;
+    els.iter().find(|e| e.depth == 0 && e.name == "selector")?;
+    // First matching item in document order wins, exactly as Android's
+    // ColorStateList state matching does.
+    let mut found: Option<&ovelo_apk::manifest::Element> = None;
+    for item in els.iter().filter(|e| e.depth == 1 && e.name == "item") {
+        let mut matches = true;
+        for a in &item.attrs {
+            if !a.name.starts_with("state_") {
+                continue;
+            }
+            let positive =
+                matches!(a.value, ovelo_apk::manifest::Value::Bool(true) | ovelo_apk::manifest::Value::Int(1));
+            if positive && a.name != "state_enabled" {
+                matches = false;
+                break;
+            }
+        }
+        if matches {
+            found = Some(item);
+            break;
+        }
+    }
+    let item = found?;
+    match item.android("color") {
+        Some(ovelo_apk::manifest::Value::Reference(id)) => {
+            // Flat literal chase only: selector item colors in practice are
+            // direct colors or one reference hop to one. Routing back through
+            // the full entry_color recursion multiplies document parses
+            // exponentially (depth × breadth) and wedges the first frame.
+            let mut cur = *id;
+            let mut out = None;
+            for _ in 0..4 {
+                let next = res.entry_value(cur).cloned();
+                match next {
+                    Some(ev) if (0x1c..=0x20).contains(&ev.data_type) || ev.data_type == 0x10 || ev.data_type == 0x11 => {
+                        out = Some(ev.data);
+                        break;
+                    }
+                    Some(ev) if ev.data_type == 0x01 => cur = ev.data,
+                    Some(ev) if ev.data_type == 0x02 => {
+                        // `?attr/colorPrimary` hops are the common M3 case and
+                        // resolve through the theme — leave those to the
+                        // caller's own themed resolution; absent here.
+                        out = None;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            out
+        }
+        Some(ovelo_apk::manifest::Value::Int(c)) => Some(*c as u32),
+        Some(ovelo_apk::manifest::Value::Str(s)) => parse_color(s),
+        _ => None,
+    }
 }
 
 /// Stroke `(argb, width_px)` for a `<shape>` drawable, following an

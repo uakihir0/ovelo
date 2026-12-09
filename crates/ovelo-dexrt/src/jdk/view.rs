@@ -1300,7 +1300,19 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     } else {
         return None;
     };
-    let out = theme_style_ref(vm.apk_res.as_ref()?, theme, attr);
+    let res = vm.apk_res.as_ref()?;
+    let mut out = theme_style_ref(res, theme, attr);
+    // MaterialComponentsViewInflater inflates `<Button>` as a MaterialButton
+    // whose defStyleAttr is `materialButtonStyle` — a library attr merged into
+    // the app namespace (per-apk id, hence the by-name lookup). When the theme
+    // provides it, it shadows the framework buttonStyle resolution above.
+    if attr == 0x0101_0048 {
+        if let Some(mattr) = res.attr_id_named("materialButtonStyle") {
+            if let Some(m) = theme_style_ref(res, theme, mattr) {
+                out = Some(m);
+            }
+        }
+    }
     if crate::dbg_flag("OVELO_BGDBG") {
         eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={theme:#x} -> style={out:?}");
     }
@@ -2241,7 +2253,18 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                 });
                         }
                         themed_widget_style_in(vm, &desc, view_theme(vm, h))
-                            .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
+                            .and_then(|style| {
+                                style_attr_color(vm, style, 0x0101_00d4).or_else(|| {
+                                    // M3/MaterialComponents widget styles carry the
+                                    // fill in backgroundTint (filled button container
+                                    // = colorPrimary) rather than a flat-color
+                                    // android:background drawable.
+                                    vm.apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.attr_id_named("backgroundTint"))
+                                        .and_then(|tint| style_attr_color(vm, style, tint))
+                                })
+                            })
                     }),
             })
         }
