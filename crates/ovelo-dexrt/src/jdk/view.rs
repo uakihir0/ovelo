@@ -2281,6 +2281,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 },
                 _ => None,
             };
+            if bgdbg && pseudo_get(vm, h, P_BACKGROUND_DRAWABLE).is_some() {
+                eprintln!("[bgdbg] h{h} {desc} drawable_arm -> {drawable_color:?}");
+            }
+            if bgdbg && pseudo_get(vm, h, P_BGRES).is_some() {
+                eprintln!("[bgdbg] h{h} {desc} bgres_arm present");
+            }
             drawable_color.or_else(|| match pseudo_get(vm, h, P_BGRES) {
                 Some(v) => color_v(vm, v),
                 None => attr_find(vm, h, "background")
@@ -2293,6 +2299,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     })
                     .or_else(|| match attr_find(vm, h, "style") {
                         Some(V::I32(style)) if style > 0 => {
+                            if bgdbg {
+                                eprintln!("[bgdbg] h{h} {desc} xmlstyle arm style={style:#x}");
+                            }
                             style_attr_color(vm, style as u32, 0x0101_00d4)
                                 .or_else(|| {
                                     // Appcompat styles key the same concept
@@ -11514,6 +11523,21 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
             eprintln!("[viewdbg]   ta_noset {name}");
         }
         if let Some(V::Ref(set_h)) = pseudo_get(vm, h, P_TA_SET) {
+            let anchor_dbg = name.contains("nchor")
+                && std::env::var("OVELO_TRACE_FIELD").map(|v| v == "anchor").unwrap_or(false);
+            if anchor_dbg {
+                let desc = match vm.heap.get(set_h) {
+                    Some(Obj::Host { state: HostState::Map(m), .. }) => {
+                        let keys: Vec<String> = m.iter().filter_map(|(k, _)| sv(vm, *k)).collect();
+                        format!("Map keys={keys:?}")
+                    }
+                    Some(Obj::Host { state: HostState::Xml { .. }, .. }) => "Xml".into(),
+                    Some(Obj::Host { desc, .. }) => format!("Host {desc}"),
+                    Some(_) => "nonhost".into(),
+                    None => "dangling".into(),
+                };
+                eprintln!("[tatrace] lookup {name} set h{set_h} = {desc}");
+            }
             if let Some(Obj::Host {
                 state: HostState::Map(m),
                 ..
