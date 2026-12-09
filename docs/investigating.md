@@ -3467,3 +3467,25 @@ computation + toolbar title textview measurement inside pinned CTL —
 both are dex-layout/font-metrics correctness issues, not state issues.
 DEPRIORITIZED as high-cost cosmetic; the evidence chain is fully
 banked for a future metrics pass.
+
+## cont.829 — handoff: white-block geometry observations (2026-12-09)
+
+kp787 treedbg at entry screen: copy/visibility ImageButtons all carry
+bg=None (the ContextThemeWrapper fix holds — white small boxes stay
+fixed). REMAINING white artifacts in the kp787 screenshot:
+- a row of large white rectangular segments across the toolbar band
+  (y~30-90, full width in sections) — NOT small icon ripples; bigger
+  area fills. Unidentified — candidates: CTL expanded-area background,
+  AppBarLayout background, or window-level decor painting. Next: dump
+  the toolbar-band subtree specifically (the tail-90 of treedbg misses
+  it — grep the full dump for AppBarLayout/CollapsingToolbar frames).
+- two thin white vertical strips from y~705 to the bottom edge at x~78
+  and x~258 — note the bottom TabLayout tab imageviews sit at x=78 and
+  x=258 exactly (tab width 180 each) — strong spatial correlation:
+  suspect the tab strip or its separators drawing white, or the
+  SlidingTabIndicator. Cheap first check: what bg do the TabView /
+  SlidingTabIndicator rows carry (visible in the tail-90 dump: TabLayout
+  bg=Some(-1706268), indicator bg=None).
+kp787 probe still alive at entry screen at handoff; kpscript12 +
+fixed-time harness continue to work post-perf-fix (~20min to entry in
+this run — slower than the 4min best case; boot variance persists).
