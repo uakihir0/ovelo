@@ -9780,3 +9780,38 @@ own mach-exc setup line — no exception, no stub storm, no dex activity.
 Consistent with splash-screen delayed-navigation never firing (coroutine
 delay / handler timing family — scheduler lane). Not a boot defect in
 the classic sense: the process is alive, the navigation never happens.
+
+## cont.986 — setFillColor arm NEVER fires on welcome screen: zero fillcolor/tintset opsdbg hits; defloc-notype spams 406x with ci=GX_NONE (2026-12-10)
+
+- kpun4 OPSDBG probe: ZERO `[fillcolor]` hits, zero `[tintset]` hits
+  across the whole welcome-screen run — yet rows paint black and the
+  earlier mining sometimes succeeded (8/91 with correct ffdcf1db).
+  Deduction: card fills on the welcome screen never transit the
+  instrumented setFillColor arm. Either (a) fills are set in the
+  dex constructor path with a different mechanism (direct field or
+  ColorStateList ctor arg), or (b) the arm misses because the receiver
+  class dispatches elsewhere (subclass/signature variant), or (c)
+  MaterialCardViewHelper draws color directly without a shape fill.
+- defloc-notype fires 406 times with ci=0xffffffffffffffff = GX_NONE —
+  host-materialized objects carry the GX_NONE sentinel (alloc_host
+  writes it when type_index_of misses). Expected for host objects;
+  the spam is benign but noisy. CONSIDER: suppress logging for
+  ci==GX_NONE or resolve host-class objects properly.
+- NEXT EXACT STEPS (ordered):
+  1. Grep the setFillColor dispatch arm for its class/signature keys;
+     check coverage of (a) ColorStateList-arg variant, (b) int-arg
+     variant, (c) subclasses of MaterialShapeDrawable. One probe with
+     METHDBG filtering setFillColor shows which class the dex actually
+     invokes it on and whether dispatch misses.
+  2. If the arm coverage is fine, the fill genuinely is never set —
+     meaning the black comes from construction-time default state:
+     read the MaterialShapeDrawable decompiled constructor flow —
+     fill defaults to the paint color BLACK (Paint() default color is
+     0xff000000!) if setFillColor never runs. THIS IS THE LEADING
+     THEORY: dex Paint defaults black, fills never applied because
+     the shaping/attr resolution chain threw or no-opped earlier
+     (consistent with chainwalk-dead defloc-notype spam!). The black
+     slabs = default black Paint never overridden.
+  3. Verify by tracing the MaterialCardView constructor: does its
+     cardBackgroundColor attr resolution throw (TRACE_THROW)?
+- 548 tests green; pushed through cont.986.
