@@ -6984,3 +6984,20 @@ for appcompat apps vs near-instant on real devices.
   suggests both copies draw. TextInputLayout's collapsing hint shares
   CollapsingTextHelper machinery with the toolbar title family — possible
   common root with the title 10px divergence.
+
+## cont.923 — unlock form squashed to 12px: ConstraintLayout measure collapse (2026-12-10)
+
+kp-unlock treedbg evidence: the ENTIRE unlock form chain measures 12px
+wide — KeyFileSelectionView (0,0,12,100), ConstraintLayout (0,0,12,100),
+TextInputLayout (0,0,12,100), TextInputEditText (0,4,12,100), parent
+RelativeLayouts 100 wide but children 12. The label-overlap visual is
+downstream of the squash: hint+text compress into a 12px column and
+render overlapping. Root suspect: androidx ConstraintLayout's dex
+constraint solver measure path collapses widths to minimums — either
+the solver arithmetic hits unimplemented bits and zeroes out, or
+match_constraint (0dp) widths resolve to min instead of spreading.
+This is the SAME family as the unlock screen's historical measure
+troubles (cont.729ish) but now precisely localized to ConstraintLayout.
+Next: mcdbg/msrdbg probe on the unlock screen focused on
+ConstraintLayout handles — check whether the solver runs at all
+(has_virtual) and what spec offers it makes to children.
