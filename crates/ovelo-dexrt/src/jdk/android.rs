@@ -17638,10 +17638,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // arsc type ids are 1-based, so a literal whose
                     // type byte is 0 (e.g. color 0x7f00_0000) is a
                     // value, not a reference.
-                    V::I32(id) if (id as u32) >> 24 == 0x7f && (id as u32) >> 16 & 0xff != 0 => {
+                    V::I32(id)
+                        if ((id as u32) >> 24 == 0x7f && (id as u32) >> 16 & 0xff != 0)
+                            || (0x0101_0000..0x0102_0000).contains(&(id as u32))
+                                && view::resolve_ta_id(vm, id as u32).is_some() =>
+                    {
                         // `?attr/x` entries arrive as the attr's res id;
                         // the theme bind rewrites them to the real
                         // resource/value (AOSP resolveAttributeReference).
+                        // Framework attrs (0x0101xxxx) take the same path
+                        // when the theme binds them — an appcompat widget
+                        // reading `?android:attr/colorForeground` must not
+                        // receive the raw attr id (it is not a color
+                        // resource; androidx then throws NotFoundException
+                        // mid-inflation, aborting the whole tree — kp844).
                         let (rid, entry) = match view::resolve_ta_id(vm, id as u32) {
                             Some((r, ev)) => (r, Some(ev)),
                             None => (
@@ -17653,7 +17663,17 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             ),
                         };
                         if name == "getResourceId" {
-                            V::I32(rid as i32)
+                            // A resource id survives only when the final
+                            // entry is still a reference; a literal
+                            // terminal (inline color/dimen) means the
+                            // typed value is not a resource at all and
+                            // AOSP answers the caller's default — feeding
+                            // back the attr id makes androidx load it as
+                            // a color resource and throw (kp844).
+                            match entry {
+                                Some(v) if v.data_type != 0x01 => V::I32(i64v(def) as i32),
+                                _ => V::I32(rid as i32),
+                            }
                         } else {
                             match entry {
                                 Some(v)

@@ -5987,3 +5987,36 @@ Verification: LineNumberReader readLine returns real resource lines
 (/*lob_schema_definition*/ etc.), CSV rows parse, qz 393 colors
 post-wipe, gmdice canary 1158 unaffected. Affects every line-oriented
 parse: .properties, CSV, text protocols.
+
+## cont.896 — framework-attr theme resolution implemented — 0x1010030 NotFoundException family eliminated (162 → 0)
+
+kp845→kp847 progression. The AlertDialog dex-inflation abort leaf from
+cont.895 fixed in three layers: (1) `theme_attr_entry` falls back to
+AOSP framework-default-theme values for unbound framework attrs
+(colorForeground → dark-text literal), independent of apk_res presence;
+(2) `resolve_ta_id` treats the 0x0101xxxx range as attr references when
+the theme binds/defaults them; (3) TypedArray `getResourceId` returns
+the caller's default when resolution terminates in a literal — AOSP
+rewrites attribute references at obtain time, so a resolved literal is
+no longer a resource id (feeding back the raw attr id made androidx
+load it as a color resource and throw). `framework_theme_color` covers
+0x01010030. kp847 verification: the 162 occurrences of the 0x1010030
+NotFoundException are GONE (0 remaining); appcompat widget inflation no
+longer aborts on the foreground-color attr. 528+1 dexrt tests green,
+regression tests added (framework_attr_color_foreground_resolves_…,
+framework_theme_color_covers_…).
+
+REMAINING (cont.897 next): the dialog abc content still doesn't land —
+post-attach ContentFrameLayout(0x1020002) kids=0 — and setupView still
+NPEs on parentPanel. Structural truth from kp847: decor chain is
+ViewGroup(decor)→FrameLayout(content frame)→FitWindowsFrameLayout
+(sub-decor)→[ContentFrameLayout EMPTY, ViewStubCompat]. The abc layout
+inflation INTO the content frame (LayoutInflater.inflate inside
+AppCompatDelegateImpl.setContentView(int)) either never runs or never
+attaches. No abc-inflation trace fires at all — suspect the dex-side
+inflate(int, parent, attachToRoot=true) path or an early silent throw
+in the inflation chain. NEXT: trace LayoutInflater.inflate dispatch
+during the dialog installContent window; check the remaining throw
+families (49x null-receiver findViewById cascading NPEs, 30x
+IllegalStateException "Can't access…", 12x StringIndexOutOfBounds) for
+inflation-path involvement.

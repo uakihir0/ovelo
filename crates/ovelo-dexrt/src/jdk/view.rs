@@ -12889,8 +12889,26 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
 /// indirections, and return the raw entry so the caller keeps the
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
-    let res = vm.apk_res.as_ref()?;
-    let found = crate::theme_style_item(vm, attr_id);
+    // Framework-attr defaults must not depend on the app arsc existing —
+    // the resolution is meaningful for resource-less contexts too.
+    let no_res = vm.apk_res.is_none();
+    let res = vm.apk_res.as_ref();
+    let found = if no_res {
+        None
+    } else {
+        crate::theme_style_item(vm, attr_id)
+    };
+    if no_res {
+        return match attr_id {
+            0x01010030 => Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xde000000,
+                string: None,
+            }),
+            _ => None,
+        };
+    }
+    let res = res?;
     if found.is_some() && std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!("[themedbg] hit attr={attr_id:#x} theme={:#x}", vm.theme_id);
     }
@@ -12903,7 +12921,30 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             res.style_parent(vm.theme_id).unwrap_or(0)
         );
     }
-    let mut ev = found?.clone();
+    // Framework attr ids are never packaged into the app arsc — when the
+    // app theme chain doesn't bind them either, fall back to the AOSP
+    // framework default theme values. Without this a `?android:attr/x`
+    // reference in an appcompat widget reads as the RAW attr id, which
+    // androidx then loads as a color resource — NotFoundException mid-
+    // inflation aborts the whole tree (kp844: abc dialog never inflates).
+    let fw_default: Option<ovelo_apk::arsc::EntryValue> = if found.is_none() {
+        match attr_id {
+            // AOSP `colorForeground` defaults to the dark-text-on-light
+            // reading most appcompat DayNight/light themes expect.
+            0x01010030 => Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xde000000,
+                string: None,
+            }),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let mut ev = match found {
+        Some(f) => f.clone(),
+        None => fw_default?,
+    };
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!("[themedbg] chase start type={:#x} data={:#x}", ev.data_type, ev.data);
     }
@@ -12938,6 +12979,13 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
                 string: None,
             });
         }
+        if ev.data == 0x01010030 {
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xde000000,
+                string: None,
+            });
+        }
         return None;
     }
     Some(ev)
@@ -12956,8 +13004,17 @@ fn framework_color_entry(id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
 }
 
 pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::arsc::EntryValue)> {
-    let mut ev = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
-        Some("attr") => theme_attr_entry(vm, id)?,
+    // Framework attrs (0x0101xxxx) are never packaged into the app arsc,
+    // so type_name misses them — but a `?android:attr/x` reference must
+    // still resolve through the theme (appcompat binds the framework
+    // color attrs; kp844: the raw attr id reaching ResourcesCompat as a
+    // color resource aborts dex inflation with NotFoundException).
+    let is_attr = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
+        Some("attr") => true,
+        _ => (0x0101_0000..0x0102_0000).contains(&id) && theme_attr_entry(vm, id).is_some(),
+    };
+    let mut ev = match is_attr {
+        true => theme_attr_entry(vm, id)?,
         _ => match vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
             Some(ev) => ev.clone(),
             // Framework colors live outside the app's arsc, but TypedArray
@@ -30222,5 +30279,33 @@ mod abc_dialog_inflation_tests {
                 );
             }
         }
+    }
+    #[test]
+    fn framework_attr_color_foreground_resolves_through_theme_fallback() {
+        // kp844/kp847: `?android:attr/colorForeground` (0x01010030) in
+        // appcompat widget attrs read as the RAW attr id — androidx then
+        // loaded it as a color resource and NotFoundException aborted the
+        // whole dex-side inflation (the abc dialog never landed). The
+        // framework default theme must supply a literal color when the
+        // app theme chain doesn't bind the framework attr.
+        let mut vm = bare_vm();
+        let (rid, ev) = resolve_ta_id(&mut vm, 0x01010030)
+            .expect("framework colorForeground resolves via default theme");
+        assert!(
+            matches!(ev.data_type, 0x1c..=0x1f | 0x10 | 0x11),
+            "resolution must terminate in a literal color, got type {:#x}",
+            ev.data_type
+        );
+        let _ = rid;
+    }
+
+    #[test]
+    fn framework_theme_color_covers_color_foreground() {
+        let mut vm = bare_vm();
+        let c = crate::theme_color(&mut vm, 0x01010030);
+        assert!(
+            c.is_some(),
+            "theme_color must answer the framework colorForeground attr"
+        );
     }
 }
