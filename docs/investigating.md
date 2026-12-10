@@ -14066,3 +14066,22 @@ HostState::File; print_call shadows it for the Print* family, so the
 fix routes push_strbuf's innermost File target through write_all and
 printf through the same path. Regression test
 print_writer_persists_to_file_streams covers println+printf.
+
+## cont.1023 — icon white squares: compositing innocent; icons ARE white by design, tint missing (2026-12-11)
+
+- KeePassDX uses explicitly-white icon vectors (`ic_content_copy_white_24dp`
+  etc — fillColor=0xFFFFFFFF by design) relying on appcompat tint to
+  recolor per-theme. blend_pixel src-over compositing is correct
+  (transparent pixels contribute nothing) — the squares are NOT an
+  alpha-compositing failure.
+- The white-square-at-icon-position mechanism is therefore the TINT
+  chain: either the tint resolves white/transparent incorrectly, or the
+  tint flood in tint_image whitening RGB of transparent pixels becomes
+  visible through some path, or the white glyph raster gets adopted as
+  a scaled bg_image (semi-transparent rasters pass the uniform filter
+  at <50% opaque — their adoption as backgrounds is itself suspect).
+- NEXT: xml_image_tint resolution trace for a row copy-icon button —
+  print the resolved tint ARGB at runtime. If tint==white: the
+  colorControlNormal chain resolves wrong in this theme. If tint
+  correct: the adoption/scaling of the white glyph raster is the paint
+  source.

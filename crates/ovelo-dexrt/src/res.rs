@@ -1972,6 +1972,27 @@ mod chain_probe {
     }
 
     #[test]
+    fn copy_icon_path_dump() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in 0x7f080000u32..0x7f090000 {
+            let Some(nm) = res.entry_name(id) else { continue };
+            if !(nm.contains("copy") || nm.contains("visibility") || nm.contains("more_vert") || nm.contains("overflow")) {
+                continue;
+            }
+            let Some(els) = res.document(id) else { continue };
+            eprintln!("== {id:#x} {nm}");
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  d{} {} {}", e.depth, e.name, attrs.join(" "));
+            }
+        }
+    }
+
+    #[test]
     fn arrow_drop_right_path_dump() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
