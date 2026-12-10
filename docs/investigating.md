@@ -16700,3 +16700,34 @@ pixels.
   Catalog-wide for navigation-drawer apps with menu action layouts.
 - Residual: setup-screen text overlap, stretched input — measurement
   lane.
+
+## cont.1067 — DEFINITIVE: the amber square is a 100% solid fill, zero structure
+
+ASCII-art of the exact artifact region (kpfn30, x218-254/y78-114):
+every pixel amber, 32x32 perfect solid square — no diagonal, no
+glyph structure, no transparency gradient. This rules out EVERY
+content-lane theory definitively (a scaled sparse glyph would show
+structure at any scale). The fill is painted by something that fills
+the full view bounds with a single opaque color.
+
+Candidate lanes that paint a full-bounds solid rect:
+1. bg_color flat fill via draw_view_background — but the bg resolves
+   GREEN at construction and nothing rewrites it (bgwrite census) —
+   UNLESS the bg lane resolves the ripple mining to amber at PAINT
+   time with a different theme context than the construction-time
+   probe. NOTE: the construction probe used the STATIC unit-test
+   theme 0x7f120146 — the runtime rv.theme inside the VM may differ
+   (theme wrapper chain). If the runtime theme is wrong/absent, the
+   colorPrimary resolution could fall to a default amber — check what
+   theme view_theme() yields for the CTL icon at runtime (one eprintln
+   gated on res id, one probe cycle).
+2. A drawable materialized bitmap background_image — but the shape
+   rasterizer is oval-aware and would at worst paint a green ellipse.
+3. The tint-silhouette lane: some legacy lane paints P_IMAGE_TINT as a
+   full-bounds silhouette fill when the content raster is missing —
+   but content is present and sparse.
+
+The next probe is exactly one: log the theme id + the resolved flat
+color in the bg mining lane for res 0x7f08007b at runtime, compare
+against 0x7f120146/green. This is the single remaining unknown in the
+whole thread.
