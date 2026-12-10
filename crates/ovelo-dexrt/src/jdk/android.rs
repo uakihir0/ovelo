@@ -16882,6 +16882,7 @@ fn context_call(
             };
             Some(Some(list_activity_list_view(vm, act)))
         }
+
         "setListAdapter" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -18378,60 +18379,149 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// Scan the installed-apk corpus for components whose intent filters
 /// match `action` — the package-introspection family (autostarts,
 /// libchecker, permission inspectors) is empty-list-dead without it.
-/// `kind` selects receiver/activity/service filter tables. Manifests
-/// are parsed once per apk path and memoized thread-locally.
+/// `kind` selects receiver/activity/service filter tables.
+///
+/// Parsing two thousand manifests on first use is far too slow for a
+/// startup-window query, so the filter tables persist in a flat cache
+/// file under the install store (`intentscan-v1.txt`), keyed by apk
+/// path + byte size. Only never-seen or resized apks are parsed; the
+/// steady-state query is a single small-file read.
 fn query_corpus(vm: &mut Vm, action: &str, kind: &str) -> Vec<V> {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
+    // (kind byte, class name, actions)
+    type Filters = Vec<(u8, String, Vec<String>)>;
+    type ApkScan = (u64, Filters);
     thread_local! {
-        static CACHE: RefCell<HashMap<std::path::PathBuf, Rc<ovelo_apk::manifest::ManifestInfo>>> =
-            RefCell::new(HashMap::new());
+        static SCAN: RefCell<Option<Rc<HashMap<std::path::PathBuf, ApkScan>>>> =
+            RefCell::new(None);
     }
     let mut out = Vec::new();
-    if action.is_empty() {
+    if action.is_empty() || std::env::var("OVELO_NOCORPUS").is_ok() {
         return out;
     }
-    let paths: Vec<std::path::PathBuf> = vm.installed_apk_paths.values().cloned().collect();
-    for path in paths {
-        let info = CACHE.with(|c| {
-            let mut c = c.borrow_mut();
-            if let Some(hit) = c.get(&path) {
-                return Some(hit.clone());
+    let kind_byte = match kind {
+        "receiver" => b'r',
+        "service" => b's',
+        _ => b'a',
+    };
+    let cache_path = std::env::var("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("/tmp"))
+        .join(".ovelo/store/intentscan-v1.txt");
+    let map = SCAN.with(|c| {
+        let mut slot = c.borrow_mut();
+        if slot.is_none() {
+            // Load the persistent cache: one line per filter row —
+            // path \t size \t kind \t class \t comma-separated actions.
+            let mut map: HashMap<std::path::PathBuf, ApkScan> = HashMap::new();
+            if let Ok(text) = std::fs::read_to_string(&cache_path) {
+                for line in text.lines() {
+                    let mut parts = line.split('\t');
+                    let (Some(p), Some(sz), Some(k), Some(cl), Some(acts)) = (
+                        parts.next(),
+                        parts.next(),
+                        parts.next(),
+                        parts.next(),
+                        parts.next(),
+                    ) else {
+                        continue;
+                    };
+                    let Ok(size) = sz.parse::<u64>() else { continue };
+                    let entry = map
+                        .entry(std::path::PathBuf::from(p))
+                        .or_insert_with(|| (size, Vec::new()));
+                    entry.1.push((
+                        k.as_bytes().first().copied().unwrap_or(b'a'),
+                        cl.to_string(),
+                        acts.split(',').map(|a| a.to_string()).collect(),
+                    ));
+                }
             }
-            let bytes = std::fs::read(&path).ok()?;
-            let entries = ovelo_apk::zip::parse_central_directory(
-                &bytes,
-                &ovelo_apk::zip::ZipLimits::default(),
-            )
-            .ok()?;
-            let entry = entries
-                .1
-                .iter()
-                .find(|e| e.name == "AndroidManifest.xml")?;
-            let xml = ovelo_apk::zip::read_entry(&bytes, entry).ok()?;
-            let parsed = ovelo_apk::manifest::parse_manifest(&xml).ok()?;
-            let rc = Rc::new(parsed);
-            c.insert(path.clone(), rc.clone());
-            Some(rc)
-        });
-        let Some(info) = info else { continue };
-        let filters: &[ovelo_apk::manifest::IntentFilterEntry] = match kind {
-            "receiver" => &info.receiver_intent_filters,
-            "service" => &info.service_intent_filters,
-            _ => &info.activity_intent_filters,
-        };
+            // Scan any apk whose path or size the cache does not know.
+            let mut dirty = false;
+            for path in vm.installed_apk_paths.values() {
+                let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+                if matches!(map.get(path), Some((sz, _)) if *sz == size) {
+                    continue;
+                }
+                dirty = true;
+                let filters = scan_apk_filters(path);
+                map.insert(path.clone(), (size, filters));
+            }
+            if dirty {
+                let mut text = String::new();
+                for (p, (size, filters)) in &map {
+                    for (k, cl, acts) in filters {
+                        text.push_str(&format!(
+                            "{}\t{}\t{}\t{}\t{}\n",
+                            p.display(),
+                            size,
+                            *k as char,
+                            cl,
+                            acts.join(",")
+                        ));
+                    }
+                }
+                if let Some(parent) = cache_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(&cache_path, text);
+            }
+            *slot = Some(Rc::new(map));
+        }
+        slot.clone().unwrap()
+    });
+    let pkg_of: HashMap<std::path::PathBuf, String> = vm
+        .installed_apk_paths
+        .iter()
+        .map(|(k, v)| (v.clone(), k.clone()))
+        .collect();
+    for (path, (_size, filters)) in map.iter() {
+        let Some(pkg) = pkg_of.get(path) else { continue };
         let mut matched: Vec<&str> = Vec::new();
-        for f in filters {
-            if f.actions.iter().any(|a| a == action) && !matched.contains(&f.activity.as_str()) {
-                matched.push(f.activity.as_str());
+        for (k, cl, acts) in filters {
+            if *k == kind_byte && acts.iter().any(|a| a == action) && !matched.contains(&cl.as_str())
+            {
+                matched.push(cl.as_str());
             }
         }
         for class_name in matched {
-            out.push(mint_resolve_info(vm, &info.package, class_name));
+            out.push(mint_resolve_info(vm, pkg, class_name));
         }
     }
     out
+}
+
+/// Parse one apk's manifest into flat filter rows.
+fn scan_apk_filters(path: &std::path::Path) -> Vec<(u8, String, Vec<String>)> {
+    let mut rows = Vec::new();
+    let mut scan = || -> Option<()> {
+        let file = std::fs::File::open(path).ok()?;
+        let mmap = unsafe { memmap2::Mmap::map(&file) }.ok()?;
+        let bytes: &[u8] = &mmap;
+        let entries = ovelo_apk::zip::parse_central_directory(
+            bytes,
+            &ovelo_apk::zip::ZipLimits::default(),
+        )
+        .ok()?;
+        let entry = entries.1.iter().find(|e| e.name == "AndroidManifest.xml")?;
+        let xml = ovelo_apk::zip::read_entry(bytes, entry).ok()?;
+        let info = ovelo_apk::manifest::parse_manifest(&xml).ok()?;
+        for (k, list) in [
+            (b'r', &info.receiver_intent_filters),
+            (b's', &info.service_intent_filters),
+            (b'a', &info.activity_intent_filters),
+        ] {
+            for f in list {
+                rows.push((k, f.activity.clone(), f.actions.clone()));
+            }
+        }
+        Some(())
+    };
+    let _ = scan();
+    rows
 }
 
 /// Mint a ResolveInfo whose activityInfo/serviceInfo carries the real

@@ -2068,6 +2068,7 @@ name = "ovelo-cli"
 version = "0.1.0"
 dependencies = [
  "hashbrown 0.15.5",
+ "memmap2",
  "ovelo-apk",
  "ovelo-dex",
  "ovelo-dexrt",

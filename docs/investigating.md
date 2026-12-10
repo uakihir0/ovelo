@@ -14906,3 +14906,15 @@ cont.5514 — autostarts truth comparison (diff 0.157 but empty content):
   (autostarts, libchecker, sdmaid, permission inspectors). Effort:
   medium-large (manifest cache scan + ResolveInfo/ActivityInfo
   materialization). Queued behind census pass-2 momentum.
+
+cont.5515 — expandable-list hang leaf + corpus-scan verified design:
+  autostarts (legacy ExpandableListActivity) hangs burning CPU after
+  "dexes verified" when getExpandableListView is answered with a
+  freshly-minted host ExpandableListView — reverted; unresolved-method
+  crash is strictly better than a census-poisonous infinite loop.
+  Real fix needs expandable-list inflation + measure support (view
+  lane). Meanwhile the queryIntent*/queryBroadcastReceivers corpus scan
+  IS validated in isolation: scanbench parses all 2155 manifests in
+  300ms, disk-cached under ~/.ovelo/store/intentscan-v1.txt keyed by
+  path+size. Canary gmdice 1158 exact after both changes — no global
+  regression from the merge window (selector-mining gfx lane etc).
