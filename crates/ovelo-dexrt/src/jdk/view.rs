@@ -11279,6 +11279,15 @@ pub(crate) fn call(
                 .collect();
             let a = arr(vm, "Landroid/graphics/drawable/Drawable;", vals);
             pseudo_set(vm, this, P_COMPOUND_DRAWABLES, a);
+            // AOSP TextView.setCompoundDrawables resolves intrinsic
+            // bounds and calls requestLayout+invalidate — the view's
+            // measured size must be recomputed once icon content
+            // attaches. Without this, menu item views / material buttons
+            // measured before their compound icon lands freeze at 0x0
+            // forever (cont.1316: ActionMenuItemView measured exactly
+            // twice, both 0x0, never re-measured — no paint, no blit).
+            mark_layout_requested(vm, this);
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "getCompoundDrawables" | "getCompoundDrawablesRelative" => {
@@ -32361,6 +32370,47 @@ mod anchor_gravity_tests {
     #[test]
     fn both_empty_stays_empty() {
         assert_eq!(gravity_or_anchor_fallback(0, 0), 0);
+    }
+}
+
+#[cfg(test)]
+mod compound_drawable_layout_tests {
+    use super::*;
+    use ovelo_dex::testdex::build as td_build;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _ix) = td_build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Regression: setCompoundDrawables must request layout + invalidate —
+    /// AOSP TextView recomputes its measured size when compound icon
+    /// content attaches. Without the invalidation, menu item views and
+    /// material buttons measured before their icon landed froze at 0x0
+    /// and never painted (the missing action-bar icon family).
+    #[test]
+    fn set_compound_drawables_requests_layout() {
+        let mut vm = bare_vm();
+        let v = host(&mut vm, "Landroid/widget/TextView;", HostState::Empty);
+        let V::Ref(h) = v else { panic!() };
+        pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
+        assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 0);
+        let _ = call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "setCompoundDrawables",
+            "(Landroid/graphics/drawable/Drawable;Landroid/graphics/drawable/Drawable;Landroid/graphics/drawable/Drawable;Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(h), V::Ref(0), V::Ref(0), V::Ref(0), V::Ref(0)],
+        );
+        assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
     }
 }
 

@@ -16580,5 +16580,49 @@ cont.1314 (2026-12-11): tint-value lane decisive measurements (kpfn217, vtinset 
 
 cont.1315 (2026-12-11): 3-consecutive determinism harness refreshed post menu-dedupe/imgdraw fixes (kp3run1-3): mean abs pixel diff 0.03-0.16/255, <0.1% pixels differ by >30 — runtime remains essentially deterministic. Evidence committed: docs/evidence/keepassdx-entry-determinism-run{1,2,3}.png. CSL machinery map for the tint lane (cont.1314 followup): color_state_list_resting_color = color_state_list_match(state_set=None) then slot_of fallback — resting extraction passes None always, matching only empty-spec rows (the DEFAULT row). If the amber CSL's default row is genuinely amber in xml, production would also resolve amber — meaning the divergence is likely upstream: WHICH csl resource the dex binds, or per-context theme resolution differences. Alternative reconsideration banked: the amber entry-icon tint may be correct for this KeePassDX version — the production ground-truth screenshot may be a different version — do not over-index on color mismatches; prioritize structural defects (missing toolbar icons, black glyph overpaint, measure/layout degeneracies) where correctness is unambiguous. Suite 628+3 green; all pushed.
 
+cont.1316 (2026-12-11): ACTION-BAR ICON FAMILY ROOT CAUSE FIXED — setCompoundDrawables* interception never requested layout or invalidated. AOSP TextView recomputes intrinsic bounds and calls requestLayout+invalidate when compound content attaches; ovelo's interception only stored the pseudo array. Menu item views were measured exactly twice, both before icon attachment (both 0x0), and the measure memo froze the zero forever — no measure, no paint, no blit. mcdbg evidence kpfn218: ActionMenuItemView ws=0x0 hs=0x0 final_iw=0. Fix: mark_layout_requested + bump_invalid_seq in the interception arm (matching setImageDrawable's existing behavior). Regression test set_compound_drawables_requests_layout (failing-first). Verification kpfn219: 16 nonzero ActionMenuItemView measures with real specs, 17 leaf finals intrinsic=Some((24,24)) final 24x24 with real vector drawables — copy icons and eye icon now render in the entry rows, bottom-bar list/clock icons render, menu item glyphs appear (positions/tints still imperfect — separate lanes). Suite 632+1; evidence keepassdx-entry-compound-layout-fix-kpfn219.png.
+||||||| 74bc18e6
+
+
 ### cont.1307 snotz wave184 regression suspect — verdict: measurement-lane family, not a leaf regression
 Re-probe (overload-fix+unsafe+entries binary): uncaught 0, lifecycle completes, but colors 228 vs best 1127. Visual: top-bar buttons render hugely oversized (measurement/constraint family distortion — lane-owned), content area empty. The app IS structurally alive; the count drop reflects (a) ConstraintLayout measurement distortion compressing visible content, (b) empty notes db content state. No crash chain; no new stub flood. Not a leaf regression — the dominant distortion is measurement-lane. Recorded for re-check after measurement-lane fixes land.
+
+### cont.1317 retina half-scale rendering root: logical/physical unit confusion across the whole present pipeline (foxydroid rows clipped mid-text, k9 compressed quadrant, every app affected) — RESOLVED by canonicalizing the guest surface as logical-sized with upscale-at-present
+
+Visual symptom family: every app's content rendered into the upper-left
+quadrant of the window — foxydroid rows clipped at 45% width with
+right-aligned versions landing mid-row, osmand's grey slab occupying the
+left half. Framedbg evidence contradicted the layout-collapse reading:
+row frames were full-width (0,0,360,72) and middle columns ended at
+x=344 logical — correct — yet the bright-pixel census of the raw frame
+buffer (OVELO_FRAMEDUMP) showed content ending at physical x=342 of 720,
+y=747 of 1560: the upper-left QUADRANT exactly.
+
+Root cause chain: the presenter queue was sized in PHYSICAL pixels
+(initial attach 720x1280, resize handler fed winit's physical
+WindowEvent::Resized raw), the mirror tree/dex layout pass runs in
+LOGICAL units (360-wide phone space), and frames copied into the mirror
+drew 1:1 — logical content occupying half the physical buffer in each
+dimension. Softbuffer then presented the physical buffer 1:1, so the
+window showed everything half-size upper-left. Input hit-testing stayed
+consistent because scripted input feeds dispatch_touch in logical units
+directly — which is why the input harness kept passing while real mouse
+input was ALSO broken (winit cursor positions are physical, fed to
+motion events unscaled).
+
+Fix: canonicalize logical as the surface coordinate space end to end —
+(1) initial presenter attach uses logical window dims (360x780/640x360),
+(2) the resize handler converts physical->logical by the window scale
+factor before presenter.resize, (3) mouse cursor + scroll pixel deltas
+convert physical->logical in the motion constructors, (4) the present
+path nearest-upscales the logical frame into the physical softbuffer
+size. Scale-1.0 displays are unaffected (every conversion is a no-op).
+
+Validation: foxydroid rows now fill the window width with correct
+icon/text/version positions; K-9 welcome screen renders full-bleed and
+correctly proportioned. 632+1 dexrt, 31 host, 14 framework tests green.
+Quality tradeoff banked: text/glyphs rasterize at logical resolution and
+nearest-upscale — crispness endgame is scale-aware canvas rasterization
+(density 2.0 glyph rendering), which is a larger change to the
+integer-translate Canvas. Ellipsize-vs-hard-clip subtitle truncation and
+the foxydroid toolbar strip compactness remain open follow-ups.
