@@ -15200,3 +15200,20 @@ cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now a
 
 cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
 ||||||| ec25d44c
+- cont.1051 colorPrimary resolves CORRECTLY end-to-end: attr 2130968864
+  = colorPrimary -> 0xff43a047 saturated green (static chain proven in
+  ctlbg_attr_resolution_probe). So the pale artifact rect is NOT the
+  icon bg fill using a wrong color — the green is available. Remaining
+  candidates narrowed to two: (a) shape=oval geometry ignored host-side
+  — production's green circle renders as a green RECT — but the
+  artifact is PALE not green, so this alone doesn't explain it;
+  (b) the pale rect is a DIFFERENT overlapping element — most likely
+  the CTL expanded-region surface/scrim showing through where the icon
+  should draw, i.e. the icon bg drawable never paints at all (ripple
+  rest-state flattening deliberately mines nothing — vector.rs
+  drawable_flat_color returns None for ripples — and no other lane
+  paints the content item). (b) is now the leading theory: the fix is
+  to paint the ripple's CONTENT item at rest (the oval shape with its
+  solid green) — the "never mine ripple" rule is correct for the flat-
+  color lane but the shape needs a real render lane. Verify first with
+  a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
