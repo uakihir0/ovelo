@@ -3893,7 +3893,8 @@ fn tint_image(
     // own tint whenever one is set.
     let drawable_tint = pseudo_get(vm, view, P_IMAGE)
         .and_then(|v| match v {
-            V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_TINT_COLOR),
+            V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_TINT_COLOR)
+                .or_else(|| pseudo_get(vm, dh, crate::jdk::P_DRAW_CFILTER)),
             _ => None,
         })
         .and_then(|v| match v {
