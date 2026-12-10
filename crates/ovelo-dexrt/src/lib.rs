@@ -6938,18 +6938,33 @@ impl Vm {
             | "Ljava/lang/instrument/IllegalClassFormatException;"
             | "Ljava/lang/InterruptedException;"
             | "Ljava/lang/CloneNotSupportedException;"
-            | "Ljava/lang/ReflectiveOperationException;"
-            | "Ljava/lang/ClassNotFoundException;"
-            | "Ljava/lang/InstantiationException;"
-            | "Ljava/lang/IllegalAccessException;"
-            | "Ljava/lang/NoSuchMethodException;"
-            | "Ljava/lang/NoSuchFieldException;"
-            | "Ljava/lang/reflect/InvocationTargetException;"
             | "Ljava/util/concurrent/ExecutionException;"
             | "Ljava/util/concurrent/TimeoutException;"
             | "Ljava/util/zip/DataFormatException;"
             | "Ljava/net/URISyntaxException;"
             | "Landroid/os/RemoteException;" => &[
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            // Real Java chains the reflection exceptions through
+            // ReflectiveOperationException — flattening them directly
+            // under Exception made catch(ReflectiveOperationException)
+            // unmatchable, killing gson's RecordSupportedHelper probe in
+            // clinit and breaking gson catalog-wide (jsonlist uncaught
+            // NoSuchMethodException, cont.5478).
+            "Ljava/lang/ReflectiveOperationException;" => &[
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/ClassNotFoundException;"
+            | "Ljava/lang/InstantiationException;"
+            | "Ljava/lang/IllegalAccessException;"
+            | "Ljava/lang/NoSuchMethodException;"
+            | "Ljava/lang/NoSuchFieldException;"
+            | "Ljava/lang/reflect/InvocationTargetException;" => &[
+                "Ljava/lang/ReflectiveOperationException;",
                 "Ljava/lang/Exception;",
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
@@ -15557,6 +15572,25 @@ impl Vm {
 // and distinct keys — the atomic claim path must not alias slots.
 #[test]
 #[allow(unsafe_code)]
+fn reflection_exceptions_chain_through_reflective_operation() {
+    // gson's record probe catches ReflectiveOperationException —
+    // flattening the hierarchy broke it catalog-wide (cont.5478).
+    for exc in [
+        "Ljava/lang/NoSuchMethodException;",
+        "Ljava/lang/NoSuchFieldException;",
+        "Ljava/lang/IllegalAccessException;",
+        "Ljava/lang/InstantiationException;",
+        "Ljava/lang/ClassNotFoundException;",
+        "Ljava/lang/reflect/InvocationTargetException;",
+    ] {
+        assert!(
+            Vm::builtin_supers(exc).contains(&"Ljava/lang/ReflectiveOperationException;"),
+            "{exc} must chain through ReflectiveOperationException"
+        );
+    }
+}
+
+#[test]
 fn dbg_flag_registry_consistent_and_isolated() {
     static UNSET_A: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_A";
     static UNSET_B: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_B";
