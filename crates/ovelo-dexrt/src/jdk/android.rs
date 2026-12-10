@@ -25051,6 +25051,28 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
             }
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                 for f in fields.values() {
+                    // Never cross into shared app-infrastructure objects:
+                    // once the scan steps through a Context/Resources back-
+                    // reference it reaches the whole app object graph, and
+                    // every under-resolved view deterministically adopts
+                    // the same first-found bitmap (cont.1199 — three
+                    // toolbar image views sharing one card-shape raster).
+                    // Legitimate drawable wrapper chains never route
+                    // through these objects.
+                    if let V::Ref(fh) = f {
+                        if *fh != 0 {
+                            let fc = class_of(vm, *f);
+                            if fc.contains("Context")
+                                || fc.contains("Resources")
+                                || fc.contains("AssetManager")
+                                || fc.contains("Activity")
+                                || fc.contains("Application")
+                                || fc.contains("Window")
+                            {
+                                continue;
+                            }
+                        }
+                    }
                     queue.push_back((*f, depth + 1));
                 }
             }
