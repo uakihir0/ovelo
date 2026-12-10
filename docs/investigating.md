@@ -15546,3 +15546,14 @@ resource vector lane post-fix; material_00_32dp renders black as designed
 (tinted at point of use). The remaining runtime-bitmap color question is
 therefore in the dex composition lane (how the app draws/tints the vector
 into the generated bitmap), not the resource rasterizer.
+
+## cont.1171 — production icon ground truth correction
+
+Cropped production entry detail: the expanded large icon is the entry's
+CUSTOM icon (Mastodon logo) inside a dark circular mask — NOT a generic
+white tile. For no-custom-icon entries like NestedEntry the default is
+the key-vector composition. The white-flood 96x96 bitmap is therefore
+wrong content regardless of which composition the dex attempts; the lane
+remains open (generation-side, outside canvas commits). Also confirmed
+by the crop: ONE large title below the icon (our duplicate is a bug),
+lock-pattern header background, amber bookmark tag chips.
