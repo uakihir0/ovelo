@@ -15681,3 +15681,23 @@ large; (2) glyph black-not-white fill resolution in dex-side
 VectorDrawableCompat inflation; (3) glyph draw even at black not visible
 inside the circle despite correct adoption+ordering — alpha probe needed
 (treedbg alpha print would settle it cheaply).
+
+## cont.1179 — alpha exonerated; snapshot-timing theory is the prime suspect
+
+amber-zoom5 at 5x: the expanded icon circle (32x32 at x220-251,y138-169)
+is completely solid amber — no glyph of any color. treedbg alpha
+instrumentation (kpfn107): NEITHER icon ImageView carries any P_ALPHA —
+the CTL-alpha hypothesis is dead; alpha is default 1.0.
+With adoption proven (contentlane), ordering correct, geometry exact,
+alpha clean, the prime remaining suspect is SNAPSHOT TIMING: the host
+image adoption reads bitmap pixels once into the view struct; treedbg
+reads live pixels (correct content NOW), but the screen shows the
+adoption-time snapshot — transparent if the dex generated the bitmap
+content after first materialization. invalidate_bitmap_users bumps the
+invalid seq, but whether the compositor RE-ADOPTS the image pixels on
+rebuild is unverified. Next: read whether image adoption re-runs on the
+invalidation path in guest.rs materialize; if it snapshots once, either
+re-adopt on bitmap invalidation or adopt by reference.
+Also noted: the on-screen circle measures ~32 screen px where view
+32px x 1.31 scale would suggest ~42 — capture-scale bookkeeping worth
+rechecking before trusting pixel measurements.
