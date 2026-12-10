@@ -21268,3 +21268,36 @@ the platform text-editing ids (16908319-16908322, 355), which the real
 compose items always carry and the phantoms never do. Probe-verified:
 strip shows exactly ["Paste","Copy"] centered above the selection at
 the correct height, matching the Revyl truth capture shape.
+
+## cont.867 — phantom-item evidence sharpened: key/label mismatch points at field-resolution confusion
+
+Closer reading of the tb8 POPDBG log (3 real + 32 phantom per pass,
+2 passes because compose's updateMenuItems calls menu.clear() first —
+no cross-pass duplication):
+
+- Real adds: ids 16908320/16908321/16908319 in order = components keyed
+  exactly [CutKey, CopyKey, SelectAllKey] — the keys resolve CORRECTLY
+  per item (distinct ids prove distinct correct key matches).
+- But their labels extract as "Paste", "Copy", "" — the cut-keyed item
+  is labeled "Paste" and selectAll's label is empty. In a correct build
+  the cut item's label is "Cut". Labels and keys disagree — either the
+  key field read or the label field read resolves the wrong slot.
+- Phantoms: exactly 32 items, group=2 (one separator processed before
+  them), ids 4-35 = the order counter continuing from the 3 real items,
+  every one sharing one genuine String object reading "K-9 Mail".
+- TextContextMenuItem extends TextContextMenuComponent (key in base,
+  label in subclass). PRIME SUSPECT: dex instance-field resolution for
+  this hierarchy mis-computes offsets or confuses same-named/inherited
+  slots — explains the key/label shift on real items AND garbage label
+  reads on phantom objects in one mechanism. This would corrupt every
+  dex class hierarchy with inherited fields, not just menus — high-value
+  census target.
+- Secondary suspects for the count-32 loop overrun: MutableObjectList
+  `_size`/content backing-array mismatch, or ObjectListMutableList
+  wrapper size/get confusion. The instance-of TextContextMenuItem check
+  passes for phantoms, so either they genuinely are item instances or
+  instance-of itself mis-resolves for them.
+- POST-SUITE instrumentation plan: extend POPDBG in the menu.add arm to
+  dump the component object's key/label field slots and class, plus a
+  field-resolution trace for TextContextMenuComponent/TextContextMenuItem
+  hierarchies; verify against the androguard field layout.
