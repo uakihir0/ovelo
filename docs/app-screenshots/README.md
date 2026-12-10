@@ -146,3 +146,6 @@ bisected instead of rediscovered.
 | `x653.bullseye` | 2026-12-09 | `dbc160a8` | dense 9490 colors (assets/x653.bullseye-wave74-dbc160a8.png) |
 | `com.kingalexgilbert.kingpost` | 2026-12-09 | `dbc160a8` | dense 4087 colors (assets/com.kingalexgilbert.kingpost-wave74-dbc160a8.png) |
 | `com.quaap.dodatheexploda` | 2026-12-09 | `dbc160a8` | dense 4034 colors (assets/com.quaap.dodatheexploda-wave74-dbc160a8.png) |
+| `com.qralarm.app` | 2026-12-09 | `92ea79d7` | dense 734 colors (assets/com.qralarm.app-wave75-92ea79d7.png) |
+| `org.sensors2.osc` | 2026-12-09 | `92ea79d7` | dense 684 colors (assets/org.sensors2.osc-wave75-92ea79d7.png) |
+| `org.asafonov.spass` | 2026-12-09 | `92ea79d7` | dense 642 colors (assets/org.asafonov.spass-wave75-92ea79d7.png) |
