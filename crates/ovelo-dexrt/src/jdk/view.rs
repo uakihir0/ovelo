@@ -27776,6 +27776,36 @@ mod tests {
     }
 
     #[test]
+    fn set_background_drawable_clears_stale_color_and_resource_state() {
+        // Regression for the background-dispatch chain: attaching a
+        // drawable through the deprecated alias must clear any stale
+        // color/resource background state, exactly like setBackground —
+        // otherwise a view re-used across fragment transactions paints
+        // the previous screen's background under the new drawable.
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        pseudo_set(&mut vm, v, P_BGCOLOR, V::I32(0xFF00FF00u32 as i32));
+        pseudo_set(&mut vm, v, P_BGRES, V::I32(0x7f080001));
+        let d = host(&mut vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let V::Ref(dh) = d else { panic!() };
+        let Ok(_) = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "setBackgroundDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(v), V::Ref(dh)],
+        ) else {
+            panic!("setBackgroundDrawable dispatch failed")
+        };
+        assert!(pseudo_get(&vm, v, P_BGCOLOR).is_none(), "stale bg color must be cleared");
+        assert!(pseudo_get(&vm, v, P_BGRES).is_none(), "stale bg resource must be cleared");
+        assert!(
+            matches!(pseudo_get(&vm, dh, P_DRAWABLE_CALLBACK), Some(V::Ref(h)) if h == v),
+            "the drawable callback must be wired to the view"
+        );
+    }
+
+    #[test]
     fn getbackground_materializes_inflation_background_attr() {
         let mut vm = test_vm();
         let v = bare_view(&mut vm);
