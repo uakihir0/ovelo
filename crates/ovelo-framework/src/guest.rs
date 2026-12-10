@@ -2062,7 +2062,7 @@ impl GuestUi {
                                 let mut top: Vec<_> = histo.into_iter().collect();
                                 top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
                                 let dom = top.first().map(|((r, g, b), n)| format!(" dom#{r:02x}{g:02x}{b:02x}x{n}")).unwrap_or_default();
-                                format!(" img={} bmp{bw}x{bh} opaque{opaque}/{total} nzalpha{nonzero_alpha} white{white_opaque}{dom}", dcls.rsplit('/').next().unwrap_or(&dcls))
+                                format!(" img={} bmp{bw}x{bh}#{:x} opaque{opaque}/{total} nzalpha{nonzero_alpha} white{white_opaque}{dom}", dcls.rsplit('/').next().unwrap_or(&dcls), std::rc::Rc::as_ptr(&px) as usize)
                             }
                             None => format!(" img={} nobmp", dcls.rsplit('/').next().unwrap_or(&dcls)),
                         }
