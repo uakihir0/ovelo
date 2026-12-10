@@ -10683,6 +10683,41 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // Host fast path for `java.lang.Object.<init>` — the framework
+            // dex defines it as a lone return-void (guest.rs ext() stub), so
+            // skipping the frame is bit-exact. Every constructor in every
+            // dex invoke-directs it: the MCOUNT census measured ~96k
+            // dispatches in a single tasks.org boot window, the hottest
+            // interpreted frame family after the kotlin wrappers below.
+            {
+                static OIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *OIC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_oinit = {
+                        thread_local! {
+                            static OIC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        OIC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.0 == "Ljava/lang/Object;"
+                                        && s.1 == "<init>"
+                                        && s.2 == "()V"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_oinit {
+                        return Ok(void_resolved(None));
+                    }
+                }
+            }
             // Host fast path for kotlin's null-check validation frames —
             // `Intrinsics.checkNotNullParameter(Object, String)`: when the value is non-null
             // the dex body returns having done nothing observable, so
