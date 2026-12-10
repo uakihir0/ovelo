@@ -16863,3 +16863,15 @@ pattern), then exclude ripple drawables from flat-color bg mining or
 restrict the flatten to non-touch states. The white slab likely shares
 this mechanism family (white ripple flatten — the CTL bg ripple
 0x7f08007b resolved WHITE per cont.1067 probe).
+
+cont.5506: launchh regression verdict — NOT the semaphore fix. The app
+hangs at OnboardingActivity dispatch (log ends "dexes verified", no
+uncaught, no window at 40s, reproducible across probes). Zero
+java.util.concurrent.Semaphore references in its dex — the counting-
+semaphore fix cannot be causal. The 297 baseline predates several
+lanes; the hang is in dex execution of onboarding startup, evidence
+for the scheduler/composition lanes. WifiInfo funnel + formatIpAddress
+verified on mpvremote (wifi stubs -> 0; remaining onCreate death is a
+null-context obtainStyledAttributes construction artifact). android.arch
+shadow-collateral fix verified: swpieview ReportFragment stubs -> 0,
+gmdice canary 1158 exact after the VM-core change.
