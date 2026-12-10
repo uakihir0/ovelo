@@ -2184,6 +2184,10 @@ impl GuestUi {
                 if overlay_root == root {
                     continue;
                 }
+                if viewdbg() {
+                    let d = vm.dex_view(overlay_root).map(|i| i.desc).unwrap_or_default();
+                    eprintln!("[viewdbg] overlay-root h{overlay_root} {d}");
+                }
                 let Some(rc) = self.materialize_dex(vm, overlay_root) else {
                     continue;
                 };
