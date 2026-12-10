@@ -16513,3 +16513,37 @@ cont.1057; run it next cycle before any further lane archaeology.
   stub frequency in text-processing loops); Instant.atZone/plus/minus/
   compareTo/equals/hashCode implemented (×37); VarHandle storeStoreFence
   assessed as harmless-void stub (no implementation value).
+
+## cont.1063 — CONTENT PROVEN CORRECT AT RUNTIME: the boxes ARE the background lane
+
+contentlane census (kpfn35): the CTL glyph imageviews receive correct
+sparse rasters — h28159 (amber slash 2131230942) 24x24 opaq=28/576
+center f57c00ff xtint fff57c00; h28179 (white key 2131230941) opaq
+27/576 xtint ffffffff. Sparse, correctly tinted, correct geometry.
+NO solid-box content exists anywhere in the census.
+
+FINAL CONCLUSION of the CTL thread: the amber square + white box are
+painted by the BACKGROUND lane, not the content lane. The two stacked
+imageviews sit at the same coordinates; the amber one carries the
+ripple bg. Evidence chain: (a) treedbg shows bg=0xfff57c00 amber on
+that view, (b) bgdbg construction resolves green 0xff43a047 — the
+correct-by-design color — so something rewrites or re-resolves the bg
+to amber between construction and paint, (c) the box shape means the
+radius lane still does not reach the painted surface.
+
+The white box next to it: the white glyph imageview has NO background
+in XML — yet a white box appears. Candidate: it inherits or shares the
+SAME amber imageview's bg region visually (they overlap), OR the white
+box is the green circle region appearing white-ish over pale surface —
+needs pixel-verification, but more likely the two imageviews are
+side-by-side in the collapsed toolbar (not stacked) and the white one
+picks up a white bg from somewhere (its xtint is white — the glyph
+itself renders near-invisible on pale green but the BOX suggests a bg).
+
+NEXT concrete step: trace what writes amber onto the view after
+construction — instrument P_BGCOLOR writes (bgwrite flag exists) for
+the CTL icon handle family; if a guest setBackgroundTintList call with
+amber lands there, then amber is CORRECT and only the shape is wrong —
+pivot fully to the shape lane: verify whether corner_radius reaches
+DexViewInfo for that view at runtime (add a one-off eprintln in the
+construction gated on res id 0x7f08007b printing corner_rad).
