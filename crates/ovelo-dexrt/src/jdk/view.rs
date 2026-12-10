@@ -5895,6 +5895,24 @@ pub(crate) fn call(
             mutate_array_adapter(vm, this, Some(values), false);
             Some(None)
         }
+        "getFilter" if is_adapter_notify_desc(vm, class) => {
+            // AOSP Filterable adapters lazy-create their filter on first
+            // ask and hand back the same instance thereafter. The null
+            // answer NPEd callers refreshing filtered lists
+            // (com.quaap.launchtime's AppCursorAdapter.refreshCursor
+            // calls getFilter().filter(constraint) unconditionally).
+            let cached = pseudo_get(vm, this, u32::MAX - 5100);
+            let f = match cached {
+                Some(V::Ref(h)) if h != 0 => h,
+                _ => {
+                    let h =
+                        vm.alloc_host("Landroid/widget/Filter;", HostState::Empty);
+                    pseudo_set(vm, this, u32::MAX - 5100, V::Ref(h));
+                    h
+                }
+            };
+            Some(Some(V::Ref(f)))
+        }
         "notifyDataSetChanged" | "notifyDataSetInvalidated"
             if is_adapter_notify_desc(vm, class) =>
         {
@@ -18384,7 +18402,7 @@ fn generate_view_id() -> i32 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-fn view_id(vm: &Vm, h: u32) -> i32 {
+pub(crate) fn view_id(vm: &Vm, h: u32) -> i32 {
     match pseudo_get(vm, h, P_VIEW_ID) {
         Some(V::I32(i)) => i,
         _ => -1,

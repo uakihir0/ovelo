@@ -374,3 +374,6 @@ bisected instead of rediscovered.
 | `de.kaffeemitkoffein.feinstaubwidget` | 2026-12-10 | `d86be8fc` | dense 21082 colors (assets/de.kaffeemitkoffein.feinstaubwidget-wave150-d86be8fc.png) |
 | `eu.veldsoft.fish.rings` | 2026-12-10 | `d86be8fc` | dense 5899 colors (assets/eu.veldsoft.fish.rings-wave150-d86be8fc.png) |
 | `com.github.mkalmousli.floating_mute` | 2026-12-10 | `d86be8fc` | dense 1318 colors (assets/com.github.mkalmousli.floating_mute-wave150-d86be8fc.png) |
+| `de.nellessen.usercontrolleddecryptionoperations` | 2026-12-10 | `90a64eac` | dense 6885 colors (assets/de.nellessen.usercontrolleddecryptionoperations-wave151-90a64eac.png) |
+| `org.transdroid.full` | 2026-12-10 | `90a64eac` | dense 813 colors (assets/org.transdroid.full-wave151-90a64eac.png) |
+| `io.github.buildsbyben.shoppinglistcalc` | 2026-12-10 | `90a64eac` | dense 754 colors (assets/io.github.buildsbyben.shoppinglistcalc-wave151-90a64eac.png) |
