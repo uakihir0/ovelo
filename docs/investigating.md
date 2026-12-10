@@ -16485,3 +16485,7 @@ about identity/primitive-vs-ref semantics regressed). Was 383 colors in
 pass-1 era, now 51. BISECT still not done — candidates: interp
 interface-dispatch change (c116ac342) is too recent; regression
 predates it.
+
+## wave182 verdict: stendhalgame false positive (cont.1305)
+Re-probe: 1680 colors, zero uncaught — healthy render; wave capture
+raced a loading frame. Not a regression.

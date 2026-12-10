@@ -1,0 +1,24 @@
+com.anysoftkeyboard.languagepack.ukrainian 447
+de.huttersoft.mightyalarmclock 241
+com.unmark.app 204
+org.tengel.planisphere 844 wizard-unlocked
+com.github.iamrezamousavi.mafia 246
+com.wagebit.app 1219
+org.stendhalgame.client 0
+com.octbit.rutmath 209
+eu.veldsoft.politrics 276
+space.neothefox.laytray 279
+info.metadude.android.rc3.schedule 472 wizard-unlocked
+app.crescentcash.src 236
+cl.coders.faketraveler 241
+org.billthefarmer.scope 259
+com.rechnen.app 635
+de.markusfisch.android.screentime 673
+io.github.dlbeswick.kreuungching 240
+by.yauhenl.gardine 261
+com.anysoftkeyboard.languagepack.german 730 wizard-unlocked
+de.simon.dankelmann.bluetoothlespam 361
+org.epstudios.morbidmeter 242
+felixwiemuth.simplereminder 411
+com.torchclient.game 456
+org.sirekanyan.warmongr 444

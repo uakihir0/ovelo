@@ -107,3 +107,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - pc.javier.seguime wave179: diff=0.196 ref_cov=0.371 cap_cov=0.719
 - de.chadenas.cpudefense wave180: diff=0.209 ref_cov=0.274 cap_cov=0.244
 - com.manimarank.websitemonitor wave181: diff=0.274 ref_cov=0.411 cap_cov=0.433
+- com.rechnen.app wave182: diff=0.727 ref_cov=0.232 cap_cov=0.393

@@ -471,3 +471,6 @@ bisected instead of rediscovered.
 | `com.bombfork.opensecretsanta` | 2026-12-10 | `7986537b4` | dense 2439 colors (assets/com.bombfork.opensecretsanta-wave181-7986537b4.png) |
 | `com.manimarank.websitemonitor` | 2026-12-10 | `7986537b4` | dense 1302 colors (assets/com.manimarank.websitemonitor-wave181-7986537b4.png) |
 | `phone.vishnu.quotes` | 2026-12-10 | `7986537b4` | dense 1275 colors (assets/phone.vishnu.quotes-wave181-7986537b4.png) |
+| `com.wagebit.app` | 2026-12-10 | `293a08b94` | dense 1219 colors (assets/com.wagebit.app-wave182-293a08b94.png) |
+| `de.markusfisch.android.screentime` | 2026-12-10 | `293a08b94` | dense 673 colors (assets/de.markusfisch.android.screentime-wave182-293a08b94.png) |
+| `com.rechnen.app` | 2026-12-10 | `293a08b94` | dense 635 colors (assets/com.rechnen.app-wave182-293a08b94.png) |
