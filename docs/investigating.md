@@ -14339,3 +14339,5 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   square is added AFTER standalone rasterization: either the nested
   object-graph scavenge picks up extra bitmaps or compositing. Pinned as
   permanent probe test visibility_selector_render_probe.
+
+cont.5460: wave74 truth batch — noice renders title-only blank (compose-depth, sound library rows absent); concealmobile renders dark background only (content never materializes — suspect compose or network-gated dashboard, needs 40s probe). gpstest.osmdroid shows correct first-run "Measure accuracy" dialog structure (state difference vs reference, not a defect).
