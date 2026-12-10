@@ -14397,7 +14397,7 @@ cont.5465: package-scan perf leaf — measured 2155 installed APKs = 12.7GB; ful
 
 cont.5466: waves77-78 truth batch — privacyfriendlyshoppinglist: correct teal app bar but list content+FAB absent (RecyclerView-depth lane). fastdraw launcher pure black — confirms launcher-scan leaf (queryIntentActivities returns empty by design + scan cost); real intent-filter resolution is a large in-lane project candidate (manifest parser already extracts intent filters; ResolveInfo minting surface is the bulk of work).
 
-## cont.1034 — programmatic row buttons have EMPTY attr maps; theme fallback added but did not fire (2026-12-11)
+cont.5467: babybook regression suspect cleared as long-standing leaf — appears first in wave79 census (the 791 baseline predates the /tmp wipe, waves 39-68 era). Precise chain: 27× NPE "null receiver calling FragmentManagerViewModel.setIsStateSaved" — FragmentManager's ViewModel lookup returns null. Regression pins for HashMap string keys (cont.708) pass, so the chain breaks elsewhere — creation-path depth varies by androidx version. Fragment/ViewModel depth lane, documented. gmdice canary exact 1158 post-mmap.
 
 - FACTS: entry-row copy/visibility AppCompatImageButtons (dex handles
   168xxxxx) have keys=[] — completely empty attr maps. They are
@@ -14441,3 +14441,25 @@ cont.5466: waves77-78 truth batch — privacyfriendlyshoppinglist: correct teal 
   contentlane log line with the resolved tint value per handle (Some/
   None + color), so one probe shows which lane each row button exits
   through instead of inferring from glyph color.
+||||||| 240d8af7
+- FACTS: entry-row copy/visibility AppCompatImageButtons (dex handles
+  168xxxxx) have keys=[] — completely empty attr maps. They are
+  programmatically constructed (`new AppCompatImageButton(context)`),
+  so no XML attrs exist at all — neither tint nor style. On real
+  Android the tint arrives because KeePassDX constructs them inside a
+  ContextThemeWrapper whose overlay IS the style
+  (KeepassDXStyle.ImageButton.Simple carrying tint=secondary_selector).
+- FIX ATTEMPT: final fallback resolves tint/iconTint through
+  view_theme_chain + theme_color_for. Probe: ZERO theme hits — the
+  chain either lacks the wrapper overlay or theme_color_for fails.
+- NEXT EXACT STEPS in order:
+  (1) log view_theme_chain output for one row-copy handle — if empty/
+      app-only, the dex-side ContextThemeWrapper construction is not
+      recorded into P_THEME_ID/P_CONTEXT (check the wrapper constructor
+      path — does it pseudo_set P_THEME_ID on the wrapper, and is the
+      button's P_CONTEXT the wrapper?);
+  (2) if the chain DOES include 0x7f120142, then theme_color_for fails
+      because a color-state-list reference doesn't resolve there —
+      reuse the resolve_ref_color logic proven in tint_color_res_probe.
+- All state through cont.1034 banked; 570+1 green; binary fresh 18:27.
+cont.5468: babybook ViewModel chain anatomy (static, dxdis) — this androidx version is lifecycle-viewmodel 2.8+: ViewModelProvider.get(Class) converts to kotlin KClass via JvmClassMappingKt.getKotlinClass then delegates to ViewModelProviderImpl.getViewModel$lifecycle_viewmodel_release keyed lookup. FragmentManagerViewModel.getInstance is textbook (new ViewModelProvider(store, FACTORY).get(FMV.class)). Null mViewModel therefore means either the KClass-keyed map lookup misses across put/get (KClass equality/hashCode contract on host Class objects) or factory.create silently fails in the new CreationExtras path. This lifecycle-2.8+ keying affects ALL modern kotlin apps — highest-value fragment-depth target identified. Kicker: canonicalize or fingerprint KClass wrappers consistently.
