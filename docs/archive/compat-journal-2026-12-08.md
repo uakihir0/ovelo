@@ -21541,3 +21541,30 @@ reaching any content. Full gate suite 12/12 PASS no retries with the
 fix in. The TabLayout-vs-ViewPager hit preference at overlapping rows is
 a separate minor question (the tap resolved to the pager rather than the
 tab strip child) — recorded, not blocking.
+
+cont.879 — Material Files boot crash root-caused to cross-thread VM
+access, deferred as deep threading leaf. Symptom: deterministic
+"RefCell already borrowed" panic seconds into boot (first in
+type_desc_cache, after hardening in super_desc_cache), crashing the app
+right after [jni] loaded libselinux-jni.so. Evidence chain: (1)
+backtraces show the borrow conflicts happening on BOTH the main thread
+and unnamed JNI threads simultaneously — single-threaded reentrancy is
+impossible given the code shape (the borrow_mut insert evaluates only
+pure arguments, so no same-thread reentrancy path exists), therefore
+the recursive VM mutex genuinely fails to serialize; (2) the mutex
+design (jni.rs VM_MTX + VM_DEPTH_TLS accounting + without_vm_lock
+release/relock across coroutine suspensions) is correct only if every
+lock acquisition happens outside guest-TLS windows and the TLS depth
+never corrupts — the file's own comments document prior corruption
+(cont.492) and that thread_local reads resolve to guest memory under
+the guest TCB. Mitigations applied and kept (strict improvements,
+dexrt 603/603+1 green): type_desc_cache now uses try_borrow/
+try_borrow_mut with recompute fallback (pure memo, cache-write skip is
+free), and invoke_inner's vm_lock hoisted above the 400-line preamble
+whose method_sig/resolution-cache access previously ran unlocked. The
+leaf proper — audit/fix the mutex accounting against guest-TLS windows
+or coroutine-thread interaction — is deferred: it needs a threaded
+coroutine-model redesign investigation, affects only JNI-lib-loading
+apps (MF among the current eight), and the hardening makes the crash
+non-fatal in the type-desc path. Evidence logs: /tmp/mf4.log (both
+threads), /tmp/mf6.log.
