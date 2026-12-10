@@ -15227,3 +15227,39 @@ cont.5516 — password.monitor regression refined + EDL root cause:
   edges; FIXED by adding the Animator listener interface family to
   host_supers (same family as the gesture listener fix). Verification
   probe queued for next wave gap.
+
+## cont.1156 — FragmentManagerViewModel NPE root-caused and fixed; onStart/onResume crash chain closed
+
+The stub-census noteStateNotSaved entries were the symptom of a real
+defect, not noise. Chain fully traced (kpfn87 TRACE_FIELD=NonConfig,
+kpfn88 TRACE_THROW): child FragmentManagers created during
+inflation-time performAttach run their dex attachController, which
+reads the parent manager's mNonConfig via getChildNonConfig — when the
+parent manager's own attach ordering is off the read NPEs INSIDE
+attachController, aborting it before the child's mNonConfig write. The
+unattached child then NPEs every noteStateNotSaved dispatch, escaping
+and crashing the activity onStart/onResume callback chain (kpfn86: 2
+crashes per probe, EntryActivity half-initialized). ftrace proved
+activity-level managers write/read mNonConfig fine (obj 341/27404);
+exactly the two child managers without any attachController write
+(16819867/16819173) were the NPE sites.
+
+Fix (view.rs performAttach path): after performAttach, backfill a fresh
+FragmentManagerViewModel into the child manager's mNonConfig when still
+missing — same treatment the inflation path already gave pre-existing
+child managers. Verification kpfn89: crashes 2→0, navigation reaches
+GroupActivity/EntryActivity cleanly. kpfn90 visual: expanded CTL header
+with correct title, circular header icon, both FABs with correct white
+glyphs, zero crashes.
+
+PROBE HARNESS GOTCHA (banked): the window owner name is the PROCESS
+name — a binary copied to /tmp/ovelo-safe owns windows as "ovelo-safe",
+not "ovelo". Two probe cycles (kpfn84-86, hash3-4) were wasted
+concluding a window-creation regression that never existed; match
+owner with 'ovelo' substring or the exact copy name.
+
+Remaining visual artifacts (kpfn90 vs production): header circle paints
+solid amber where production is green-circle + white-key + amber-slash
+(layering/tint lane); the entry letter "N" draws below the circle
+instead of inside it; field value "u" crowds its label; bottom-bar
+center icons washed faint; toolbar icons thin/light.
