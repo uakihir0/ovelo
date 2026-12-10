@@ -497,7 +497,27 @@ impl Surface {
         cov: u8,
     ) {
         if dw == 0 || dh == 0 || src_w == 0 || src_h == 0 || src.len() != src_w * src_h * 4 {
+            if std::env::var_os("OVELO_BMPDBG").is_some() {
+                eprintln!("[bmpdbg] REJECT dw={dw} dh={dh} src={src_w}x{src_h} len={} want={}", src.len(), src_w * src_h * 4);
+            }
             return;
+        }
+        if std::env::var_os("OVELO_BMPDUMP").is_some() && src_w <= 64 && src_h <= 64 && dw > src_w * 2 {
+            // Small bitmap stretched wide — the actionbar-tear suspect
+            // shape. Dump the source raster as a binary PPM for offline
+            // inspection: tearing baked into the source means a generator
+            // defect; a clean source incriminates this blit.
+            static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 12 {
+                let path = format!("/tmp/bmpdump-{n}-{src_w}x{src_h}-to-{dw}x{dh}.ppm");
+                let mut out = format!("P6\n{src_w} {src_h}\n255\n").into_bytes();
+                for c in src.chunks(4) {
+                    out.extend_from_slice(&c[..3]);
+                }
+                let _ = std::fs::write(&path, &out);
+                eprintln!("[bmpdump] {path}");
+            }
         }
         let clip = *self.clips.last().unwrap();
         let x0 = dx.max(clip.x);
