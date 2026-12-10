@@ -143,3 +143,6 @@ bisected instead of rediscovered.
 | `com.autismprime.krassesSpiel` | 2026-12-09 | `c23d11bb` | dense 540 colors (assets/com.autismprime.krassesSpiel-wave73-c23d11bb.png) |
 | `fr.byped.bwarearea` | 2026-12-09 | `c23d11bb` | dense 534 colors (assets/fr.byped.bwarearea-wave73-c23d11bb.png) |
 | `org.dkf.jmule` | 2026-12-09 | `c23d11bb` | REGRESSION SUSPECT: best 901 -> 107 (assets/org.dkf.jmule-wave73-c23d11bb-regressed.png) |
+| `x653.bullseye` | 2026-12-09 | `dbc160a8` | dense 9490 colors (assets/x653.bullseye-wave74-dbc160a8.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-09 | `dbc160a8` | dense 4087 colors (assets/com.kingalexgilbert.kingpost-wave74-dbc160a8.png) |
+| `com.quaap.dodatheexploda` | 2026-12-09 | `dbc160a8` | dense 4034 colors (assets/com.quaap.dodatheexploda-wave74-dbc160a8.png) |
