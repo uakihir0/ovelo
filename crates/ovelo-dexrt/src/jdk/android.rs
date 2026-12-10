@@ -2573,6 +2573,128 @@ pub(crate) fn call(
             "<init>" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/location/Location;" {
+        // Location bean — lat/lon/altitude/accuracy/time live in pseudo
+        // slots; convert() is AOSP's sexagesimal parser verbatim (GPS
+        // apps coordinate-parse in tight loops — wave158 x18873).
+        match name {
+            "<init>" => Some(None),
+            "convert" => {
+                let raw = sv(vm, args.get(1).copied().unwrap_or(args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                // static method — args[0] is the string when no receiver.
+                let raw = if raw.is_empty() {
+                    sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default()
+                } else {
+                    raw
+                };
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "coordinate must not be empty",
+                    ));
+                }
+                let (neg, body) = if let Some(stripped) = trimmed.strip_prefix('-') {
+                    (true, stripped)
+                } else {
+                    (false, trimmed)
+                };
+                let tokens: Vec<&str> = body.split(':').collect();
+                if tokens.len() > 3 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "too many colon-separated segments",
+                    ));
+                }
+                let parse_tok = |t: &str| -> Result<f64, ()> { t.parse::<f64>().map_err(|_| ()) };
+                let deg = parse_tok(tokens[0]);
+                let minutes = if tokens.len() > 1 { parse_tok(tokens[1]) } else { Ok(0.0) };
+                let seconds = if tokens.len() > 2 { parse_tok(tokens[2]) } else { Ok(0.0) };
+                match (deg, minutes, seconds) {
+                    (Ok(dg), Ok(mi), Ok(se)) => {
+                        let mut out = dg + mi / 60.0 + se / 3600.0;
+                        if neg {
+                            out = -out;
+                        }
+                        Some(Some(V::F64(out)))
+                    }
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            "malformed coordinate",
+                        ));
+                    }
+                }
+            }
+            "getLatitude" | "getLongitude" | "getAltitude" => {
+                let key = match name {
+                    "getLatitude" => u32::MAX - 5111,
+                    "getLongitude" => u32::MAX - 5112,
+                    _ => u32::MAX - 5113,
+                };
+                let v = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, key).unwrap_or(V::F64(0.0)),
+                    _ => V::F64(0.0),
+                };
+                Some(Some(v))
+            }
+            "setLatitude" | "setLongitude" | "setAltitude" => {
+                let key = match name {
+                    "setLatitude" => u32::MAX - 5111,
+                    "setLongitude" => u32::MAX - 5112,
+                    _ => u32::MAX - 5113,
+                };
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, key, args.get(1).copied().unwrap_or(V::F64(0.0)));
+                }
+                Some(None)
+            }
+            "getAccuracy" | "getSpeed" | "getBearing" => Some(Some(V::F32(0.0))),
+            "hasAccuracy" | "hasAltitude" | "hasSpeed" | "hasBearing" => {
+                Some(Some(V::I32(0)))
+            }
+            "getTime" => Some(Some(V::I64(now_ms()))),
+            "getProvider" => Some(Some(jstr(vm, "gps"))),
+            "distanceTo" => {
+                // Great-circle distance in meters (haversine) — real math,
+                // the same formula android.location uses.
+                let (la1, lo1) = match args.first() {
+                    Some(V::Ref(h)) => (
+                        match pseudo_get(vm, *h, u32::MAX - 5111) {
+                            Some(v) => f64v(v),
+                            _ => 0.0,
+                        },
+                        match pseudo_get(vm, *h, u32::MAX - 5112) {
+                            Some(v) => f64v(v),
+                            _ => 0.0,
+                        },
+                    ),
+                    _ => (0.0, 0.0),
+                };
+                let (la2, lo2) = match args.get(1) {
+                    Some(V::Ref(h)) if *h != 0 => (
+                        match pseudo_get(vm, *h, u32::MAX - 5111) {
+                            Some(v) => f64v(v),
+                            _ => 0.0,
+                        },
+                        match pseudo_get(vm, *h, u32::MAX - 5112) {
+                            Some(v) => f64v(v),
+                            _ => 0.0,
+                        },
+                    ),
+                    _ => (0.0, 0.0),
+                };
+                let rad = std::f64::consts::PI / 180.0;
+                let dlat = (la2 - la1) * rad;
+                let dlon = (lo2 - lo1) * rad;
+                let a = (dlat / 2.0).sin().powi(2)
+                    + (la1 * rad).cos() * (la2 * rad).cos() * (dlon / 2.0).sin().powi(2);
+                let dist = 6_371_000.0 * 2.0 * a.sqrt().asin();
+                Some(Some(V::F32(dist as f32)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/location/LocationManager;" {
         // ovelo surfaces no location hardware, so the correct-negative
         // contract is: no providers, registration/removal are no-ops,
@@ -5508,6 +5630,27 @@ pub(crate) fn call(
             }).unwrap_or(V::I64(0)))),
             _ => None,
         }
+    } else if class == "Landroid/content/pm/PackageManager$ComponentInfoFlags;"
+        || class == "Landroid/content/pm/PackageManager$ApplicationInfoFlags;"
+    {
+        // Value wrappers around the flag bits — of() retains the value so
+        // getValue() reads it back; the flag-consuming APIs read the raw
+        // long through the same slot.
+        match name {
+            "of" => {
+                let h = host(vm, class, HostState::Slot(args.first().copied().unwrap_or(V::I64(0))));
+                Some(Some(h))
+            }
+            "getValue" => match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Slot(v), .. }) => Some(Some(*v)),
+                    _ => Some(Some(V::I64(0))),
+                },
+                _ => Some(Some(V::I64(0))),
+            },
+            "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/ShortcutManager;" {
         match name {
             // Launcher integration is out of scope, but the boolean
@@ -5521,7 +5664,8 @@ pub(crate) fn call(
                 Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
             }
             "removeDynamicShortcuts" | "removeAllDynamicShortcuts" | "disableShortcuts"
-            | "enableShortcuts" | "removeLongLivedShortcuts" => Some(None),
+            | "enableShortcuts" | "removeLongLivedShortcuts" | "reportShortcutUsed"
+            | "pushDynamicShortcut" => Some(None),
             "getMaxShortcutCountPerActivity" => Some(Some(V::I32(15))),
             _ => None,
         }
@@ -13294,6 +13438,11 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "setFlags" => {
             pseudo_set(vm, h, P_FLAGS, V::I32(i32v(args[1])));
+            Some(Some(args[0]))
+        }
+        "removeFlags" => {
+            let cur = pseudo_get(vm, h, P_FLAGS).map(i32v).unwrap_or(0);
+            pseudo_set(vm, h, P_FLAGS, V::I32(cur & !i32v(args[1])));
             Some(Some(args[0]))
         }
         "setPackage" => {
