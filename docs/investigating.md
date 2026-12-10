@@ -19475,3 +19475,25 @@ large band as in production, and most overlap artifacts dissolve.
 NEXT concrete step: measure why the CTL stays at collapsed height —
 AppBarLayout/CTL measure+scroll lane (the measure-degeneracy lens
 applies here too).
+
+## cont.1081 — CTL expansion XML facts + measure-lane state (probe test in-tree)
+
+ctl_expansion_height_probe (activity_main_credential 0x7f0c0024):
+- AppBarLayout height = wrap_content (-2)
+- CollapsingToolbarLayout height = **match_parent (-1)** with
+  scrollFlags 19 — the expanded height is supposed to come from the
+  match-parent re-measure inside the wrap parent
+- both icon imageviews carry FIXED dimension width/height (type-5
+  complex dimen, mantissa 48 — 48dp) + fixed margin, layout_gravity
+  center — the expanded band's natural height is driven by these
+- the generic match-parent re-measure machinery EXISTS
+  (measureMatchParentChildren port, view.rs:16219+) — so the 64px
+  collapse means either the first-pass CTL natural measure yields ~0
+  (the icon fixed-dimen contributions not entering the FrameLayout
+  wrap chain) or the AppBar's own resolved height starves the
+  re-measure delta to zero. NEXT probe: MEASDBG filtered to
+  CollapsingToolbarLayout + the icon FrameLayout — extract P_MEAS_H
+  RESULTS (per the cont.648 lesson: results, not just spec inputs).
+  Cost note: this item is a faithful-layout implementation measured in
+  hours; banked here so the queue can rotate to cheaper items first
+  per the don't-stall guidance.
