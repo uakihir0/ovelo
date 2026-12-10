@@ -380,3 +380,6 @@ bisected instead of rediscovered.
 | `com.aradar.vibecheck` | 2026-12-10 | `f58f4445` | dense 1825 colors (assets/com.aradar.vibecheck-wave152-f58f4445.png) |
 | `com.geauxweather.app` | 2026-12-10 | `f58f4445` | dense 1778 colors (assets/com.geauxweather.app-wave152-f58f4445.png) |
 | `com.autismprime.fall` | 2026-12-10 | `f58f4445` | dense 1186 colors (assets/com.autismprime.fall-wave152-f58f4445.png) |
+| `org.asafonov.accelerace` | 2026-12-10 | `7caeada5` | dense 11721 colors (assets/org.asafonov.accelerace-wave153-7caeada5.png) |
+| `io.github.codeg0blin.videowallpaper` | 2026-12-10 | `7caeada5` | dense 1051 colors (assets/io.github.codeg0blin.videowallpaper-wave153-7caeada5.png) |
+| `org.androidlabs.termuxvault` | 2026-12-10 | `7caeada5` | dense 920 colors (assets/org.androidlabs.termuxvault-wave153-7caeada5.png) |
