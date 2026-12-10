@@ -15187,6 +15187,16 @@ fn context_call(
                     if crate::dbg_flag("OVELO_INTENTDBG") {
                         eprintln!("[intentdbg] package uninstall intent treated as cancelled");
                     }
+                } else if action.as_deref() == Some("android.app.action.ADD_DEVICE_ADMIN")
+                {
+                    // Device-admin activation is system UI on Android; the
+                    // runtime cannot grant admin, but throwing
+                    // ActivityNotFoundException kills apps in onCreate
+                    // before they can degrade (sleeptimer). Treat the panel
+                    // as dismissed, like the platform-settings precedent.
+                    if crate::dbg_flag("OVELO_INTENTDBG") {
+                        eprintln!("[intentdbg] device-admin activation treated as dismissed");
+                    }
                 } else if action
                     .as_deref()
                     .is_some_and(|a| a.starts_with("android.settings."))
