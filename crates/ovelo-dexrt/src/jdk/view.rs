@@ -3498,9 +3498,16 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         } else { "?".into() };
                         let op = px.chunks(4).filter(|p| p[3] > 128).count();
                         let tot = (*iw * *ih) as usize;
-                        eprintln!("[contentlane] h{h} {} {iw}x{ih} center={c} opaq={op}/{tot} src={:?}",
+                        let dt = pseudo_get(vm, h, P_IMAGE)
+                            .and_then(|v| match v {
+                                V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_TINT_COLOR),
+                                _ => None,
+                            });
+                        eprintln!("[contentlane] h{h} {} {iw}x{ih} center={c} opaq={op}/{tot} src={:?} xtint={:?} dtint={:?}",
                             class_of(vm, V::Ref(h)),
-                            pseudo_get(vm, h, P_IMAGE).map(|v| format!("{v:?}")));
+                            pseudo_get(vm, h, P_IMAGE).map(|v| format!("{v:?}")),
+                            xml_image_tint(vm, h).map(|t| format!("{t:08x}")),
+                            dt.map(|v| format!("{v:?}")));
                     }
                     img
                 })
@@ -3627,58 +3634,30 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         }
         return out;
     }
-    // MaterialButton styles carry `iconTint` rather than ImageView's
-    // `android:tint`; resolve it through the same style/theme-overlay path.
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(style)) if style > 0 => style as u32,
-        other => {
-            if crate::dbg_flag("OVELO_IMGDBG2") {
-                let keys: Vec<String> = attr_map(vm, h)
-                    .map(|m| m.iter().filter_map(|(k, _)| match k {
-                        V::Ref(kh) => vm.heap.str_val(*kh).map(|s| s.to_string()),
-                        _ => None,
-                    }).collect())
-                    .unwrap_or_default();
-                eprintln!("[tintfb] h{h} {} no-style-attr ({other:?}) keys={keys:?}", class_of(vm, V::Ref(h)));
-            }
-            return None;
-        }
-    };
-    // KeePassDX's copy buttons tint through the appcompat `tint` style
-    // attr rather than iconTint — try both (cont.1031: the untinted white
-    // glyph squares).
+    // Android-correct style chain: xml style → defStyleAttr-resolved
+    // style → defStyleRes (ctor_style_ids — cont.1034). Covers both
+    // XML-inflated buttons whose style carries tint and programmatic
+    // buttons whose constructor defStyleAttr (imageButtonStyle etc.)
+    // resolves through the theme.
+    let themes = view_theme_chain(vm, h);
     for name in ["tint", "iconTint"] {
-        if let Some(attr) = vm.apk_res.as_ref().and_then(|r| r.attr_id_named(name)) {
-            let got = style_attr_color(vm, style, attr);
-            if crate::dbg_flag("OVELO_IMGDBG2") {
-                eprintln!("[tintfb] h{h} style={style:#x} {name} attr={attr:#x} -> {got:?}");
-            }
-            if let Some(c) = got {
+        let Some(attr) = vm.apk_res.as_ref().and_then(|r| r.attr_id_named(name)) else {
+            continue;
+        };
+        for style in ctor_style_ids(vm, h, &themes) {
+            if let Some(c) = style_attr_color(vm, style, attr) {
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[tintfb] h{h} style={style:#x} {name} -> {c:#x}");
+                }
                 return Some(c as u32);
             }
-        } else if crate::dbg_flag("OVELO_IMGDBG2") {
-            eprintln!("[tintfb] h{h} style={style:#x} {name} attr-id-missing");
         }
     }
-    // Programmatically-constructed buttons carry no XML attrs at all
-    // (keys=[] — cont.1033): KeePassDX builds its entry-row copy/
-    // visibility buttons inside a ContextThemeWrapper whose overlay IS
-    // the style (KeepassDXStyle.ImageButton.Simple), so the tint lives
-    // in the view's theme chain. Resolve `tint`/`iconTint` as theme
-    // attrs — exactly what the AppCompat constructor does with
-    // defStyleAttr on a real device.
-    if crate::dbg_flag("OVELO_IMGDBG2") {
-        let chain = view_theme_chain(vm, h);
-        let ctx = pseudo_get(vm, h, P_CONTEXT);
-        eprintln!("[tintfb] h{h} chain={chain:?} ctx={ctx:?}");
-        for theme in &chain {
-            eprintln!("[tintfb] h{h} theme={theme:#x} tint-lookup={:?} iconTint-lookup={:?}",
-                theme_color_for(vm, *theme, "tint"), theme_color_for(vm, *theme, "iconTint"));
-        }
-    }
+    // Theme-chain terminal fallback: programmatically-constructed buttons
+    // inside a ContextThemeWrapper whose overlay IS the style.
     for name in ["tint", "iconTint"] {
-        for theme in view_theme_chain(vm, h) {
-            if let Some(c) = theme_color_for(vm, theme, name) {
+        for theme in &themes {
+            if let Some(c) = theme_color_for(vm, *theme, name) {
                 return Some(c);
             }
         }
