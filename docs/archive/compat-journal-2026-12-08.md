@@ -21053,3 +21053,54 @@ detector rejected correct outcomes. Two harness fixes:
 
 The runtime drag itself is exonerated — verified correct behavior in
 every investigated capture.
+
+## cont.859 — highlight probe red herring: /tmp wipe, not a runtime stall
+
+The post-restart probes that "stalled at the welcome screen" were not a
+runtime regression at all: `/tmp/k9-shmeas-script.txt` (the input script)
+was wiped with the restart, so `OVELO_INPUT_SCRIPT` pointed at a missing
+file and zero events were ever injected. The runtime booted fine and
+rendered the welcome screen perfectly. Lesson: after a restart, regenerate
+probe input scripts before concluding anything about boot stalls; the
+gate scripts are immune because they write their own script files each run.
+
+## cont.860 — selection highlight root cause: Layout.getSelectionPath was a no-op stub
+
+The missing selection highlight was neither a paint nor a clip problem.
+REPLAYFULL frames showed compose emitting `drawPath` with the correct
+highlight paint (argb 0x665F303D — 40% alpha of the dark-mauve theme
+color; over white it blends to exactly the truth's (189,168,173)) but
+`cmds: []` — an empty path, every time.
+
+PATHDBG instrumentation (moveTo/lineTo/addRect/drawPath cmd counts)
+proved the path mechanism itself healthy — boot-time paths build and
+draw with correct command counts — and that during selection **no
+path-building call ever happened**. Static evidence then closed the
+chain: compose text fields build their selection geometry exclusively
+through the platform `android.text.Layout.getSelectionPath(start, end,
+dest)`, which text.rs carried as a no-op stub grouped with
+getCursorPath/increaseWidthTo. The dest path stayed empty; drawPath
+faithfully drew nothing.
+
+Fix: implemented getSelectionPath — one closed rectangle per line over
+the selection range, horizontal extent from real per-glyph advance
+measurement (same infrastructure as getOffsetForHorizontal), vertical
+extent line_h per line. Verified visually: long-press selection of
+"world" now renders the translucent mauve highlight plus both round
+handles matching the Revyl ground truth (dexrt 556/556+1 green).
+
+## cont.861 — remaining truth divergences after the highlight fix
+
+Side-by-side with the Revyl truth captures after cont.860:
+
+1. **Text toolbar popup missing** — the floating bubble ("Cut Copy" for
+   selection, "Select all Autofill" for cursor) never renders in ovelo.
+   It is a genuine functional gap (no copy/paste UX), not cosmetic.
+   The handles render through the same popup machinery, so the toolbar
+   content itself is suspect — investigation leaf.
+2. Handle shape: truth is a teardrop (circle with a tail pointing up at
+   the cursor); ovelo draws a plain circle. Cosmetic.
+3. Corner radius precision on the OutlinedTextField (slightly square) —
+   cosmetic, previously documented.
+4. Label notch artifact — deferred residual of the documented no-op
+   difference-clip approximation.

@@ -1512,7 +1512,63 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             }
             return Some(None);
         }
-        "getSelectionPath" | "getCursorPath" | "increaseWidthTo" => return Some(None),
+        "getSelectionPath" => {
+            // (int start, int end, Path dest) — AOSP fills dest with one
+            // rectangle per line covering the selection. Compose text
+            // fields build their highlight geometry exclusively through
+            // this call, so the no-op stub dropped every selection
+            // highlight (cont.860).
+            let lines = layout_lines(vm, this);
+            let starts = line_starts(&lines);
+            let total: usize = lines.iter().map(|l| l.0.chars().count()).sum::<usize>()
+                + lines.len().saturating_sub(1);
+            let mut a = (args.get(1).map(|v| i64v(*v)).unwrap_or(0)).max(0) as usize;
+            let mut b = (args.get(2).map(|v| i64v(*v)).unwrap_or(0)).max(0) as usize;
+            if a > b {
+                std::mem::swap(&mut a, &mut b);
+            }
+            let b = b.min(total.max(a));
+            if let V::Ref(ph) = args.get(3).copied().unwrap_or(V::I32(0)) {
+                if b > a {
+                    for (li, line) in lines.iter().enumerate() {
+                        let ls = starts.get(li).copied().unwrap_or(0) as usize;
+                        let ll = line.0.chars().count();
+                        // selection covers [max(a,ls), min(b,ls+ll)) in this
+                        // line — extend to the line end when the range runs
+                        // past it (newline inclusive).
+                        let lo = a.max(ls);
+                        let hi = if b > ls + ll { ls + ll } else { b.min(ls + ll) };
+                        if hi <= lo && !(b > ls + ll && lo <= ls + ll) {
+                            continue;
+                        }
+                        let rlo = lo.saturating_sub(ls);
+                        let rhi = hi.saturating_sub(ls);
+                        let lchars: Vec<char> = line.0.chars().collect();
+                        let x_of = |rel: usize| -> f32 {
+                            lchars[..rel.min(lchars.len())]
+                                .iter()
+                                .map(|c| gfx::measure_text(&c.to_string(), size))
+                                .sum()
+                        };
+                        let x0 = x_of(rlo);
+                        let mut x1 = x_of(rhi);
+                        if b > ls + ll {
+                            // selection continues past this line — cover the
+                            // full measured width.
+                            x1 = x1.max(line.1);
+                        }
+                        let top = li as f32 * line_h;
+                        let bot = top + line_h;
+                        gfx::path_push_rect(vm, ph, x0, top, x1.max(x0), bot);
+                    }
+                }
+            }
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!("[textmeas] getSelectionPath a={a} b={b} lines={}", lines.len());
+            }
+            return Some(None);
+        }
+        "getCursorPath" | "increaseWidthTo" => return Some(None),
         _ => return None,
     }))
 }
