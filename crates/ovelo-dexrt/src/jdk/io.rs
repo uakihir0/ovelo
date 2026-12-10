@@ -207,7 +207,7 @@ pub(crate) fn call(
     } else if class == "Ljava/io/RandomAccessFile;"
         && matches!(
             name,
-            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel" | "read"
+            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel" | "getFD" | "read"
             | "readInt" | "readLong" | "readShort" | "readUnsignedShort" | "readByte"
             | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat" | "readDouble"
             | "readFully" | "skipBytes" | "writeBoolean" | "writeByte" | "writeShort"
@@ -470,6 +470,19 @@ pub(crate) fn call(
                 return Ok(Some(Some(host(
                     vm,
                     "Ljava/nio/channels/FileChannel;",
+                    state,
+                ))));
+            }
+            if name == "getFD" {
+                // HSQLDB's RAF wrapper pulls the descriptor to reach sync()
+                // durability; carry the cloned file so sync is real.
+                let state = f
+                    .try_clone()
+                    .map(HostState::File)
+                    .unwrap_or(HostState::Empty);
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/io/FileDescriptor;",
                     state,
                 ))));
             }
@@ -788,6 +801,19 @@ pub(crate) fn call(
             state,
         ))));
     } else if class == "Ljava/io/FileDescriptor;" && matches!(name, "sync" | "valid" | "<init>") {
+        if name == "sync" {
+            // Real durability when the descriptor carries a live file
+            // (RandomAccessFile.getFD) — HSQLDB checkpoints depend on it.
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(*h)
+                {
+                    let _ = f.sync_all();
+                }
+            }
+        }
         return Ok(Some(match name {
             "valid" => Some(V::I32(1)),
             _ => None,

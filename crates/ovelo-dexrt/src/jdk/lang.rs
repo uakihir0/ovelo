@@ -3979,7 +3979,24 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     "Lkotlinx/",
                     "Lorg/json/",
                     "Lorg/xmlpull/",
-                    "Lorg/apache/",
+                    // Android's boot classpath bundles only a FIXED subset
+                    // of org.apache: the legacy HttpClient, a commons-codec
+                    // subset, and the harmony-derived xml/xpath machinery.
+                    // The blanket `Lorg/apache/` prefix fabricated class
+                    // objects for genuinely absent optional deps
+                    // (org.apache.logging.log4j!, org.apache.log4j) —
+                    // HSQLDB's FrameworkLogger probes them expecting
+                    // ClassNotFoundException, and the fabricated mirror
+                    // instead died inside populateJdkToLog4jLevels with an
+                    // InvocationTargetException that poisoned the logger
+                    // <clinit> during DataFileCache.open (qz boot2 leaf).
+                    "Lorg/apache/http/",
+                    "Lorg/apache/commons/codec/",
+                    "Lorg/apache/xml/",
+                    "Lorg/apache/xpath/",
+                    "Lorg/apache/xalan/",
+                    "Lorg/apache/xerces/",
+                    "Lorg/apache/harmony/",
                     "Llibcore/",
                     // Platform-bundled conscrypt — on a real device these
                     // resolve; apps reflect into them to configure the
