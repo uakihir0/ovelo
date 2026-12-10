@@ -14396,3 +14396,26 @@ cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vec
 cont.5465: package-scan perf leaf — measured 2155 installed APKs = 12.7GB; full fs::read per inspect_apk cost ~18s wall, so scan-apps (fdroidclassic, autodnd, launchers) never finish inside the startup window. mmap read-through fix landed (strict improvement, parses untouched pages never fault in), but scan still exceeds window — residual cost is per-package host-guest round trips and guest-side interpreted loops, not I/O. Deprioritized as interpreter-perf lane; documented. learndigits regression suspect (296→105) reproduces: "Can't access ViewModels from detached fragment" in NavHostFragment.onViewCreated — fragment attachment ordering leaf, scheduler/fragment lane handoff. weechat dies in complete silence before any lifecycle callback (no exception logged) — recorded. chromalauncher/learndigits EmojiCompat BackgroundDefaultLoader throw is probably benign noise (no system font provider, loader catches).
 
 cont.5466: waves77-78 truth batch — privacyfriendlyshoppinglist: correct teal app bar but list content+FAB absent (RecyclerView-depth lane). fastdraw launcher pure black — confirms launcher-scan leaf (queryIntentActivities returns empty by design + scan cost); real intent-filter resolution is a large in-lane project candidate (manifest parser already extracts intent filters; ResolveInfo minting surface is the bulk of work).
+
+## cont.1034 — programmatic row buttons have EMPTY attr maps; theme fallback added but did not fire (2026-12-11)
+
+- FACTS: entry-row copy/visibility AppCompatImageButtons (dex handles
+  168xxxxx) have keys=[] — completely empty attr maps. They are
+  programmatically constructed (`new AppCompatImageButton(context)`),
+  so no XML attrs exist at all — neither tint nor style. On real
+  Android the tint arrives because KeePassDX constructs them inside a
+  ContextThemeWrapper whose overlay IS the style
+  (KeepassDXStyle.ImageButton.Simple carrying tint=secondary_selector).
+- FIX ATTEMPT: final fallback resolves tint/iconTint through
+  view_theme_chain + theme_color_for. Probe: ZERO theme hits — the
+  chain either lacks the wrapper overlay or theme_color_for fails.
+- NEXT EXACT STEPS in order:
+  (1) log view_theme_chain output for one row-copy handle — if empty/
+      app-only, the dex-side ContextThemeWrapper construction is not
+      recorded into P_THEME_ID/P_CONTEXT (check the wrapper constructor
+      path — does it pseudo_set P_THEME_ID on the wrapper, and is the
+      button's P_CONTEXT the wrapper?);
+  (2) if the chain DOES include 0x7f120142, then theme_color_for fails
+      because a color-state-list reference doesn't resolve there —
+      reuse the resolve_ref_color logic proven in tint_color_res_probe.
+- All state through cont.1034 banked; 570+1 green; binary fresh 18:27.
