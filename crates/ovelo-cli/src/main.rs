@@ -1788,6 +1788,9 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         // FragmentActivity dispatches FragmentManager resume from there —
         // without it fragments stay capped at STARTED forever.
         if cb == "onCreate" {
+            // Repair the broken androidx fragment-manager attach ordering
+            // before onStart's noteStateNotSaved chain reads it.
+            vm.backfill_activity_fragment_manager(this);
             // AOSP performCreate calls onPostCreate after the activity's
             // own onCreate; small legacy games often create their content
             // there rather than in onCreate itself. ActivityThread skips
