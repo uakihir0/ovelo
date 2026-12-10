@@ -15297,3 +15297,28 @@ listing or the app's own light screenshots) before treating any of
 this as a defect — the kicker explicitly warned the dark F-Droid
 shots cannot arbitrate the light-theme question. If both lanes are
 design-amber, CLOSE the bottom-bar item as correct-by-design.
+
+## cont.1138 — ROOT CAUSE of the amber bar: selector state-selection in the mining lane
+
+TabLayout bg drawable 0x7f08007e is a ripple whose content is a
+SELECTOR: state_selected=true → solid attr 2130968872 (AMBER);
+state_selected=false → solid attr 2130968879 (probably surface —
+resolve next). The flat-mine lane returns AMBER because it takes the
+FIRST item in XML order, but correct rendering for the unselected
+rest state is the state_selected=false color. THIS is the mechanism
+of the tint→bg / contamination family the kicker named: selector
+drawables mined without regard to state semantics. THE FIX: in
+drawable_flat_color (and wherever selector color mining happens —
+vector.rs), when descending a <selector>, prefer (a) the item with no
+state constraints, else (b) items whose states are negative/false,
+never an item gated on state_selected=true unless the view is actually
+selected — for rest-state mining the false/absent-state item is
+correct. Verification: after fixing, the bar should render attr
+2130968879's terminal color (resolve it — if surface-ish the bar stops
+being solid amber and matches production's structure). Failing-first
+pin: extend ctl_ripple_color_pipeline_regression-style test —
+flat-mine of 0x7f08007e must equal the resolved color of attr
+2130968879, not amber; also resolve attr 2130968879 terminal in the
+same test. NOTE: real StateListDrawable runtime rendering (state-
+dependent switching) is a deeper lane — the mining fix is the correct
+rest-state answer either way.
