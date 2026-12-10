@@ -949,6 +949,11 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     Some(match name {
         "getNodeType" => Some(V::I32(node_type)),
         "getNodeName" => Some(jdynstr(vm, &node_name)),
+        // normalize() merges adjacent text nodes — the document builders
+        // in this runtime never produce them (character data is merged
+        // at parse time), so the invariant normalize() restores already
+        // holds and the merge is truthfully empty.
+        "normalize" => None,
         "getLocalName" => {
             // DOM Level 2: local name is the part after the prefix colon
             // (the whole name when there is no prefix).

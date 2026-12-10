@@ -1996,6 +1996,9 @@ pub(crate) fn call(
                 "lock"
                 | "unlock"
                 | "tryLock"
+                | "isHeldByCurrentThread"
+                | "isLocked"
+                | "isFair"
                 | "lockInterruptibly"
                 | "newCondition"
                 | "readLock"
@@ -2012,9 +2015,11 @@ pub(crate) fn call(
                 | "awaitUntil" => {
                     if matches!(
                         name,
-                        "tryLock" | "isWriteLocked" | "isWriteLockedByCurrentThread" | "await"
+                        "tryLock" | "isWriteLocked" | "isWriteLockedByCurrentThread" | "await" | "isHeldByCurrentThread" | "isLocked"
                     ) {
                         Some(Some(V::I32(1)))
+                    } else if matches!(name, "isFair") {
+                        Some(Some(V::I32(0)))
                     } else if matches!(name, "newCondition") {
                         Some(Some(host(
                             vm,
