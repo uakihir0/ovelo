@@ -16731,3 +16731,31 @@ The next probe is exactly one: log the theme id + the resolved flat
 color in the bg mining lane for res 0x7f08007b at runtime, compare
 against 0x7f120146/green. This is the single remaining unknown in the
 whole thread.
+
+## cont.1068 — ripple effect color resolved: WHITE not amber; bisect matrix
+
+`ctl_ripple_effect_color_probe`: ripple 0x7f08007b structure is
+color=ref 2131101003 (resolves to **0xffffffff WHITE**), content item =
+shape oval + solid ?attr/colorPrimary. Two implications: (a) the amber
+box is NOT the ripple effect overlay (it's white), (b) if the ripple
+overlay ever paints at rest it would be a solid WHITE box — candidate
+for the white slab artifact family, though the slab's 120x18 aspect
+doesn't match the icon.
+
+BISECT MATRIX so far (all innocent — none explains the amber box):
+vector raster lane (sparse correct), path replay lane (regression
+test), runtime content raster (sparse), shape rasterizer (oval-aware),
+oval resolution (fires at runtime), mining theme (correct 0x7f120146),
+alpha compositing (premul correct), canvas ops (no amber ops exist),
+ripple overlay (white not amber), programmatic rewrite (no bgwrite
+touches the view).
+
+Per kicker guidance the CTL lane is PARKED here with the full matrix;
+the remaining untested lanes are: (1) background_image bitmap lane for
+the imageview pair (the bg materialized as bitmap — different from the
+flat-color lane; if the ripple rasterizes with the wrong clip state or
+mask inverted it could produce a solid box of the mask color — NOTE
+the ripple MASK item color mining might resolve amber through the
+secondary chain), (2) an overlay view outside the CTL hierarchy
+absolutely positioned at the same rect. Next cycle resumes at (1)
+with a direct probe of what background_image the icon view carries.
