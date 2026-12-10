@@ -101,6 +101,10 @@ pub struct View {
     pub bg_radius: i32,
     /// Bitmap-backed background, stretched to fill the view bounds.
     pub background_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
+    /// scaleX/scaleY — only zero-vs-nonzero is honored today: a
+    /// zero-scaled axis paints nothing (collapsed FABs).
+    pub scale_x: f32,
+    pub scale_y: f32,
     /// `setImage*` — decoded pixels (w, h, RGBA8), scaled into the
     /// measured content rect at draw.
     pub image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
@@ -152,6 +156,8 @@ impl View {
             background_border: None,
             bg_radius: 0,
             background_image: None,
+            scale_x: 1.0,
+            scale_y: 1.0,
             image: None,
             padding: (0, 0, 0, 0),
             seek: None,

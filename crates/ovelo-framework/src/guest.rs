@@ -718,6 +718,12 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.background_image = info.bg_image.clone();
             changed = true;
         }
+        let (sx, sy) = info.scale;
+        if v.scale_x != sx || v.scale_y != sy {
+            v.scale_x = sx;
+            v.scale_y = sy;
+            changed = true;
+        }
         let img_changed = match (&v.image, &info.image) {
             (None, None) => false,
             (Some((w, h, px)), Some((w2, h2, px2))) => {
