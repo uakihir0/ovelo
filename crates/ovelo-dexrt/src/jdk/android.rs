@@ -15416,6 +15416,20 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                 HostState::Empty,
             )))
         }
+        ("Landroid/net/wifi/WifiManager;", "createMulticastLock") => {
+            // LAN-discovery apps (udp broadcast/multicast discovery)
+            // take the lock before listening; the desktop network stack
+            // never filters multicast, so the object is a pure token.
+            Some(Some(host(
+                vm,
+                "Landroid/net/wifi/WifiManager$MulticastLock;",
+                HostState::Empty,
+            )))
+        }
+        ("Landroid/net/wifi/WifiManager$MulticastLock;", "acquire")
+        | ("Landroid/net/wifi/WifiManager$MulticastLock;", "release")
+        | ("Landroid/net/wifi/WifiManager$MulticastLock;", "setReferenceCounted") => Some(None),
+        ("Landroid/net/wifi/WifiManager$MulticastLock;", "isHeld") => Some(Some(V::I32(1))),
         ("Landroid/net/wifi/WifiManager$WifiLock;", "acquire")
         | ("Landroid/net/wifi/WifiManager$WifiLock;", "release")
         | ("Landroid/net/wifi/WifiManager$WifiLock;", "setReferenceCounted")
