@@ -2106,7 +2106,9 @@ impl Vm {
             }
             Some(self.canon_field(gx(gd(loc.midx), get.idx?)))
         })();
-        self.simple_getter_cache.borrow_mut().insert(loc.midx, out);
+        if let Ok(mut cache_guard) = self.simple_getter_cache.try_borrow_mut() {
+            cache_guard.insert(loc.midx, out);
+        }
         out
     }
 
@@ -2139,7 +2141,9 @@ impl Vm {
             Some(self.fields_by_sig.get(&sig).copied().unwrap_or(g))
         })()
         .unwrap_or(g);
-        self.canon_field_cache.borrow_mut().insert(g, out);
+        if let Ok(mut cache_guard) = self.canon_field_cache.try_borrow_mut() {
+            cache_guard.insert(g, out);
+        }
         out
     }
 
@@ -2273,7 +2277,9 @@ impl Vm {
                 break;
             }
         }
-        self.field_idx_cache.borrow_mut().insert(key, out);
+        if let Ok(mut cache_guard) = self.field_idx_cache.try_borrow_mut() {
+            cache_guard.insert(key, out);
+        }
         out
     }
 
@@ -2607,8 +2613,8 @@ impl Vm {
         // (coroutine suspension can strand outer-frame borrows), skipping
         // the cache write costs one recompute next time, while a hard
         // borrow_mut() panicked and killed the whole app (MF boot).
-        if let Ok(mut c) = self.type_desc_cache.try_borrow_mut() {
-            c.insert(g, out.clone());
+        if let Ok(mut cache_guard) = self.type_desc_cache.try_borrow_mut() {
+            cache_guard.insert(g, out.clone());
         } else if crate::dbg_flag("OVELO_OPSDBG") {
             eprintln!("[typedesc-conflict] cache write skipped g={g:#x}");
         }
@@ -2626,7 +2632,9 @@ impl Vm {
             .ok_or_else(|| E::Vm(err("dexrt.dex.idx")))?;
         let mid = *d.method(gl(midx)).map_err(E::Vm)?;
         let out = proto_sig(d, mid.proto_idx as u32).map_err(E::Vm)?;
-        self.proto_sig_cache.borrow_mut().insert(midx, out.clone());
+        if let Ok(mut cache_guard) = self.proto_sig_cache.try_borrow_mut() {
+            cache_guard.insert(midx, out.clone());
+        }
         Ok(out)
     }
 
@@ -2645,7 +2653,9 @@ impl Vm {
                 Some(class == "Lkotlinx/coroutines/Dispatchers;" && name == "getMain")
             })
             .unwrap_or(false);
-        self.main_getter_cache.borrow_mut().insert(midx, is);
+        if let Ok(mut cache_guard) = self.main_getter_cache.try_borrow_mut() {
+            cache_guard.insert(midx, is);
+        }
         is
     }
 
@@ -2666,7 +2676,9 @@ impl Vm {
         let ret = d.type_descriptor(p.return_type_idx)?;
         sig.push_str(&ret);
         let out = std::rc::Rc::new((class, name, sig));
-        self.method_sig_cache.borrow_mut().insert(midx, out.clone());
+        if let Ok(mut cache_guard) = self.method_sig_cache.try_borrow_mut() {
+            cache_guard.insert(midx, out.clone());
+        }
         Ok(out)
     }
 
@@ -3240,7 +3252,9 @@ impl Vm {
             }
             d = next;
         }
-        self.extends_memo.borrow_mut().insert(key, answer);
+        if let Ok(mut cache_guard) = self.extends_memo.try_borrow_mut() {
+            cache_guard.insert(key, answer);
+        }
         answer
     }
 
@@ -6284,7 +6298,9 @@ impl Vm {
             .map(|ms| format!("{}.{}{}", ms.0, ms.1, ms.2))
             .unwrap_or_else(|_| format!("method@{midx}"))
             .into();
-        self.method_desc_cache.borrow_mut().insert(midx, s.clone());
+        if let Ok(mut cache_guard) = self.method_desc_cache.try_borrow_mut() {
+            cache_guard.insert(midx, s.clone());
+        }
         s
     }
 
@@ -6469,7 +6485,9 @@ impl Vm {
                 break;
             }
         }
-        self.named_chain_cache.borrow_mut().insert(key, out);
+        if let Ok(mut cache_guard) = self.named_chain_cache.try_borrow_mut() {
+            cache_guard.insert(key, out);
+        }
         Ok(out)
     }
 
@@ -6986,7 +7004,9 @@ impl Vm {
             return *hit;
         }
         let out = self.assignable_uncached(sub, sup);
-        self.assignable_cache.borrow_mut().insert((sub, sup), out);
+        if let Ok(mut cache_guard) = self.assignable_cache.try_borrow_mut() {
+            cache_guard.insert((sub, sup), out);
+        }
         out
     }
 
@@ -8064,7 +8084,9 @@ impl Vm {
         let out = self
             .resolve_virtual_uncached(midx, start_class, fallback)
             .ok();
-        self.resolve_cache.borrow_mut().insert(key, out);
+        if let Ok(mut cache_guard) = self.resolve_cache.try_borrow_mut() {
+            cache_guard.insert(key, out);
+        }
         out.ok_or_else(|| {
             E::Vm(err(&format!(
                 "dexrt.invoke.unresolved {}",
@@ -8317,7 +8339,9 @@ impl Vm {
             return Ok(hit.clone());
         }
         let out = self.host_named_uncached(midx)?;
-        self.host_named_cache.borrow_mut().insert(midx, out.clone());
+        if let Ok(mut cache_guard) = self.host_named_cache.try_borrow_mut() {
+            cache_guard.insert(midx, out.clone());
+        }
         Ok(out)
     }
 
@@ -14021,7 +14045,9 @@ impl Vm {
                     .map_err(E::Vm)?
                     .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?,
             );
-            self.code_cache.borrow_mut().insert(loc.midx, c.clone());
+            if let Ok(mut cache_guard) = self.code_cache.try_borrow_mut() {
+                cache_guard.insert(loc.midx, c.clone());
+            }
             c
         };
         let table_hit = self.insn_cache.borrow().get(&loc.midx).cloned();
@@ -14029,7 +14055,9 @@ impl Vm {
             t
         } else {
             let t = std::rc::Rc::new(decode_all(&code.insns).map_err(E::Vm)?);
-            self.insn_cache.borrow_mut().insert(loc.midx, t.clone());
+            if let Ok(mut cache_guard) = self.insn_cache.try_borrow_mut() {
+                cache_guard.insert(loc.midx, t.clone());
+            }
             t
         };
         let pcmap_hit = self.pcmap_cache.borrow().get(&loc.midx).cloned();
@@ -14043,7 +14071,9 @@ impl Vm {
                 }
             }
             let m = std::rc::Rc::new(m);
-            self.pcmap_cache.borrow_mut().insert(loc.midx, m.clone());
+            if let Ok(mut cache_guard) = self.pcmap_cache.try_borrow_mut() {
+                cache_guard.insert(loc.midx, m.clone());
+            }
             m
         };
         let nregs = code.registers_size as usize;
@@ -14613,7 +14643,9 @@ impl Vm {
                 } else {
                     let s = self.dexes[di].string(ins.idx.unwrap_or(0)).map_err(E::Vm)?;
                     let h = self.heap.intern_str(&s);
-                    self.str_const_cache.borrow_mut().insert(sg, h);
+                    if let Ok(mut cache_guard) = self.str_const_cache.try_borrow_mut() {
+                        cache_guard.insert(sg, h);
+                    }
                     h
                 };
                 set!(regs[0], V::Ref(h));

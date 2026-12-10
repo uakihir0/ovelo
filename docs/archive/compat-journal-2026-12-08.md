@@ -21612,3 +21612,48 @@ cont.884 (2026-12-11): tasks.org task-detail navigation leaf — FULL causal cha
 cont.885 (2026-12-11): tasks.org navigation leaf — CORRECTION+REFINEMENT of cont.884. Control probe (no-tap) proves the collectAsStateWithLifecycle emit (x17) and ProduceStateScopeImpl.setValue (x28) lines in the tap-run tail were BOOT-TIME flow noise, not click-driven — BUT this inverts into a positive result: the StateFlow→produceState→compose-snapshot-write machinery is FUNCTIONAL in tasks.org (28 state writes at boot). Collection is not the leaf. Also decisive dex evidence: the installed apk (version_code 151410) string tables contain NO `navigateTo` reference at all (navigateBack-5OWwzt4 and getNavigateNext/Previous-EK5gGoQ exist) — this app version does NOT use the main-branch LaunchedEffect+navigateTo mechanism, so the main-branch source reading was the wrong mechanism entirely. REFINED LEAF BOUNDARY: verified working = input injection, hit-testing, performClick, TaskViewHolder/TaskListFragment.onClick chain, lifecycleScope.launch execution, MainActivityViewModel.setTask invocation, StateFlow collection machinery generally. Unknown/dead = whatever consumes state.task in THIS version never produces detail composition. Candidates narrowed to: (a) `_state.update{}` CAS/copy semantics broken silently in interpretation (the emission never carries the new task — testable by tracing StateFlowImpl.update post-click vs control), (b) recomposition-after-state-write for the scaffold composable specifically, (c) this version's actual detail mechanism (dex disassembly needed — androidx adaptive scaffold with navigateBack-5OWwzt4 mangled names suggests a newer/older API shape than main branch). NEXT CHEAPEST BISECT: (a) — count StateFlowImpl.update+emit invocations post-click vs control tail.
 
 cont.886 (2026-12-11): K-9/compose click leaf — empirical boundary established post-mutex-fix. FACTS: (1) K-9 account-setup form renders correctly, typing works (test@example.com visible, caret present), taps reach AndroidComposeView and dex dispatchTouchEvent IS invoked even at y=683 (touchdbg). (2) The Next button tap produces ZERO downstream activity — no autodiscovery, no network, no navigation, log silent. (3) Welcome-screen compose button taps DID navigate historically (y=614 region), so compose clickable is NOT globally dead. (4) METHDBG across boot+tap: awaitFirstDown/waitForUpOrCancellation invocations are ZERO — the methods exist in the dex (non-inlined suspend versions present as strings) but never run; onPointerEvent fires 390x. (5) Everything verified-working in text editing (selection handles, copy/paste strip) is host-side machinery or classic-view; NO compose gesture-detection interaction has positive verification. WORKING THEORY (unproven): either (a) compose pointerInput coroutine bodies never start (launch-time leaf — would explain zero awaitFirstDown even at composition), or (b) hit-path geometry inside compose dispatch misses nodes at the bottom region. METHODOLOGY WARNINGS banked: detectTapGestures/awaitPointerEventScope/forEachGesture are inline functions — zero counts are meaningless for them; awaitFirstDown/waitForUpOrCancellation are real suspend methods and their zero count IS meaningful. tapview cannot resolve compose button text (classic-view P_TEXT only) — compose-aware tapview is a harness gap. Next-button logical coords verified manually: capture(472x924)->logical(360x780) button center ≈ (269,683); script originally used (320,690) which misses the button entirely — several earlier "no effect" observations are suspect of the same calibration error.
+
+## cont.887 — compose click leaf RESOLVED: coordinate calibration, not a runtime bug (2026-12-11)
+
+The long-running "compose clicks dead" leaf (cont.886 and many earlier
+threads) is CLOSED — there was never a runtime defect. Decisive
+click-vs-control experiment on the K-9 email form:
+
+- click run: navigate → type `test@example.com` → tap Next at
+  input coords (268,732) → capture shows RED error border +
+  "This email address is not supported." validation message
+- control run: identical but WITHOUT the Next tap → same typed text,
+  NO error, normal border
+
+Validation in K-9's email form is click-triggered (not live), so the
+error appearing only in the click run proves the compose `Next` button
+click executed end-to-end: hit-test, gesture detection, click emission,
+viewModel validation, recomposition with the error state. The failure
+to navigate is correct behavior — `example.com` is not a supported
+mail provider.
+
+Root cause of the entire false leaf: input-script coordinates are NOT
+capture pixels. The exact conversion (long documented in
+tools/input-harness/README.md but never applied in this investigation):
+
+    input_x = capture_x / 1.311
+    input_y = (capture_y - 35) / 1.067
+
+Verified landmarks: Next (268,732), Back (96,732), email field center
+(180,434). Every earlier "no effect" observation used coordinates that
+missed the buttons entirely (typically ~30-90px off, often hitting empty
+space above the button row). Typing appeared to work regardless because
+the email field is autofocused — focus does not require a correct tap.
+
+Methodology corrections banked:
+1. Never conclude "click dead" from fixed-coordinate probes without
+   verifying conversion against README-measured landmarks first.
+2. The inline-function zero-count trap (cont.886) and the
+   calibration error compounded: several layers of evidence were all
+   artifacts.
+3. What remains genuinely open from this thread: NOTHING in the click
+   path. K-9 autodiscovery is blocked only by real credentials
+   (human-deferred). tasks.org navigation (cont.884/885) is a separate
+   leaf — its click chain was verified deep into dex via tapview-derived
+   correct coordinates, so it stands, but compose-level input is now
+   exonerated as a class.

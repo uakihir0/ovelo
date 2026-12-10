@@ -15809,16 +15809,54 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
             0x01 => {
                 id = ev.data;
             }
-            0x02 => match view::theme_attr_entry(vm, ev.data) {
-                Some(next) if next.data_type == 0x01 => {
-                    id = next.data;
+            0x02 => {
+                // Resolve the attr chain properly (cont.1324): the theme
+                // entry can itself be another attr reference or a typed
+                // color. The old lane read `next.data` raw regardless of
+                // type — a chained attr leaked its raw attr id as a
+                // "color" downstream (the 0x7f040103/0106000d census
+                // values feeding colorfilters and fills).
+                let mut attr = ev.data;
+                let mut chained_ref: Option<u32> = None;
+                let mut final_color: Option<u32> = None;
+                for _ in 0..8 {
+                    match view::theme_attr_entry(vm, attr) {
+                        Some(next) => match next.data_type {
+                            0x01 => {
+                                chained_ref = Some(next.data);
+                                break;
+                            }
+                            0x02 => attr = next.data,
+                            0x1c..=0x1f => {
+                                final_color = Some(decode_color_data(next.data_type, next.data));
+                                break;
+                            }
+                            0x03 => {
+                                final_color = next
+                                    .string
+                                    .as_deref()
+                                    .and_then(vector::parse_color);
+                                break;
+                            }
+                            _ => break,
+                        },
+                        None => {
+                            if let Some(c) = crate::res::framework_attr_color(attr) {
+                                final_color = Some(c);
+                            }
+                            break;
+                        }
+                    }
                 }
-                Some(next) => {
-                    data = next.data;
+                if let Some(r) = chained_ref {
+                    id = r;
+                } else if let Some(c) = final_color {
+                    data = c;
+                    break;
+                } else {
                     break;
                 }
-                None => break,
-            },
+            }
             0x03 => {
                 if let Some(c) = ev.string.as_deref().and_then(vector::parse_color) {
                     data = c;
@@ -21889,6 +21927,49 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             }
                         } else {
                             break;
+                        }
+                    }
+                    // Dead-end repair (cont.1323): when the reference
+                    // chain stops at an unresolved attr/reference (the
+                    // target lives in framework resources the app arsc
+                    // does not carry), AOSP still resolves through the
+                    // framework theme — dex code (MaterialColors.getColor
+                    // family) reads TypedValue.data as a color int, so
+                    // passing the raw id through poisons every downstream
+                    // consumer (the raw-attr-in-colorfilter census).
+                    if resolve_refs && matches!(ev.data_type, 0x01 | 0x02) {
+                        let mut resolved: Option<u32> = None;
+                        let mut cur = ev.data;
+                        for _ in 0..8 {
+                            if let Some(c) = if ev.data_type == 0x02 {
+                                crate::res::framework_attr_color(cur)
+                            } else {
+                                crate::res::framework_color(cur)
+                            } {
+                                resolved = Some(c);
+                                break;
+                            }
+                            let next = if ev.data_type == 0x02 {
+                                view::theme_attr_entry(vm, cur).map(|e| (e.data_type, e.data))
+                            } else {
+                                vm.apk_res.as_ref().and_then(|r| r.entry_value(cur)).map(|e| (e.data_type, e.data))
+                            };
+                            match next {
+                                Some((0x01 | 0x02, n)) => {
+                                    ev.data_type = if ev.data_type == 0x02 { 0x02 } else { 0x01 };
+                                    cur = n;
+                                }
+                                Some((t, d)) if (0x1c..=0x1f).contains(&t) => {
+                                    resolved = Some(d);
+                                    break;
+                                }
+                                _ => break,
+                            }
+                        }
+                        if let Some(c) = resolved {
+                            ev.data_type = 0x1d;
+                            ev.data = c;
+                            res_id = 0;
                         }
                     }
                     if crate::dbg_flag("OVELO_COLDBG") {
