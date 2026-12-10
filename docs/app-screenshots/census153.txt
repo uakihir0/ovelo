@@ -1,0 +1,24 @@
+io.github.codeg0blin.videowallpaper 1051
+org.docspell.docspellshare 377
+dk.meznik.jan.encrypttext 425
+io.github.sykoram.sis 214
+com.wa2c.android.cifsdocumentsprovider 240
+net.sylvek.itracing2 267
+fi.kroon.vadret 413 wizard-unlocked
+net.stargw.fx 428
+com.anysoftkeyboard.languagepack.hawaiian 506
+de.salomax.currencies 754
+fr.nihilus.music 189
+org.cleverfox.bluegate 621
+com.rafapps.simplenotes 298
+org.asafonov.accelerace 11721
+com.veszelovszki.signboard 262
+dev.corruptedark.diditakemymeds 650
+net.programmierecke.radiodroid2 404 wizard-unlocked
+io.gitlab.meckez.concertdiary 539
+nl.baasmail.weathergrid 456
+org.androidlabs.termuxvault 920
+org.dkf.jmule 901
+io.github.subhamtyagi.quickcalculation 683
+com.github.sourzo.a_rithist 504
+tk.giesecke.disaster_radio 468 wizard-unlocked
