@@ -3516,6 +3516,14 @@ pub(crate) fn call(
             | "isTouchExplorationEnabled"
             | "isHighTextContrastEnabled"
             | "isAudioDescriptionEnabled" => Some(Some(V::I32(0))),
+            // listener registration is advisory: with no accessibility
+            // services the state never changes, so the listener would
+            // never fire anyway. Registration must not fail though —
+            // apps treat a throw as fatal during bootstrap.
+            "addAccessibilityStateChangeListener"
+            | "addTouchExplorationStateChangeListener"
+            | "removeAccessibilityStateChangeListener"
+            | "removeTouchExplorationStateChangeListener" => Some(Some(V::I32(1))),
             // Interactive-ui timeout query (API 29+): with no accessibility
             // services enabled the framework returns the caller's own
             // default — apps pass their intended timeout as the fallback.
@@ -3762,6 +3770,36 @@ pub(crate) fn call(
         match name {
             "setSessionToken" | "notifyChildrenChanged" => Some(None),
             "getSessionToken" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/view/textservice/TextServicesManager;" {
+        match name {
+            // the host has no spell-checker service — the honest answer
+            // is disabled/none.
+            "isSpellCheckerEnabled" => Some(Some(V::I32(0))),
+            "getEnabledSpellCheckerInfos" | "getCurrentSpellCheckerInfo" => {
+                if name == "getEnabledSpellCheckerInfos" {
+                    Some(Some(arr(vm, "Landroid/view/textservice/SpellCheckerInfo;", vec![])))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/service/media/MediaBrowserService;" {
+        match name {
+            // Service lifecycle base implementations are empty extension
+            // points in the framework.
+            "onCreate" | "onDestroy" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/os/Vibrator;" {
+        match name {
+            "areAllPrimitivesSupported" | "areAllEffectsSupported" | "arePrimitivesSupported" => {
+                Some(Some(V::I32(0)))
+            }
+            "hasVibrator" => Some(Some(V::I32(0))),
+            "hasAmplitudeControl" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/app/usage/UsageEvents;" {
