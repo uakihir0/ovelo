@@ -8658,6 +8658,9 @@ pub(crate) fn call(
             // ActionMode.finish — tear down the rendered strip and fire
             // the dex-side destroy callback (cont.865).
             let h = this;
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] actionmode finish mode=h{h}");
+            }
             if let Some(V::Ref(root)) = pseudo_get(vm, h, P_ACTIONMODE_ROOT) {
                 if root != 0 {
                     if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {

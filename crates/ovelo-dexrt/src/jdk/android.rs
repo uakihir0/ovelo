@@ -7105,6 +7105,9 @@ pub(crate) fn call(
                 )))
             }
             "setPrimaryClip" => {
+                if crate::dbg_flag("OVELO_POPDBG") {
+                    eprintln!("[popdbg] setPrimaryClip args={:?}", args.get(1));
+                }
                 vm.clipboard_clip = match args.get(1).copied() {
                     Some(V::Ref(h)) if h != 0 => match copy_clip_data(vm, h) {
                         V::Ref(copy) => Some(copy),

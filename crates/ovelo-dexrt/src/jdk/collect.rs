@@ -716,7 +716,7 @@ pub(crate) fn call(
         match name {
             "<init>" => {
                 pseudo_set(vm, h, P_DATA, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
-                None
+                return Ok(Some(None));
             }
             "acquire" => {
                 let need = if args.len() > 1 {
@@ -759,7 +759,7 @@ pub(crate) fn call(
                         break;
                     }
                 }
-                None
+                return Ok(Some(None));
             }
             "release" => {
                 let n = if args.len() > 1 {
@@ -774,7 +774,7 @@ pub(crate) fn call(
                         vm.wake_runnable(waiter);
                     }
                 }
-                None
+                return Ok(Some(None));
             }
             "tryAcquire" => {
                 let need = if args.len() > 2 {
