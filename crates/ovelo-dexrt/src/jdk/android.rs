@@ -8464,7 +8464,7 @@ pub(crate) fn call(
             }
             "setDuration" | "setStartDelay" | "setRepeatCount" | "setRepeatMode"
             | "setFloatValues" | "setIntValues" | "setObjectValues" | "setValues"
-            | "setPropertyName" | "setTarget" | "setEvaluator" => {
+            | "setPropertyName" | "setTarget" | "setEvaluator" | "setAutoCancel" => {
                 if let Some(V::Ref(this)) = args.first() {
                     // Extract before taking the mutable entry borrow.
                     let target_v = if name == "setTarget" {
