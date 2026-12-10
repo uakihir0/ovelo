@@ -346,3 +346,6 @@ bisected instead of rediscovered.
 | `com.rabbitcompany.passky` | 2026-12-10 | `01283189` | dense 1461 colors (assets/com.rabbitcompany.passky-wave142-01283189.png) |
 | `au.id.colby.nfcquicksettings` | 2026-12-10 | `01283189` | dense 633 colors (assets/au.id.colby.nfcquicksettings-wave142-01283189.png) |
 | `org.sw24softwares.starkeverben` | 2026-12-10 | `01283189` | dense 537 colors (assets/org.sw24softwares.starkeverben-wave142-01283189.png) |
+| `xyz.blorpblorp.app` | 2026-12-10 | `a03a0cae` | dense 34449 colors (assets/xyz.blorpblorp.app-wave143-a03a0cae.png) |
+| `com.omelan.cofi` | 2026-12-10 | `a03a0cae` | dense 882 colors (assets/com.omelan.cofi-wave143-a03a0cae.png) |
+| `de.hampager.dapnetmobile` | 2026-12-10 | `a03a0cae` | dense 773 colors (assets/de.hampager.dapnetmobile-wave143-a03a0cae.png) |
