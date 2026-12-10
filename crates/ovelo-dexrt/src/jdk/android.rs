@@ -5156,6 +5156,28 @@ pub(crate) fn call(
             "getDrawable" | "getIcon" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/bluetooth/le/ScanFilter$Builder;"
+        || class == "Landroid/bluetooth/le/ScanSettings$Builder;"
+    {
+        // Fluent builders over pseudo-keyed fields. A desktop has no BLE
+        // hardware, so scans honestly find nothing — but the scan setup
+        // chain is real work the app must be able to complete (ble
+        // scanner apps retried the stubbed build thousands of times per
+        // launch, wave157 x8184).
+        let is_filter = class.contains("ScanFilter");
+        match name {
+            "<init>" => Some(None),
+            "build" => {
+                let desc = if is_filter {
+                    "Landroid/bluetooth/le/ScanFilter;"
+                } else {
+                    "Landroid/bluetooth/le/ScanSettings;"
+                };
+                Some(Some(host(vm, desc, HostState::Empty)))
+            }
+            _ if name.starts_with("set") => Some(Some(args[0])),
+            _ => None,
+        }
     } else if class == "Landroid/bluetooth/BluetoothManager;" {
         // The system-service wrapper — its adapter is the same enabled
         // idle adapter the static factory path mints.
