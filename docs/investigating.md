@@ -24607,3 +24607,19 @@ kpfn52 census of bitmap composition (post-SRC_IN):
   XML has an explicit full-viewport rect, nothing is wrong with the
   rasterizer and the artifact is the missing TINT application on the
   static lane (tint should recolor the glyph, not add a box).
+
+## cont.1089 — DECISIVE: static vector lane fully innocent (0/228 solid)
+
+vector_solid_census_probe: ZERO of the apk's 228 vector drawables
+rasterize near-solid at the correct theme — the static rasterizer is
+geometrically correct for every vector in the app. The solid-white
+96x96 bitmaps are therefore created at RUNTIME, after inflation:
+candidates narrowed to (a) the tint/color-filter application lane
+flooding the backing bitmap wholesale, (b) the bitmap upscale/copy
+lane (drawBitmap into a larger bitmap canvas) filling instead of
+sampling, or (c) the ImageView measurement-time re-inflation at
+vw*4=96px (the kp860 family) running a different, broken raster
+config. Next lever: census bitmap ALLOCATIONS of size 96x96 at runtime
+(backtrace the birth site), or simpler — opsdbg already shows the
+composition; check whether any 24x24 sparse bitmap with the same
+glyph exists earlier in the same run and the 96x96 is its upscale.

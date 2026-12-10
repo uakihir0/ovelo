@@ -2204,6 +2204,43 @@ mod chain_probe {
     }
 
     #[test]
+    fn vector_solid_census_probe() {
+        // cont.1088: census every vector drawable in the apk — which
+        // rasterize as near-solid boxes (>=85% opaque)? Those are the
+        // silhouette/slab artifact candidates. Also report the opaque
+        // color uniformity: a box filled with one color is a fill/
+        // tint resolution failure, not a glyph.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        use crate::jdk::vector::{render_vector, RCtx};
+        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let mut solid = 0u32;
+        let mut total_vecs = 0u32;
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some((w, h, px)) = render_vector(rv, id) else { continue };
+            total_vecs += 1;
+            let total = (w * h) as usize;
+            let mut opaque = 0usize;
+            let mut colors = std::collections::HashSet::new();
+            for i in 0..total {
+                let a = px[i * 4 + 3];
+                if a > 128 {
+                    opaque += 1;
+                    colors.insert((px[i * 4], px[i * 4 + 1], px[i * 4 + 2]));
+                }
+            }
+            let pct = opaque * 100 / total.max(1);
+            if pct >= 85 {
+                solid += 1;
+                eprintln!("solid-vector {id:#x} {w}x{h} {pct}% distinct-colors={} {:?}", colors.len(), colors.iter().take(3).collect::<Vec<_>>());
+            }
+        }
+        eprintln!("census: {solid}/{total_vecs} vectors rasterize near-solid");
+    }
+
+    #[test]
     fn ctlbg_shape_is_oval_probe() {
         // cont.1053: the CTL icon bg ripple content shape resolves to
         // oval — the render lane must see corner_radius -1 (circle),
