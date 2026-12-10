@@ -163,3 +163,6 @@ bisected instead of rediscovered.
 | `io.github.hathibelagal.mykanji` | 2026-12-09 | `2b051240` | dense 5269 colors (assets/io.github.hathibelagal.mykanji-wave79-2b051240.png) |
 | `pc.javier.seguime` | 2026-12-09 | `2b051240` | dense 2652 colors (assets/pc.javier.seguime-wave79-2b051240.png) |
 | `com.serwylo.babybook` | 2026-12-09 | `2b051240` | REGRESSION SUSPECT: best 791 -> 224 (assets/com.serwylo.babybook-wave79-2b051240-regressed.png) |
+| `info.guardianproject.ripple` | 2026-12-09 | `50de4be2` | dense 945 colors (assets/info.guardianproject.ripple-wave80-50de4be2.png) |
+| `de.markusfisch.android.screentime` | 2026-12-09 | `50de4be2` | dense 733 colors (assets/de.markusfisch.android.screentime-wave80-50de4be2.png) |
+| `com.anysoftkeyboard.languagepack.icelandic` | 2026-12-09 | `50de4be2` | dense 568 colors (assets/com.anysoftkeyboard.languagepack.icelandic-wave80-50de4be2.png) |
