@@ -12079,6 +12079,46 @@ impl Vm {
                             }
                         }
                     }
+                    // Host fast path for kotlin's `Intrinsics.compare(long,
+                    // long)` — the kotlin runtime intrinsic is exactly
+                    // `a < b ? -1 : (a == b ? 0 : 1)` (stdlib source, stable
+                    // since kotlin 1.0), so skipping the frame is bit-exact.
+                    // Measured 247k dispatches in a single K-9 autodiscovery
+                    // window — the hottest interpreted method after
+                    // Object.getClass (already host) in compose workloads.
+                    if args.len() == 2 {
+                        thread_local! {
+                            static CMPC: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        let is_cmp = CMPC.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "compare"
+                                        && s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+                                        && s.2 == "(JJ)I"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        });
+                        if is_cmp {
+                            if let (V::I64(a), V::I64(b)) = (args[0], args[1]) {
+                                let r = if a < b {
+                                    -1
+                                } else if a == b {
+                                    0
+                                } else {
+                                    1
+                                };
+                                return Ok(void_resolved(Some(V::I32(r))));
+                            }
+                        }
+                    }
                     if args.is_empty() {
                         // `Expect_jvmKt.currentThreadId()` disassembles to
                         // exactly `Thread.currentThread().getId()` (verified
