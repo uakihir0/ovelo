@@ -133,3 +133,6 @@ bisected instead of rediscovered.
 | `com.jacquesb.planetario_a` | 2026-12-09 | `cb62205d` | dense 16514 colors (assets/com.jacquesb.planetario_a-wave70-cb62205d.png) |
 | `de.cyberit.wasgeht` | 2026-12-09 | `cb62205d` | dense 2360 colors (assets/de.cyberit.wasgeht-wave70-cb62205d.png) |
 | `com.theforeveriris.simplevoicetool` | 2026-12-09 | `cb62205d` | dense 2072 colors (assets/com.theforeveriris.simplevoicetool-wave70-cb62205d.png) |
+| `com.stoptheballs` | 2026-12-09 | `be01acac` | dense 10732 colors (assets/com.stoptheballs-wave71-be01acac.png) |
+| `timur.webrtc.check` | 2026-12-09 | `be01acac` | dense 7439 colors (assets/timur.webrtc.check-wave71-be01acac.png) |
+| `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-09 | `be01acac` | dense 1708 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave71-be01acac.png) |
