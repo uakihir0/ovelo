@@ -123,3 +123,7 @@ bisected instead of rediscovered.
 | `org.moire.opensudoku` | 2026-12-09 | `5e08eb38` | dense 8694 colors (assets/org.moire.opensudoku-wave67-5e08eb38.png) |
 | `app.solyto` | 2026-12-09 | `5e08eb38` | dense 4230 colors (assets/app.solyto-wave67-5e08eb38.png) |
 | `eu.veldsoft.colors.overflow` | 2026-12-09 | `5e08eb38` | dense 1277 colors (assets/eu.veldsoft.colors.overflow-wave67-5e08eb38.png) |
+| `eu.veldsoft.svarka.odds.calculator` | 2026-12-09 | `ff6284b2` | dense 11826 colors (assets/eu.veldsoft.svarka.odds.calculator-wave68-ff6284b2.png) |
+| `com.alaskalinuxuser.justchess` | 2026-12-09 | `ff6284b2` | dense 2697 colors (assets/com.alaskalinuxuser.justchess-wave68-ff6284b2.png) |
+| `io.github.jeffin_v.apiflow` | 2026-12-09 | `ff6284b2` | dense 1900 colors (assets/io.github.jeffin_v.apiflow-wave68-ff6284b2.png) |
+| `org.fdroid.fdroid` | 2026-12-09 | `ff6284b2` | REGRESSION SUSPECT: best 668 -> 103 (assets/org.fdroid.fdroid-wave68-ff6284b2-regressed.png) |
