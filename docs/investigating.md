@@ -14058,13 +14058,6 @@ print_writer_persists_to_file_streams covers println+printf.
   colorControlNormal chain resolves wrong in this theme. If tint
   correct: the adoption/scaling of the white glyph raster is the paint
   source.
-||||||| 55594cc4
-||||||| 38ade80d
-||||||| 55594cc4
-=======
-
-## (cont.5455) fdroid wave68 regression suspect CLEARED — timing artifact (2026-12-10)
-
 Static scan: 314/2155 catalog APKs reference java/util/zip/ZipOutputStream
 (backup/export/share paths); the class was entirely absent while the whole
 reading side (ZipInputStream/ZipFile/ZipEntry) existed. Implemented as a
@@ -14075,18 +14068,6 @@ set; CRC seeded/finalized per zlib conditioning — the naive crc32_update(0)
 produced crc.mismatch on readback). Guest-constructed ZipEntry(String)
 stores its name in P_DATA. Regression test zip_output_roundtrips_entries
 parses and extracts through ovelo-apk's strict validating reader.
-||||||| 38ade80d
-Static scan: 314/2155 catalog APKs reference java/util/zip/ZipOutputStream
-(backup/export/share paths); the class was entirely absent while the whole
-reading side (ZipInputStream/ZipFile/ZipEntry) existed. Implemented as a
-fully-buffered writer: entries accumulate raw, finish/close emits local
-headers + raw-deflate payloads + central directory + EOCD into the wrapped
-stream (fully-buffered writes mean no data descriptors needed; UTF-8 flag
-set; CRC seeded/finalized per zlib conditioning — the naive crc32_update(0)
-produced crc.mismatch on readback). Guest-constructed ZipEntry(String)
-stores its name in P_DATA. Regression test zip_output_roundtrips_entries
-parses and extracts through ovelo-apk's strict validating reader.
->>>>>>> d01b9e73ace3755b2e3a92364a6cb87645dc6d6b
 census_baseline flagged org.fdroid.fdroid 668 -> 103. Probe at the census
 15s window reproduces 103 (pure white loading scaffold) but at 38s the
 same build renders 668 — exactly the wave51 baseline. F-Droid populates
@@ -14122,7 +14103,6 @@ calliope.mini.
   become unnecessary plumbing rather than load-bearing hacks.
 - The tint chain (cont.1023) stays open as a parallel thread for the
   icon glyphs themselves.
-||||||| c5b4f6c1
 
 ## (cont.5456) truth batch 10 — wave69 first-expanded-pool comparisons (2026-12-10)
 
@@ -14138,7 +14118,7 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
 - org.secuso.privacyfriendlyludo 0.87, com.dozingcatsoftware.bouncy 0.91 —
   high structural coverage, state differences dominate the residual.
 
-## cont.1025 — ?attr gaps from cont.957: CLOSED (2026-12-11)
+## (cont.5457) jrpn white-screen chain fully walked — hidden-API font reflection (2026-12-10)
 
 - Final verdict on the cont.957 attr-resolution gap thread:
   - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
@@ -14213,3 +14193,68 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   runtime — print resolved tint ARGB. If white/missing: follow the
   appcompat tint chain (app:tint vs android:tint attrs, the
   colorControlNormal theme lookup).
+||||||| 1a499824
+- Final verdict on the cont.957 attr-resolution gap thread:
+  - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
+    (verified multiple windows — colorSurface light 0xffe5f6e4).
+  - M3 container family (colorPrimaryContainer/colorSecondaryContainer/
+    colorSecondary): BOUND in the app theme and resolve end-to-end
+    (0xff43a047 green, 0xfff57c00 orange — cont.1016 probe).
+  - elevationOverlayAccentColor: genuinely UNBOUND — but this is an
+    M3-only attr and the app theme is MaterialComponents-based, so its
+    absence is CORRECT theme content, not a resolution defect. The
+    material library falls back in dex code on real devices too.
+  - AOSP color data decode (RGB8/ARGB4/RGB4 alpha normalization) fixed
+    and regression-tested (cont.991).
+  CONCLUSION: no host-side attr-resolution gap remains open; color
+  defects still visible are downstream (raster timing, tint chain) not
+  resolution. Thread closed.
+- Title duplicate: TREEDBG kpbt1 shows two NestedEntry TextViews at
+  frames (8,24,308,44) and (0,0,89,20) plus a wide one (175,22,535,86);
+  visually a single legible title renders in kpfn6/kpfn8 — the
+  duplicate is no longer user-visible. Whether the second TextView is
+  transparent or clipped is unverified — the metrics-alignment proper
+  fix (both titles coinciding) stays open as cosmetic polish, deferred
+  behind the material-shape raster timing root and the tint chain.
+- Evidence index committed: docs/evidence/README-icons-slabs.md.
+
+## cont.1026 — silhouette bitmaps come through deepscan, not slots; render-target tag not firing (2026-12-11)
+
+- img2 trace: the 96x96 white silhouettes are adopted via DEEPSCAN
+  (bitmap_pixels BFS of the dex object graph) — not P_BITMAP_SLOT host
+  rasters. They are dex-side bitmap objects nested in drawable graphs.
+- Yet the render-target exclusion did NOT stop them: either the
+  material lib paints them without a tagged Canvas path (host-side
+  canvas creation paths that bypass the gfx.rs `<init>`/setBitmap arms
+  — check CLI overrides and any Canvas materialization in android.rs),
+  or the tag never lands because the bitmap objects are Host-created
+  before dex attaches a canvas. Transparent-black initial bitmaps
+  become opaque-white interiors, so SOMETHING paints white into them —
+  consistent with ripple-mask/shadow white paint in the material lib.
+- NEXT EXACT STEP: instrument bitmap_pixels skip with a one-shot log
+  printing whether P_RENDER_TARGET is present on artifact bitmaps
+  (positive control for the tag), and grep for host-side Canvas/Bitmap
+  creation paths that never pass through the tagging arms. If a host
+  path exists, tag there too — or flip the default: treat ALL nested
+  bitmaps inside ripple/shape-family drawable graphs as artifacts
+  unless explicitly tagged as content.
+com.jovial.jrpn 106 (pure white) -> 657 (real content), onCreate crash
+eliminated. A three-deep chain, each layer catalog-wide:
+1. instantiate()/instantiate_with() required the dex type index for the
+   hidden-API shell, but reflection-only references (the support-v4 font
+   chain mentions android.graphics.FontFamily purely as a string) never
+   enter the type table — class.missing killed every reflective
+   construction. Fixed with a narrowly enumerated HIDDEN_API_SHELLS list
+   (the org.apache lesson: enumerate, never blanket-fabricate).
+2. Reflective primitive results must arrive BOXED — the FontFamily
+   addFont/freeze arm first returned bare I32, which unboxes as a null
+   Boolean receiver and NPEs the support library. boxed_boolean(true)
+   lets the chain reach Typeface creation, which answers with the
+   default host typeface — the same degradation posture as
+   createFromAsset (face not custom, but text renders and the activity
+   survives onCreate).
+3. Added Typeface.createFromFamilies/createFromFamiliesWithDefault to
+   the existing live-typeface arm.
+Residual jrpn leafs (documented, not blocking): keypad custom-draw
+incomplete, layout overlaps; fragment "No activity" timing throws
+(scheduler lane).

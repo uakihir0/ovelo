@@ -19332,8 +19332,32 @@ fn graphics_call(
         // Custom font loading — ovelo renders with one host typeface
         // regardless; the object just needs to be live so setTypeface
         // chains proceed.
+        // Hidden-API font family shell — support-v4's reflective chain
+        // (TypefaceCompatApi26Impl) unboxes the boolean result, so an
+        // unresolved null crashes the whole font fallback with NPE.
+        // Answering false is the honest capability signal: the font
+        // cannot be added through this API and the library falls back
+        // to the default typeface gracefully.
+        ("Landroid/graphics/FontFamily;", "addFont")
+        | ("Landroid/graphics/FontFamily;", "addFontFromAssetManager")
+        | ("Landroid/graphics/FontFamily;", "addFontFromBuffer")
+        | ("Landroid/graphics/FontFamily;", "freeze") => {
+            // These methods only ever run reflectively (the class never
+            // enters dex), and reflective primitive results must arrive
+            // BOXED — a bare I32 unboxes as a null Boolean receiver and
+            // NPEs the support library's fallback chain. Reporting
+            // success lets the chain reach Typeface creation, which the
+            // runtime answers with the default host typeface — the same
+            // degradation posture as createFromAsset: the glyph face is
+            // not custom, but text renders instead of the activity
+            // crashing in onCreate.
+            Some(Some(boxed_boolean(vm, true)))
+        }
+        ("Landroid/graphics/FontFamily;", "<init>") => Some(None),
         ("Landroid/graphics/Typeface;", "createFromAsset")
         | ("Landroid/graphics/Typeface;", "createFromFile")
+        | ("Landroid/graphics/Typeface;", "createFromFamilies")
+        | ("Landroid/graphics/Typeface;", "createFromFamiliesWithDefault")
         | ("Landroid/graphics/Typeface;", "createFromResources") => {
             Some(Some(typeface_with_style(vm, 0)))
         }
