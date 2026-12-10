@@ -3905,7 +3905,8 @@ fn tint_image(
         Some(V::I32(c)) if c != 0 => Some(c as u32),
         _ => None,
     };
-    let tint = match view_tint.or(drawable_tint).or_else(|| xml_image_tint(vm, view)) {
+    let dex_tint = pseudo_get(vm, view, P_IMAGE).and_then(|im| dex_object_tint(vm, im));
+    let tint = match view_tint.or(drawable_tint).or(dex_tint).or_else(|| xml_image_tint(vm, view)) {
         Some(t) => t,
         None => return image,
     };
@@ -3922,6 +3923,54 @@ fn tint_image(
         p[2] = ((tb * ta + p[2] as u32 * (255 - ta)) / 255) as u8;
     }
     (w, h, std::rc::Rc::new(out))
+}
+
+/// androidx DrawableCompat.setTint stores the tint as a ColorStateList
+/// inside the dex wrapper/vector object graph — invisible to every host
+/// tint lane. Scan the graph for a ColorStateList dex object and resolve
+/// its resting color (KeePassDX copy/eye icons, cont.1222).
+fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
+    let mut seen = hashbrown::HashSet::new();
+    let mut queue = std::collections::VecDeque::from([(v, 0u32)]);
+    while let Some((cur, depth)) = queue.pop_front() {
+        if depth > 5 {
+            continue;
+        }
+        let V::Ref(h) = cur else { continue };
+        if !seen.insert(h) {
+            continue;
+        }
+        let cd = class_of(vm, cur);
+        if cd.contains("ColorStateList") {
+            if let Some(cv) = super::android::color_state_list_resting_color(vm, h) {
+                let u = i32v(cv) as u32;
+                if u != 0 && u != 0xffff_ffff {
+                    return Some(u);
+                }
+            }
+        }
+        // Never cross into shared infrastructure (the bitmap_pixels rule).
+        if depth > 0 {
+            let fc = &cd;
+            if fc.contains("Context") || fc.contains("Resources") || fc.contains("AssetManager")
+                || fc.contains("Activity") || fc.contains("Application") || fc.contains("Window") {
+                continue;
+            }
+        }
+        match vm.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                for f in fields.values() {
+                    if let V::Ref(fh) = f {
+                        if *fh != 0 {
+                            queue.push_back((*f, depth + 1));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
