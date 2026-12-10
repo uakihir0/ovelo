@@ -327,6 +327,7 @@ const LIST_CLASSES: &[&str] = &[
     "Ljava/util/ArrayDeque;",
     "Ljava/util/PriorityQueue;",
     "Ljava/util/concurrent/CopyOnWriteArrayList;",
+    "Ljava/util/concurrent/ConcurrentSkipListSet;",
     "Ljava/util/concurrent/ConcurrentLinkedQueue;",
     "Ljava/util/concurrent/ConcurrentLinkedDeque;",
     "Ljava/util/concurrent/LinkedBlockingQueue;",
@@ -1565,7 +1566,13 @@ fn write_sorted_list(vm: &mut Vm, h: u32, items: Vec<V>) {
 }
 
 fn is_tree_set_obj(vm: &Vm, v: V) -> bool {
+    // ConcurrentSkipListSet carries the same sorted NavigableSet
+    // contract — it is not a TreeSet subclass in the hierarchy, but the
+    // sorted-insertion backing semantics are identical (okcagent: every
+    // Collection.addAll/removeAll through the interface stubbed because
+    // the instance never entered the tree path nor held a list backing).
     runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/TreeSet;")
+        || runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/concurrent/ConcurrentSkipListSet;")
 }
 
 fn java_float_cmp(x: f64, y: f64) -> i32 {

@@ -7316,6 +7316,7 @@ impl Vm {
             | "Ljava/util/concurrent/CopyOnWriteArraySet;"
             | "Ljava/util/concurrent/ConcurrentLinkedQueue;"
             | "Ljava/util/concurrent/ConcurrentLinkedDeque;"
+            | "Ljava/util/concurrent/ConcurrentSkipListSet;"
             | "Ljava/util/concurrent/LinkedBlockingQueue;"
             | "Ljava/util/concurrent/LinkedBlockingDeque;"
             | "Ljava/util/concurrent/ArrayBlockingQueue;"
