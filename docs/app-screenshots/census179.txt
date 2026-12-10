@@ -1,0 +1,24 @@
+com.cityzen.cityzen 3405
+pc.javier.seguime 2982
+nodom.darkfm.inventoryguimobile 273
+com.xtreak.notificationdictionary 904
+org.freemaps.datum 24435
+org.fairscan.app 444
+free.rm.skytube.oss 455
+com.phikal.regex 950
+space.kraut.schluessel 255
+org.woheller69.gpscockpit 1014
+net.slions.fulguris.full.fdroid 689
+com.dozingcatsoftware.bouncy 505
+net.stargw.fok 1780
+io.github.rajnishkmehta.dhwanicontrol 1309
+org.pyload.android.client 265
+fr.mobdev.goblim 340
+com.iskrembilen.quasseldroid 213
+org.eagsoftware.basiccashflow 528
+com.wordtracer.app 835
+org.secuso.privacyfriendlyruler 533 wizard-unlocked
+de.georgelsas.tuttocounter 414
+com.sanskritbasics 256
+de.beisteiners.spieleblock 1361
+be.ppareit.swiftp_free 206

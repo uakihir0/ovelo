@@ -461,3 +461,6 @@ bisected instead of rediscovered.
 | `com.bri1.soundbored2` | 2026-12-10 | `2e806b674` | dense 8279 colors (assets/com.bri1.soundbored2-wave178-2e806b674.png) |
 | `org.malinux.lectureFrancais.actLecture` | 2026-12-10 | `2e806b674` | dense 4928 colors (assets/org.malinux.lectureFrancais.actLecture-wave178-2e806b674.png) |
 | `org.scoutant.blokish` | 2026-12-10 | `2e806b674` | dense 2298 colors (assets/org.scoutant.blokish-wave178-2e806b674.png) |
+| `org.freemaps.datum` | 2026-12-10 | `c5776a234` | dense 24435 colors (assets/org.freemaps.datum-wave179-c5776a234.png) |
+| `com.cityzen.cityzen` | 2026-12-10 | `c5776a234` | dense 3405 colors (assets/com.cityzen.cityzen-wave179-c5776a234.png) |
+| `pc.javier.seguime` | 2026-12-10 | `c5776a234` | dense 2982 colors (assets/pc.javier.seguime-wave179-c5776a234.png) |
