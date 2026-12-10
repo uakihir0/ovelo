@@ -55,3 +55,7 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - [xyz.blorpblorp.app](xyz.blorpblorp.app.png)
 - com.destructo.botox.png — wave147 truth comparison
 - com.agatamessina.quandointv.png — wave147 truth comparison
+- com.cax.pmk.ext.png — wave148/149 truth comparison
+- com.trikset.gamepad2.png — wave148/149 truth comparison
+- ro.bucharest.transit.png — wave148/149 truth comparison
+- net.gitsaibot.af.png — wave148/149 truth comparison
