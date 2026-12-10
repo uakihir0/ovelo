@@ -4448,6 +4448,26 @@ mod tint_style_probe {
                 }
             }
         }
+        // cont.1218b: locate the copy/eye button construction — scan all
+        // layouts for elements referencing the visibility/copy drawables
+        // or with contentDescription attrs, print their full attrs incl. tint.
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                if !e.name.contains("Image") { continue }
+                let src = e.attrs.iter().find(|a| a.name == "src" || a.name == "srcCompat");
+                let Some(srcv) = src else { continue };
+                let hit = match &srcv.value {
+                    ovelo_apk::manifest::Value::Reference(r) if *r == 0x7f0800d5 || *r == 0x7f0800d6 => true,
+                    ovelo_apk::manifest::Value::Other { data_type: 1, data } if *data == 0x7f0800d5 || *data == 0x7f0800d6 => true,
+                    _ => false,
+                };
+                if hit {
+                    let keys: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("[tsp] eyebtn layout {id:#x} {:?} {} :: {}", res.entry_name(id), e.name, keys.join(" | "));
+                }
+            }
+        }
         for style in [0x7f120137u32, 0x7f12013a] {
             eprintln!("[tsp] style {style:#x} name={:?}", res.entry_name(style));
             // colorControlNormal / colorAccent theme resolution — the
