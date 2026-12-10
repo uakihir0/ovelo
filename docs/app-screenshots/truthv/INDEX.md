@@ -112,3 +112,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.keepalive.android wave184: diff=0.610 ref_cov=0.201 cap_cov=0.489
 - com.serwylo.babybook wave185: diff=0.320 ref_cov=0.791 cap_cov=0.549
 - org.exarhteam.iitc_mobile wave186: diff=0.226 ref_cov=0.532 cap_cov=0.669
+- de.cyberit.wasgeht wave187: diff=0.388 ref_cov=0.674 cap_cov=0.531

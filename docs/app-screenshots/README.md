@@ -490,3 +490,6 @@ bisected instead of rediscovered.
 | `trailence.org` | 2026-12-10 | `7feacf143` | dense 21751 colors (assets/trailence.org-wave186-7feacf143.png) |
 | `com.asdoi.gymwen` | 2026-12-10 | `7feacf143` | dense 4965 colors (assets/com.asdoi.gymwen-wave186-7feacf143.png) |
 | `org.exarhteam.iitc_mobile` | 2026-12-10 | `7feacf143` | dense 4897 colors (assets/org.exarhteam.iitc_mobile-wave186-7feacf143.png) |
+| `ar.kevinroberts.nicotind` | 2026-12-10 | `f456bcd8b` | dense 17639 colors (assets/ar.kevinroberts.nicotind-wave187-f456bcd8b.png) |
+| `de.cyberit.wasgeht` | 2026-12-10 | `f456bcd8b` | dense 2470 colors (assets/de.cyberit.wasgeht-wave187-f456bcd8b.png) |
+| `io.jozo.prayerbook` | 2026-12-10 | `f456bcd8b` | dense 1970 colors (assets/io.jozo.prayerbook-wave187-f456bcd8b.png) |

@@ -1276,6 +1276,11 @@ pub struct Vm {
     pub manifest_meta_data: Vec<(String, String, ovelo_apk::manifest::Value)>,
     /// `JobService.enqueueWork` queues keyed by service class descriptor.
     pub job_work: HashMap<String, std::collections::VecDeque<u32>>,
+    /// NotificationManager channel registry — channel id string to the
+    /// dex channel object handle. `createNotificationChannel` inserts,
+    /// `getNotificationChannel` reads back; AOSP never returns null for
+    /// a created id (smsloc NPE'd polling getImportance on the null).
+    pub notif_channels: HashMap<String, u32>,
     /// Document-picker automation hook: when set, the SAF pick
     /// (`GET_CONTENT`/`OPEN_DOCUMENT`/`PICK`) completes with this file
     /// instead of presenting the host panel — used by tests and scripted
@@ -1936,6 +1941,7 @@ impl Vm {
             content_observers: Vec::new(),
             manifest_meta_data: Vec::new(),
             job_work: HashMap::new(),
+            notif_channels: HashMap::new(),
             picker_file_override: None,
             default_uncaught_handler: None,
             accounts: Vec::new(),
