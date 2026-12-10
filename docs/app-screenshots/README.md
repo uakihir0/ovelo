@@ -208,3 +208,7 @@ bisected instead of rediscovered.
 | `org.c_base.c_beam` | 2026-12-09 | `1026ffe0` | dense 5599 colors (assets/org.c_base.c_beam-wave94-1026ffe0.png) |
 | `com.example.timenotification` | 2026-12-09 | `1026ffe0` | dense 2019 colors (assets/com.example.timenotification-wave94-1026ffe0.png) |
 | `ch.cryptobit.letterbox` | 2026-12-09 | `1026ffe0` | dense 1387 colors (assets/ch.cryptobit.letterbox-wave94-1026ffe0.png) |
+| `com.blueapps.egyptianwriter` | 2026-12-09 | `aecabf15` | dense 950 colors (assets/com.blueapps.egyptianwriter-wave95-aecabf15.png) |
+| `com.anysoftkeyboard.languagepack.russian2` | 2026-12-09 | `aecabf15` | dense 871 colors (assets/com.anysoftkeyboard.languagepack.russian2-wave95-aecabf15.png) |
+| `io.github.digvijaylp.OpenTeleScopeVR` | 2026-12-09 | `aecabf15` | dense 631 colors (assets/io.github.digvijaylp.OpenTeleScopeVR-wave95-aecabf15.png) |
+| `com.oF2pks.jquarks` | 2026-12-09 | `aecabf15` | REGRESSION SUSPECT: best 1538 -> 106 (assets/com.oF2pks.jquarks-wave95-aecabf15-regressed.png) |
