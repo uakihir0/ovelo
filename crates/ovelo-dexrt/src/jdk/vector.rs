@@ -2688,6 +2688,30 @@ mod intrinsic_tests {
             }
         }
         let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        // cont.1248: decisive check — does the back-arrow raster itself
+        // carry two glyphs? print the alpha x-projection clusters.
+        if let Some(abid) = res.typed_id_named("abc_ic_ab_back_material", "drawable") {
+            if let Some((w, h, px)) = super::drawable_bitmap(rv, abid) {
+                let mut cols: Vec<usize> = Vec::new();
+                for x in 0..w as usize {
+                    let mut n = 0usize;
+                    for y in 0..h as usize {
+                        if px[(y * w as usize + x) * 4 + 3] > 40 { n += 1; }
+                    }
+                    if n > 0 { cols.push(x); }
+                }
+                let mut clusters: Vec<(usize, usize)> = Vec::new();
+                for &x in &cols {
+                    if let Some(last) = clusters.last_mut() {
+                        if x <= last.1 + 1 { last.1 = x; continue; }
+                    }
+                    clusters.push((x, x));
+                }
+                eprintln!("[abarrow] {abid:#x} raster {w}x{h} alpha-x-clusters {clusters:?}");
+            } else {
+                eprintln!("[abarrow] {abid:#x} raster NONE");
+            }
+        }
         for id in [0x7f0800d5u32, 0x7f0800d6, 0x7f08007f, 0x7f08015f, 0x7f0801ce] {
             let r = super::drawable_bitmap(rv, id);
             eprintln!("[named] raster {id:#x} -> {}", r.map(|(w,h,px)| format!("{w}x{h} nz{}", px.chunks(4).filter(|c| c[3]!=0).count())).unwrap_or("NONE".into()));

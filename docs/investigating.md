@@ -16148,6 +16148,10 @@ cont.1247 (2026-12-11): kpfn166 treedbg at current state: TWO overlapping image 
 
 cont.1248 (2026-12-11): DECISIVE pixel measurement of kpfn163 arrow region: TWO distinct whitish clusters at capture-x 60-75 and 84-99 (logical ~x3-14 and ~x21-32), separated by a 9px gap — two separate arrow GLYPHS, not one arrow's continuous stroke. Refined theory: the SAME arrow content is painted once via the dex capture stream (canvas-translation coords) and once via the host transfer (frame coords) — slightly offset because the two lanes compute position differently (capture translation vs frame origin). The kpfn165 suppression failure is consistent: P_IMAGE holds the OUTER wrapper drawable while the dex draw() emission sets P_EMITTED_DRAW on the INNER drawable (or vice versa) — the flag lookup missed. NEXT: (1) dump the flattened capture ops for the toolbar region and count/position the arrow Bitmap ops (two ops at different offsets = confirmed); (2) if confirmed, fix by aligning flag propagation through drawable wrapper chains (walk P_DRAWABLE/inner chain in the suppression check) OR prefer the capture emission and skip host transfer when emission exists for the same content — verify with single-cluster pixel measurement.
 
+cont.1249 (2026-12-11): DOUBLE-ARROW THEORY DEAD — re-interpretation. Evidence: (1) static raster of abc_ic_ab_back_material is a SINGLE contiguous glyph (alpha-x-clusters [(4,19)] of 24x24 — probe added to keepass_named_res_probe); (2) the wrapper-chain P_EMITTED_DRAW suppression (implemented, probed kpfn167) changed NOTHING — the clusters are pixel-identical with/without it — the flag never fires for these views, no capture-stream duplication exists; suppression code REMOVED as dead. (3) VISUAL re-read of kpfn167 at full size: the top-left shapes are NOT two arrows — they are a diagonal PENCIL icon (x59-76) plus a CIRCLED icon (x82-101), with a second circled icon at top-right; no back arrow is visible at all. REVISED PROBLEM STATEMENT: the toolbar action icons (edit/pencil etc., which production shows on the RIGHT side of the toolbar) are painting at the LEFT, clustered over the nav-button area, and the back arrow itself is missing. This is a toolbar ACTION LAYOUT / WRONG-ADOPTION problem, not a paint-duplication problem. Next questions: (a) what bitmap does the nav button h16822012 actually carry (is c13cdb2e0 the arrow or the pencil)? (b) why do action menu items lay out at x0-48 instead of right-aligned — the toolbar action layout lane (menu item positioning) is the suspect; (c) the nav button frame (0,4,24,60) exists — does it paint and with what. NOTE kpfn163 vs kpfn167 visual difference is unexplained — the same cluster positions measured in both, so probably same content all along, read differently at small scale.
+||||||| 785558fd
+
+
 ## foxydroid sync chain — precise state (cont.1249)
 
 FIXED in this chain:
@@ -16188,3 +16192,4 @@ foxydroid's dex and step the delegate frames.
   lifecycle — the silent content-collapse signature. mobilizon was already in
   the measurement/composition-lane family; kochitransitgo now joins it.
   Lane-owned, not a bean regression.
+
