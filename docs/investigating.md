@@ -16641,3 +16641,19 @@ assigns ownership conclusively.
   the 107 reading at 40s is capture-state variance, not a regression.
 - wave117 exceptions dominated by the fragment-lane family
   (IllegalStateException "Can't access ViewModel"/"Activity object").
+
+## cont.5502 — wave118/119 verdicts + WifiInfo verification (2026-12-10)
+
+- mkg20001.net.samremote: was dying in onCreate calling
+  WifiInfo.getIpAddress on a null receiver. After the
+  getConnectionInfo/WifiInfo surface implementation: zero uncaught,
+  verified 2026-12-10.
+- wave118/119: no regressions (38-39 consecutive). ever-rendered 1872.
+- wave118 NPE exceptions: fragment lane (momkin), NavHostFragment cast
+  (maltaisn.notes.sync — NavController leaf, lane-owned), nlweer
+  getMenu null — constructor-death family in material NavigationView
+  (menu field never initialized), lane evidence.
+- TypedArray.getFraction assessed and SKIPPED: the attr pipeline
+  pre-decodes fractions to F32 via typed_px, losing the %/%p unit bit
+  the AOSP contract scales by. Faithful implementation needs raw-value
+  threading — deep change for a x7/1-app leaf. Documented not done.

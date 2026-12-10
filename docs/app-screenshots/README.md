@@ -283,3 +283,6 @@ bisected instead of rediscovered.
 | `com.remotephone` | 2026-12-09 | `65c06c81` | dense 1255 colors (assets/com.remotephone-wave117-65c06c81.png) |
 | `com.kolloware.wechange` | 2026-12-09 | `65c06c81` | dense 732 colors (assets/com.kolloware.wechange-wave117-65c06c81.png) |
 | `ch.joshuah.bibleverseapp` | 2026-12-09 | `65c06c81` | REGRESSION SUSPECT: best 786 -> 239 (assets/ch.joshuah.bibleverseapp-wave117-65c06c81-regressed.png) |
+| `fr.ign.geoportail` | 2026-12-09 | `dc50fb87` | dense 14180 colors (assets/fr.ign.geoportail-wave119-dc50fb87.png) |
+| `com.bookstash.app` | 2026-12-09 | `dc50fb87` | dense 1508 colors (assets/com.bookstash.app-wave119-dc50fb87.png) |
+| `org.herrlado.ask.languagepack.slovak` | 2026-12-09 | `dc50fb87` | dense 1159 colors (assets/org.herrlado.ask.languagepack.slovak-wave119-dc50fb87.png) |
