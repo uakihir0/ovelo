@@ -5024,6 +5024,10 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/content/pm/LauncherApps;" {
+        if name == "isPackageEnabled" || name == "isActivityEnabled" {
+            // every installed package is enabled in the runtime's store.
+            return Ok(Some(Some(V::I32(1))));
+        }
         match name {
             // No other apps appear or disappear on a single-guest host —
             // the callback simply never fires.
