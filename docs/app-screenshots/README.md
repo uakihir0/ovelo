@@ -443,3 +443,6 @@ bisected instead of rediscovered.
 | `com.binaryunit.aodled` | 2026-12-10 | `d5ba5c261` | dense 1681 colors (assets/com.binaryunit.aodled-wave173-d5ba5c261.png) |
 | `com.akexorcist.ruammij` | 2026-12-10 | `d5ba5c261` | dense 998 colors (assets/com.akexorcist.ruammij-wave173-d5ba5c261.png) |
 | `de.mw136.tonuino` | 2026-12-10 | `d5ba5c261` | dense 640 colors (assets/de.mw136.tonuino-wave173-d5ba5c261.png) |
+| `com.noirgym.app` | 2026-12-10 | `07d2579f5` | dense 18776 colors (assets/com.noirgym.app-wave174-07d2579f5.png) |
+| `fr.mobdev.peertubelive` | 2026-12-10 | `07d2579f5` | dense 2920 colors (assets/fr.mobdev.peertubelive-wave174-07d2579f5.png) |
+| `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-10 | `07d2579f5` | dense 1816 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave174-07d2579f5.png) |

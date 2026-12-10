@@ -1,0 +1,24 @@
+com.example.harisont.librery 271
+fr.gibinot.panosp 842
+dev.danjackson.speaker 267
+org.mcxa.vortaro 221
+me.ocv.partyup 1676
+com.marceljurtz.lifecounter 571
+com.matt.outfield 629
+au.how2vote.app 787
+xyz.numerus 239 wizard-unlocked
+subins2000.manglish 400
+com.anysoftkeyboard.languagepack.osspolish 1136
+de.hohnepeople.keepadb 1798
+com.cliambrown.pilltime 670
+com.jakubhlavacek.gtfsrealtimemap 1816
+godau.fynn.usagedirect 216 wizard-unlocked
+top.donmor.tiddloid 254 wizard-unlocked
+com.zfdang.touchhelper 277
+com.garyodernichts.downgrader 271
+ch.abertschi.adfree 489
+fr.mobdev.peertubelive 2920
+net.i2p.android.router 518 wizard-unlocked
+tkj.android.homecontrol.mythmote 261 wizard-unlocked
+com.noirgym.app 18776
+com.biotstoiq.hayago 292
