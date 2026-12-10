@@ -741,6 +741,21 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.image = info.image.clone();
             changed = true;
         }
+        // AOSP ImageView measure: wrap_content resolves through the
+        // drawable's intrinsic size — a bare leaf's desired is 0x0 by
+        // default, so wrap/wrap icon ImageViews measured to nothing and
+        // the CollapsingToolbarLayout's content height collapsed to the
+        // toolbar band (the entry-detail compressed-header family,
+        // cont.1193). Seed desired from the adopted bitmap dimensions.
+        if let Some((iw, ih, _)) = &v.image {
+            if *iw > 0 && *ih > 0 {
+                let d = crate::view::Size { w: *iw as i32, h: *ih as i32 };
+                if v.desired != d {
+                    v.desired = d;
+                    changed = true;
+                }
+            }
+        }
         if v.padding != info.padding {
             v.padding = info.padding;
             changed = true;

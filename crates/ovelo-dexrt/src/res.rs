@@ -1668,6 +1668,59 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctl_layout_structure_probe() {
+        // cont.1193: dump the entry-detail layout hierarchy focusing on
+        // the AppBar/CTL chain — layout_width/height per element — to
+        // ground the expansion-measure analysis in the real XML.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // find candidate entry-detail layouts by name — ids are typed,
+        // so probe the layout type prefix by scanning candidate entry names.
+        let mut hits = Vec::new();
+        for guess in [
+            "activity_entry", "entry", "activity_entry_content", "entry_view",
+            "fragment_entry", "activity_entry_new", "entry_detail",
+        ] {
+            if let Some(id) = res.typed_id_named(guess, "layout") {
+                if let Some(p) = res.layout_path(id) {
+                    hits.push((id, p.to_string()));
+                }
+            }
+        }
+        // fallback: scan the layout type range once the prefix is known —
+        // derive it from any hit, else brute-force type bytes 0x01..0x20.
+        if hits.is_empty() {
+            'outer: for ty in 0x7f01u32..0x7f20 {
+                for ix in 0u32..0x400 {
+                    let id = (ty << 16) | ix;
+                    if let Some(p) = res.layout_path(id) {
+                        if p.contains("entry") {
+                            hits.push((id, p.to_string()));
+                            if hits.len() >= 4 { break 'outer; }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("[ctlx] candidate layouts: {hits:?}");
+        for (id, p) in hits.iter().take(4) {
+            let Some(elems) = res.layout_elements(*id) else { continue };
+            eprintln!("[ctlx] == {p} ({id:#x})");
+            for el in elems.iter().take(120) {
+                let interesting = el.name.contains("AppBar") || el.name.contains("Collapsing") || el.name.contains("Toolbar") || el.name.contains("ImageView") || el.name.contains("NestedScroll") || el.name.contains("Coordinator");
+                if !interesting { continue; }
+                let lw = el.android("layout_width").map(|v| format!("{v:?}")).unwrap_or("?".into());
+                let lh = el.android("layout_height").map(|v| format!("{v:?}")).unwrap_or("?".into());
+                let mh = el.android("minHeight").map(|v| format!("{v:?}")).unwrap_or("-".into());
+                let flags = el.android("layout_scrollFlags").map(|v| format!("{v:?}")).unwrap_or("-".into());
+                eprintln!("[ctlx]   {} w={lw} h={lh} minH={mh} scrollFlags={flags}", el.name);
+            }
+        }
+    }
+
+    #[test]
     fn tablayout_onmeasure_presence_probe() {
         // Does the KeePassDX material library carry a TabLayout.onMeasure
         // override in dex, and what do the class hierarchies look like?
