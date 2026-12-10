@@ -16067,3 +16067,4 @@ cont.1216 (2026-12-11): **android.util.PathParser implemented — eye/visibility
 
 - com.elsdoerfer.android.autostarts: ExpandableListActivity.getExpandableListView unresolved — needs measure-lane expandable view support (minted expandable content infinite-loops); ListActivity machinery at android.rs:18022 is the model
 
+- net.sf.times: regression suspect wave166 (195→0). Probe: no crashes, WorkManager init deep+correct, but ZmanimActivity window never opens in 40s — GreedyScheduler starts AddressWorker jobs and activity launch appears starved/blocked. Suspect worker-scheduler/main-thread interaction, possibly exposed (not caused) by loadClass-throws strictness. Needs scheduler-lane analysis.
