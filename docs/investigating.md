@@ -12026,3 +12026,14 @@ app class fluctuates with resolver state. Watchlist.
   fidelity; the recurring residual families are theme inversion,
   title double-render, FAB/grid artifact placement, and bitmap decode
   fidelity — all measure/gfx lane items already handed off.
+
+## cont.5445 — de.mlex.same circle interior contamination (2026-12-10)
+Same game truth compare: 3x3 circle grid renders at correct positions
+with correct-ish colors, but each circle's interior contains WRONG
+content — copies of the app's palette/grid toolbar icons (and
+half-circle vertical artifacts) instead of plain fills. Title and
+stats row render correctly (font falls back vs custom reference font).
+This is a drawable/bitmap cross-contamination defect: owner-drawn or
+cached bitmap content landing in unrelated shapes. Adjacent to the
+owner-drawn graph-scanned bitmap fix (796511fa) but distinct — shapes
+correct, interiors wrong. Evidence: /tmp/truth-de.mlex.same.png.
