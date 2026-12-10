@@ -286,3 +286,9 @@ bisected instead of rediscovered.
 | `fr.ign.geoportail` | 2026-12-09 | `dc50fb87` | dense 14180 colors (assets/fr.ign.geoportail-wave119-dc50fb87.png) |
 | `com.bookstash.app` | 2026-12-09 | `dc50fb87` | dense 1508 colors (assets/com.bookstash.app-wave119-dc50fb87.png) |
 | `org.herrlado.ask.languagepack.slovak` | 2026-12-09 | `dc50fb87` | dense 1159 colors (assets/org.herrlado.ask.languagepack.slovak-wave119-dc50fb87.png) |
+| `codes.swistak.batterymonitor` | 2026-12-09 | `63aede6a` | dense 1511 colors (assets/codes.swistak.batterymonitor-wave120-63aede6a.png) |
+| `com.yeapguy.volumescroll` | 2026-12-09 | `63aede6a` | dense 1326 colors (assets/com.yeapguy.volumescroll-wave120-63aede6a.png) |
+| `org.woheller69.gpscockpit` | 2026-12-09 | `63aede6a` | dense 715 colors (assets/org.woheller69.gpscockpit-wave120-63aede6a.png) |
+| `org.ligi.materialteatimer` | 2026-12-09 | `e67e54e9` | dense 21832 colors (assets/org.ligi.materialteatimer-wave121-e67e54e9.png) |
+| `ar.kevinroberts.nicotind` | 2026-12-09 | `e67e54e9` | dense 17633 colors (assets/ar.kevinroberts.nicotind-wave121-e67e54e9.png) |
+| `v4lpt.vpt.f003.gdp` | 2026-12-09 | `e67e54e9` | dense 929 colors (assets/v4lpt.vpt.f003.gdp-wave121-e67e54e9.png) |

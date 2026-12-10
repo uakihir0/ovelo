@@ -16657,3 +16657,18 @@ assigns ownership conclusively.
   pre-decodes fractions to F32 via typed_px, losing the %/%p unit bit
   the AOSP contract scales by. Faithful implementation needs raw-value
   threading — deep change for a x7/1-app leaf. Documented not done.
+
+## cont.5503 — menu actionLayout root cause + fix (2026-12-10)
+
+- squeezeclient NPE anatomy: `findItem(id).actionView` — the item WAS
+  in the dex NavigationMenu (menu inflation into the dex MenuBuilder
+  works correctly — verified with targeted traces: all adds ok), but
+  the item's action view was null because menu inflation handled
+  `app:actionViewClass` but never `app:actionLayout` — the standard
+  drawer-switch pattern. onCreate died at the getClass check.
+- Fix: inflate actionLayout through inflate_res and set through the
+  dex MenuItemImpl mutator like the platform inflater. Verified:
+  onCreate completes; server-setup screen renders 600 colors.
+  Catalog-wide for navigation-drawer apps with menu action layouts.
+- Residual: setup-screen text overlap, stretched input — measurement
+  lane.
