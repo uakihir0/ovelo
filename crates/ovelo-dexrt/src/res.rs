@@ -1993,6 +1993,32 @@ mod chain_probe {
     }
 
     #[test]
+    fn visibility_selector_render_probe() {
+        // cont.1030: is the selector-rendered raster a thin glyph or a
+        // white square?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [0x7f080150u32, 0x7f080151, 0x7f0800ff] {
+            let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+            match crate::jdk::vector::drawable_bitmap(rv, id) {
+                Some((w, h, px)) => {
+                    let total = (w * h) as usize;
+                    let opaque = px.chunks(4).filter(|p| p[3] > 128).count();
+                    let corner = px[3];
+                    let mid = ((w as usize / 2) + (h as usize / 2) * w as usize) * 4;
+                    let cm = &px[mid..mid+4];
+                    eprintln!("{id:#x} {:?}: {w}x{h} opaque={}/{} corner_a={} center={:02x}{:02x}{:02x}{:02x}",
+                        res.entry_name(id), opaque, total, corner, cm[0], cm[1], cm[2], cm[3]);
+                }
+                None => eprintln!("{id:#x} {:?}: NO RASTER", res.entry_name(id)),
+            }
+        }
+    }
+
+    #[test]
     fn arrow_drop_right_path_dump() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

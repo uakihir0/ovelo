@@ -14334,3 +14334,8 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   inside the selector's object graph is the source and the fix is
   restricting content scans to the same bitmap-family rule used for
   backgrounds.
+- cont.1030 probe result: ic_visibility_state/copy vectors render CORRECT
+  thin glyphs standalone (corners transparent, ~30% opaque) — the white
+  square is added AFTER standalone rasterization: either the nested
+  object-graph scavenge picks up extra bitmaps or compositing. Pinned as
+  permanent probe test visibility_selector_render_probe.
