@@ -21104,3 +21104,35 @@ Side-by-side with the Revyl truth captures after cont.860:
    cosmetic, previously documented.
 4. Label notch artifact — deferred residual of the documented no-op
    difference-clip approximation.
+
+## cont.862 — text toolbar absence scoped to the dex-side coroutine chain (deferred with evidence)
+
+The missing Cut/Copy/Select-all bubble is NOT a host rendering gap — it
+never reaches any host-visible effect. Evidence chain:
+
+1. K-9's compose uses the foundation contextmenu rewrite
+   (`AndroidTextContextMenuToolbarProvider` + the compose-drawn
+   `DefaultTextContextMenuDropdownProvider`); the action-mode flavor
+   enters through `View.startActionMode`.
+2. Implemented the `startActionMode` pipeline (ActionMode + Menu host
+   objects, onCreate/onPrepare callback dispatch, menu collection with
+   POPDBG item logging) — zero calls in selection probes. Compose never
+   reaches it.
+3. The dropdown flavor would create a third compose popup — the probes
+   show exactly two popups (the 25x25 selection handles), never a third.
+4. The menu build necessarily evaluates Paste availability — zero
+   clipboard queries (hasPrimaryClip/getPrimaryClip instrumented) across
+   whole selection runs, even with a 60s post-selection settle tail.
+5. Static decode of `showSelectionToolbar$foundation`: every gate is
+   dex-internal (touchmode — host hardcoded true; node attached; no
+   active job; provider composition-local non-null), then the menu show
+   is a `JobKt.launch(CoroutineStart.UNDISPATCHED)` suspend body.
+
+Conclusion: the failure sits in the dex-side chain between
+selection-established and menu-build — most plausibly the coroutine
+launch/resume machinery (a known-fragile area), since no host-visible
+effect of the menu pipeline ever occurs. Fixing it requires coroutine
+machinery debugging, not toolbar work. Deferred: needs a METHDBG-level
+trace of the launch body or coroutine-resume instrumentation; the
+startActionMode host pipeline committed here is prerequisite
+infrastructure regardless of which flavor eventually fires.
