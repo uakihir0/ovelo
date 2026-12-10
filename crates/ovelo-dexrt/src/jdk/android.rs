@@ -12543,6 +12543,15 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/appwidget/AppWidgetManager;", "notifyAppWidgetViewDataChanged")
         | ("Landroid/appwidget/AppWidgetManager;", "updateAppWidget")
         | ("Landroid/appwidget/AppWidgetManager;", "partiallyUpdateAppWidget") => Some(None),
+        // AppWidgetHost is subclassed in-app (LaunchAppWidgetHost &co) and
+        // the framework methods are invoked through the subclass — with no
+        // host widgets ever installed, listening is a correct no-op, where
+        // the unresolved invoke killed launcher application onCreate
+        // (com.quaap.launchtime regression probe, wave95).
+        ("Landroid/appwidget/AppWidgetHost;", "startListening")
+        | ("Landroid/appwidget/AppWidgetHost;", "stopListening")
+        | ("Landroid/appwidget/AppWidgetHost;", "deleteHost") => Some(None),
+        ("Landroid/appwidget/AppWidgetHost;", "allocateAppWidgetId") => Some(Some(V::I32(1))),
         ("Landroid/appwidget/AppWidgetManager;", "getAppWidgetIds") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }

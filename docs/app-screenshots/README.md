@@ -212,3 +212,6 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.languagepack.russian2` | 2026-12-09 | `aecabf15` | dense 871 colors (assets/com.anysoftkeyboard.languagepack.russian2-wave95-aecabf15.png) |
 | `io.github.digvijaylp.OpenTeleScopeVR` | 2026-12-09 | `aecabf15` | dense 631 colors (assets/io.github.digvijaylp.OpenTeleScopeVR-wave95-aecabf15.png) |
 | `com.oF2pks.jquarks` | 2026-12-09 | `aecabf15` | REGRESSION SUSPECT: best 1538 -> 106 (assets/com.oF2pks.jquarks-wave95-aecabf15-regressed.png) |
+| `com.dhangofa.networktoggle` | 2026-12-09 | `b2ef4afe` | dense 2837 colors (assets/com.dhangofa.networktoggle-wave96-b2ef4afe.png) |
+| `de.hohnepeople.keepadb` | 2026-12-09 | `b2ef4afe` | dense 1689 colors (assets/de.hohnepeople.keepadb-wave96-b2ef4afe.png) |
+| `com.tripperdee.salmontracker` | 2026-12-09 | `b2ef4afe` | dense 1436 colors (assets/com.tripperdee.salmontracker-wave96-b2ef4afe.png) |
