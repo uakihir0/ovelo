@@ -4990,6 +4990,17 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/content/pm/InstallSourceInfo;" {
+        match name {
+            // Honest sideload posture: no store installed these packages,
+            // so the installer/initiating names are null — the AOSP answer
+            // for adb-sideloaded apps. getPackageSource reads as
+            // INSTALL_SOURCE_OTHER on real devices for such installs.
+            "getInstallingPackageName" | "getInitiatingPackageName"
+            | "getOriginatingPackageName" => Some(Some(V::Ref(0))),
+            "getPackageSource" => Some(Some(V::I32(2))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/LauncherUserInfo;" {
         match name {
             // Primary full user — the only profile this host exposes.
@@ -20092,7 +20103,17 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "getModuleInfo"
             | "getInstallSourceInfo"
             | "getPackageInstaller" => {
-                if name == "getPackageInstaller" {
+                if name == "getInstallSourceInfo" {
+                    // AOSP never returns null here (API 30+): sideloaded
+                    // apps report a null INSTALLER name but the info
+                    // object itself always exists. Play-aware apps
+                    // dereference it unconditionally (zade.wallpaper).
+                    Some(Some(host(
+                        vm,
+                        "Landroid/content/pm/InstallSourceInfo;",
+                        HostState::Empty,
+                    )))
+                } else if name == "getPackageInstaller" {
                     // A real handle — install managers take
                     // `installer.getClass()`/`createSession` on it and
                     // an NPE here kills Hilt singleton construction.
