@@ -33,6 +33,7 @@ const PK_SHADER: u32 = 0xFFFD_FF14;
 const PK_MASKFILTER: u32 = 0xFFFD_FF15;
 const PK_PATHEFFECT: u32 = 0xFFFD_FF16;
 const PK_XFERMODE: u32 = 0xFFFD_FF17;
+const PK_XFERMODE_MODE: u32 = 0xFFFD_FF31;
 const PK_DITHER: u32 = 0xFFFD_FF18;
 const PK_FILTERBITMAP: u32 = 0xFFFD_FF19;
 const PK_LINEARTEXT: u32 = 0xFFFD_FF1A;
@@ -128,9 +129,30 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         Some(V::Ref(cf)) if cf != 0 => pseudo_get(vm, cf, PK_CFCOLOR).map(i32v),
         _ => None,
     };
-    let blend_mode = match pseudo_get(vm, h, PK_BLEND) {
-        Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
-        _ => 0,
+    let blend_mode = {
+        let b = match pseudo_get(vm, h, PK_BLEND) {
+            Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
+            Some(v) if enum_name(vm, v).as_deref() == Some("SRC_IN") => 2,
+            _ => 0,
+        };
+        if b != 0 {
+            b
+        } else {
+            // Legacy PorterDuffXfermode lane — the enum rides on the
+            // xfermode object captured at construction.
+            match pseudo_get(vm, h, PK_XFERMODE)
+                .and_then(|x| match x {
+                    V::Ref(xh) if xh != 0 => pseudo_get(vm, xh, PK_XFERMODE_MODE),
+                    _ => None,
+                })
+                .and_then(|m| enum_name(vm, m))
+                .as_deref()
+            {
+                Some("SRC_IN") => 2,
+                Some("CLEAR") => 1,
+                _ => 0,
+            }
+        }
     };
     PaintState {
         argb: gi(PK_COLOR, 0xFF00_0000u32 as i32),
@@ -465,12 +487,46 @@ pub(crate) fn bitmap_commit(vm: &mut Vm, dst_h: u32, out: Vec<u8>) {
 fn blend_paint_px(out: &mut [u8], i: usize, paint: PaintState) {
     if paint.blend_mode == 1 {
         out[i..i + 4].fill(0);
+    } else if paint.blend_mode == 2 {
+        // PorterDuff SRC_IN: result = source scaled by destination alpha —
+        // the vector-tinting mask step. Where the backing flood is opaque
+        // the glyph paints full-strength; outside the flood everything
+        // returns to transparent (cont.1084: without this the tint flood
+        // survived as a solid silhouette box).
+        let da = out[i + 3] as u32;
+        let argb = paint.draw_argb();
+        let sa = ((argb >> 24) & 0xff) as u32;
+        let scale = da * sa / 255;
+        out[i] = ((((argb >> 16) & 0xff) as u32) * da / 255) as u8;
+        out[i + 1] = ((((argb >> 8) & 0xff) as u32) * da / 255) as u8;
+        out[i + 2] = ((((argb) & 0xff) as u32) * da / 255) as u8;
+        out[i + 3] = scale as u8;
+        if out[i + 3] == 0 {
+            out[i..i + 3].fill(0);
+        }
     } else {
         blend_px(out, i, paint.draw_argb());
     }
 }
 
 fn blend_paint_px_coverage(out: &mut [u8], i: usize, paint: PaintState, num: u32, den: u32) {
+    if paint.blend_mode == 2 {
+        // SRC_IN with partial coverage: alpha scales by coverage too.
+        let da = out[i + 3] as u32;
+        let argb = paint.draw_argb();
+        let sa = ((argb >> 24) & 0xff) as u32;
+        let cov = (num * 255 + den / 2) / den;
+        let scale = da * sa * cov / (255 * 255);
+        let cscale = da * cov / 255;
+        out[i] = ((((argb >> 16) & 0xff) as u32) * cscale / 255) as u8;
+        out[i + 1] = ((((argb >> 8) & 0xff) as u32) * cscale / 255) as u8;
+        out[i + 2] = ((((argb) & 0xff) as u32) * cscale / 255) as u8;
+        out[i + 3] = scale as u8;
+        if out[i + 3] == 0 {
+            out[i..i + 3].fill(0);
+        }
+        return;
+    }
     if paint.blend_mode == 1 {
         if num >= den {
             out[i..i + 4].fill(0);
@@ -4874,7 +4930,17 @@ pub(crate) fn call(
         }
         "Landroid/graphics/Paint;" | "Landroid/text/TextPaint;" => paint_call(vm, name, sig, args),
         "Landroid/graphics/Xfermode;" | "Landroid/graphics/PorterDuffXfermode;" => {
-            Ok(if name == "<init>" { Some(None) } else { None })
+            // PorterDuffXfermode(Mode) — capture the mode enum on the
+            // object: vector tinting relies on SRC_IN masking and dropping
+            // the mode silently disables masking entirely (cont.1084).
+            if name == "<init>" {
+                if let (Some(V::Ref(this)), Some(m)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, this, PK_XFERMODE_MODE, m);
+                }
+                Ok(Some(None))
+            } else {
+                Ok(None)
+            }
         }
         "Landroid/graphics/BlendModeColorFilter;"
         | "Landroid/graphics/PorterDuffColorFilter;"
@@ -6021,6 +6087,93 @@ mod tests {
             &[V::Ref(ch), V::Ref(ph)],
         );
         assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "clipPath handled");
+    }
+
+    // Regression test for the unified silhouette fix (cont.1084):
+    // vector tinting floods the backing bitmap with the tint color and
+    // cuts it to the glyph shape with a SRC_IN paint — the composite
+    // lane must scale the source by destination alpha, so pixels
+    // outside the glyph return to transparent instead of keeping the
+    // flood as a solid box.
+    #[test]
+    fn src_in_masks_tint_flood_to_glyph_geometry() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let bmp = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: 8,
+                h: 8,
+                rgba: std::rc::Rc::new(vec![0u8; 8 * 8 * 4]),
+            },
+        );
+        // Step 1 (the vector draw): sparse white glyph — a small triangle.
+        let glyph = PaintState {
+            argb: 0xFFFFFFFFu32 as i32,
+            blend_mode: 0,
+            ..PaintState::default()
+        };
+        raster_path_to_bitmap(
+            &mut vm,
+            bmp,
+            &[
+                PathCmd::MoveTo { x: 1.0, y: 1.0 },
+                PathCmd::LineTo { x: 3.0, y: 1.0 },
+                PathCmd::LineTo { x: 1.0, y: 3.0 },
+                PathCmd::Close,
+            ],
+            0,
+            glyph,
+            [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        );
+        // Step 2 (the tint): solid amber flood rect with SRC_IN — must
+        // survive ONLY where the glyph is opaque. Without SRC_IN support
+        // this flood paints the whole bitmap solid: the silhouette box.
+        let tint = PaintState {
+            argb: 0xFFF57C00u32 as i32,
+            blend_mode: 2,
+            ..PaintState::default()
+        };
+        raster_path_to_bitmap(
+            &mut vm,
+            bmp,
+            &[
+                PathCmd::MoveTo { x: 0.0, y: 0.0 },
+                PathCmd::LineTo { x: 8.0, y: 0.0 },
+                PathCmd::LineTo { x: 8.0, y: 8.0 },
+                PathCmd::LineTo { x: 0.0, y: 8.0 },
+                PathCmd::Close,
+            ],
+            0,
+            tint,
+            [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        );
+        let Some(Obj::Host {
+            state: HostState::Bitmap { rgba, .. },
+            ..
+        }) = vm.heap.get(bmp)
+        else {
+            panic!("bitmap lost")
+        };
+        let px = |x: usize, y: usize| {
+            let i = (y * 8 + x) * 4;
+            (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3])
+        };
+        // Inside the glyph: amber tint at full alpha.
+        let (r, g, _b, a_in) = px(1, 1);
+        assert!(a_in > 200, "glyph interior must keep color, a={a_in}");
+        assert!(r > 200 && g > 80 && g < 180, "interior must be amber-tinted, r={r} g={g}");
+        // Outside the glyph (corner 7,7): transparent — no silhouette box.
+        let (_, _, _, a_out) = px(7, 7);
+        assert_eq!(a_out, 0, "outside-glyph pixels must return to transparent, a={a_out}");
     }
 
     // Regression test for the drawArc sweep fix: a partial sweep must
