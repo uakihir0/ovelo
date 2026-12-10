@@ -356,3 +356,7 @@ bisected instead of rediscovered.
 | `io.jozo.prayerbook` | 2026-12-10 | `0595e25b` | dense 1868 colors (assets/io.jozo.prayerbook-wave145-0595e25b.png) |
 | `ca.vaults.randomlydie` | 2026-12-10 | `0595e25b` | dense 1511 colors (assets/ca.vaults.randomlydie-wave145-0595e25b.png) |
 | `com.password.monitor` | 2026-12-10 | `0595e25b` | REGRESSION SUSPECT: best 383 -> 131 (assets/com.password.monitor-wave145-0595e25b-regressed.png) |
+| `io.github.cinocinorob.gruzzolo` | 2026-12-10 | `7d982423` | dense 17684 colors (assets/io.github.cinocinorob.gruzzolo-wave146-7d982423.png) |
+| `au.com.wallaceit.reddinator` | 2026-12-10 | `7d982423` | dense 7026 colors (assets/au.com.wallaceit.reddinator-wave146-7d982423.png) |
+| `com.julij.arsovreme` | 2026-12-10 | `7d982423` | dense 2142 colors (assets/com.julij.arsovreme-wave146-7d982423.png) |
+| `de.monocles.chat` | 2026-12-10 | `7d982423` | REGRESSION SUSPECT: best 347 -> 132 (assets/de.monocles.chat-wave146-7d982423-regressed.png) |
