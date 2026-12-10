@@ -15737,3 +15737,20 @@ if the amber oval appears in the view's custom ops (Oval/Path fill in
 f57c00), the fix is to route background-drawable ops through the
 background lane (before the image) or reorder bg-derived custom ops
 before the image blit.
+
+## cont.1182 — custom_ops ordering exonerated; padding-zero-content theory
+
+kpfn108 OPSDBG: the icon ImageViews emit NO custom ops at all — the
+amber circle does not arrive through the view's own guest-ops channel,
+so the custom_ops-after-image ordering inversion is exonerated for this
+case. With adoption/alpha/ordering/geometry all clean, the strongest
+remaining candidate: the host image blit is skipped by the padding
+guard `if cw > 0 && ch > 0` — ImageView content width/height subtract
+padding, and icon ImageViews in material layouts routinely carry
+padding (the key glyph is inset within the tile by design). If padding
+eats the whole 32px content box, the blit never runs while the bg circle
+paints normally — pixel-perfect match to the observed artifact. Next:
+print padding in treedbg/contentlane for these views, or probe P_PAD*
+pseudos; if confirmed, the fix is NOT to remove the guard but to verify
+the padding values themselves are faithful (a wrong/mirrored padding
+read would be the real upstream bug).
