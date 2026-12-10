@@ -901,7 +901,11 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
             clear,
             replace,
             src_in,
-        } => bitmap_mutate(vm, dst_h, |out, _, _| {
+        } => {
+            if crate::dbg_flag("OVELO_IMGDBG2") && *src_in {
+                eprintln!("[srcin] -> h{dst_h} argb={:08x}", *argb as u32);
+            }
+            bitmap_mutate(vm, dst_h, |out, _, _| {
             if *src_in {
                 // SRC_IN flood: the tint color survives only where the
                 // destination already has alpha — this is the masking
@@ -936,7 +940,8 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                     blend_px(&mut out[..], i, *argb);
                 }
             }
-        }),
+            })
+        },
         CanvasOp::Rect { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
             let stroke = paint.style == 1;
             let half = if stroke {
@@ -1235,6 +1240,12 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!(
+                        "[blit] -> h{th} src {}x{} paint argb={:08x} tint={:?} blend={}",
+                        src_w, src_h, paint.draw_argb() as u32, paint.tint_argb.map(|t| format!("{:08x}", t as u32)), paint.blend_mode
+                    );
+                }
                 raster_bitmap_clipped(vm, th, clip, |vm| {
                     let cm = mat_read(vm, h);
                     let sx_scale = *w as f32 / (*src_w).max(1) as f32;
@@ -2258,6 +2269,27 @@ fn bitmap_blit_affine(
             if a == 0 {
                 continue;
             }
+            // SRC_IN-style tint recoloring — Drawable.setTint + draw()
+            // into a bitmap-backed canvas must bake the tint into the
+            // target, mirroring the host widget.rs bitmap lane
+            // (cont.1279: dex icon compositing lost every draw-time tint).
+            let (sr, sg, sb, sa) = match paint.tint_argb {
+                Some(tint) => {
+                    let ta = ((tint as u32) >> 24) & 0xff;
+                    let eff_a = ta * a / 255;
+                    (
+                        ((tint as u32) >> 16 & 0xff) as u8,
+                        ((tint as u32) >> 8 & 0xff) as u8,
+                        (tint as u32 & 0xff) as u8,
+                        eff_a as u8,
+                    )
+                }
+                None => (src[si], src[si + 1], src[si + 2], a as u8),
+            };
+            let a = sa as u32;
+            if a == 0 {
+                continue;
+            }
             if paint.blend_mode == 1 {
                 let paint_a = (paint.draw_argb() as u32) >> 24;
                 let cov = a * paint_a / 255;
@@ -2267,11 +2299,15 @@ fn bitmap_blit_affine(
                     out[di..di + 3].fill(0);
                 }
             } else if a == 255 {
-                out[di..di + 4].copy_from_slice(&src[si..si + 4]);
+                out[di] = sr;
+                out[di + 1] = sg;
+                out[di + 2] = sb;
+                out[di + 3] = sa;
             } else {
                 let ia = 255 - a;
+                let spx = [sr, sg, sb];
                 for c in 0..3 {
-                    out[di + c] = ((src[si + c] as u32 * a + out[di + c] as u32 * ia) / 255) as u8;
+                    out[di + c] = ((spx[c] as u32 * a + out[di + c] as u32 * ia) / 255) as u8;
                 }
                 out[di + 3] = (a + (out[di + 3] as u32 * ia) / 255) as u8;
             }
@@ -2320,6 +2356,23 @@ fn bitmap_blit(
             if a == 0 {
                 continue;
             }
+            let (sr, sg, sb, sa) = match paint.tint_argb {
+                Some(tint) => {
+                    let ta = ((tint as u32) >> 24) & 0xff;
+                    let eff_a = ta * a / 255;
+                    (
+                        ((tint as u32) >> 16 & 0xff) as u8,
+                        ((tint as u32) >> 8 & 0xff) as u8,
+                        (tint as u32 & 0xff) as u8,
+                        eff_a as u8,
+                    )
+                }
+                None => (src[si], src[si + 1], src[si + 2], a as u8),
+            };
+            let a = sa as u32;
+            if a == 0 {
+                continue;
+            }
             if paint.blend_mode == 1 {
                 let paint_a = (paint.draw_argb() as u32) >> 24;
                 let cov = a * paint_a / 255;
@@ -2329,11 +2382,15 @@ fn bitmap_blit(
                     out[di..di + 3].fill(0);
                 }
             } else if a == 255 {
-                out[di..di + 4].copy_from_slice(&src[si..si + 4]);
+                out[di] = sr;
+                out[di + 1] = sg;
+                out[di + 2] = sb;
+                out[di + 3] = sa;
             } else {
                 let ia = 255 - a;
+                let spx = [sr, sg, sb];
                 for c in 0..3 {
-                    out[di + c] = ((src[si + c] as u32 * a + out[di + c] as u32 * ia) / 255) as u8;
+                    out[di + c] = ((spx[c] as u32 * a + out[di + c] as u32 * ia) / 255) as u8;
                 }
                 out[di + 3] = (a + (out[di + 3] as u32 * ia) / 255) as u8;
             }
@@ -6644,6 +6701,52 @@ mod tests {
     // lane must scale the source by destination alpha, so pixels
     // outside the glyph return to transparent instead of keeping the
     // flood as a solid box.
+    // Regression (cont.1279): blitting into a bitmap-backed canvas with
+    // a tinted paint must bake the SRC_IN tint into the target pixels —
+    // Drawable.setTint + draw() compositing lost every draw-time tint.
+    #[test]
+    fn bitmap_blit_applies_paint_tint() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 4, h: 4, rgba: vec![0u8; 4 * 4 * 4].into() },
+        );
+        // White 2x2 source glyph, fully opaque.
+        let mut src = vec![0u8; 2 * 2 * 4];
+        for px in src.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[255, 255, 255, 255]);
+        }
+        let paint = PaintState {
+            argb: 0,
+            tint_argb: Some(0xff43a047u32 as i32),
+            text_size: 12.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 1.0,
+            fake_bold: false,
+            blend_mode: 0,
+        };
+        bitmap_blit(&mut vm, dst, (0.0, 0.0, 2.0, 2.0), (2, 2), &src, paint);
+        let Some(Obj::Host { state: HostState::Bitmap { rgba, .. }, .. }) = vm.heap.get(dst) else {
+            panic!("dst bitmap missing");
+        };
+        assert_eq!(
+            &rgba[..4],
+            &[0x43, 0xa0, 0x47, 0xff],
+            "tinted blit must bake the tint color into the target"
+        );
+    }
+
     // Regression (cont.1277): BlendModeColorFilter/PorterDuffColorFilter
     // constructed with an API-34 packed long color (ARGB in the high
     // word, low word zero) must tint with the high-word color, not the

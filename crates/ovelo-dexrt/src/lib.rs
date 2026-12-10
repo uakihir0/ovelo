@@ -31,6 +31,16 @@ pub use jdk::android::bitmap_pixels as dbg_bitmap_pixels;
 pub use jdk::view::xfer_probe as dbg_xfer_probe;
 pub use jdk::view::dex_view_frame_parts as dbg_view_frame_parts;
 pub use jdk::class_of as dbg_class_of_v;
+
+/// Debug-lane accessor: the resource id a drawable was born from
+/// (P_DRAWABLE_RESID), 0 when unset — the treedbg census uses it to name
+/// which resource a painted drawable actually carries (cont.1283).
+pub fn dbg_drawable_resid(vm: &Vm, h: u32) -> u32 {
+    match crate::jdk::pseudo_get(vm, h, crate::jdk::P_DRAWABLE_RESID) {
+        Some(V::I32(x)) => x as u32,
+        _ => 0,
+    }
+}
 pub use value::{CanvasOp, PaintState, PathCmd};
 pub use value::{Heap, HostState, Obj, V};
 
@@ -10682,6 +10692,41 @@ impl Vm {
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
+            }
+            // Host fast path for `java.lang.Object.<init>` — the framework
+            // dex defines it as a lone return-void (guest.rs ext() stub), so
+            // skipping the frame is bit-exact. Every constructor in every
+            // dex invoke-directs it: the MCOUNT census measured ~96k
+            // dispatches in a single tasks.org boot window, the hottest
+            // interpreted frame family after the kotlin wrappers below.
+            {
+                static OIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *OIC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_oinit = {
+                        thread_local! {
+                            static OIC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        OIC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.0 == "Ljava/lang/Object;"
+                                        && s.1 == "<init>"
+                                        && s.2 == "()V"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_oinit {
+                        return Ok(void_resolved(None));
+                    }
+                }
             }
             // Host fast path for kotlin's null-check validation frames —
             // `Intrinsics.checkNotNullParameter(Object, String)`: when the value is non-null

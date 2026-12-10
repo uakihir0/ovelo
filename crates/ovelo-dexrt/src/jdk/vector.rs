@@ -2740,7 +2740,54 @@ mod intrinsic_tests {
         // raw fillColor attr plus its resolved color for the white-key and
         // the never-born mystery resource 0x7f0800ed.
         eprintln!("[named] 0x7f0800ed name -> {:?}", res.resource_name(0x7f0800ed));
-        for probe in ["ic_key_white_24dp", "ic_arrow_back_white_24dp"] {
+        // cont.1281: tint-value resolution probe — what do the key theme
+        // attrs resolve to in the KeePassDX night theme (and the actionbar
+        // theme if different): colorControlNormal should be light, not
+        // the dark surface 1d2f1f.
+        for (attr, theme) in [
+            (0x7f04009fu32, 0x7f120153u32), // guess-ish ids printed below
+        ] {
+            let _ = (attr, theme);
+        }
+        for tname in [0x7f120153u32] {
+            eprintln!("[tprobe] theme {tname:#x} -> {:?}", res.resource_name(tname));
+        }
+        // cont.1281 followup: which attrs in the night theme resolve to
+        // the dark 1d2f1f — the wrong icon-tint suspect.
+        let items = res.style_attrs(0x7f120153); if !items.is_empty() {
+            for (aid, ev) in items.iter() {
+                let c = super::entry_color_depth(&res, ev, 0, Some(0x7f120153)).or_else(|| {
+                    if ev.data_type == 0x02 || ev.data_type == 0x01 {
+                        super::resolve_ref_color(super::RCtx { res: &res, theme: 0x7f120153, depth: 0 }, ev.data)
+                    } else { None }
+                });
+                if let Some(c) = c {
+                    if c == 0xff1d2f1f || c == 0xffe2e3dd || c == 0xffcac4d0 {
+                        eprintln!("[tprobe] theme-item {aid:#x} {:?} -> {c:#010x}", res.resource_name(*aid));
+                    }
+                }
+            }
+        }
+        // find attr ids by name
+        for an in ["colorControlNormal", "colorSurface", "colorAccent", "textColorPrimary", "android:colorControlNormal"] {
+            let id = res.typed_id_named(an, "attr");
+            eprintln!("[tprobe] attr {an} -> {id:#x?}");
+            if let Some(aid) = id {
+                for theme in [0x7f120153u32] {
+                    let v = res.style_item(theme, aid);
+                    eprintln!("[tprobe]   theme {theme:#x} item -> {v:?}");
+                    if let Some(ev) = v {
+                        let c = super::entry_color_depth(&res, &ev, 0, Some(theme)).or_else(|| {
+                            if ev.data_type == 0x02 || ev.data_type == 0x01 {
+                                super::resolve_ref_color(super::RCtx { res: &res, theme, depth: 0 }, ev.data)
+                            } else { None }
+                        });
+                        eprintln!("[tprobe]   resolved color -> {:?}", c.map(|x| format!("{x:#010x}")));
+                    }
+                }
+            }
+        }
+        for probe in ["ic_key_white_24dp", "ic_key_24dp", "ic_vpn_key", "ic_vpn_key_24dp", "ic_key_black_24dp", "ic_baseline_vpn_key", "ic_arrow_back_white_24dp"] {
             if let Some(id) = res.typed_id_named(probe, "drawable") {
                 eprintln!("[fillprobe] {probe} id {id:#x}");
                 if let Some(els) = res.document(id) {
