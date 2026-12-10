@@ -6834,6 +6834,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Landroid/graphics/drawable/ClipDrawable;"
+        | "Landroid/graphics/drawable/DrawableWrapper;"
         | "Landroid/graphics/drawable/InsetDrawable;"
         | "Landroid/graphics/drawable/RotateDrawable;"
         | "Landroid/graphics/drawable/ScaleDrawable;"

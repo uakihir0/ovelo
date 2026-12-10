@@ -15381,3 +15381,37 @@ gap; a principled fix would correct whichever dex-visible dimension the
 material refresh consumes. Newly visible since the fix: both the
 collapsed title (top) and expanded title (below icon) render at once —
 the material crossfade alpha lane is a separate artifact family.
+
+## cont.1162 — setBounds forwarding was dead code; two-layer root cause fixed
+
+The cont.1158 forwarding never fired in production: (1) for host-backed
+wrapped drawables `call_virtual_sig` errors out before reaching the
+builtin fallback (no dex chain → class-index resolution fails), so the
+forwarding must route through `jdk::call` directly for `Obj::Host`
+receivers; (2) `Landroid/graphics/drawable/DrawableWrapper;` was missing
+from the host supers table, so `assignable_desc(c, Drawable)` was false
+and the drawable `setBounds` arm never even matched wrapper receivers —
+the exact class family the fix targeted. Both fixed; regression tests
+`set_bounds_forwards_to_wrapped_drawable` (android.rs) and
+`layout_lines_degenerate_width_does_not_wrap_every_glyph` (text.rs)
+landed. Suite 603+1. The aegis pixel-identical negative from cont.1158
+is explained: the code path was dead, so nothing could change. Re-probe
+pending (aegis3).
+
+## cont.1163 — queue-item coverage audit + aegis pill second negative
+
+- background-dispatch/mining chain + setBackgroundDrawable alias regression
+  tests: ALREADY LANDED (view.rs `set_background_drawable_aliases_set_background`,
+  `set_background_drawable_clears_stale_color_and_resource_state`,
+  `getbackground_materializes_inflation_background_attr`) — kicker item closed.
+- pencil-slab before/after evidence: docs/evidence/keepassdx-entry-fabfix-before-kpfn2.png
+  + keepassdx-entry-fabfixed-kpfn4.png already committed — closed.
+- title-duplicate before/after: keepassdx-entry-titlestate-kpfn41.png committed — closed.
+- aegis welcome pill: pixel-identical negative AGAIN after the cont.1162
+  forwarding fix went live (aegis2 vs aegis3, 0 diff in sampled pixels).
+  The host wrapper lane is doubly exonerated. The artifact shape (label
+  ABOVE the pill instead of inside it) is a text-vs-background vertical
+  positioning lane inside the material button — inset amounts are not yet
+  modeled (the cont.1158 fix comment already noted this), so the real lane
+  is likely inset modeling or content-padding in the button measure, not
+  bounds propagation.
