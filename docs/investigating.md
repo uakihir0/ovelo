@@ -16588,3 +16588,45 @@ cont.1316 (2026-12-11): ACTION-BAR ICON FAMILY ROOT CAUSE FIXED — setCompoundD
 Re-probe (overload-fix+unsafe+entries binary): uncaught 0, lifecycle completes, but colors 228 vs best 1127. Visual: top-bar buttons render hugely oversized (measurement/constraint family distortion — lane-owned), content area empty. The app IS structurally alive; the count drop reflects (a) ConstraintLayout measurement distortion compressing visible content, (b) empty notes db content state. No crash chain; no new stub flood. Not a leaf regression — the dominant distortion is measurement-lane. Recorded for re-check after measurement-lane fixes land.
 
 cont.1317 (2026-12-11): post-compound-fix imgdraw census (kpfn220): icon blits now flow — 312x 24x24, 37x 32x32, 17x 12x12 — content CORRECT (white/e2e3dd centers, real vectors). Copy/eye/bottom-bar icons paint. KEY EVIDENCE for the black-glyph lane: NO black-key blit exists anywhere in the imgdraw stream — the amber-circle+black-key artifact in the expanded header is NOT painted by the image-blit lane at all. This confirms the custom_ops-replay overpaint hypothesis (cont.1285 lane 2): the black key is painted by replayed dex canvas ops (drawVector/drawPath with black paint captured when KeePassDX's icon factory composed the bitmap), not by the host image pipeline. NEXT STEP: bisect the custom ops replay — find the replay lane in guest.rs/widget.rs (grep custom_ops/replay) and test disabling dex-canvas-op replay for ImageView-class views, OR fix the paint color capture at op-record time (the ops were recorded with the wrong/black paint because the dex color resolution returned black at capture time — the root is still the color resolution, but the overpaint mechanism is now identified). Also observed: leaf-draw measured=360x0 degenerate text rows remain (separate measure lane).
+||||||| 84bae2d7
+
+### cont.1317 retina half-scale rendering root: logical/physical unit confusion across the whole present pipeline (foxydroid rows clipped mid-text, k9 compressed quadrant, every app affected) — RESOLVED by canonicalizing the guest surface as logical-sized with upscale-at-present
+
+Visual symptom family: every app's content rendered into the upper-left
+quadrant of the window — foxydroid rows clipped at 45% width with
+right-aligned versions landing mid-row, osmand's grey slab occupying the
+left half. Framedbg evidence contradicted the layout-collapse reading:
+row frames were full-width (0,0,360,72) and middle columns ended at
+x=344 logical — correct — yet the bright-pixel census of the raw frame
+buffer (OVELO_FRAMEDUMP) showed content ending at physical x=342 of 720,
+y=747 of 1560: the upper-left QUADRANT exactly.
+
+Root cause chain: the presenter queue was sized in PHYSICAL pixels
+(initial attach 720x1280, resize handler fed winit's physical
+WindowEvent::Resized raw), the mirror tree/dex layout pass runs in
+LOGICAL units (360-wide phone space), and frames copied into the mirror
+drew 1:1 — logical content occupying half the physical buffer in each
+dimension. Softbuffer then presented the physical buffer 1:1, so the
+window showed everything half-size upper-left. Input hit-testing stayed
+consistent because scripted input feeds dispatch_touch in logical units
+directly — which is why the input harness kept passing while real mouse
+input was ALSO broken (winit cursor positions are physical, fed to
+motion events unscaled).
+
+Fix: canonicalize logical as the surface coordinate space end to end —
+(1) initial presenter attach uses logical window dims (360x780/640x360),
+(2) the resize handler converts physical->logical by the window scale
+factor before presenter.resize, (3) mouse cursor + scroll pixel deltas
+convert physical->logical in the motion constructors, (4) the present
+path nearest-upscales the logical frame into the physical softbuffer
+size. Scale-1.0 displays are unaffected (every conversion is a no-op).
+
+Validation: foxydroid rows now fill the window width with correct
+icon/text/version positions; K-9 welcome screen renders full-bleed and
+correctly proportioned. 632+1 dexrt, 31 host, 14 framework tests green.
+Quality tradeoff banked: text/glyphs rasterize at logical resolution and
+nearest-upscale — crispness endgame is scale-aware canvas rasterization
+(density 2.0 glyph rendering), which is a larger change to the
+integer-translate Canvas. Ellipsize-vs-hard-clip subtitle truncation and
+the foxydroid toolbar strip compactness remain open follow-ups.
+

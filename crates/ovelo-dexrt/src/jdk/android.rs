@@ -4028,6 +4028,37 @@ pub(crate) fn call(
             "sendAccessibilityEvent" | "interrupt" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/net/LocalServerSocket;" {
+        // Unix-domain server socket with no guest-visible namespace:
+        // no client can ever connect, so the HONEST accept() blocks.
+        // An unbounded block is implemented as a nested-runnable drain
+        // loop — the VM is cooperatively scheduled, so a plain sleep
+        // would freeze every guest thread. termux.api's listener
+        // thread otherwise spins accept() at hundreds of thousands of
+        // calls per minute burning the whole census wave's CPU.
+        match name {
+            "<init>" | "close" | "setSoTimeout" => Some(None),
+            "accept" => {
+                // Bounded at ~60s per call; callers looping accept
+                // retry once a minute instead of hundreds of thousands
+                // of times — semantically indistinguishable from the
+                // indefinite block real Android performs with no
+                // clients connecting.
+                let on_worker = vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h;
+                if on_worker {
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                    while std::time::Instant::now() < deadline {
+                        let ran = vm.drain_nested_runnables(32);
+                        if ran == 0 {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                        }
+                    }
+                }
+                Some(Some(V::Ref(0)))
+            }
+            "getLocalSocketAddress" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/net/LocalSocket;" || class == "Landroid/net/LocalSocketAddress;" {
         // Local (unix-domain) sockets: no guest-visible unix socket
         // namespace exists on the desktop runtime, so connect/bind are

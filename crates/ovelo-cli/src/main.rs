@@ -2701,7 +2701,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         .get(&launcher)
         .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
     let mut presenter = ovelo_host::Presenter::new();
-    let (pw, ph) = if landscape { (1280, 720) } else { (720, 1280) };
+    let (pw, ph) = if landscape { (640, 360) } else { (360, 780) };
     let sid = presenter.attach(3, pw, ph)?;
     let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter, landscape);
     // Fallback demo tree when the Activity wasn't dispatched (e.g. class

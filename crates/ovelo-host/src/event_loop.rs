@@ -34,6 +34,22 @@ fn to_sb(px: &[u8], out: &mut [u32]) {
     }
 }
 
+/// Nearest-neighbor upscale: the guest frame is logical-sized (the view
+/// tree's coordinate space) while softbuffer presents physical pixels.
+/// Each destination pixel samples its nearest source pixel — integer or
+/// fractional ratios both resolve through the same division.
+fn to_sb_scaled(px: &[u8], sw: usize, sh: usize, out: &mut [u32], dw: usize, dh: usize) {
+    for y in 0..dh {
+        let sy = (y * sh / dh).min(sh - 1);
+        for x in 0..dw {
+            let sx = (x * sw / dw).min(sw - 1);
+            let off = (sy * sw + sx) * 4;
+            let c = &px[off..off + 3];
+            out[y * dw + x] = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32;
+        }
+    }
+}
+
 /// Per-beat driver hook type ([`run`] installs one): the whole window is
 /// passed so the driver can both feed the presenter and drain input.
 type VsyncHook = Box<dyn FnMut(&mut HostWindow)>;
@@ -231,12 +247,15 @@ impl HostWindow {
 
     /// One-pointer motion event at `cursor`.
     fn motion(&self, action: MotionAction) -> MotionEvent {
+        // Winit cursor positions are physical pixels; hit-testing runs in
+        // the view tree's logical coordinate space.
+        let scale = self.scale_factor();
         MotionEvent {
             action,
             pointers: vec![PointerState {
                 id: 0,
-                x: self.cursor.0 as f32,
-                y: self.cursor.1 as f32,
+                x: (self.cursor.0 / scale) as f32,
+                y: (self.cursor.1 / scale) as f32,
                 pressure: if self.pointer_down { 1.0 } else { 0.0 },
             }],
             action_index: 0,
@@ -276,7 +295,17 @@ impl ApplicationHandler for HostWindow {
                 el.exit();
             }
             WindowEvent::Resized(sz) => {
-                let (w, h) = (sz.width.max(1) as usize, sz.height.max(1) as usize);
+                // Winit reports physical pixels; the guest surface is
+                // logical-sized (the view tree's coordinate space).
+                let scale = self
+                    .window
+                    .as_ref()
+                    .map(|w| w.scale_factor())
+                    .unwrap_or(1.0);
+                let (w, h) = (
+                    (sz.width as f64 / scale).round().max(1.0) as usize,
+                    (sz.height as f64 / scale).round().max(1.0) as usize,
+                );
                 let _ = self.presenter.resize(self.surface_id, w, h);
                 self.window.as_ref().unwrap().request_redraw();
             }
@@ -347,18 +376,21 @@ impl ApplicationHandler for HostWindow {
                 self.input_q.push_back(self.motion(MotionAction::Up));
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                let scale = self.scale_factor();
                 let (dx, dy) = match delta {
                     winit::event::MouseScrollDelta::LineDelta(x, y) => {
                         (x as f64 * 28.0, y as f64 * 28.0)
                     }
-                    winit::event::MouseScrollDelta::PixelDelta(p) => (p.x, p.y),
+                    // Pixel deltas are physical — convert into the logical
+                    // coordinate space like cursor positions.
+                    winit::event::MouseScrollDelta::PixelDelta(p) => (p.x / scale, p.y / scale),
                 };
                 self.input_q.push_back(MotionEvent {
                     action: MotionAction::Scroll,
                     pointers: vec![PointerState {
                         id: 0,
-                        x: self.cursor.0 as f32,
-                        y: self.cursor.1 as f32,
+                        x: (self.cursor.0 / scale) as f32,
+                        y: (self.cursor.1 / scale) as f32,
                         pressure: 0.0,
                     }],
                     action_index: 0,
@@ -403,11 +435,31 @@ impl ApplicationHandler for HostWindow {
             return;
         };
         let (w, h) = presented.frame.size;
+        // The frame is logical-sized (the view tree renders in logical
+        // coordinates); softbuffer presents physical pixels. Upscale by
+        // the window scale factor or retina windows show the content
+        // compressed into the upper-left quadrant (half size at 2x).
+        let scale = self.scale_factor();
+        let (pw, ph) = (
+            ((w as f64) * scale).round().max(1.0) as u32,
+            ((h as f64) * scale).round().max(1.0) as u32,
+        );
         let surf = self.sb_surf.as_mut().unwrap();
-        surf.resize(NonZeroU32::new(w).unwrap(), NonZeroU32::new(h).unwrap())
+        surf.resize(NonZeroU32::new(pw).unwrap(), NonZeroU32::new(ph).unwrap())
             .expect("resize");
         let mut buf = surf.buffer_mut().expect("buffer");
-        to_sb(&presented.frame.buffer, &mut buf);
+        if (pw, ph) == (w, h) {
+            to_sb(&presented.frame.buffer, &mut buf);
+        } else {
+            to_sb_scaled(
+                &presented.frame.buffer,
+                w as usize,
+                h as usize,
+                &mut buf,
+                pw as usize,
+                ph as usize,
+            );
+        }
         buf.present().expect("present");
     }
 }
