@@ -2024,8 +2024,21 @@ impl GuestUi {
                     }
                     _ => "-".to_string(),
                 };
+                // ImageView src state: class + bitmap presence, same shape as bgd.
+                let img = match ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_IMAGE) {
+                    Some(V::Ref(dh)) if dh != 0 => {
+                        let dcls = ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh));
+                        match ovelo_dexrt::dbg_bitmap_pixels(vm, V::Ref(dh)) {
+                            Some((bw, bh, _)) => format!(" img={} bmp{bw}x{bh}", dcls.rsplit('/').next().unwrap_or(&dcls)),
+                            None => format!(" img={} nobmp", dcls.rsplit('/').next().unwrap_or(&dcls)),
+                        }
+                    }
+                    Some(_) => " img=null".to_string(),
+                    None => String::new(),
+                };
+                let _ = img;
                 eprintln!(
-                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}",
+                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}{img}",
                     " ".repeat(depth.min(40)),
                     info.desc,
                     info.visible as u8,
