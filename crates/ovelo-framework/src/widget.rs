@@ -748,6 +748,12 @@ impl Drawable for TextView {
                     self.view.left + (s.w - dw) / 2
                 };
                 let y = self.view.top + (s.h - dh) / 2;
+                if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                    static N9: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if N9.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 200 {
+                        eprintln!("[imgdraw] tvblit at ({x},{y}) {dw}x{dh} src {iw}x{ih} measured={}x{} text={:?}", s.w, s.h, self.shown_text());
+                    }
+                }
                 c.draw_image(x, y, dw.max(0) as usize, dh.max(0) as usize, *iw as usize, *ih as usize, px);
             }
         }
