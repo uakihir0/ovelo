@@ -107,3 +107,6 @@ bisected instead of rediscovered.
 | `org.billthefarmer.buses` | 2026-12-09 | `33b30987` | dense 1510 colors (assets/org.billthefarmer.buses-wave62-33b30987.png) |
 | `at.tomtasche.reader` | 2026-12-09 | `33b30987` | dense 1259 colors (assets/at.tomtasche.reader-wave62-33b30987.png) |
 | `de.duenndns.gmdice` | 2026-12-09 | `33b30987` | dense 1205 colors (assets/de.duenndns.gmdice-wave62-33b30987.png) |
+| `me.lecaro.breakout` | 2026-12-09 | `49b17d39` | dense 3084 colors (assets/me.lecaro.breakout-wave63-49b17d39.png) |
+| `app.rapidsplit` | 2026-12-09 | `49b17d39` | dense 2816 colors (assets/app.rapidsplit-wave63-49b17d39.png) |
+| `com.beemdevelopment.aegis` | 2026-12-09 | `49b17d39` | dense 1525 colors (assets/com.beemdevelopment.aegis-wave63-49b17d39.png) |
