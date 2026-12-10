@@ -22412,6 +22412,13 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
         if !seen.insert(h) || pseudo_get(vm, h, P_RIPPLE_MASK).is_some() {
             continue;
         }
+        // Render-target bitmaps nested inside drawable graphs are
+        // material shape/shadow cache artifacts, never content (a
+        // direct depth-0 setImageBitmap of rendered content stays
+        // adoptable).
+        if depth > 0 && pseudo_get(vm, h, P_RENDER_TARGET).is_some() {
+            continue;
+        }
         match vm.heap.get(h) {
             Some(Obj::Host {
                 state: HostState::Bitmap { w, h, rgba },

@@ -13851,6 +13851,35 @@ never written by the inspection script; caught on re-probe.)
 range across waves 1140/1154/1205 (settle-timing noise). Treat 1158 as center
 of a band, not an exact canary; 1205 == the most recent wave measurement.
 
+## cont.1019 — white square bitmap proven solid-white rounded silhouette (center=ffffffff) (2026-12-11)
+
+- IMGDBG2 with center-pixel logging: the 96x96 bitmap adopted as
+  bg_image for FABs and MaterialButtons is transparent at corners
+  (rounded silhouette) and **pure opaque white inside** — scaled across
+  the button it IS the white square. The correct green/orange colors
+  exist in the same view's solid bg channel (visible as thin colored
+  edges where the silhouette's corner transparency reveals them).
+- The render-target tagging fix (bitmaps attached to a dex Canvas are
+  skipped in nested graph scans) did NOT stop these adoptions — the
+  white silhouette bitmap is NOT a dex-canvas render target. Leading
+  candidate: the ripple mask / shape raster produced host-side (shape
+  XML with solid white, or the material ripple mask rasterized through
+  the drawable_bitmap machinery, which bypasses the render-target tag).
+  96x96 ≠ FAB 56dp — likely a bounds-sized cache raster.
+- NEXT EXACT STEP: trace who creates the white 96x96 — add a one-time
+  allocation-site log for Bitmap creation with uniform-white content
+  (or grep host-side ripple mask rasterization). If it is the ripple
+  mask: XML/material ripples construct masks outside the programmatic
+  RippleDrawable constructor, so extend P_RIPPLE_MASK tagging to the
+  inflation path, or exclude uniform-silhouette bitmaps from bg_image
+  adoption outright (a real BitmapDrawable background is never a
+  uniform white rounded silhouette — heuristic is safe: uniform fill +
+  transparent corners + adoption as SCALED background ⇒ refuse).
+- Note the plain-View orange solid bitmap (fb8c00ff) adoption is
+  CORRECT content — any silhouette filter must key on uniformity +
+  corner transparency, not size.
+||||||| 60c521a5
+
 ## (cont.5449) truth batch9 — wave60-63 captures vs references (2026-12-10)
 
 45 automated comparisons (waves 60-63 x F-Droid references). Notable:
@@ -13936,3 +13965,24 @@ METHDBG evidence (correct comma filter; pipes are literal — memory updated):
 - messagecache.properties is rewritten 0 bytes each boot — properties-file
   write path suspect (ltdb.properties has correct content, so Properties.store
   works sometimes — checkpoint timing may differ).
+
+## cont.1020 — FAB SILHOUETTE SLABS FIXED: uniform-rounded-silhouette refusal (2026-12-11)
+
+- FIX (view.rs): bg_image adoption now refuses uniform-color bitmaps
+  with transparent corners (`uniform_rounded_silhouette`) — ripple
+  mask / shape-cache artifact rasters, never legitimate scaled
+  backgrounds. The correctly-colored solid bg (mined green/orange)
+  then paints the button properly.
+- VISUAL (docs/evidence/keepassdx-entry-fabfixed-kpfn4.png vs before
+  -fabfix-before-kpfn2.png): bottom-right FAB is now the correct green
+  rounded square with white pencil glyph; bottom-left the correct
+  orange secondary-container with lock glyph. Both were opaque white
+  squares before.
+- REMAINING: two white rectangles in the toolbar zone (large one
+  top-left, small one right of the title) — these have opaque corners
+  (rectangular, not rounded) so the silhouette filter passes them.
+  Same artifact family, rectangular variant: needs either the
+  rectangle case handled (riskier — solid-color bitmap backgrounds
+  are legitimate) or the true source traced (the fb8c00ff/orange
+  full-opaque bitmap adoption on plain Views may be related — the
+  mask content may be rectangular white).

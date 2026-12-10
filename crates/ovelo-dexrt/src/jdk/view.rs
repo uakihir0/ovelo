@@ -3455,14 +3455,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     Some(v) => image_pixels(vm, v),
                     None => None,
                 })
-                .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v)));
+                .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v)))
+                .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px));
             if crate::dbg_flag("OVELO_IMGDBG2") {
                 if let Some((iw, ih, px)) = &img {
                     let c0 = px.chunks(4).next().map(|c| (c[0], c[1], c[2], c[3])).unwrap_or((0,0,0,0));
+                    let mid = (*iw as usize / 2 + (*ih as usize / 2) * *iw as usize) * 4;
+                    let cm = if px.len() >= mid + 4 { (px[mid], px[mid+1], px[mid+2], px[mid+3]) } else { (0,0,0,0) };
                     let opaq = px.chunks(4).filter(|c| c[3] == 255).count();
                     eprintln!(
-                        "[imgdbg2] bgadopt h{h} {} {iw}x{ih} first={:02x}{:02x}{:02x}{:02x} opaq{opaq}/{}",
-                        class_of(vm, V::Ref(h)), c0.0, c0.1, c0.2, c0.3, px.len() / 4
+                        "[imgdbg2] bgadopt h{h} {} {iw}x{ih} first={:02x}{:02x}{:02x}{:02x} center={:02x}{:02x}{:02x}{:02x} opaq{opaq}/{}",
+                        class_of(vm, V::Ref(h)), c0.0, c0.1, c0.2, c0.3, cm.0, cm.1, cm.2, cm.3, px.len() / 4
                     );
                 }
             }
@@ -3613,6 +3616,38 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         .as_ref()
         .and_then(|r| r.attr_id_named("iconTint"))?;
     style_attr_color(vm, style, attr).map(|c| c as u32)
+}
+
+/// Ripple-mask / shape-cache artifact detection (cont.1019): bitmaps
+/// scavenged from drawable graphs that are a single uniform color with
+/// transparent corners are silhouette rasters (ripple masks, shape
+/// shadow caches) — never legitimate scaled view backgrounds. Real
+/// bitmap backgrounds (photos, textures, 9-patch) are never uniform.
+fn uniform_rounded_silhouette(iw: u32, ih: u32, px: &[u8]) -> bool {
+    if iw < 8 || ih < 8 || px.len() < 16 {
+        return false;
+    }
+    let w = iw as usize;
+    let h = ih as usize;
+    let corner = px[3] == 0;
+    if !corner {
+        return false;
+    }
+    let mut opaque_color: Option<(u8, u8, u8)> = None;
+    let mut opaque = 0usize;
+    let total = w * h;
+    for c in px.chunks(4) {
+        if c[3] > 128 {
+            let rgb = (c[0], c[1], c[2]);
+            match opaque_color {
+                None => opaque_color = Some(rgb),
+                Some(prev) if prev != rgb => return false,
+                _ => {}
+            }
+            opaque += 1;
+        }
+    }
+    opaque * 2 > total
 }
 
 fn tint_image(
