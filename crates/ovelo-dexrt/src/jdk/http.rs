@@ -820,7 +820,14 @@ fn build_response(vm: &mut Vm, req_h: u32, resp: HttpResp) -> Result<u32> {
                     .is_empty()
             })
             .unwrap_or(false);
-    if obfuscated_fields {
+    // The obfuscated positional layout applies only when the named-field
+    // probe failed: okhttp5's public-field Builder ALSO has Request-typed
+    // fields, so probing them alone misfires on every modern unobfuscated
+    // okhttp — the obfuscated branch then attached a Headers.Builder whose
+    // namesAndValues was never allocated and dex `build()` NPE'd on
+    // `ArrayList.toArray` with a null receiver, silently killing every
+    // response processing coroutine (K-9 autodiscovery stall, cont.890).
+    if obfuscated_fields && !field_mode {
         if req_h != 0 {
             set_typed_field(vm, b, "Lokhttp3/Request;", 0, V::Ref(req_h));
         }
@@ -837,6 +844,9 @@ fn build_response(vm: &mut Vm, req_h: u32, resp: HttpResp) -> Result<u32> {
         set_typed_field(vm, b, "J", 0, now);
         set_typed_field(vm, b, "J", 1, now);
     } else if field_mode {
+        if httpdbg() {
+            eprintln!("[httpdbg] build_response field_mode obf={obfuscated_fields}");
+        }
         if req_h != 0 {
             vm.set_object_field(b, BLD, "request", V::Ref(req_h));
         }
@@ -857,6 +867,11 @@ fn build_response(vm: &mut Vm, req_h: u32, resp: HttpResp) -> Result<u32> {
         let list = host(vm, "Ljava/util/ArrayList;", HostState::List(flat));
         vm.set_object_field(hb, "Lokhttp3/Headers$Builder;", "namesAndValues", list);
         vm.set_object_field(b, BLD, "headers", V::Ref(hb));
+        if httpdbg() {
+            let rb = vm.get_object_field(hb, "Lokhttp3/Headers$Builder;", "namesAndValues");
+            let rb2 = vm.get_object_field(b, BLD, "headers");
+            eprintln!("[httpdbg] field_mode writeback nav={:?} hdrs={:?}", rb.is_some(), rb2.is_some());
+        }
         if body != 0 {
             vm.set_object_field(b, BLD, "body", V::Ref(body));
         }
@@ -896,7 +911,14 @@ fn build_response(vm: &mut Vm, req_h: u32, resp: HttpResp) -> Result<u32> {
             vm.call_virtual(b, "body", &[V::Ref(body)])?;
         }
     }
-    match vm.call_virtual(b, "build", &[])? {
+    if httpdbg() {
+        eprintln!("[httpdbg] build_response pre-build field_mode={field_mode} obf={obfuscated_fields}");
+    }
+    let bres = vm.call_virtual(b, "build", &[]);
+    if httpdbg() {
+        eprintln!("[httpdbg] build result ok={}", bres.is_ok());
+    }
+    match bres? {
         Some(V::Ref(h)) => Ok(h),
         _ => Err(errd("dexrt.http.build", "".into())),
     }

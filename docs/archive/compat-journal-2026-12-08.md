@@ -21708,3 +21708,32 @@ continuation resume directly.
 
 Also banked: `Intrinsics.compare(JJ)I` host fast path (247k invokes per
 window, bit-exact — committed 19595d94..ec062d83 series).
+
+## cont.890 — okhttp response construction fixed: obfuscated-branch misfire NPE (2026-12-11)
+
+Root cause of the post-delivery silent death (cont.889 candidate (a)
+confirmed — it WAS a defect, not starvation): the host-side okhttp
+response assembly picked the obfuscated-positional layout branch
+whenever the Builder had any Request-typed field — which okhttp5's
+public-field Builder also has. The obfuscated branch attached a
+`Headers.Builder` without ever allocating `namesAndValues`, so dex
+`Headers.Builder.build()` NPE'd on `ArrayList.toArray` (null receiver),
+the exception propagated out of the host-driven `build()` virtual call,
+and every response-processing coroutine died silently. Since K-9's
+autodiscovery fires all provider lookups in parallel coroutines, EVERY
+branch died — total stall with zero visible evidence without
+TRACE_THROW.
+
+Fix (b7f56673): the obfuscated branch now requires the named-field
+probe (`code` field of type `I`) to have FAILED — unobfuscated layouts
+always take the named-field branch, which populates `namesAndValues`
+correctly (writeback instrumentation confirms nav=true hdrs=true, and
+`build()` returns ok for every fetch). Impact reaches every
+okhttp5-based app, not just K-9.
+
+Post-fix state: responses build and return into dex, cancellation
+cascade of the losing parallel lookup branches observed (expected
+behavior — winner-takes-all autodiscovery). UI still on "Looking up
+configuration…" — the next leaf is downstream: either the winner's
+XML parse/state propagation or the raw-socket server probing phase
+(java.net.Socket to imap.gmail.com:993 etc.) that follows.

@@ -942,6 +942,9 @@ pub(crate) fn init_tables() {
         for i in [66, 69, 72, 75, 78, 81, 84, 87, 90, 93] {
             t[i] = crate::native::host_thunk(callnv_a as *const () as usize) as u64;
         }
+        for i in [114, 117, 120, 123, 126, 129, 132, 135, 138, 141] {
+            t[i] = crate::native::va_thunk(callv_dispatch as *const () as usize, 3) as u64;
+        }
         t[28] = crate::native::va_thunk(callv_dispatch as *const () as usize, 2) as u64;
         t[29] = crate::native::host_thunk(new_object_v as *const () as usize) as u64;
         t[30] = crate::native::host_thunk(new_object_a as *const () as usize) as u64;
@@ -1673,6 +1676,11 @@ extern "C" fn callv_dispatch(regs: u64, stack: u64, kind: u64) -> u64 {
         let args = va_jargs(&params, &mut va);
         if dbgcv {
             eprintln!("[callv] {mname} args={:?}", &args[..args.len().min(6)]);
+        }
+        if kind == 3 {
+            // CallStatic*Method: same register layout as instance kind 0
+            // (env, clazz, mid, ...) — only the receiver/is_static differ.
+            return call_obj(0, mid, &args, true).map(v_to_u64).unwrap_or(0);
         }
         if kind == 2 {
             // NewObject: allocate, run <init>, return the object.
