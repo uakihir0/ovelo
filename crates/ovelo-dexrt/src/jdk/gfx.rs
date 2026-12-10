@@ -1851,6 +1851,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "drawPath" => {
             if let V::Ref(ph) = arg(args, 1) {
+                if crate::dbg_flag("OVELO_PATHDBG") {
+                    let n = path_clone(vm, ph).map(|(c, _)| c.len()).unwrap_or(999);
+                    eprintln!("[pathdbg] drawPath ph={ph} cmds={n}");
+                }
                 if let Some((cmds, fill_type)) = path_clone(vm, ph) {
                     let paint = ps(vm, args);
                     rec(
@@ -3703,6 +3707,18 @@ fn backing_path_h(vm: &mut Vm, h: u32) -> Option<u32> {
     Some(ph)
 }
 
+/// Append a closed rectangle contour to a path — shared by
+/// `Path.addRect` and `Layout.getSelectionPath` (text.rs).
+pub(crate) fn path_push_rect(vm: &mut Vm, h: u32, l: f32, t: f32, r: f32, b: f32) {
+    with_path(vm, h, |cmds| {
+        cmds.push(PathCmd::MoveTo { x: l, y: t });
+        cmds.push(PathCmd::LineTo { x: r, y: t });
+        cmds.push(PathCmd::LineTo { x: r, y: b });
+        cmds.push(PathCmd::LineTo { x: l, y: b });
+        cmds.push(PathCmd::Close);
+    });
+}
+
 fn with_path<T>(vm: &mut Vm, h: u32, f: impl FnOnce(&mut Vec<PathCmd>) -> T) -> Option<T> {
     let bh = backing_path_h(vm, h)?;
     match vm.heap.get_mut(bh) {
@@ -3853,6 +3869,9 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "moveTo" | "rMoveTo" => {
+            if crate::dbg_flag("OVELO_PATHDBG") {
+                eprintln!("[pathdbg] {name} h={h}");
+            }
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {
                     rel_point(cmds, flt(arg(args, 1)), flt(arg(args, 2)))
@@ -3926,6 +3945,9 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "lineTo" | "rLineTo" => {
+            if crate::dbg_flag("OVELO_PATHDBG") {
+                eprintln!("[pathdbg] {name} h={h}");
+            }
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {
                     rel_point(cmds, flt(arg(args, 1)), flt(arg(args, 2)))
@@ -4177,6 +4199,9 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 flt(arg(args, 3)),
                 flt(arg(args, 4)),
             );
+            if crate::dbg_flag("OVELO_PATHDBG") {
+                eprintln!("[pathdbg] addRect h={h} ({l},{t},{r},{b})");
+            }
             with_path(vm, h, |cmds| {
                 cmds.push(PathCmd::MoveTo { x: l, y: t });
                 cmds.push(PathCmd::LineTo { x: r, y: t });
