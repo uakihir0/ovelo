@@ -440,3 +440,6 @@ bisected instead of rediscovered.
 | `io.github.domi04151309.home` | 2026-12-10 | `00383c02` | dense 7334 colors (assets/io.github.domi04151309.home-wave172-00383c02.png) |
 | `eu.quelltext.counting` | 2026-12-10 | `00383c02` | dense 2525 colors (assets/eu.quelltext.counting-wave172-00383c02.png) |
 | `com.zoffcc.applications.aod` | 2026-12-10 | `00383c02` | dense 763 colors (assets/com.zoffcc.applications.aod-wave172-00383c02.png) |
+| `com.binaryunit.aodled` | 2026-12-10 | `d5ba5c261` | dense 1681 colors (assets/com.binaryunit.aodled-wave173-d5ba5c261.png) |
+| `com.akexorcist.ruammij` | 2026-12-10 | `d5ba5c261` | dense 998 colors (assets/com.akexorcist.ruammij-wave173-d5ba5c261.png) |
+| `de.mw136.tonuino` | 2026-12-10 | `d5ba5c261` | dense 640 colors (assets/de.mw136.tonuino-wave173-d5ba5c261.png) |

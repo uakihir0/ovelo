@@ -91,3 +91,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.xbmc.kore wave169: diff=0.331 ref_cov=0.461 cap_cov=0.646
 - app.agneldev.kochitransitgo wave170: diff=0.285 ref_cov=0.183 cap_cov=0.362
 - com.fmsys.snapdrop wave170: diff=0.376 ref_cov=0.584 cap_cov=0.412
+- com.akexorcist.ruammij wave173: diff=0.399 ref_cov=0.587 cap_cov=0.402
+- com.binaryunit.aodled wave173: diff=0.440 ref_cov=0.411 cap_cov=0.513
