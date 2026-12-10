@@ -395,3 +395,6 @@ bisected instead of rediscovered.
 | `dk.dustytales.sixshooter` | 2026-12-10 | `5ae27417` | dense 18560 colors (assets/dk.dustytales.sixshooter-wave157-5ae27417.png) |
 | `com.fm619.paperphoneplus` | 2026-12-10 | `5ae27417` | dense 8642 colors (assets/com.fm619.paperphoneplus-wave157-5ae27417.png) |
 | `at.h4x.awhip` | 2026-12-10 | `5ae27417` | dense 3346 colors (assets/at.h4x.awhip-wave157-5ae27417.png) |
+| `org.wikipedia` | 2026-12-10 | `7069811c` | dense 38240 colors (assets/org.wikipedia-wave158-7069811c.png) |
+| `io.gitlab.listentogether` | 2026-12-10 | `7069811c` | dense 1572 colors (assets/io.gitlab.listentogether-wave158-7069811c.png) |
+| `com.oF2pks.jquarks` | 2026-12-10 | `7069811c` | dense 1538 colors (assets/com.oF2pks.jquarks-wave158-7069811c.png) |

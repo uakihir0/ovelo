@@ -70,3 +70,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.git.amarradi.leafpad wave156: diff=0.492 ref_cov=0.156 cap_cov=0.631
 - v4lpt.vpt.pwg wave156: diff=0.134 ref_cov=0.426 cap_cov=0.638
 - com.fm619.paperphoneplus wave157: diff=0.252 ref_cov=0.447 cap_cov=0.722
+- org.wikipedia wave158: diff=0.261 ref_cov=0.636 cap_cov=0.288

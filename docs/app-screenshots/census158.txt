@@ -1,0 +1,24 @@
+net.nhiroki.bluelinesolarinfo 454
+org.tengel.timescale 885
+com.zola.bmi 257
+com.leestarb.fourthtools 293 wizard-unlocked
+eu.dfdx.jslab 346
+pl.ascendit.onetimealarm 268
+com.wbpxre150.unjumbleapp 283
+com.pvcodes.debtcalc 496
+com.akdev.nofbeventscraper 894
+com.iTrack.app 1341
+juloo.keyboard2 375
+com.cookiegames.smartcookie 215
+dubrowgn.microtimer 247
+com.oF2pks.jquarks 1538
+de.rampro.activitydiary 0
+de.kaffeemitkoffein.tinyweatherforecastgermany 1176 wizard-unlocked
+com.numguesser.tonio_rpchp.numberguesser 1032
+org.bombusmod 199
+io.gitlab.listentogether 1572
+org.kde.bettercounter 262
+com.dozingcatsoftware.vectorcamera 365
+org.wikipedia 38240
+org.tlhInganHol.android.klingonassistant 430 wizard-unlocked
+org.asteroidos.sync 573
