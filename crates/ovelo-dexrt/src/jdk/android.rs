@@ -4710,6 +4710,57 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
+    } else if class == "Landroid/bluetooth/BluetoothAdapter;" {
+        // BluetoothAdapter — the desktop host typically has bluetooth
+        // but the runtime has no radio integration; answer as an
+        // enabled idle adapter so scanning/printing/remotes proceed
+        // past capability gates (a null/disabled adapter makes them
+        // bail to setup screens or die).
+        match name {
+            "<init>" => Some(None),
+            "isEnabled" | "isDiscovering" | "isLeEnabled" => {
+                Some(Some(V::I32(if name == "isDiscovering" { 0 } else { 1 })))
+            }
+            "getState" => Some(Some(V::I32(12))), // STATE_ON
+            "enable" | "disable" | "startDiscovery" | "cancelDiscovery" => {
+                Some(Some(V::I32(1)))
+            }
+            "getAddress" => Some(Some(jstr(vm, "02:00:00:00:00:00"))),
+            "getName" => Some(Some(jstr(vm, "ovelo-mac"))),
+            "getBondedDevices" => {
+                Some(Some(host(vm, "Ljava/util/HashSet;", HostState::List(vec![]))))
+            }
+            "getRemoteDevice" => Some(Some(host(
+                vm,
+                "Landroid/bluetooth/BluetoothDevice;",
+                HostState::Empty,
+            ))),
+            "getDefaultAdapter" | "getBluetoothLeScanner" | "getBluetoothLeAdvertiser" => {
+                let desc = if name == "getDefaultAdapter" {
+                    "Landroid/bluetooth/BluetoothAdapter;"
+                } else {
+                    "Landroid/bluetooth/le/BluetoothLeScanner;"
+                };
+                Some(Some(host(vm, desc, HostState::Empty)))
+            }
+            "listenUsingRfcommWithServiceRecord" | "listenUsingInsecureRfcommWithServiceRecord" => {
+                Some(Some(host(
+                    vm,
+                    "Landroid/bluetooth/BluetoothServerSocket;",
+                    HostState::Empty,
+                )))
+            }
+            "setName" => Some(Some(V::I32(1))),
+            _ => None,
+        }
+    } else if class == "Landroid/bluetooth/BluetoothDevice;" {
+        match name {
+            "getName" => Some(Some(jstr(vm, "device"))),
+            "getAddress" => Some(Some(jstr(vm, "02:00:00:00:00:00"))),
+            "getType" => Some(Some(V::I32(1))),
+            "getBondState" => Some(Some(V::I32(10))), // BOND_NONE
+            _ => None,
+        }
     } else if class.starts_with("Landroid/preference/Preference")
         && class.ends_with(";")
     {
@@ -7952,6 +8003,8 @@ pub(crate) fn call(
         || class == "Landroid/animation/ObjectAnimator;"
         || class == "Landroid/animation/AnimatorSet;"
         || class == "Landroid/animation/StateListAnimator;"
+        || class == "Landroid/animation/TimeAnimator;"
+        || class == "Landroid/animation/ArgbEvaluator;"
     {
         // Minimal animator lifecycle: factories must return a live object
         // (null crashes every material animation path), fluent setters
@@ -7963,6 +8016,48 @@ pub(crate) fn call(
             // the answers stock Android gives outside developer mode.
             // Null/zero answers flip material widgets into their
             // reduced-motion or skip-frame paths.
+            // ArgbEvaluator.evaluate(fraction, startValue, endValue) —
+            // real per-channel linear interpolation on packed ARGB;
+            // material color transitions compute through this.
+            "evaluate" if class == "Landroid/animation/ArgbEvaluator;" => {
+                // Object-evaluator invoke shape: (receiver, fraction,
+                // startValue, endValue); static evaluate calls shift by
+                // one — detect by argument count.
+                let base = if args.len() >= 4 { 1 } else { 0 };
+                let f = args
+                    .get(base)
+                    .copied()
+                    .map(|v| match v {
+                        V::F32(x) => x,
+                        other => i64v(other) as f32,
+                    })
+                    .unwrap_or(0.0);
+                let num = |v: V| -> i64 {
+                    match v {
+                        V::I32(x) => x as i64,
+                        V::I64(x) => x,
+                        V::F32(x) => x as i64,
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::Slot(inner),
+                                ..
+                            }) => i64v(*inner),
+                            _ => 0,
+                        },
+                        _ => 0,
+                    }
+                };
+                let a = num(args.get(base + 1).copied().unwrap_or(V::I32(0))) as u64;
+                let b = num(args.get(base + 2).copied().unwrap_or(V::I32(0))) as u64;
+                let mut out = 0u64;
+                for shift in [24u32, 16, 8, 0] {
+                    let ca = ((a >> shift) & 0xff) as f32;
+                    let cb = ((b >> shift) & 0xff) as f32;
+                    let c = (ca + f * (cb - ca)).round() as u64;
+                    out |= (c & 0xff) << shift;
+                }
+                Some(Some(V::I32(out as u32 as i32)))
+            }
             "areAnimatorsEnabled" => Some(Some(V::I32(1))),
             "getDurationScale" => Some(Some(V::F32(1.0))),
             "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofPropertyValuesHolder" => {
