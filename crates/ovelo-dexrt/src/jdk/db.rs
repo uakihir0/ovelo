@@ -1091,7 +1091,13 @@ fn build_query(vm: &Vm, args: &[V], with_factory: bool) -> Option<(String, V)> {
     let having = string_at(p + 5);
     let order_by = string_at(p + 6);
     let limit = string_at(p + 7);
-    let mut sql = format!("SELECT {col_list} FROM \"{table}\"");
+    // AOSP's SQLiteQueryBuilder interpolates the table name BARE —
+    // quoting it as one identifier breaks schema-qualified names:
+    // `"memory.sqlite_master"` resolves as a single weird table (and
+    // errors everywhere) while bare `memory.sqlite_master` is the
+    // valid schema.table reference the app means (foxydroid's entire
+    // database bootstrap died on this in Application.onCreate).
+    let mut sql = format!("SELECT {col_list} FROM {table}");
     if !selection.is_empty() {
         sql.push_str(&format!(" WHERE {selection}"));
     }
@@ -1670,7 +1676,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 "INSERT"
             };
             let (sql, params): (String, Vec<SV>) = if pairs.is_empty() {
-                (format!("{verb} INTO \"{t}\" DEFAULT VALUES"), Vec::new())
+                (format!("{verb} INTO {t} DEFAULT VALUES"), Vec::new())
             } else {
                 let cols = pairs
                     .iter()
@@ -1679,7 +1685,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .join(", ");
                 let qs = pairs.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
                 (
-                    format!("{verb} INTO \"{t}\" ({cols}) VALUES ({qs})"),
+                    format!("{verb} INTO {t} ({cols}) VALUES ({qs})"),
                     pairs.iter().map(|(_, v)| v_to_sql(vm, *v)).collect(),
                 )
             };
@@ -1707,7 +1713,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .map(|(k, _)| format!("\"{k}\"=?"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let mut sql = format!("UPDATE \"{t}\" SET {set}");
+            let mut sql = format!("UPDATE {t} SET {set}");
             if !where_.is_empty() {
                 sql.push_str(&format!(" WHERE {where_}"));
             }
@@ -1728,7 +1734,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .filter_map(|a| sv(vm, *a))
                 .nth(1)
                 .unwrap_or_default();
-            let mut sql = format!("DELETE FROM \"{t}\"");
+            let mut sql = format!("DELETE FROM {t}");
             if !where_.is_empty() {
                 sql.push_str(&format!(" WHERE {where_}"));
             }
