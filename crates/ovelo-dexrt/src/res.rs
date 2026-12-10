@@ -1972,6 +1972,65 @@ mod chain_probe {
     }
 
     #[test]
+    fn tint_color_res_probe() {
+        // cont.1031: what kind of color is 0x7f0604b5 (the copy-button tint)?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        eprintln!("name: {:?}", res.entry_name(0x7f0604b5));
+        eprintln!("type: {:?}", res.type_name(0x7f0604b5));
+        eprintln!("file: {:?}", res.file_path(0x7f0604b5));
+        eprintln!("raw entry: {:?}", res.entry_value(0x7f0604b5));
+        // and the runtime-style resolution:
+        let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+        eprintln!("resolve_ref_color: {:?}", crate::jdk::vector::resolve_ref_color(rv, 0x7f0604b5));
+    }
+
+    #[test]
+    fn copy_button_style_probe() {
+        // cont.1031: dump style 2131886402 items + iconTint resolution.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        eprintln!("style name: {:?}", res.entry_name(2131886402));
+        for (attr, val) in res.style_attrs(2131886402) {
+            eprintln!("  attr {attr:#x} {:?} = {:?}", res.entry_name(attr), val);
+        }
+        if let Some(tint_attr) = res.attr_id_named("iconTint") {
+            eprintln!("iconTint attr id = {tint_attr:#x}");
+        } else {
+            eprintln!("iconTint attr id NOT FOUND");
+        }
+    }
+
+    #[test]
+    fn entry_copy_button_attr_probe() {
+        // cont.1031: which tint attrs do the entry-row copy buttons carry?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in 0x7f0c0000u32..0x7f120000 {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                let has_copy = e.attrs.iter().any(|a| {
+                    format!("{:?}", a.value).contains("2131230975")
+                });
+                let copy_ref = format!("{:?}", e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
+                if copy_ref.contains("2131230975") || copy_ref.contains("ic_content_copy") {
+                    eprintln!("== {id:#x} <{}>: {}", e.name, copy_ref);
+                }
+                let _ = has_copy;
+            }
+        }
+    }
+
+    #[test]
     fn copy_icon_path_dump() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

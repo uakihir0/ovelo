@@ -3488,6 +3488,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             view_content_image(vm, h, icon_only)
                 .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px))
                 .map(|img| tint_image(vm, h, img))
+                .map(|img| {
+                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                        let (iw, ih, px) = &img;
+                        let cx = (*iw as usize / 2) + (*ih as usize / 2) * *iw as usize;
+                        let c = if px.len() >= (cx + 1) * 4 {
+                            let q = &px[cx * 4..cx * 4 + 4];
+                            format!("{:02x}{:02x}{:02x}{:02x}", q[0], q[1], q[2], q[3])
+                        } else { "?".into() };
+                        let op = px.chunks(4).filter(|p| p[3] > 128).count();
+                        let tot = (*iw * *ih) as usize;
+                        eprintln!("[contentlane] h{h} {} {iw}x{ih} center={c} opaq={op}/{tot} src={:?}",
+                            class_of(vm, V::Ref(h)),
+                            pseudo_get(vm, h, P_IMAGE).map(|v| format!("{v:?}")));
+                    }
+                    img
+                })
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
         scale_type: image_scale_type_index(vm, h),
@@ -3617,11 +3633,17 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         Some(V::I32(style)) if style > 0 => style as u32,
         _ => return None,
     };
-    let attr = vm
-        .apk_res
-        .as_ref()
-        .and_then(|r| r.attr_id_named("iconTint"))?;
-    style_attr_color(vm, style, attr).map(|c| c as u32)
+    // KeePassDX's copy buttons tint through the appcompat `tint` style
+    // attr rather than iconTint — try both (cont.1031: the untinted white
+    // glyph squares).
+    for name in ["tint", "iconTint"] {
+        if let Some(attr) = vm.apk_res.as_ref().and_then(|r| r.attr_id_named(name)) {
+            if let Some(c) = style_attr_color(vm, style, attr) {
+                return Some(c as u32);
+            }
+        }
+    }
+    return None;
 }
 
 /// Background bitmap adoption is only meaningful when the background
