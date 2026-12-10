@@ -95360,3 +95360,25 @@ GONE everywhere. Open defects, in order of visual impact:
 3. Suspicious light-green wash across the whole panel region — possibly
    tint contamination spreading beyond the icon; verify against
    production screenshots (white panel).
+
+## cont.1110 — DECISIVE: the slash imageview IS inflated with the ripple background
+
+kpfn66 VIEWDBG: the CTL slash ImageView (id 0x7f09006e) inflates with
+`background=Reference(2131230843)` (the ripple), backgroundTint attr
+ref, tint amber attr ref — ALL present in the attrset. So the earlier
+bgdbg "no background key" reads were either different views or a key
+enumeration artifact; the attrs ARE recorded. The resolution lane
+order in bg_color is: P_BGCOLOR → drawable arm → P_BGRES →
+attr_find("background")+color_v → attr_find("backgroundTint")+color_v →
+style arm → ctor chain. Since statically the ripple resolves green and
+backgroundTint resolves green, yet runtime bg_color=None, one of these
+must hold: (a) color_v(2131230843) returns Some(wrong) and
+short-circuits before backgroundTint — but then bg_color would be
+Some not None; (b) color_v fails on BOTH — meaning the attr chain
+theme_color_apk fails AT RUNTIME for these attr ids (theme binding
+differs from static probe); (c) the painted entry-screen pair are
+programmatic copies without the attrset. NEXT PROBE: bgdbg already
+prints per-arm results — rerun with BGDBG and grep specifically for
+handles whose attrs keys include "background" + "src" to confirm which
+of (a)/(b)/(c); if (b), instrument theme_color_apk for attr
+2130968865/2130968872.
