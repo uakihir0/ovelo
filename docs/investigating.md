@@ -16335,3 +16335,21 @@ cont.1278 (2026-12-11): LANDED — colorfilter long-packed color unpacking fix (
 cont.1279 (2026-12-11): bitmap_blit (canvas-into-bitmap compositing, gfx.rs:2285) DROPS paint.tint_argb entirely — source pixels blit verbatim. Two consequences: (a) dex-side generation that relies on tint-at-draw-time (Drawable.setTint then draw into a bitmap — exactly how androidx/appcompat composite icons) loses the tint — a white vector tinted amber/green at generation would come out WHITE-untransformed, not black — so this is NOT the black-key cause but IS a correctness gap worth fixing (mirror widget.rs tint application in bitmap_blit/bitmap_blit_affine); (b) the black key therefore must be drawn as black-filled PATH/vector ops at generation time — the generation lane's vector-fill resolution in the dex-inflated compat instance remains the prime suspect. RESUME: (1) implement tint application in bitmap_blit + regression test (correctness gap regardless); (2) instrument raster_bitmap_clipped callers to log paint colors per target bitmap handle, one probe, census what lands in the icon bitmap; (3) menu-icon position verification with 3-run harness. Suite 626 green; colorfilter fix + evidence + compat.md all pushed.
 
 cont.1280 (2026-12-11): bitmap_blit tint fix landed (627 tests green, failing-first regression bitmap_blit_applies_paint_tint). Visual verification kpfn196 (evidence committed): MIXED result — the previously visible white lock-ish icon at top-left is now DARK/invisible (faint dark outlines of two icons remain): the tint application is now semantically correct but exposes the WRONG TINT VALUE lane — census had 0xff1d2f1f (dark night-surface) x22 as a live tint, which dark-on-darkens the toolbar icons. So the next root lane is TINT VALUE RESOLUTION: the menu/toolbar icons should tint to a light foreground (colorControlNormal in night theme ≈ e2e3dd-ish or white) but resolve to the dark surface 1d2f1f — probably a theme attr chain picking colorSurface/colorBackground instead of colorControlNormal, OR the appcompat action-menu widget tint lane reading the wrong attr. NOTE the expanded icon is unchanged (black key/amber circle — separate generation family). Also visible: two faint icon outlines at top-LEFT — the positioning question from cont.1278 still open (are these nav-area or misplaced menu items). RESUME: (1) trace where tint 0xff1d2f1f resolves from — instrument the CSL/theme resolution for the menu-icon tint chain; the dextint walk lines print csl handles — correlate which csl resolves to 1d2f1f and why; (2) the two-icon-outline identity — treedbg one probe and read the census rows for the top bar.
+### foxydroid pager-bleed leaf resolved (compositor clip fix)
+The two-column overlap was correctly diagnosed as unclipped adjacent
+ViewPager2 pages: `ViewGroup.draw` skipped ALL clipping for any
+dex-positioned child (`skip_clip = ch.dex_frame().is_some()`, the Dec-5
+KeepassDX collapsed-measure workaround), so page 1 at x=360 painted
+straight into the capture. Reapplying clipping blindly culled the product
+rows wholesale in the first experiment — but that run predated the cursor
+merge, so the rows never existed in-tree. Rebased onto the cursor fix,
+the decisive probe showed the opposite: with uniform clipping the rows
+render perfectly (full-width 72dp, icons loading) AND the adjacent page
+no longer bleeds. Cliptrace census of the chain showed every dex-framed
+parent carrying correct measured extents (AbsView.measure pins them) —
+the measure-fixpoint work since Dec 5 made the exemption obsolete.
+Control probes (org.fdroid.fdroid, org.fossify.filemanager, org.tasks)
+are pixel-identical before/after; their half-width compression is a
+pre-existing density artifact unrelated to clipping. Fix: remove the
+skip_clip exemption entirely — clipChildren now applies uniformly, with
+OVELO_CLIPTRACE kept as opt-in draw-time geometry tracing.

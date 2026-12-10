@@ -112,7 +112,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Tiny Weather Forecast Germany | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 🟢 | Welcome pager renders correctly. |
 | NewPipe | `org.schabi.newpipe` | 🟢 | Live kiosk tab can fetch and render real Innertube titles/channels/thumbnails; subscription-dependent empty tabs are expected. |
 | F-Droid | `org.fdroid.fdroid` | 🟢 | Repository index sync, Discover rows, icons, and search input work; startup/sync/composition remain slow. |
-| Foxy Droid | `nya.kitsunyan.foxydroid` | 🟢 | Repository sync populates the local database and the Available tab renders real application rows end-to-end; adjacent ViewPager pages currently bleed/overlap in compositing, and icons, search, details, and install interaction remain unverified. |
+| Foxy Droid | `nya.kitsunyan.foxydroid` | 🟢 | Repository sync populates the local database and the Available tab renders real application rows with icons end-to-end; search, details, and install interaction remain unverified. |
 | 2048 (AndStatus) | `org.andstatus.game2048` | 🟡 | Splash textures render through the GLES pipeline, but text batching/gameplay are very slow under interpretation. |
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Godot lifecycle completes, but the verified window remains blank/GL-limited and lifecycle error surface remains. |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard and logo/content render with ViewPager2 materialization; header overlap remains. |
