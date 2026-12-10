@@ -377,3 +377,6 @@ bisected instead of rediscovered.
 | `de.nellessen.usercontrolleddecryptionoperations` | 2026-12-10 | `90a64eac` | dense 6885 colors (assets/de.nellessen.usercontrolleddecryptionoperations-wave151-90a64eac.png) |
 | `org.transdroid.full` | 2026-12-10 | `90a64eac` | dense 813 colors (assets/org.transdroid.full-wave151-90a64eac.png) |
 | `io.github.buildsbyben.shoppinglistcalc` | 2026-12-10 | `90a64eac` | dense 754 colors (assets/io.github.buildsbyben.shoppinglistcalc-wave151-90a64eac.png) |
+| `com.aradar.vibecheck` | 2026-12-10 | `f58f4445` | dense 1825 colors (assets/com.aradar.vibecheck-wave152-f58f4445.png) |
+| `com.geauxweather.app` | 2026-12-10 | `f58f4445` | dense 1778 colors (assets/com.geauxweather.app-wave152-f58f4445.png) |
+| `com.autismprime.fall` | 2026-12-10 | `f58f4445` | dense 1186 colors (assets/com.autismprime.fall-wave152-f58f4445.png) |
