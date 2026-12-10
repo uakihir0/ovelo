@@ -109,3 +109,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.manimarank.websitemonitor wave181: diff=0.274 ref_cov=0.411 cap_cov=0.433
 - com.rechnen.app wave182: diff=0.727 ref_cov=0.232 cap_cov=0.393
 - org.billthefarmer.accordion wave183: diff=0.201 ref_cov=0.370 cap_cov=0.722
+- io.keepalive.android wave184: diff=0.610 ref_cov=0.201 cap_cov=0.489
