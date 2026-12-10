@@ -14805,3 +14805,17 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
 
 cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
 ||||||| a7b2a050
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
