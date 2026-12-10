@@ -1560,7 +1560,20 @@ mod chain_probe {
             .unwrap_or(false);
         assert!(is_ripple, "fixture drawable must be a ripple");
         let rc = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
-        assert_eq!(crate::jdk::vector::drawable_flat_color(rc, 0x7f08007c), None);
+        // Refined semantics (cont.1051-1052): a ripple's CONTENT item does
+        // paint at rest in production — the correct general rule mines the
+        // content item's fill. The original white-box defect is still
+        // pinned, because the imageButtonStyle ripple's oval is TRANSPARENT
+        // white (0x00ffffff) — mining it correctly yields a transparent
+        // fill that paints nothing, while the pre-fix failure mode
+        // (opaque white box) corresponds to 0xffffffff. Pin both: the
+        // mined alpha must be zero for the button ripple, and the CTL
+        // icon ripple must mine the saturated green (colorPrimary).
+        let mined = crate::jdk::vector::drawable_flat_color(rc, 0x7f08007c);
+        assert_ne!(mined, Some(0xffff_ffff), "opaque white box regression");
+        assert_eq!(mined, Some(0x00ff_ffff), "button ripple oval is transparent white");
+        let ctl = crate::jdk::vector::drawable_flat_color(rc, 0x7f08007b);
+        assert_eq!(ctl, Some(0xff43_a047), "CTL icon ripple mines colorPrimary green");
     }
 
     #[test]
@@ -2035,6 +2048,35 @@ mod chain_probe {
         let res = &res;
         for id in [0x7f120146u32, 0x7f12014f, 0x7f12014e, 0x7f12014d, 0x7f12014c, 0x7f120147, 0x7f120074, 0x7f120075] {
             eprintln!("style {id:#x} parent -> {:?}", res.style_parent(id).map(|p| format!("{p:#x}")));
+        }
+    }
+
+    #[test]
+    fn ripple9i_structure_probe() {
+        // what exactly is inside res 0x7f08007c (imageButtonStyle ripple)?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for c in [2131101002u32, 2131101003] {
+            let ev = res.entry_value(c);
+            eprintln!("color {c} entry: {ev:?}");
+            if let Some(els) = res.document(c) {
+                for e in els.iter().take(6) {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("  selitem d{} <{}> {}", e.depth, e.name, attrs.join(" "));
+                }
+            }
+        }
+        for did in [0x7f08007cu32, 2131230843] {
+            eprintln!("== {did:#x}:");
+            if let Some(els) = res.document(did) {
+                for e in els.iter() {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("  d{} <{}> {}", e.depth, e.name, attrs.join(" "));
+                }
+            }
         }
     }
 

@@ -15217,3 +15217,24 @@ cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact basel
   solid green) — the "never mine ripple" rule is correct for the flat-
   color lane but the shape needs a real render lane. Verify first with
   a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
+- cont.1052 ripple-content mining LANDED with refined semantics — the
+  unified correct rule pinned by structure probes: a ripple's content
+  item DOES paint at rest in production. Key structural facts: the
+  imageButtonStyle ripple (0x7f08007c) oval is TRANSPARENT white
+  (0x00ffffff — explains why production shows nothing there, and why
+  the original white-box bug was a resolution failure defaulting
+  opaque), while the CTL icon ripple (0x7f08007b) oval solid is
+  ?attr/colorPrimary = 0xff43a047 green. Regression test updated to
+  pin all three: no opaque-white regression, transparent mining, green
+  CTL mining (585+1 green). VISUAL VERIFICATION (kpfn27) MIXED:
+  toolbar back arrow now dark correct; CTL icon region paints a
+  saturated fill for the first time but ORANGE (f57c00 family) not
+  green and square not circle; bottom bar floods orange — UNRESOLVED
+  whether orange flood is wrong or actually closer to production
+  (KeePassDX's entry bottom bar IS amber in production; needs a
+  production reference screenshot to decide). OPEN questions for next
+  cycle: (a) why the CTL fill resolves amber instead of the green the
+  static chain proves — rv.theme in the mining context may not be the
+  app theme, or the item scan picks a different item; (b) shape=oval
+  geometry still renders as rect — the correct fix is a real shape
+  render lane; (c) bottom-bar comparison vs production.
