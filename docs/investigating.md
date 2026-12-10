@@ -15115,3 +15115,5 @@ cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurd
   Ref-null/empty or the bitmap is a white raster, trace which dex lane
   should have loaded the entry icon (IconFactory/drawable zip); if one
   is a placeholder, its visibility is a dex-state defect.
+
+cont.5488 legacy PreferenceActivity category UNLOCKED — activity-level addPreferencesFromResource was unresolved (the fragment-level capture existed but no activity wiring). Implemented: xml capture on the activity, immediate materialization through the same preference_fragment_view tree builder, plus findPreference answering keyed host Preference objects and listener/summary no-op arms. ethereumwidget verified: full settings screen renders (309 colors) — Refresh Interval/Exchange/Currency rows with switch states from defaults, zero exceptions. openwith.floss regression CONFIRMED REAL at 40s-class probe (3792->201 reproduces) — investigation pending.

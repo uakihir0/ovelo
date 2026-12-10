@@ -232,3 +232,6 @@ bisected instead of rediscovered.
 | `dev.alexjyong.babbypaint` | 2026-12-09 | `33afc735` | dense 1968 colors (assets/dev.alexjyong.babbypaint-wave101-33afc735.png) |
 | `dev.steamy.bitcointicker` | 2026-12-09 | `33afc735` | dense 1559 colors (assets/dev.steamy.bitcointicker-wave101-33afc735.png) |
 | `com.tasomaniac.openwith.floss` | 2026-12-09 | `33afc735` | REGRESSION SUSPECT: best 3792 -> 201 (assets/com.tasomaniac.openwith.floss-wave101-33afc735-regressed.png) |
+| `com.StudyDesk.app` | 2026-12-09 | `67895a49` | dense 3360 colors (assets/com.StudyDesk.app-wave102-67895a49.png) |
+| `io.github.rajnishkmehta.dhwanicontrol` | 2026-12-09 | `67895a49` | dense 1089 colors (assets/io.github.rajnishkmehta.dhwanicontrol-wave102-67895a49.png) |
+| `com.example.wiprober` | 2026-12-09 | `67895a49` | dense 1055 colors (assets/com.example.wiprober-wave102-67895a49.png) |
