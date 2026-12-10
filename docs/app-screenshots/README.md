@@ -482,3 +482,7 @@ bisected instead of rediscovered.
 | `io.github.mouse233.localsendkotlin` | 2026-12-10 | `5cf0d363d` | dense 1022 colors (assets/io.github.mouse233.localsendkotlin-wave184-5cf0d363d.png) |
 | `io.keepalive.android` | 2026-12-10 | `5cf0d363d` | dense 897 colors (assets/io.keepalive.android-wave184-5cf0d363d.png) |
 | `com.sunilpaulmathew.snotz` | 2026-12-10 | `5cf0d363d` | REGRESSION SUSPECT: best 1127 -> 352 (assets/com.sunilpaulmathew.snotz-wave184-5cf0d363d-regressed.png) |
+| `com.stoptheballs` | 2026-12-10 | `cc8f75d69` | dense 10829 colors (assets/com.stoptheballs-wave185-cc8f75d69.png) |
+| `io.coinos.fdroid` | 2026-12-10 | `cc8f75d69` | dense 2549 colors (assets/io.coinos.fdroid-wave185-cc8f75d69.png) |
+| `v4lpt.vpt.f006.yxn` | 2026-12-10 | `cc8f75d69` | dense 1034 colors (assets/v4lpt.vpt.f006.yxn-wave185-cc8f75d69.png) |
+| `com.serwylo.babybook` | 2026-12-10 | `cc8f75d69` | REGRESSION SUSPECT: best 791 -> 267 (assets/com.serwylo.babybook-wave185-cc8f75d69-regressed.png) |

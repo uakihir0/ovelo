@@ -6052,6 +6052,7 @@ pub(crate) fn call(
                 && (class.contains("AdapterView")
                     || class.contains("ListView")
                     || class.contains("GridView")
+                    || class.contains("AutoCompleteTextView")
                     || vm.assignable_desc(class, "Landroid/widget/AdapterView;")) =>
         {
             if let Some(V::Ref(adapter)) = args.get(1).copied() {
@@ -6070,7 +6071,10 @@ pub(crate) fn call(
         "getCount" if is_adapter_view_desc(vm, class) => {
             Some(Some(V::I32(adapter_view_live_count(vm, this))))
         }
-        "getAdapter" if is_adapter_view_desc(vm, class) => Some(Some(
+        // AutoCompleteTextView is NOT an AdapterView subclass — it is an
+        // EditText holding a dropdown adapter with its own
+        // setAdapter/getAdapter pair, same per-view pseudo storage.
+        "getAdapter" if is_adapter_view_desc(vm, class) || class.contains("AutoCompleteTextView") => Some(Some(
             pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER)
                 .filter(|v| matches!(v, V::Ref(r) if *r != 0))
                 .unwrap_or(V::Ref(0)),
@@ -8680,6 +8684,16 @@ pub(crate) fn call(
         "getImageTintList" => Some(Some(
             pseudo_get(vm, this, u32::MAX - 5132).unwrap_or(V::Ref(0)),
         )),
+        // CompoundButton buttonTintList — same round-trip shape as the
+        // image tint above; XML inflation seeds it through the same
+        // setter. AppCompatCheckBox probed it in waves (10 hits).
+        "setButtonTintList" => {
+            pseudo_set(vm, this, u32::MAX - 5137, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(None)
+        }
+        "getButtonTintList" => Some(Some(
+            pseudo_get(vm, this, u32::MAX - 5137).unwrap_or(V::Ref(0)),
+        )),
         "getImageTintMode" => Some(Some(V::Ref(0))),
         // Software/hardware layer beans — the host compositor owns
         // layering, so the type round-trips as pure view state.
@@ -8878,6 +8892,18 @@ pub(crate) fn call(
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LISTENER, listener);
             Some(None)
+        }
+        "getOnItemClickListener" => {
+            // Round-trip the registered listener — adapter-view
+            // subclasses probe it when rebinding (fedilab openmaps
+            // hammered the stub 1536x in one launch).
+            Some(Some(pseudo_get(vm, this, P_ADAPTERVIEW_ITEM_LISTENER).unwrap_or(V::Ref(0))))
+        }
+        "getOnItemLongClickListener" => {
+            Some(Some(pseudo_get(vm, this, P_ADAPTERVIEW_ITEM_LONG_LISTENER).unwrap_or(V::Ref(0))))
+        }
+        "getOnItemSelectedListener" => {
+            Some(Some(pseudo_get(vm, this, P_ITEM_SELECTED_LISTENER).unwrap_or(V::Ref(0))))
         }
         "setOnItemLongClickListener" => {
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
