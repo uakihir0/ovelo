@@ -14278,6 +14278,24 @@ incomplete, layout overlaps; fragment "No activity" timing throws
   FAB resolves vs row icons — if both resolve the same dark tint yet
   the pencil renders white, tint_image is not running at all for these.
 
+## cont.1029 — XML-drawable bg adoption blocked; toolbar-end square gone (2026-12-11)
+
+- FIX (view.rs): bg_image res-id adoption now restricted to real bitmap
+  files (png/webp/jpg/gif) — XML ripple/shape/vector drawables belong
+  to the mined-color channel, and their host rasters double-painted as
+  artifact silhouettes.
+- VISUAL (docs/evidence/keepassdx-entry-xmlbgfilter-kpfn9.png):
+  toolbar-end white square eliminated, pencil/back glyphs correct,
+  FABs correct. Remaining: row copy/visibility small white squares —
+  NOT bg adoptions anymore (all bg paths blocked) so they are either
+  the content raster itself or the mined solid white — a copy button's
+  shape background mining white. Next probe: treedbg bg/bgd of one row
+  copy button specifically (frames ~x310-360,y150-260) — if bg=Some
+  white-ish the mining extracts white for these borderless buttons
+  (which on real Android is transparent) — that would re-implicate the
+  fill mining for the selector/ripple class of backgrounds.
+||||||| 04bf0cc8
+
 ## (cont.5458) TextDirectionHeuristics absent — compose text NPE storm (2026-12-10)
 
 de.ptrlx.oneshot (compose) probe: 143x NPE "FIRSTSTRONG_LTR must not be
@@ -14296,3 +14314,23 @@ corrupted by my own validation probe running during the wave window
 (focus theft) — a self-inflicted demonstration of the probe-collision
 rule. No regression. Separately: oneshot validated the
 TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
+
+## cont.1030 — row copy-button white squares: all background channels proven empty (2026-12-11)
+
+- TREEDBG: the row copy/visibility AppCompatImageButtons carry
+  bg=None bgd=- (no color, no drawable) — every background channel is
+  empty, yet they render as opaque white squares with faint glyphs
+  inside. The white therefore can only be the CONTENT bitmap itself:
+  the scavenged content raster for these buttons is not the thin white
+  glyph but a mostly-filled white rounded small bitmap (matches the
+  center=ffffffff opaq273/576 adoptions seen in imgdbg).
+- Open mechanism: the image drawables are selector XMLs
+  (ic_visibility_state) — render_selector or the nested scan may be
+  rasterizing the wrong layer or compositing the shape backing along
+  with the glyph. Next exact step: unit-render ic_visibility_state
+  (0x7f080150) through drawable_bitmap and dump its pixel stats — if
+  the output is a white square rather than a thin glyph, the selector
+  render path composites wrong; if clean, the nested bitmap scavenge
+  inside the selector's object graph is the source and the fix is
+  restricting content scans to the same bitmap-family rule used for
+  backgrounds.
