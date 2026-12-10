@@ -21568,3 +21568,18 @@ coroutine-model redesign investigation, affects only JNI-lib-loading
 apps (MF among the current eight), and the hardening makes the crash
 non-fatal in the type-desc path. Evidence logs: /tmp/mf4.log (both
 threads), /tmp/mf6.log.
+
+cont.880 — MF threading leaf RESOLVED: the VM mutex depth accounting
+lived in #[thread_local] storage, but with_guest_tls swaps TPIDR_EL0
+so thread-local cells resolve to guest memory inside JNI env callback
+windows — a coroutine suspended inside the window and resumed outside
+it wrote depth restores into a different cell than the suspend read,
+inflating the count, so without_vm_lock over-released levels the thread
+never held. Evidence: VM_DEPTH hit -5/-6 (wrapping u32 4294967291) and
+1.3M super_desc_cache conflicts/min with owner=0 (mutex unowned while
+threads inside). Fix: depth keyed by pthread_self() in a plain-memory
+hashmap (immune to the TLS swizzle) + RAII relock in without_vm_lock
+(panic/coroutine-drop safety) + unlock/lock rc validation + memo-cache
+try_borrow hardening. Result: zero conflicts, zero panics across
+repeated 60s MF boots; MF renders the real file listing
+(Android/Documents/Download/Music/Pictures + readme.md metadata).
