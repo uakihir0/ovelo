@@ -6006,4 +6006,89 @@ mod tests {
         );
         assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "clipPath handled");
     }
+
+    // Regression test for the drawArc sweep fix: a partial sweep must
+    // record a segmented Path (true arc geometry), never the full Oval
+    // that previously made OTP/progress rings paint the wrong shape;
+    // a full-turn sweep keeps the cheap Oval op.
+    #[test]
+    fn draw_arc_partial_sweep_records_path_not_oval() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ch = vm.alloc_host("Landroid/graphics/Canvas;", HostState::CanvasOps(Vec::new()));
+        let ph = vm.alloc_host("Landroid/graphics/Paint;", HostState::Empty);
+        // 90-degree sweep starting at 0 — must become a Path.
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "drawArc",
+            "(FFFFFFZLandroid/graphics/Paint;)V",
+            &[
+                V::Ref(ch),
+                V::F32(0.0),
+                V::F32(0.0),
+                V::F32(48.0),
+                V::F32(48.0),
+                V::F32(0.0),
+                V::F32(90.0),
+                V::I32(0),
+                V::Ref(ph),
+            ],
+        );
+        assert!(r.is_ok(), "drawArc dispatch failed");
+        let Some(Obj::Host { state: HostState::CanvasOps(ops), .. }) = vm.heap.get(ch) else {
+            panic!("canvas must carry CanvasOps")
+        };
+        assert!(
+            matches!(ops.last(), Some(CanvasOp::Path { .. })),
+            "partial sweep must record a Path, got {:?}",
+            ops.last().map(std::mem::discriminant)
+        );
+        // The path must actually span the sweep: with start=0/sweep=90 the
+        // arc runs from the 3-o'clock point to the 6-o'clock point — assert
+        // some segment endpoint sits near the bottom of the circle.
+        let Some(CanvasOp::Path { cmds, .. }) = ops.last() else { panic!() };
+        let near_bottom = cmds.iter().any(|c| match c {
+            PathCmd::LineTo { x, y } | PathCmd::MoveTo { x, y } => {
+                (*x - 24.0).abs() < 2.0 && (*y - 48.0).abs() < 2.0
+            }
+            _ => false,
+        });
+        assert!(near_bottom, "90-degree sweep must reach bottom point, cmds={cmds:?}");
+        // Full-turn sweep keeps the Oval op.
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "drawArc",
+            "(FFFFFFZLandroid/graphics/Paint;)V",
+            &[
+                V::Ref(ch),
+                V::F32(0.0),
+                V::F32(0.0),
+                V::F32(48.0),
+                V::F32(48.0),
+                V::F32(0.0),
+                V::F32(360.0),
+                V::I32(0),
+                V::Ref(ph),
+            ],
+        );
+        assert!(r.is_ok(), "drawArc full dispatch failed");
+        let Some(Obj::Host { state: HostState::CanvasOps(ops), .. }) = vm.heap.get(ch) else {
+            panic!("canvas must carry CanvasOps")
+        };
+        assert!(
+            matches!(ops.last(), Some(CanvasOp::Oval { .. })),
+            "full sweep must record an Oval, got {:?}",
+            ops.last().map(std::mem::discriminant)
+        );
+    }
 }

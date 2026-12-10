@@ -16799,3 +16799,14 @@ the CTL icon area — the OTP ring belongs to the bottom-bar clock —
 this ring may be a different arc (perhaps the CTL icon's own circular
 progress or the collapsing toolbar element). Needs paint-color
 verification next.
+
+## cont.1070 — drawArc regression test; setBackgroundDrawable alias coverage confirmed
+
+Landed: draw_arc_partial_sweep_records_path_not_oval — partial sweeps
+must record segmented Paths reaching the true arc endpoints (asserts
+the 90-degree endpoint at the circle bottom), full-turn sweeps keep
+the cheap Oval op. Existing coverage confirmed for the queue's
+background-dispatch items: set_background_drawable_aliases_set_background
+and getbackground_materializes_inflation_background_attr already pin
+the alias + materialization chain (cont.953 vintage) — no duplicate
+tests added. 591 unit tests green.
