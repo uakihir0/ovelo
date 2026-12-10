@@ -6062,6 +6062,9 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // result to OutputStream and the missing chain killed every
         // upgraded TLS request (cointrend, cont.5472).
         "Ljava/io/SocketInputStream;" => &["Ljava/io/FileInputStream;", "Ljava/io/InputStream;", OBJ],
+        // android.icu interop — apps cast android.icu timezones to
+        // java.util.TimeZone when mixing icu4j and java.util.Calendar.
+        "Landroid/icu/util/TimeZone;" => &["Ljava/util/TimeZone;", OBJ],
         "Ljava/io/SocketOutputStream;" => &["Ljava/io/FileOutputStream;", "Ljava/io/OutputStream;", OBJ],
         "Ljava/io/Reader;" => &["Ljava/lang/Readable;", "Ljava/io/Closeable;", OBJ],
         "Ljava/io/Writer;" => &[

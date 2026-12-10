@@ -181,3 +181,6 @@ bisected instead of rediscovered.
 | `com.covertwogames.dozeoff.foss` | 2026-12-09 | `52ddd50e` | dense 1050 colors (assets/com.covertwogames.dozeoff.foss-wave85-52ddd50e.png) |
 | `v4lpt.vpt.pwg` | 2026-12-09 | `52ddd50e` | dense 1019 colors (assets/v4lpt.vpt.pwg-wave85-52ddd50e.png) |
 | `com.kolloware.hypezigapp` | 2026-12-09 | `52ddd50e` | dense 854 colors (assets/com.kolloware.hypezigapp-wave85-52ddd50e.png) |
+| `eu.quelltext.memory` | 2026-12-09 | `a1cfcbfc` | dense 7494 colors (assets/eu.quelltext.memory-wave86-a1cfcbfc.png) |
+| `com.anysoftkeyboard.theme.three_d` | 2026-12-09 | `a1cfcbfc` | dense 2040 colors (assets/com.anysoftkeyboard.theme.three_d-wave86-a1cfcbfc.png) |
+| `com.oriondev.moneywallet` | 2026-12-09 | `a1cfcbfc` | dense 1436 colors (assets/com.oriondev.moneywallet-wave86-a1cfcbfc.png) |
