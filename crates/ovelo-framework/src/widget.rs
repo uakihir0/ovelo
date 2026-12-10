@@ -116,7 +116,15 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
         }
     }
     if let Some(bg) = view.background {
-        c.draw_rect(rect, Paint::color(bg));
+        if view.bg_radius < 0 {
+            // stadium/circle: radius half the short edge
+            let r = s.w.min(s.h) / 2;
+            c.draw_round_rect(rect, r.max(1), Paint::color(bg));
+        } else if view.bg_radius > 0 {
+            c.draw_round_rect(rect, view.bg_radius, Paint::color(bg));
+        } else {
+            c.draw_rect(rect, Paint::color(bg));
+        }
     }
     if let Some((border, width)) = view.background_border {
         let paint = Paint::color(border);

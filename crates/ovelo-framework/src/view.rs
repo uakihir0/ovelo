@@ -95,6 +95,10 @@ pub struct View {
     pub background: Option<Color>,
     /// Shape drawable border `(color, width_px)`.
     pub background_border: Option<(Color, i32)>,
+    /// Corner radius px for the background fill — oval/rounded shape
+    /// drawables (a CTL icon ripple is shape=oval and must paint a
+    /// circle, not a box — cont.1053). 0 = square corners.
+    pub bg_radius: i32,
     /// Bitmap-backed background, stretched to fill the view bounds.
     pub background_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// `setImage*` — decoded pixels (w, h, RGBA8), scaled into the
@@ -146,6 +150,7 @@ impl View {
             visibility: 0,
             background: None,
             background_border: None,
+            bg_radius: 0,
             background_image: None,
             image: None,
             padding: (0, 0, 0, 0),

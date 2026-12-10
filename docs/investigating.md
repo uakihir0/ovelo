@@ -15279,3 +15279,27 @@ deletion sweep.
 ||||||| 4b0b67ce
 
 cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
+
+## cont.1054 — generalized corner-radius render lane; CTL square persists
+
+**Landed**: the corner radius render lane was Btn-only — generalized:
+`View.bg_radius` plumbed for every view kind, `draw_view_background`
+uses round-rect/circle when set. ctlbg_shape_is_oval_probe proves the
+static resolution chain (ripple 0x7f08007b content item -> shape=oval).
+Tests: 587+1 dexrt, 29 framework, all green.
+
+**Verification kpfn29: the CTL orange square PERSISTS** — so the radius
+info is not reaching that view at runtime. Hypotheses, cheapest first:
+(a) the CTL icon view's background arrives through `setBackground`
+programmatically or the inflated attr is consumed into a live drawable
+instance whose res-id the chase cannot read — extend the chase or stamp
+P_DRAWABLE_RESID on bg drawable materialization; (b) the square is NOT
+the icon bg at all but the backgroundTint lane painting a separate
+rect — note the layout carries backgroundTint=attr 2130968865 (likely
+colorSecondary/amber) which production applies OVER the circle; our
+mining may be resolving the TINT instead of the ripple content. If (b),
+the orange color is correct-by-design and only the shape is wrong.
+
+**Next**: probe which lane paints the square — contentlane dump at the
+icon view coordinates (x~0-90,y~30-90 in toolbar space), check whether
+P_BGRES or attr background carries the resid on that handle.
