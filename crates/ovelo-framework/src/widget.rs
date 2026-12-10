@@ -154,6 +154,12 @@ impl Drawable for View {
         }
     }
     fn visibility(&self) -> i32 {
+        // A zero-scaled axis paints nothing in real Android — collapsed
+        // speed-dial FAB chains park at scale 0 and must neither paint
+        // nor take touches.
+        if self.scale_x == 0.0 || self.scale_y == 0.0 {
+            return 4;
+        }
         self.visibility
     }
     fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
@@ -312,7 +318,7 @@ impl Drawable for View {
 
 impl Drawable for ViewGroup {
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
-        if self.view.visibility != 0 {
+        if self.view.visibility != 0 || self.view.scale_x == 0.0 || self.view.scale_y == 0.0 {
             return false;
         }
         if down {
@@ -347,7 +353,7 @@ impl Drawable for ViewGroup {
         self.view.visibility
     }
     fn draw(&mut self, c: &mut Canvas) {
-        if self.view.visibility != 0 {
+        if self.view.visibility != 0 || self.view.scale_x == 0.0 || self.view.scale_y == 0.0 {
             return;
         }
         c.multiply_alpha(self.view.alpha);

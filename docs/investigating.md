@@ -19374,3 +19374,20 @@ verified on mpvremote (wifi stubs -> 0; remaining onCreate death is a
 null-context obtainStyledAttributes construction artifact). android.arch
 shadow-collateral fix verified: swpieview ReportFragment stubs -> 0,
 gmdice canary 1158 exact after the VM-core change.
+
+## cont.1077 — scale-zero collapse fix landed; CTL attribution negative
+
+Landed (independently correct faithfulness fix): scaleX/scaleY now
+propagate dexrt → framework; a zero-scaled axis neither paints nor
+takes touches (speed-dial FAB chains park collapsed items at scale 0 —
+previously they rendered full-size). Evidence kpfn46: the CTL-region
+artifacts (ring, white slab, amber box) PERSIST — the speed-dial
+scale-collapse lane is NOT the CTL artifact owner. Honest negative
+result, recorded per the bisect discipline. Remaining attribution
+candidates: (a) the artifacts belong to views whose frames genuinely
+sit in the toolbar area (not the negative-x FAB chain) — correlate the
+kpfn45 treedbg frames absolutely next cycle; (b) the amber box is the
+legitimately-amber speed-dial content mis-positioned through a
+translation/animation lane rather than scale. Scale-nonzero rendering
+still unimplemented (documented as such) — only the zero case, which
+is the common collapse idiom.

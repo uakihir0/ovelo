@@ -942,6 +942,9 @@ pub struct DexViewInfo {
     pub frame: Option<(i32, i32, i32, i32)>,
     /// `translationX/Y` applied to `frame`, truncated to host pixels.
     pub translation: (i32, i32),
+    /// `scaleX/scaleY` — a zero axis renders nothing in real Android
+    /// (speed-dial FAB chains park collapsed items at scale 0).
+    pub scale: (f32, f32),
     /// `View.requestLayout` is pending for this view.
     pub layout_requested: bool,
     /// `setImage*`-attached pixels (`w`, `h`, RGBA8) after resolving
@@ -3393,6 +3396,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32,
         f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32,
     );
+    let scale = (
+        f64v(pseudo_get(vm, h, P_SCALEX).unwrap_or(V::F32(1.0))) as f32,
+        f64v(pseudo_get(vm, h, P_SCALEY).unwrap_or(V::F32(1.0))) as f32,
+    );
     let frame = match (
         pseudo_get(vm, h, P_LEFT),
         pseudo_get(vm, h, P_TOP),
@@ -3535,6 +3542,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         listener,
         frame,
         translation,
+        scale,
         layout_requested: layout_requested(vm, h),
         image: if overrides_draw {
             None
