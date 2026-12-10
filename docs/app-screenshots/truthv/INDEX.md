@@ -81,3 +81,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - net.opendsp.x4x4 wave164: diff=0.311 ref_cov=0.265 cap_cov=0.404
 - app.chompass wave165: diff=0.308 ref_cov=0.150 cap_cov=0.494
 - org.secuso.privacyfriendlytapemeasure wave165: diff=0.555 ref_cov=0.297 cap_cov=0.484
+- com.anysoftkeyboard.theme.three_d wave166: diff=0.259 ref_cov=0.616 cap_cov=0.722
+- ie.delilahsthings.soothingloop wave166: diff=0.549 ref_cov=0.178 cap_cov=0.453

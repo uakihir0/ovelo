@@ -420,3 +420,6 @@ bisected instead of rediscovered.
 | `org.secuso.privacyfriendlytapemeasure` | 2026-12-10 | `47687e1d` | dense 7080 colors (assets/org.secuso.privacyfriendlytapemeasure-wave165-47687e1d.png) |
 | `com.swatian.oceannex.free` | 2026-12-10 | `47687e1d` | dense 1711 colors (assets/com.swatian.oceannex.free-wave165-47687e1d.png) |
 | `app.chompass` | 2026-12-10 | `47687e1d` | dense 1081 colors (assets/app.chompass-wave165-47687e1d.png) |
+| `com.anysoftkeyboard.theme.three_d` | 2026-12-10 | `bd74d466` | dense 2080 colors (assets/com.anysoftkeyboard.theme.three_d-wave166-bd74d466.png) |
+| `v4lpt.vpt.i018.vpc` | 2026-12-10 | `bd74d466` | dense 1383 colors (assets/v4lpt.vpt.i018.vpc-wave166-bd74d466.png) |
+| `ie.delilahsthings.soothingloop` | 2026-12-10 | `bd74d466` | dense 973 colors (assets/ie.delilahsthings.soothingloop-wave166-bd74d466.png) |
