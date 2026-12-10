@@ -14066,6 +14066,7 @@ HostState::File; print_call shadows it for the Print* family, so the
 fix routes push_strbuf's innermost File target through write_all and
 printf through the same path. Regression test
 print_writer_persists_to_file_streams covers println+printf.
+<<<<<<< HEAD
 
 ## cont.1023 — icon white squares: compositing innocent; icons ARE white by design, tint missing (2026-12-11)
 
@@ -14085,3 +14086,19 @@ print_writer_persists_to_file_streams covers println+printf.
   colorControlNormal chain resolves wrong in this theme. If tint
   correct: the adoption/scaling of the white glyph raster is the paint
   source.
+||||||| 55594cc4
+=======
+
+## (cont.5454) ZipOutputStream implemented — 15% of catalog references it (2026-12-10)
+
+Static scan: 314/2155 catalog APKs reference java/util/zip/ZipOutputStream
+(backup/export/share paths); the class was entirely absent while the whole
+reading side (ZipInputStream/ZipFile/ZipEntry) existed. Implemented as a
+fully-buffered writer: entries accumulate raw, finish/close emits local
+headers + raw-deflate payloads + central directory + EOCD into the wrapped
+stream (fully-buffered writes mean no data descriptors needed; UTF-8 flag
+set; CRC seeded/finalized per zlib conditioning — the naive crc32_update(0)
+produced crc.mismatch on readback). Guest-constructed ZipEntry(String)
+stores its name in P_DATA. Regression test zip_output_roundtrips_entries
+parses and extracts through ovelo-apk's strict validating reader.
+>>>>>>> d01b9e73ace3755b2e3a92364a6cb87645dc6d6b

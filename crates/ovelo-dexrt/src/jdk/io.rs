@@ -132,6 +132,10 @@ pub(crate) fn call(
         || class == "Ljava/util/zip/DeflaterOutputStream;"
     {
         gzip_out_stream_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/ZipOutputStream;"
+        || class == "Ljava/util/jar/JarOutputStream;"
+    {
+        zip_out_stream_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)?
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -12939,7 +12943,211 @@ fn signer_arr(vm: &mut Vm, cert_der: Option<std::rc::Rc<Vec<u8>>>) -> V {
     arr(vm, "Ljava/security/CodeSigner;", vec![signer])
 }
 
+
+fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = h_of(args[0]);
+    fn push16(b: &mut Vec<u8>, v: u16) {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    fn push32(b: &mut Vec<u8>, v: u32) {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    Ok(Some(match name {
+        "<init>" => {
+            let inner = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let V::Ref(inner) = inner {
+                pseudo_set(vm, this, P_DATA, V::Ref(inner));
+                replace_host_state(
+                    vm,
+                    V::Ref(this),
+                    "Ljava/util/zip/ZipOutputStream;",
+                    HostState::ZipOut {
+                        out: inner,
+                        entries: Vec::new(),
+                        cur: None,
+                    },
+                );
+            }
+            None
+        }
+        "putNextEntry" => {
+            // Read the entry name/method off the guest-constructed
+            // ZipEntry; default DEFLATE matches the JDK when unset.
+            let mut ename = String::new();
+            let mut method = 8u8;
+            if let Some(V::Ref(eh)) = args.get(1).copied() {
+                if eh != 0 {
+                    if let Some(n) = pseudo_get(vm, eh, P_DATA).and_then(|v| sv(vm, v)) {
+                        ename = n;
+                    }
+                    if ename.is_empty() {
+                        if let Some(Obj::Host {
+                            state: HostState::ZipEntry { entry, .. },
+                            ..
+                        }) = vm.heap.get(eh)
+                        {
+                            ename = entry.name.clone();
+                            method = entry.method as u8;
+                        }
+                    }
+                }
+            }
+            if ename.is_empty() {
+                ename = "entry".to_string();
+            }
+            // Lenient close of any dangling open entry.
+            if let Some(Obj::Host {
+                state: HostState::ZipOut { entries, cur, .. },
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                if let Some(done) = cur.take() {
+                    entries.push(done);
+                }
+                *cur = Some((ename, method, Vec::new()));
+            }
+            None
+        }
+        "write" => {
+            let mut chunk: Vec<u8> = match args.get(1).copied() {
+                Some(V::I32(b)) => vec![b as u8],
+                Some(arr @ V::Ref(_)) => {
+                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+                    let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                    array_bytes(vm, arr, off, len)
+                }
+                _ => Vec::new(),
+            };
+            if let Some(Obj::Host {
+                state: HostState::ZipOut { cur, .. },
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                if let Some((_, _, buf)) = cur.as_mut() {
+                    buf.append(&mut chunk);
+                }
+            }
+            None
+        }
+        "closeEntry" => {
+            if let Some(Obj::Host {
+                state: HostState::ZipOut { entries, cur, .. },
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                if let Some(done) = cur.take() {
+                    entries.push(done);
+                }
+            }
+            None
+        }
+        "finish" | "close" => {
+            // Take everything out in one go, emit, then forward close.
+            let taken = match vm.heap.get_mut(this) {
+                Some(Obj::Host {
+                    state: HostState::ZipOut { out, entries, cur },
+                    ..
+                }) => {
+                    if let Some(done) = cur.take() {
+                        entries.push(done);
+                    }
+                    Some((*out, std::mem::take(entries)))
+                }
+                _ => None,
+            };
+            if let Some((out, entries)) = taken {
+                let mut archive: Vec<u8> = Vec::new();
+                let mut central: Vec<u8> = Vec::new();
+                for (ename, method, raw) in &entries {
+                    use std::io::Write as _;
+                    let crc = crc32_update(u32::MAX, raw) ^ u32::MAX;
+                    let (payload, m) = if *method == 8 {
+                        let mut enc = flate2::write::DeflateEncoder::new(
+                            Vec::new(),
+                            flate2::Compression::default(),
+                        );
+                        let _ = enc.write_all(raw);
+                        (enc.finish().unwrap_or_else(|_| raw.clone()), 8u16)
+                    } else {
+                        (raw.clone(), 0u16)
+                    };
+                    let nb = ename.as_bytes();
+                    let off = archive.len() as u32;
+                    // local file header
+                    push32(&mut archive, 0x04034b50);
+                    push16(&mut archive, 20);
+                    push16(&mut archive, 0x0800); // UTF-8 names
+                    push16(&mut archive, m);
+                    push16(&mut archive, 0);
+                    push16(&mut archive, 0);
+                    push32(&mut archive, crc);
+                    push32(&mut archive, payload.len() as u32);
+                    push32(&mut archive, raw.len() as u32);
+                    push16(&mut archive, nb.len() as u16);
+                    push16(&mut archive, 0);
+                    archive.extend_from_slice(nb);
+                    archive.extend_from_slice(&payload);
+                    // central directory record
+                    push32(&mut central, 0x02014b50);
+                    push16(&mut central, 20);
+                    push16(&mut central, 20);
+                    push16(&mut central, 0x0800);
+                    push16(&mut central, m);
+                    push16(&mut central, 0);
+                    push16(&mut central, 0);
+                    push32(&mut central, crc);
+                    push32(&mut central, payload.len() as u32);
+                    push32(&mut central, raw.len() as u32);
+                    push16(&mut central, nb.len() as u16);
+                    // extra-len, comment-len, disk-start, int-attrs
+                    for _ in 0..4 {
+                        push16(&mut central, 0);
+                    }
+                    push32(&mut central, 0);
+                    push32(&mut central, off);
+                    central.extend_from_slice(nb);
+                }
+                let cd_off = archive.len() as u32;
+                archive.extend_from_slice(&central);
+                // end of central directory
+                push32(&mut archive, 0x06054b50);
+                push16(&mut archive, 0);
+                push16(&mut archive, 0);
+                push16(&mut archive, entries.len() as u16);
+                push16(&mut archive, entries.len() as u16);
+                push32(&mut archive, central.len() as u32);
+                push32(&mut archive, cd_off);
+                push16(&mut archive, 0);
+                stream_write_bytes(vm, out, &archive);
+                if name == "close" {
+                    stream_forward0(vm, out, "close");
+                }
+            }
+            None
+        }
+        "flush" => None,
+        _ => return Ok(None),
+    }))
+}
+
 fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    // Guest-constructed entries (ZipOutputStream sinks) carry their name
+    // in P_DATA — minted archive entries keep the ZipEntry host state.
+    if name == "<init>" {
+        if let Some(V::Ref(nh)) = args.get(1).copied() {
+            if nh != 0 {
+                pseudo_set(vm, h_of(args[0]), P_DATA, V::Ref(nh));
+            }
+        }
+        return Some(None);
+    }
+    if name == "getName" {
+        if let Some(n) = pseudo_get(vm, h_of(args[0]), P_DATA).and_then(|v| sv(vm, v)) {
+            if !n.is_empty() {
+                return Some(Some(jstr(vm, &n)));
+            }
+        }
+    }
     let entry = match args.first() {
         Some(V::Ref(h)) => match vm.heap.get(*h) {
             Some(Obj::Host {
@@ -18511,5 +18719,76 @@ mod print_writer_file_tests {
         let _ = std::fs::remove_file(&tmp);
         assert!(body.contains("persisted-line"), "println dropped: {body:?}");
         assert!(body.contains("n=7"), "printf dropped: {body:?}");
+    }
+}
+
+
+#[cfg(test)]
+mod zip_out_tests {
+    use super::*;
+
+    fn zip_test_vm() -> crate::Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn zip_output_roundtrips_entries() {
+        // java.util.zip.ZipOutputStream was entirely absent though ~15%
+        // of the catalog references it (backup/export/share paths).
+        let mut vm = zip_test_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let zos = vm.alloc_host("Ljava/util/zip/ZipOutputStream;", HostState::Empty);
+        zip_out_stream_call(&mut vm, "<init>", &[V::Ref(zos), V::Ref(sink)])
+            .ok()
+            .unwrap();
+        let entry = vm.alloc_host("Ljava/util/zip/ZipEntry;", HostState::Empty);
+        let ename = vm.heap.intern_str("notes/backup.txt");
+        zip_entry_call(&mut vm, "<init>", &[V::Ref(entry), V::Ref(ename)]);
+        zip_out_stream_call(&mut vm, "putNextEntry", &[V::Ref(zos), V::Ref(entry)])
+            .ok()
+            .unwrap();
+        let payload = b"zip-roundtrip-payload";
+        let arrv = byte_arr(&mut vm, payload);
+        zip_out_stream_call(
+            &mut vm,
+            "write",
+            &[V::Ref(zos), arrv, V::I32(0), V::I32(payload.len() as i32)],
+        )
+        .ok()
+        .unwrap();
+        zip_out_stream_call(&mut vm, "closeEntry", &[V::Ref(zos)]).ok().unwrap();
+        zip_out_stream_call(&mut vm, "finish", &[V::Ref(zos)]).ok().unwrap();
+        let bytes = match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) => b.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        assert!(bytes.len() > 40, "archive too small: {}", bytes.len());
+        assert_eq!(&bytes[0..4], &[0x50, 0x4b, 0x03, 0x04], "bad local sig");
+        // Parse through the runtime's own central-directory reader.
+        let (_cd, entries) = ovelo_apk::zip::parse_central_directory_guest(
+            &bytes,
+            &ovelo_apk::zip::ZipLimits::default(),
+        )
+        .unwrap_or_else(|e| panic!("unreadable zip: {e:?}"));
+        assert_eq!(entries.len(), 1, "entries: {:?}", entries.iter().map(|e| &e.name).collect::<Vec<_>>());
+        assert_eq!(entries[0].name, "notes/backup.txt");
+        let data = ovelo_apk::zip::read_entry(&bytes, &entries[0])
+            .unwrap_or_else(|e| panic!("extract failed: {e:?}"));
+        assert_eq!(data, payload, "content mismatch");
     }
 }
