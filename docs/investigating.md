@@ -15250,3 +15250,14 @@ regression pin landed, bisect flags removed (OVELO_NO_OVERLAY), the
 oscillation damper documented as load-bearing-not-dead-code
 (cont.1128). Remaining CTL-family divergence: the entry-icon letter
 positioning (letter should be inside the circle) — next lane.
+
+## cont.1135 — IN-FLIGHT: kpfn77 treedbg probe for the bottom-bar amber question
+
+kpfn76 lacked OVELO_TREEDBG (no dumps). kpfn77 re-runs kplean with
+TREEDBG to answer: is the bottom bar a BottomNavigationView whose bg
+resolves amber (the tint→bg cross-contamination family) or a correct
+surface bg with amber icons? Production (dark) shows surface+amber
+icons; whether light-theme production is amber-solid is unknown —
+F-Droid screenshots are dark. The bottom bar solid amber in kpfn76
+covers the FULL width including behind the FAB region — inspect the
+final dump for the bar class+bg, then cross-check the XML/attrs.
