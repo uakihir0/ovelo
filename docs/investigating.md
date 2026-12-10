@@ -15280,3 +15280,20 @@ the amber must come from a style/framework-default lane and the chain
 walk identifies the contaminating hop. Note the FrameLayout
 (0,713,62,780) bottom-left is the lock button container — correctly
 placed.
+
+## cont.1137 — TabLayout bg lane anatomy: NOT contamination so far, possibly design-correct
+
+activity_entry TabLayout attrs: background=Reference(2131230846)
+(0x7f08007e — sibling of the amber ripple 07a/green ripple 07b family)
+AND backgroundTint=Reference(2131100991), plus minWidth data 46081
+(180dp — same dimen as the header minimum) and layout_gravity 81
+(bottom-center). tabMode=1 (scrollable). The amber solid fill comes
+from EITHER the drawable itself or the tint — both are explicit
+design-lane references, NOT obviously the tint→bg cross-contamination
+bug. NEXT: (1) flat-mine drawable 0x7f08007e — if amber by design the
+solid bar may be CORRECT for light theme; (2) resolve color/tint
+2131100991; (3) find a light-theme production reference (Google Play
+listing or the app's own light screenshots) before treating any of
+this as a defect — the kicker explicitly warned the dark F-Droid
+shots cannot arbitrate the light-theme question. If both lanes are
+design-amber, CLOSE the bottom-bar item as correct-by-design.

@@ -2385,6 +2385,17 @@ mod chain_probe {
                 eprintln!("ctlstruct d{} {}", e.depth, e.name);
             }
         }
+        // cont.1136: the TabLayout element attrs in activity_entry —
+        // does the XML carry a background attr, or does amber arrive
+        // through a style/framework lane (tint→bg contamination)?
+        if let Some(els) = res.document(0x7f0c001d) {
+            for e in els.iter() {
+                if e.name.contains("TabLayout") {
+                    let keys: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("tablay d{} {} :: {}", e.depth, e.name, keys.join(" | "));
+                }
+            }
+        }
         // cont.1130: activity_entry (0x7f0c001d) header children full
         // attrs — the expansion drivers for the entry-detail CTL:
         // the LinearLayout and its ImageView dimensions.
