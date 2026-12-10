@@ -2646,6 +2646,29 @@ mod intrinsic_tests {
         }
     }
 
+    /// Regression (cont.1209): aapt-compiled path-data string references
+    /// and animated-selector roots must rasterize — the toolbar-icon
+    /// primary-resolution family. Pre-fix all three returned None.
+    #[test]
+    fn animated_selector_and_pathdata_ref_rasterize() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        for (id, name) in [
+            (0x7f0800d5u32, "design_ic_visibility (pathData string ref)"),
+            (0x7f08015f, "m3_password_eye (animated-selector)"),
+            (0x7f0801ce, "mtrl_switch_thumb (animated-selector)"),
+        ] {
+            let (w, h, px) = super::drawable_bitmap(rv, id)
+                .unwrap_or_else(|| panic!("{name} rasterizes"));
+            assert!(w > 0 && h > 0, "{name} nonzero dims");
+            let nz = px.chunks(4).filter(|c| c[3] != 0).count();
+            assert!(nz > 100, "{name} has glyph content (nz={nz})");
+        }
+    }
+
     #[test]
     fn keepass_named_res_probe() {
         let home = std::env::var("HOME").unwrap();
