@@ -4309,6 +4309,12 @@ fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
         || class == "Landroid/widget/SpinnerAdapter;"
         || class == "Landroid/widget/BaseAdapter;"
         || vm.assignable_desc(class, "Landroid/widget/BaseAdapter;")
+        // BaseExpandableListAdapter implements ExpandableListAdapter
+        // directly — it does NOT extend BaseAdapter, so the assignable
+        // walk above misses the entire expandable family.
+        || class == "Landroid/widget/BaseExpandableListAdapter;"
+        || class == "Landroid/widget/ExpandableListAdapter;"
+        || vm.assignable_desc(class, "Landroid/widget/BaseExpandableListAdapter;")
 }
 
 fn is_recycler_adapter_desc(vm: &Vm, class: &str) -> bool {
