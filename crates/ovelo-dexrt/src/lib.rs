@@ -142,6 +142,22 @@ pub(crate) fn day_mode() -> bool {
     })
 }
 
+pub(crate) fn dbg_filter(name: &'static str) -> Option<String> {
+    // String-valued debug flags, cached once per process — for
+    // substring-match tracing (OVELO_NEWINST).
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<&'static str, Option<String>>>> =
+        OnceLock::new();
+    let m = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let val = {
+        let mut g = m.lock().unwrap();
+        g.entry(name)
+            .or_insert_with(|| std::env::var(name).ok().filter(|v| !v.is_empty()))
+            .clone()
+    };
+    val
+}
+
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
     // Hot interpreter paths ask this every instruction/callback — the
     // thread-local RefCell cache still cost ~4% of the dex worker in
@@ -14248,6 +14264,13 @@ impl Vm {
             }
             0x22 => {
                 let ty = gi(ins.idx.unwrap_or(0));
+                if let Some(filter) = crate::dbg_filter("OVELO_NEWINST") {
+                    if let Ok(desc) = self.type_desc_of(ty) {
+                        if desc.contains(&filter) {
+                            eprintln!("[newinst] {desc}");
+                        }
+                    }
+                }
                 self.ensure_init(ty)?;
                 // A type with no class_def is a host-provided framework/JDK
                 // class: allocate a Host object whose builtin state matches
