@@ -2109,7 +2109,23 @@ impl GuestUi {
                                 }
                             }
                         }
-                        format!(" xfer{bw}x{bh}{art}")
+                        // Census stats for ALL xfer sizes (not just <=48 art):
+                        // nzalpha/white/dom let large icons (96x96 expanded
+                        // CTL icon) be compared across runs and against the
+                        // screen — cont.1270.
+                        let mut nz = 0u32; let mut wh = 0u32;
+                        let mut hist: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+                        let total = (bw * bh) as usize;
+                        for i in 0..total {
+                            let (r, g, b, a) = (px[i*4], px[i*4+1], px[i*4+2], px[i*4+3]);
+                            if a != 0 {
+                                nz += 1;
+                                if r > 200 && g > 200 && b > 200 { wh += 1; }
+                                *hist.entry(((r as u32) << 16) | ((g as u32) << 8) | b as u32).or_insert(0) += 1;
+                            }
+                        }
+                        let dom = hist.iter().max_by_key(|(_, n)| *n).map(|(c, n)| format!(" dom#{c:06x}x{n}")).unwrap_or_default();
+                        format!(" xfer{bw}x{bh} nz{nz} white{wh}{dom}{art}")
                     }).unwrap_or_else(|| " xfer-none".to_string())
                 } else {
                     String::new()
