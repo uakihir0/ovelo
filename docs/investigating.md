@@ -15481,3 +15481,22 @@ census) paid off immediately, kpfn100:
   glyph draw uses a path/paint combination the raster lane drops (e.g.
   drawColor with SRC_IN erasing rather than masking, or a clip op not
   modeled for bitmap targets).
+
+## cont.1167 — MATDBG negative: no path rasterization into large bitmaps
+
+kpfn101 with OVELO_MATDBG=1: ZERO matdbg lines across the entire run —
+`raster_path_to_bitmap` never executes for any bitmap >= 64px. So the
+96x96 white flood is NOT a path-fill problem: either the white content
+arrives through non-path ops (Color/Rect/Oval/Bitmap blits), or the
+bitmap content is produced outside the canvas-compositing lane entirely
+(e.g. the vector resource lane rasterizing to a bitmap directly, or the
+glyph being a drawBitmap of an already-white source). The raster lanes
+for text-into-bitmap (raster_text_to_bitmap) and SRC_IN masking both
+exist and are therefore not yet implicated either way.
+
+Next probes: (a) trace which lane writes the first non-transparent
+pixels into the 96x96 bitmap (bitmap_commit instrumentation or a
+creation-site backtrace flag); (b) check whether KeePassDX's icon
+generation uses drawBitmap of a vector-lane bitmap (in which case the
+white flood originates in the vector resource rasterizer, same family
+as the fixed-96x96 ripple raster dimension noted in vector.rs:358).
