@@ -96,3 +96,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.jakubhlavacek.gtfsrealtimemap wave174: diff=0.455 ref_cov=0.581 cap_cov=0.585
 - com.noirgym.app wave174: diff=0.682 ref_cov=0.233 cap_cov=0.722
 - fr.mobdev.peertubelive wave174: diff=0.488 ref_cov=0.220 cap_cov=0.509
+- com.supershopaholic wave175: diff=0.224 ref_cov=0.167 cap_cov=0.222
+- com.tasomaniac.openwith.floss wave175: diff=0.471 ref_cov=0.424 cap_cov=0.452
+- eu.veldsoft.colors.overflow wave175: diff=0.472 ref_cov=0.234 cap_cov=0.480

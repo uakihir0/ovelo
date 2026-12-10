@@ -446,3 +446,8 @@ bisected instead of rediscovered.
 | `com.noirgym.app` | 2026-12-10 | `07d2579f5` | dense 18776 colors (assets/com.noirgym.app-wave174-07d2579f5.png) |
 | `fr.mobdev.peertubelive` | 2026-12-10 | `07d2579f5` | dense 2920 colors (assets/fr.mobdev.peertubelive-wave174-07d2579f5.png) |
 | `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-10 | `07d2579f5` | dense 1816 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave174-07d2579f5.png) |
+| `com.supershopaholic` | 2026-12-10 | `d7a580277` | dense 4739 colors (assets/com.supershopaholic-wave175-d7a580277.png) |
+| `com.dhangofa.networktoggle` | 2026-12-10 | `d7a580277` | dense 3120 colors (assets/com.dhangofa.networktoggle-wave175-d7a580277.png) |
+| `ca.vaults.randomlydie` | 2026-12-10 | `d7a580277` | dense 1614 colors (assets/ca.vaults.randomlydie-wave175-d7a580277.png) |
+| `eu.veldsoft.colors.overflow` | 2026-12-10 | `d7a580277` | REGRESSION SUSPECT: best 1277 -> 293 (assets/eu.veldsoft.colors.overflow-wave175-d7a580277-regressed.png) |
+| `com.tasomaniac.openwith.floss` | 2026-12-10 | `d7a580277` | REGRESSION SUSPECT: best 3792 -> 280 (assets/com.tasomaniac.openwith.floss-wave175-d7a580277-regressed.png) |
