@@ -16244,3 +16244,14 @@ cont.1256 (2026-12-11): DECISIVE — xfer-vs-census divergence proven. New treed
 
 cont.1257 (2026-12-11): mBitmap-contract extraction implemented (image_pixels_at tries BitmapDrawable.mBitmap/mBitmapState.mBitmap before all other lanes; suite 618 green). kpfn174 result: xfer output changed padlock→PENCIL — so the nav BitmapDrawable's mBitmap field GENUINELY HOLDS THE PENCIL — while the same-moment census BFS still surfaces the arrow from elsewhere in the object graph. INVERTED CONCLUSION: the extraction was never the root cause — the nav button's assigned drawable really is a pencil-carrying BitmapDrawable. The contamination is UPSTREAM in assignment/inflation: either (a) resource-resolution confusion — the edit-pencil resource inflates where abc_ic_ab_back_material should; (b) androidx VectorDrawableCompat/drawable cache key collision returning the cached pencil drawable/bitmap for the arrow; (c) shared mutable bitmap object rasterized multiple times, last-writer-wins (pencil last). Also both nav AND h16822138 xfer identical bitmaps — consistent with one shared drawable or one shared mutable bitmap. NOTE the BitmapDrawable<init> P_BITMAP_SLOT lane is innocent-ish. NEXT: trace the image assignment — instrument the setImageResource/setImageDrawable/nav-icon lanes logging the resource id + drawable class + generating stack for toolbar image views; determine whether the pencil arrives through (a) wrong res id, (b) cache collision, or (c) shared bitmap mutation. For (c) specifically: the androidx raster cache in VectorDrawableCompat uses a static LruCache keyed by res id — check our interception of that inflation path for key confusion.
 >>>>>>> origin/main
+
+## scan-perf leaf (cont.1251)
+activitylauncher (and the package-inspection family) DOES complete —
+dispatch done after ~60-75s — but census capture windows are shorter,
+so waves record 0. Cost profile: ApkResources::open / parse_arsc string
+cloning dominates (sample: String::clone 43%, ZoneAlloc 41%) across 2155
+packages' resources.arsc, parsed eagerly because activity labels are
+resource strings. Fixes in order of leverage: (1) lazy label resolution
+per ResolveInfo instead of eager full scan, (2) disk-cached parsed
+resource index keyed by path+size (intentscan-v1 pattern), (3) Rc<str>
+interning in parse_arsc. Not a correctness bug.
