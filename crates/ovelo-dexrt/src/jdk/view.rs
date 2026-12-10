@@ -27439,6 +27439,43 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             })) as HostCall,
         );
     }
+    // AppCompatDrawableManager.getDrawable is androidx's other vector
+    // inflation entry — toolbar/menu widget factories resolve icons
+    // through it, and its dex-side VectorDrawableCompat inflation never
+    // touches the host rasterization lane: the instance carries no
+    // P_BITMAP_SLOT, the owner-drawn guard then suppresses all content
+    // (cont.1201 nav-arrow primary failure). Intercept with the same
+    // host-backed drawable answer as VectorDrawableCompat.create.
+    // Argument layouts differ: AppCompatDrawableManager methods are
+    // virtual (a0=this, a1=context, a2=resId); AppCompatResources is
+    // static (a0=context, a1=resId). TintTypedArray.getDrawable takes an
+    // array INDEX not a res id — not hookable this way.
+    for (cls, meth, sig, resix, cxix) in [
+        ("Landroidx/appcompat/widget/AppCompatDrawableManager;", "getDrawable", "(Landroid/content/Context;I)Landroid/graphics/drawable/Drawable;", 2usize, 1usize),
+        ("Landroidx/appcompat/widget/AppCompatDrawableManager;", "getDrawable", "(Landroid/content/Context;IZ)Landroid/graphics/drawable/Drawable;", 2, 1),
+        ("Landroidx/appcompat/content/res/AppCompatResources;", "getDrawable", "(Landroid/content/Context;I)Landroid/graphics/drawable/Drawable;", 1, 0),
+    ] {
+        let _ = vm.register_host(
+            cls,
+            meth,
+            sig,
+            std::rc::Rc::new(std::cell::RefCell::new(move |vm: &mut Vm, a: &[V]| {
+                let res = a.get(resix).copied().map(i64v).unwrap_or(0);
+                let pkg = match a.get(cxix) {
+                    Some(V::Ref(cx)) => super::android::context_package(vm, *cx),
+                    _ => None,
+                };
+                if crate::dbg_flag("OVELO_IMGDBG") {
+                    eprintln!("[imgdbg] {cls}.{meth} res={res:#x}");
+                }
+                Ok(Some(if res > 0 {
+                    super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
+                } else {
+                    V::Ref(0)
+                }))
+            })) as HostCall,
+        );
+    }
     // ContextThemeWrapper's `(Context, int)` constructor forwards the
     // theme res id to setTheme — a no-op host ctor would silently drop
     // every overlay (toolbars inflate their action-menu themes through
