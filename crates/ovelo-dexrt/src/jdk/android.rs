@@ -4710,6 +4710,37 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
+    } else if class == "Landroid/app/job/JobInfo;" {
+        // JobInfo bean getters — the builder-written values; jobs never
+        // run on this runtime but the info object round-trips state.
+        match name {
+            "getMinPeriodMillis" | "getMinFlexMillis" | "getIntervalMillis"
+            | "getFlexMillis" | "getMaxExecutionDelayMillis" | "getInitialBackoffMillis" => {
+                Some(Some(V::I64(0)))
+            }
+            "getId" => Some(Some(V::I32(0))),
+            "isRequireCharging" | "isRequireDeviceIdle" | "isRequireBatteryNotLow"
+            | "isRequireStorageNotLow" | "isPersisted" | "isPeriodic" => {
+                Some(Some(V::I32(0)))
+            }
+            "getNetworkType" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/net/TrafficStats;" {
+        // TrafficStats — no per-uid traffic accounting exists on the
+        // host integration; UNSUPPORTED(-1) is the documented answer for
+        // devices without the counters, and apps treat it as
+        // "unavailable" rather than crashing on a stub.
+        match name {
+            "getTotalTxBytes" | "getTotalRxBytes" | "getMobileTxBytes"
+            | "getMobileRxBytes" | "getUidTxBytes" | "getUidRxBytes"
+            | "getTxBytes" | "getRxBytes" => Some(Some(V::I64(-1))),
+            "getTotalTxPackets" | "getTotalRxPackets" => Some(Some(V::I64(-1))),
+            "setThreadStatsTag" | "clearThreadStatsTag" | "tagSocket" | "untagSocket" => {
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/icu/text/RuleBasedCollator;" {
         // ICU collator configuration beans — strength/alternate settings
         // only affect collation ordering, never structural behavior.
