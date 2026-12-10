@@ -272,3 +272,6 @@ bisected instead of rediscovered.
 | `io.github.choganhq.chogan` | 2026-12-09 | `cc7a755c` | dense 1502 colors (assets/io.github.choganhq.chogan-wave114-cc7a755c.png) |
 | `de.varengold.activeTAN` | 2026-12-09 | `cc7a755c` | dense 1489 colors (assets/de.varengold.activeTAN-wave114-cc7a755c.png) |
 | `v4lpt.vpt.c016.TPC` | 2026-12-09 | `cc7a755c` | dense 877 colors (assets/v4lpt.vpt.c016.TPC-wave114-cc7a755c.png) |
+| `eu.quelltext.counting` | 2026-12-09 | `ec17273c` | dense 2485 colors (assets/eu.quelltext.counting-wave115-ec17273c.png) |
+| `de.qso.again` | 2026-12-09 | `ec17273c` | dense 907 colors (assets/de.qso.again-wave115-ec17273c.png) |
+| `com.kunzisoft.keyboard.switcher` | 2026-12-09 | `ec17273c` | dense 897 colors (assets/com.kunzisoft.keyboard.switcher-wave115-ec17273c.png) |
