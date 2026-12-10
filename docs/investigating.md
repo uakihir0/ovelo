@@ -24586,3 +24586,24 @@ from the path flattening or the viewport scaling there, NOT from a
 dropped xfermode. xfermode capture itself verified correct end to end
 (PorterDuffXfermode stores the enum ref; paint_state legacy lane reads
 it via enum_name). Bisect-only flags OVELO_NOBGIMG/NOBGFILL deleted.
+
+## cont.1088 — nz0 regression risk + glyph-path scarcity quantified
+
+kpfn52 census of bitmap composition (post-SRC_IN):
+- Most composed bitmaps now nz0 (fully empty) — SRC_IN flood masks
+  against a destination the glyph never painted into. Risk: icons that
+  relied on the flood alone go invisible. Needs a probe screenshot
+  comparison pass before/after to count regressions vs wins.
+- 24x24 icons show correct partial coverage (nz158/576) — the masking
+  machinery itself works when the glyph lane paints first.
+- Only 13 P (path) ops in the whole run, all color=000001ca (alpha-0!)
+  style=1 — vector icons do NOT flow through canvas.drawPath at all:
+  they are rasterized statically in res.rs render_vector (a real
+  geometric rasterizer, probes green). The 96x96 solid-white bitmaps
+  therefore come from the STATIC lane: either a full-viewport white
+  background rect path inside the vector XML itself, or the tint/fill
+  attr resolving to white. Next lever: dump the actual vector XML for
+  the 96x96 resources (toolbar icons) and census path fills — if the
+  XML has an explicit full-viewport rect, nothing is wrong with the
+  rasterizer and the artifact is the missing TINT application on the
+  static lane (tint should recolor the glyph, not add a box).
