@@ -954,6 +954,15 @@ pub(crate) fn call(
         }
     } else if desc_is_a(class, "Ljava/lang/Class;") {
         class_call(vm, name, sig, args)?
+    } else if class == "Ljava/lang/reflect/Type;" {
+        // Type's default getTypeName is the only invokeinterface surface
+        // gson/jackson hit — receivers in practice are Class mirrors,
+        // which class_call already answers by descriptor.
+        if name == "getTypeName" {
+            class_call(vm, "getTypeName", sig, args)?
+        } else {
+            None
+        }
     } else if desc_is_a(class, "Ljava/lang/ClassLoader;") || class.ends_with("ClassLoader;") {
         classloader_call(vm, name, args)
     } else if class == "Ljava/lang/Package;" {

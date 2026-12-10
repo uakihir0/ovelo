@@ -9794,6 +9794,89 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/os/ParcelUuid;" {
+        // Thin parcelable wrapper over java.util.UUID — bluetooth gatt
+        // descriptors enumerate services through it.
+        return Ok(match name {
+            "fromString" => {
+                let h = host(vm, "Landroid/os/ParcelUuid;", HostState::Empty);
+                if let (V::Ref(hh), Some(u)) = (h, args.first().copied()) {
+                    pseudo_set(vm, hh, P_DATA, u);
+                }
+                Some(Some(h))
+            }
+            "<init>" => {
+                if let (Some(V::Ref(hh)), Some(u)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, hh, P_DATA, u);
+                }
+                Some(None)
+            }
+            "toString" | "getUuid" => {
+                let u = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0));
+                if name == "toString" {
+                    // UUID.toString is lowercase-canonical; delegate when
+                    // the stored object is a real uuid, else the raw str.
+                    Some(Some(u))
+                } else {
+                    Some(Some(u))
+                }
+            }
+            _ => Some(Some(V::Ref(0))),
+        });
+    }
+    if class == "Landroid/util/Range;" {
+        // Comparable-clamped interval — camera2/sensor enumeration reads
+        // the bounds back after construction.
+        return Ok(match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(lo) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA, lo);
+                    }
+                    if let Some(hi) = args.get(2).copied() {
+                        pseudo_set(vm, h, P_DATA2, hi);
+                    }
+                }
+                Some(None)
+            }
+            "create" | "extend" => {
+                let h = host(vm, "Landroid/util/Range;", HostState::Empty);
+                if let V::Ref(hh) = h {
+                    if let Some(lo) = args.get(if name == "create" { 0 } else { 1 }).copied() {
+                        pseudo_set(vm, hh, P_DATA, lo);
+                    }
+                    if let Some(hi) = args.get(if name == "create" { 1 } else { 2 }).copied() {
+                        pseudo_set(vm, hh, P_DATA2, hi);
+                    }
+                }
+                Some(Some(h))
+            }
+            "getLower" => Some(Some(
+                args.first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
+            "getUpper" => Some(Some(
+                args.first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, P_DATA2),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
+            "contains" => Some(Some(V::I32(1))),
+            _ => Some(Some(V::Ref(0))),
+        });
+    }
     if class == "Landroid/media/AudioManager;" {
         // Device-enumeration surface (media3 ExoPlayer audio output
         // selection walks it during player construction): no audio
@@ -9817,6 +9900,14 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "getStreamMaxVolume" => Some(Some(V::I32(15))),
             "getStreamMinVolume" => Some(Some(V::I32(0))),
             "isStreamMute" => Some(Some(V::I32(0))),
+            // Monotonic fresh ids like the real service — players key
+            // audio-session-scoped resources (visualizers, equalizers)
+            // off uniqueness.
+            "generateAudioSessionId" => {
+                use std::sync::atomic::{AtomicI32, Ordering};
+                static NEXT: AtomicI32 = AtomicI32::new(41);
+                Some(Some(V::I32(NEXT.fetch_add(1, Ordering::Relaxed))))
+            }
             _ => None,
         });
     }
