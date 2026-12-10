@@ -3462,7 +3462,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         text
     };
-    let corner_rad = view_corner_radius(vm, h, &desc);
+    let mut corner_rad = view_corner_radius(vm, h, &desc);
+    // Oval shape backgrounds render as circles whatever the widget
+    // class: the CTL entry-icon ripple content is shape=oval and must
+    // not paint as a box (cont.1052).
+    if corner_rad == 0 {
+        let bg_res = pseudo_get(vm, h, P_BGRES)
+            .and_then(|v| drawable_res_id(vm, v))
+            .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)));
+        if let Some(res_id) = bg_res {
+            if let Some(rv) = vector::rctx(vm) {
+                if vector::drawable_shape_kind(rv, res_id) == Some(1) {
+                    corner_rad = -1;
+                }
+            }
+        }
+    }
     Some(DexViewInfo {
         desc,
         is_group,
