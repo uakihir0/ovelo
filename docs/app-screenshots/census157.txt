@@ -1,0 +1,24 @@
+at.priv.graf.zazentimer 260
+com.easwareapps.baria 209
+at.h4x.awhip 3346
+app.rapidsplit 2816
+ch.bailu.aat 201
+org.nhcham.hamfisted 207
+com.anysoftkeyboard.languagepack.thai 1199
+org.secuso.privacyfriendlydame 989
+com.menny.anysoftkeyboard.finnish 307
+com.razeeman.util.simpletimetracker 213
+com.anysoftkeyboard.languagepack.songhay 380
+dk.cocode.lifemeter 1093
+org.secuso.privacyfriendlysolitaire 720 wizard-unlocked
+com.qralarm.app 832
+com.fm619.paperphoneplus 8642
+com.streamatico.polymarketviewer 219
+barilyuk.texetescribe 715
+ca.chancehorizon.paseo 900
+de.herrmann_engel.rbv 0
+dk.dustytales.sixshooter 18560
+com.mendhak.sheepyhorn 1130
+org.privacyhelper 547
+org.fossify.messages 777
+org.woheller69.audiometry 660 wizard-unlocked

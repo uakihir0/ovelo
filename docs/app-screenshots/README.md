@@ -392,3 +392,6 @@ bisected instead of rediscovered.
 | `net.gsantner.markor` | 2026-12-10 | `59e88803` | dense 1774 colors (assets/net.gsantner.markor-wave156-59e88803.png) |
 | `v4lpt.vpt.pwg` | 2026-12-10 | `59e88803` | dense 1071 colors (assets/v4lpt.vpt.pwg-wave156-59e88803.png) |
 | `com.git.amarradi.leafpad` | 2026-12-10 | `59e88803` | dense 853 colors (assets/com.git.amarradi.leafpad-wave156-59e88803.png) |
+| `dk.dustytales.sixshooter` | 2026-12-10 | `5ae27417` | dense 18560 colors (assets/dk.dustytales.sixshooter-wave157-5ae27417.png) |
+| `com.fm619.paperphoneplus` | 2026-12-10 | `5ae27417` | dense 8642 colors (assets/com.fm619.paperphoneplus-wave157-5ae27417.png) |
+| `at.h4x.awhip` | 2026-12-10 | `5ae27417` | dense 3346 colors (assets/at.h4x.awhip-wave157-5ae27417.png) |
