@@ -14698,3 +14698,13 @@ cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, ze
 ||||||| 52ddd50e
 
 cont.5474 host_supers audit — systematic scan of all 173 host-minted descriptors against the host_supers table found 37 unregistered. Most are leaf types never cast to parents; socket streams were the critical exception (cont.5472). Added android.icu/util/TimeZone -> java.util.TimeZone interop chain. Data-driven rule: add entries only where evidence shows a parent cast. Wave85/86 zero-flags (hacs, arabic languagepack) both verified false positives in isolation (4970 colors each) — timing/contention noise family; probe-collision rule reinforced after hacs probe overlapped wave86 start. gmdice canary exact 1158 post socket-stream fix.
+- cont.1038 measurement note: treedbg frames include entries exceeding
+  the 360 logical width (right=656/720) — coordinate spaces may be
+  mixed (parent-relative vs window) or 2x-scale windows exist. Before
+  root-causing measure non-determinism, the frame semantics must be
+  pinned: add a treedbg log of each view's frame in BOTH raw and
+  window-composed coordinates for one probe, or verify whether the
+  window logical width is 360 or 720 in these runs. kprep1 visual:
+  bottom-bar list/clock icons now greyish-visible (getIcon re-stamp
+  plausibly working); toolbar icons absent despite correct-content
+  glyphs — consistent with off-screen layout, not tint.
