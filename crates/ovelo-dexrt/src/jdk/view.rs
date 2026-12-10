@@ -4175,9 +4175,16 @@ fn image_pixels_at(
                     // through context/menu references (the nav-button pencil
                     // contamination). Its real content arrives through
                     // P_BITMAP_SLOT (host-rasterized) or the capture lane.
+                    // BitmapDrawable hard stop too (cont.1260): empty
+                    // mBitmap chain + empty host raster slot means no
+                    // legitimate content — real Android paints nothing;
+                    // the deepscan/fields-walk only adopts foreign bitmaps
+                    // through resources/callback references (overflow-
+                    // button arrow adoption).
                     let cd = class_of(vm, V::Ref(h));
                     let is_vector = cd.contains("VectorDrawable");
-                    if depth == 0 && !is_vector {
+                    let is_bitmap_drawable = vm.extends_named(&cd, "BitmapDrawable");
+                    if depth == 0 && !is_vector && !is_bitmap_drawable {
                         let hit = super::android::bitmap_pixels(vm, v);
                         if crate::dbg_flag("OVELO_IMGDBG2") {
                             if let Some((bw, bh, _)) = &hit {
@@ -4194,9 +4201,23 @@ fn image_pixels_at(
                     decode_image(&std::fs::read(io::fspath(vm, &path)).ok()?)
                 })
                 .or_else(|| match vm.heap.get(h) {
-                    Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields
-                        .values()
-                        .find_map(|f| image_pixels_at(vm, *f, depth + 1, seen)),
+                    Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                        // Contract-less adoption guard (cont.1261): for
+                        // BitmapDrawable/VectorDrawable the legitimate
+                        // content lanes are exhausted above (mBitmap chain,
+                        // host raster slot) — the generic fields walk only
+                        // escapes through resources/callback references
+                        // into foreign bitmaps (the dark key artifacts
+                        // flanking the nav arrow in kpfn184).
+                        let cd = class_of(vm, V::Ref(h));
+                        if cd.contains("VectorDrawable") || vm.extends_named(&cd, "BitmapDrawable") {
+                            None
+                        } else {
+                            fields
+                                .values()
+                                .find_map(|f| image_pixels_at(vm, *f, depth + 1, seen))
+                        }
+                    }
                     // LayerDrawable/TransitionDrawable keep their drawables
                     // in an array field — the topmost (last) layer wins: a
                     // TransitionDrawable's "to" drawable is the real image,
