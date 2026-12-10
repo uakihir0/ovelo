@@ -1282,6 +1282,9 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[pathblit] -> h{th} argb={:08x} tint={:?} cmds={}", paint.argb as u32, paint.tint_argb.map(|t| format!("{:08x}", t as u32)), cmds.len());
+                }
                 let m = mat_read(vm, h);
                 raster_bitmap_clipped(vm, th, clip, |vm| {
                     raster_path_to_bitmap(vm, th, cmds, *fill_type, *paint, m);
