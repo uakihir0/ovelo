@@ -1615,7 +1615,14 @@ pub(crate) fn call(
             | "setReadTimeout"
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
+            | "setUseCaches"
             | "setInstanceFollowRedirects" => Some(None),
+            // follow-redirects defaults true per the URLConnection
+            // contract; the runtime's own fetch follows them regardless.
+            "getFollowRedirects" | "getInstanceFollowRedirects" | "getUseCaches" => {
+                Some(Some(V::I32(1)))
+            }
+            "getDoInput" => Some(Some(V::I32(1))),
             "getResponseCode" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
