@@ -2129,6 +2129,80 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/view/textclassifier/TextClassification$Request$Builder;" {
+        // Text-classification request builder — compose's context-menu
+        // pipeline requires a classification session before it shows the
+        // toolbar; an unimplemented Builder killed the whole coroutine
+        // (cont.864). Capture text/indices like the selection builder;
+        // setters are chainable no-ops returning the receiver.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(t) = args.get(1).copied() {
+                        pseudo_set(vm, this, P_TC_TEXT, t);
+                    }
+                    if let Some(V::I32(start)) = args.get(2).copied() {
+                        pseudo_set(vm, this, P_TC_START, V::I32(start));
+                    }
+                    if let Some(V::I32(end)) = args.get(3).copied() {
+                        pseudo_set(vm, this, P_TC_END, V::I32(end));
+                    }
+                }
+                Some(None)
+            }
+            "build" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    let start = pseudo_get(vm, this, P_TC_START).unwrap_or(V::I32(0));
+                    let end = pseudo_get(vm, this, P_TC_END).unwrap_or(V::I32(0));
+                    let text = pseudo_get(vm, this, P_TC_TEXT).unwrap_or(V::I32(0));
+                    let h = host(vm, "Landroid/view/textclassifier/TextClassification$Request;", HostState::Empty);
+                    if let V::Ref(rh) = h {
+                        pseudo_set(vm, rh, P_TC_START, start);
+                        pseudo_set(vm, rh, P_TC_END, end);
+                        pseudo_set(vm, rh, P_TC_TEXT, text);
+                    }
+                    Some(Some(h))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            n if n.starts_with("set") => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
+            _ => None,
+        }
+    } else if class == "Landroid/view/textclassifier/TextClassification$Request;" {
+        if let Some(V::Ref(this)) = args.first().copied() {
+            match name {
+                "getStartIndex" => {
+                    Some(Some(pseudo_get(vm, this, P_TC_START).unwrap_or(V::I32(0))))
+                }
+                "getEndIndex" => {
+                    Some(Some(pseudo_get(vm, this, P_TC_END).unwrap_or(V::I32(0))))
+                }
+                "getText" => Some(Some(pseudo_get(vm, this, P_TC_TEXT).unwrap_or(V::I32(0)))),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    } else if class == "Landroid/view/textclassifier/TextClassification;" {
+        // Empty classification — zero entities, so compose adds no smart
+        // items but still shows the standard Cut/Copy/Paste menu.
+        match name {
+            "getEntityCount" => Some(Some(V::I32(0))),
+            "getEntityTypeCount" => Some(Some(V::I32(0))),
+            n if n.starts_with("getEntity") => Some(Some(V::Ref(0))),
+            "getActions" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            "getEntityTypes" | "getEntities" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            "getId" => Some(Some(crate::jdk::jstr(vm, ""))),
+            n if n.starts_with("get") && name != "getEntityCount" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/view/textclassifier/TextSelection$Request$Builder;" {
         // Smart-selection request builder — capture the indices so the
         // classification round-trip echoes the committed selection.
@@ -2163,7 +2237,9 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            n if n.starts_with("set") => Some(None),
+            // Chainable builder setters return the receiver — a void
+            // fallback breaks the dex call chain (cont.864).
+            n if n.starts_with("set") => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
             _ => None,
         }
     } else if class == "Landroid/view/textclassifier/TextSelection$Request;" {
@@ -2248,7 +2324,7 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
         match name {
-            "getTextClassifier" => Some(Some(host(
+            "getTextClassifier" | "createTextClassificationSession" => Some(Some(host(
                 vm,
                 "Landroid/view/textclassifier/TextClassifier;",
                 HostState::Empty,
