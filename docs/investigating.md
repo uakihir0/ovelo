@@ -34718,3 +34718,9 @@ content chain, excluding sibling layers in a layer-list that are
 background panels.
 The regression test: image_pixels_at on a view whose drawable graph
 embeds 0x7f080165 must NOT return the white panel bitmap.
+
+## cont.5509 — census structural ceiling: first-run setup gates
+- truthv batch (wave138): privacyfriendlynotes diff 0.487/coverage 0.29 — NOT a rendering failure: ovelo renders the first-run welcome flow with high fidelity (title/illustration/text/Skip+Next+page-dots all correct), the fdref reference is post-setup state.
+- Structural insight: apps gating content behind setup wizards never progress in census because nothing clicks through. A harness-level setup-clicker (input-script injection of Next/Skip taps) would unlock a whole tier of currently-ceilinged apps. Filed as census-infrastructure improvement candidate.
+- Canaries re-verified post-rebuild: gmdice 1158 exact, qz 393 exact.
+- smither ArrayStore fix verified visually clean: zero stubs, zero crashes, onCreate completes (cont.5508-chain closed).

@@ -328,3 +328,9 @@ bisected instead of rediscovered.
 | `com.autismprime.fall` | 2026-12-10 | `ebf076f9` | dense 1087 colors (assets/com.autismprime.fall-wave136-ebf076f9.png) |
 | `com.atr.hiit` | 2026-12-10 | `ebf076f9` | REGRESSION SUSPECT: best 534 -> 126 (assets/com.atr.hiit-wave136-ebf076f9-regressed.png) |
 | `com.jmstudios.chibe` | 2026-12-10 | `ebf076f9` | REGRESSION SUSPECT: best 2211 -> 292 (assets/com.jmstudios.chibe-wave136-ebf076f9-regressed.png) |
+| `uk.megalith.lidar` | 2026-12-10 | `bfe83f5b` | dense 9702 colors (assets/uk.megalith.lidar-wave137-bfe83f5b.png) |
+| `org.anothermonitor` | 2026-12-10 | `bfe83f5b` | dense 1483 colors (assets/org.anothermonitor-wave137-bfe83f5b.png) |
+| `org.noise_planet.noisecapture` | 2026-12-10 | `bfe83f5b` | dense 1128 colors (assets/org.noise_planet.noisecapture-wave137-bfe83f5b.png) |
+| `org.malinux.lectureFrancais.actLecture` | 2026-12-10 | `7f021a34` | dense 4888 colors (assets/org.malinux.lectureFrancais.actLecture-wave138-7f021a34.png) |
+| `io.gitlab.listentogether` | 2026-12-10 | `7f021a34` | dense 1466 colors (assets/io.gitlab.listentogether-wave138-7f021a34.png) |
+| `com.streamplayer.app` | 2026-12-10 | `7f021a34` | dense 1100 colors (assets/com.streamplayer.app-wave138-7f021a34.png) |
