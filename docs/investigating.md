@@ -16106,3 +16106,5 @@ cont.1227 (2026-12-11): legacy ImageView.setColorFilter(int) interception added 
 =======
 
 >>>>>>> 093cfacba0e8e600defb60804ac15466087abc83
+
+cont.1228 (2026-12-11): PIXEL PROOF — production copy icon samples 0xfd8100/0xff8000 amber-orange vs ours 0xffffff pure white (same row position). The divergence is real and the target color is NOT colorAccent 0xfff57c00 but a more saturated orange — either a different accent attr (colorPrimary? colorSecondary?) or a KeePassDX-specific tint color. The lane mystery deepens: all host tint lanes negative AND the target color matches no simple theme attr probed so far. NEXT: (1) probe what color 0xfd8100 corresponds to in the arsc — scan color resources for fd8100/ff8000 exact matches and their names; (2) OVELO_METHDBG=setImageTintList probe for firing evidence at entry-detail inflation time.
