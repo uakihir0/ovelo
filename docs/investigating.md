@@ -12070,3 +12070,14 @@ state is structurally strong: correct 5-tab bottom nav, working
 Search bar shows "Se…" — width collapse in the search field measure.
 Residual families updated: maroon-box artifact (fossify commons),
 search-field width collapse.
+
+## cont.5447 — dodge menu buttons: vertical separation collapse (2026-12-10)
+dozingcatsoftware.dodge truth compare: game field renders (level/lives
+text correct, colored dots, green/red bars — though red bar misplaced
+to mid-screen), and the Welcome dialog title is correct, but the menu
+buttons collapse into ONE continuous white slab column: no vertical
+separation/margins between New Game/Free Play/Help-About, button
+backgrounds white instead of dark gray, labels white-on-white. Another
+instance of the stacked-rows measure-collapse family (qz rows, dicer
+overlap, bluesquarespeedometer) — the single most frequent residual
+defect across truth batch8.
