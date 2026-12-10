@@ -2700,7 +2700,7 @@ mod intrinsic_tests {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        for mid in [0x7f0e000fu32, 0x7f0e0000] {
+        for mid in [0x7f0e000fu32, 0x7f0e0000, 2131231044, 2131230992] {
             eprintln!("[menudoc] {mid:#x} name={:?}", res.resource_name(mid));
             if let Some(els) = res.document(mid) {
                 eprintln!("[menudoc] {mid:#x} elements={}", els.len());
