@@ -54951,3 +54951,18 @@ unwinding correctly. Next: why the glyphs render as thin strokes
 instead of filled shapes — suspect fill-vs-stroke style confusion in
 the vector path paint (paint.style misread, or fillType mishandled)
 now that colors resolve.
+
+## cont.1104 — render_ripple lane landed: rest-state content rasterizes
+
+New render_ripple lane in drawable_bitmap_impl: a ripple's rest-state
+appearance is its content item (mask items skipped) — previously NO
+bitmap lane existed for ripples at all, so every ripple-wrapped
+background fell to the placeholder. Static verification: the CTL
+ripple 0x7f08007b now rasterizes green-dominant 7232/9216 = 78.3%
+(π/4 — an inscribed circle exactly) with zero white. kpfn60 visual:
+mixed — the white panel small rect resurfaced next to the amber box,
+one slash glyph persists, green circle not yet visible on screen.
+The lane is correct in isolation; adoption by the bg/image lanes at
+runtime is the remaining question (the bitmap exists now — does the
+view background lane pick it up, does the measure lane treat the
+fixed 96px intrinsic correctly). 596 tests green.

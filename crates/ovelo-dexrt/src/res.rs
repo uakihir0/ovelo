@@ -2279,6 +2279,20 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1103: the CTL ripple 0x7f08007b must now rasterize its
+        // green oval content item at rest through render_ripple.
+        if let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, 0x7f08007b) {
+            let total = (w * h) as usize;
+            let mut green = 0usize;
+            let mut white = 0usize;
+            for c in px.chunks(4) {
+                if c[3] > 200 && c[0] > 200 && c[1] > 200 && c[2] > 200 { white += 1; }
+                if c[3] > 200 && (40..=110).contains(&c[0]) && (130..=200).contains(&c[1]) && c[2] < 110 { green += 1; }
+            }
+            eprintln!("ctl-ripple-raster {w}x{h} green={} white={} of {total}", green, white);
+        } else {
+            eprintln!("ctl-ripple-raster NONE — render_ripple did not fire");
+        }
         // cont.1098: what does the ring stroke attr 0x7f040128 resolve to?
         for probe in [0x7f040128u32, 2130968872u32] {
             let v = res.style_item(0x7f120146, probe);
