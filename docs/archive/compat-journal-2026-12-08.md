@@ -21529,3 +21529,15 @@ syncs every host-allocated ancestor up to the decor root, guarded so it
 only applies when the chain terminates at a decor root (dialog chains
 under popup roots are never stretched). Verified: the chain frame now
 reads (0,0,360,780) in the live tree; dexrt 601/601+1 green.
+
+## cont.878 — hit-testing below y=640 verified live post-fix
+
+Interactive validation of the cont.877 fix: a tap at (300,683) — deep
+inside the previously dead region — now resolves through the hit-test
+(hits=RecorderFragment/MyViewPager chain) and reaches dex onTouchEvent,
+with the ancestor dump showing the chain frame at the correct
+0,0,360,780. Pre-fix this tap died at the frozen 640 chain frame before
+reaching any content. Full gate suite 12/12 PASS no retries with the
+fix in. The TabLayout-vs-ViewPager hit preference at overlapping rows is
+a separate minor question (the tap resolved to the pager rather than the
+tab strip child) — recorded, not blocking.
