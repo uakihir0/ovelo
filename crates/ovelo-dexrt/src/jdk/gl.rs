@@ -3191,6 +3191,67 @@ fn matrix_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 &apply(&m, [vin[0], vin[1], vin[2], vin[3]]),
             );
         }
+        "transposeM" => {
+            let m = mat16(vm, args.get(2)?, args.get(3)?);
+            let mut t = [0.0f32; 16];
+            for i in 0..4 {
+                for j in 0..4 {
+                    // Column-major storage: transposing swaps the
+                    // (row, col) index arithmetic exactly as AOSP does.
+                    t[i + j * 4] = m[j + i * 4];
+                }
+            }
+            farr_write(vm, args.first()?, args.get(1)?, &t);
+        }
+        "invertM" => {
+            let m = mat16(vm, args.get(2)?, args.get(3)?);
+            // AOSP Matrix.invertM — cofactor expansion over the first
+            // column, in column-major order; returns false when the
+            // determinant is zero (singular) instead of writing garbage.
+            let src = |r: usize, c: usize| m[r + c * 4];
+            let sub = |r0: usize, c0: usize| -> [[f32; 3]; 3] {
+                let mut out = [[0.0f32; 3]; 3];
+                let mut ri = 0;
+                for r in 0..4 {
+                    if r == r0 { continue; }
+                    let mut ci = 0;
+                    for c in 0..4 {
+                        if c == c0 { continue; }
+                        out[ri][ci] = src(r, c);
+                        ci += 1;
+                    }
+                    ri += 1;
+                }
+                out
+            };
+            let det3 = |m3: [[f32; 3]; 3]| -> f32 {
+                m3[0][0] * (m3[1][1] * m3[2][2] - m3[1][2] * m3[2][1])
+                    - m3[0][1] * (m3[1][0] * m3[2][2] - m3[1][2] * m3[2][0])
+                    + m3[0][2] * (m3[1][0] * m3[2][1] - m3[1][1] * m3[2][0])
+            };
+            let mut cof = [[0.0f32; 4]; 4];
+            for r in 0..4 {
+                for c in 0..4 {
+                    let sign = if (r + c) % 2 == 0 { 1.0 } else { -1.0 };
+                    cof[r][c] = sign * det3(sub(r, c));
+                }
+            }
+            let det = (0..4).fold(0.0f32, |acc, r| acc + src(r, 0) * cof[r][0]);
+            if det.abs() < 1e-12 {
+                return Some(Some(V::I32(0)));
+            }
+            let inv_det = 1.0 / det;
+            // inverse = adjugate / det; adjugate is the transpose of the
+            // cofactor matrix — write directly in column-major order.
+            let mut out = [0.0f32; 16];
+            for r in 0..4 {
+                for c in 0..4 {
+                    out[r + c * 4] = cof[c][r] * inv_det;
+                }
+            }
+            farr_write(vm, args.first()?, args.get(1)?, &out);
+            return Some(Some(V::I32(1)));
+        }
         "translateM" | "scaleM" => {
             let m = mat16(vm, args.first()?, args.get(1)?);
             let (x, y, z) = (f32v(args.get(2)?), f32v(args.get(3)?), f32v(args.get(4)?));
