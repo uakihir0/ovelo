@@ -14586,3 +14586,18 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
 - Regression test debt for the tint lanes: setImageTintList + menu
   iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
   exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
