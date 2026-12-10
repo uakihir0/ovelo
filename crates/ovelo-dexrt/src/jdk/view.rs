@@ -10943,7 +10943,10 @@ pub(crate) fn call(
             pseudo_remove(vm, this, P_BGCOLOR);
             Some(None)
         }
-        "requestFocus" => {
+        // requestFocusFromTouch is the touch-mode entry into the same
+        // focus acquisition path (AOSP: it only gates on touch mode,
+        // which this runtime treats as always active).
+        "requestFocus" | "requestFocusFromTouch" => {
             clear_window_focus(vm);
             set_view_focused_state(vm, this, true);
             Some(Some(V::I32(1)))
