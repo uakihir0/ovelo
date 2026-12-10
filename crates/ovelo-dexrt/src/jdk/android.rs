@@ -531,7 +531,7 @@ fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<std::rc::Rc<ovelo_apk::ApkIn
             let f = std::fs::File::open(p).ok()?;
             unsafe { memmap2::Mmap::map(&f) }.ok()
         })
-        .and_then(|m| ovelo_apk::inspect_apk(&m[..]).ok())
+        .and_then(|m| ovelo_apk::inspect_apk_nohash(&m[..]).ok())
         .map(std::rc::Rc::new)?;
     vm.installed_apk_info_cache
         .borrow_mut()

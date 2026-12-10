@@ -429,3 +429,6 @@ bisected instead of rediscovered.
 | `eu.roggstar.luigithehunter.dsaassistent` | 2026-12-10 | `fc156c6d` | dense 840 colors (assets/eu.roggstar.luigithehunter.dsaassistent-wave168-fc156c6d.png) |
 | `net.sourceforge.dibdib.android.dib2qm` | 2026-12-10 | `fc156c6d` | dense 691 colors (assets/net.sourceforge.dibdib.android.dib2qm-wave168-fc156c6d.png) |
 | `org.secuso.privacyfriendlysketching` | 2026-12-10 | `fc156c6d` | dense 643 colors (assets/org.secuso.privacyfriendlysketching-wave168-fc156c6d.png) |
+| `org.xbmc.kore` | 2026-12-10 | `51a808d4` | dense 2591 colors (assets/org.xbmc.kore-wave169-51a808d4.png) |
+| `com.k2040.escaagnellis` | 2026-12-10 | `51a808d4` | dense 1801 colors (assets/com.k2040.escaagnellis-wave169-51a808d4.png) |
+| `dev.atajan.lingva_android` | 2026-12-10 | `51a808d4` | dense 1564 colors (assets/dev.atajan.lingva_android-wave169-51a808d4.png) |

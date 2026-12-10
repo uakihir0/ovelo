@@ -87,3 +87,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.languagepack.arabic wave167: diff=0.359 ref_cov=0.574 cap_cov=0.675
 - com.anysoftkeyboard.languagepack.indonesian wave167: diff=0.272 ref_cov=0.593 cap_cov=0.595
 - eu.roggstar.luigithehunter.dsaassistent wave168: diff=0.462 ref_cov=0.550 cap_cov=0.468
+- com.k2040.escaagnellis wave169: diff=0.576 ref_cov=0.125 cap_cov=0.502
+- org.xbmc.kore wave169: diff=0.331 ref_cov=0.461 cap_cov=0.646
