@@ -1601,6 +1601,14 @@ mod chain_probe {
             "style-0x7f12013b background ripple must mine amber by design");
         assert_eq!(drawable_shape_kind(rv, 0x7f08007b), Some(1), "green ripple content is an oval");
         assert_eq!(drawable_shape_kind(rv, 0x7f08007a), Some(1), "amber ripple content is an oval");
+        // cont.1138 regression pin: the tab-bar ripple 0x7f08007e nests a
+        // SELECTOR — rest-state mining must skip the state_selected=true
+        // amber item and return the unselected surface color. Before the
+        // state-aware descent fix this mined amber and painted the bottom
+        // bar solid amber.
+        let tab = drawable_flat_color(rv, 0x7f08007e);
+        assert_ne!(tab, Some(0xfff5_7c00), "tab bar must not mine the selected-state amber");
+        assert_eq!(tab, Some(0xffdc_f1db), "tab bar rest state is the surface green");
         // The style background chain: 0x7f12013b android:background must be
         // a direct reference to the amber ripple — the style-arm oval fix
         // (cont.1114) depends on this reference staying a plain TYPE_REFERENCE.

@@ -15322,3 +15322,15 @@ flat-mine of 0x7f08007e must equal the resolved color of attr
 same test. NOTE: real StateListDrawable runtime rendering (state-
 dependent switching) is a deeper lane — the mining fix is the correct
 rest-state answer either way.
+
+## cont.1139 — selector state-aware mining FIXED + pinned; visual probe kpfn78 in flight
+
+drawable_flat_color's ripple-content descent is now rest-state-aware:
+items gated on positive state assertions (state_selected=true etc.)
+no longer contribute their fill; negative constraints and
+state_enabled=true match rest. tabbg 0x7f08007e now mines 0xffdcf1db
+(light surface green) instead of solid amber. Regression pinned in
+ctl_ripple_color_pipeline_regression. 600 tests green. kpfn78 probe
+verifies the bottom bar visually. This is the tint→bg
+cross-contamination fix the kicker queued — the mechanism was
+selector state semantics in the mining lane, not tint dispatch.

@@ -1885,11 +1885,43 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
             // siblings after this item for solid/color at deeper depth.
             let item_depth = el.depth;
             let idx = els.iter().position(|e| std::ptr::eq(e, el)).unwrap_or(0);
+            // State-aware descent: when the content item nests a
+            // <selector>, only items matching the REST state count —
+            // an item gated on state_selected=true must not contribute
+            // its fill for an unselected view (the KeePassDX tab bar
+            // painting solid amber, cont.1138). Rest-state match rule:
+            // state_enabled=true matches (rest is enabled); every other
+            // positive state assertion does not; negative constraints
+            // match except state_enabled=false.
+            let mut item_match: std::collections::HashMap<usize, bool> =
+                std::collections::HashMap::new();
             for inner in els.iter().skip(idx + 1) {
                 if inner.depth <= item_depth {
                     break;
                 }
+                if inner.name == "item" {
+                    let m = inner
+                        .attrs
+                        .iter()
+                        .filter(|a| a.name.starts_with("state_"))
+                        .all(|a| {
+                            let truthy = matches!(&a.value, Value::Bool(true) | Value::Int(1));
+                            if a.name == "state_enabled" {
+                                truthy
+                            } else {
+                                !truthy
+                            }
+                        });
+                    item_match.insert(inner.depth, m);
+                    continue;
+                }
                 if inner.name == "solid" || inner.name == "color" {
+                    let blocked = item_match
+                        .iter()
+                        .any(|(d, m)| *d < inner.depth && *d > item_depth && !*m);
+                    if blocked {
+                        continue;
+                    }
                     if let Some(c) = color_attr(rv, inner, "color") {
                         return Some(c);
                     }
