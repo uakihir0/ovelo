@@ -3475,7 +3475,16 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         || desc.contains("RadioButton")
         || desc.contains("Switch")
         || vm.extends_named(&desc, "CompoundButton");
-    let icon_only = text.as_deref().is_none_or(str::is_empty);
+    // AOSP ActionMenuItemView never displays text when the menu item
+    // carries an icon — the title only appears when the item is
+    // icon-less. Our text probe reads the stored title regardless of
+    // the display decision, which made `icon_only` false and the
+    // compound-icon extraction below bail out — toolbar action icons
+    // measured and laid out correctly but never painted (cont.1332).
+    let is_action_menu_item = desc.contains("ActionMenuItemView");
+    let icon_only = text.as_deref().is_none_or(str::is_empty)
+        || (is_action_menu_item
+            && matches!(pseudo_get(vm, h, P_COMPOUND_DRAWABLES), Some(V::Ref(a)) if a != 0));
     let explicit_max_lines =
         attr_positive_int(vm, h, "maxLines").or_else(|| attr_positive_int(vm, h, "lines"));
     let single_line = match pseudo_get(vm, h, P_SINGLE_LINE) {
