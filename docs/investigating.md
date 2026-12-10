@@ -15090,3 +15090,28 @@ cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, re
 ||||||| 304a8b09
 
 cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
+- cont.1046b LANDED — menu item icon tint end-to-end: contentlane now
+  shows ActionMenuItemView xtint=Some(ff49454f) with correctly tinted
+  dark pixels (center=49454fff, kpcl3). Chain: menu inflate stamps
+  vm.menu_icon_tints keyed by icon res-id; drawables now record their
+  source res-id (P_DRAWABLE_RESID pseudo, stamped in the new
+  drawable_for_res_pkg wrapper); xml_image_tint's terminal lane chases
+  Ref-valued images through it. Before/after: kpfn24 (white glyphs) vs
+  kpfn26 (dark-tinted icons, though sparse). RESIDUAL: the white square
+  artifact at the title's left persists, and menu item population is
+  sparse in some captures — next targets: (a) white-square artifact
+  identity (now reproducible against a stable tree), (b) whether the
+  sparse menu items are harness timing or a menu-inflation gap.
+- cont.1047 white-square artifact IDENTIFIED by coordinate correlation:
+  the square sits at logical x 156-204 y 76-124 — exactly matching the
+  two overlapping AppCompatImageViews (h25331/h25351, same frame) inside
+  the CTL expanded-region FrameLayout from the kpraw treedbg. These are
+  the entry-icon image views: the artifact is the entry icon rendering
+  as a white box (or a white placeholder duplicate overlapping the real
+  icon). TWO identical-frame ImageViews is itself suspicious — one may
+  be a placeholder that should be hidden once the real icon loads, or
+  the entry icon bitmap never arrives (dex async icon factory). NEXT
+  EXACT STEP: IMGDBG2 contentlane on those exact handles — if src is
+  Ref-null/empty or the bitmap is a white raster, trace which dex lane
+  should have loaded the entry icon (IconFactory/drawable zip); if one
+  is a placeholder, its visibility is a dex-state defect.
