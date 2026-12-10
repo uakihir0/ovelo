@@ -15162,3 +15162,20 @@ cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now a
   silhouette background rejection, bitmap-family adoption limits) —
   the ones guarding exactly this leak become the dead filters to
   delete per the queue.
+- cont.1050 pixel-level correction: the artifact is NOT pure white —
+  sampled (248,255,248) vs CTL surface (229,246,228) — a lighter-green
+  filled RECT, not a mask silhouette. This reframes again: the fill is
+  a real painted rect whose color is wrong (too pale) — candidates:
+  (a) the shape solid attr 2130968864 resolving to the wrong color
+  (surface tint instead of the saturated green 0xff43a047), (b) the
+  correct green fill overlaid by a light elevation/surface tint rect,
+  (c) color_attr failing TYPE_ATTRIBUTE resolution and falling back to
+  a light default. NOTE the mined view bg (treedbg) IS the correct
+  saturated green — so the rect is painted by a DIFFERENT lane than the
+  view bg mining. NEXT EXACT STEP: resolve attr 2130968864 statically
+  in the app theme chain (same probe pattern as colorControlNormal) —
+  if it resolves pale-green, the fill is CORRECT and the visual defect
+  is instead that the oval shape renders as a rectangle (shape=oval
+  geometry ignored host-side) — which would make production match
+  except for the circle shape; if it resolves saturated green, the fill
+  lane is losing the color.
