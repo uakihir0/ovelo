@@ -15574,3 +15574,19 @@ misparse. Concrete leads for the next cycle:
 - instrumentation candidate: log creation-time non-transparent bitmaps
   (decode + colors-array births) with size+census — the bmpwhite probe
   only covers bitmap_commit writes.
+
+## cont.1173 — glyph color decisive: black, not white — draw-lane divergence
+
+treedbg dominant-color census (new dom#rrggbb instrumentation):
+- collapsed 32x32 glyph bitmap: dominant opaque color #000000 — the
+  white key renders BLACK in the dex-generated bitmap. The resource lane
+  renders the same vector correctly white (cont.1170), so the divergence
+  is in the VectorDrawable.draw()-into-canvas lane the composition uses:
+  it does not go through render_vector's verified color logic, and its
+  fill resolution falls to the black default.
+- expanded 96x96: dominant #ffffff x8832 — pure white flood confirmed as
+  the bitmap's born content; still no creation-site attribution.
+Next: find the VectorDrawable host-draw lane (the draw() implementation
+for host/dex vector drawables compositing into bitmap-backed canvases)
+and align its fill resolution with render_vector — or rasterize via the
+resource lane and blit instead.
