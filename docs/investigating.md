@@ -14671,3 +14671,23 @@ re-verified with the EXTENDED wizard script (I agree / Continue / Got it
 / Accept and continue): gmdice 1158 exact — script benign on non-wizard
 apps. Census wizard ceiling raised 400 → 1200 colors (text-dense license
 gates escaped the old ceiling).
+
+## cont.1118 — bottom bar attribution + regression growth to 599
+
+1. Bottom bar = material TabLayout (0,744,360,768) flat-filled amber
+   0xfff57c00, resolving through attrs carrying BOTH background and
+   backgroundTint keys. Whether amber is design-correct for the light
+   theme is UNVERIFIED — production reference is dark-themed. Before
+   treating it as a bug, capture or read the light-theme production
+   appearance; if correct in light theme this is not a defect at all.
+2. Regression growth: ctl_icon_attr_chain_terminal_colors_regression
+   pins the green/amber/white attr chain terminals (599 tests green);
+   ctl_onmeasure_presence_probe confirms the material CTL carries a dex
+   onMeasure override plus getScrimVisibleHeightTrigger etc.
+3. CTL measure anatomy refined (kpfn72): the CTL is offered height
+   specs up to AT_MOST 136/141 — NOT hard-clamped to 64 — yet still
+   measures 64. So the collapse is INSIDE the CTL/dex content measure,
+   not the spec offer. The expansion driver must be content that
+   measures tall in production but small in our tree — strongest
+   suspect: the dex CTL onMeasure override computing differently, or
+   content views missing/mis-measured. This reframes cont.1096.
