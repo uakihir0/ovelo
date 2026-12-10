@@ -19439,3 +19439,39 @@ isn't fragment-hide (dialog lane candidate — the two AlertDialogLayout
 chains from cont.1078 never got dismissed because DialogFragment
 dismissal in the probe flow may route differently) or they belong to
 the CURRENT screen after all. Honest partial result, recorded.
+
+## cont.1080 — CORRECTION + decisive attribution: the artifacts belong to the LIVE tree
+
+Self-correction: the cont.1078 "zombie hierarchy" reading was partly a
+parse artifact — treedbg fires ~108 times per probe and mixing dumps
+manufactured coexistence. Clean final-dump analysis (last contiguous
+dump only): exactly ONE root, NO alert-dialog zombies. The fragment
+hide/show fix of cont.1079 stands on its own merits (real AOSP
+semantics) but the zombie theory of the artifacts is RETRACTED.
+
+FINAL-DUMP ATTRIBUTION (kpfn45):
+- h16824000 AppCompatImageView abs(164,10)-(196,42) **32x32 bg=AMBER
+  0xfff57c00** — inside the CTL's LinearLayout. THIS is the amber box
+  owner: a live view of the current screen, position matching the
+  artifact once window-chrome offset is accounted.
+- h16823883 AppCompatImageButton abs(0,4)-(96,60) 96x56 — nav button
+  grotesquely wide (production ~48x56)
+- h16823870 AppCompatImageView abs(96,0)-(175,64) 79x64 — oversized,
+  overlapping the title zone (white slab candidate family)
+- ActionMenuItemView h81701 abs(175,18)-(264,46) overlapping the title
+  text view (196,22)-(285,42)
+- THE CTL IS ONLY 64px TALL (0,0,360,64) — collapsed height. The entry
+  screen CTL should be EXPANDED (~136-192px) with the green-circle
+  icon centered large. The icon instead crams into the collapsed band
+  where everything overlaps.
+
+RESHAPED DEFECT FAMILY: the CTL expansion state never engages — the
+collapsing-scroll lane is partial — so all the header content compresses
+into a 64px strip and the overlaps/artifacts are layout-compression
+fallout. The amber bg color question for h16824000 remains open (same
+mining-contamination candidates as before) but is now SECONDARY to the
+expansion lane: with the CTL expanded the icon would sit centered in a
+large band as in production, and most overlap artifacts dissolve.
+NEXT concrete step: measure why the CTL stays at collapsed height —
+AppBarLayout/CTL measure+scroll lane (the measure-degeneracy lens
+applies here too).
