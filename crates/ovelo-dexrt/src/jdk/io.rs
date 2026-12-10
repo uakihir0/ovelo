@@ -13250,6 +13250,10 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         let bytes = stream_arg_path(vm, arg)
             .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
             .unwrap_or_default();
+        if crate::dbg_flag("OVELO_ZIPDBG") {
+            let p = stream_arg_path(vm, arg).unwrap_or_default();
+            eprintln!("[zipdbg] jar init path={} bytes={}", p, bytes.len());
+        }
         let entries = ovelo_apk::zip::parse_central_directory_guest(
             &bytes,
             &ovelo_apk::zip::ZipLimits::default(),
@@ -13305,6 +13309,9 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             let wanted = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let entry = entries.iter().find(|e| e.name == wanted).cloned();
             let Some(entry) = entry else {
+                if crate::dbg_flag("OVELO_ZIPDBG") {
+                    eprintln!("[zipdbg] getEntry MISS wanted={} have={} first={:?}", wanted, entries.len(), entries.first().map(|e| e.name.clone()));
+                }
                 return Ok(Some(Some(V::Ref(0))));
             };
             let desc = if class == "Ljava/util/jar/JarFile;" {
