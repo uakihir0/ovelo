@@ -14880,3 +14880,18 @@ work — the existing probe infra is unit-test-in-process, a pixel
 census needs the windowed run; consider a treedbg-based structural
 assertion instead: expanded CTL height > 100 AND pair frames at
 48x48 — implementable as a host-side integration probe).
+
+## cont.1128 — bisect-flag cleanup started; oscillation damper is load-bearing
+
+Removed OVELO_NO_OVERLAY (the last CTL-bisect lane-disable flag) —
+599+1 tests green, framework builds clean. The remaining OVELO_*
+measure flags are debug/experiment infrastructure, off by default,
+not compensating heuristics. The one ON-by-default heuristic family is
+the oscillation damper (collapse_reject / collapse_reject_zero on
+width+height, OVELO_MEAS_DAMPEN_OFF to disable): it is LOAD-BEARING
+for bind-state oscillation in the TIL chain — removal is a real
+experiment requiring before/after probe evidence on the entry form
+screens, queued as its own item rather than deleted blind. Next:
+the entry-detail screen CTL gap (cont.1125 reframe) — verify whether
+the entry fragment uses a different layout or restructures the shared
+one; dex-side trace of the entry fragment's onViewCreated.

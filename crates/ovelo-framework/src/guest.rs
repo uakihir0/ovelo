@@ -2072,9 +2072,6 @@ impl GuestUi {
                 }
             }
             for overlay_root in overlay_roots {
-                if std::env::var_os("OVELO_NO_OVERLAY").is_some() {
-                    break;
-                }
                 if overlay_root == root {
                     continue;
                 }
