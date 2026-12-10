@@ -19497,3 +19497,24 @@ ctl_expansion_height_probe (activity_main_credential 0x7f0c0024):
   Cost note: this item is a faithful-layout implementation measured in
   hours; banked here so the queue can rotate to cheaper items first
   per the don't-stall guidance.
+
+## cont.1082 — 96x96 silhouette attributed to the dex-side bitmap-bound canvas lane
+
+opsdbg kpfn48 smoking gun: `B dst(78,21,24x3) src96x96 nz8832/9216
+opaq8832 white8832` — the cached VectorDrawableCompat bitmap is
+generated SOLID WHITE (96% opaque, every opaque pixel white — no glyph
+geometry at all) and then drawn into tiny 24x3/24x24 destinations.
+
+Key inference: the earlier "vector raster innocent" proofs covered the
+HOST-side lanes (contentlane probe bitmaps + host replay regression
+test). But rec() has a SECOND, dex-side compositing path: "a canvas
+bound to a Bitmap composites pixel ops into the bitmap itself" —
+VectorDrawableCompat.draw() onto a bitmap-bound canvas runs THAT lane,
+never the host replay. The dex-side compositor must be filling path
+bounds instead of flattening path geometry — the single common root
+for both the 96x96 silhouette AND any solid-glyph-box artifacts that
+survive. NEXT concrete step: read the bitmap-bound composite path in
+rec() for CanvasOp::Path handling — expect a bounds-fill or missing
+flatten; the fix is to share the host flatten_path/fill_polys
+geometry logic. This unifies with the OTP-ring black paint question:
+the ring draws arcs onto its own backing bitmap through the same lane.
