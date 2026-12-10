@@ -3760,7 +3760,11 @@ fn tint_image(
             V::I32(c) if c != 0 => Some(c as u32),
             _ => None,
         });
-    let tint = match drawable_tint.or_else(|| xml_image_tint(vm, view)) {
+    let view_tint = match pseudo_get(vm, view, crate::jdk::P_IMAGE_TINT) {
+        Some(V::I32(c)) if c != 0 => Some(c as u32),
+        _ => None,
+    };
+    let tint = match view_tint.or(drawable_tint).or_else(|| xml_image_tint(vm, view)) {
         Some(t) => t,
         None => return image,
     };
@@ -8236,6 +8240,22 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "setImageTintList" => {
+            // ImageViewCompat.setImageTintList — the appcompat tint lane
+            // for programmatically-built image buttons (KeePassDX entry
+            // rows, cont.1036): without it the white-by-design glyphs
+            // render untinted.
+            let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                V::Ref(csl) if csl != 0 => super::android::color_state_list_resting_color(vm, csl)
+                    .map(i32v)
+                    .unwrap_or(0),
+                v => i32v(v),
+            };
+            pseudo_set(vm, this, crate::jdk::P_IMAGE_TINT, V::I32(c));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setImageTintMode" => Some(None),
         "getDrawable" => Some(Some(image_drawable(vm, this))),
         "setOnTouchListener" => {
             if crate::dbg_flag("OVELO_TOUCHDBG") {

@@ -14526,3 +14526,34 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   compound icons, tinted via a separate lane that xml_image_tint does
   not cover).
 - imagebutton_style_census pinned as permanent probe test.
+
+## cont.1036 — BREAKTHROUGH: setImageTintList lane implemented, row icons correctly orange (2026-12-11)
+
+- ROOT CAUSE CONFIRMED: the row copy/visibility buttons are tinted
+  programmatically via ImageViewCompat.setImageTintList — a lane ovelo
+  never implemented (calls fell into the stub void). contentlane showed
+  xtint=None dtint=None on the exact on-screen handles (correlated via
+  treedbg frames), proving no other lane existed for them.
+- FIX: setImageTintList/setImageTintMode implemented — resting-state
+  color stored in P_IMAGE_TINT (new slot 0xFFFD_FF5B) and consulted
+  first in tint_image.
+- VISUAL VERIFICATION (docs/evidence/keepassdx-entry-imagetintlist-
+  imagetintlist-kpfn16.png): row copy+visibility icons now render in
+  amber secondary 0xfff57c00 — matching production KeePassDX. Toolbar
+  also changed (circular icon now visible) — the tint application is
+  live everywhere; residual: verify the toolbar pencil/back presence
+  across probe variance.
+- The tint-application half of the kicker directive is now LANDED.
+  Remaining artifact lane: the white-square BACKGROUND overlay at
+  toolbar positions (content proven dark yet squares persist — the
+  overlay lane hunt is the next item).
+- cont.1036 postscript: kpfn16 shows NO white squares at the toolbar
+  either — the "white square overlay lane" theory collapses: the
+  squares were the untinted white glyphs themselves all along (the copy
+  glyph IS a rounded-square shape). The icon-artifact thread is CLOSED
+  pending visual regression checks. Remaining tint gap visible in
+  kpfn16: bottom-bar list/clock icons still white-on-light — likely the
+  same lane applied to bottom navigation ImageViews or a tint chain
+  gap; CheckableImageButton lane (the visibility toggles inside text
+  fields, frame degenerate at 12x96) is the other open piece — their
+  frames measure 12px wide in treedbg (measure degeneracy family).
