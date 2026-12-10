@@ -14770,3 +14770,21 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
   NOTE the toolbar was empty again this run — consistent with the
   collapse-state/input-timing variance theory (cont.1038) since root
   spec proven constant.
+
+## cont.1039 — bottom-nav lane verdict: host-side, but menu tint lanes now broadly live (2026-12-11)
+
+- geticon-hit count ZERO — the dex getIcon lane never fires; bottom-nav
+  icons are host-materialized. The getIcon re-stamp is dead code in
+  practice (harmless; keep for correctness).
+- HOWEVER contentlane post-fix shows the res-id keyed menu_icon_tints
+  lane IS applying broadly: multiple ImageViews resolve xtint=
+  ff49454f/ff3c423a dark greys. One bottom candidate (src
+  I32(2131231029)) has xtint=None — that item's menu entry may lack
+  iconTint (per-item attr, not bar-wide). Verify in the menu XML:
+  dump all items of the bottom nav menu res with their iconTint attrs
+  (extend menu probe) — if some items genuinely lack iconTint, their
+  correct color comes from the BottomNavigationView's own
+  itemIconTintList XML attr (a view-level tint lane not yet consulted).
+  NEXT EXACT STEP: probe the bottom navigation view XML for
+  itemIconTintList/itemIconTint attrs and implement view-level lane.
+- Toolbar variance reframe stands: collapse-state/input timing.

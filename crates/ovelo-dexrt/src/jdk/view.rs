@@ -6812,6 +6812,9 @@ pub(crate) fn call(
                     // getIcon materializes a fresh instance per call —
                     // re-stamp the menu iconTint resolved at inflation or
                     // the tint never reaches the painted copy (cont.1037).
+                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                        eprintln!("[geticon-hit] h{this} res={id:#x} tintmap={:?}", vm.menu_icon_tints.get(&(id as u32)));
+                    }
                     let obj = vector::drawable_for_res_pkg(vm, id as u32, None);
                     if let Some(t) = vm.menu_icon_tints.get(&(id as u32)).copied() {
                         if let V::Ref(dh) = obj {
