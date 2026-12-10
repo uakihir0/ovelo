@@ -15639,3 +15639,27 @@ Next: read the host compositor's ImageView blit ordering vs background
 (guest.rs draw lane) and check for a bg-over-content inversion, then the
 black-vs-white color lane (fill resolution inside VectorDrawableCompat
 dex inflation — TypedArray getColor of direct #FFFFFF values).
+
+## cont.1177 — adoption chain fully verified; remaining discriminators narrow
+
+- `image: if overrides_draw { None }` — host adoption skips draw-overriding
+  views; the contentlane prints therefore PROVE the icon ImageViews do not
+  override draw and DO adopt their bitmap pixels into the host image field.
+- Host draw order verified correct: draw_view_background first, image
+  content after (widget.rs:201 then ~244) — no bg-over-content inversion
+  for the src image. (Inside draw_view_background the solid bg paints over
+  background_image — worth a second look for the adoption lane but not
+  implicated for src images.)
+- The 32x32 bitmap in a 32x32 view: fit=1.0 exact, centered — geometry
+  is not the drop. Remaining discriminators, in order of likelihood:
+  (a) alpha chain — multiply_alpha/visibility/alpha zeroing the draw for
+  these specific views (the collapsed icon sits inside the collapsing
+  toolbar — the CTL alpha/crossfade lane may zero children it considers
+  collapsed-state-invisible!); (b) RGBA byte order or premultiplication
+  divergence between dex-generated bitmaps and decoded PNGs in the blit;
+  (c) the image draw happening but clipped by an ancestor's clipChildren.
+- NOTE the CTL connection: the icon views live inside the CTL — if the
+  host-side CTL alpha logic zeroes/hides collapsed-state content at
+  expansion (or the reverse), the correctly-adopted bitmaps never show.
+  This converges with the title-duplicate crossfade lane — both are the
+  missing expansion-fraction/alpha wiring (no OnOffsetChanged at all).
