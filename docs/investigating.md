@@ -16218,3 +16218,17 @@ dex override before host fallback for Obj::Instance receivers (the same
 pattern stream_call already uses for Writer.write). Affects EVERY dex
 custom InputStream/OutputStream/Reader/Writer subclass catalog-wide —
 this is plausibly a very large leaf.
+
+### foxydroid leaf — final narrowing (cont.1251)
+MTRACE=ProgressInputStream evidence: the dex override DOES run — count
+accessors fire in sequence (getCount, setCount, getCallback, then getCount
+again) proving at least one full copyTo iteration completed and a second
+began. FILEDBG fos-open evidence: FileOutputStream constructs and the host
+open SUCCEEDS on the real temp path. Yet zero file-write calls ever fire.
+Combined reading: the first delegated bulk read never returns a positive
+count — either it returns 0 forever (copyTo writes len-0, loops) or the
+second read never returns. Not a missing-file or missing-stream problem.
+The chain is execution-fidelity inside the okio anonymous InputStream bulk
+read path ( Buffer.read(sink,off,len) segment math or arg handling in the
+multi-level delegation). Instruction-level stepping (dxdis) is the next
+move; every dex custom-stream app in the catalog potentially shares this.

@@ -876,9 +876,14 @@ pub(crate) fn call(
                 .create(true)
                 .truncate(!append && !positional_rw)
                 .append(append)
-                .open(path)
-                .ok();
-            if let Some(file) = file {
+                .open(&path);
+            if crate::dbg_flag("OVELO_FILEDBG") {
+                match &file {
+                    Ok(_) => eprintln!("[filedbg] fos-open ok path={}", path.display()),
+                    Err(e) => eprintln!("[filedbg] fos-open FAIL path={} err={}", path.display(), e),
+                }
+            }
+            if let Ok(file) = file {
                 replace_host_state(vm, args[0], class, HostState::File(file));
             }
         } else {
