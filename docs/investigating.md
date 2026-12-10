@@ -14671,3 +14671,13 @@ re-verified with the EXTENDED wizard script (I agree / Continue / Got it
 / Accept and continue): gmdice 1158 exact — script benign on non-wizard
 apps. Census wizard ceiling raised 400 → 1200 colors (text-dense license
 gates escaped the old ceiling).
+
+cont.5513 — MILESTONE: first complete census pass finished (2155/2155
+  pool exhausted, ever-rendered 2073 = 96.2%). Pass 2 begins at wave146
+  with the accumulated fixes + extended wizard script + 1200 ceiling.
+  com.password.monitor regression verdict: TRUE regression (131
+  reproducible at 40s vs best 383) — NPE null receiver Object.getClass
+  in MainActivity.onCreate with arg=I32(0) = scalar-in-reference-slot =
+  some arm returning integer zero for an object-typed result; lifecycle
+  completes and window opens at 131. Unbisected; suspect pool includes
+  recent bean batches.

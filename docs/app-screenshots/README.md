@@ -352,3 +352,7 @@ bisected instead of rediscovered.
 | `truewatcher.tower` | 2026-12-10 | `a4caad93` | dense 2126 colors (assets/truewatcher.tower-wave144-a4caad93.png) |
 | `de.pritcloud.appstow` | 2026-12-10 | `a4caad93` | dense 1546 colors (assets/de.pritcloud.appstow-wave144-a4caad93.png) |
 | `org.scid.android` | 2026-12-10 | `a4caad93` | dense 1120 colors (assets/org.scid.android-wave144-a4caad93.png) |
+| `io.github.digitalvalut.logos` | 2026-12-10 | `0595e25b` | dense 11731 colors (assets/io.github.digitalvalut.logos-wave145-0595e25b.png) |
+| `io.jozo.prayerbook` | 2026-12-10 | `0595e25b` | dense 1868 colors (assets/io.jozo.prayerbook-wave145-0595e25b.png) |
+| `ca.vaults.randomlydie` | 2026-12-10 | `0595e25b` | dense 1511 colors (assets/ca.vaults.randomlydie-wave145-0595e25b.png) |
+| `com.password.monitor` | 2026-12-10 | `0595e25b` | REGRESSION SUSPECT: best 383 -> 131 (assets/com.password.monitor-wave145-0595e25b-regressed.png) |
