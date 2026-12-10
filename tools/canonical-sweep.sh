@@ -104,7 +104,7 @@ for a in $apps; do
             # strip — cont.319) — wipe the whole data dir so the pinned
             # capture is the deterministic pristine first-run editor.
             rm -rf ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/shared_prefs 2>/dev/null
-            check org.fossify.notes f65d3b5463861fc8207ffd459ff5bec1 42 ;;
+            check org.fossify.notes 42a6615e8775eebe9b25fc84a7e7eea8 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done

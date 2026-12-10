@@ -3697,6 +3697,14 @@ fn image_drawable(vm: &mut Vm, this: u32) -> V {
     if !bare {
         return raw;
     }
+    if crate::dbg_flag("OVELO_IMGDBG") {
+        let rd = match raw {
+            V::I32(r) => format!("int#{r:x}"),
+            V::Ref(rh) => class_of(vm, V::Ref(rh)),
+            v => format!("{v:?}"),
+        };
+        eprintln!("[imgdbg] wrap h{this} rawtype={rd}");
+    }
     let d = host(
         vm,
         "Landroid/graphics/drawable/BitmapDrawable;",
