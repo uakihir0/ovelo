@@ -649,6 +649,15 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             changed = true;
         }
     }
+    // Shape-drawable corner radius applies to every view kind — oval
+    // ripple backgrounds on image views paint circles, not boxes.
+    if info.corner_radius != 0 {
+        let vr = g.view_mut();
+        if vr.bg_radius != info.corner_radius {
+            vr.bg_radius = info.corner_radius;
+            changed = true;
+        }
+    }
     {
         let v = g.view_mut();
         let (w, h) = (dex_len(info.lp_w), dex_len(info.lp_h));
