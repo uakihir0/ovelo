@@ -152,3 +152,7 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.languagepack.indonesian` | 2026-12-09 | `832e2d8d` | dense 3935 colors (assets/com.anysoftkeyboard.languagepack.indonesian-wave76-832e2d8d.png) |
 | `com.cityzen.cityzen` | 2026-12-09 | `832e2d8d` | dense 3477 colors (assets/com.cityzen.cityzen-wave76-832e2d8d.png) |
 | `io.github.kennethchoinfosec.haven` | 2026-12-09 | `832e2d8d` | dense 1404 colors (assets/io.github.kennethchoinfosec.haven-wave76-832e2d8d.png) |
+| `ru.ifproject.android.afr` | 2026-12-09 | `61ce9f63` | dense 2153 colors (assets/ru.ifproject.android.afr-wave77-61ce9f63.png) |
+| `com.iceout.app` | 2026-12-09 | `61ce9f63` | dense 1962 colors (assets/com.iceout.app-wave77-61ce9f63.png) |
+| `com.anysoftkeyboard.languagepack.dutch_oss` | 2026-12-09 | `61ce9f63` | dense 1159 colors (assets/com.anysoftkeyboard.languagepack.dutch_oss-wave77-61ce9f63.png) |
+| `eu.mokrzycki.learndigits` | 2026-12-09 | `61ce9f63` | REGRESSION SUSPECT: best 296 -> 105 (assets/eu.mokrzycki.learndigits-wave77-61ce9f63-regressed.png) |
