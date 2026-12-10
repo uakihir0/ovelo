@@ -3718,6 +3718,19 @@ pub(crate) fn call(
             "sendAccessibilityEvent" | "interrupt" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/net/LocalSocket;" || class == "Landroid/net/LocalSocketAddress;" {
+        // Local (unix-domain) sockets: no guest-visible unix socket
+        // namespace exists on the desktop runtime, so connect/bind are
+        // truthful no-ops and the state queries answer "unbound/
+        // unconnected" — callers probing their own IPC channel read
+        // the honest negative.
+        match name {
+            "<init>" | "close" | "connect" | "bind" | "shutdownInput" | "shutdownOutput"
+            | "setSoTimeout" | "setReceiveBufferSize" | "setSendBufferSize" => Some(None),
+            "isBound" | "isConnected" | "isClosed" => Some(Some(V::I32(0))),
+            "getLocalSocketAddress" | "getRemoteSocketAddress" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/net/ConnectivityManager;"
         || class == "Landroid/net/NetworkCapabilities;"
         || class == "Landroid/net/NetworkCapabilities$Builder;"
@@ -3926,6 +3939,7 @@ pub(crate) fn call(
             // surface absorbs so players keep their setup paths.
             "setPlaybackState" | "setPlaybackToLocal" | "sendCustomAction" | "setActive"
             | "setQueue" | "setQueueTitle" | "setExtras" | "setMediaButtonBroadcastReceiver"
+            | "sendCommand" | "registerCallback" | "unregisterCallback" | "adjustVolume" | "setVolumeTo"
             | "setCallback" | "setFlags" | "setMediaButtonReceiver" | "setMetadata"
             | "setSessionActivity" | "setRatingType" | "release" => Some(None),
             "isActive" => Some(Some(V::I32(1))),
