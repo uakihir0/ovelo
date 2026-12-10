@@ -4117,6 +4117,26 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             HostState::StrBuf(format!("content://settings/system/{path}")),
         ));
     }
+    // TextDirectionHeuristics statics — compose text layout reads
+    // FIRSTSTRONG_LTR for every paragraph; identity-stable singletons
+    // carrying the field name so isRtl can tell which heuristic it is.
+    if owner == "Landroid/text/TextDirectionHeuristics;"
+        && ftype == "Landroid/text/TextDirectionHeuristic;"
+    {
+        let key = format!("Landroid/text/TextDirectionHeuristic;#{name}");
+        if let Some(&h) = vm.fw_singletons.get(&key) {
+            return Some(V::Ref(h));
+        }
+        let v = host(
+            vm,
+            "Landroid/text/TextDirectionHeuristic;",
+            HostState::StrBuf(name.to_string()),
+        );
+        if let V::Ref(h) = v {
+            vm.fw_singletons.insert(key, h);
+        }
+        return Some(v);
+    }
     if owner == "Landroid/graphics/Insets;" && name == "NONE" && ftype == "Landroid/graphics/Insets;" {
         return Some(android::insets_none(vm));
     }
