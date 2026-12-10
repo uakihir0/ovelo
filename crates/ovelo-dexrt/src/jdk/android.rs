@@ -17252,6 +17252,9 @@ fn context_call(
             Some(Some(V::I32(1)))
         }
         "bindService" | "bindServiceAsUser" | "bindIsolatedService" => {
+            if crate::dbg_flag("OVELO_BINDDBG") {
+                eprintln!("[binddbg] bindService ENTRY args={}", args.len());
+            }
             // Bind the live service through its real onBind path and
             // deliver ServiceConnection.onServiceConnected. Media3's
             // MediaController never becomes connected without this
