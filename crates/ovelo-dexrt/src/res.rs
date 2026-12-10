@@ -4434,6 +4434,18 @@ mod tint_style_probe {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
+        // cont.1228: find which color resource matches the production amber
+        // 0xfffd8100/0xffff8000 — names reveal the theme attr family.
+        for id in 0x7f060000u32..0x7f070000u32 {
+            if let Some(ev) = res.entry_value(id) {
+                if ev.data_type >= 0x1c && ev.data_type <= 0x1f {
+                    let c = ev.data;
+                    if (c & 0xffff00) == 0xfd8100 || (c & 0xffff00) == 0xff8000 || c == 0xfffd8100 || c == 0xffff8000 || c == 0xfff57c00 || c == 0xfffb8c00 {
+                        eprintln!("[tsp] ambermatch {id:#x} {:?} -> {c:#x}", res.entry_name(id));
+                    }
+                }
+            }
+        }
         // cont.1218: scan every layout for ImageButton/ImageView tint attrs
         // — the copy/eye icon tint source (production amber = colorAccent).
         for id in 0x7f0c0000u32..0x7f0d0000u32 {
