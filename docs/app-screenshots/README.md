@@ -413,3 +413,7 @@ bisected instead of rediscovered.
 | `io.github.gsantner.memetastic` | 2026-12-10 | `9b30de58` | dense 12533 colors (assets/io.github.gsantner.memetastic-wave163-9b30de58.png) |
 | `com.anysoftkeyboard.theme.israel64` | 2026-12-10 | `9b30de58` | dense 10690 colors (assets/com.anysoftkeyboard.theme.israel64-wave163-9b30de58.png) |
 | `app.cliphistory` | 2026-12-10 | `9b30de58` | dense 1225 colors (assets/app.cliphistory-wave163-9b30de58.png) |
+| `cat.pantsu.nyaapantsu` | 2026-12-10 | `14386d92` | dense 6451 colors (assets/cat.pantsu.nyaapantsu-wave164-14386d92.png) |
+| `net.opendsp.x4x4` | 2026-12-10 | `14386d92` | dense 1061 colors (assets/net.opendsp.x4x4-wave164-14386d92.png) |
+| `de.hampager.dapnetmobile` | 2026-12-10 | `14386d92` | dense 978 colors (assets/de.hampager.dapnetmobile-wave164-14386d92.png) |
+| `net.opendsp.x4x4` | 2026-12-10 | `14386d92` | REGRESSION SUSPECT: best 3466 -> 1061 (assets/net.opendsp.x4x4-wave164-14386d92-regressed.png) |

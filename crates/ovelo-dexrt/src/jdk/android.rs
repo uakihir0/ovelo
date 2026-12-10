@@ -4506,6 +4506,18 @@ pub(crate) fn call(
             "getCurrentModeType" => Some(Some(V::I32(1))),
             _ => None,
         }
+    } else if class.starts_with("Landroid/media/browse/MediaBrowser") {
+        // MediaBrowser connects to a MediaBrowserService — none exists
+        // in the runtime, so connect() is a truthful no-op that never
+        // fires onConnectionFinished; isConnected stays false (the
+        // honest answer apps use to disable their playback UI rather
+        // than crash setting up the browser).
+        match name {
+            "<init>" | "connect" | "disconnect" | "subscribe" | "unsubscribe" => Some(None),
+            "isConnected" => Some(Some(V::I32(0))),
+            "getRoot" | "getServiceComponent" | "getSessionToken" | "getExtras" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/KeyguardManager;" {
         match name {
             // Unlocked interactive session — no keyguard is up.
@@ -4517,6 +4529,7 @@ pub(crate) fn call(
     } else if class == "Landroid/content/pm/LauncherUserInfo;" {
         match name {
             // Primary full user — the only profile this host exposes.
+            "isKeyguardSecure" | "isDeviceSecure" => Some(Some(V::I32(0))),
             "getUserType" => Some(Some(host(
                 vm,
                 "Ljava/lang/String;",
@@ -8929,6 +8942,21 @@ pub(crate) fn call(
         match name {
             "onAnimationEnd" | "onAnimationStart" | "onAnimationCancel"
             | "onAnimationRepeat" | "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class.starts_with("Landroid/transition/") {
+        // Transition bean surface — scene animations are host-rendered
+        // chrome; duration/interpolator writes are state-keeping no-ops
+        // and the factories mint live objects so material/scened
+        // transitions never null-crash their setup.
+        match name {
+            "<init>" | "setDuration" | "setStartDelay" | "setInterpolator" | "addListener"
+            | "removeListener" | "addTarget" | "removeTarget" | "setOrdering" | "setPropagation"
+            | "setPathMotion" | "setSceneRoot" | "setEpicenter" | "excludeChildren" | "excludeTarget"
+            | "setMatchOrder" | "addTransition" | "removeTransition" | "start" | "end" | "cancel" => Some(None),
+            "getDuration" => Some(Some(V::I64(300))),
+            "getStartDelay" => Some(Some(V::I64(0))),
+            "isRunning" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/animation/Animator;"

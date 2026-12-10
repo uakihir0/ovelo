@@ -1624,10 +1624,27 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            // doOutput round-trips: POST-capability checks read back
+            // the flag they set before writing a body.
+            "setDoOutput" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    pseudo_set(vm, h, u32::MAX - 5118, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+                Some(None)
+            }
+            "getDoOutput" => {
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, u32::MAX - 5118) {
+                        Some(V::I32(x)) => x,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                Some(Some(V::I32(v)))
+            }
             "connect"
             | "disconnect"
             | "setDoInput"
-            | "setDoOutput"
             | "setConnectTimeout"
             | "setReadTimeout"
             | "setChunkedStreamingMode"
@@ -1641,6 +1658,27 @@ pub(crate) fn call(
                 Some(Some(V::I32(1)))
             }
             "getDoInput" => Some(Some(V::I32(1))),
+            // HostnameVerifier beans — mint opaque verifier objects;
+            // verification itself is rustls's job below the java
+            // surface, so these are pure tokens for the API contract.
+            "getDefaultHostnameVerifier" | "getHostnameVerifier" => Some(Some(host(
+                vm,
+                "Ljavax/net/ssl/HostnameVerifier;",
+                HostState::Empty,
+            ))),
+            "setDefaultHostnameVerifier" | "setHostnameVerifier" | "setDefaultSSLSocketFactory"
+            | "setSSLSocketFactory" => Some(None),
+            "getDefaultSSLSocketFactory" | "getSSLSocketFactory" => Some(Some(host(
+                vm,
+                "Ljavax/net/ssl/SSLSocketFactory;",
+                HostState::Empty,
+            ))),
+            "getCipherSuite" => Some(Some(jstr(vm, "TLS_AES_128_GCM_SHA256"))),
+            "getServerCertificates" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
             "getResponseCode" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,

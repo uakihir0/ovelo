@@ -77,3 +77,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - tech.techlore.plexus wave161: diff=0.471 ref_cov=0.361 cap_cov=0.378
 - app.cliphistory wave163: diff=0.378 ref_cov=0.171 cap_cov=0.521
 - com.anysoftkeyboard.theme.israel64 wave163: diff=0.393 ref_cov=0.351 cap_cov=0.652
+- net.opendsp.x4x4 wave164: diff=0.311 ref_cov=0.265 cap_cov=0.404
+- net.opendsp.x4x4 wave164: diff=0.311 ref_cov=0.265 cap_cov=0.404

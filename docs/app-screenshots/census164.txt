@@ -1,0 +1,24 @@
+com.akshayaap.touchdroid 599
+net.opendsp.x4x4 1061
+de.luhmer.owncloudnewsreader 870
+com.frabon.rememberthedate 405 wizard-unlocked
+com.stoutner.privacycell 266
+ru.aleksandr.dccppthrottle 421
+com.offlinecurrencyconverter.app 592
+fr.arnaudguyon.spacevertex 256
+com.github.characterdog.bmicalculator 879
+com.derpbiscuit.boop 262
+edu.berkeley.boinc 279
+eu.tilk.cdlcplayer 268
+me.lucky.wasted 403
+com.bmco.cratesiounofficial 608
+com.sjapps.jsonlist 243
+org.gnu.itsmoroto.cifrasoletras 234
+org.jdfossapps.android.shopwithmom 472
+duress.ultimate 262
+de.hampager.dapnetmobile 978
+com.github.niqdev.ipcam 284
+com.chaser.paintballnotificator 770
+org.getdisconnected.libreipsum 294
+com.antonok.warpclock 296
+cat.pantsu.nyaapantsu 6451
