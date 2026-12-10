@@ -14953,3 +14953,23 @@ tests green. Remaining mine items: NestedScrollView stub-shell x56
 PasswordTransformationMethod.getInstance x3 stub hits (yet passwords
 DO render masked — verify whether the stub is a fallback path or a
 real gap), EditText.requestFocusFromTouch x4.
+
+## cont.1146 — aegis first-run renders well; button-width measure artifact
+
+Aegis (com.beemdevelopment.aegis) welcome screen probes clean
+(docs/evidence/aegis-welcome-aegis1.png): correct layout, vector logo,
+page dots, next arrow. Visible artifacts: (1) the "Import Aegis vault"
+button is narrower than its text — text overflows the pill (button
+min-width measure lane: material buttons carry minWidth 88dp but the
+text width should expand the button beyond it — measure uses the
+estimated text width; likely the wrap-content measure underestimates
+or the pill is constraint-clamped); (2) body text clips at the right
+edge ("setup firs") — the text width measurement vs actual glyph
+advance divergence (the wrap estimate uses a fatter factor than the
+renderer — here the RENDERER is wider than the measure estimate, so
+no wrap happens but painting overflows). Both are the text-measure
+family — same family as the KeePassDX label overlaps and toolbar
+title compression. THE UNIFIED TEXT-MEASURE ITEM is now the
+highest-value lane: reconcile estimated_text_width with the renderer's
+real glyph advance (measure must be >= paint for clipping correctness,
+and wrap decisions must use the same font metrics as the painter).
