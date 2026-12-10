@@ -14757,8 +14757,54 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
   not layout. Rate-limiter starvation (30/s cap) remains a secondary
   suspect for frozen mid-settle states — measurable by counting passes
   after the last input event.
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+## cont.1039 — bottom-nav lane verdict: host-side, but menu tint lanes now broadly live (2026-12-11)
+
+- geticon-hit count ZERO — the dex getIcon lane never fires; bottom-nav
+  icons are host-materialized. The getIcon re-stamp is dead code in
+  practice (harmless; keep for correctness).
+- HOWEVER contentlane post-fix shows the res-id keyed menu_icon_tints
+  lane IS applying broadly: multiple ImageViews resolve xtint=
+  ff49454f/ff3c423a dark greys. One bottom candidate (src
+  I32(2131231029)) has xtint=None — that item's menu entry may lack
+  iconTint (per-item attr, not bar-wide). Verify in the menu XML:
+  dump all items of the bottom nav menu res with their iconTint attrs
+  (extend menu probe) — if some items genuinely lack iconTint, their
+  correct color comes from the BottomNavigationView's own
+  itemIconTintList XML attr (a view-level tint lane not yet consulted).
+  NEXT EXACT STEP: probe the bottom navigation view XML for
+  itemIconTintList/itemIconTint attrs and implement view-level lane.
+- Toolbar variance reframe stands: collapse-state/input timing.
+||||||| f462ea7c
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
 
 cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
 ||||||| a7b2a050
 
 cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
+||||||| 15df59c8
