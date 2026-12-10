@@ -15773,7 +15773,6 @@ visible on top of the amber — z-order between the two sibling
 ImageViews in the host compositor (child ordering within the shared
 LinearLayout parent) is now the sharpest remaining suspect, ahead of
 the black-vs-white color lane.
-<<<<<<< HEAD
 ## cont.1184 — host widget lanes are nearly dead: the draw-count census
 IMGDRAW instrumentation (leaf/btn draw entries + blit prints + group
 skip prints) across a full kp probe: leaf-draw entered ONCE, btn-draw
@@ -15798,8 +15797,6 @@ the machinery exists — so the alternative unified fix is making
 framework ImageView drawing record bitmap ops into the guest canvas
 lane instead of relying on the dead host lane.
 ||||||| 54dd291e
-=======
->>>>>>> 7f8224f56de6cb4271646e34bf15496d2d9ead94
 
 ## cont.1185 — THE decisive structural finding: one traversal per process
 
