@@ -172,3 +172,6 @@ bisected instead of rediscovered.
 | `com.halftab.breakthrough` | 2026-12-09 | `1ebacc79` | dense 2125 colors (assets/com.halftab.breakthrough-wave82-1ebacc79.png) |
 | `italian.said.fran.theitaliansaid` | 2026-12-09 | `1ebacc79` | dense 1954 colors (assets/italian.said.fran.theitaliansaid-wave82-1ebacc79.png) |
 | `com.k2040.geojoystick` | 2026-12-09 | `1ebacc79` | dense 1640 colors (assets/com.k2040.geojoystick-wave82-1ebacc79.png) |
+| `org.freemaps.datum` | 2026-12-09 | `32eb6981` | dense 24403 colors (assets/org.freemaps.datum-wave83-32eb6981.png) |
+| `io.nandandesai.privacybreacher` | 2026-12-09 | `32eb6981` | dense 1368 colors (assets/io.nandandesai.privacybreacher-wave83-32eb6981.png) |
+| `com.al.countforme` | 2026-12-09 | `32eb6981` | dense 1282 colors (assets/com.al.countforme-wave83-32eb6981.png) |
