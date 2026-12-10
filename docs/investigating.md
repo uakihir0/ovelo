@@ -95360,3 +95360,70 @@ GONE everywhere. Open defects, in order of visual impact:
 3. Suspicious light-green wash across the whole panel region — possibly
    tint contamination spreading beyond the icon; verify against
    production screenshots (white panel).
+
+## cont.1110 — DECISIVE: the slash imageview IS inflated with the ripple background
+
+kpfn66 VIEWDBG: the CTL slash ImageView (id 0x7f09006e) inflates with
+`background=Reference(2131230843)` (the ripple), backgroundTint attr
+ref, tint amber attr ref — ALL present in the attrset. So the earlier
+bgdbg "no background key" reads were either different views or a key
+enumeration artifact; the attrs ARE recorded. The resolution lane
+order in bg_color is: P_BGCOLOR → drawable arm → P_BGRES →
+attr_find("background")+color_v → attr_find("backgroundTint")+color_v →
+style arm → ctor chain. Since statically the ripple resolves green and
+backgroundTint resolves green, yet runtime bg_color=None, one of these
+must hold: (a) color_v(2131230843) returns Some(wrong) and
+short-circuits before backgroundTint — but then bg_color would be
+Some not None; (b) color_v fails on BOTH — meaning the attr chain
+theme_color_apk fails AT RUNTIME for these attr ids (theme binding
+differs from static probe); (c) the painted entry-screen pair are
+programmatic copies without the attrset. NEXT PROBE: bgdbg already
+prints per-arm results — rerun with BGDBG and grep specifically for
+handles whose attrs keys include "background" + "src" to confirm which
+of (a)/(b)/(c); if (b), instrument theme_color_apk for attr
+2130968865/2130968872.
+
+## cont.1111 — amber attribution chain resolved: xmlstyle arm, NOT the multiply lane
+
+Decisive negatives/positives from kpfn62 re-read:
+1. The MULTIPLY tint lane NEVER fired in the whole run (zero tint=
+   lines) — the tint→bg cross-contamination hypothesis via that lane
+   is DEAD. The multiply lane itself remains a latent risk only.
+2. h33609447 (AppCompatImageView, keys srcCompat+tint+style, NO
+   background key) resolves bg_color=amber through the XMLSTYLE arm
+   with style=0x7f12013b. Static read of 0x7f12013b:
+   android:background=Reference(2131230842) (drawable 0x7f08007a),
+   backgroundTint=framework attr ref. So the amber comes either from
+   flat-mining drawable 2131230842 or the backgroundTint attr chain.
+3. KEY REFRAME: amber IS the KeePassDX accent — FABs and speed-dial
+   members are legitimately amber in production. The amber square in
+   the CTL band may be a legitimately-amber view that is MISPLACED/
+   MIS-SIZED by the CTL measure-collapse family (64px band
+   compression), not a wrong color at all. This reunifies the artifact
+   with the measure-degeneracy root family. NEXT LEVERS, in order:
+   (a) statically flat-mine drawable 2131230842 — if it is amber, the
+   color pipeline is CORRECT end-to-end for this view and the entire
+   remaining bug is layout (position+size), shifting the investigation
+   fully onto the CTL expansion/measure lane; (b) treedbg-correlate
+   h33609447's frame rect in the final dump — if it sits in the CTL
+   band at 32x32, hypothesis confirmed; (c) the missing green circle
+   remains a separate defect (bg attach lane for the XML pair —
+   cont.1107/1110).
+
+## cont.1112 — COLOR PIPELINE EXONERATED: amber is design-correct; remaining bug is pure layout
+
+Static flat-mine results: drawable 0x7f08007a (the style-0x7f12013b
+background) flat-mines to 0xFFF57C00 — amber BY DESIGN (its ripple
+content shape solid attr is 2130968872, the same amber attr). The CTL
+ripple 0x7f08007b flat-mines 0xFF43A047 green, also correct. So the
+amber square is a LEGITIMATELY amber view — the entire color
+resolution pipeline (theme, attrs, chains, ripple flat-mining) is now
+correct end-to-end for this view. THE REMAINING CTL-BAND DEFECTS ARE
+PURELY LAYOUT/VISIBILITY: (1) why is a speed-dial-chain member
+visible/painted inside the collapsed CTL band at 32x32 — its real
+position/visibility in production differs (measure-collapse family,
+cont.1096: dex measure computes 64px from UNSPECIFIED/AT_MOST-141);
+(2) the green circle missing because the XML pair's ripple never
+attaches (bg=None) — separate lane per cont.1110 hypotheses.
+Everything else in the kicker's CTL spec reduces to the CTL
+expansion/measure root fix plus the bg-attach lane.

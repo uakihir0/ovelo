@@ -2279,6 +2279,20 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1111: flat-mine drawable 2131230842 (0x7f08007a) — the
+        // android:background of style 0x7f12013b — plus the ripple
+        // 2131230843 for comparison.
+        let rc1111 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        for probe_res in [2131230842u32, 2131230843u32] {
+            let flat = crate::jdk::vector::drawable_flat_color(rc1111, probe_res);
+            eprintln!("flatmine {probe_res:#x} -> {flat:?}");
+            if let Some(els) = res.document(probe_res) {
+                for e in els.iter().take(10) {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("flatmine {probe_res:#x} d{} {} {}", e.depth, e.name, attrs.join(" "));
+                }
+            }
+        }
         // cont.1107: what does style 0x7f120143 (the CTL icon style)
         // bind for background/backgroundTint/tint?
         for probe_style in [0x7f120143u32, 0x7f120141u32, 0x7f12013bu32] {
