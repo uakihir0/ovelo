@@ -21491,3 +21491,18 @@ and select-all are all verified end-to-end through real dex listeners
 now; the compose text-editing surface in ovelo is functionally complete
 for the verified flow set. The autofill id filter fix (16908355) makes
 the cursor menu render its Autofill row matching the truth capture.
+
+## cont.875 — toolbar strip renders as a stadium pill like truth
+
+The strip root is host-composed chrome with no style chain, so the
+style-driven corner computation never produced a radius — the strip
+rendered with square corners where truth is a rounded pill. Added
+P_CORNER_RADIUS as an explicit override consulted before the style
+computation; the strip root pins -1 (stadium encoding — half the short
+edge in the rendering pipeline). Rows paint transparent backgrounds:
+an absent bg fell back to the default dark button face (first probe
+showed three dark overlapping pills), and square fills would square off
+the rounded caps. Verified visually: white stadium pill with
+Cut/Copy/Select all floating above the selection, matching the truth
+capture shape. Remaining cosmetic divergences: teardrop handle shape,
+drop shadow under the strip, row text centering, pill width margins.

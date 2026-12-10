@@ -2088,6 +2088,14 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Option<Option<
             }
             Some(Some(args[0]))
         }
+        "newLine" => {
+            // BufferedWriter.newLine writes the system line separator —
+            // a newline on every host this runtime supports.
+            if !push_strbuf(vm, h_of(args[0]), "\n") {
+                eprint!("\n");
+            }
+            Some(None)
+        }
         "write" | "append" => {
             // PrintWriter(Writer) forwards — the wrapped writer is under
             // P_DATA so prints land in its buffer.

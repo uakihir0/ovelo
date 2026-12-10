@@ -382,6 +382,8 @@ pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
 pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
 pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
+pub(crate) const P_ASYNC_PROGRESS: u64 = 0xFFFD_FE2D;
+pub(crate) const P_ASYNC_PROGRESS_TASK: u64 = 0xFFFD_FE2E;
 pub(crate) const P_APP_MIN_SDK: u64 = 0xFFFD_FE2D;
 pub(crate) const P_APP_TARGET_SDK: u64 = 0xFFFD_FE2E;
 pub(crate) const P_APP_ICON_RES: u64 = 0xFFFD_FE2F;
@@ -1346,6 +1348,12 @@ fn rt_out<T>(vm: &mut Vm, r: Rt<T>) -> std::result::Result<T, ovelo_error::Ovelo
 }
 
 fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if let Some(V::Ref(task)) = pseudo_get(vm, r, P_ASYNC_PROGRESS_TASK) {
+        let params = pseudo_get(vm, r, P_ASYNC_PARAMS).unwrap_or(V::Ref(0));
+        let out = vm.call_virtual_rt(task, "onProgressUpdate", &[params]);
+        rt_out(vm, out)?;
+        return Ok(None);
+    }
     if let Some(V::Ref(task)) = pseudo_get(vm, r, P_ASYNC_TASK) {
         if let Some(result) = pseudo_get(vm, r, P_ASYNC_RESULT) {
             if crate::jdk::android::async_task_cancelled(vm, task) {
