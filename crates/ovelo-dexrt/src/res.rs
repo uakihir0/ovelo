@@ -4423,3 +4423,62 @@ mod constraint_attr_probe {
         assert!(named * 2 >= total.max(1), "most attrs should resolve names ({named}/{total})");
     }
 }
+
+#[cfg(test)]
+mod tint_style_probe {
+    // cont.1217: trace style 0x7f120137/0x7f12013a tint attrs — why does
+    // the copy-icon family resolve white when production shows amber.
+    #[test]
+    fn tint_style_chain_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // cont.1218: scan every layout for ImageButton/ImageView tint attrs
+        // — the copy/eye icon tint source (production amber = colorAccent).
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                if !e.name.contains("Image") { continue }
+                let tin: Vec<String> = e.attrs.iter()
+                    .filter(|a| a.name.contains("tint") || a.name.contains("Tint"))
+                    .map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                if !tin.is_empty() {
+                    eprintln!("[tsp] layout {id:#x} {:?} {} :: {}", res.entry_name(id), e.name, tin.join(" | "));
+                }
+            }
+        }
+        for style in [0x7f120137u32, 0x7f12013a] {
+            eprintln!("[tsp] style {style:#x} name={:?}", res.entry_name(style));
+            // colorControlNormal / colorAccent theme resolution — the
+            // production-amber copy icons likely tint through these.
+            for label in ["colorControlNormal", "colorAccent"] {
+                let Some(attr) = res.attr_id_named(label) else { eprintln!("[tsp] no attr {label}"); continue };
+                eprintln!("[tsp] {label} attr={attr:#x}");
+                let mut cur = res.style_item(0x7f120146, attr).cloned();
+                for hop in 0..8 {
+                    let Some(ev) = cur.clone() else { break };
+                    eprintln!("[tsp] theme {label} hop{hop} type={:x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                    match ev.data_type {
+                        0x01 => { cur = res.entry_value(ev.data).cloned(); }
+                        0x02 => { cur = res.style_item(0x7f120146, ev.data).cloned(); }
+                        _ => break,
+                    }
+                }
+            }
+            for name in ["tint", "iconTint", "drawableTint"] {
+                let Some(attr) = res.attr_id_named(name) else { continue };
+                let mut cur = res.style_item(style, attr).cloned();
+                for hop in 0..8 {
+                    let Some(ev) = cur.clone() else { break };
+                    eprintln!("[tsp]   {name} hop{hop} type={:x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                    match ev.data_type {
+                        0x01 => { cur = res.entry_value(ev.data).cloned(); }
+                        0x02 => { cur = res.style_item(0x7f120146, ev.data).cloned(); }
+                        _ => break,
+                    }
+                }
+            }
+        }
+    }
+}
