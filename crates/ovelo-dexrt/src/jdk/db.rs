@@ -128,7 +128,20 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
     // an absolute path would escape the sandbox, so deny it (and
     // DETACH) at the SQLite authorizer.
     conn.authorizer(Some(|ctx: AuthContext| match ctx.action {
-        AuthAction::Attach { .. } | AuthAction::Detach { .. } => Authorization::Deny,
+        // `:memory:` attaches carry no filesystem surface — apps use them
+        // for scratch/merge databases (foxydroid attaches a memory db for
+        // temp tables in onOpen, and denying it killed the whole app in
+        // Application.onCreate). Path-based attaches would escape the
+        // sandbox and stay denied.
+        AuthAction::Attach { filename } => {
+            let f = filename;
+            if f == ":memory:" || f.is_empty() {
+                Authorization::Allow
+            } else {
+                Authorization::Deny
+            }
+        }
+        AuthAction::Detach { .. } => Authorization::Allow,
         _ => Authorization::Allow,
     }));
     // Android extends SQLite's built-ins (BINARY/NOCASE/RTRIM) with
