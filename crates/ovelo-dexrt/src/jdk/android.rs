@@ -4614,6 +4614,102 @@ pub(crate) fn call(
             "setDefaultValues" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/app/DownloadManager$Request;" {
+        // DownloadManager$Request — bean surface over pseudo state; only
+        // the uri and destination feed the real download at enqueue.
+        match name {
+            "<init>" => {
+                if let (Some(V::Ref(h)), Some(u)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    let t = crate::jdk::cs_text_arg(vm, u);
+                    if !t.is_empty() {
+                        let uv = jstr(vm, &t);
+                        pseudo_set(vm, h, P_DM_URI, uv);
+                    } else if let Some(u2) = sv(vm, u) {
+                        let uv = jstr(vm, &u2);
+                        pseudo_set(vm, h, P_DM_URI, uv);
+                    }
+                }
+                Some(None)
+            }
+            "setDestinationUri" => {
+                if let (Some(V::Ref(h)), Some(u)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    let t = crate::jdk::cs_text_arg(vm, u);
+                    let t = if t.is_empty() {
+                        sv(vm, u).unwrap_or_default()
+                    } else {
+                        t
+                    };
+                    let dv = jstr(vm, &t);
+                    pseudo_set(vm, h, P_DM_DEST, dv);
+                }
+                Some(None)
+            }
+            "setDestinationInExternalFilesDir" | "setDestinationInExternalPublicDir" => {
+                // Resolve against the emulated shared-storage tree: the
+                // runtime's external root plus the guest-visible relative
+                // path argument.
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let rel = args
+                        .iter()
+                        .skip(1)
+                        .filter_map(|a| sv(vm, *a))
+                        .filter(|t| !t.starts_with("content://") && !t.is_empty())
+                        .last()
+                        .unwrap_or_default();
+                    let dirtype = args
+                        .get(2)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    let base = vm.external_root.join(if dirtype.is_empty() {
+                        "Download".to_string()
+                    } else {
+                        dirtype
+                    });
+                    let path = base.join(&rel).to_string_lossy().to_string();
+                    let dv = jstr(vm, &format!("file://{path}"));
+                    pseudo_set(vm, h, P_DM_DEST, dv);
+                }
+                Some(None)
+            }
+            "setTitle" | "setDescription" | "setMimeType" | "setNotificationVisibility"
+            | "setAllowedNetworkTypes" | "setAllowedOverMetered" | "setAllowedOverRoaming"
+            | "setRequiresCharging" | "setRequiresDeviceIdle" | "setVisibleInDownloadsUi"
+            | "allowScanningByMediaScanner" | "addRequestHeader" | "setRequiresWifi"
+            | "setShowWhenRunning" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/app/DownloadManager$Query;" {
+        match name {
+            "<init>" => Some(None),
+            "setFilterById" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let ids: Vec<V> = args
+                        .iter()
+                        .skip(1)
+                        .map(|a| V::I64(i64v(*a)))
+                        .collect();
+                    let l = host(vm, "Ljava/util/ArrayList;", HostState::List(ids));
+                    pseudo_set(vm, h, P_DM_FILTER_IDS, l);
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setFilterByStatus" => {
+                if let (Some(V::Ref(h)), Some(v)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, h, P_DM_FILTER_STATUS, V::I32(i32v(v)));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/app/DownloadManager;" {
+        download_manager_call(vm, name, args)?
     } else if class.starts_with("Landroid/preference/Preference")
         && class.ends_with(";")
     {
@@ -23426,6 +23522,10 @@ const P_UA_STRING: u32 = u32::MAX - 990;
 const P_PREF_KEY: u32 = u32::MAX - 991;
 const P_PREF_TEXT: u32 = u32::MAX - 1190;
 const P_PREF_CHILDREN: u32 = u32::MAX - 1191;
+const P_DM_URI: u32 = u32::MAX - 1192;
+const P_DM_DEST: u32 = u32::MAX - 1193;
+const P_DM_FILTER_IDS: u32 = u32::MAX - 1194;
+const P_DM_FILTER_STATUS: u32 = u32::MAX - 1195;
 // android.location.Address field slots — the class is a plain data
 // holder and geocoding-dependent apps (net.sf.times) hammer
 // getters/setters thousands of times per session.
@@ -29342,4 +29442,219 @@ mod decode_color_data_tests {
         assert_eq!(decode_color_data(0x1e, 0xfabc), 0xFFAA_BBCC);
         assert_eq!(decode_color_data(0x1f, 0x0abc), 0xFFAA_BBCC);
     }
+}
+
+// ----- DownloadManager backbone -----
+// A real downloading implementation: enqueue spawns a host thread that
+// fetches the request uri with ureq into the destination file, tracking
+// status in a process-wide registry. query() builds a Cursor over the
+// registry rows. Apps downloading data files (quickdic's dictionary
+// databases) otherwise spin polling a stub that never completes.
+
+#[derive(Clone)]
+struct DlRec {
+    status: i32,
+    sofar: i64,
+    total: i64,
+    local_uri: String,
+    uri: String,
+}
+
+fn download_registry() -> &'static std::sync::Mutex<(i64, std::collections::HashMap<i64, DlRec>)> {
+    static REG: std::sync::OnceLock<
+        std::sync::Mutex<(i64, std::collections::HashMap<i64, DlRec>)>,
+    > = std::sync::OnceLock::new();
+    REG.get_or_init(|| std::sync::Mutex::new((0, std::collections::HashMap::new())))
+}
+
+fn dm_cursor(vm: &mut Vm, rows: Vec<Vec<V>>, cols: &[&str]) -> V {
+    let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
+    let col_arr = arr(vm, "Ljava/lang/String;", col_v);
+    let mut row_refs = Vec::with_capacity(rows.len());
+    for row in rows {
+        row_refs.push(arr(vm, "Ljava/lang/Object;", row));
+    }
+    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
+    let c = host(vm, "Landroid/database/Cursor;", HostState::Empty);
+    if let V::Ref(ch) = c {
+        pseudo_set(vm, ch, db::P_CUR_COLS, col_arr);
+        pseudo_set(vm, ch, db::P_CUR_ROWS, rows_l);
+        pseudo_set(vm, ch, db::P_CUR_POS, V::I32(-1));
+    }
+    c
+}
+
+fn download_manager_call(
+    vm: &mut Vm,
+    name: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "enqueue" => {
+            let req = args.get(1).copied().unwrap_or(V::Ref(0));
+            let uri = match req {
+                V::Ref(h) => pseudo_get(vm, h, P_DM_URI).and_then(|v| sv(vm, v)),
+                _ => None,
+            }
+            .unwrap_or_default();
+            let dest = match req {
+                V::Ref(h) => pseudo_get(vm, h, P_DM_DEST).and_then(|v| sv(vm, v)),
+                _ => None,
+            }
+            .unwrap_or_default();
+            let id = {
+                let mut reg = download_registry().lock().unwrap();
+                reg.0 += 1;
+                reg.0
+            };
+            if uri.starts_with("http") {
+                let dest_path = dest
+                    .strip_prefix("file://")
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| dest.clone());
+                {
+                    let mut reg = download_registry().lock().unwrap();
+                    reg.1.insert(
+                        id,
+                        DlRec {
+                            status: 2, // RUNNING
+                            sofar: 0,
+                            total: -1,
+                            local_uri: dest.clone(),
+                            uri: uri.clone(),
+                        },
+                    );
+                }
+                std::thread::spawn(move || {
+                    let outcome = (|| -> Result<(i64, i64), String> {
+                        let resp = ureq::get(&uri).call().map_err(|e| e.to_string())?;
+                        let total = resp
+                            .headers()
+                            .get("content-length")
+                            .and_then(|v| v.to_str().ok()?.parse::<i64>().ok())
+                            .unwrap_or(-1);
+                        if let Some(parent) = std::path::Path::new(&dest_path).parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        let mut f =
+                            std::fs::File::create(&dest_path).map_err(|e| e.to_string())?;
+                        let mut reader = resp.into_body().into_reader();
+                        let mut sofar = 0i64;
+                        let mut buf = [0u8; 65536];
+                        loop {
+                            let n = std::io::Read::read(&mut reader, &mut buf)
+                                .map_err(|e| e.to_string())?;
+                            if n == 0 {
+                                break;
+                            }
+                            std::io::Write::write_all(&mut f, &buf[..n])
+                                .map_err(|e| e.to_string())?;
+                            sofar += n as i64;
+                            let mut reg = download_registry().lock().unwrap();
+                            if let Some(rec) = reg.1.get_mut(&id) {
+                                rec.sofar = sofar;
+                                rec.total = total;
+                            }
+                        }
+                        Ok((sofar, total))
+                    })();
+                    let mut reg = download_registry().lock().unwrap();
+                    if let Some(rec) = reg.1.get_mut(&id) {
+                        match outcome {
+                            Ok((sofar, total)) => {
+                                rec.status = 8; // SUCCESSFUL
+                                rec.sofar = sofar;
+                                rec.total = if total >= 0 { total } else { sofar };
+                            }
+                            Err(_) => {
+                                rec.status = 16; // FAILED
+                            }
+                        }
+                    }
+                });
+            } else {
+                let mut reg = download_registry().lock().unwrap();
+                reg.1.insert(
+                    id,
+                    DlRec {
+                        status: 16,
+                        sofar: 0,
+                        total: -1,
+                        local_uri: dest,
+                        uri,
+                    },
+                );
+            }
+            Some(V::I64(id))
+        }
+        "query" => {
+            let q = args.get(1).copied().unwrap_or(V::Ref(0));
+            let (fids, fstatus) = match q {
+                V::Ref(h) => {
+                    let ids = match pseudo_get(vm, h, P_DM_FILTER_IDS) {
+                        Some(V::Ref(l)) => match vm.heap.get(l) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items.iter().map(|v| i64v(*v)).collect::<Vec<_>>(),
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    };
+                    let st = pseudo_get(vm, h, P_DM_FILTER_STATUS).map(i32v);
+                    (ids, st)
+                }
+                _ => (vec![], None),
+            };
+            let snap: Vec<(i64, DlRec)> = {
+                let reg = download_registry().lock().unwrap();
+                reg.1.iter().map(|(k, v)| (*k, v.clone())).collect()
+            };
+            let mut rows = Vec::new();
+            for (id, rec) in snap {
+                if !fids.is_empty() && !fids.contains(&id) {
+                    continue;
+                }
+                if let Some(st) = fstatus {
+                    if st != 0 && rec.status & st == 0 {
+                        continue;
+                    }
+                }
+                let lu = jstr(vm, &rec.local_uri);
+                let ur = jstr(vm, &rec.uri);
+                rows.push(vec![
+                    V::I64(id),
+                    V::I32(rec.status),
+                    V::I64(rec.sofar),
+                    V::I64(rec.total),
+                    lu,
+                    ur,
+                ]);
+            }
+            Some(dm_cursor(
+                vm,
+                rows,
+                &[
+                    "_id",
+                    "status",
+                    "bytes_so_far",
+                    "total_size",
+                    "local_uri",
+                    "uri",
+                ],
+            ))
+        }
+        "remove" => {
+            let mut removed = 0i32;
+            let mut reg = download_registry().lock().unwrap();
+            for a in args.iter().skip(1) {
+                if reg.1.remove(&i64v(*a)).is_some() {
+                    removed += 1;
+                }
+            }
+            Some(V::I32(removed))
+        }
+        _ => return Ok(None),
+    }
+    .map(Some))
 }
