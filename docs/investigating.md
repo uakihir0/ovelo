@@ -15349,3 +15349,33 @@ may fall back to a box fill when no pixels land inside).
 the vector's path coordinates are designed for an 84x84 viewport shifted
 by -12; if the rasterizer clips at the origin instead of translating the
 group, nothing renders inside and a fallback box appears.
+
+## cont.1056 — vector raster lane PROVEN INNOCENT; the box is the bg fill lane
+
+`ctl_amber_vector_raster_probe`: render_vector(0x7f0800de) produces a
+24x24 raster with only 4% opaque coverage — a correct sparse key-line
+glyph. The vector pipeline is NOT the source of the orange square.
+Regression assertion pins coverage <= 60%.
+
+Therefore the square IS the background fill lane after all: the bg
+mining resolves a solid amber fill and paints it as a rect because the
+corner-radius chain never fires for this view. Open question narrowed
+to exactly one: does the inflated view's attr map carry "background"
+(or P_BGRES / P_BACKGROUND_DRAWABLE-with-P_BGRES)? The AttributeSet is
+handed to the constructor — whether the constructor emulation copies
+entries into the view HostState::Map decides whether attr_find hits.
+ALSO the shape-kind chase should consult P_BACKGROUND_DRAWABLE's
+P_BGRES stamp (the getBackground materialization path stamps the resid
+on the drawable, not the view).
+
+Also fixed this cycle: the other session's merge left a `|||||||`
+conflict marker + duplicate consts in android.rs (compile-breaking);
+removed, and re-applied the 990/991 renumber since 945-955 are now the
+Address slots. NOTE for the other session's pattern: P_UA_STRING etc.
+keep getting reintroduced at colliding slots by merge resolution — if
+it recurs, the concat-both-sides merge of investigating.md is fine but
+code files need real conflict resolution.
+
+**Next concrete step**: extend the oval lane's bg res chase with the
+P_BACKGROUND_DRAWABLE -> P_BGRES hop, and verify at runtime with a
+contentlane dump whether the radius reaches the CTL icon view.

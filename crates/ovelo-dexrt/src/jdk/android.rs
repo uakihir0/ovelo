@@ -22989,8 +22989,11 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
-const P_UA_STRING: u32 = u32::MAX - 943;
-const P_PREF_KEY: u32 = u32::MAX - 944;
+// 990/991: 943/944 collide with view.rs's P_TRANSX/P_TRANSY and
+// 945-955 are the Address slots — pseudo keys share one keyspace
+// across modules (the uniqueness test catches collisions).
+const P_UA_STRING: u32 = u32::MAX - 990;
+const P_PREF_KEY: u32 = u32::MAX - 991;
 // android.location.Address field slots — the class is a plain data
 // holder and geocoding-dependent apps (net.sf.times) hammer
 // getters/setters thousands of times per session.
@@ -23005,9 +23008,6 @@ const P_ADDR_POSTAL: u32 = u32::MAX - 952;
 const P_ADDR_THOROUGH: u32 = u32::MAX - 953;
 const P_ADDR_LOCALE: u32 = u32::MAX - 954;
 const P_ADDR_LINES: u32 = u32::MAX - 955;
-||||||| 0422450c
-const P_UA_STRING: u32 = u32::MAX - 943;
-const P_PREF_KEY: u32 = u32::MAX - 944;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {
