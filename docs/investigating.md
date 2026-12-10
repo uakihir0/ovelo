@@ -12037,3 +12037,14 @@ This is a drawable/bitmap cross-contamination defect: owner-drawn or
 cached bitmap content landing in unrelated shapes. Adjacent to the
 owner-drawn graph-scanned bitmap fix (796511fa) but distinct — shapes
 correct, interiors wrong. Evidence: /tmp/truth-de.mlex.same.png.
+
+## cont.5446 — fossify cross-app maroon-rectangle artifact (2026-12-10)
+The SAME maroon solid rectangle renders top-right in BOTH
+fossify.gallery and fossify.musicplayer (truth batch8) — a shared
+fossify-commons component misrendering as a solid box (probably the
+overflow-menu anchor or a themed FAB). Otherwise musicplayer empty
+state is structurally strong: correct 5-tab bottom nav, working
+"seed-tone-1" player bar with play button, correct track counts.
+Search bar shows "Se…" — width collapse in the search field measure.
+Residual families updated: maroon-box artifact (fossify commons),
+search-field width collapse.
