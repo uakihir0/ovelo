@@ -384,6 +384,7 @@ pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
 pub(crate) const P_ASYNC_PROGRESS: u64 = 0xFFFD_FE2D;
 pub(crate) const P_ASYNC_PROGRESS_TASK: u64 = 0xFFFD_FE2E;
+pub(crate) const P_DATA2: u32 = u32::MAX - 5096;
 pub(crate) const P_APP_MIN_SDK: u64 = 0xFFFD_FE2D;
 pub(crate) const P_APP_TARGET_SDK: u64 = 0xFFFD_FE2E;
 pub(crate) const P_APP_ICON_RES: u64 = 0xFFFD_FE2F;
