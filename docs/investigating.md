@@ -95287,3 +95287,22 @@ backing bitmap. render_ripple makes the green circle bitmap available
 statically; kpfn60 (with the lane) still showed no green — kpfn61
 treedbg probe reads whether bgd now carries the bitmap and which
 color the bg fill claims.
+
+## cont.1106 — kpfn61 treedbg: the amber-bg view is NOT one of the XML icon pair
+
+Last-dump read: h83947168 (32x32 amber bg, placeholder drawable) sits in
+the CTL LinearLayout at (164,4)-(196,36), but the two XML icon
+imageviews are elsewhere: h50383898/3593 at (78,0,102,24) — the two
+slash-glyph positions visible on screen — with bg=None. h83947168 is
+a THIRD imageview (speed-dial/nav chain member per the earlier
+analysis) whose programmatically-set background mines amber. The amber
+box is therefore NOT the entry icon at all — it is a misplaced
+speed-dial/action icon compressed into the CTL band. The green circle
+absence is a separate question: neither XML icon carries a visible
+ripple bg on screen — h50383898/3593 show bg=None meaning the ripple
+background did not attach at all (the XML declared background only on
+the FIRST of the pair — check which handle corresponds; the ripple
+bitmap now exists so adoption is the open lane). Next: trace why the
+ripple background fails to attach to the slash imageview — the
+inflation lane's background attr processing for android:background
+on ImageView.
