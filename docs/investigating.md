@@ -16424,3 +16424,9 @@ after dispatch — async enumeration either still crunching icons
 by (a). foxy-droid row-click navigation: tapview/clickview scripts
 complete but no navigation — androidx Navigation chain is lane-owned
 (fragment-lifecycle family), click dispatch itself unverified either way.
+
+## wave181 verdict: cxa.gridwallpaper false positive (cont.1303)
+Re-probe: LauncherActivity fires the wallpaper-picker intent then
+finish()es itself — correct Android behavior for a wallpaper app; the
+window self-exits before capture ("root activity finishing"). The
+historic best-206 was the transient pre-finish frame. Not a regression.
