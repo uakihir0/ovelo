@@ -2379,6 +2379,12 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1119c: bare structure dump — every element depth+name.
+        if let Some(els) = res.document(0x7f0c0024) {
+            for e in els.iter().take(60) {
+                eprintln!("ctlstruct d{} {}", e.depth, e.name);
+            }
+        }
         // cont.1119b: resolve paddingTop attr 2130968581 (the CTL content
         // FrameLayout padding) to its terminal dimen — the expansion driver.
         {

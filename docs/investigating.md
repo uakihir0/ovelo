@@ -14711,3 +14711,25 @@ structure — verify whether the XML really contains that LinearLayout
 or the live tree diverges). NEXT PROBE: OVELO_THEMEDBG=1 + grep
 'lp_px' for the padding chain, plus MEASDBG result printing extended
 to output measured sizes for CTL/FrameLayout/LinearLayout/icon.
+
+## cont.1120 — STRUCTURAL DIVERGENCE: live CTL children don't match the XML
+
+The XML CTL (layout 0x7f0c0024) children: FrameLayout(parallax, icon
+pair) + MaterialToolbar(TextView). The LIVE CTL children (kpfn71 final
+dump): LinearLayout(imageview+RecyclerView) + MaterialToolbar +
+LinearProgressIndicator — the XML FrameLayout with the 48dp icon pair
+is ENTIRELY ABSENT from the live tree, and the LinearLayout present in
+the live CTL exists in the XML only OUTSIDE the coordinator (d2/d3
+under the root ConstraintLayout — ids 2131296362/2131296363). Two
+non-exclusive explanations: (a) dex code restructures the hierarchy at
+runtime (KeePassDX fragment moving the icon/title into material CTL's
+internal title layout — note material CTL 1.12 multiline-title does
+build an internal LinearLayout), or (b) ovelo's inflation mis-parents
+views around the custom ToolbarSpecial view or the trailing <include>.
+DECISIVE NEXT PROBE: VIEWDBG 'attach hX -> parent hY' lines for the
+ CTL subtree during inflation — if the LinearLayout is attached under
+the CTL at inflation time, the XML parse/depth accounting diverges; if
+it appears only later, dex restructuring is real and faithful, and the
+expansion question moves entirely to material's dex-side title logic.
+ALSO: the amber imageview h16820319-family carries NO src (no src=
+line in the extended treedbg) — it is not either XML pair member.
