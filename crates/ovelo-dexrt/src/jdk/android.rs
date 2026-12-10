@@ -3057,6 +3057,28 @@ pub(crate) fn call(
             "newProvider" => Some(Some(host(vm, "Ljava/security/Provider;", HostState::Empty))),
             _ => None,
         }
+    } else if class == "Landroid/database/DatabaseUtils;" {
+        match name {
+            // Spec-exact escaping: single quotes doubled, wrapped in
+            // quotes. Apps build raw SQL through this constantly.
+            "sqlEscapeString" => {
+                let raw = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                Some(Some(jstr(vm, &format!("'{}'", raw.replace('\'', "''")))))
+            }
+            "appendEscapedSQLString" => {
+                // appendEscapedSQLString(StringBuilder, sql) — mutate the
+                // builder in place through the standard append path.
+                let sb = args.first().copied().unwrap_or(V::Ref(0));
+                let raw = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let esc = format!("'{}'", raw.replace('\'', "''"));
+                if let V::Ref(sbh) = sb {
+                    let ev = jstr(vm, &esc);
+                    let _ = vm.call_virtual_direct(sbh, "append", &[ev]);
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/database/sqlite/SQLiteQueryBuilder;" {
         // Query-string builder — the WHERE clause accumulates through
         // appendWhere/appendWhereEscapeString with AND joining, the way
