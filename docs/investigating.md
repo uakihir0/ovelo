@@ -10656,7 +10656,6 @@ refreshes visible dialogs; strictly superior).
   Layout from the real dexes — compare positional ids against the
   0x7f0402xx anchor ids in table order. Any mismatch = root found.
 - 553 tests green; pushed through cont.1004.
-||||||| 6a71fa87
 
 ## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
 
@@ -10703,7 +10702,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      version — a proper host-side constraint solver is the natural
      completion.
 - 553 tests green; pushed through cont.1005.
-||||||| e81bcf8f
 
 ## cont.988 — wave53 zero + regression-suspect triage
 
@@ -10770,7 +10768,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      improve once Layout measures non-zero.
 - 553+ tests green; cs_text extraction improvement + kptm2 evidence
   committed in this push.
-||||||| 6d32f329
 - kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
   cls=Some(true)` — the dominant measureText call pattern on the
   welcome screen extracts EMPTY text when the argument is a
@@ -10862,7 +10859,6 @@ known instances — both apps use right angles. capture evidence:
      during measure and inject as exact spec.
   3. Verify: TREEDBG row textview frames single-line + before/after
      screenshots + regression test on the measure-spec injection.
-||||||| 27169eec
 
 ## cont.1007 — truth batch7 human review: browser + usagedirectplus
 
@@ -11016,7 +11012,6 @@ app class fluctuates with resolver state. Watchlist.
   shape for it — confirmed by the slab-free welcome evidence.
 - Instrumentation added this window: manual chainwalk trace +
   defloc-dbg in lib.rs (IMGDBG2-gated, diagnostic only, harmless).
-||||||| 3dc79225
 ## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
 
 F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
@@ -11332,7 +11327,6 @@ pass.
   The chain has exactly 3 links: attr_id→name, name→xml value, value
   →LP field. Log all three for one row inflation.
 - Suite 551 green; all pushed through cont.1003.
-||||||| e774be22
 - `grep animated vector.rs` → ZERO hits. animated-vector and
   animated-selector drawables have NO rasterization path — a confirmed
   materialization gap. Material3 checkboxes/switches and many toolbar
@@ -11592,7 +11586,6 @@ refreshes visible dialogs; strictly superior).
   Layout from the real dexes — compare positional ids against the
   0x7f0402xx anchor ids in table order. Any mismatch = root found.
 - 553 tests green; pushed through cont.1004.
-||||||| 6a71fa87
 
 ## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
 
@@ -11639,7 +11632,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      version — a proper host-side constraint solver is the natural
      completion.
 - 553 tests green; pushed through cont.1005.
-||||||| e81bcf8f
 
 ## cont.988 — wave53 zero + regression-suspect triage
 
@@ -11706,7 +11698,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      improve once Layout measures non-zero.
 - 553+ tests green; cs_text extraction improvement + kptm2 evidence
   committed in this push.
-||||||| 6d32f329
 - kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
   cls=Some(true)` — the dominant measureText call pattern on the
   welcome screen extracts EMPTY text when the argument is a
@@ -11798,7 +11789,6 @@ known instances — both apps use right angles. capture evidence:
      during measure and inject as exact spec.
   3. Verify: TREEDBG row textview frames single-line + before/after
      screenshots + regression test on the measure-spec injection.
-||||||| 27169eec
 
 ## cont.1007 — truth batch7 human review: browser + usagedirectplus
 
@@ -12002,7 +11992,6 @@ app class fluctuates with resolver state. Watchlist.
   the next thread (icons drawn filling the 48dp button instead of 24dp
   centered, or tint rendering glyph-only-in-white).
 - 558+1 tests green.
-||||||| bc128ded
 
 ## cont.5444 — truth batch8 review: melodeon + fossify.contacts + fossify.gallery (2026-12-10)
 22 comparisons auto-generated (wave57-60 caps × fdref references).
@@ -12099,7 +12088,6 @@ search-field width collapse.
   silently), the mining never captures it, or the ripple/shape paint
   path ignores the mined fill. Next: THEMEDBG/COLDBG runtime probe
   focused on FAB construction + fill mining capture.
-||||||| 3b90f852
 ## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
 
 - LANDED: render_animated_vector (frame-0 fallback — reference chase +
@@ -12338,7 +12326,6 @@ refreshes visible dialogs; strictly superior).
   Layout from the real dexes — compare positional ids against the
   0x7f0402xx anchor ids in table order. Any mismatch = root found.
 - 553 tests green; pushed through cont.1004.
-||||||| 6a71fa87
 
 ## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
 
@@ -12385,7 +12372,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      version — a proper host-side constraint solver is the natural
      completion.
 - 553 tests green; pushed through cont.1005.
-||||||| e81bcf8f
 
 ## cont.988 — wave53 zero + regression-suspect triage
 
@@ -12452,7 +12438,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      improve once Layout measures non-zero.
 - 553+ tests green; cs_text extraction improvement + kptm2 evidence
   committed in this push.
-||||||| 6d32f329
 - kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
   cls=Some(true)` — the dominant measureText call pattern on the
   welcome screen extracts EMPTY text when the argument is a
@@ -12544,7 +12529,6 @@ known instances — both apps use right angles. capture evidence:
      during measure and inject as exact spec.
   3. Verify: TREEDBG row textview frames single-line + before/after
      screenshots + regression test on the measure-spec injection.
-||||||| 27169eec
 
 ## cont.1007 — truth batch7 human review: browser + usagedirectplus
 
@@ -12698,7 +12682,6 @@ app class fluctuates with resolver state. Watchlist.
   shape for it — confirmed by the slab-free welcome evidence.
 - Instrumentation added this window: manual chainwalk trace +
   defloc-dbg in lib.rs (IMGDBG2-gated, diagnostic only, harmless).
-||||||| 3dc79225
 ## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
 
 F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
@@ -13014,7 +12997,6 @@ pass.
   The chain has exactly 3 links: attr_id→name, name→xml value, value
   →LP field. Log all three for one row inflation.
 - Suite 551 green; all pushed through cont.1003.
-||||||| e774be22
 - `grep animated vector.rs` → ZERO hits. animated-vector and
   animated-selector drawables have NO rasterization path — a confirmed
   materialization gap. Material3 checkboxes/switches and many toolbar
@@ -13274,7 +13256,6 @@ refreshes visible dialogs; strictly superior).
   Layout from the real dexes — compare positional ids against the
   0x7f0402xx anchor ids in table order. Any mismatch = root found.
 - 553 tests green; pushed through cont.1004.
-||||||| 6a71fa87
 
 ## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
 
@@ -13321,7 +13302,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      version — a proper host-side constraint solver is the natural
      completion.
 - 553 tests green; pushed through cont.1005.
-||||||| e81bcf8f
 
 ## cont.988 — wave53 zero + regression-suspect triage
 
@@ -13388,7 +13368,6 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      improve once Layout measures non-zero.
 - 553+ tests green; cs_text extraction improvement + kptm2 evidence
   committed in this push.
-||||||| 6d32f329
 - kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
   cls=Some(true)` — the dominant measureText call pattern on the
   welcome screen extracts EMPTY text when the argument is a
@@ -13480,7 +13459,6 @@ known instances — both apps use right angles. capture evidence:
      during measure and inject as exact spec.
   3. Verify: TREEDBG row textview frames single-line + before/after
      screenshots + regression test on the measure-spec injection.
-||||||| 27169eec
 
 ## cont.1007 — truth batch7 human review: browser + usagedirectplus
 
@@ -13684,7 +13662,6 @@ app class fluctuates with resolver state. Watchlist.
   the next thread (icons drawn filling the 48dp button instead of 24dp
   centered, or tint rendering glyph-only-in-white).
 - 558+1 tests green.
-||||||| bc128ded
 
 ## cont.5444 — truth batch8 review: melodeon + fossify.contacts + fossify.gallery (2026-12-10)
 22 comparisons auto-generated (wave57-60 caps × fdref references).
@@ -13816,7 +13793,6 @@ defect across truth batch8.
   focused on the FAB frame) — decide alpha-loss-in-ripple vs
   stuck-state, then fix and verify visually.
 - DEFERRED (human-only): nothing new.
-||||||| b9793a4c
 
 ## (cont.5448) org.apache reflection whitelist + qz boot2 state (2026-12-10)
 
@@ -13878,7 +13854,6 @@ of a band, not an exact canary; 1205 == the most recent wave measurement.
 - Note the plain-View orange solid bitmap (fb8c00ff) adoption is
   CORRECT content — any silhouette filter must key on uniformity +
   corner transparency, not size.
-||||||| 60c521a5
 
 ## (cont.5449) truth batch9 — wave60-63 captures vs references (2026-12-10)
 
@@ -14007,7 +13982,6 @@ METHDBG evidence (correct comma filter; pipes are literal — memory updated):
 - Next: capture the entry screen again to verify the toolbar
   rectangles under the extended filter, then attack the white-in-pill
   rectangle via its icon raster dump.
-||||||| 47379390
 
 ## (cont.5452) qz RESOLVED — Properties.store file-write drop was the root (2026-12-10)
 
@@ -14054,7 +14028,6 @@ documented as GL/timing variance suspect, watchlisted not escalated.
   questionable but visually benign while small.
 - Bigger structural fish still open: CL solver degeneracy (URI
   overlap rows + ratchet), the green-pill inner white rectangle.
-||||||| 407a1e69
 
 ## (cont.5453) print-writer file-chain drop — sibling of cont.5452 (2026-12-10)
 
@@ -14086,8 +14059,11 @@ print_writer_persists_to_file_streams covers println+printf.
   correct: the adoption/scaling of the white glyph raster is the paint
   source.
 ||||||| 55594cc4
+||||||| 38ade80d
+||||||| 55594cc4
+=======
 
-## (cont.5454) ZipOutputStream implemented — 15% of catalog references it (2026-12-10)
+## (cont.5455) fdroid wave68 regression suspect CLEARED — timing artifact (2026-12-10)
 
 Static scan: 314/2155 catalog APKs reference java/util/zip/ZipOutputStream
 (backup/export/share paths); the class was entirely absent while the whole
@@ -14099,3 +14075,25 @@ set; CRC seeded/finalized per zlib conditioning — the naive crc32_update(0)
 produced crc.mismatch on readback). Guest-constructed ZipEntry(String)
 stores its name in P_DATA. Regression test zip_output_roundtrips_entries
 parses and extracts through ovelo-apk's strict validating reader.
+||||||| 38ade80d
+Static scan: 314/2155 catalog APKs reference java/util/zip/ZipOutputStream
+(backup/export/share paths); the class was entirely absent while the whole
+reading side (ZipInputStream/ZipFile/ZipEntry) existed. Implemented as a
+fully-buffered writer: entries accumulate raw, finish/close emits local
+headers + raw-deflate payloads + central directory + EOCD into the wrapped
+stream (fully-buffered writes mean no data descriptors needed; UTF-8 flag
+set; CRC seeded/finalized per zlib conditioning — the naive crc32_update(0)
+produced crc.mismatch on readback). Guest-constructed ZipEntry(String)
+stores its name in P_DATA. Regression test zip_output_roundtrips_entries
+parses and extracts through ovelo-apk's strict validating reader.
+>>>>>>> d01b9e73ace3755b2e3a92364a6cb87645dc6d6b
+census_baseline flagged org.fdroid.fdroid 668 -> 103. Probe at the census
+15s window reproduces 103 (pure white loading scaffold) but at 38s the
+same build renders 668 — exactly the wave51 baseline. F-Droid populates
+only after repository processing completes; the capture window, not the
+build, determines the measurement. Same family as the scribe4
+splash-timing false positive. Residual genuine leaf observed in the boot
+log (compose lane, recorded): ktor client plugin creation throws
+kotlin-reflect typeParameter "PluginConfigT is not found in container"
+x9 — the multi-dex kotlin-reflect family already documented for
+calliope.mini.
