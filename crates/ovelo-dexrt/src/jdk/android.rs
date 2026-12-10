@@ -490,11 +490,21 @@ fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<std::rc::Rc<ovelo_apk::ApkIn
     if let Some(hit) = vm.installed_apk_info_cache.borrow().get(pkg) {
         return Some(hit.clone());
     }
+    // Read-through mmap: zip/manifest/signature inspection touches only the
+    // central directory and small entries, so the OS pages in a tiny fraction
+    // of the blob. A plain fs::read forced the entire APK through the page
+    // cache for every lookup — scanning all 2155 installed packages cost
+    // ~18s of pure I/O and never finished inside an app startup window
+    // (fdroidclassic/autodnd stalled in onCreate), while parsing itself is
+    // only milliseconds per package.
     let info = vm
         .installed_apk_paths
         .get(pkg)
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| ovelo_apk::inspect_apk(&b).ok())
+        .and_then(|p| {
+            let f = std::fs::File::open(p).ok()?;
+            unsafe { memmap2::Mmap::map(&f) }.ok()
+        })
+        .and_then(|m| ovelo_apk::inspect_apk(&m[..]).ok())
         .map(std::rc::Rc::new)?;
     vm.installed_apk_info_cache
         .borrow_mut()

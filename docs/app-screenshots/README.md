@@ -156,3 +156,6 @@ bisected instead of rediscovered.
 | `com.iceout.app` | 2026-12-09 | `61ce9f63` | dense 1962 colors (assets/com.iceout.app-wave77-61ce9f63.png) |
 | `com.anysoftkeyboard.languagepack.dutch_oss` | 2026-12-09 | `61ce9f63` | dense 1159 colors (assets/com.anysoftkeyboard.languagepack.dutch_oss-wave77-61ce9f63.png) |
 | `eu.mokrzycki.learndigits` | 2026-12-09 | `61ce9f63` | REGRESSION SUSPECT: best 296 -> 105 (assets/eu.mokrzycki.learndigits-wave77-61ce9f63-regressed.png) |
+| `de.chadenas.cpudefense` | 2026-12-09 | `c45f7579` | dense 3534 colors (assets/de.chadenas.cpudefense-wave78-c45f7579.png) |
+| `com.anysoftkeyboard.theme.classic_pc` | 2026-12-09 | `c45f7579` | dense 2476 colors (assets/com.anysoftkeyboard.theme.classic_pc-wave78-c45f7579.png) |
+| `deltazero.amarok.foss` | 2026-12-09 | `c45f7579` | dense 838 colors (assets/deltazero.amarok.foss-wave78-c45f7579.png) |
