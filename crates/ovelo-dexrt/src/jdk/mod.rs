@@ -3260,6 +3260,21 @@ pub(crate) fn call(
     // androidx.sqlite bundled-driver JNI natives — Room3 bypasses the
     // android.database layer entirely, so route them before the generic
     // modules (which never see androidx owners).
+    // androidx fragment lifecycle bookkeeping — internal state-tracker
+    // writes whose only consumer is the state-loss guard on commit; the
+    // host fragment path never recreates from saved state, so the flag
+    // is unobservable. Absorbing keeps the stub census on real defects.
+    if (name == "noteStateNotSaved"
+        && matches!(
+            class,
+            "Landroidx/fragment/app/FragmentManager;"
+                | "Landroidx/fragment/app/FragmentController;"
+                | "Landroidx/fragment/app/Fragment;"
+        ))
+        || (name == "setIsStateSaved" && class == "Landroidx/fragment/app/FragmentManagerViewModel;")
+    {
+        return Ok(Some(None));
+    }
     if class.starts_with("Landroidx/sqlite/driver/bundled/") {
         if let Some(r) = db::bundled_call(vm, name, args)? {
             return Ok(Some(r));

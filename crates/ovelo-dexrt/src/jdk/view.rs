@@ -8270,6 +8270,10 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
+        // AOSP: line height = round(textSize * line-spacing multiplier
+        // + extra) with the default multiplier 1.0/extra 0; font leading
+        // contributes through the metrics family (~1.3x total here).
+        "getLineHeight" => Some(Some(V::I32((view_text_size(vm, this) * 1.3).round() as i32))),
         "getTextAlignment" => {
             // INHERIT walks the real parent chain; a root with no explicit
             // alignment resolves to TEXT_ALIGNMENT_GRAVITY.
