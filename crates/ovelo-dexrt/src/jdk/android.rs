@@ -5021,6 +5021,17 @@ pub(crate) fn call(
             "getDrawable" | "getIcon" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/bluetooth/BluetoothManager;" {
+        // The system-service wrapper — its adapter is the same enabled
+        // idle adapter the static factory path mints.
+        match name {
+            "getAdapter" => Some(Some(host(
+                vm,
+                "Landroid/bluetooth/BluetoothAdapter;",
+                HostState::Empty,
+            ))),
+            _ => Some(None),
+        }
     } else if class == "Landroid/bluetooth/BluetoothAdapter;" {
         // BluetoothAdapter — the desktop host typically has bluetooth
         // but the runtime has no radio integration; answer as an
@@ -18549,7 +18560,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "canRequestPackageInstalls"
             | "hasSigningCertificate"
             | "isSafeMode"
+            | "isAutoRevokeWhitelisted"
             | "getSyntheticAppDetailsActivityEnabled" => Some(Some(V::I32(0))),
+            // Settings-ui label for the background-permission prompt —
+            // the exact string is cosmetic; apps display it verbatim.
+            "getBackgroundPermissionOptionLabel" => Some(Some(jstr(vm, "Allow all the time"))),
             "getComponentEnabledSetting" | "getApplicationEnabledSetting" => Some(Some(V::I32(1))),
             "getPreferredActivities" | "getInstallReason" => Some(Some(V::I32(0))),
             _ => Some(None),
@@ -19803,6 +19818,29 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     other => other,
                 })
                 .filter(|v| matches!(v, V::I32(_)));
+            Some(Some(found.unwrap_or(def)))
+        }
+        ("Landroid/content/res/TypedArray;", "getFraction") => {
+            // (index, base, pbase, defValue): fraction-typed attributes
+            // decode through the complex path as unit fractions — the
+            // answer scales by base for `%` (the overwhelmingly common
+            // encoding; `%p` parent-relative fractions are rare in the
+            // catalog and indistinguishable once the type byte is lost).
+            let base = args.get(2).copied().unwrap_or(V::I32(0));
+            let def = args.get(4).copied().unwrap_or(V::F32(0.0));
+            let found = ta_index(vm, args)
+                .and_then(|(h, i)| view::ta_lookup(vm, h, i))
+                .map(|v| {
+                    let frac = match v {
+                        V::I32(id) if (id as u32) >> 24 == 0x7f => ta_index(vm, args)
+                            .map(|(h, _)| h)
+                            .and_then(|h| resources_for_object(vm, h))
+                            .and_then(|r| r.float_value(id as u32))
+                            .unwrap_or(0.0),
+                        other => f64v(other) as f32,
+                    };
+                    V::F32(frac * i64v(base) as f32)
+                });
             Some(Some(found.unwrap_or(def)))
         }
         ("Landroid/content/res/TypedArray;", "getFloat" | "getDimension") => {

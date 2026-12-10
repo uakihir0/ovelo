@@ -363,3 +363,7 @@ bisected instead of rediscovered.
 | `fr.ign.geoportail` | 2026-12-10 | `814a3060` | dense 14469 colors (assets/fr.ign.geoportail-wave147-814a3060.png) |
 | `com.destructo.botox` | 2026-12-10 | `814a3060` | dense 1641 colors (assets/com.destructo.botox-wave147-814a3060.png) |
 | `com.agatamessina.quandointv` | 2026-12-10 | `814a3060` | dense 756 colors (assets/com.agatamessina.quandointv-wave147-814a3060.png) |
+| `com.voyagerfiles` | 2026-12-10 | `f10963d9` | dense 1472 colors (assets/com.voyagerfiles-wave148-f10963d9.png) |
+| `com.cax.pmk.ext` | 2026-12-10 | `f10963d9` | dense 1430 colors (assets/com.cax.pmk.ext-wave148-f10963d9.png) |
+| `eu.veldsoft.complica4` | 2026-12-10 | `f10963d9` | dense 1177 colors (assets/eu.veldsoft.complica4-wave148-f10963d9.png) |
+| `net.xtlive.EDL.Dashboard` | 2026-12-10 | `f10963d9` | REGRESSION SUSPECT: best 1459 -> 273 (assets/net.xtlive.EDL.Dashboard-wave148-f10963d9-regressed.png) |
