@@ -13965,3 +13965,24 @@ METHDBG evidence (correct comma filter; pipes are literal — memory updated):
 - messagecache.properties is rewritten 0 bytes each boot — properties-file
   write path suspect (ltdb.properties has correct content, so Properties.store
   works sometimes — checkpoint timing may differ).
+
+## cont.1020 — FAB SILHOUETTE SLABS FIXED: uniform-rounded-silhouette refusal (2026-12-11)
+
+- FIX (view.rs): bg_image adoption now refuses uniform-color bitmaps
+  with transparent corners (`uniform_rounded_silhouette`) — ripple
+  mask / shape-cache artifact rasters, never legitimate scaled
+  backgrounds. The correctly-colored solid bg (mined green/orange)
+  then paints the button properly.
+- VISUAL (docs/evidence/keepassdx-entry-fabfixed-kpfn4.png vs before
+  -fabfix-before-kpfn2.png): bottom-right FAB is now the correct green
+  rounded square with white pencil glyph; bottom-left the correct
+  orange secondary-container with lock glyph. Both were opaque white
+  squares before.
+- REMAINING: two white rectangles in the toolbar zone (large one
+  top-left, small one right of the title) — these have opaque corners
+  (rectangular, not rounded) so the silhouette filter passes them.
+  Same artifact family, rectangular variant: needs either the
+  rectangle case handled (riskier — solid-color bitmap backgrounds
+  are legitimate) or the true source traced (the fb8c00ff/orange
+  full-opaque bitmap adoption on plain Views may be related — the
+  mask content may be rectangular white).
