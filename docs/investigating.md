@@ -14341,3 +14341,5 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   permanent probe test visibility_selector_render_probe.
 
 cont.5460: wave74 truth batch — noice renders title-only blank (compose-depth, sound library rows absent); concealmobile renders dark background only (content never materializes — suspect compose or network-gated dashboard, needs 40s probe). gpstest.osmdroid shows correct first-run "Measure accuracy" dialog structure (state difference vs reference, not a defect).
+
+cont.5461: wave74 low-density static triage — guessthatpokemon (107) and paperknifeplus (107) are heavy compose (compose-depth lane); wagebit/chromalauncher/concealmobile are classic-view pure-dex (compose strings=0) rendering near-blank: IN-LANE suspects queued for post-wave probes. bullseye renders rich functional dart-scoring UI (keypad, HOME/AWAY panels, dartboard bitmap).
