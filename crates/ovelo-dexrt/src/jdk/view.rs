@@ -24321,7 +24321,7 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         )),
         "setOverlapAnchor" | "setOutsideTouchable" | "setFocusable"
         | "setTouchable" | "setElevation" | "setAnimationStyle"
-        | "setInputMethodMode" | "setSoftInputMode"
+        | "setInputMethodMode" | "setSoftInputMode" | "setWindowLayoutType"
         | "setClippingEnabled"
         | "setSplitTouchEnabled" | "setWidth" | "setHeight"
         | "setAttachedInDecor" | "setIgnoreCheekPress" => Some(None),

@@ -1213,7 +1213,23 @@ pub(crate) fn call(
         json_tokener(vm, name, args)?
     } else if class == "Lorg/json/JSONArray;" {
         json_arr(vm, name, args)
-    } else if class == "Ljavax/net/ssl/TrustManagerFactory;" {
+        } else if class == "Ljavax/net/ssl/KeyManagerFactory;" {
+        match name {
+            // PKIX/X509 is the platform default on every Android —
+            // getDefaultAlgorithm is a pure constant query.
+            "getDefaultAlgorithm" => Some(Some(jstr(vm, "X509"))),
+            "getInstance" => {
+                Some(Some(host(vm, "Ljavax/net/ssl/KeyManagerFactory;", HostState::Empty)))
+            }
+            "init" => Some(None),
+            "getKeyManagers" => Some(Some(host(
+                vm,
+                "[Ljavax/net/ssl/KeyManager;",
+                HostState::List(vec![]),
+            ))),
+            _ => None,
+        }
+} else if class == "Ljavax/net/ssl/TrustManagerFactory;" {
         match name {
             // OkHttp's Platform requires exactly one default trust
             // manager — answer a single X509TrustManager placeholder.
