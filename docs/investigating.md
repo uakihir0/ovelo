@@ -16723,3 +16723,23 @@ cont.1343 (2026-12-11): TOOLBAR POSITION MYSTERY SOLVED TO FINAL GAP — the lay
 
 cont.5455 (2026-12-11): JNI static varargs family wired (jni.rs — CallStaticObject/Boolean/Byte/Char/Short/Int/Long/Float/Double/VoidMethod slots 114-141 step-3 now va_thunk(callv_dispatch, kind=3); kind 3 reuses the instance register layout env,clazz,mid and dispatches call_obj(0, mid, args, is_static=true)). Validated translator probe: unimplemented-env-fn hits dropped to ZERO, static System.getProperty through JNI answers Ok(true). TRANSLATOR LANE DEEP FORENSICS BANKED — the boot blocker chain in order: (1) FIXED libjnidispatch JNI_OnLoad now returns 0x10004; (2) FIXED static varargs; (3) CURRENT BLOCKER: Structure$FFIType.<clinit> throws Error at +0242 — mtdbg disassembly (translator classes dex, owner Lcom/sun/jna/Structure$FFIType;) shows byte 0x243 is new-instance Error with string 'Native library not initialized' reached via `if-eqz v1` at 000a jumping when **Native.POINTER_SIZE == 0**. sizeof native IS called 6x and returns ok (off 0x8a0c = Java_com_sun_jna_Native_sizeof, symbol-resolved against the extracted /tmp/libjnidispatch.so via xcrun nm -D) — so either the int return marshalling loses the value (x0 low-32 read looks correct in dispatch_native), the sput to POINTER_SIZE never happens (clinit ordering/pending-exception swallow), or the static field storage key differs between Native clinit sput and FFIType sget (canon_field family!). ALSO NOTE: no initialize_ffi_type or initIDs native calls appear in the NCALL trace at all — in real JNA those populate the ffi_type Pointer fields — their absence is downstream of the POINTER_SIZE==0 early-throw. RESUME: (a) add return-value logging to dispatch_native under OVELO_NCALL (x0/d0 hex) — one probe tells whether sizeof returns nonzero; (b) if returns are fine, trace Native.<clinit> sput POINTER_SIZE vs FFIType sget storage keys — canon_field keysplit suspect; (c) Structure.newInstance/Klass.newInstance 'requires a public no-arg constructor' errors for RustBuffer$ByValue are DOWNSTREAM fallout of the FFI error (constructor chain throws before completing) — do not chase independently until POINTER_SIZE resolves. Probe artifacts: /tmp/translator-ncall.log, /tmp/translator-throw.log, /tmp/libjnidispatch.so extracted for nm.
 
+
+## cont.1311 — buses map rendering + xiaexpress stack-trace leaf (deferred)
+
+org.billthefarmer.buses (osmdroid): action bar correct, but map tiles
+render only as a tiny fragment top-left over the dark canvas — osmdroid
+MapView layout/tile-placement chain, deep custom-view rendering;
+recorded for the gfx pipeline lane.
+
+fr.ac_versailles.dane.xiaexpress: `createDirectory` reads
+`Thread.getStackTrace()[2]` expecting framework frames above the
+activity callback. Ours truncate at the host callback boundary (len 2)
+because the dex frame stack starts at onCreate. Faithful emulation would
+need synthesized framework frames (Instrumentation/ActivityThread) —
+deliberately NOT approximated per the no-approximation directive;
+narrow single-app leaf, deferred.
+
+ws.xsoh.etar: CalendarController instance null in AllInOneActivity —
+WeakReference machinery verified correct (referent strong, get() reads
+back); the null originates deeper in the app's init ordering.
+Uninvestigated.
