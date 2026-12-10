@@ -15681,3 +15681,18 @@ large; (2) glyph black-not-white fill resolution in dex-side
 VectorDrawableCompat inflation; (3) glyph draw even at black not visible
 inside the circle despite correct adoption+ordering — alpha probe needed
 (treedbg alpha print would settle it cheaply).
+
+## foxydroid memory-attach chain (partial — ATTACH fixed, catch semantics open)
+
+- ATTACH ':memory:' is now permitted (sandbox keeps denying path attaches)
+  and replicated across pooled+bundled connections of the same logical db.
+- REMAINING: foxydroid probes `SELECT sql FROM "memory.sqlite_master"` —
+  the qualified name quoted as ONE identifier is invalid SQL everywhere
+  (verified against host sqlite: same "no such table" error). On real
+  Android this throws identically and the app evidently tolerates it —
+  the crash escaping to Application.onCreate in ovelo therefore points
+  at catch-semantics/exception-hierarchy fidelity (the dex catch uses
+  move-exception handlers whose type matching may not cover our minted
+  SQLiteException), not at SQL support. Worth a catch-dispatch probe:
+  does a dex try/catch(Throwable) around a host-thrown SQLiteException
+  fire? (cont. wave156+)
