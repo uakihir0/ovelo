@@ -15922,3 +15922,23 @@ paints; (3) CTL still collapsed-height — expansion/measure family
 unchanged by this fix; (4) the 96x96 white-flood generation site still
 open (silhouette filter still masking it — remove the filter when that
 root is fixed).
+
+## cont.1189 — aegis validation + the dark-theme unified color theory
+
+aegis welcome validated post-fix (evidence aegis-welcome-imageops-aegisv.png):
+logo card crisp, arrow button glyph visible, pager dots — the image ops
+synthesis is a broad cross-app win, no regression. Production reference
+re-examined (production-keepassdx-entry-detail-fdroid.png): production is
+DARK-themed throughout — dark surfaces, amber accents, light glyphs —
+while ovelo renders a light-green wash with dark glyphs. UNIFIED COLOR
+THEORY: the black-not-white key glyph, the white-not-amber copy icons,
+and the light wash may all be one family — KeePassDX resolves its icon
+and surface colors against the theme, and ovelo resolves a LIGHT theme
+where production resolves DARK. If the composition picks theme-dependent
+colors (text/colorControlNormal variants), every color divergence in the
+entry detail collapses into the single question of dark-vs-light theme
+resolution — including possibly the system UI mode ovelo reports to the
+app. Next cycle: determine what theme KeePassDX selects (its settings
+default follows system night mode) and what ovelo reports as the system
+night-mode/configuration uiMode — the configuration uiMode night bit is
+the cheapest first suspect.
