@@ -1672,6 +1672,35 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(Some(V::I32(1)))
         }
+        "getOrientation" => {
+            // AOSP: azimuth=atan2(R[1],R[4]), pitch=asin(-R[7]),
+            // roll=atan2(-R[6],R[8]) over the row-major rotation matrix —
+            // real math, not a constant, so corrected/remapped matrices
+            // produce correct headings.
+            let (r, out) = match (args.first(), args.get(1)) {
+                (Some(V::Ref(r)), Some(V::Ref(o))) => (*r, *o),
+                _ => (0, 0),
+            };
+            let mut m = [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(r) {
+                for (i, slot) in data.iter().take(9).enumerate() {
+                    m[i] = f64v(*slot) as f32;
+                }
+            }
+            let vals = [
+                m[1].atan2(m[4]),
+                (-m[7]).clamp(-1.0, 1.0).asin(),
+                (-m[6]).atan2(m[8]),
+            ];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(out) {
+                for (i, v) in vals.into_iter().enumerate() {
+                    if let Some(slot) = data.get_mut(i) {
+                        *slot = V::F32(v);
+                    }
+                }
+            }
+            Some(None)
+        }
         "flush" => Some(Some(V::I32(1))),
         _ => None,
     })
@@ -4749,6 +4778,15 @@ pub(crate) fn call(
                     vm.guest_package.as_deref().unwrap_or("app")
                 );
                 Some(Some(prefs_file(vm, &name)))
+            }
+            // AOSP composes the default name as `<package>_preferences` —
+            // identical to the factory above, by contract.
+            "getDefaultSharedPreferencesName" => {
+                let name = format!(
+                    "{}_preferences",
+                    vm.guest_package.as_deref().unwrap_or("app")
+                );
+                Some(Some(jstr(vm, &name)))
             }
             // setDefaultValues(ctx, resId, readAgain) seeds defaults from a
             // preference XML. Guests almost always re-supply their own
@@ -9794,6 +9832,27 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/view/accessibility/CaptioningManager;" {
+        // No captioning service exists on the desktop host — disabled,
+        // empty locale-less style is the honest answer.
+        return Ok(match name {
+            "isEnabled" => Some(Some(V::I32(0))),
+            "getLocale" => Some(Some(V::Ref(0))),
+            "getFontScale" => Some(Some(V::F32(1.0))),
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/widget/ZoomButtonsController;" {
+        // Legacy zoom chrome — visible only when explicitly shown; the
+        // registration beans are honest no-ops and it starts hidden.
+        return Ok(match name {
+            "<init>" | "setZoomInEnabled" | "setZoomOutEnabled" | "setOnZoomListener"
+            | "setFocusable" | "setVisible" | "setAutoDismissed" => Some(None),
+            "isVisible" => Some(Some(V::I32(0))),
+            "getContainer" | "getZoomControls" => Some(Some(V::Ref(0))),
+            _ => Some(None),
+        });
+    }
     if class == "Landroid/security/NetworkSecurityPolicy;" {
         // No cleartext restrictions are configured on this host, and the
         // policy is a process-wide singleton.
