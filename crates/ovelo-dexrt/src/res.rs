@@ -1989,6 +1989,24 @@ mod chain_probe {
     }
 
     #[test]
+    fn toolbaraction_root_attrs_probe() {
+        // cont.1039: full element dump of layout 0x7f0c00db (clock icon host)
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [0x7f0c00dbu32, 0x7f0c0064] {
+            let Some(els) = res.document(id) else { continue };
+            eprintln!("== layout {id:#x}:");
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  d{} <{}> {}", e.depth, e.name, attrs.join(" "));
+            }
+        }
+    }
+
+    #[test]
     fn toolbaraction_layout_probe() {
         // cont.1039: which layouts reference the bottom-bar icon drawables
         // and what tint attrs do those ImageViews carry?

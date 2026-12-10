@@ -14805,8 +14805,76 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
 
 cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
 ||||||| a7b2a050
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+- cont.1039 VISUAL VERIFICATION (kpfn21): bottom-bar list icon now
+  renders DARK grey (style lane works end-to-end: xml-inflated
+  ToolbarAction child views DO carry their attrs — keys=[] does not
+  apply to them). Clock icon (plain ImageView, no style/tint anywhere
+  in XML) still white — its production tint must be applied by dex code
+  in ToolbarAction bind; xtint=None only reflects xml_image_tint, not
+  the P_IMAGE_TINT lane — verify by logging whether setImageTintList
+  fires for that view (add a hit log to the lane) OR whether
+  setColorFilter on its drawable fires — if neither fires, production
+  tint source is the ToolbarAction constructor reading custom attrs
+  (tintColor etc.) — probe the ToolbarAction layout root attrs next.
+  Everything else stable: rows amber, FABs correct, bottom list dark.
+||||||| f7a64e46
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
 
 cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
 ||||||| 15df59c8
 
 cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
+||||||| 3b554361
