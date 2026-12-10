@@ -2118,6 +2118,7 @@ dependencies = [
  "rustls",
  "sha1",
  "sha2",
+ "unicode-bidi",
  "unicode-normalization",
  "ureq",
  "webpki-roots",
