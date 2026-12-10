@@ -1797,6 +1797,7 @@ pub(crate) fn call(
     } else if class == "Ljava/util/Formatter;"
         || class == "Ljava/util/Scanner;"
         || class == "Ljava/util/Locale;"
+        || class == "Ljava/util/Locale$Builder;"
         || class == "Ljava/text/MessageFormat;"
         || class.starts_with("Ljava/text/")
     {
@@ -9434,6 +9435,78 @@ fn locale_construct(vm: &mut Vm, args: &[V]) -> Option<V> {
 }
 
 fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    if class == "Ljava/util/Locale$Builder;" {
+        // Fluent builder over the same tag strings the Locale host object
+        // carries — build() joins language[-region] verbatim (BCP-47
+        // normalization is the caller's business; apps pass valid tags).
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let read = |vm: &Vm, key: u32| -> String {
+            match pseudo_get(vm, h, key) {
+                Some(V::Ref(rh)) if rh != 0 => sv(vm, V::Ref(rh)).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        return match name {
+            "<init>" => Some(None),
+            "setLanguage" | "setRegion" | "setVariant" | "setScript" => {
+                let key = match name {
+                    "setLanguage" => u32::MAX - 5107,
+                    "setRegion" => u32::MAX - 5108,
+                    "setVariant" => u32::MAX - 5109,
+                    _ => u32::MAX - 5110,
+                };
+                pseudo_set(vm, h, key, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(Some(V::Ref(h)))
+            }
+            "setLocale" => {
+                // Copy the tag-bearing parts out of the source locale.
+                if let Some(V::Ref(sh)) = args.get(1).copied() {
+                    let tag = locale_tag(vm, sh);
+                    let mut it = tag.splitn(2, ['-', '_']);
+                    let lang = it.next().unwrap_or("").to_string();
+                    let rest = it.next().unwrap_or("").to_string();
+                    let jlang = jstr(vm, &lang);
+                    let jrest = jstr(vm, &rest);
+                    pseudo_set(vm, h, u32::MAX - 5107, jlang);
+                    pseudo_set(vm, h, u32::MAX - 5108, jrest);
+                }
+                Some(Some(V::Ref(h)))
+            }
+            "setLanguageTag" => {
+                if let Some(V::Ref(sh)) = args.get(1).copied() {
+                    let tag = sv(vm, V::Ref(sh)).unwrap_or_default();
+                    let mut it = tag.splitn(2, '-');
+                    let lang = it.next().unwrap_or("").to_string();
+                    let rest = it.next().unwrap_or("").to_string();
+                    let jlang = jstr(vm, &lang);
+                    let jrest = jstr(vm, &rest);
+                    pseudo_set(vm, h, u32::MAX - 5107, jlang);
+                    pseudo_set(vm, h, u32::MAX - 5108, jrest);
+                }
+                Some(Some(V::Ref(h)))
+            }
+            "clear" | "clearExtensions" | "setExtension" | "addUnicodeLocaleAttribute"
+            | "removeUnicodeLocaleAttribute" | "setUnicodeLocaleKeyword" => {
+                Some(Some(V::Ref(h)))
+            }
+            "build" => {
+                let lang = read(vm, u32::MAX - 5107);
+                let region = read(vm, u32::MAX - 5108);
+                let tag = if region.is_empty() {
+                    lang
+                } else if lang.is_empty() {
+                    region
+                } else {
+                    format!("{lang}-{region}")
+                };
+                Some(Some(host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag))))
+            }
+            _ => return None,
+        };
+    }
     if class == "Ljava/util/Locale;" {
         return match name {
             "<init>" => return Some(locale_construct(vm, args)),
