@@ -4500,6 +4500,31 @@ pub(crate) fn call(
             "open" | "close" | "warnIfOpen" | "setReporter" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/util/Property;" {
+        // Property<Class,V> — dex subclasses (ObjectAnimator targets) pass
+        // (type, name) to super; the framework object is a guest instance,
+        // so the name round-trips through a pseudo slot.
+        match name {
+            "<init>" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    let nm = args.get(2).copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, this, u32::MAX - 5134, nm);
+                    let ty = args.get(1).copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, this, u32::MAX - 5135, ty);
+                }
+                Some(None)
+            }
+            "getName" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5134).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getType" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5135).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "isReadOnly" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/telephony/TelephonyManager;" {
         match name {
             // No SIM/no telephony on the host: empty-string answers for
@@ -4596,7 +4621,7 @@ pub(crate) fn call(
             "checkOpNoThrow" | "unsafeCheckOpNoThrow" | "checkOp" | "unsafeCheckOp" => {
                 Some(Some(V::I32(0)))
             }
-            "noteOp" | "noteOpNoThrow" | "startOp" | "finishOp" => Some(Some(V::I32(0))),
+            "noteOp" | "noteOpNoThrow" | "noteProxyOp" | "noteProxyOpNoThrow" | "startOp" | "finishOp" => Some(Some(V::I32(0))),
             // permissionToOp — the platform's static permission→op
             // table for the dangerous permissions; unmapped names are
             // genuinely null (AOSP contract).

@@ -2342,6 +2342,48 @@ fn bitmap_blit(
     bitmap_commit(vm, dst_h, out);
 }
 
+fn paint_text_arg(vm: &mut Vm, v: V) -> String {
+    let array_text = match v {
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Array { elem, data }) if elem == "C" => {
+                let units: Vec<u16> = data.iter().map(|v| i32v(*v) as u16).collect();
+                Some(ovelo_dex::utf16_units_to_string(&units))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(t) = array_text {
+        return t;
+    }
+    sv(vm, v)
+        .or_else(|| {
+            if let V::Ref(rh) = v {
+                if rh != 0 {
+                    let t = super::text::cs_text(vm, rh);
+                    if !t.is_empty() {
+                        return Some(t);
+                    }
+                    return vm
+                        .call_virtual(rh, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v));
+                }
+            }
+            None
+        })
+        .unwrap_or_default()
+}
+
+fn utf16_unit_slice(text: &str, start: i64, end: i64) -> String {
+    let units = ovelo_dex::utf16_units(text);
+    let len = units.len() as i64;
+    let lo = start.clamp(0, len);
+    let hi = end.clamp(0, len).max(lo);
+    ovelo_dex::utf16_units_to_string(&units[lo as usize..hi as usize])
+}
+
 fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = arg(args, 0);
     let V::Ref(h) = this else { return Ok(None) };
@@ -2535,41 +2577,16 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // measureText on builder-backed text extracted empty and every
             // wrap_content measurement collapsed (cont.1006: the shared
             // root of the row-overlap slabs and the 12px ratchet).
-            let raw = sv(vm, arg(args, 1))
-                .or_else(|| {
-                    if let V::Ref(rh) = arg(args, 1) {
-                        if rh != 0 {
-                            let t = super::text::cs_text(vm, rh);
-                            if !t.is_empty() {
-                                return Some(t);
-                            }
-                            return vm.call_virtual(rh, "toString", &[])
-                                .ok().flatten()
-                                .and_then(|v| sv(vm, v));
-                        }
-                    }
-                    None
-                })
-                .unwrap_or_default();
-            let ints: Vec<i32> = args.iter().skip(2).filter_map(|v| match v {
-                V::I32(n) => Some(*n),
-                V::I64(n) => Some(*n as i32),
-                _ => None,
-            }).collect();
-            let chars: Vec<char> = raw.chars().collect();
-            let text = if ints.len() >= 2 {
-                let (s, e) = (ints[0].max(0) as usize, ints[1].max(0) as usize);
-                if ints.len() == 2 && args.len() >= 4 {
-                    // (start, end) or (index, count): both read as a
-                    // bounded slice; end-index semantics dominate in
-                    // practice, clamped either way.
-                    let end = e.min(chars.len()).max(s);
-                    chars.get(s..end).unwrap_or(&[]).iter().collect::<String>()
-                } else {
-                    raw.clone()
+            let raw = paint_text_arg(vm, arg(args, 1));
+            let is_array_form = matches!(args.get(1), Some(V::Ref(ah)) if matches!(vm.heap.get(*ah), Some(Obj::Array { elem, .. }) if elem == "C"));
+            let text = match (args.get(2), args.get(3)) {
+                (Some(a), Some(b)) => {
+                    let first = i32v(*a) as i64;
+                    let second = i32v(*b) as i64;
+                    let end = if is_array_form { first + second } else { second };
+                    utf16_unit_slice(&raw, first, end)
                 }
-            } else {
-                raw.clone()
+                _ => raw,
             };
             let w = measure_text(&text, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
@@ -6245,6 +6262,139 @@ mod tests {
             "framework image src must synthesize a Bitmap op, got {} ops",
             ops.len()
         );
+    }
+
+    #[test]
+    fn measure_text_reads_char_array_range() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        let ah = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: "alphabet"
+                .encode_utf16()
+                .map(|u| V::I32(u as i32))
+                .collect(),
+        });
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "measureText",
+            "([CII)F",
+            &[V::Ref(h), V::Ref(ah), V::I32(2), V::I32(4)],
+        );
+        match r {
+            Ok(Some(Some(V::F32(w)))) => {
+                assert_eq!(
+                    w,
+                    measure_text("phab", 12.0),
+                    "index/count slice is measured"
+                )
+            }
+            _ => panic!("unexpected measureText result"),
+        }
+    }
+
+    #[test]
+    fn measure_text_string_range_uses_utf16_units() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        let text = jstr(&mut vm, "ab😀xyz");
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "measureText",
+            "(Ljava/lang/String;II)F",
+            &[V::Ref(h), text, V::I32(2), V::I32(5)],
+        );
+        match r {
+            Ok(Some(Some(V::F32(w)))) => {
+                assert_eq!(
+                    w,
+                    measure_text("😀x", 12.0),
+                    "UTF-16 unit range is measured"
+                )
+            }
+            _ => panic!("unexpected measureText result"),
+        }
+    }
+
+    #[test]
+    fn measure_text_reads_dex_charsequence_to_string() {
+        let paint_cls = C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let cs_cls = C {
+            ext: false,
+            class: "Ltest/CS;",
+            sup: None,
+            ifaces: &["Ljava/lang/CharSequence;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "toString",
+                lits: &["hidden-text"],
+                ret: "Ljava/lang/String;",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x011a, 0x0000, 0x0111],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[paint_cls, cs_cls]);
+        let si = ix.s_idx("hidden-text");
+        for i in (0..bytes.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if w == 0x011a {
+                bytes[i + 2..i + 4].copy_from_slice(&(si as u16).to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        let cs = vm.alloc_instance_raw("Ltest/CS;").unwrap();
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "measureText",
+            "(Ljava/lang/CharSequence;II)F",
+            &[V::Ref(h), V::Ref(cs), V::I32(0), V::I32(6)],
+        );
+        match r {
+            Ok(Some(Some(V::F32(w)))) => {
+                assert_eq!(
+                    w,
+                    measure_text("hidden", 12.0),
+                    "dex CharSequence text is measured"
+                )
+            }
+            _ => panic!("unexpected measureText result"),
+        }
     }
 
     // Regression test for the K-9 phantom-fill fix: compose's drawscope
