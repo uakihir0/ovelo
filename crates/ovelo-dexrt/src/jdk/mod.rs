@@ -6220,6 +6220,33 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/content/Context;",
             OBJ,
         ],
+        // Gesture-listener family — dex gesture handlers almost always
+        // extend the framework SimpleOnGestureListener convenience class;
+        // without these edges every check-cast to OnGestureListener fails
+        // (just24hoursplus, feedwatcher, and the whole gesture-using
+        // catalog family).
+        "Landroid/view/GestureDetector$SimpleOnGestureListener;" => &[
+            "Landroid/view/GestureDetector$OnGestureListener;",
+            "Landroid/view/GestureDetector$OnDoubleTapListener;",
+            "Landroid/view/GestureDetector$OnContextClickListener;",
+            OBJ,
+        ],
+        "Landroid/view/GestureDetector$OnGestureListener;" => &[OBJ],
+        "Landroid/view/GestureDetector$OnDoubleTapListener;" => &[OBJ],
+        "Landroid/view/GestureDetector$OnContextClickListener;" => &[OBJ],
+        "Landroid/view/ScaleGestureDetector$SimpleOnScaleGestureListener;" => &[
+            "Landroid/view/ScaleGestureDetector$OnScaleGestureListener;",
+            OBJ,
+        ],
+        "Landroid/view/ScaleGestureDetector$OnScaleGestureListener;" => &[OBJ],
+        // ComponentCallbacks2 extends ComponentCallbacks (interface
+        // inheritance) — dex classes implementing the v2 interface must
+        // satisfy casts to the base interface (coil SystemCallbacks et al).
+        "Landroid/content/ComponentCallbacks2;" => &[
+            "Landroid/content/ComponentCallbacks;",
+            OBJ,
+        ],
+        "Landroid/content/ComponentCallbacks;" => &[OBJ],
         "Landroid/app/Activity;" => &[
             "Landroid/view/ContextThemeWrapper;",
             "Landroid/content/ContextWrapper;",
