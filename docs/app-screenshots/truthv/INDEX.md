@@ -115,3 +115,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.cyberit.wasgeht wave187: diff=0.388 ref_cov=0.674 cap_cov=0.531
 - io.github.kennethchoinfosec.haven wave188: diff=0.644 ref_cov=0.123 cap_cov=0.458
 - uscartools.USTravelConverter wave188: diff=0.426 ref_cov=0.767 cap_cov=0.574
+- io.github.u_20240816.trovepass wave189: diff=0.422 ref_cov=0.291 cap_cov=0.368
