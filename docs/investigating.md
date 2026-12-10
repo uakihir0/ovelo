@@ -15754,3 +15754,17 @@ print padding in treedbg/contentlane for these views, or probe P_PAD*
 pseudos; if confirmed, the fix is NOT to remove the guard but to verify
 the padding values themselves are faithful (a wrong/mirrored padding
 read would be the real upstream bug).
+
+## cont.1183 — padding exonerated; two-view composition note
+
+kpfn109 contentlane with padding: pad=(0,0,0,0) — the padding-guard
+theory is dead; nothing in the host blit path drops the image. Noted
+structural detail: the amber-centered 32x32 bitmap view IS the visible
+circle (content correct, painting fine); the black-key 32x32 is a
+SEPARATE view — the composition is two overlaid ImageViews, not one
+composite bitmap. The open question reframes narrowly: does the
+black-key view's blit execute at its frame, and if so why is it not
+visible on top of the amber — z-order between the two sibling
+ImageViews in the host compositor (child ordering within the shared
+LinearLayout parent) is now the sharpest remaining suspect, ahead of
+the black-vs-white color lane.
