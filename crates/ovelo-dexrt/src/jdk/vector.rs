@@ -2652,6 +2652,9 @@ mod intrinsic_tests {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
+        for probe in ["abc_ic_ab_back_material", "abc_ic_arrow_drop_right_material", "ic_arrow_back_24px"] {
+            eprintln!("[named] probe {probe} -> {:#x?}", res.typed_id_named(probe, "drawable"));
+        }
         for cid in [0x7f0800d5u32, 0x7f0800d6] {
             eprintln!("[named] child {cid:#x} -> {:?}", res.resource_name(cid));
             if let Some(els) = res.document(cid) {
