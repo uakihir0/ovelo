@@ -37,6 +37,7 @@ pub(crate) const STRING: &str = "Ljava/lang/String;";
 pub const P_ACTION: u32 = u32::MAX - 1;
 /// AccessibilityAction's constructor id — read back by getId.
 pub const P_A11Y_ACTION_ID: u32 = u32::MAX - 40;
+pub(crate) const P_A11Y_ACTION_LABEL: u32 = u32::MAX - 5097;
 /// TabSpec's indicator label / content res-id, and TabHost bookkeeping.
 pub const P_TAB_LABEL: u32 = u32::MAX - 41;
 pub const P_TAB_CONTENT_ID: u32 = u32::MAX - 42;
