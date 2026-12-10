@@ -5117,6 +5117,38 @@ fn apk_resource_stream(vm: &mut Vm, name: &str) -> V {
     V::Ref(0)
 }
 
+/// URL form of the apk-entry lookup — `jar:file:<path>!/<entry>` so
+/// openStream on the result resolves the same zip bytes.
+fn apk_resource_url(vm: &mut Vm, name: &str) -> V {
+    let wanted = name.trim_start_matches('/');
+    if wanted.is_empty() {
+        return V::Ref(0);
+    }
+    let paths: Vec<std::path::PathBuf> = if let Some(pkg) = vm.guest_package.as_ref() {
+        vm.installed_apk_paths
+            .get(pkg)
+            .cloned()
+            .into_iter()
+            .collect()
+    } else {
+        vm.installed_apk_paths.values().cloned().collect()
+    };
+    for path in &paths {
+        let Ok(bytes) = std::fs::read(path) else { continue };
+        let Ok(entries) = ovelo_apk::zip::parse_central_directory(
+            &bytes,
+            &ovelo_apk::zip::ZipLimits::default(),
+        ) else { continue };
+        for entry in entries.1 {
+            if entry.name == wanted {
+                let url = format!("jar:file:{}!/{}", path.display(), wanted);
+                return host(vm, "Ljava/net/URL;", HostState::StrBuf(url));
+            }
+        }
+    }
+    V::Ref(0)
+}
+
 fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getSystemClassLoader" | "getPlatformClassLoader" | "getParent" | "getClassLoader" => {
@@ -5136,7 +5168,21 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let name = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             Some(Some(apk_resource_stream(vm, &name)))
         }
-        "getResource" | "getDefinedPackage" | "getName" | "getUnnamedModule" => {
+        "getResource" => {
+            // instance method — the name is the first real argument.
+            let rname = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Some(Some(apk_resource_url(vm, &rname)))
+        }
+        "getSystemResource" => {
+            // static — no receiver, the name is args[0].
+            let rname = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Some(Some(apk_resource_url(vm, &rname)))
+        }
+        "getSystemResourceAsStream" => {
+            let rname = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Some(Some(apk_resource_stream(vm, &rname)))
+        }
+        "getDefinedPackage" | "getName" | "getUnnamedModule" => {
             Some(Some(V::Ref(0)))
         }
         "getResources" => Some(Some(host(
