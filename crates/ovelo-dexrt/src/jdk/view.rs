@@ -4386,6 +4386,13 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
         || is_array_adapter_desc(vm, class)
         || is_cursor_adapter_desc(vm, class)
         || is_recycler_adapter_desc(vm, class)
+        // BaseExpandableListAdapter implements ExpandableListAdapter
+        // directly (NOT via BaseAdapter) — declared-type invocations of
+        // notifyDataSetChanged on it fell through every fan-in gate and
+        // stubbed 10x in wave164 despite the implemented arm below.
+        || class == "Landroid/widget/BaseExpandableListAdapter;"
+        || class == "Landroid/widget/ExpandableListAdapter;"
+        || vm.assignable_desc(class, "Landroid/widget/BaseExpandableListAdapter;")
     {
         return true;
     }
