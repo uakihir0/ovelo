@@ -16563,6 +16563,32 @@ fails on four lane-owned defects:
 4. init card background styling absent — theme/decor.
 German rendering is correct locale behavior, not a defect.
 
+## cont.1064 — oval radius DOES resolve at runtime; the box is not the bg_color lane
+
+ovalchk probe (kpfn36): 326 hits of `res=0x7f08007b kind=Some(1)` —
+the shape-kind resolution fires and corner_rad is set to -1 for the
+CTL icon bg at runtime. The radius information IS computed correctly.
+
+Yet the paint is still a square (kpfn29/30). Therefore the painted
+amber box does NOT come through the bg_color → draw_view_background
+lane at all. The remaining candidate: the xml drawable background is
+materialized into a BITMAP (background_image lane) — the ripple drawn
+into a raster where shape geometry is inherently lost (a bitmap is a
+rect). If so the correct fix is in the ripple/shape rasterization
+itself: when a shape=oval drawable rasterizes, the pixels OUTSIDE the
+ellipse must be transparent — check the shape raster lane in
+vector.rs drawable_bitmap for whether shape elements rasterize with
+geometry or as full-bleed rects. THE SHAPE RASTERIZER is very likely
+the same lane behind every "solid box" artifact all along: if shape
+elements rasterize as full rects, the CTL circle bg bitmap is a solid
+green/amber box, and any oval/round shape anywhere paints as a box.
+
+NEXT concrete step: read the shape rasterization in vector.rs (the
+drawable_bitmap path for <shape> elements) — assert in a unit test
+that an oval shape raster has transparent corners; expect it to FAIL;
+fix by rasterizing the ellipse geometry.
+||||||| e246f729
+
 ## cont.5500 — BitmapRegionDecoder verified + emulator assessment (2026-12-10)
 
 - worldmap probe: decodeRegion stubs 539→0, full lifecycle completes.

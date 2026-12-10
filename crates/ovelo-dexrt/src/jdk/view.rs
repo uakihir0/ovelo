@@ -3482,7 +3482,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             });
         if let Some(res_id) = bg_res {
             if let Some(rv) = vector::rctx(vm) {
-                if vector::drawable_shape_kind(rv, res_id) == Some(1) {
+                let kind = vector::drawable_shape_kind(rv, res_id);
+                if crate::dbg_flag("OVELO_BGDBG") && res_id == 0x7f08007b {
+                    eprintln!("[bgdbg] ovalchk h{h} res={res_id:#x} kind={kind:?} corner_before={corner_rad}");
+                }
+                if kind == Some(1) {
                     corner_rad = -1;
                 }
             }
