@@ -404,3 +404,6 @@ bisected instead of rediscovered.
 | `io.github.jens_3.socialdeductiongame` | 2026-12-10 | `6238cb36` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave160-6238cb36.png) |
 | `com.easyfitness` | 2026-12-10 | `6238cb36` | dense 9713 colors (assets/com.easyfitness-wave160-6238cb36.png) |
 | `com.halftab.breakthrough` | 2026-12-10 | `6238cb36` | dense 2276 colors (assets/com.halftab.breakthrough-wave160-6238cb36.png) |
+| `x653.bullseye` | 2026-12-10 | `50b95bf1` | dense 9568 colors (assets/x653.bullseye-wave161-50b95bf1.png) |
+| `org.secuso.privacyfriendlyboardgameclock` | 2026-12-10 | `50b95bf1` | dense 781 colors (assets/org.secuso.privacyfriendlyboardgameclock-wave161-50b95bf1.png) |
+| `tech.techlore.plexus` | 2026-12-10 | `50b95bf1` | dense 498 colors (assets/tech.techlore.plexus-wave161-50b95bf1.png) |
