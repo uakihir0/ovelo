@@ -16411,3 +16411,21 @@ cont.1304 (2026-12-11): toolbar action-item lane narrowed to final compositing: 
 cont.1305 (2026-12-11): toolbar-item investigation correction + narrowing: the (288,0,312,24)/(264,0,288,24) white-bitmap census rows are COPY icons inside TextFieldViews (parent-relative coords), NOT toolbar items — they render fine. The actual action item census row: h83484 ActionMenuItemView frame (0,14,89,42) img=Drawable nobmp xfer-none — the contentless base-Drawable family again. The full icon-assignment lane EXISTS in menu_inflate_level (icon attr -> drawable_for_res_pkg -> dex setIcon forwarded, iconTint resolved+stamped) and the icon resources are fine vectors (0x7f080144=ic_settings_white_24dp parses, elements=2). So the nobmp must enter either (a) getIcon materialization — the getIcon arm re-inflates via drawable_for_res_pkg and the vector lane yields a placeholder for THESE particular ids (check which res the entry-edit/overflow items use — not ic_settings), or (b) the setIcon dex forward fails silently (call_virtual_direct err — check [menu_icon] trace lines in a TRACE_MENU probe), or (c) ActionMenuItemView reads the icon BEFORE setIcon lands and never refreshes. RESUME: probe with OVELO_TRACE_MENU=1 and grep menu_icon lines — if setIcon=Err or the dobj is a placeholder (vecplaceholder logs correlate), the lane is identified. Note the 89px-wide frame suggests this particular ActionMenuItemView may be a bottom-bar item, not the toolbar overflow — identify by parents in census. Suite 628+2 green; all pushed.
 
 cont.1306 (2026-12-11): menu icon chain fully verified WORKING: setIcon dex-forward Ok for all items, drawables rasterize with bitmaps (ic_settings_white/ic_read_write_white vecraster births confirmed), zero geticon-hit host interceptions (getIcon runs dex-side, returns the bitmap-bearing mIconDrawable). Yet ActionMenuItemView census img=Drawable nobmp xfer-none. KEY INSIGHT: ActionMenuItemView is a TextView subclass — it does NOT use an ImageView image; it draws the icon as a COMPOUND DRAWABLE (drawableLeft) via setCompoundDrawables. The census img extraction reads image-view lanes, so img=nobmp may be a measurement artifact — but xfer-none is real: nothing paints. The compound infrastructure exists (P_COMPOUND_DRAWABLES read at view.rs:1988 for measurement) — the open question is whether the dex setCompoundDrawables(-WithIntrinsicBounds) call is intercepted and stored AND whether the PAINT lane composites compound drawables (not just the measure lane). RESUME: (1) grep the paint/xfer construction for P_COMPOUND_DRAWABLES usage — if absent, that's the root: compound drawables never paint, affecting ALL TextView-compound icons app-wide (a huge family — button icons, menu items); (2) check which setCompoundDrawables* overloads are intercepted; (3) verify with a probe whether ActionMenuItemView's setIcon dex path reaches the interception. Suite 628+2 green; all pushed.
+||||||| 1aa39407
+
+
+## activitylauncher scan-perf FIXED + residual (cont.1302)
+cont.1251's scan-perf leaf FIXED 2026-12-11: package labels are now
+disk-cached (`~/.ovelo/store/pkglabels-v1.txt`, path+size keyed,
+intentscan pattern). Before: every process re-parsed all 2155 APKs'
+resources.arsc for labels (60-75s, census windows missed it). After:
+dispatch-done in **27s including boot** on cache-warm probe; cache file
+252KB. VERIFIED. Commit 1a0b88c88. RESIDUAL leafs: (a) NPE in
+MainActivity.onCreate — null receiver calling Object.getClass() — app
+reads something null early (untraced); (b) list stays empty minutes
+after dispatch — async enumeration either still crunching icons
+(loadIcon per package uncached — the next cache candidate) or broken
+by (a). foxy-droid row-click navigation: tapview/clickview scripts
+complete but no navigation — androidx Navigation chain is lane-owned
+(fragment-lifecycle family), click dispatch itself unverified either way.
+
