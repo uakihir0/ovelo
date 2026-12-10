@@ -14981,3 +14981,6 @@ cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs 
   confirmed, the fix is in the CTL collapse convergence (same family
   as the RV/NSV measure feedback loop the 30/s rate-limiter papered
   over), not in the menu measure at all.
+||||||| c8e8f612
+
+cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).

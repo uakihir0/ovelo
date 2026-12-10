@@ -22239,7 +22239,16 @@ fn progress_bar_drawable(vm: &mut Vm, h: u32, indeterminate: bool) -> V {
             };
             vector::drawable_for_res_pkg(vm, id, pkg.as_deref())
         })
-        .unwrap_or(V::Ref(0));
+        .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+        .unwrap_or_else(|| {
+            // Real devices never answer null here — the framework default
+            // style always supplies both drawables. Apps tint them
+            // unconditionally in onCreate
+            // (`getProgressDrawable().setColorFilter(...)`), so a null
+            // kills the whole callback (bikesharinghub wave94). A plain
+            // host drawable degrades the tint to a no-op instead.
+            host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty)
+        });
     pseudo_set(vm, h, key, drawable);
     drawable
 }
