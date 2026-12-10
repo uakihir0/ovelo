@@ -6223,6 +6223,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/view/ContextThemeWrapper;",
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
             OBJ,
         ],
         "Landroid/app/NativeActivity;" => &[
@@ -6230,6 +6232,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/view/ContextThemeWrapper;",
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
             OBJ,
         ],
         // ContextImpl extends Context DIRECTLY — never ContextWrapper.
@@ -6239,14 +6243,25 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroid/app/Application;" => &[
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
             OBJ,
         ],
         "Landroid/app/Service;" => &[
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
             OBJ,
         ],
-        "Landroid/app/IntentService;" => &["Landroid/app/Service;", OBJ],
+        "Landroid/app/IntentService;" => &[
+            "Landroid/app/Service;",
+            "Landroid/content/ContextWrapper;",
+            "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
+            OBJ,
+        ],
         "Landroid/app/job/JobService;" => &[
             "Landroid/app/Service;",
             "Landroid/content/ContextWrapper;",

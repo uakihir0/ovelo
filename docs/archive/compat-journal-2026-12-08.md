@@ -21301,3 +21301,49 @@ no cross-pass duplication):
   dump the component object's key/label field slots and class, plus a
   field-resolution trace for TextContextMenuComponent/TextContextMenuItem
   hierarchies; verify against the androguard field layout.
+
+## cont.868 — phantom items SOLVED: queryIntentActivities ignored intent-filter actions
+
+The cont.866/867 investigation leaf is closed, and the answer was none
+of the field-resolution/list-corruption theories. Evidence chain:
+
+1. OVELO_TRACE_FIELD on contextmenu data classes: the phantom items are
+   REAL TextContextMenuItem objects — each constructed by dex code with
+   a fresh ProcessTextKey, leadingIcon=0, and the shared app-label
+   string "K-9 Mail". Not stale memory, not backing-array overrun.
+2. OVELO_TRACE_CALL: the construction site is
+   `ProcessTextApi23Impl.addProcessedTextContextMenuItems` — compose's
+   ACTION_PROCESS_TEXT integration. The loop is index-based with a
+   `size()` bound over the query result, so 32 iterations means the
+   query result genuinely had 32 ResolveInfo entries.
+3. Tracing the query path: `queryIntentActivities` returns a
+   `Ljava/util/List;` host object that reports size()=32 and yields
+   distinct ResolveInfo objects — while the dexrt builtin empty-list
+   arm never fires at all (instrumentation confirmed zero hits).
+4. Root cause: the ovelo-CLI host override for queryIntentActivities
+   (which shadows the dexrt builtin) enumerated EVERY manifest activity
+   for any implicit query — the action-matching clause was only wired
+   for receivers; activities/services got `vec![]` as their filter
+   list, so the filter always passed. K-9 has ~32 activities, each
+   minted as a ResolveInfo; compose then builds one menu item per
+   entry, labeled by loadLabel's app-label fallback.
+5. Fix (398eb42a): activities/services now match through their manifest
+   intent filters like receivers — strict action matching for implicit
+   queries, lenient path kept for explicit-component/no-action queries
+   and other apps' launcher activities answering MAIN. Probe-verified:
+   menu.add now receives exactly the 3 real compose items per pass,
+   zero phantoms, and the strip shows ["Paste","Copy"] — matching the
+   Revyl truth shape.
+
+The cont.867 "key/label mismatch" observation is also explained: there
+never was a mismatch — the first item genuinely is Paste-keyed with
+id 16908320 hmm — no wait, that part stands: the paste item carried
+cut's android.R.id. Actually the id assignment in updateMenuItems is
+key-driven; the first-added item being Paste with id 16908320 means
+areEqual(key, CutKey) matched for the paste component OR the item
+order is [Cut,Copy,SelectAll] with labels read shifted. This residual
+oddity is cosmetic (the click path dispatches through the dex listener,
+not the id) and is recorded here as a minor open leaf: SelectAll's
+label extracting empty and the first item's id/label pairing suggest a
+remaining label-resolution or key-matching subtlety in the compose
+item build.
