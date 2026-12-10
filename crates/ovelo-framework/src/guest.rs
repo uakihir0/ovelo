@@ -2680,6 +2680,9 @@ impl GuestUi {
                 if let Some(ainfo) = vm.dex_view(anc) {
                     if !ainfo.visible {
                         hidden = true;
+                        if viewdbg() {
+                            eprintln!("[viewdbg] skip-culprit ancestor h{anc} {} alpha={}", ainfo.desc, ainfo.alpha);
+                        }
                         break;
                     }
                 }
@@ -2691,7 +2694,8 @@ impl GuestUi {
         }
         if hidden {
             if viewdbg() {
-                eprintln!("[viewdbg] skip-invisible {} h{h}", info.desc);
+                let why = if !info.visible { "own" } else { "ancestor" };
+                eprintln!("[viewdbg] skip-invisible {} h{h} why={why} alpha={}", info.desc, info.alpha);
             }
             return None;
         }
