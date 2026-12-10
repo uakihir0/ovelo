@@ -3259,6 +3259,25 @@ fn boxed_call(
         // stubbed to 0, making isLetterOrDigit false everywhere, so word
         // selection collapsed to a caret (long-press selected nothing —
         // k9-sel20: every codePointAt returned I32(0) during the hold).
+        "isSurrogatePair" if class == "Ljava/lang/Character;" => {
+            let hi = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
+            let lo = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            let yes = (0xD800..0xDC00).contains(&hi) && (0xDC00..0xE000).contains(&lo);
+            Some(Some(V::I32(yes as i32)))
+        }
+        "isHighSurrogate" | "isLowSurrogate" | "isSurrogate" if class == "Ljava/lang/Character;" => {
+            let c = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
+            let yes = match name {
+                "isHighSurrogate" => (0xD800..0xDC00).contains(&c),
+                "isLowSurrogate" => (0xDC00..0xE000).contains(&c),
+                _ => (0xD800..0xE000).contains(&c),
+            };
+            Some(Some(V::I32(yes as i32)))
+        }
+        "charCount" if class == "Ljava/lang/Character;" => {
+            let cp = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            Some(Some(V::I32(if cp >= 0x10000 { 2 } else { 1 })))
+        }
         "codePointAt" | "codePointBefore" if class == "Ljava/lang/Character;" => {
             let t = super::cs_text_arg(vm, args.first().copied().unwrap_or(V::Ref(0)));
             let units: Vec<u16> = ovelo_dex::utf16_units(&t);

@@ -1040,6 +1040,72 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, class, HostState::Millis(ms))))
         }
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
+        // Instant.atZone/atOffset — same zone-combination machinery as
+        // LocalDateTime's, just no local-time shift on input (instants
+        // are already absolute). 37 stub hits/wave.
+        ("Ljava/time/Instant;", "atZone" | "atOffset") => {
+            let ms = millis_of(vm, args[0]);
+            let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let zh = host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(ms + off),
+            );
+            if let V::Ref(zhh) = zh {
+                pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+            }
+            Some(Some(zh))
+        }
+        ("Ljava/time/Instant;", "plusMillis" | "plusSeconds" | "plusNanos" | "plus") => {
+            let ms = millis_of(vm, args[0]);
+            let amt = args.get(1).copied().map(i64v).unwrap_or(0);
+            let add = match name {
+                "plusMillis" => amt,
+                "plusSeconds" => amt * 1000,
+                "plusNanos" => amt.div_euclid(1_000_000),
+                // plus(amount, unit) — only the common milli/second
+                // units matter for app timers; others degrade to zero.
+                _ => amt * 1000,
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/time/Instant;",
+                HostState::Millis(ms + add),
+            )))
+        }
+        ("Ljava/time/Instant;", "minusMillis" | "minusSeconds" | "minus") => {
+            let ms = millis_of(vm, args[0]);
+            let amt = args.get(1).copied().map(i64v).unwrap_or(0);
+            let sub = match name {
+                "minusMillis" => amt,
+                "minusSeconds" => amt * 1000,
+                _ => amt * 1000,
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/time/Instant;",
+                HostState::Millis(ms - sub),
+            )))
+        }
+        ("Ljava/time/Instant;", "isBefore" | "isAfter" | "compareTo") => {
+            let a = millis_of(vm, args[0]);
+            let b = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let cmp = a.cmp(&b) as i32;
+            Some(Some(match name {
+                "isBefore" => V::I32((cmp == -1) as i32),
+                "isAfter" => V::I32((cmp == 1) as i32),
+                _ => V::I32(cmp),
+            }))
+        }
+        ("Ljava/time/Instant;", "equals") => {
+            let a = millis_of(vm, args[0]);
+            let b = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            Some(Some(V::I32((a == b) as i32)))
+        }
+        ("Ljava/time/Instant;", "hashCode") => {
+            let ms = millis_of(vm, args[0]);
+            Some(Some(V::I32((ms ^ (ms >> 32)) as i32)))
+        }
         ("Ljava/time/Instant;", "toString") => {
             // Java prints the fractional second in 3/6/9-digit groups
             // when nonzero — dropping it made distinct instants render
