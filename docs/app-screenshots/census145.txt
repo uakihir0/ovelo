@@ -1,0 +1,10 @@
+ca.vaults.randomlydie 1511
+io.jozo.prayerbook 1868
+com.password.monitor 131
+com.headi.app 232 wizard-unlocked
+com.anysoftkeyboard.languagepack.thai 1159
+com.github.librerandonaut.librerandonaut 574
+io.github.devhyper.openvideoeditor 107
+io.github.digitalvalut.logos 11731
+eu.opencloud.android 426
+x1125io.initdlight 230

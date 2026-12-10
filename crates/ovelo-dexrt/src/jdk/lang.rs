@@ -780,6 +780,129 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/lang/Runtime;" {
         runtime_call(vm, name, args)?
+    } else if class == "Ljava/lang/invoke/MethodHandles;" {
+        match name {
+            "lookup" => Some(Some(host(
+                vm,
+                "Ljava/lang/invoke/MethodHandles$Lookup;",
+                HostState::Empty,
+            ))),
+            // reflectAs is the inverse view — our handles already wrap
+            // the underlying member mirror, so this is a pass-through of
+            // the carried member.
+            "reflectAs" => {
+                let member = args.get(2).and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                });
+                Some(Some(member.unwrap_or(V::Ref(0))))
+            }
+            _ => None,
+        }
+    } else if class == "Ljava/lang/invoke/MethodHandles$Lookup;" {
+        match name {
+            // unreflect family: wrap the member mirror in a handle that
+            // carries it — invoke() unpacks and re-dispatches through the
+            // same path Method.invoke uses.
+            "unreflect" | "unreflectSpecial" | "unreflectConstructor" | "unreflectGetter"
+            | "unreflectSetter" => {
+                let member = args.get(1).copied().unwrap_or(V::Ref(0));
+                let cls = if name == "unreflectGetter" || name == "unreflectSetter" {
+                    "Ljava/lang/invoke/MethodHandle;"
+                } else {
+                    "Ljava/lang/invoke/MethodHandle;"
+                };
+                let hnd = host(vm, cls, HostState::Empty);
+                if let V::Ref(hh) = hnd {
+                    pseudo_set(vm, hh, P_DATA, member);
+                    // getter/setter handles are field mirrors — tag which
+                    // shape so invoke knows whether a value arg follows.
+                    pseudo_set(
+                        vm,
+                        hh,
+                        P_DATA2,
+                        V::I32(match name {
+                            "unreflectGetter" => 1,
+                            "unreflectSetter" => 2,
+                            _ => 0,
+                        }),
+                    );
+                }
+                Some(Some(hnd))
+            }
+            "findVirtual" | "findStatic" | "findSpecial" | "findConstructor"
+            | "findGetter" | "findSetter" => {
+                // Full name+type resolution is not wired here; mint a
+                // memberless handle whose invoke yields null rather than
+                // failing the call site outright.
+                Some(Some(host(vm, "Ljava/lang/invoke/MethodHandle;", HostState::Empty)))
+            }
+            _ => None,
+        }
+    } else if class == "Ljava/lang/invoke/MethodHandle;" {
+        match name {
+            "invoke" | "invokeExact" | "invokeBasic" => {
+                let hnd = args.first().copied().unwrap_or(V::Ref(0));
+                let (member, shape) = match hnd {
+                    V::Ref(h) => (
+                        pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)),
+                        pseudo_get(vm, h, P_DATA2).map(|v| i32v(v)).unwrap_or(0),
+                    ),
+                    _ => (V::Ref(0), 0),
+                };
+                let rest: Vec<V> = args.iter().skip(1).copied().collect();
+                match shape {
+                    // field getter: invoke(receiver) -> value
+                    1 => {
+                        // getter — the carried member is a Field mirror;
+                        // resolve its owner/name and read through the
+                        // same field-index path Field.get uses.
+                        let recv = rest.first().copied().unwrap_or(V::Ref(0));
+                        let out = field_read_through_mirror(vm, member, recv);
+                        Some(Some(out))
+                    }
+                    // field setter: invoke(receiver, value)
+                    2 => {
+                        let recv = rest.first().copied().unwrap_or(V::Ref(0));
+                        let val = rest.get(1).copied().unwrap_or(V::Ref(0));
+                        field_write_through_mirror(vm, member, recv, val);
+                        Some(None)
+                    }
+                    // method: invoke(receiver?, args...) — same routing as
+                    // Method.invoke but with spread arguments.
+                    _ => {
+                        let target = match rest.first() {
+                            Some(V::Ref(t)) => *t,
+                            _ => 0,
+                        };
+                        let argv: Vec<V> = rest.iter().skip(1).copied().collect();
+                        let res = match member {
+                            V::Ref(m) if m != 0 => {
+                                if let Some(mi) = meth_idx(vm, m) {
+                                    vm.invoke_method_mirror(mi, target, argv)
+                                } else {
+                                    Ok(None)
+                                }
+                            }
+                            _ => Ok(None),
+                        };
+                        match res {
+                            Ok(v) => Some(Some(v.unwrap_or(V::Ref(0)))),
+                            Err(e) => {
+                                // Mirror Method.invoke: surface the
+                                // failure as an InvocationTargetException.
+                                let t = vm.throw_builtin(
+                                    "Ljava/lang/reflect/InvocationTargetException;",
+                                    &format!("methodhandle invoke: {e}"),
+                                );
+                                return Err(t);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => None,
+        }
     } else if class == "Ljava/lang/Process;" {
         // Dead-process surface — see Runtime.exec for the semantics.
         match name {
@@ -4021,6 +4144,62 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
         }
         _ => None,
     })
+}
+
+/// Read a field through its mirror object (the MethodHandle field
+/// shape): mirrors carry owner/member strings in pseudo slots — resolve
+/// the field index and read the instance field, falling back to the
+/// static probe for null receivers.
+fn field_read_through_mirror(vm: &mut Vm, mirror: V, recv: V) -> V {
+    let V::Ref(fm) = mirror else { return V::Ref(0) };
+    let owner = pseudo_get(vm, fm, P_COMPONENT)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let member = s(vm, fm).unwrap_or_default();
+    if owner.is_empty() || member.is_empty() {
+        return V::Ref(0);
+    }
+    let fid = vm
+        .field_index_of(&owner, &member)
+        .map(|g| vm.canon_field(g));
+    match (fid, recv) {
+        (Some(f), V::Ref(oh)) if oh != 0 => match vm.heap.get(oh) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                fields.get(&f).copied().unwrap_or(V::Ref(0))
+            }
+            _ => V::Ref(0),
+        },
+        _ => vm
+            .probe_static_named(&owner, &member)
+            .or_else(|| crate::jdk::sfield(vm, &owner, &member, OBJ))
+            .unwrap_or(V::Ref(0)),
+    }
+}
+
+fn field_write_through_mirror(vm: &mut Vm, mirror: V, recv: V, val: V) {
+    let V::Ref(fm) = mirror else { return };
+    let owner = pseudo_get(vm, fm, P_COMPONENT)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let member = s(vm, fm).unwrap_or_default();
+    if owner.is_empty() || member.is_empty() {
+        return;
+    }
+    if let (Some(f), V::Ref(oh)) = (
+        vm.field_index_of(&owner, &member).map(|g| vm.canon_field(g)),
+        recv,
+    ) {
+        if oh != 0 {
+            if let Some(obj) = vm.heap.get_mut(oh) {
+                match obj {
+                    Obj::Instance { fields, .. } | Obj::Host { fields, .. } => {
+                        fields.insert(f, val);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {

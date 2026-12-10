@@ -14895,3 +14895,221 @@ screens, queued as its own item rather than deleted blind. Next:
 the entry-detail screen CTL gap (cont.1125 reframe) — verify whether
 the entry fragment uses a different layout or restructures the shared
 one; dex-side trace of the entry fragment's onViewCreated.
+||||||| 1b0a93b3
+## cont.1118 — bottom bar attribution + regression growth to 599
+
+1. Bottom bar = material TabLayout (0,744,360,768) flat-filled amber
+   0xfff57c00, resolving through attrs carrying BOTH background and
+   backgroundTint keys. Whether amber is design-correct for the light
+   theme is UNVERIFIED — production reference is dark-themed. Before
+   treating it as a bug, capture or read the light-theme production
+   appearance; if correct in light theme this is not a defect at all.
+2. Regression growth: ctl_icon_attr_chain_terminal_colors_regression
+   pins the green/amber/white attr chain terminals (599 tests green);
+   ctl_onmeasure_presence_probe confirms the material CTL carries a dex
+   onMeasure override plus getScrimVisibleHeightTrigger etc.
+3. CTL measure anatomy refined (kpfn72): the CTL is offered height
+   specs up to AT_MOST 136/141 — NOT hard-clamped to 64 — yet still
+   measures 64. So the collapse is INSIDE the CTL/dex content measure,
+   not the spec offer. The expansion driver must be content that
+   measures tall in production but small in our tree — strongest
+   suspect: the dex CTL onMeasure override computing differently, or
+   content views missing/mis-measured. This reframes cont.1096.
+
+## cont.1119 — CTL expansion driver FOUND: paddingTop=64dp on the content FrameLayout
+
+Static chain: the CTL content FrameLayout's paddingTop is
+`?attr/0x7f040005` -> ref 0x7f0700c5 -> ref 0x7f0701b2 -> dimen 64px.
+So the natural content height of the CTL is paddingTop(64) + icon(48)
++ margins(24) = ~136 — EXACTLY matching the AT_MOST 136/141 offers in
+the kpfn72 MEASDBG trace. The coordinator DOES offer the correct
+expanded height; the final 64 measure means the content measure chain
+fails to USE it: either (a) the padding attr resolution fails at
+runtime for these views (lp_px has the full theme-chain machinery but
+it has never been verified end-to-end for this chain — probe with
+OVELO_THEMEDBG and grep lp_px), or (b) the painted LinearLayout/
+imageview subtree in the live tree is a programmatic restructuring
+that does not carry the XML padding at all (the treedbg CTL subtree
+shows LinearLayout+imageview+RecyclerView, NOT the XML FrameLayout
+structure — verify whether the XML really contains that LinearLayout
+or the live tree diverges). NEXT PROBE: OVELO_THEMEDBG=1 + grep
+'lp_px' for the padding chain, plus MEASDBG result printing extended
+to output measured sizes for CTL/FrameLayout/LinearLayout/icon.
+
+## cont.1120 — STRUCTURAL DIVERGENCE: live CTL children don't match the XML
+
+The XML CTL (layout 0x7f0c0024) children: FrameLayout(parallax, icon
+pair) + MaterialToolbar(TextView). The LIVE CTL children (kpfn71 final
+dump): LinearLayout(imageview+RecyclerView) + MaterialToolbar +
+LinearProgressIndicator — the XML FrameLayout with the 48dp icon pair
+is ENTIRELY ABSENT from the live tree, and the LinearLayout present in
+the live CTL exists in the XML only OUTSIDE the coordinator (d2/d3
+under the root ConstraintLayout — ids 2131296362/2131296363). Two
+non-exclusive explanations: (a) dex code restructures the hierarchy at
+runtime (KeePassDX fragment moving the icon/title into material CTL's
+internal title layout — note material CTL 1.12 multiline-title does
+build an internal LinearLayout), or (b) ovelo's inflation mis-parents
+views around the custom ToolbarSpecial view or the trailing <include>.
+DECISIVE NEXT PROBE: VIEWDBG 'attach hX -> parent hY' lines for the
+ CTL subtree during inflation — if the LinearLayout is attached under
+the CTL at inflation time, the XML parse/depth accounting diverges; if
+it appears only later, dex restructuring is real and faithful, and the
+expansion question moves entirely to material's dex-side title logic.
+ALSO: the amber imageview h16820319-family carries NO src (no src=
+line in the extended treedbg) — it is not either XML pair member.
+
+## cont.1121 — MAJOR CORRECTION: runtime-inflated CTL content differs from static document() read
+
+kpfn66 VIEWDBG inflation sequence for layout 0x7f0c0024 (24 elems,
+CTL id 2131297208 — same id, so same logical screen): CTL d4 ->
+LinearLayout d5 (id 2131296613, horizontal, gravity center,
+layout_gravity bottom|center, collapseMode=parallax, paddingBottom
+36dp) -> THREE bold 32sp TextViews d6 (textColor attrs 2130968865 /
+2130968872 / 2130968873 — the green/amber/x family) -> MaterialToolbar
+d5. NO FrameLayout, NO imageview pair in the runtime inflation! The
+static document() read of 0x7f0c0024 showed a different structure
+(FrameLayout + image pair) — so either (a) the resource has multiple
+configuration variants and document() vs the runtime pick different
+ones, or (b) the ctlstruct dump read a stale/wrong element list.
+CONSEQUENCE: the earlier 'XML pair' attribution chain needs re-
+baselining against the RUNTIME-inflated variant — the three big bold
+TextViews are probably the expanded-header title/content that should
+drive the expanded height (32sp text ~42px xN + padding 36). The
+amber imageview in the live CTL is not visible in this inflation
+sequence at all — check whether it inflates in a later pass or is
+programmatically added by the fragment. NEXT: dump all 24 elems of the
+runtime 0x7f0c0024 inflation in order (the kpfn66 log has them —
+extract the contiguous sequence) and diff against the live treedbg
+subtree member by member.
+
+## cont.1122 — correction of cont.1121: the pair IS in the runtime inflation
+
+Re-extraction of the kpfn66 runtime inflation sequence for layout
+0x7f0c0024 with correct regex: the CTL DOES contain d5 FrameLayout ->
+d6 AppCompatImageView id=0x7f09006e (the slash, 2131296366) + d6 key
+imageview + d5 MaterialToolbar — the static document() read was right
+all along; the LinearLayout+three-TextViews sequence belongs to a
+DIFFERENT layout that happens to contain a same-named CTL class (id
+collision in my earlier reading). CONT.1121 IS RETRACTED. Restored
+position: the XML pair inflates into the tree; the live-treedbg CTL
+subtree print (12 lines) did not show the FrameLayout because of
+truncation or z-order — verify by printing the FULL CTL subtree. The
+LinearLayout inside the live CTL is confirmed absent from inflation,
+so it IS added dex-side (material CTL internals or fragment). NEXT:
+full CTL subtree print from kpfn71/69 beyond the 12-line truncation —
+the FrameLayout+pair must be somewhere; if present with frame=None or
+vis issues, the measure/visibility lane for the parallax-collapseMode
+child is the suspect.
+
+## cont.1123 — full CTL subtree verified: XML FrameLayout+pair genuinely absent from live tree
+
+kpfn71 full CTL subtree (no truncation): children are exactly
+LinearLayout(amber-imageview+RecyclerView) + MaterialToolbar +
+LinearProgressIndicator(vis=0). The XML FrameLayout with the icon
+pair — which IS inflated per kpfn66 — is NOT in the live CTL at all.
+Since inflation creates it and the live tree lacks it, dex-side
+restructuring removes/reparents it: strongest candidate is the
+KeePassDX fragment setup calling findViewById on the pair and the
+material CTL collapsing logic, OR the parallax-collapseMode FrameLayout
+being incorrectly dropped by ovelo's own view management (check
+removeView/detach traces — none instrumented yet). The amber
+imageview inside the programmatic LinearLayout carries no src — it is
+not a pair member. NEXT INSTRUMENTATION: log removeView/detach/
+addView calls involving CTL descendants (new REMOVEDBG flag or extend
+VIEWDBG), plus print P_IMAGE Ref-desc for imageviews whose src is not
+I32 (the pair members may carry drawable refs rather than res ids).
+This is the sharpest open question: where do the inflated pair and
+their FrameLayout go?
+
+## cont.1124 — BREAKTHROUGH: the entry detail renders CORRECTLY at dump 77, then a rebuild breaks it
+
+kpfn71 dump 77: the entry detail screen is CORRECT — AppBarLayout
+(0,0,360,136) EXPANDED, CTL 136, FrameLayout 136, the icon pair at
+frame (156,76,204,124) — EXACTLY the kicker's reference frame — with
+src=slash/key. At dump 78 the AppBar is a DIFFERENT instance
+(h336xxxxx family vs h27xxx) at 64px collapsed. So the correct
+expanded tree is built first and then DESTROYED/REPLACED by a broken
+regeneration — this reframes the entire CTL problem: it is NOT a
+measure-computation bug at root, but a tree-regeneration bug. The
+collapsed generation measures 64 because of whatever differs in the
+rebuild (fewer/different children, missing padding resolution, or a
+different layout). THE SHARPEST QUESTIONS NOW: (1) what triggers the
+rebuild between dumps 77 and 78 — fragment re-transaction, data-load
+callback, or the input script cascade; (2) does the final collapsed
+generation inflate from the same layout — if yes, why do its children
+differ (LinearLayout+RecyclerView vs FrameLayout+pair); (3) is the
+77-generation the SAME screen or a transient — check dump 76/77 text
+content for NestedEntry. Probes: grep the kpfn71 log around the 77/78
+boundary for fragment/transaction/attach lines; print dump 76 and 77
+root/child summaries. If the rebuild is dex-driven and correct in
+production, then the divergence is in WHAT the rebuild inflates —
+possibly the fragment re-inflating with a different (broken) layout
+variant or the include-merge lane dropping content on the second
+inflation.
+
+## cont.1125 — CRITICAL REFRAME: dump77 is the UNLOCK screen, not entry detail
+
+Text extraction per dump: dump77 = UNLOCK screen (nested1.kdbx /
+Unlock) rendering CORRECTLY with expanded CTL 136 + icon pair at
+(156,76)-(204,124); dump95/final = ENTRY detail (NestedEntry) with the
+collapsed 64px band. NO regeneration bug — the unlock screen's CTL
+inflates correctly and the entry detail's does not; they are different
+screens/fragments. The kicker's reference frame (156,76)-(204,124)
+matches the UNLOCK screen's correct layout. New sharp questions:
+(1) does the unlock screen's icon actually PAINT the green circle +
+glyphs now — the tree is right, so verify the paint (screenshot the
+unlock screen before navigation — the input script can stop after
+waitidle; or read the earliest capture); (2) does the entry detail
+use a DIFFERENT layout resource than the unlock screen — the inflation
+of the entry detail's CTL never shows the FrameLayout+pair, so either
+a different layout or a fragment that builds content programmatically;
+(3) if they share the layout, the divergence is fragment setup — the
+entry fragment may restructure. PROBE: capture the unlock screen
+pre-navigation (short input script variant), census the icon region
+for green 0xff43a047 — the kicker's failing-first test may already be
+close to satisfiable on that screen, and the entry-detail gap is a
+separate item.
+
+## cont.1126 — vault-picker capture + census ambiguity resolved
+
+kpfn73 (evidence committed: keepassdx-vault-picker-kpfn73.png) is the
+VAULT PICKER, not the password unlock form — the waitidle-only script
+never navigates. It still evidences: (1) the KeePassDX Pro wordmark
+renders correctly in green/amber; (2) the URI vertical-wrap overlap is
+clearly visible in rows 2-4 (two-line overlapping text — the queue
+item is real and visible); (3) the earlier green/amber census of the
+icon region was contaminated by the wordmark text glyphs — inconclusive
+for the icon. OPEN: capture the actual password-unlock form (input
+script: clickview nested1 then waitidle) and census (156,76)-(204,124)
+there — the tree at kpfn71-dump77 was correct, so the paint question
+is the only open piece for the unlock screen; the entry-detail gap
+remains a separate item (different fragment, possibly different
+layout).
+
+## cont.1127 — UNLOCK FORM ICON CORRECT: green circle + white key + amber slash all paint
+
+kpfn74 evidence (keepassdx-unlock-form-icon-correct-kpfn74.png): the
+password-unlock form renders the canonical icon composition — green
+circle + white key + amber slash visible inside — matching production
+screen3. The kicker's core icon-region ask is effectively satisfied on
+this screen: the tree is correct (expanded CTL, pair at the reference
+frame) and the paint is correct. Remaining artifacts visible on the
+same screen: label text overlap (faint duplicates above the field
+boxes — the title-duplicate/baseline family), white fragments near the
+title text, Hardware key row overlap. THE ENTRY-DETAIL screen gap is
+now the single remaining CTL-family item: its fragment builds or
+restructures differently (cont.1125). The regression-test ask: pin
+via census assertions on a scripted unlock-form probe run (harness
+work — the existing probe infra is unit-test-in-process, a pixel
+census needs the windowed run; consider a treedbg-based structural
+assertion instead: expanded CTL height > 100 AND pair frames at
+48x48 — implementable as a host-side integration probe).
+cont.5513 — MILESTONE: first complete census pass finished (2155/2155
+  pool exhausted, ever-rendered 2073 = 96.2%). Pass 2 begins at wave146
+  with the accumulated fixes + extended wizard script + 1200 ceiling.
+  com.password.monitor regression verdict: TRUE regression (131
+  reproducible at 40s vs best 383) — NPE null receiver Object.getClass
+  in MainActivity.onCreate with arg=I32(0) = scalar-in-reference-slot =
+  some arm returning integer zero for an object-typed result; lifecycle
+  completes and window opens at 131. Unbisected; suspect pool includes
+  recent bean batches.
