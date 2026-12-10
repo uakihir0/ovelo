@@ -1,0 +1,24 @@
+com.szchoiceway.aios.bridge 387
+com.anysoftkeyboard.languagepack.belarusian 276
+de.bulling.barcodebuddyscanner 271
+net.sourceforge.solitaire_cg 295
+com.serwylo.babybook 267
+com.werdeil.lyriondashboard 267
+eu.domob.shopt2 877
+org.secuso.privacyfriendlypausinghealthily 737
+com.stoptheballs 10829
+life.furrer.m9 281
+se.arctosoft.vault 353
+app.starlingmap 485 wizard-unlocked
+com.github.ashutoshgngwr.tenbitclockwidget 267
+org.mcxa.zephyrlogger 586
+v4lpt.vpt.f006.yxn 1034
+app.fedilab.openmaps 0
+com.geovnn.vapetools 213
+com.anysoftkeyboard.languagepack.brazilian 338 wizard-unlocked
+net.oblivion.wipe 396
+app.slauncher 212
+fr.nocle.passegares 265
+io.coinos.fdroid 2549
+ch.ihdg.calendarcolor 203
+com.paperknifeplus.app 205

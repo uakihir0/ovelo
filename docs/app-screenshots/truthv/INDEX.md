@@ -110,3 +110,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.rechnen.app wave182: diff=0.727 ref_cov=0.232 cap_cov=0.393
 - org.billthefarmer.accordion wave183: diff=0.201 ref_cov=0.370 cap_cov=0.722
 - io.keepalive.android wave184: diff=0.610 ref_cov=0.201 cap_cov=0.489
+- com.serwylo.babybook wave185: diff=0.320 ref_cov=0.791 cap_cov=0.549
