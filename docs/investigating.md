@@ -15379,3 +15379,30 @@ code files need real conflict resolution.
 **Next concrete step**: extend the oval lane's bg res chase with the
 P_BACKGROUND_DRAWABLE -> P_BGRES hop, and verify at runtime with a
 contentlane dump whether the radius reaches the CTL icon view.
+
+## cont.1057 — bg-drawable chase extended; white box emerges beside amber square
+
+Landed: the oval lane's bg res chase now consults P_BACKGROUND_DRAWABLE
+-> P_BGRES (the getBackground materialization path). 588+1 green.
+
+Verification kpfn30 MIXED: amber square persists AND a new WHITE
+rectangle is now visible adjacent to it in the toolbar (was invisible
+or absent before). Reading: the white-glyph imageview (no background,
+src=white vector) now paints a white box — meaning the radius/render
+changes altered what shows, or the second imageview's tint lane broke.
+The amber+white pair side by side matches the layout's two stacked
+imageviews: the amber one with ripple bg and the white one without.
+
+Hardening read of the whole thread: the CTL icon area defects are a
+COMPOUND of (a) bg ripple mining painting a box instead of circle, (b)
+vector glyphs rendering as solid boxes in the image-view bitmap lane
+despite the standalone raster lane being proven correct — the image
+view content pipeline must differ from render_vector (scale/bounds
+handling). The next decisive probe: contentlane pixel dump at the icon
+coordinates measuring alpha coverage INSIDE the amber box — if uniform
+ff, the bitmap lane fell back to a silhouette fill; compare with the
+row icons which render sparse.
+
+Cost note: each probe cycle is ~2min; this thread has consumed many.
+Consider prioritizing OTP ring / title baseline / URI degeneracy items
+which may yield faster, then returning here with the contentlane probe.
