@@ -8060,9 +8060,16 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 } else if c == ' ' {
                     "+".into()
                 } else {
-                    let mut b = vec![];
-                    c.encode_utf8(&mut b);
-                    b.iter().map(|x| format!("%{x:02X}")).collect()
+                    // encode_utf8 needs a real 4-byte slice — an empty
+                    // vec's zero-length buffer panicked the main thread
+                    // on any URL containing '~' or non-ASCII (OsmAnd's
+                    // index-download URLs, cont.1302 follow-up).
+                    let mut b = [0u8; 4];
+                    c.encode_utf8(&mut b)
+                        .as_bytes()
+                        .iter()
+                        .map(|x| format!("%{x:02X}"))
+                        .collect()
                 }
             })
             .collect::<String>()
@@ -16368,6 +16375,23 @@ mod stream_forward_tests {
             ),
             other => panic!("socket host object missing: {other:?}"),
         }
+    }
+
+    // OsmAnd boot regression: URLEncoder.encode panicked the main thread
+    // on any input containing '~' or non-ASCII — the percent-encode arm
+    // passed an empty vec as the encode_utf8 buffer (encode_utf8 needs a
+    // real 4-byte slice). DownloadOsmandIndexesHelper builds index URLs
+    // through it, so the whole boot died in the download lane.
+    #[test]
+    fn urlencoder_encode_tilde_and_unicode_does_not_panic() {
+        let mut vm = bare_vm();
+        let input = jstr(&mut vm, "a~b c\u{4e2d}");
+        let out = url_codec(&mut vm, "encode", &[input]).flatten();
+        let Some(encoded) = out.and_then(|v| sv(&mut vm, v)) else {
+            panic!("encode must answer a string");
+        };
+        // java URLEncoder: alnum + .-*_ safe, space -> '+', rest %XX utf-8
+        assert_eq!(encoded, "a%7Eb+c%E4%B8%AD");
     }
 
     // fossify Calculator regression: guest code invokes `format` through

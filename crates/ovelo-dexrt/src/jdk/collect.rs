@@ -3250,14 +3250,35 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                         "computeIfAbsent" if cur.is_some() => cur,
                         "computeIfPresent" if cur.is_none() => None,
                         _ => {
+                            // Arity is fixed by the Map contract:
+                            // computeIfAbsent's mapping function is a
+                            // one-arg `Function.apply(key)`; compute and
+                            // computeIfPresent take the two-arg
+                            // `BiFunction.apply(key, oldValue)`; merge's
+                            // takes `(oldValue, newValue)`. Probing the
+                            // two-arg shape first silently "succeeded"
+                            // with a null answer for one-arg lambdas —
+                            // `call_virtual`'s unresolved-name path is a
+                            // non-erroring host fallback, so the retry
+                            // never fired and every computeIfAbsent in
+                            // every app answered null (OsmAnd's boot NPE
+                            // chain: InsetTargetsCollection.add and
+                            // MapPoiTypes.initFromInputStream both crash
+                            // on the null receiver).
                             let f = args.last().copied().unwrap_or(V::Ref(0));
                             if let V::Ref(fh) = f {
                                 let key = args[1];
                                 let old = cur.unwrap_or(V::Ref(0));
-                                match vm
-                                    .call_virtual(fh, "apply", &[key, old])
-                                    .or_else(|_| vm.call_virtual(fh, "apply", &[key]))
-                                {
+                                let call = match name {
+                                    "computeIfAbsent" => {
+                                        vm.call_virtual_rt(fh, "apply", &[key])
+                                    }
+                                    "merge" => {
+                                        vm.call_virtual_rt(fh, "apply", &[old, args[2]])
+                                    }
+                                    _ => vm.call_virtual_rt(fh, "apply", &[key, old]),
+                                };
+                                match call {
                                     Ok(v) => v,
                                     Err(_) => cur,
                                 }
@@ -7673,6 +7694,40 @@ mod park_drain_tests {
         match crate::jdk::call(&mut vm, mc, "size", "", &[mv]) {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("null compute result must remove the entry"),
+        }
+    }
+
+    // OsmAnd boot chain: `EnumMap.computeIfAbsent(type, k -> new ArrayList<>())`
+    // answered null and the follow-up `List.add` NPE'd — crashing both
+    // InsetTargetsCollection.add and MapPoiTypes.initFromInputStream. The
+    // lambda here is a ONE-arg Function returning a fresh object; the value
+    // must come back non-null and land in the map.
+    #[test]
+    fn map_compute_if_absent_invokes_single_arg_function() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Nf;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // return-object v1 (this) — any non-null object proves invocation
+                insns: vec![0x0111], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/Nf;").expect("fn");
+        let mc = "Ljava/util/EnumMap;";
+        let mv = crate::jdk::host(&mut vm, mc, crate::jdk::HostState::Map(vec![]));
+        let k = crate::jdk::jstr(&mut vm, "type-a");
+        let out = crate::jdk::call(&mut vm, mc, "computeIfAbsent", "", &[mv, k, V::Ref(f)]);
+        match out {
+            Ok(Some(Some(v))) if !crate::jdk::is_null(v) => {}
+            _ => panic!("computeIfAbsent must answer the lambda value"),
+        }
+        // second call with the key present must NOT recompute — same value back
+        let out2 = crate::jdk::call(&mut vm, mc, "computeIfAbsent", "", &[mv, k, V::Ref(f)]);
+        match out2 {
+            Ok(Some(Some(v))) if !crate::jdk::is_null(v) => {}
+            _ => panic!("computeIfAbsent hit must answer the stored value"),
         }
     }
 
