@@ -1053,6 +1053,58 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
         ("Ljava/time/Instant;", "now") => Some(Some(host(vm, class, HostState::Millis(now_ms())))),
+        // YearMonth — stored as millis at the first day of the month
+        // (UTC-neutral civil math; the type carries no zone).
+        ("Ljava/time/YearMonth;", "now") => {
+            let (y, m, _d) = civil_from_days(now_ms().div_euclid(86_400_000));
+            Some(Some(host(
+                vm,
+                class,
+                HostState::Millis(days_from_civil(y, m, 1) * 86_400_000),
+            )))
+        }
+        ("Ljava/time/YearMonth;", "of") => {
+            let y = args.first().copied().map(i32v).unwrap_or(1970) as i64;
+            let m = args.get(1).copied().map(i32v).unwrap_or(1) as i64;
+            Some(Some(host(
+                vm,
+                class,
+                HostState::Millis(days_from_civil(y, m, 1) * 86_400_000),
+            )))
+        }
+        ("Ljava/time/YearMonth;", "getYear") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(y as i32)))
+        }
+        ("Ljava/time/YearMonth;", "getMonthValue") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (_y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(m as i32)))
+        }
+        ("Ljava/time/YearMonth;", "plusMonths" | "minusMonths") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let delta = i64v(args.get(1).copied().unwrap_or(V::I64(0)))
+                * if name == "minusMonths" { -1 } else { 1 };
+            let (y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            let total = (y * 12 + (m - 1)) + delta;
+            let ny = total.div_euclid(12);
+            let nm = total.rem_euclid(12) + 1;
+            Some(Some(host(
+                vm,
+                class,
+                HostState::Millis(days_from_civil(ny, nm, 1) * 86_400_000),
+            )))
+        }
+        ("Ljava/time/YearMonth;", "atDay") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let day = i32v(args.get(1).copied().unwrap_or(V::I32(1))) as i64;
+            Some(Some(host(
+                vm,
+                "Ljava/time/LocalDate;",
+                HostState::Millis(ms + (day - 1) * 86_400_000),
+            )))
+        }
         ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond" | "parse") => {
             let ms = if name == "parse" {
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();

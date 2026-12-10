@@ -2829,6 +2829,60 @@ pub(crate) fn call(
             "getCookie" => Some(Some(V::Ref(0))),
             _ => Some(Some(V::I32(1))),
         }
+    } else if class == "Landroid/webkit/URLUtil;" {
+        match name {
+            // isValidUrl: the platform accepts anything with a scheme
+            // and a non-empty authority-ish tail; apps gate user input
+            // on it, so a reasonable structural check is the contract.
+            "isValidUrl" => {
+                let u = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .or_else(|| sv(vm, args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                let valid = u.contains("://")
+                    && u.split("://").next().map(|p| !p.is_empty()).unwrap_or(false)
+                    && u.split("://").nth(1).map(|p| !p.is_empty()).unwrap_or(false);
+                Some(Some(V::I32(valid as i32)))
+            }
+            "isNetworkUrl" => {
+                let u = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .or_else(|| sv(vm, args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                Some(Some(V::I32(
+                    (u.starts_with("http://") || u.starts_with("https://")) as i32,
+                )))
+            }
+            "isHttpUrl" | "isHttpsUrl" => {
+                let u = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .or_else(|| sv(vm, args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                let want = if name == "isHttpUrl" { "http://" } else { "https://" };
+                Some(Some(V::I32(u.starts_with(want) as i32)))
+            }
+            "isFileUrl" => {
+                let u = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .or_else(|| sv(vm, args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                Some(Some(V::I32(u.starts_with("file://") as i32)))
+            }
+            "isContentUrl" => {
+                let u = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .or_else(|| sv(vm, args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                Some(Some(V::I32(u.starts_with("content://") as i32)))
+            }
+            "guessUrl" => {
+                let u = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .or_else(|| sv(vm, args.first().copied().unwrap_or(V::Ref(0))))
+                    .unwrap_or_default();
+                let out = if u.contains("://") {
+                    u
+                } else {
+                    format!("http://{u}")
+                };
+                Some(Some(jstr(vm, &out)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/webkit/MimeTypeMap;" {
         fn mime_of(ext: &str) -> Option<&'static str> {
             Some(match ext {

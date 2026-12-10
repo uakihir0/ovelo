@@ -1334,7 +1334,22 @@ pub(crate) fn call(
                     HostState::List(if matches!(addr, V::Ref(0)) { vec![] } else { vec![addr] }),
                 )))
             }
+            // Static lookup-by-name: the host's outbound interface is
+            // the one real answer; any name resolves to it because the
+            // interface NAME is a host detail apps only use as a key.
+            "getByName" | "getByIndex" => {
+                let local = std::net::UdpSocket::bind("0.0.0.0:0")
+                    .and_then(|s2| {
+                        s2.connect("8.8.8.8:80")?;
+                        s2.local_addr()
+                    })
+                    .map(|a| a.ip().to_string())
+                    .unwrap_or_else(|_| "127.0.0.1".into());
+                let addr = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(local));
+                Some(Some(host(vm, "Ljava/net/NetworkInterface;", HostState::Slot(addr))))
+            }
             "getName" | "getDisplayName" => Some(Some(jstr(vm, "en0"))),
+            "getHardwareAddress" => Some(Some(V::Ref(0))),
             "isUp" | "isLoopback" | "isVirtual" => Some(Some(V::I32(
                 (name == "isUp") as i32,
             ))),
@@ -15328,6 +15343,64 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
         "getApplicationProtocol" => Some(Some(jstr(vm, ""))),
         "getHandshakeApplicationProtocol" => Some(Some(V::Ref(0))),
         "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
+        // MulticastSocket beans — multicast routing is absent on this
+        // host surface, so join/leave are no-ops and the TTL/loopback/
+        // buffer knobs round-trip as pure connection state. The honest
+        // answer to "did multicast happen" stays no-traffic at receive.
+        "setReceiveBufferSize" => {
+            if let Some(&V::Ref(this)) = args.first() {
+                pseudo_set(vm, this, u32::MAX - 5122, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(None)
+        }
+        "getReceiveBufferSize" => Some(Some(match args.first() {
+            Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5122).unwrap_or(V::I32(64 * 1024)),
+            _ => V::I32(64 * 1024),
+        })),
+        "setSendBufferSize" => {
+            if let Some(&V::Ref(this)) = args.first() {
+                pseudo_set(vm, this, u32::MAX - 5123, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(None)
+        }
+        "getSendBufferSize" => Some(Some(match args.first() {
+            Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5123).unwrap_or(V::I32(64 * 1024)),
+            _ => V::I32(64 * 1024),
+        })),
+        "setTimeToLive" => {
+            if let Some(&V::Ref(this)) = args.first() {
+                pseudo_set(vm, this, u32::MAX - 5119, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getTimeToLive" => Some(Some(match args.first() {
+            Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5119).unwrap_or(V::I32(1)),
+            _ => V::I32(1),
+        })),
+        "setLoopbackMode" => {
+            if let Some(&V::Ref(this)) = args.first() {
+                pseudo_set(vm, this, u32::MAX - 5120, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(None)
+        }
+        "getLoopbackMode" => Some(Some(match args.first() {
+            Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5120).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
+        "joinGroup" | "leaveGroup" | "setInterface" | "setNetworkInterface" => Some(None),
+        // getLocalAddress: the socket's real local bind address — same
+        // answer the interface enumeration gives.
+        "getLocalAddress" | "getInterface" => {
+            let local = std::net::UdpSocket::bind("0.0.0.0:0")
+                .and_then(|s2| {
+                    s2.connect("8.8.8.8:80")?;
+                    s2.local_addr()
+                })
+                .map(|a| a.ip().to_string())
+                .unwrap_or_else(|_| "127.0.0.1".into());
+            Some(Some(host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(local))))
+        }
+        "getNetworkInterface" => Some(Some(host(vm, "Ljava/net/NetworkInterface;", HostState::Empty))),
         _ => return Ok(None),
     })
 }

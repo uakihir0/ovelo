@@ -79,3 +79,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.theme.israel64 wave163: diff=0.393 ref_cov=0.351 cap_cov=0.652
 - net.opendsp.x4x4 wave164: diff=0.311 ref_cov=0.265 cap_cov=0.404
 - net.opendsp.x4x4 wave164: diff=0.311 ref_cov=0.265 cap_cov=0.404
+- app.chompass wave165: diff=0.308 ref_cov=0.150 cap_cov=0.494
+- org.secuso.privacyfriendlytapemeasure wave165: diff=0.555 ref_cov=0.297 cap_cov=0.484
