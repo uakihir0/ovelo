@@ -19986,6 +19986,28 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // its data field, scaled is unnecessary — guests use this for
         // already-complex dimensions. Static applyDimension falls out of
         // the same densityless host metrics the inflater uses.
+        // AOSP getFloat() is literally Float.intBitsToFloat(data) — the
+        // object carries float bits in the same int field dimensions use.
+        ("Landroid/util/TypedValue;", "getFloat") => {
+            let data = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => {
+                        let keys = vm.field_keys_named("data", "I");
+                        match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                keys.iter().find_map(|(_, k)| fields.get(k).copied())
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::F32(f32::from_bits(data as u32))))
+        }
         ("Landroid/util/TypedValue;", "getDimension") => {
             let data = args
                 .first()
@@ -21333,6 +21355,7 @@ fn graphics_call(
         // instead of stubbing out (3 apps/wave in the census mine).
         ("Landroid/graphics/fonts/Font$Builder;", "<init>")
         | ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
+        | ("Landroid/graphics/Typeface$Builder;", "<init>")
         | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>") => Some(None),
         // The setter family is FLUENT — every one returns the builder
         // receiver for chaining (AOSP signatures). Answering void drops
@@ -21344,6 +21367,10 @@ fn graphics_call(
         | ("Landroid/graphics/fonts/Font$Builder;", "setFontVariationSettings")
         | ("Landroid/graphics/fonts/FontFamily$Builder;", "addFont")
         | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setStyle")
+        | ("Landroid/graphics/Typeface$Builder;", "setWeight")
+        | ("Landroid/graphics/Typeface$Builder;", "setItalic")
+        | ("Landroid/graphics/Typeface$Builder;", "setFontVariationSettings")
+        | ("Landroid/graphics/Typeface$Builder;", "setFallback")
         | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setSystemFallback") => {
             // weight/slant configuration is dropped — custom fonts
             // render as the default typeface here regardless — but the
@@ -21352,6 +21379,10 @@ fn graphics_call(
         }
         ("Landroid/graphics/fonts/Font$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
+        }
+        ("Landroid/graphics/Typeface$Builder;", "build") => {
+            // Same createFromAsset posture — the default typeface.
+            Some(Some(host(vm, "Landroid/graphics/Typeface;", HostState::Empty)))
         }
         ("Landroid/graphics/fonts/Font;", "getWeight")
         | ("Landroid/graphics/fonts/Font;", "getSlant")

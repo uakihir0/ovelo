@@ -995,6 +995,39 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         "getHour" => Some(Some(V::I32(h as i32))),
         "getMinute" => Some(Some(V::I32(mi as i32))),
         "getSecond" => Some(Some(V::I32(sec as i32))),
+        // withX replaces one civil field of the zoned-local reading and
+        // recombines — the zone offset pseudo must carry over or later
+        // toInstant calls would read the host zone instead.
+        "withYear" | "withMonth" | "withDayOfMonth" | "withHour" | "withMinute"
+        | "withSecond" => {
+            let v = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let (ny, nmo, nd, nh, nmi, nsec) = match name {
+                "withYear" => (v, mo, d, h, mi, sec),
+                "withMonth" => (y, v, d, h, mi, sec),
+                "withDayOfMonth" => (y, mo, v, h, mi, sec),
+                "withHour" => (y, mo, d, v, mi, sec),
+                "withMinute" => (y, mo, d, h, v, sec),
+                _ => (y, mo, d, h, mi, v),
+            };
+            let local = days_from_civil(ny, nmo, nd) * 86_400_000
+                + nh * 3_600_000
+                + nmi * 60_000
+                + nsec * 1000;
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(local));
+            if let (V::Ref(zhh), Some(V::Ref(srch))) = (zh, args.first().copied()) {
+                if let Some(off) = pseudo_get(vm, srch, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                }
+            }
+            Some(Some(zh))
+        }
+        "getDayOfWeek" => {
+            // Civil weekday of the local reading — java.time DayOfWeek
+            // ordinal is ISO (Monday=1); epoch day 0 was a Thursday.
+            let days = ms.div_euclid(86_400_000);
+            let iso = (days + 3).rem_euclid(7) + 1;
+            Some(Some(day_of_week_obj(vm, iso)))
+        }
         "plusDays" | "minusDays" => {
             let sign = if name.starts_with("plus") { 1 } else { -1 };
             Some(Some(host(
