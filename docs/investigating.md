@@ -19534,3 +19534,22 @@ at raster_path_to_bitmap for bitmaps ≥64px (matrixdbg print) and
 compare against the vector's expected viewport scale — one probe
 answers it. This is now the single sharpest lead for both the 96x96
 silhouette and the residual solid-box family.
+
+## cont.1084 — matdbg negative: paths never reach the big-bitmap rasterizer
+
+matdbg count ZERO in kpfn49 — no CanvasOp::Path ever rasterizes into a
+>=64px bitmap, yet the 96x96 bitmaps exist solid-white. Therefore the
+white content does NOT come from path rasterization at all. RESHAPED
+MECHANISM (high confidence): the vector-tinting idiom floods the
+backing bitmap with the tint color and relies on a SRC_IN/porter-duff
+masking step to cut the flood down to the glyph shape. PaintState
+blend_mode implements ONLY the CLEAR mode — SRC_IN/SRC_ATOP are
+unimplemented in the dex-side bitmap composite lane, so the initial
+solid flood survives intact: white floods yield the white 96x96
+silhouettes, amber floods yield the amber boxes. This SINGLE root
+unifies both artifact families. NEXT concrete step: implement the
+porter-duff SRC_IN family in the dex-side composite lane
+(blend_paint_px + the rect/bitmap composite paths) — the mask
+multiplies destination alpha by source coverage; failing-first
+regression: fill bitmap white, draw small glyph path with SRC_IN
+paint, assert outside-glyph pixels return to transparent.

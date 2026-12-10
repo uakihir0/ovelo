@@ -591,6 +591,22 @@ fn raster_path_to_bitmap(
     if bw == 0 || bh == 0 {
         return;
     }
+    if crate::dbg_flag("OVELO_MATDBG") && bw >= 64 {
+        let flat: Vec<f32> = cmds.iter().flat_map(|c| match c {
+            PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => vec![*x, *y],
+            _ => vec![],
+        }).collect();
+        let (minx, maxx, miny, maxy) = if flat.len() >= 4 {
+            let xs: Vec<f32> = flat.iter().step_by(2).copied().collect();
+            let ys: Vec<f32> = flat.iter().skip(1).step_by(2).copied().collect();
+            (xs.iter().cloned().fold(f32::INFINITY, f32::min), xs.iter().cloned().fold(f32::NEG_INFINITY, f32::max),
+             ys.iter().cloned().fold(f32::INFINITY, f32::min), ys.iter().cloned().fold(f32::NEG_INFINITY, f32::max))
+        } else { (0.0, 0.0, 0.0, 0.0) };
+        eprintln!(
+            "[matdbg] bmp{bw}x{bh} m=[{:.2},{:.2},{:.2},{:.2},{:.2},{:.2}] pathbbox=({:.1},{:.1})-({:.1},{:.1}) color={:08x} cmds={}",
+            m[0], m[1], m[2], m[3], m[4], m[5], minx, miny, maxx, maxy, paint.argb as u32, cmds.len()
+        );
+    }
     let contours = flatten_path_cmds(cmds, m);
     if contours.is_empty() {
         return;
