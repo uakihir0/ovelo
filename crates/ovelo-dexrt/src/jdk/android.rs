@@ -22403,6 +22403,26 @@ fn graphics_call(
             )))
         }
         ("Landroid/graphics/Color;", "alpha" | "red" | "green" | "blue") => {
+            // Static form takes the packed int as args[0]; the API-26
+            // instance form carries a value-object receiver and answers
+            // a float fraction. Discriminate on the receiver shape.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                if h != 0 {
+                    if let Some(Obj::Host {
+                        state: HostState::Slot(V::I32(c)),
+                        ..
+                    }) = vm.heap.get(h)
+                    {
+                        let shift = match name {
+                            "alpha" => 24,
+                            "red" => 16,
+                            "green" => 8,
+                            _ => 0,
+                        };
+                        return Ok(Some(Some(V::F32(((*c >> shift) & 0xff) as f32 / 255.0))));
+                    }
+                }
+            }
             let c = i32v(args[0]);
             Some(Some(V::I32(match name {
                 "alpha" => (c >> 24) & 0xff,
@@ -22537,7 +22557,43 @@ fn graphics_call(
                 + 0.0722 * lin(color & 0xff);
             Some(Some(V::F64(lum)))
         }
-        ("Landroid/graphics/Color;", "valueOf") => Some(Some(V::Ref(0))),
+        ("Landroid/graphics/Color;", "valueOf") => {
+            // Color instances are sRGB value objects. The int overload
+            // carries the packed color verbatim; the float-components
+            // overloads pack per AOSP (round, clamp 0..255, opaque or
+            // explicit alpha).
+            let packed: i32 = match args.get(1).copied() {
+                Some(V::I32(c)) => c,
+                Some(V::I64(c)) => c as i32,
+                _ => {
+                    let f = |i: usize| match args.get(i).copied() {
+                        Some(V::F32(x)) => x,
+                        Some(V::F64(x)) => x as f32,
+                        _ => 0.0,
+                    };
+                    let comp = |x: f32| ((x.clamp(0.0, 1.0)) * 255.0 + 0.5) as i32;
+                    let (r, g, b) = (comp(f(1)), comp(f(2)), comp(f(3)));
+                    // 3-float overload is opaque; 4-float carries alpha.
+                    let a = if args.len() >= 5 { comp(f(4)) } else { 255 };
+                    ((a & 0xff) << 24) | ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff)
+                }
+            };
+            Some(Some(host(vm, "Landroid/graphics/Color;", HostState::Slot(V::I32(packed)))))
+        }
+        ("Landroid/graphics/Color;", "toArgb") => {
+            // Instance method on the value object — read the packed int
+            // back out of the slot.
+            match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::I32(c)),
+                        ..
+                    }) => Some(Some(V::I32(*c))),
+                    _ => Some(Some(V::I32(0))),
+                },
+                _ => Some(Some(V::I32(0))),
+            }
+        }
         (
             "Landroid/graphics/Rect;",
             "set" | "offset" | "offsetTo" | "contains" | "width" | "height" | "isEmpty" | "centerX"

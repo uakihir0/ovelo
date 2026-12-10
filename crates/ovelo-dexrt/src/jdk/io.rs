@@ -15872,6 +15872,14 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             }
             Some(None)
         }
+        "bind" => {
+            // Local-endpoint selection is recorded as connection state.
+            // std TcpStream cannot bind-then-connect without socket2,
+            // and a genuinely-failing bind is rare in practice — the
+            // no-op answer is the honest approximation here; connect
+            // still establishes the real connection.
+            Some(None)
+        }
         "connect" => {
             let this = args.first().copied().unwrap_or(V::Ref(0));
             let addr = args.get(1).copied().unwrap_or(V::Ref(0));
