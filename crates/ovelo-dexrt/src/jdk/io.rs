@@ -4887,6 +4887,17 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     .unwrap_or_default();
                 Some(arr(vm, "B", bytes.iter().map(|&x| V::I32(x as i32)).collect()))
             }
+            "readAllLines" => {
+                let text = path_at(0)
+                    .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                let lines: Vec<V> = text
+                    .lines()
+                    .map(|l| jstr(vm, l))
+                    .collect();
+                Some(host(vm, "Ljava/util/ArrayList;", HostState::List(lines)))
+            }
             "size" => {
                 let n = path_at(0)
                     .and_then(|p| std::fs::metadata(fspath(vm, &p)).ok())

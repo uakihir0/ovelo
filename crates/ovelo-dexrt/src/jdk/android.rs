@@ -3646,7 +3646,13 @@ pub(crate) fn call(
             | "getAvailableSubscriptionInfoList" | "getAccessibleSubscriptionInfoList" => {
                 Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
             }
-            "getActiveSubscriptionInfo" | "getDefaultSubscriptionId" => Some(Some(V::Ref(0))),
+            "getActiveSubscriptionInfo" => Some(Some(V::Ref(0))),
+            // INVALID_SUBSCRIPTION_ID — no SIM exists; the int answers
+            // must not be typed as refs (apps compare against -1).
+            "getDefaultSubscriptionId" | "getDefaultVoiceSubscriptionId"
+            | "getDefaultSmsSubscriptionId" | "getDefaultDataSubscriptionId" => {
+                Some(Some(V::I32(-1)))
+            }
             "getActiveSubscriptionInfoCount" => Some(Some(V::I32(0))),
             _ => None,
         }
@@ -3706,6 +3712,30 @@ pub(crate) fn call(
             // color extras (API gates on Build.VERSION already differ).
             "getWallpaperColors" => Some(Some(V::Ref(0))),
             _ => return Ok(None),
+        }
+    } else if class == "Landroid/os/CancellationSignal;" {
+        match name {
+            "cancel" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(vm, this, P_DATA, V::I32(1));
+                }
+                Some(None)
+            }
+            // State round-trips per AOSP: isCanceled reads what cancel
+            // set; throwIfCanceled raises OperationCanceledException.
+            "isCanceled" => Some(Some(match args[0] {
+                V::Ref(this) => pseudo_get(vm, this, P_DATA).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            "throwIfCanceled" => {
+                let cancelled = matches!(args[0], V::Ref(this) if pseudo_get(vm, this, P_DATA) == Some(V::I32(1)));
+                if cancelled {
+                    return Err(vm.throw_builtin("Landroid/os/OperationCanceledException;", ""));
+                }
+                Some(None)
+            }
+            "setOnCancelListener" => Some(None),
+            _ => None,
         }
     } else if class == "Landroid/os/CountDownTimer;" {
         // AOSP implements CountDownTimer over handler messages on the
@@ -4609,6 +4639,8 @@ pub(crate) fn call(
         // `maxSize <= 0` before image fetching even starts.
         match name {
             "getMemoryClass" => Some(Some(V::I32(256))),
+            // Desktop posture: no background execution restrictions.
+            "isBackgroundRestricted" => Some(Some(V::I32(0))),
             // No other processes exist to kill — silently succeed; the
             // caller's contract is best-effort cleanup.
             "killBackgroundProcesses" | "clearApplicationUserData" => Some(None),
