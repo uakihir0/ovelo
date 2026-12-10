@@ -21730,14 +21730,13 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 match view::ta_lookup_state(vm, h, i) {
                     view::TaLookup::Value(_) => true,
                     view::TaLookup::Null(_) => false,
-                    view::TaLookup::Absent => {
-                        // Theme-scoped arrays (no AttributeSet) answer true for
-                        // every in-range index — material's ThemeEnforcement
-                        // (`hasValue(colorPrimary)`) needs that to accept the
-                        // (stubbed) theme.
-                        let set = pseudo_get(vm, h, view::P_TA_SET);
-                        !matches!(set, Some(V::Ref(s)) if s != 0)
-                    }
+                    // AOSP: absent means absent — for theme-scoped arrays
+                    // the theme binding is part of the lookup chain, so an
+                    // attr the theme does not bind reads false here.
+                    // (The former always-true theme-scoped exception made
+                    // appcompat Toolbar inflate menu resource id 0 —
+                    // sidestep/net.dcnnt died in Resources.NotFound.)
+                    view::TaLookup::Absent => false,
                 }
             });
             Some(Some(V::I32(yes as i32)))
