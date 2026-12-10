@@ -2841,11 +2841,11 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     };
     let class = class_of(vm, args[0]);
     Ok(match name {
-        "getProperty" if class == "Ljava/util/Properties;" => {
+        "getProperty" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             let out = map_get(vm, h, args[1]).or_else(|| args.get(2).copied());
             Some(Some(out.unwrap_or(V::Ref(0))))
         }
-        "propertyNames" if class == "Ljava/util/Properties;" => {
+        "propertyNames" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             // Enumeration over the keys — same view as Hashtable.keys.
             let items: Vec<V> = map_pairs_of(vm, h).into_iter().map(|(k, _)| k).collect();
             Some(Some(host(
@@ -2854,7 +2854,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 HostState::Iter(std::rc::Rc::new(items), 0),
             )))
         }
-        "load" if class == "Ljava/util/Properties;" => {
+        "load" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             let bytes = match args.get(1).copied() {
                 Some(V::Ref(sh)) => match vm.heap.get_mut(sh) {
                     Some(Obj::Host {
@@ -2880,7 +2880,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(None)
         }
-        "store" if class == "Ljava/util/Properties;" => {
+        "store" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             // store(OutputStream) writes key=value lines in ISO-8859-1 —
             // the silent no-op dropped every properties-based settings
             // persistence round trip (load came back empty).
