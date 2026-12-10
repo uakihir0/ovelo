@@ -7429,6 +7429,54 @@ impl Vm {
         if let (Some(sub_g), Some(sup_g)) = (self.type_index_of(sub), self.type_index_of(sup)) {
             return self.assignable(sub_g, sup_g);
         }
+        // Interface-aware fallback: the dex-aware path above needs BOTH
+        // types present as bare type-table entries — but an interface
+        // used only as an array element (`[Ljavax/net/ssl/TrustManager;`)
+        // never gets one, so `sup_g` is None and we land here. The
+        // superclass-only walk below cannot see `implements` edges at
+        // all — walk the sub's dex interface graph by descriptor:
+        // X509TrustManager (implemented by the dex class) extends
+        // TrustManager in the host table (smither aput).
+        if let Some(start) = self.type_index_of(sub) {
+            let mut queue = vec![start];
+            let mut seen: Vec<String> = Vec::new();
+            for _ in 0..256 {
+                let Some(g) = queue.pop() else { break };
+                if let Some((cg, def)) = self.def_loc_of(g) {
+                    if def.interfaces_off != 0 {
+                        if let Some(dex) = self.dex_of(cg) {
+                            if let Ok(list) = dex.type_list(def.interfaces_off) {
+                                for i in list {
+                                    let gi = gx(gd(cg), i as u32);
+                                    let Ok(idesc) = self.type_desc_of(gi) else {
+                                        continue;
+                                    };
+                                    if idesc == sup {
+                                        return true;
+                                    }
+                                    if jdk::host_supers(&idesc).contains(&sup) {
+                                        return true;
+                                    }
+                                    if !seen.contains(&idesc) {
+                                        seen.push(idesc.clone());
+                                        if let Some(gi2) = self.type_index_of(&idesc) {
+                                            queue.push(gi2);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if def.superclass_idx != u32::MAX {
+                        queue.push(gx(gd(cg), def.superclass_idx));
+                    }
+                } else if let Ok(hd) = self.type_desc_of(g) {
+                    if jdk::host_supers(&hd).contains(&sup) {
+                        return true;
+                    }
+                }
+            }
+        }
         // `super_desc` resolves dex class_defs first, then host_supers —
         // a dex ViewGroup subclass (custom RecyclerView etc.) walks
         // through androidx up to the framework class.
@@ -15365,6 +15413,16 @@ impl Vm {
                             && sub_desc != "Ljava/lang/Object;"
                             && !self.assignable_desc(&sub_desc, elem)
                         {
+                            if crate::dbg_flag("OVELO_APUTDBG") {
+                                eprintln!(
+                                    "[aputdbg] {sub_desc} -> [{elem}: type_idx sub={:?} sup={:?} defloc_sub={}",
+                                    self.type_index_of(&sub_desc),
+                                    self.type_index_of(elem),
+                                    self.def_loc_of(
+                                        self.type_index_of(&sub_desc).unwrap_or(0)
+                                    ).is_some(),
+                                );
+                            }
                             let d = format!("aput {sub_desc} into [{elem}");
                             return Err(
                                 self.throw_builtin("Ljava/lang/ArrayStoreException;", &d)
