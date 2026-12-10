@@ -1,0 +1,400 @@
+[treedbg]       h33609812 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((56, 72, 124, 146)) raw=Some((56, 72, 124, 146, 0, 0)) text=None bg=Some("0xff43a047") bgd=InsetDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h33609610 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h33609580 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 713, 360, 780)) raw=Some((0, 713, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33609483 Lcom/kunzisoft/keepass/view/ToolbarAction; vis=0 frame=None raw=None text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33609450 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]      h33609432 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h16832087 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 62, 67)) raw=Some((0, 0, 62, 67, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16832059 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((-6, 0, 62, 74)) raw=Some((-6, 0, 62, 74, 0, 0)) text=None bg=Some("0xfff57c00") bgd=InsetDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h16831885 Landroid/widget/ProgressBar; vis=0 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h16831858 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=None raw=None text=Some("Screenshot mode") bg=Some("0xff835500") bgd=-
+[treedbg]    h16831798 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]   h16831753 Lcom/kunzisoft/keepass/view/NavigationDatabaseView; vis=0 frame=Some((-280, 0, 0, 780)) raw=Some((-280, 0, 0, 780, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]    h16831630 Lcom/google/android/material/internal/NavigationMenuView; vis=1 frame=Some((0, 0, 280, 780)) raw=Some((0, 0, 280, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16831541 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 280, 180)) raw=Some((0, 0, 280, 180, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16831528 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 280, 172)) raw=Some((0, 0, 280, 172, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16831524 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((18, 18, 262, 154)) raw=Some((18, 18, 262, 154, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16831451 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((159, 0, 244, 14)) raw=Some((159, 0, 244, 14, 0, 0)) text=Some("V2 - KDBX4.0") bg=None bgd=-
+[treedbg]        h16831390 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((6, 14, 42, 50)) raw=Some((6, 14, 42, 50, 0, 0)) text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]        h16831352 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]        h16831317 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]        h16831282 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((0, 62, 244, 88)) raw=Some((0, 62, 244, 88, 0, 0)) text=Some("Passwords") bg=None bgd=-
+[treedbg]        h16831223 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((0, 94, 244, 136)) raw=Some((0, 94, 244, 136, 0, 0)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]     h50393240 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 180, 280, 200)) raw=Some((0, 180, 280, 200, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393206 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 74, 20)) raw=Some((16, 0, 74, 20, 0, 0)) text=Some("Settings") bg=None bgd=-
+[treedbg]      h50393199 Landroid/widget/ViewStub; vis=1 frame=Some((74, 0, 74, 20)) raw=Some((74, 0, 74, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50393156 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 200, 280, 220)) raw=Some((0, 200, 280, 220, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393128 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 119, 20)) raw=Some((16, 0, 119, 20, 0, 0)) text=Some("Merge from …") bg=None bgd=-
+[treedbg]      h50393110 Landroid/widget/ViewStub; vis=1 frame=Some((119, 0, 119, 20)) raw=Some((119, 0, 119, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50393067 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 220, 280, 240)) raw=Some((0, 220, 280, 240, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393043 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 143, 20)) raw=Some((16, 0, 143, 20, 0, 0)) text=Some("Save a copy to …") bg=None bgd=-
+[treedbg]      h50393037 Landroid/widget/ViewStub; vis=1 frame=Some((143, 0, 143, 20)) raw=Some((143, 0, 143, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50392997 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 240, 280, 260)) raw=Some((0, 240, 280, 260, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50392972 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 50, 20)) raw=Some((16, 0, 50, 20, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg]      h50392962 Landroid/widget/ViewStub; vis=1 frame=Some((50, 0, 50, 20)) raw=Some((50, 0, 50, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50392928 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 260, 280, 280)) raw=Some((0, 260, 280, 280, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50392906 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 58, 20)) raw=Some((16, 0, 58, 20, 0, 0)) text=Some("About") bg=None bgd=-
+[treedbg]      h50392902 Landroid/widget/ViewStub; vis=1 frame=Some((58, 0, 58, 20)) raw=Some((58, 0, 58, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg] h16824792 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h16824791 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h16824788 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h16824785 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg] h33608057 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h33608055 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h33608051 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h33608048 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg] content-resolve activity=33613386 root=h16831153 keys=[248, 33613386, 27364, 16833774, 16826462, 16835687]
+[treedbg] refresh activity=33613386 root=h16831153 gcs=0 mounted=1
+[treedbg] === tree root h16831153 ===
+[treedbg]h16831153 Landroidx/appcompat/widget/FitWindowsLinearLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg] h16831149 Landroidx/appcompat/widget/ViewStubCompat; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg] h16831142 Landroidx/appcompat/widget/ContentFrameLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]  h33612290 Landroidx/drawerlayout/widget/DrawerLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=-
+[treedbg]   h33612242 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h33612047 Lcom/kunzisoft/keepass/view/ToolbarSpecial; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=MaterialShapeDrawable; nobmp
+[treedbg]     h33612020 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33612001 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33611803 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Search mode") bg=None bgd=-
+[treedbg]     h16829018 Landroidx/appcompat/widget/ActionMenuView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]    h33611740 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33611643 Lcom/google/android/material/appbar/MaterialToolbar; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33611582 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 4, 24, 60)) raw=Some((0, 4, 24, 60, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33611570 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((24, 20, 48, 44)) raw=Some((24, 20, 48, 44, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33611476 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((60, 19, 158, 45)) raw=Some((60, 19, 158, 45, 0, 0)) text=Some("Passwords") bg=None bgd=-
+[treedbg]      h50392183 Landroidx/appcompat/widget/ActionMenuView; vis=1 frame=Some((159, 4, 360, 60)) raw=Some((159, 4, 360, 60, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33611438 Landroid/widget/FrameLayout; vis=1 frame=Some((48, 32, 96, 32)) raw=Some((48, 32, 96, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33611411 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]      h33611398 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]    h33611385 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 64, 360, 780)) raw=Some((0, 64, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33611317 Lcom/google/android/material/appbar/AppBarLayout; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33611194 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=-
+[treedbg]       h33606723 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((12, 8, 124, 34)) raw=Some((12, 8, 124, 34, 0, 0)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]        h33606233 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 112, 26)) raw=Some((0, 0, 112, 26, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33606212 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((6, 0, 32, 26)) raw=Some((6, 0, 32, 26, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33606190 Landroid/widget/LinearLayout; vis=1 frame=Some((46, 3, 80, 23)) raw=Some((46, 3, 80, 23, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33606187 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 34, 20)) raw=Some((0, 0, 34, 20, 0, 0)) text=Some("Root") bg=None bgd=-
+[treedbg]          h33606158 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]         h33605987 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((88, 1, 112, 25)) raw=Some((88, 1, 112, 25, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h33607713 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((124, 8, 194, 40)) raw=Some((124, 8, 194, 40, 0, 0)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]        h33607237 Landroid/widget/LinearLayout; vis=1 frame=Some((5, 0, 65, 32)) raw=Some((5, 0, 65, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33607233 Landroid/widget/RelativeLayout; vis=1 frame=Some((0, 0, 48, 32)) raw=Some((0, 0, 48, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33607220 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((8, 0, 40, 32)) raw=Some((8, 0, 40, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33607204 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 7, 15)) raw=Some((0, 0, 7, 15, 0, 0)) text=Some("1") bg=Some("0xfffb8c00") bgd=-
+[treedbg]         h33607162 Landroid/widget/LinearLayout; vis=1 frame=Some((54, 6, 320, 25)) raw=Some((54, 6, 320, 25, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33607159 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 266, 19)) raw=Some((0, 0, 266, 19, 0, 0)) text=Some("Sub") bg=None bgd=-
+[treedbg]          h33607118 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h33606929 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33611034 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 64, 360, 716)) raw=Some((0, 64, 360, 716, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16830377 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 360, 652)) raw=Some((0, 0, 360, 652, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16830375 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=Some((0, 0, 360, 652)) raw=Some((0, 0, 360, 652, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h33605821 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 56)) raw=Some((0, 0, 360, 56, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33605748 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((8, 8, 352, 56)) raw=Some((8, 8, 352, 56, 0, 0)) text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]          h33605648 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((22, 8, 54, 40)) raw=Some((22, 8, 54, 40, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33605609 Landroid/widget/LinearLayout; vis=1 frame=Some((76, 8, 420, 40)) raw=Some((76, 8, 420, 40, 0, 0)) text=None bg=None bgd=-
+[treedbg]           h33605567 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 89, 20)) raw=Some((0, 0, 89, 20, 0, 0)) text=Some("NestedEntry") bg=None bgd=-
+[treedbg]           h33605538 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 16, 8, 32)) raw=Some((0, 16, 8, 32, 0, 0)) text=Some("u") bg=None bgd=-
+[treedbg]           h33605495 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]           h33605398 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h33605292 Landroid/widget/LinearLayout; vis=1 frame=Some((332, 24, 332, 24)) raw=Some((332, 24, 332, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]           h33604658 Lcom/kunzisoft/keepass/view/OtpDisplayView; vis=0 frame=None raw=None text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]            h33604654 Landroid/widget/TextView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]            h33604650 Landroid/widget/FrameLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]             h33604646 Lcom/kunzisoft/keepass/view/OtpProgressView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h33604638 Lcom/google/android/material/progressindicator/CircularProgressIndicator; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h33604558 Landroid/widget/TextView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]             h33604550 Landroid/widget/ImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]           h33604535 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]           h33604522 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h33604511 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33610974 Lcom/kunzisoft/keepass/view/AddNodeButtonView; vis=1 frame=Some((236, 570, 360, 716)) raw=Some((0, 0, 124, 146, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33610970 Landroid/widget/RelativeLayout; vis=1 frame=Some((0, 0, 124, 146)) raw=Some((0, 0, 124, 146, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h33610958 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 0, 124, 48)) raw=Some((0, 0, 124, 48, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h33610945 Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton; vis=1 frame=Some((0, 0, 120, 48)) raw=Some((0, 0, 120, 48, 0, 0)) text=Some("Add entry") bg=Some("0xff43a047") bgd=RippleDrawable; bmp24x24 opaque136/576 white136
+[treedbg]       h33610310 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 36, 124, 84)) raw=Some((0, 36, 124, 84, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h33610305 Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton; vis=1 frame=Some((0, 0, 120, 48)) raw=Some((0, 0, 120, 48, 0, 0)) text=Some("Add group") bg=Some("0xff43a047") bgd=RippleDrawable; bmp24x24 opaque273/576 white273
+[treedbg]       h33609812 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((56, 72, 124, 146)) raw=Some((56, 72, 124, 146, 0, 0)) text=None bg=Some("0xff43a047") bgd=InsetDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h33609610 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h33609580 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 713, 360, 780)) raw=Some((0, 713, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33609483 Lcom/kunzisoft/keepass/view/ToolbarAction; vis=0 frame=None raw=None text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33609450 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]      h33609432 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h16832087 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 62, 67)) raw=Some((0, 0, 62, 67, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16832059 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((-6, 0, 62, 74)) raw=Some((-6, 0, 62, 74, 0, 0)) text=None bg=Some("0xfff57c00") bgd=InsetDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h16831885 Landroid/widget/ProgressBar; vis=0 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h16831858 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=None raw=None text=Some("Screenshot mode") bg=Some("0xff835500") bgd=-
+[treedbg]    h16831798 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]   h16831753 Lcom/kunzisoft/keepass/view/NavigationDatabaseView; vis=0 frame=Some((-280, 0, 0, 780)) raw=Some((-280, 0, 0, 780, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]    h16831630 Lcom/google/android/material/internal/NavigationMenuView; vis=1 frame=Some((0, 0, 280, 780)) raw=Some((0, 0, 280, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16831541 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 280, 180)) raw=Some((0, 0, 280, 180, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16831528 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 280, 172)) raw=Some((0, 0, 280, 172, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16831524 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((18, 18, 262, 154)) raw=Some((18, 18, 262, 154, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16831451 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((159, 0, 244, 14)) raw=Some((159, 0, 244, 14, 0, 0)) text=Some("V2 - KDBX4.0") bg=None bgd=-
+[treedbg]        h16831390 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((6, 14, 42, 50)) raw=Some((6, 14, 42, 50, 0, 0)) text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]        h16831352 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]        h16831317 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]        h16831282 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((0, 62, 244, 88)) raw=Some((0, 62, 244, 88, 0, 0)) text=Some("Passwords") bg=None bgd=-
+[treedbg]        h16831223 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((0, 94, 244, 136)) raw=Some((0, 94, 244, 136, 0, 0)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]     h50393240 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 180, 280, 200)) raw=Some((0, 180, 280, 200, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393206 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 74, 20)) raw=Some((16, 0, 74, 20, 0, 0)) text=Some("Settings") bg=None bgd=-
+[treedbg]      h50393199 Landroid/widget/ViewStub; vis=1 frame=Some((74, 0, 74, 20)) raw=Some((74, 0, 74, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50393156 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 200, 280, 220)) raw=Some((0, 200, 280, 220, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393128 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 119, 20)) raw=Some((16, 0, 119, 20, 0, 0)) text=Some("Merge from …") bg=None bgd=-
+[treedbg]      h50393110 Landroid/widget/ViewStub; vis=1 frame=Some((119, 0, 119, 20)) raw=Some((119, 0, 119, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50393067 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 220, 280, 240)) raw=Some((0, 220, 280, 240, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393043 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 143, 20)) raw=Some((16, 0, 143, 20, 0, 0)) text=Some("Save a copy to …") bg=None bgd=-
+[treedbg]      h50393037 Landroid/widget/ViewStub; vis=1 frame=Some((143, 0, 143, 20)) raw=Some((143, 0, 143, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50392997 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 240, 280, 260)) raw=Some((0, 240, 280, 260, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50392972 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 50, 20)) raw=Some((16, 0, 50, 20, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg]      h50392962 Landroid/widget/ViewStub; vis=1 frame=Some((50, 0, 50, 20)) raw=Some((50, 0, 50, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50392928 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 260, 280, 280)) raw=Some((0, 260, 280, 280, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50392906 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 58, 20)) raw=Some((16, 0, 58, 20, 0, 0)) text=Some("About") bg=None bgd=-
+[treedbg]      h50392902 Landroid/widget/ViewStub; vis=1 frame=Some((58, 0, 58, 20)) raw=Some((58, 0, 58, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg] h16824792 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h16824791 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h16824788 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h16824785 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg] h33608057 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h33608055 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h33608051 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h33608048 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg] content-resolve activity=33613386 root=h16831153 keys=[248, 33613386, 27364, 16833774, 16826462, 16835687]
+[treedbg] refresh activity=33613386 root=h16831153 gcs=0 mounted=1
+[treedbg] === tree root h16831153 ===
+[treedbg]h16831153 Landroidx/appcompat/widget/FitWindowsLinearLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg] h16831149 Landroidx/appcompat/widget/ViewStubCompat; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg] h16831142 Landroidx/appcompat/widget/ContentFrameLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]  h33612290 Landroidx/drawerlayout/widget/DrawerLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=-
+[treedbg]   h33612242 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h33612047 Lcom/kunzisoft/keepass/view/ToolbarSpecial; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=MaterialShapeDrawable; nobmp
+[treedbg]     h33612020 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33612001 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33611803 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Search mode") bg=None bgd=-
+[treedbg]     h16829018 Landroidx/appcompat/widget/ActionMenuView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]    h33611740 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33611643 Lcom/google/android/material/appbar/MaterialToolbar; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33611582 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 4, 24, 60)) raw=Some((0, 4, 24, 60, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33611570 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((24, 20, 48, 44)) raw=Some((24, 20, 48, 44, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33611476 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((60, 19, 158, 45)) raw=Some((60, 19, 158, 45, 0, 0)) text=Some("Passwords") bg=None bgd=-
+[treedbg]      h50392183 Landroidx/appcompat/widget/ActionMenuView; vis=1 frame=Some((159, 4, 360, 60)) raw=Some((159, 4, 360, 60, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33611438 Landroid/widget/FrameLayout; vis=1 frame=Some((48, 32, 96, 32)) raw=Some((48, 32, 96, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33611411 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]      h33611398 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]    h33611385 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 64, 360, 780)) raw=Some((0, 64, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33611317 Lcom/google/android/material/appbar/AppBarLayout; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33611194 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=-
+[treedbg]       h33606723 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((12, 8, 124, 34)) raw=Some((12, 8, 124, 34, 0, 0)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]        h33606233 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 112, 26)) raw=Some((0, 0, 112, 26, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33606212 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((6, 0, 32, 26)) raw=Some((6, 0, 32, 26, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33606190 Landroid/widget/LinearLayout; vis=1 frame=Some((46, 3, 80, 23)) raw=Some((46, 3, 80, 23, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33606187 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 34, 20)) raw=Some((0, 0, 34, 20, 0, 0)) text=Some("Root") bg=None bgd=-
+[treedbg]          h33606158 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]         h33605987 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((88, 1, 112, 25)) raw=Some((88, 1, 112, 25, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h33607713 Lcom/google/android/material/card/MaterialCardView; vis=1 frame=Some((124, 8, 194, 40)) raw=Some((124, 8, 194, 40, 0, 0)) text=None bg=None bgd=MaterialCardViewHelper$1; bmp24x24 opaque228/576 white0
+[treedbg]        h33607237 Landroid/widget/LinearLayout; vis=1 frame=Some((5, 0, 65, 32)) raw=Some((5, 0, 65, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33607233 Landroid/widget/RelativeLayout; vis=1 frame=Some((0, 0, 48, 32)) raw=Some((0, 0, 48, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33607220 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((8, 0, 40, 32)) raw=Some((8, 0, 40, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33607204 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 7, 15)) raw=Some((0, 0, 7, 15, 0, 0)) text=Some("1") bg=Some("0xfffb8c00") bgd=-
+[treedbg]         h33607162 Landroid/widget/LinearLayout; vis=1 frame=Some((54, 6, 320, 25)) raw=Some((54, 6, 320, 25, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33607159 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 266, 19)) raw=Some((0, 0, 266, 19, 0, 0)) text=Some("Sub") bg=None bgd=-
+[treedbg]          h33607118 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h33606929 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33611034 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 64, 360, 716)) raw=Some((0, 64, 360, 716, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16830377 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 360, 652)) raw=Some((0, 0, 360, 652, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16830375 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=Some((0, 0, 360, 652)) raw=Some((0, 0, 360, 652, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h33605821 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 56)) raw=Some((0, 0, 360, 56, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h33605748 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((8, 8, 352, 56)) raw=Some((8, 8, 352, 56, 0, 0)) text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]          h33605648 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((22, 8, 54, 40)) raw=Some((22, 8, 54, 40, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h33605609 Landroid/widget/LinearLayout; vis=1 frame=Some((76, 8, 420, 40)) raw=Some((76, 8, 420, 40, 0, 0)) text=None bg=None bgd=-
+[treedbg]           h33605567 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 0, 89, 20)) raw=Some((0, 0, 89, 20, 0, 0)) text=Some("NestedEntry") bg=None bgd=-
+[treedbg]           h33605538 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((0, 16, 8, 32)) raw=Some((0, 16, 8, 32, 0, 0)) text=Some("u") bg=None bgd=-
+[treedbg]           h33605495 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]           h33605398 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h33605292 Landroid/widget/LinearLayout; vis=1 frame=Some((332, 24, 332, 24)) raw=Some((332, 24, 332, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]           h33604658 Lcom/kunzisoft/keepass/view/OtpDisplayView; vis=0 frame=None raw=None text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]            h33604654 Landroid/widget/TextView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]            h33604650 Landroid/widget/FrameLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]             h33604646 Lcom/kunzisoft/keepass/view/OtpProgressView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h33604638 Lcom/google/android/material/progressindicator/CircularProgressIndicator; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h33604558 Landroid/widget/TextView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]             h33604550 Landroid/widget/ImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]           h33604535 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]           h33604522 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h33604511 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h33610974 Lcom/kunzisoft/keepass/view/AddNodeButtonView; vis=1 frame=Some((236, 570, 360, 716)) raw=Some((0, 0, 124, 146, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h33610970 Landroid/widget/RelativeLayout; vis=1 frame=Some((0, 0, 124, 146)) raw=Some((0, 0, 124, 146, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h33610958 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 0, 124, 48)) raw=Some((0, 0, 124, 48, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h33610945 Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton; vis=1 frame=Some((0, 0, 120, 48)) raw=Some((0, 0, 120, 48, 0, 0)) text=Some("Add entry") bg=Some("0xff43a047") bgd=RippleDrawable; bmp24x24 opaque136/576 white136
+[treedbg]       h33610310 Landroid/widget/LinearLayout; vis=0 frame=Some((0, 36, 124, 84)) raw=Some((0, 36, 124, 84, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h33610305 Lcom/google/android/material/floatingactionbutton/ExtendedFloatingActionButton; vis=1 frame=Some((0, 0, 120, 48)) raw=Some((0, 0, 120, 48, 0, 0)) text=Some("Add group") bg=Some("0xff43a047") bgd=RippleDrawable; bmp24x24 opaque273/576 white273
+[treedbg]       h33609812 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((56, 72, 124, 146)) raw=Some((56, 72, 124, 146, 0, 0)) text=None bg=Some("0xff43a047") bgd=InsetDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h33609610 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h33609580 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 713, 360, 780)) raw=Some((0, 713, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h33609483 Lcom/kunzisoft/keepass/view/ToolbarAction; vis=0 frame=None raw=None text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h33609450 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]      h33609432 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h16832087 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 62, 67)) raw=Some((0, 0, 62, 67, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16832059 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((-6, 0, 62, 74)) raw=Some((-6, 0, 62, 74, 0, 0)) text=None bg=Some("0xfff57c00") bgd=InsetDrawable; bmp24x24 opaque273/576 white273
+[treedbg]    h16831885 Landroid/widget/ProgressBar; vis=0 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h16831858 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=None raw=None text=Some("Screenshot mode") bg=Some("0xff835500") bgd=-
+[treedbg]    h16831798 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]   h16831753 Lcom/kunzisoft/keepass/view/NavigationDatabaseView; vis=0 frame=Some((-280, 0, 0, 780)) raw=Some((-280, 0, 0, 780, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]    h16831630 Lcom/google/android/material/internal/NavigationMenuView; vis=1 frame=Some((0, 0, 280, 780)) raw=Some((0, 0, 280, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16831541 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 280, 180)) raw=Some((0, 0, 280, 180, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16831528 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 280, 172)) raw=Some((0, 0, 280, 172, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16831524 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((18, 18, 262, 154)) raw=Some((18, 18, 262, 154, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16831451 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((159, 0, 244, 14)) raw=Some((159, 0, 244, 14, 0, 0)) text=Some("V2 - KDBX4.0") bg=None bgd=-
+[treedbg]        h16831390 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((6, 14, 42, 50)) raw=Some((6, 14, 42, 50, 0, 0)) text=None bg=Some("0xfff57c00") bgd=-
+[treedbg]        h16831352 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]        h16831317 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]        h16831282 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((0, 62, 244, 88)) raw=Some((0, 62, 244, 88, 0, 0)) text=Some("Passwords") bg=None bgd=-
+[treedbg]        h16831223 Lcom/google/android/material/textview/MaterialTextView; vis=1 frame=Some((0, 94, 244, 136)) raw=Some((0, 94, 244, 136, 0, 0)) text=Some("content://com.an") bg=None bgd=-
+[treedbg]     h50393240 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 180, 280, 200)) raw=Some((0, 180, 280, 200, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393206 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 74, 20)) raw=Some((16, 0, 74, 20, 0, 0)) text=Some("Settings") bg=None bgd=-
+[treedbg]      h50393199 Landroid/widget/ViewStub; vis=1 frame=Some((74, 0, 74, 20)) raw=Some((74, 0, 74, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50393156 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 200, 280, 220)) raw=Some((0, 200, 280, 220, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393128 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 119, 20)) raw=Some((16, 0, 119, 20, 0, 0)) text=Some("Merge from …") bg=None bgd=-
+[treedbg]      h50393110 Landroid/widget/ViewStub; vis=1 frame=Some((119, 0, 119, 20)) raw=Some((119, 0, 119, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50393067 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 220, 280, 240)) raw=Some((0, 220, 280, 240, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50393043 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 143, 20)) raw=Some((16, 0, 143, 20, 0, 0)) text=Some("Save a copy to …") bg=None bgd=-
+[treedbg]      h50393037 Landroid/widget/ViewStub; vis=1 frame=Some((143, 0, 143, 20)) raw=Some((143, 0, 143, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50392997 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 240, 280, 260)) raw=Some((0, 240, 280, 260, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50392972 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 50, 20)) raw=Some((16, 0, 50, 20, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg]      h50392962 Landroid/widget/ViewStub; vis=1 frame=Some((50, 0, 50, 20)) raw=Some((50, 0, 50, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h50392928 Lcom/google/android/material/internal/NavigationMenuItemView; vis=1 frame=Some((0, 260, 280, 280)) raw=Some((0, 260, 280, 280, 0, 0)) text=None bg=None bgd=Drawable; nobmp
+[treedbg]      h50392906 Landroid/widget/CheckedTextView; vis=1 frame=Some((16, 0, 58, 20)) raw=Some((16, 0, 58, 20, 0, 0)) text=Some("About") bg=None bgd=-
+[treedbg]      h50392902 Landroid/widget/ViewStub; vis=1 frame=Some((58, 0, 58, 20)) raw=Some((58, 0, 58, 20, 0, 0)) text=None bg=None bgd=-
+[treedbg] h16824792 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h16824791 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h16824788 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h16824785 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg] h33608057 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h33608055 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h33608051 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h33608048 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-
+[treedbg] content-resolve activity=16822921 root=h16822486 keys=[248, 33613386, 27364, 16833774, 16822921, 16826462, 16835687, 67682]
+[treedbg] refresh activity=16822921 root=h16822486 gcs=0 mounted=1
+[treedbg] === tree root h16822486 ===
+[treedbg]h16822486 Landroidx/appcompat/widget/FitWindowsLinearLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg] h16822482 Landroidx/appcompat/widget/ViewStubCompat; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg] h16822475 Landroidx/appcompat/widget/ContentFrameLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]  h16822456 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=-
+[treedbg]   h16822452 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h16822378 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16822335 Lcom/google/android/material/appbar/AppBarLayout; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h16822252 Lcom/google/android/material/appbar/CollapsingToolbarLayout; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0xffe5f6e4") bgd=-
+[treedbg]       h16822128 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 6, 360, 58)) raw=Some((0, 6, 360, 58, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16822121 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((164, 4, 196, 36)) raw=Some((164, 4, 196, 36, 0, 0)) text=None bg=Some("0xfff57c00") bgd=Drawable; nobmp
+[treedbg]        h16822107 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]       h16822023 Lcom/google/android/material/appbar/MaterialToolbar; vis=1 frame=Some((0, 0, 360, 64)) raw=Some((0, 0, 360, 64, 0, 0)) text=None bg=Some("0x00ffffff") bgd=MaterialShapeDrawable; nobmp
+[treedbg]        h16822004 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((0, 4, 96, 60)) raw=Some((0, 4, 96, 60, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16821991 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((96, 0, 192, 64)) raw=Some((96, 0, 192, 64, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16818553 Landroidx/appcompat/widget/ActionMenuView; vis=1 frame=Some((360, 4, 360, 60)) raw=Some((360, 4, 360, 60, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16819368 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((196, 22, 285, 42)) raw=Some((196, 22, 285, 42, 0, 0)) text=Some("NestedEntry") bg=None bgd=-
+[treedbg]        h16846518 Landroid/view/View; vis=1 frame=Some((289, 32, 289, 32)) raw=Some((289, 32, 289, 32, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16821918 Lcom/google/android/material/progressindicator/LinearProgressIndicator; vis=0 frame=Some((0, 0, 0, 0)) raw=Some((0, 0, 0, 0, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16821846 Landroidx/core/widget/NestedScrollView; vis=1 frame=Some((0, 64, 360, 780)) raw=Some((0, 64, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16821824 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 227)) raw=Some((0, 0, 360, 227, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16821750 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=Some("History") bg=Some("0xfff57c00") bgd=-
+[treedbg]       h16821695 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=Some((0, 0, 360, 179)) raw=Some((0, 0, 360, 179, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16821594 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 360, 179)) raw=Some((0, 0, 360, 179, 0, 0)) text=None bg=None bgd=-
+[treedbg]         h16821590 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 5, 360, 131)) raw=Some((0, 5, 360, 131, 0, 0)) text=None bg=None bgd=-
+[treedbg]          h16821580 Lcom/kunzisoft/keepass/view/TemplateView; vis=1 frame=Some((0, 0, 360, 126)) raw=Some((0, 0, 360, 126, 0, 0)) text=None bg=None bgd=-
+[treedbg]           h16821571 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 360, 126)) raw=Some((0, 0, 360, 126, 0, 0)) text=None bg=None bgd=-
+[treedbg]            h16821566 Landroidx/cardview/widget/CardView; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]             h16821549 Landroid/widget/FrameLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h16821543 Landroid/view/View; vis=1 frame=None raw=None text=None bg=Some("0xfffb8c00") bgd=-
+[treedbg]              h16821537 Landroid/view/View; vis=1 frame=None raw=None text=None bg=Some("0xfffb8c00") bgd=-
+[treedbg]              h16821533 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h16821521 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h16821508 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]               h16821503 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=Some("0x00ffffff") bgd=-
+[treedbg]               h16821486 Landroid/widget/FrameLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16818028 Lcom/kunzisoft/keepass/view/TextFieldView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                 h16817911 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                 h16817943 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                 h16817990 Landroid/widget/RelativeLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                 h16818027 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Title") bg=None bgd=-
+[treedbg]                 h16817978 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("NestedEntry") bg=None bgd=-
+[treedbg]            h16821481 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 360, 126)) raw=Some((0, 0, 360, 126, 0, 0)) text=None bg=None bgd=-
+[treedbg]             h16817799 Lcom/kunzisoft/keepass/view/SectionView; vis=1 frame=Some((10, 5, 350, 121)) raw=Some((10, 5, 350, 121, 0, 0)) text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]              h16817787 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 340, 116)) raw=Some((0, 0, 340, 116, 0, 0)) text=None bg=None bgd=-
+[treedbg]               h16817770 Lcom/kunzisoft/keepass/view/TextFieldView; vis=1 frame=Some((14, 14, 326, 58)) raw=Some((14, 14, 326, 58, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817654 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((288, 0, 312, 24)) raw=Some((288, 0, 312, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817685 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=Some((288, 0, 288, 0)) raw=Some((288, 0, 288, 0, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817732 Landroid/widget/RelativeLayout; vis=1 frame=Some((8, 22, 8, 22)) raw=Some((8, 22, 8, 22, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817769 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((4, 0, 288, 20)) raw=Some((4, 0, 288, 20, 0, 0)) text=Some("Username") bg=None bgd=-
+[treedbg]                h16817720 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((8, 24, 288, 44)) raw=Some((8, 24, 288, 44, 0, 0)) text=Some("u") bg=None bgd=-
+[treedbg]               h16817415 Lcom/kunzisoft/keepass/view/PasswordTextFieldView; vis=1 frame=Some((14, 58, 326, 102)) raw=Some((14, 58, 326, 102, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817298 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((288, 0, 312, 24)) raw=Some((288, 0, 312, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817329 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=Some((264, 0, 288, 24)) raw=Some((264, 0, 288, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817377 Landroid/widget/RelativeLayout; vis=1 frame=Some((8, 22, 8, 22)) raw=Some((8, 22, 8, 22, 0, 0)) text=None bg=None bgd=-
+[treedbg]                h16817414 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((4, 0, 264, 20)) raw=Some((4, 0, 264, 20, 0, 0)) text=Some("Password        ") bg=None bgd=-
+[treedbg]                h16817365 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=Some((8, 24, 264, 44)) raw=Some((8, 24, 264, 44, 0, 0)) text=Some("•") bg=None bgd=-
+[treedbg]               h16817178 Lcom/kunzisoft/keepass/view/TextFieldView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16817062 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16817093 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16817140 Landroid/widget/RelativeLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16817177 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("URL") bg=None bgd=-
+[treedbg]                h16817128 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("") bg=None bgd=-
+[treedbg]               h16816991 Lcom/kunzisoft/keepass/view/DateTimeFieldView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16816987 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                 h16816983 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Expires") bg=None bgd=-
+[treedbg]                 h16816952 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                  h16816947 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                  h16816930 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Never") bg=None bgd=-
+[treedbg]               h16816881 Lcom/kunzisoft/keepass/view/TextFieldView; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16816765 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16816796 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16816843 Landroid/widget/RelativeLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]                h16816880 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Notes") bg=None bgd=-
+[treedbg]                h16816831 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("") bg=None bgd=-
+[treedbg]            h16821475 Lcom/kunzisoft/keepass/view/SectionView; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]             h16821463 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]            h16821451 Lcom/kunzisoft/keepass/view/SectionView; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]             h16821439 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h16821417 Landroidx/cardview/widget/CardView; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]           h16821401 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]            h16821395 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Attachments") bg=None bgd=-
+[treedbg]            h16821364 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]         h16821297 Landroid/widget/LinearLayout; vis=0 frame=None raw=None text=None bg=None bgd=-
+[treedbg]          h16821292 Landroidx/cardview/widget/CardView; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]           h16821275 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]            h16821269 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("UUID") bg=None bgd=-
+[treedbg]            h16821237 Landroid/widget/HorizontalScrollView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]             h16821232 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("F611CF5CF0B011F1") bg=None bgd=-
+[treedbg]          h16821201 Landroidx/cardview/widget/CardView; vis=1 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]           h16821185 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]            h16821179 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Created") bg=None bgd=-
+[treedbg]            h16821142 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("2026-12-05 05:37") bg=None bgd=-
+[treedbg]            h16821090 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Modified") bg=None bgd=-
+[treedbg]            h16821057 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("2026-12-05 05:37") bg=None bgd=-
+[treedbg]            h16821027 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None raw=None text=Some("Accessed") bg=None bgd=-
+[treedbg]          h16820996 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]           h16820906 Landroidx/cardview/widget/CardView; vis=0 frame=None raw=None text=None bg=Some("0xffdcf1db") bgd=RoundRectDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]            h16820891 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]             h16820885 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("History") bg=None bgd=-
+[treedbg]             h16820853 Landroid/widget/LinearLayout; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]              h16820848 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Modified") bg=None bgd=-
+[treedbg]              h16820817 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Title") bg=None bgd=-
+[treedbg]              h16820787 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None raw=None text=Some("Username") bg=None bgd=-
+[treedbg]             h16820757 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=None raw=None text=None bg=None bgd=-
+[treedbg]     h16820243 Lcom/google/android/material/tabs/TabLayout; vis=1 frame=Some((0, 744, 360, 768)) raw=Some((0, 744, 360, 768, 0, 0)) text=None bg=Some("0xfff57c00") bgd=MaterialShapeDrawable; nobmp
+[treedbg]      h16820237 Lcom/google/android/material/tabs/TabLayout$SlidingTabIndicator; vis=1 frame=Some((0, 0, 360, 24)) raw=Some((0, 0, 360, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]       h16820064 Lcom/google/android/material/tabs/TabLayout$TabView; vis=1 frame=Some((0, 0, 180, 24)) raw=Some((0, 0, 180, 24, 0, 0)) text=None bg=None bgd=RippleDrawable; nobmp
+[treedbg]        h16820052 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((78, 0, 102, 24)) raw=Some((78, 0, 102, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16820039 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=None raw=None text=Some("") bg=None bgd=-
+[treedbg]       h16819959 Lcom/google/android/material/tabs/TabLayout$TabView; vis=1 frame=Some((180, 0, 360, 24)) raw=Some((180, 0, 360, 24, 0, 0)) text=None bg=None bgd=RippleDrawable; nobmp
+[treedbg]        h16819947 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=Some((78, 0, 102, 24)) raw=Some((78, 0, 102, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]        h16819934 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=None raw=None text=Some("") bg=None bgd=-
+[treedbg]      h16820084 Lcom/google/android/material/tabs/TabItem; vis=1 frame=Some((0, 0, 24, 24)) raw=Some((0, 0, 24, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]      h16819979 Lcom/google/android/material/tabs/TabItem; vis=1 frame=Some((0, 0, 24, 24)) raw=Some((0, 0, 24, 24, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16819878 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((292, 708, 348, 764)) raw=Some((292, 708, 348, 764, 0, 0)) text=None bg=Some("0xff43a047") bgd=RippleDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]    h16819707 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 713, 62, 780)) raw=Some((0, 713, 62, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg]     h16819679 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((-6, 0, 62, 74)) raw=Some((-6, 0, 62, 74, 0, 0)) text=None bg=Some("0xfff57c00") bgd=InsetDrawable; bmp96x96 opaque8832/9216 white8832
+[treedbg]    h16819506 Landroid/widget/ProgressBar; vis=1 frame=Some((180, 390, 180, 390)) raw=Some((180, 390, 180, 390, 0, 0)) text=None bg=None bgd=-
+[treedbg]    h16819479 Lcom/google/android/material/textview/MaterialTextView; vis=0 frame=None raw=None text=Some("Screenshot mode") bg=Some("0xff835500") bgd=-
+[treedbg]    h16819419 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 0, 360, 780)) raw=Some((0, 0, 360, 780, 0, 0)) text=None bg=None bgd=-
+[treedbg] h69350 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0x00000000") bgd=-
+[treedbg]  h69351 Landroid/widget/LinearLayout; vis=1 frame=Some((0, 0, 181, 48)) raw=Some((0, 0, 181, 48, 0, 0)) text=None bg=Some("0xee202020") bgd=-
+[treedbg]   h69354 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 169, 24)) raw=Some((12, 8, 169, 24, 0, 0)) text=Some("Passwords (V2 - ") bg=None bgd=-
+[treedbg]   h69357 Landroid/widget/TextView; vis=1 frame=Some((12, 24, 169, 40)) raw=Some((12, 24, 169, 40, 0, 0)) text=Some("Lock") bg=None bgd=-

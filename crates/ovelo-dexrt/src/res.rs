@@ -2052,6 +2052,48 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctl_ripple_effect_color_probe() {
+        // cont.1067: does the CTL icon ripple 0x7f08007b carry an amber
+        // effect color that a wrong at-rest paint would show as a solid
+        // full-bounds box?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        if let Some(els) = res.document(0x7f08007b) {
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("d{} <{}> {}", e.depth, e.name, attrs.join(" "));
+            }
+        }
+        // resolve the ripple effect color chain
+        let mut cur = 2131101003u32;
+        for _ in 0..12 {
+            match res.entry_value(cur) {
+                Some(cv) if (0x7f060000..0x7f070000).contains(&cv.data)
+                    && !(0x1c..=0x1f).contains(&cv.data_type) =>
+                {
+                    eprintln!("ripple color chain {cur:#x} -> ref {:#x}", cv.data);
+                    cur = cv.data;
+                }
+                Some(cv) => {
+                    eprintln!("ripple color chain {cur:#x} = {:#010x} type {:#x}", cv.data, cv.data_type);
+                    break;
+                }
+                None => { eprintln!("ripple color chain {cur:#x} missing"); break; }
+            }
+        }
+        // also: is it a selector/color-state-list xml?
+        if let Some(els) = res.document(2131101003) {
+            for e in els.iter().take(6) {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("csl d{} <{}> {}", e.depth, e.name, attrs.join(" "));
+            }
+        }
+    }
+
+    #[test]
     fn bgtint_attr_resolution_probe() {
         // cont.1058: the CTL icon carries backgroundTint=attr 2130968865.
         // What does that attr resolve to — is the amber bg correct?

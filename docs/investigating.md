@@ -16732,6 +16732,35 @@ color in the bg mining lane for res 0x7f08007b at runtime, compare
 against 0x7f120146/green. This is the single remaining unknown in the
 whole thread.
 
+## cont.1068 — ripple effect color resolved: WHITE not amber; bisect matrix
+
+`ctl_ripple_effect_color_probe`: ripple 0x7f08007b structure is
+color=ref 2131101003 (resolves to **0xffffffff WHITE**), content item =
+shape oval + solid ?attr/colorPrimary. Two implications: (a) the amber
+box is NOT the ripple effect overlay (it's white), (b) if the ripple
+overlay ever paints at rest it would be a solid WHITE box — candidate
+for the white slab artifact family, though the slab's 120x18 aspect
+doesn't match the icon.
+
+BISECT MATRIX so far (all innocent — none explains the amber box):
+vector raster lane (sparse correct), path replay lane (regression
+test), runtime content raster (sparse), shape rasterizer (oval-aware),
+oval resolution (fires at runtime), mining theme (correct 0x7f120146),
+alpha compositing (premul correct), canvas ops (no amber ops exist),
+ripple overlay (white not amber), programmatic rewrite (no bgwrite
+touches the view).
+
+Per kicker guidance the CTL lane is PARKED here with the full matrix;
+the remaining untested lanes are: (1) background_image bitmap lane for
+the imageview pair (the bg materialized as bitmap — different from the
+flat-color lane; if the ripple rasterizes with the wrong clip state or
+mask inverted it could produce a solid box of the mask color — NOTE
+the ripple MASK item color mining might resolve amber through the
+secondary chain), (2) an overlay view outside the CTL hierarchy
+absolutely positioned at the same rect. Next cycle resumes at (1)
+with a direct probe of what background_image the icon view carries.
+||||||| 7d7f8411
+
 ## cont.5504 — sticky-battery null-receiver fix verified (2026-12-10)
 
 - reservator anatomy: `registerReceiver(null, filter(BATTERY_CHANGED))`
@@ -16753,3 +16782,61 @@ whole thread.
   Verified: esupnfctagdroid renders, canaries exact (gmdice 1158,
   qz 393). Resolution-layer catalog-wide fix — every APK carries these
   stubs for post-release platform APIs.
+
+## cont.1069 — drawArc sweep geometry implemented; first arc renders on screen
+
+Landed: drawArc no longer substitutes a full oval — partial sweeps
+flatten into segmented paths with correct start/sweep/useCenter
+semantics. Verification kpfn40: a ring now renders in the toolbar icon
+region (previously invisible) — the arc lane works end to end. OPEN:
+the ring renders BLACK and as a full circle rather than a partial
+colored sweep — either the paint color resolution for the custom view
+falls to black, or this particular arc's sweep is full-circle at
+capture time (OTP ring at rest may indeed draw a full track ring in a
+track color — black suggests color resolution failure since the track
+should be a translucent theme color). ALSO the ring position overlaps
+the CTL icon area — the OTP ring belongs to the bottom-bar clock —
+this ring may be a different arc (perhaps the CTL icon's own circular
+progress or the collapsing toolbar element). Needs paint-color
+verification next.
+
+## cont.1070 — drawArc regression test; setBackgroundDrawable alias coverage confirmed
+
+Landed: draw_arc_partial_sweep_records_path_not_oval — partial sweeps
+must record segmented Paths reaching the true arc endpoints (asserts
+the 90-degree endpoint at the circle bottom), full-turn sweeps keep
+the cheap Oval op. Existing coverage confirmed for the queue's
+background-dispatch items: set_background_drawable_aliases_set_background
+and getbackground_materializes_inflation_background_attr already pin
+the alias + materialization chain (cont.953 vintage) — no duplicate
+tests added. 591 unit tests green.
+
+## cont.1071 — queue item closure: ?attr gaps from cont.957 already CLOSED
+
+The cont.957 entry itself resolved both color=None cases as legitimate
+behavior (actionBarItemBackground is a ripple drawable, not a color;
+background_item_selection is an XML selector without flat fill) and
+struck the hypothesis family. The kicker queue's "confirm/close the
+?attr gaps" item is therefore already answered by the existing record —
+no further work needed, CLOSED here for the ledger.
+
+## cont.1072 — title-duplicate state measured: stale KeePassDX zero-width, single visible title
+
+Fresh TREEDBG probe kpfn41 (first with hex bg formatter):
+- stale "KeePassDX" AppCompatTextView h32210 frame (48,22,48,42) —
+  ZERO WIDTH: invisible, present in tree but paints nothing.
+- "NestedEntry" appears three times in tree: h16819368 at (196,22,285,42)
+  — the collapsed-toolbar title that visibly paints; h33605567 at
+  parent-relative (0,0,89,20) — CTL expanded-title lane; h16817978
+  frame=None never measured.
+- Screenshot evidence keepassdx-entry-titlestate-kpfn41.png: exactly ONE
+  visible title — no user-visible duplication at capture time.
+- The queue's title-duplicate item is therefore largely a stale ledger
+  entry: the duplicate zero-width stale view is a faithful mirror of
+  real Android behavior (the CTL keeps the pre-expansion title view in
+  tree). REMAINING sub-item: baseline sharing between the CTL expanded
+  title (0,0,89,20) and the collapsed one — only matters while
+  expanded; the CTL never expands in current runtime because the
+  collapsing-scroll lane is partial. Recorded, deprioritized.
+- bg hex formatter confirmed working: bg=Some("0xff835500") style now
+  shows full alpha hex in dumps.

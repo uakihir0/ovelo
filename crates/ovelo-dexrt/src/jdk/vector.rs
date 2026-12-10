@@ -1754,6 +1754,9 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
 /// items that carry explicit state (`state_pressed`…) are skipped so
 /// the resting-state color wins.
 pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
+    if crate::dbg_flag("OVELO_BGDBG") && res_id == 0x7f08007b {
+        eprintln!("[bgdbg] flatcolor 0x7f08007b theme={:#x} depth={}", rv.theme, rv.depth);
+    }
     if rv.depth >= 16 {
         return None;
     }
