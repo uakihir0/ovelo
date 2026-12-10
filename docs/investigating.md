@@ -14683,3 +14683,18 @@ cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled d
   the ratchet fix (cont.1006-1008 family).
 - Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
   drawable instances (untested visually — queued behind variance work).
+||||||| b40e10cf
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
+||||||| 52ddd50e
+
+cont.5474 host_supers audit — systematic scan of all 173 host-minted descriptors against the host_supers table found 37 unregistered. Most are leaf types never cast to parents; socket streams were the critical exception (cont.5472). Added android.icu/util/TimeZone -> java.util.TimeZone interop chain. Data-driven rule: add entries only where evidence shows a parent cast. Wave85/86 zero-flags (hacs, arabic languagepack) both verified false positives in isolation (4970 colors each) — timing/contention noise family; probe-collision rule reinforced after hacs probe overlapped wave86 start. gmdice canary exact 1158 post socket-stream fix.
