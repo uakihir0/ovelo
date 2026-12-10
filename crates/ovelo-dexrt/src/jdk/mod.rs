@@ -6057,6 +6057,12 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/io/ByteArrayOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
         "Ljava/io/FileInputStream;" | "Ljava/io/FileDescriptor;" => &["Ljava/io/InputStream;", OBJ],
         "Ljava/io/FileOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
+        // java.net socket streams — Android libcore chains them through
+        // the File streams; okhttp check-casts the getOutputStream()
+        // result to OutputStream and the missing chain killed every
+        // upgraded TLS request (cointrend, cont.5472).
+        "Ljava/io/SocketInputStream;" => &["Ljava/io/FileInputStream;", "Ljava/io/InputStream;", OBJ],
+        "Ljava/io/SocketOutputStream;" => &["Ljava/io/FileOutputStream;", "Ljava/io/OutputStream;", OBJ],
         "Ljava/io/Reader;" => &["Ljava/lang/Readable;", "Ljava/io/Closeable;", OBJ],
         "Ljava/io/Writer;" => &[
             "Ljava/lang/Appendable;",
