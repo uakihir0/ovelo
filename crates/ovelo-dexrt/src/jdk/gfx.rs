@@ -2417,8 +2417,10 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // itself made paint_state read the zero low word, so every
             // Compose shape painted transparent black.
             if crate::dbg_flag("OVELO_PAINTDBG") {
-                if let V::I64(x) = arg(args, 1) {
-                    eprintln!("[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}", (x as u64) >> 32, x as u64 & 0xffff_ffff);
+                match arg(args, 1) {
+                    V::I64(x) => eprintln!("[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}", (x as u64) >> 32, x as u64 & 0xffff_ffff),
+                    V::I32(x) => eprintln!("[setcolraw] h{h} i32={x:08x}"),
+                    _ => {}
                 }
             }
             let c = match arg(args, 1) {
@@ -3513,7 +3515,16 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
             // uses SRC_IN/SRC_ATop-style filters to recolor otherwise
             // black Material vector paths.
             if let V::Ref(h) = arg(args, 0) {
-                pseudo_set(vm, h, PK_CFCOLOR, V::I32(i32v(arg(args, 1))));
+                // API 34+/Compose pass the color as a packed long whose
+                // ARGB lives in the HIGH word (low word zero) — truncating
+                // to i32 read the zero low word, so every long-passed
+                // color filter tinted fully-transparent black and the
+                // affected icons went invisible (cont.1277).
+                let c = match arg(args, 1) {
+                    V::I64(x) if x as u64 & 0xffff_ffff == 0 => ((x as u64) >> 32) as u32 as i32,
+                    v => i32v(v),
+                };
+                pseudo_set(vm, h, PK_CFCOLOR, V::I32(c));
             }
             Some(None)
         }
@@ -6633,6 +6644,38 @@ mod tests {
     // lane must scale the source by destination alpha, so pixels
     // outside the glyph return to transparent instead of keeping the
     // flood as a solid box.
+    // Regression (cont.1277): BlendModeColorFilter/PorterDuffColorFilter
+    // constructed with an API-34 packed long color (ARGB in the high
+    // word, low word zero) must tint with the high-word color, not the
+    // truncated zero low word.
+    #[test]
+    fn colorfilter_unpacks_long_packed_color() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = vm.alloc_host("Landroid/graphics/BlendModeColorFilter;", HostState::Empty);
+        let packed: i64 = (0xffe2e3ddu32 as u64 as i64) << 32;
+        let r = colorfilter_call(&mut vm, "<init>", &[V::Ref(cf), V::I64(packed)]);
+        assert!(r.is_ok());
+        let got = pseudo_get(&vm, cf, PK_CFCOLOR);
+        assert!(
+            matches!(got, Some(V::I32(x)) if x as u32 == 0xffe2e3dd),
+            "long-packed color must unpack the high word, got {got:?}"
+        );
+        // Plain int colors still pass through unchanged.
+        let cf2 = vm.alloc_host("Landroid/graphics/PorterDuffColorFilter;", HostState::Empty);
+        let _ = colorfilter_call(&mut vm, "<init>", &[V::Ref(cf2), V::I32(0xff43a047u32 as i32)]);
+        let got2 = pseudo_get(&vm, cf2, PK_CFCOLOR);
+        assert!(matches!(got2, Some(V::I32(x)) if x as u32 == 0xff43a047), "int color passthrough, got {got2:?}");
+    }
+
     #[test]
     fn src_in_masks_tint_flood_to_glyph_geometry() {
         let (bytes, _ix) = build(&[C {
