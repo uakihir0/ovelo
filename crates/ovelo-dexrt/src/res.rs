@@ -2379,6 +2379,47 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1119b: resolve paddingTop attr 2130968581 (the CTL content
+        // FrameLayout padding) to its terminal dimen — the expansion driver.
+        {
+            let attr = 2130968581u32;
+            let mut cur = res.style_item(0x7f120146, attr).cloned();
+            eprintln!("padattr {attr:#x} direct -> {cur:?}");
+            for hop in 0..8 {
+                let Some(ev) = cur.clone() else { break };
+                match ev.data_type {
+                    0x01 => {
+                        // reference — maybe a dimen resource
+                        if let Some(inner) = res.entry_value(ev.data) {
+                            eprintln!("padattr hop{hop} ref {:#x} -> {:?}", ev.data, inner);
+                            cur = Some(inner.clone());
+                            continue;
+                        }
+                        break;
+                    }
+                    0x05 | 0x06 => {
+                        let px = crate::res::typed_px(&ev);
+                        eprintln!("padattr TERMINAL dimen: type {:x} data {:#x} -> {}px", ev.data_type, ev.data, px);
+                        break;
+                    }
+                    0x02 => {
+                        cur = res.style_item(0x7f120146, ev.data).cloned();
+                        eprintln!("padattr hop{hop} attr-chain {:#x}", ev.data);
+                    }
+                    _ => { eprintln!("padattr hop{hop} terminal type {:x} data {:#x}", ev.data_type, ev.data); break; }
+                }
+            }
+        }
+        // cont.1119: FULL attrs of the CTL + FrameLayout elements —
+        // minHeight/expandedTitleMargins/scrim heights are expansion drivers.
+        if let Some(els) = res.document(0x7f0c0024) {
+            for e in els.iter() {
+                if e.name.contains("CollapsingToolbarLayout") || (e.name == "FrameLayout" && e.depth == 5) || e.name.contains("AppBarLayout") {
+                    let keys: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("ctlfull d{} {} :: {}", e.depth, e.name, keys.join(" | "));
+                }
+            }
+        }
         // cont.1117: CTL layout 0x7f0c0024 full element dump with depth
         // structure — what are the root heights?
         if let Some(els) = res.document(0x7f0c0024) {

@@ -14691,3 +14691,23 @@ gates escaped the old ceiling).
    measures tall in production but small in our tree — strongest
    suspect: the dex CTL onMeasure override computing differently, or
    content views missing/mis-measured. This reframes cont.1096.
+
+## cont.1119 — CTL expansion driver FOUND: paddingTop=64dp on the content FrameLayout
+
+Static chain: the CTL content FrameLayout's paddingTop is
+`?attr/0x7f040005` -> ref 0x7f0700c5 -> ref 0x7f0701b2 -> dimen 64px.
+So the natural content height of the CTL is paddingTop(64) + icon(48)
++ margins(24) = ~136 — EXACTLY matching the AT_MOST 136/141 offers in
+the kpfn72 MEASDBG trace. The coordinator DOES offer the correct
+expanded height; the final 64 measure means the content measure chain
+fails to USE it: either (a) the padding attr resolution fails at
+runtime for these views (lp_px has the full theme-chain machinery but
+it has never been verified end-to-end for this chain — probe with
+OVELO_THEMEDBG and grep lp_px), or (b) the painted LinearLayout/
+imageview subtree in the live tree is a programmatic restructuring
+that does not carry the XML padding at all (the treedbg CTL subtree
+shows LinearLayout+imageview+RecyclerView, NOT the XML FrameLayout
+structure — verify whether the XML really contains that LinearLayout
+or the live tree diverges). NEXT PROBE: OVELO_THEMEDBG=1 + grep
+'lp_px' for the padding chain, plus MEASDBG result printing extended
+to output measured sizes for CTL/FrameLayout/LinearLayout/icon.
