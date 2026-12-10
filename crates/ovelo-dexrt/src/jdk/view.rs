@@ -16127,6 +16127,11 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
         .or_else(|| attr_find(vm, this, "text"))
         .map(|v| view_text_value_string(vm, v))
         .unwrap_or_default();
+    let raw_text = if pseudo_get(vm, this, P_ALL_CAPS).map(i32v) == Some(1) {
+        raw_text.chars().flat_map(|c| c.to_uppercase()).collect::<String>()
+    } else {
+        raw_text
+    };
     let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
         Some(v) => i32v(v) != 0,
         None => attr_single_line(vm, this),
@@ -16228,6 +16233,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .and_then(|v| resolve_string(vm, v))
                 .or(hint_text)
                 .unwrap_or_default(),
+        };
+        // Measure the DISPLAY text: allCaps uppercases at render time,
+        // and the uppercase glyphs are wider — a button measured on the
+        // raw mixed-case string wraps its rendered label to two lines.
+        let text = if pseudo_get(vm, this, P_ALL_CAPS).map(i32v) == Some(1) {
+            text.chars().flat_map(|c| c.to_uppercase()).collect::<String>()
+        } else {
+            text
         };
         let ts = view_text_size(vm, this);
         // An ImageView's content is its drawable: AOSP ImageView.
