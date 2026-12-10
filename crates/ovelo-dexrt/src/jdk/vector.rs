@@ -2472,6 +2472,31 @@ mod intrinsic_tests {
     }
 
     #[test]
+    fn white_key_dominant_color_probe() {
+        // Diagnostic: dominant color census of the rendered key glyph.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        for id in [0x7f080139u32, 0x7f080167] {
+            let name = res.resource_name(id).unwrap_or_default();
+            if let Some((w, h, px)) = super::render_vector(rv, id) {
+                use std::collections::HashMap;
+                let mut colors: HashMap<(u8, u8, u8), usize> = HashMap::new();
+                for c in px.chunks(4) {
+                    if c[3] > 200 {
+                        *colors.entry((c[0], c[1], c[2])).or_default() += 1;
+                    }
+                }
+                let mut top: Vec<_> = colors.into_iter().collect();
+                top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                eprintln!("[cprobe] {id:#x} {name} {w}x{h} top-opaque-colors: {:?}", top.iter().take(3).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    #[test]
     fn nested_group_vector_renders_nonzero_alpha() {
         // Regression (cont.1168): nested <group> transforms double-composed
         // — each stack entry stored the CUMULATIVE matrix and the path-time
