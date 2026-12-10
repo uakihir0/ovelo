@@ -23023,11 +23023,14 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
+// 990/991: 943/944 collide with view.rs's P_TRANSX/P_TRANSY — pseudo
+// keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;
 const P_PREF_KEY: u32 = u32::MAX - 991;
 // android.location.Address field slots — the class is a plain data
 // holder and geocoding-dependent apps (net.sf.times) hammer
 // getters/setters thousands of times per session.
+// 1113-1123: 945-955 collide with view.rs's activity/actionbar slots.
 const P_ADDR_LAT: u32 = u32::MAX - 1113;
 const P_ADDR_LON: u32 = u32::MAX - 1114;
 const P_ADDR_LOCALITY: u32 = u32::MAX - 1115;

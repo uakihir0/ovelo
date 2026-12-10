@@ -2052,6 +2052,40 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctl_amber_vector_raster_probe() {
+        // cont.1055: does the amber key-line vector 0x7f0800de rasterize
+        // as a sparse path or as a solid box? ASCII-art the alpha
+        // coverage — a key line should be a thin diagonal, never a box.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        use crate::jdk::vector::{render_vector, RCtx};
+        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let Some((w, h, px)) = render_vector(rv, 0x7f0800de) else {
+            panic!("vector must rasterize");
+        };
+        let mut opaque = 0u32;
+        let total = (w * h) as usize;
+        for y in 0..h.min(24) {
+            let mut line = String::new();
+            for x in 0..w.min(48) {
+                let a = px[((y * w + x) * 4 + 3) as usize];
+                line.push(if a > 128 { '#' } else if a > 0 { '.' } else { ' ' });
+            }
+            eprintln!("{line}");
+        }
+        for i in 0..total {
+            if px[i * 4 + 3] > 128 { opaque += 1; }
+        }
+        eprintln!("raster {w}x{h} opaque {opaque}/{total} = {}%", opaque * 100 / total as u32);
+        // A key-line glyph covers well under half the box; a solid fill
+        // box is ~100%.
+        assert!(opaque * 100 / total as u32 <= 60,
+            "raster must be a sparse glyph, got {}% opaque", opaque * 100 / total as u32);
+    }
+
+    #[test]
     fn ctlbg_shape_is_oval_probe() {
         // cont.1053: the CTL icon bg ripple content shape resolves to
         // oval — the render lane must see corner_radius -1 (circle),
