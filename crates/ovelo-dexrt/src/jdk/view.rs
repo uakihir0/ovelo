@@ -24697,11 +24697,41 @@ pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
     // empty — dex findItem then returns null and the guest crashes on
     // `findItem(...)!!` (cont.1301: KeePassDX MainCredentialActivity).
     let is_dex_menu = matches!(vm.heap.get(menu_h), Some(Obj::Instance { .. }));
-    if !is_dex_menu && !vm.menu_inflated.insert((menu_h, id as u32)) {
-        if trace {
-            eprintln!("[menu_inflate] res {id:#x} already in menu {menu_h} — skipping repeat");
+    if !vm.menu_inflated.insert((menu_h, id as u32)) {
+        if is_dex_menu {
+            // Repeat inflation of a dex menu: re-inflate only when the
+            // dex-side list is actually empty (the guest's clear() runs
+            // in bytecode and really empties it — cont.1301 findItem
+            // NPE). When items survive, skip: blind re-inflation
+            // duplicated every action item on fragment replays (babybook
+            // 3x icons; kpfn207 census showed duplicate overlapping item
+            // views). Calling dex clear() ourselves is NOT safe — the
+            // removal callback cascade tears down the nav/up button
+            // (kpfn208 regression). MenuBuilder.size() is pure dex.
+            let n = vm
+                .call_exact_direct(
+                    menu_h,
+                    "Landroidx/appcompat/view/menu/MenuBuilder;",
+                    "size",
+                    "()I",
+                    &[],
+                )
+                .ok()
+                .flatten()
+                .map(i64v)
+                .unwrap_or(0);
+            if trace {
+                eprintln!("[menu_inflate] res {id:#x} repeat in dex menu {menu_h} size={n}");
+            }
+            if n > 0 {
+                return;
+            }
+        } else {
+            if trace {
+                eprintln!("[menu_inflate] res {id:#x} already in menu {menu_h} — skipping repeat");
+            }
+            return;
         }
-        return;
     }
     let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(id as u32)) else {
         if trace {
