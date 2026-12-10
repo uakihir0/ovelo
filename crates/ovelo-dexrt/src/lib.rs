@@ -11965,8 +11965,31 @@ impl Vm {
                     .iter()
                     .map(|it| self.encoded_to_v(cg, it).unwrap_or(V::Ref(0)))
                     .collect();
+                // Array-valued annotation elements are homogeneous by
+                // type constraint (the interface method declares e.g.
+                // Class[]), so the first element pins the array type —
+                // minting Object[] regardless made the guest's typed
+                // check-cast fail (ACRA's Class[] plugin configuration
+                // died in every consumer's Application.onCreate).
+                let elem = items
+                    .first()
+                    .map(|it| match it {
+                        EV::Type(_) => "Ljava/lang/Class;".to_string(),
+                        EV::String(_) => "Ljava/lang/String;".to_string(),
+                        EV::Enum(_) | EV::Field(_) => "Ljava/lang/Enum;".to_string(),
+                        EV::Int(_) => "I".to_string(),
+                        EV::Long(_) => "J".to_string(),
+                        EV::Bool(_) => "Z".to_string(),
+                        EV::Byte(_) => "B".to_string(),
+                        EV::Short(_) => "S".to_string(),
+                        EV::Char(_) => "C".to_string(),
+                        EV::Float(_) => "F".to_string(),
+                        EV::Double(_) => "D".to_string(),
+                        _ => "Ljava/lang/Object;".to_string(),
+                    })
+                    .unwrap_or_else(|| "Ljava/lang/Object;".to_string());
                 let h = self.heap.alloc(Obj::Array {
-                    elem: "Ljava/lang/Object;".to_string(),
+                    elem,
                     data: vals,
                 });
                 Some(V::Ref(h))
