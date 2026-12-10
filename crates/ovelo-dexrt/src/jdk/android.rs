@@ -5630,6 +5630,27 @@ pub(crate) fn call(
             }).unwrap_or(V::I64(0)))),
             _ => None,
         }
+    } else if class == "Landroid/content/pm/PackageManager$ComponentInfoFlags;"
+        || class == "Landroid/content/pm/PackageManager$ApplicationInfoFlags;"
+    {
+        // Value wrappers around the flag bits — of() retains the value so
+        // getValue() reads it back; the flag-consuming APIs read the raw
+        // long through the same slot.
+        match name {
+            "of" => {
+                let h = host(vm, class, HostState::Slot(args.first().copied().unwrap_or(V::I64(0))));
+                Some(Some(h))
+            }
+            "getValue" => match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Slot(v), .. }) => Some(Some(*v)),
+                    _ => Some(Some(V::I64(0))),
+                },
+                _ => Some(Some(V::I64(0))),
+            },
+            "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/ShortcutManager;" {
         match name {
             // Launcher integration is out of scope, but the boolean
@@ -5643,7 +5664,8 @@ pub(crate) fn call(
                 Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
             }
             "removeDynamicShortcuts" | "removeAllDynamicShortcuts" | "disableShortcuts"
-            | "enableShortcuts" | "removeLongLivedShortcuts" => Some(None),
+            | "enableShortcuts" | "removeLongLivedShortcuts" | "reportShortcutUsed"
+            | "pushDynamicShortcut" => Some(None),
             "getMaxShortcutCountPerActivity" => Some(Some(V::I32(15))),
             _ => None,
         }
@@ -13416,6 +13438,11 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "setFlags" => {
             pseudo_set(vm, h, P_FLAGS, V::I32(i32v(args[1])));
+            Some(Some(args[0]))
+        }
+        "removeFlags" => {
+            let cur = pseudo_get(vm, h, P_FLAGS).map(i32v).unwrap_or(0);
+            pseudo_set(vm, h, P_FLAGS, V::I32(cur & !i32v(args[1])));
             Some(Some(args[0]))
         }
         "setPackage" => {
