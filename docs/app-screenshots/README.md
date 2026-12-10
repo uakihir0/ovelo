@@ -169,3 +169,6 @@ bisected instead of rediscovered.
 | `de.kaffeemitkoffein.feinstaubwidget` | 2026-12-09 | `80bfeb87` | dense 21044 colors (assets/de.kaffeemitkoffein.feinstaubwidget-wave81-80bfeb87.png) |
 | `com.asdoi.gymwen` | 2026-12-09 | `80bfeb87` | dense 4856 colors (assets/com.asdoi.gymwen-wave81-80bfeb87.png) |
 | `com.otpextractor.secureotp` | 2026-12-09 | `80bfeb87` | dense 1963 colors (assets/com.otpextractor.secureotp-wave81-80bfeb87.png) |
+| `com.halftab.breakthrough` | 2026-12-09 | `1ebacc79` | dense 2125 colors (assets/com.halftab.breakthrough-wave82-1ebacc79.png) |
+| `italian.said.fran.theitaliansaid` | 2026-12-09 | `1ebacc79` | dense 1954 colors (assets/italian.said.fran.theitaliansaid-wave82-1ebacc79.png) |
+| `com.k2040.geojoystick` | 2026-12-09 | `1ebacc79` | dense 1640 colors (assets/com.k2040.geojoystick-wave82-1ebacc79.png) |

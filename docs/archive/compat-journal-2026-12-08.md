@@ -21136,3 +21136,42 @@ machinery debugging, not toolbar work. Deferred: needs a METHDBG-level
 trace of the launch body or coroutine-resume instrumentation; the
 startActionMode host pipeline committed here is prerequisite
 infrastructure regardless of which flavor eventually fires.
+
+## cont.863 — toolbar death chain narrowed to the pre-launch checks; modifier-node lifecycle implicated
+
+METHDBG probes (case-sensitive substring on the method NAME — the first
+"contextmenu" probe silently matched nothing because dex names are
+camelCase) established the exact death window:
+
+- `TextFieldSelectionManager.showSelectionToolbar$foundation` IS called
+  (3x per selection) — the trigger fires.
+- `kotlinx JobKt.launch$default` NEVER fires — the launch inside
+  showSelectionToolbar never happens, so the death is in the pre-launch
+  checks, not the coroutine machinery.
+- The provider's `showTextContextMenu` and every `currentValueOf` never
+  fire either.
+- No `ToolbarRequester is not initialized` IllegalStateException in the
+  TRACE_THROW log — the sentinel check passes.
+
+The surviving candidate is the silent bail at `Modifier.Node.isAttached` —
+and TRACE_THROW shows a convergent defect: a storm of
+`PointerInputResetException: The Modifier.Node was detached` (11+) and
+`ForgottenCoroutineScopeException: The coroutine scope left the
+composition` (22+) in every run, on RippleNode/ThumbNode/StateFlow
+collectors. Modifier nodes are being detached underneath their
+coroutines continuously — the same lifecycle corruption that makes
+isAttached false at the toolbar check. This one defect family plausibly
+explains the missing toolbar, the exception storms, and part of the
+recomposition churn cost.
+
+Separately surfaced: `DEX_UNSUPPORTED` on
+`android/view/textclassifier/TextSelection$Request$Builder.setDefaultLocales`
+in `PlatformSelectionBehaviorsImpl.suggestSelectionForLongPressOrDoubleClick`
+— the smart-selection enhancement path is unimplemented; basic selection
+survives it, but the throwing coroutine may take downstream triggers
+with it. Smaller leaf, independently fixable.
+
+Next investigation unit: WHY nodes churn — trace node attach/detach
+cycles against recomposition; check whether the re-drive machinery or
+snapshot application loops cause continuous recomposition that re-creates
+modifier nodes instead of reusing them.
