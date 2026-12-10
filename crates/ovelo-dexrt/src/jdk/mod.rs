@@ -222,6 +222,10 @@ pub(crate) const P_APPCLASS: u32 = u32::MAX - 54;
 pub(crate) const P_BITMAP_SLOT: u64 = 0xFFFD_FEE0;
 /// A `ColorDrawable`'s fill ARGB — `Drawable.draw` emits a rect fill.
 pub const P_DRAW_COLOR: u64 = 0xFFFD_FEE1;
+/// Set on a drawable when its draw() emitted into a capture canvas —
+/// the host image transfer must not double-paint the same content
+/// (cont.1245 dual-lane double-draw).
+pub(crate) const P_EMITTED_DRAW: u64 = 0xFFFD_FF70;
 /// A Drawable's `setColorFilter(color, Mode.MULTIPLY)` tint — applied
 /// per-channel against the base color at resolution time. Legacy apps
 /// tint stock button/background drawables this way (gmdice's pastel

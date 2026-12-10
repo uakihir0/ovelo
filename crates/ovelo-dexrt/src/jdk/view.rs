@@ -3018,6 +3018,43 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         text
     };
+    // Material CTL semantics: a Toolbar nested inside a
+    // CollapsingToolbarLayout never visually renders its own title —
+    // the CTL takes over all title rendering through its own
+    // expanded/collapsed text helper. Suppress the duplicate text on
+    // text-carrying leaves inside such toolbars (cont.1241).
+    let text = if text.is_some() {
+        let mut cur = match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(p)) => p,
+            _ => 0,
+        };
+        let mut toolbar_seen = false;
+        let mut ctl_seen = false;
+        for _ in 0..10 {
+            if cur == 0 {
+                break;
+            }
+            let cd = class_of(vm, V::Ref(cur));
+            if cd.contains("CollapsingToolbarLayout") {
+                ctl_seen = true;
+                break;
+            }
+            if cd.contains("Toolbar") {
+                toolbar_seen = true;
+            }
+            cur = match pseudo_get(vm, cur, P_PARENT) {
+                Some(V::Ref(p)) => p,
+                _ => 0,
+            };
+        }
+        if toolbar_seen && ctl_seen {
+            None
+        } else {
+            text
+        }
+    } else {
+        text
+    };
     // TransformationMethod display application — KeePassDX masks protected
     // field values with PasswordTransformationMethod; without applying it
     // the mirror shows plaintext passwords. Only the display extraction

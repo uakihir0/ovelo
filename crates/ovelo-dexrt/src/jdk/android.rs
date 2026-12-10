@@ -22992,6 +22992,11 @@ fn graphics_call(
                 } else {
                     (0.0, 0.0, sw as f32, sh as f32)
                 };
+                if let V::Ref(dh) = args.first().copied().unwrap_or(V::I32(0)) {
+                    if dh != 0 {
+                        pseudo_set(vm, dh, crate::jdk::P_EMITTED_DRAW, V::I32(1));
+                    }
+                }
                 gfx::rec(
                     vm,
                     canvas,
