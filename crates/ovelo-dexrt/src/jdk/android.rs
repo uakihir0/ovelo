@@ -21766,12 +21766,23 @@ fn graphics_call(
                     // under a correctly-centered label, aegis welcome).
                     if let Some(V::Ref(wrapped)) = pseudo_get(vm, h, P_WRAPPED_DRAWABLE) {
                         if wrapped != 0 && wrapped != h {
-                            let _ = vm.call_virtual_sig(
-                                wrapped,
-                                "setBounds",
-                                &["I", "I", "I", "I"],
-                                &[V::I32(l), V::I32(t), V::I32(r), V::I32(b)],
-                            );
+                            let fwd = [V::Ref(wrapped), V::I32(l), V::I32(t), V::I32(r), V::I32(b)];
+                            if matches!(vm.heap.get(wrapped), Some(Obj::Host { .. })) {
+                                // Host-backed drawables have no dex chain —
+                                // the virtual dispatch errors out before
+                                // reaching the builtin fallback when the
+                                // class index resolution fails. Route the
+                                // builtin dispatch directly instead.
+                                let desc = crate::jdk::class_of(vm, V::Ref(wrapped));
+                                let _ = crate::jdk::call(vm, &desc, "setBounds", "(IIII)V", &fwd);
+                            } else {
+                                let _ = vm.call_virtual_sig(
+                                    wrapped,
+                                    "setBounds",
+                                    &["I", "I", "I", "I"],
+                                    &fwd[1..],
+                                );
+                            }
                         }
                     }
                     Some(None)
@@ -25963,6 +25974,44 @@ mod host_field_tests {
     // the dialog root otherwise stays in the hit-test registry forever and
     // a non-cancelable progress dialog consumes every later tap as a modal
     // outside-touch.
+    #[test]
+    fn set_bounds_forwards_to_wrapped_drawable() {
+        // Regression (cont.1158): a wrapper's setBounds must propagate to
+        // the wrapped drawable — previously only the outer cached rect
+        // updated and the inner shape kept zero/stale bounds, the
+        // small-displaced-pill artifact family.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let inner = host(&mut vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let V::Ref(inner_h) = inner else { panic!() };
+        let wrapper = host(&mut vm, "Landroid/graphics/drawable/DrawableWrapper;", HostState::Empty);
+        let V::Ref(wrap_h) = wrapper else { panic!() };
+        crate::jdk::pseudo_set(&mut vm, wrap_h, P_WRAPPED_DRAWABLE, V::Ref(inner_h));
+        let Ok(_) = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/DrawableWrapper;",
+            "setBounds",
+            "(IIII)V",
+            &[V::Ref(wrap_h), V::I32(10), V::I32(20), V::I32(110), V::I32(70)],
+        ) else {
+            panic!("setBounds dispatch failed")
+        };
+        let rh = match bounds_rect(&mut vm, inner_h) {
+            V::Ref(rh) if rh != 0 => rh,
+            _ => panic!("wrapped drawable has no bounds rect after forwarding"),
+        };
+        let (l, t, r, b) = rect_edges(&vm, rh);
+        assert_eq!((l, t, r, b), (10, 20, 110, 70), "wrapped drawable must receive the forwarded bounds");
+    }
+
     #[test]
     fn fragment_detach_dismisses_dialog() {
         let (bytes, _ix) = build(&[C {

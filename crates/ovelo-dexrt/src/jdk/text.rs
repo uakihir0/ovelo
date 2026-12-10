@@ -2143,6 +2143,34 @@ mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
 
+    #[test]
+    fn layout_lines_degenerate_width_does_not_wrap_every_glyph() {
+        // Regression for the CTL expanded-title first-glyph artifact
+        // (cont.1161): the material CollapsingToolbarLayout builds its
+        // expanded-title StaticLayout with width=0 when its dex-side
+        // expanded-bounds computation misses. Read as a 1px column, every
+        // glyph wrapped onto its own line and maxLines truncation kept
+        // only the first. Degenerate widths must read unbounded instead.
+        let mut vm = df_vm();
+        let lay = host(&mut vm, "Landroid/text/StaticLayout;", HostState::Empty);
+        let V::Ref(h) = lay else { panic!() };
+        let tv = jstr(&mut vm, "NestedEntry");
+        pseudo_set(&mut vm, h, P_DATA, tv);
+        pseudo_set(&mut vm, h, P_LWIDTH, V::I64(0));
+        pseudo_set(&mut vm, h, P_LSIZE, V::F64(20.0));
+        let lines = layout_lines(&vm, h);
+        assert_eq!(lines.len(), 1, "zero width must not wrap: {lines:?}");
+        assert_eq!(lines[0].0, "NestedEntry");
+        // Width 1 is equally degenerate.
+        pseudo_set(&mut vm, h, P_LWIDTH, V::I64(1));
+        let lines = layout_lines(&vm, h);
+        assert_eq!(lines.len(), 1, "1px width must not wrap: {lines:?}");
+        // A real width still wraps.
+        pseudo_set(&mut vm, h, P_LWIDTH, V::I64(30));
+        let lines = layout_lines(&vm, h);
+        assert!(lines.len() > 1, "a genuine narrow width must still wrap: {lines:?}");
+    }
+
     fn df_vm() -> Vm {
         let (bytes, _ix) = build(&[C {
             ext: false,
