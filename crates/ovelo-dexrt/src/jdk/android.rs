@@ -345,6 +345,33 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
             },
             _ => None,
         };
+        // Wrapper readers (BufferedReader/FilterReader) do not carry the
+        // Chars payload on the outer object, so the fast extraction above
+        // misses them and every later method answered void (resultvoid
+        // cascade in catgenerator's json asset parse). Drain any reader
+        // through its own read() — the same shape InputStreamReader's
+        // constructor uses for byte streams.
+        let chars = chars.or_else(|| {
+            let rh = match args.get(1).copied() {
+                Some(V::Ref(rh)) if rh != 0 => rh,
+                _ => return None,
+            };
+            let mut units: Vec<u16> = Vec::new();
+            loop {
+                if units.len() >= 8 * 1024 * 1024 {
+                    break;
+                }
+                match vm.call_virtual_rt(rh, "read", &[]) {
+                    Ok(Some(V::I32(c))) if c >= 0 => units.push(c as u16),
+                    _ => break,
+                }
+            }
+            if units.is_empty() {
+                None
+            } else {
+                Some(String::from_utf16_lossy(&units))
+            }
+        });
         if let Some(text) = chars {
             if let Some(root) = (JsonParser {
                 s: text.as_bytes(),
