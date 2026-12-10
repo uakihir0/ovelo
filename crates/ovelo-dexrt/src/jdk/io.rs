@@ -7846,6 +7846,31 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(jstr(vm, &f)))
         }
         "toExternalForm" | "toString" => Some(Some(jstr(vm, &t))),
+        // URI.toASCIIString — non-ASCII codepoints percent-encoded as
+        // UTF-8; ASCII-only specs (the overwhelmingly common case) are
+        // identical to toString.
+        "toASCIIString" => {
+            let mut out = String::with_capacity(t.len());
+            for ch in t.chars() {
+                if ch.is_ascii() {
+                    out.push(ch);
+                } else {
+                    let mut buf = [0u8; 4];
+                    for b in ch.encode_utf8(&mut buf).bytes() {
+                        out.push_str(&format!("%{b:02X}"));
+                    }
+                }
+            }
+            Some(Some(jstr(vm, &out)))
+        }
+        // URI.isAbsolute — a URI is absolute when it has a scheme.
+        "isAbsolute" => {
+            let has_scheme = t
+                .find(':')
+                .map(|i| i > 0 && t[..i].chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) && t.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false))
+                .unwrap_or(false);
+            Some(Some(V::I32(has_scheme as i32)))
+        }
         "sameFile" | "equals" => {
             let other = s(
                 vm,
