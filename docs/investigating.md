@@ -15039,6 +15039,52 @@ cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing 
 ||||||| b2ef4afe
 
 cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+- cont.1046 LANDED — framework-attr resolution fallback: appcompat's
+  colorControlNormal chains to framework attr android:textColorSecondary
+  (0x01010038) which is never in the app arsc; resolve_ref_color
+  dead-ended on the `?` in its style_item loop, so menu iconTint never
+  resolved. Fix: res::framework_attr_color table (mirrors the view.rs
+  fw_color lane) + resolve_ref_color falls back to it when the theme
+  walk misses. Regression test
+  controlnormal_resolves_through_framework_attr_fallback green (581+1
+  total). VERIFICATION STATUS: kpfn23/24 screenshots — the menu icons
+  still render whitish; menu positions all correct (kpfn24 histogram
+  clean, items present). So the white-glyph appearance is NOT (only)
+  the iconTint resolution — either the menu-item icons tint through a
+  different lane, or the correct dark tint is being applied but the
+  glyphs render as the white-vector raster beneath (the white-square
+  artifact family resurfacing now that positions are stable). NEXT
+  EXACT STEP: IMGDBG2 contentlane probe on the now-stable tree —
+  xtint/dtint for the ActionMenuItemView icons specifically; if xtint
+  resolves 0x8a000000 yet the pixels render white, the defect is in
+  the tint_image application lane for menu drawables, not resolution.
+||||||| d9ab6359
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
 
 cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
 ||||||| 304a8b09

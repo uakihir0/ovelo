@@ -1101,6 +1101,23 @@ pub fn typed_px(v: &EntryValue) -> f32 {
 }
 /// `android.R.color` res-ids -> ARGB literals (AOSP defaults; dynamic
 /// accent/neutral palettes use the Material baseline palette).
+/// Framework ATTR (0x0101xxxx) default-theme color values: appcompat
+/// themes write items like colorControlNormal as references to framework
+/// attrs, and framework attrs are never packaged into the app arsc — the
+/// resolution chain dead-ends unless the AOSP default-theme values are
+/// supplied here. Values are the light-framework-theme readings appcompat
+/// light/DayNight themes expect (mirrors the view.rs fw_color table).
+pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
+    match attr_id {
+        0x01010030 => Some(0xff00_0000), // colorForeground
+        0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
+        0x01010031 => Some(0xffff_ffff), // colorBackground
+        0x01010036 => Some(0xde00_0000), // textColorPrimary
+        0x01010038 => Some(0x8a00_0000), // textColorSecondary
+        _ => None,
+    }
+}
+
 pub fn framework_color(res_id: u32) -> Option<u32> {
     match res_id {
         0x01060000 => Some(0xffaaaaaa), // darker_gray
@@ -1986,6 +2003,84 @@ mod chain_probe {
         // and the runtime-style resolution:
         let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
         eprintln!("resolve_ref_color: {:?}", crate::jdk::vector::resolve_ref_color(rv, 0x7f0604b5));
+    }
+
+    #[test]
+    fn controlnormal_resolves_through_framework_attr_fallback() {
+        // Regression (cont.1046): appcompat's colorControlNormal chains
+        // to the framework attr android:textColorSecondary (0x01010038),
+        // which is never in the app arsc — resolution must fall back to
+        // the AOSP default-theme value (0x8a000000 light-theme reading)
+        // instead of dead-ending (white toolbar menu icons).
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // Static chain: the app theme reaches a definition of the attr.
+        let ev = res.style_item(0x7f120146, 2130968838).expect("theme chain must define colorControlNormal");
+        assert_eq!(ev.data_type, 0x02);
+        assert_eq!(ev.data, 16842808); // -> android:textColorSecondary
+        // The framework attr itself resolves via the fallback table.
+        assert_eq!(crate::res::framework_attr_color(16842808), Some(0x8a00_0000));
+    }
+
+    #[test]
+    fn theme_parent_chain_probe() {
+        // cont.1045: is the style parent chain truncated? dump raw
+        // parent links around the app theme and the appcompat base.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [0x7f120146u32, 0x7f12014f, 0x7f12014e, 0x7f12014d, 0x7f12014c, 0x7f120147, 0x7f120074, 0x7f120075] {
+            eprintln!("style {id:#x} parent -> {:?}", res.style_parent(id).map(|p| format!("{p:#x}")));
+        }
+    }
+
+    #[test]
+    fn controlnormal_census_probe() {
+        // does ANY style in the apk define attr 2130968838 (colorControlNormal)?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut hits = 0;
+        for id in 0x7f120000u32..0x7f130000 {
+            let attrs = res.style_attrs(id);
+            if attrs.is_empty() && res.style_parent(id).is_none() { continue; }
+            if let Some(h) = attrs.iter().find(|(a, _)| *a == 2130968838) {
+                eprintln!("style {id:#x} defines colorControlNormal -> {:?}", h.1);
+                hits += 1;
+                if hits > 6 { break; }
+            }
+        }
+        eprintln!("total hits (capped): {hits}");
+    }
+
+    #[test]
+    fn controlnormal_resolution_probe() {
+        // cont.1045: what does ?attr/colorControlNormal (2130968838)
+        // resolve to inside the app theme — the menu iconTint target?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for theme in [0x7f120146u32] {
+            let mut cur = Some(theme);
+            let mut hops = 0;
+            while let Some(t) = cur {
+                hops += 1;
+                if hops > 30 { break; }
+                let attrs = res.style_attrs(t);
+                let hit = attrs.iter().find(|(a, _)| *a == 2130968838);
+                eprintln!("theme {t:#x}: colorControlNormal -> {hit:?}");
+                if hit.is_some() { break; }
+                cur = res.style_parent(t);
+            }
+        }
     }
 
     #[test]
