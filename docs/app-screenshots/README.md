@@ -199,3 +199,6 @@ bisected instead of rediscovered.
 | `barilyuk.mobilosignal` | 2026-12-09 | `657e0466` | dense 1797 colors (assets/barilyuk.mobilosignal-wave91-657e0466.png) |
 | `com.binaryunit.aodled` | 2026-12-09 | `657e0466` | dense 1500 colors (assets/com.binaryunit.aodled-wave91-657e0466.png) |
 | `com.swap.app` | 2026-12-09 | `657e0466` | dense 1396 colors (assets/com.swap.app-wave91-657e0466.png) |
+| `ca.leradar.app` | 2026-12-09 | `49852f51` | dense 51877 colors (assets/ca.leradar.app-wave92-49852f51.png) |
+| `net.xtlive.EDL.Dashboard` | 2026-12-09 | `49852f51` | dense 1459 colors (assets/net.xtlive.EDL.Dashboard-wave92-49852f51.png) |
+| `com.subtitlescreen` | 2026-12-09 | `49852f51` | dense 639 colors (assets/com.subtitlescreen-wave92-49852f51.png) |
