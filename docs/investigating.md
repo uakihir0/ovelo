@@ -54937,3 +54937,17 @@ keepassdx-*-fdroid-v2.png). Decisive facts:
   meaning the theme selection itself may diverge (probe uses light
   theme resources); worth checking whether the dark/light resolution
   is correct, but the artifact family is unchanged either way.
+
+## cont.1103 — kpfn59 visual: rings gone, slash glyphs emerging
+
+Post attr-resolution evidence (docs/evidence/keepassdx-entry-attrresolve-kpfn59.png):
+the black ring outlines are GONE — replaced by thin diagonal slash
+strokes at the icon positions (the amber slash glyph beginning to
+render as a stroke). Artifact progression: white slab → black rings →
+thin slashes — each fix exposes the next layer of the glyph lane.
+The amber box persists unchanged. Bottom bar correct. The progression
+direction is consistently toward real glyph geometry — the lane is
+unwinding correctly. Next: why the glyphs render as thin strokes
+instead of filled shapes — suspect fill-vs-stroke style confusion in
+the vector path paint (paint.style misread, or fillType mishandled)
+now that colors resolve.
