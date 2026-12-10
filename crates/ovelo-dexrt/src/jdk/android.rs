@@ -10210,6 +10210,29 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "getStreamMaxVolume" => Some(Some(V::I32(15))),
             "getStreamMinVolume" => Some(Some(V::I32(0))),
             "isStreamMute" => Some(Some(V::I32(0))),
+            // AudioManager hardware-property probes: the runtime audio
+            // pipeline resamples everything to the desktop output, so
+            // these are the pipeline's true operating values rather than
+            // placeholders (music players size their buffers off them).
+            "getProperty" => {
+                let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let v = if key == "android.media.property.OUTPUT_SAMPLE_RATE" {
+                    "44100"
+                } else if key == "android.media.property.OUTPUT_FRAMES_PER_BUFFER" {
+                    "512"
+                } else {
+                    ""
+                };
+                Some(Some(jstr(vm, v)))
+            }
+            // No competing audio clients exist on the host — focus is
+            // always grantable, and media-button hardware does not exist,
+            // so receiver registration is a truthful silent no-op.
+            "requestAudioFocus" => Some(Some(V::I32(1))),
+            "registerMediaButtonEventReceiver" | "unregisterMediaButtonEventReceiver" => {
+                Some(None)
+            }
             // Monotonic fresh ids like the real service — players key
             // audio-session-scoped resources (visualizers, equalizers)
             // off uniqueness.
