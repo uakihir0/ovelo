@@ -15017,3 +15017,25 @@ cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-r
   determinism item (1) of the queue is thereby CLOSED modulo the
   3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
   and screenshot verification.
+||||||| be7b0e35
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+
+cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
+||||||| b2ef4afe
+
+cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
