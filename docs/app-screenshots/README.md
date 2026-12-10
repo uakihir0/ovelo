@@ -116,3 +116,7 @@ bisected instead of rediscovered.
 | `de.huepping.wortmuehle` | 2026-12-09 | `4dc28ff4` | dense 2018 colors (assets/de.huepping.wortmuehle-wave65-4dc28ff4.png) |
 | `eu.siacs.conversations` | 2026-12-09 | `4dc28ff4` | dense 1955 colors (assets/eu.siacs.conversations-wave65-4dc28ff4.png) |
 | `de.schildbach.oeffi` | 2026-12-09 | `4dc28ff4` | dense 1843 colors (assets/de.schildbach.oeffi-wave65-4dc28ff4.png) |
+| `org.wikipedia` | 2026-12-09 | `3910bd5d` | dense 38131 colors (assets/org.wikipedia-wave66-3910bd5d.png) |
+| `eu.veldsoft.tuty.fruty.slot` | 2026-12-09 | `3910bd5d` | dense 26615 colors (assets/eu.veldsoft.tuty.fruty.slot-wave66-3910bd5d.png) |
+| `org.billthefarmer.accordion` | 2026-12-09 | `3910bd5d` | dense 18458 colors (assets/org.billthefarmer.accordion-wave66-3910bd5d.png) |
+| `zatrit.skinbread` | 2026-12-09 | `3910bd5d` | REGRESSION SUSPECT: best 346 -> 119 (assets/zatrit.skinbread-wave66-3910bd5d-regressed.png) |
