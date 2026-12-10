@@ -525,6 +525,9 @@ pub enum CanvasOp {
         clear: bool,
         /// Porter-Duff SRC / GL clear: replace destination pixels.
         replace: bool,
+        /// Porter-Duff SRC_IN: the flood survives only where the
+        /// destination already has alpha (vector-tinting mask step).
+        src_in: bool,
     },
     /// `drawRect` (all rect-typed overloads flatten to edges).
     Rect {

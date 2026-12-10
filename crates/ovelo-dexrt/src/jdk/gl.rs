@@ -630,6 +630,7 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
                 argb: p.colors.first().copied().unwrap_or(0xFF00_0000) as i32,
                 clear: false,
                 replace: true,
+                src_in: false,
             });
             continue;
         }

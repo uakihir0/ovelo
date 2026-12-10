@@ -900,8 +900,25 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
             argb,
             clear,
             replace,
+            src_in,
         } => bitmap_mutate(vm, dst_h, |out, _, _| {
-            if *clear {
+            if *src_in {
+                // SRC_IN flood: the tint color survives only where the
+                // destination already has alpha — this is the masking
+                // step that cuts the flood down to the glyph shape.
+                let sa = ((*argb as u32) >> 24) & 0xff;
+                for i in (0..out.len()).step_by(4) {
+                    let da = out[i + 3] as u32;
+                    let scale = da * sa / 255;
+                    out[i] = ((((*argb as u32) >> 16) & 0xff) * da / 255) as u8;
+                    out[i + 1] = ((((*argb as u32) >> 8) & 0xff) * da / 255) as u8;
+                    out[i + 2] = (((*argb as u32) & 0xff) * da / 255) as u8;
+                    out[i + 3] = scale as u8;
+                    if out[i + 3] == 0 {
+                        out[i..i + 3].fill(0);
+                    }
+                }
+            } else if *clear {
                 out.fill(0);
             } else if *replace {
                 let a = (*argb as u32 >> 24) as u8;
@@ -1672,6 +1689,8 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         && enum_name(vm, arg(args, 2)).as_deref() == Some("CLEAR"),
                     replace: args.len() > 2
                         && enum_name(vm, arg(args, 2)).as_deref() == Some("SRC"),
+                    src_in: args.len() > 2
+                        && enum_name(vm, arg(args, 2)).as_deref() == Some("SRC_IN"),
                 },
             );
             Some(None)
@@ -1685,6 +1704,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     argb: p.argb,
                     clear: p.blend_mode == 1,
                     replace: false,
+                    src_in: p.blend_mode == 2,
                 },
             );
             Some(None)
@@ -5655,10 +5675,12 @@ fn scale_op_alpha(op: &CanvasOp, alpha: f32) -> CanvasOp {
             argb,
             clear,
             replace,
+            src_in,
         } => CanvasOp::Color {
             argb: scale_argb_alpha(argb, alpha),
             clear,
             replace: replace && alpha >= 1.0,
+            src_in,
         },
         CanvasOp::Rect { l, t, r, b, paint } => CanvasOp::Rect {
             l,
