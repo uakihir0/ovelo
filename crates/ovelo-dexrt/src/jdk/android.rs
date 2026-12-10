@@ -8755,6 +8755,10 @@ pub(crate) fn call(
             | "setStartDelay" | "setAnimator" | "setInterpolator"
             | "setStagger" | "addChild" | "removeChild" | "addTransitionListener"
             | "removeTransitionListener" | "setAnimateParentHierarchy" | "cancel"
+            // TimeAnimator listener bean: the animator never starts in
+            // practice (nothing drives the frame clock into it), so a
+            // stored-never-fired listener is the truthful behavior.
+            | "setTimeListener" | "start" | "end"
                 if class == "Landroid/animation/LayoutTransition;" =>
             {
                 Some(None)
@@ -10426,6 +10430,15 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             _ => Some(Some(V::Ref(0))),
         });
     }
+    if class == "Landroid/service/voice/VoiceInteractionService;" {
+        // No voice-interaction service exists on the desktop — "not
+        // active" is the true system answer regardless of the component.
+        return Ok(match name {
+            "isActiveService" => Some(Some(V::I32(0))),
+            "isVisible" => Some(Some(V::I32(0))),
+            _ => None,
+        });
+    }
     if class == "Landroid/media/AudioManager;" {
         // Device-enumeration surface (media3 ExoPlayer audio output
         // selection walks it during player construction): no audio
@@ -10445,6 +10458,42 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             // A mid-scale volume reads as a normal un-muted device; zero
             // would make volume-sensitive UI (seekbars, mute badges)
             // render the wrong state.
+            // MODE_NORMAL is the desktop's true and constant audio
+            // state — there is no telephony or VoIP route — but the
+            // setter must round-trip because callers gate behavior on
+            // the mode they just asked for.
+            "setMode" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    pseudo_set(vm, h, u32::MAX - 5114, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+                Some(None)
+            }
+            "getMode" => {
+                let m = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, u32::MAX - 5114) {
+                        Some(V::I32(m)) => m,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                Some(Some(V::I32(m)))
+            }
+            "setSpeakerphoneOn" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    pseudo_set(vm, h, u32::MAX - 5115, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+                Some(None)
+            }
+            "isSpeakerphoneOn" => {
+                let on = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, u32::MAX - 5115) {
+                        Some(V::I32(v)) => v,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                Some(Some(V::I32(on)))
+            }
             "getStreamVolume" => Some(Some(V::I32(7))),
             "getStreamMaxVolume" => Some(Some(V::I32(15))),
             "getStreamMinVolume" => Some(Some(V::I32(0))),
