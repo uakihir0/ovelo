@@ -53,3 +53,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - [org.sw24softwares.starkeverben](org.sw24softwares.starkeverben.png)
 - [simbio.se.nheengare](simbio.se.nheengare.png)
 - [xyz.blorpblorp.app](xyz.blorpblorp.app.png)
+- com.destructo.botox.png — wave147 truth comparison
+- com.agatamessina.quandointv.png — wave147 truth comparison
