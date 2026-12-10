@@ -14822,3 +14822,26 @@ production, then the divergence is in WHAT the rebuild inflates —
 possibly the fragment re-inflating with a different (broken) layout
 variant or the include-merge lane dropping content on the second
 inflation.
+
+## cont.1125 — CRITICAL REFRAME: dump77 is the UNLOCK screen, not entry detail
+
+Text extraction per dump: dump77 = UNLOCK screen (nested1.kdbx /
+Unlock) rendering CORRECTLY with expanded CTL 136 + icon pair at
+(156,76)-(204,124); dump95/final = ENTRY detail (NestedEntry) with the
+collapsed 64px band. NO regeneration bug — the unlock screen's CTL
+inflates correctly and the entry detail's does not; they are different
+screens/fragments. The kicker's reference frame (156,76)-(204,124)
+matches the UNLOCK screen's correct layout. New sharp questions:
+(1) does the unlock screen's icon actually PAINT the green circle +
+glyphs now — the tree is right, so verify the paint (screenshot the
+unlock screen before navigation — the input script can stop after
+waitidle; or read the earliest capture); (2) does the entry detail
+use a DIFFERENT layout resource than the unlock screen — the inflation
+of the entry detail's CTL never shows the FrameLayout+pair, so either
+a different layout or a fragment that builds content programmatically;
+(3) if they share the layout, the divergence is fragment setup — the
+entry fragment may restructure. PROBE: capture the unlock screen
+pre-navigation (short input script variant), census the icon region
+for green 0xff43a047 — the kicker's failing-first test may already be
+close to satisfiable on that screen, and the entry-detail gap is a
+separate item.
