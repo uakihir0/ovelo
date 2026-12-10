@@ -5500,6 +5500,12 @@ pub(crate) fn call(
                 .unwrap_or(-1);
             Some(Some(V::I32(pos)))
         }
+        // AOSP BaseAdapter defaults: a single item type unless the dex
+        // subclass overrides — host-backed adapters must answer the
+        // interface contract or guest code stub-crashes reading row types
+        // (DartChecker's list measurement hammered this 60x/wave).
+        "getItemViewType" => Some(Some(V::I32(0))),
+        "getViewTypeCount" => Some(Some(V::I32(1))),
         "getItemId" if this_array_adapter && !this_cursor_adapter => {
             // AOSP ArrayAdapter does not override getItemId — the stable
             // id is the row position.
