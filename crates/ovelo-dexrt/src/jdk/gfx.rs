@@ -1235,6 +1235,12 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!(
+                        "[blit] -> h{th} src {}x{} paint argb={:08x} tint={:?} blend={}",
+                        src_w, src_h, paint.draw_argb() as u32, paint.tint_argb.map(|t| format!("{:08x}", t as u32)), paint.blend_mode
+                    );
+                }
                 raster_bitmap_clipped(vm, th, clip, |vm| {
                     let cm = mat_read(vm, h);
                     let sx_scale = *w as f32 / (*src_w).max(1) as f32;
