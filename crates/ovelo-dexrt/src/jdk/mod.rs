@@ -6653,6 +6653,11 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // StaticLayout extends Layout — text-measurement code casts
         // between them constantly (getLayout() returns Layout typed
         // references to StaticLayout instances).
+        // InputFilter implementations — array covariance casts like
+        // LengthFilter[] -> InputFilter[] (cliphistory onCreate death)
+        // resolve through this chain.
+        "Landroid/text/InputFilter$LengthFilter;" => &["Landroid/text/InputFilter;", OBJ],
+        "Landroid/text/InputFilter$AllCaps;" => &["Landroid/text/InputFilter;", OBJ],
         "Landroid/text/StaticLayout;" => &["Landroid/text/Layout;", OBJ],
         "Landroid/text/Layout;" => &[OBJ],
         "Landroid/text/Spanned;" => &["Ljava/lang/CharSequence;", OBJ],
