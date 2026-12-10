@@ -34592,3 +34592,18 @@ kpfn52 census of bitmap composition (post-SRC_IN):
 - TRACE_THROW: IllegalArgumentException at PrimitiveSet.setPrimary +0022 = "the primary entry cannot be set to an entry which is not held by this primitive set".
 - dxdis read: setPrimary looks up entries by key identifier in the primitive map (getPrimitive -> List.isEmpty) — the entry WAS added but the map lookup misses => KEY EQUALITY leaf in Tink's protobuf-derived key types (ByteString/proto message equals+hashCode contract). Protobuf-runtime semantics, catalog-wide for androidx-security-crypto apps (encrypted prefs).
 - Verification probes: motionui40.png (146 colors at 40s).
+
+## cont.1090 — white bitmaps shared across many handles; dst rect degenerate
+
+kpfn52 follow-up: the SAME solid-white 96x96 pixel census appears under
+many different view handles (h83895, h127210, h149623, h16860xxx,
+h67162xxx) — either one shared backing bitmap is recycled across
+unrelated icons (cache-key collision lane) or every icon independently
+funnels through the same broken birth lane. Also noteworthy: dst rect
+(78,21,24x3) — the draw target is degenerately squashed (24 wide, 3
+tall), consistent with the CTL measure-collapse family: icons measured
+into a collapsed band. Two independent defects may be compounding:
+(1) bitmap content solid-white at birth, (2) layout squashing the draw
+rect. For (1), next lever is a birth-site census: log allocation of
+any 96x96 bitmap with the creating call (createBitmap/copy/scale lanes
+in gfx.rs) plus whether a sparse 24x24 twin exists earlier in the run.
