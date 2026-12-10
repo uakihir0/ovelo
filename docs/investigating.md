@@ -15138,3 +15138,18 @@ cont.5515 — expandable-list hang leaf + corpus-scan verified design:
   300ms, disk-cached under ~/.ovelo/store/intentscan-v1.txt keyed by
   path+size. Canary gmdice 1158 exact after both changes — no global
   regression from the merge window (selector-mining gfx lane etc).
+
+## cont.1151 — framework control attrs landed; actionBarItemBackground analysis
+
+framework_attr_color now covers colorControlHighlight (0x1f000000),
+colorControlNormal, colorControlActivated — the terminals appcompat
+chains dead-ended at (cont.1046 family). 601 tests green. The
+actionBarItemBackground chain analysis: app theme attr chains to
+framework attr 0x101039c whose production resolution is a ripple —
+TRANSPARENT AT REST — so the correct rest-state visual is "no visible
+background", which is what the dead-end already produces. The
+framework drawable 0x1080001 (selectableItemBackground) is likewise a
+transparent-at-rest ripple. CONCLUSION: this gap is visually
+correct-by-design for rest state; the only loss is pressed-state
+feedback, which is a deeper animation lane. Item evidence-closed
+unless a visible artifact reattributes to it.

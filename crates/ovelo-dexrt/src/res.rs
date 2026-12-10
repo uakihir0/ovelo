@@ -1120,6 +1120,13 @@ pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
         0x01010031 => Some(0xffff_ffff), // colorBackground
         0x01010036 => Some(0xde00_0000), // textColorPrimary
         0x01010038 => Some(0x8a00_0000), // textColorSecondary
+        // Control colors from the AOSP material light default theme —
+        // appcompat chains end at these framework attrs when the app
+        // theme does not override them (cont.1046/1151). The highlight
+        // is the ripple tint: translucent black at rest material.
+        0x0101042c => Some(0x1f00_0000), // colorControlHighlight
+        0x0101042a => Some(0xde00_0000), // colorControlNormal (light)
+        0x0101042b => Some(0xff96_968f), // colorControlActivated fallback
         _ => None,
     }
 }
