@@ -15682,8 +15682,21 @@ VectorDrawableCompat inflation; (3) glyph draw even at black not visible
 inside the circle despite correct adoption+ordering — alpha probe needed
 (treedbg alpha print would settle it cheaply).
 
+## foxydroid memory-attach chain (partial — ATTACH fixed, catch semantics open)
+- ATTACH ':memory:' is now permitted (sandbox keeps denying path attaches)
+  and replicated across pooled+bundled connections of the same logical db.
+- REMAINING: foxydroid probes `SELECT sql FROM "memory.sqlite_master"` —
+  the qualified name quoted as ONE identifier is invalid SQL everywhere
+  (verified against host sqlite: same "no such table" error). On real
+  Android this throws identically and the app evidently tolerates it —
+  the crash escaping to Application.onCreate in ovelo therefore points
+  at catch-semantics/exception-hierarchy fidelity (the dex catch uses
+  move-exception handlers whose type matching may not cover our minted
+  SQLiteException), not at SQL support. Worth a catch-dispatch probe:
+  does a dex try/catch(Throwable) around a host-thrown SQLiteException
+  fire? (cont. wave156+)
+||||||| 59e88803
 ## cont.1179 — alpha exonerated; snapshot-timing theory is the prime suspect
-
 amber-zoom5 at 5x: the expanded icon circle (32x32 at x220-251,y138-169)
 is completely solid amber — no glyph of any color. treedbg alpha
 instrumentation (kpfn107): NEITHER icon ImageView carries any P_ALPHA —
@@ -15701,9 +15714,7 @@ re-adopt on bitmap invalidation or adopt by reference.
 Also noted: the on-screen circle measures ~32 screen px where view
 32px x 1.31 scale would suggest ~42 — capture-scale bookkeeping worth
 rechecking before trusting pixel measurements.
-
 ## cont.1180 — snapshot theory weakened: ptr_eq refresh path exists
-
 guest.rs materialize compares image Rc's by ptr_eq and re-adopts when
 the pointer differs; bitmap_commit replaces the bitmap Rc on every
 mutation, so post-mutation invalidation SHOULD refresh the pixels. And
@@ -15723,9 +15734,7 @@ ops replay through custom_ops/guest-draw lanes which may composite
 AFTER the host image blit, covering it: ORDERING between host-adopted
 image blits and guest canvas-op replays within the same view is the
 precise open question).
-
 ## cont.1181 — ordering inversion CONFIRMED as structural: custom_ops replay after the image blit
-
 widget.rs draw order within a view: draw_view_background → host image
 blit → THEN custom_ops (guest onDraw ops) replay. If the amber circle
 shape reaches the screen through the view's custom_ops channel (the
@@ -15737,9 +15746,7 @@ if the amber oval appears in the view's custom ops (Oval/Path fill in
 f57c00), the fix is to route background-drawable ops through the
 background lane (before the image) or reorder bg-derived custom ops
 before the image blit.
-
 ## cont.1182 — custom_ops ordering exonerated; padding-zero-content theory
-
 kpfn108 OPSDBG: the icon ImageViews emit NO custom ops at all — the
 amber circle does not arrive through the view's own guest-ops channel,
 so the custom_ops-after-image ordering inversion is exonerated for this
@@ -15754,9 +15761,7 @@ print padding in treedbg/contentlane for these views, or probe P_PAD*
 pseudos; if confirmed, the fix is NOT to remove the guard but to verify
 the padding values themselves are faithful (a wrong/mirrored padding
 read would be the real upstream bug).
-
 ## cont.1183 — padding exonerated; two-view composition note
-
 kpfn109 contentlane with padding: pad=(0,0,0,0) — the padding-guard
 theory is dead; nothing in the host blit path drops the image. Noted
 structural detail: the amber-centered 32x32 bitmap view IS the visible
@@ -15768,9 +15773,8 @@ visible on top of the amber — z-order between the two sibling
 ImageViews in the host compositor (child ordering within the shared
 LinearLayout parent) is now the sharpest remaining suspect, ahead of
 the black-vs-white color lane.
-
+<<<<<<< HEAD
 ## cont.1184 — host widget lanes are nearly dead: the draw-count census
-
 IMGDRAW instrumentation (leaf/btn draw entries + blit prints + group
 skip prints) across a full kp probe: leaf-draw entered ONCE, btn-draw
 ONCE, group child skips ZERO, image blits ZERO — process-wide. The
@@ -15793,3 +15797,6 @@ a near-empty shell with all content in root-level ops replay;
 the machinery exists — so the alternative unified fix is making
 framework ImageView drawing record bitmap ops into the guest canvas
 lane instead of relying on the dead host lane.
+||||||| 54dd291e
+=======
+>>>>>>> 7f8224f56de6cb4271646e34bf15496d2d9ead94

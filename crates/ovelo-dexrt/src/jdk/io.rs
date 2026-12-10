@@ -14364,6 +14364,22 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let vals: Vec<V> = [127i8, 0, 0, 1].iter().map(|b| V::I32(*b as i32)).collect();
             Some(Some(arr(vm, "B", vals)))
         }
+        // The host object stores the name/address it was created with —
+        // echoing it is the truthful canonical form inside this object
+        // model (no reverse-DNS exists to canonicalize against).
+        "getHostName" | "getCanonicalHostName" => {
+            let stored = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => s.clone(),
+                    _ => "localhost".into(),
+                },
+                _ => "localhost".into(),
+            };
+            Some(Some(jstr(vm, &stored)))
+        }
         "isLoopbackAddress" => Some(Some(V::I32(1))),
         "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
         "getByName" | "getByAddress" => {

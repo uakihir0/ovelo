@@ -1,0 +1,24 @@
+org.gnosco.share2archivetoday 0
+cz.martykan.forecastie 458 wizard-unlocked
+com.github.fi3te.notificationcron 375
+com.mobile.bummerzaehler 302
+eu.veldsoft.broker 263
+io.github.austriancanvassociety.firehoseremote 334
+com.jtmcn.archwiki.viewer 284
+grmpl.mk.stepandheightcounter 490
+com.mkulesh.micromath.plus 562
+io.github.deweyreed.clipboardcleaner 511
+de.freifunk_karte.freifunk_karte 374
+org.bandev.buddhaquotes 262
+org.woheller69.lavatories 365
+v4lpt.vpt.pwg 1071
+com.git.amarradi.leafpad 853
+net.gsantner.markor 1774
+io.github.jqssun.maceditor 777 wizard-unlocked
+com.superproductivity.superproductivity 741
+openfoodfacts.github.scrachx.openbeauty 764 wizard-unlocked
+rocks.poopjournal.todont 529
+sithakuru.sinhala.keyboard 500
+com.moimob.drinkable 1119 wizard-unlocked
+ac.stresa.uturn 463
+com.antony.muzei.pixiv 523

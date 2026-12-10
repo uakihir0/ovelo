@@ -4198,6 +4198,31 @@ pub(crate) fn call(
             | "removeApplicationStartInfoCompletionListener" => Some(None),
             // Contract: a list, possibly empty — never null. F-Droid's
             // privileged-extension probe iterates it; a stub null NPEs.
+            // Fills the caller's out-object (void). The process hosting
+            // the activity the user is interacting with is foreground —
+            // that is the truth of this runtime, not a convenience
+            // answer: nothing here ever runs backgrounded.
+            "getMyMemoryState" => {
+                if let Some(V::Ref(info)) = args.get(1) {
+                    if *info != 0 {
+                        for (field, value) in [
+                            ("importance", 100), // IMPORTANCE_FOREGROUND
+                            ("importanceReasonCode", 0),
+                            ("importanceReasonPid", 0),
+                            ("lru", 0),
+                            ("lastTrimLevel", 0),
+                        ] {
+                            vm.set_object_field(
+                                *info,
+                                "Landroid/app/ActivityManager$RunningAppProcessInfo;",
+                                field,
+                                V::I32(value),
+                            );
+                        }
+                    }
+                }
+                Some(None)
+            }
             "getRunningAppProcesses" | "getRunningServices" | "getRunningTasks"
             | "getProcessesInErrorState" | "getProcessMemoryInfo" => {
                 if name == "getProcessMemoryInfo" {
@@ -5129,6 +5154,28 @@ pub(crate) fn call(
             // is the honest unconfigured answer here.
             "getString" => Some(Some(jstr(vm, ""))),
             "getDrawable" | "getIcon" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/bluetooth/le/ScanFilter$Builder;"
+        || class == "Landroid/bluetooth/le/ScanSettings$Builder;"
+    {
+        // Fluent builders over pseudo-keyed fields. A desktop has no BLE
+        // hardware, so scans honestly find nothing — but the scan setup
+        // chain is real work the app must be able to complete (ble
+        // scanner apps retried the stubbed build thousands of times per
+        // launch, wave157 x8184).
+        let is_filter = class.contains("ScanFilter");
+        match name {
+            "<init>" => Some(None),
+            "build" => {
+                let desc = if is_filter {
+                    "Landroid/bluetooth/le/ScanFilter;"
+                } else {
+                    "Landroid/bluetooth/le/ScanSettings;"
+                };
+                Some(Some(host(vm, desc, HostState::Empty)))
+            }
+            _ if name.starts_with("set") => Some(Some(args[0])),
             _ => None,
         }
     } else if class == "Landroid/bluetooth/BluetoothManager;" {

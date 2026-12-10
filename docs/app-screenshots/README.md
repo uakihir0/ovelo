@@ -389,3 +389,6 @@ bisected instead of rediscovered.
 | `com.github.niccokunzmann.hanumanchalisa` | 2026-12-10 | `88a21356` | dense 187009 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave155-88a21356.png) |
 | `uk.megalith.lidar` | 2026-12-10 | `88a21356` | dense 9792 colors (assets/uk.megalith.lidar-wave155-88a21356.png) |
 | `net.moasdawiki.app` | 2026-12-10 | `88a21356` | dense 1746 colors (assets/net.moasdawiki.app-wave155-88a21356.png) |
+| `net.gsantner.markor` | 2026-12-10 | `59e88803` | dense 1774 colors (assets/net.gsantner.markor-wave156-59e88803.png) |
+| `v4lpt.vpt.pwg` | 2026-12-10 | `59e88803` | dense 1071 colors (assets/v4lpt.vpt.pwg-wave156-59e88803.png) |
+| `com.git.amarradi.leafpad` | 2026-12-10 | `59e88803` | dense 853 colors (assets/com.git.amarradi.leafpad-wave156-59e88803.png) |

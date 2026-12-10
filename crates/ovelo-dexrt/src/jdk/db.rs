@@ -159,11 +159,40 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
             an.cmp(&bn)
         });
     }
-    Ok(Rc::new(RefCell::new(Db {
+    // SQLite ATTACH is per-connection, but Android apps reasonably
+    // expect the scratch memory database they attached on one handle to
+    // be visible to every statement of the same logical database —
+    // AOSP funnels all of them through a single connection, while this
+    // runtime deliberately gives some opens separate connections.
+    // Replaying the attach on open reproduces the AOSP visibility for
+    // in-memory databases (which carry no cross-process state anyway).
+    // (foxydroid: ATTACH ':memory:' on the pooled connection, then its
+    // sqlite_master probe ran on a bundled connection — "no such table:
+    // memory.sqlite_master" killed Application.onCreate.)
+    {
+        let store = memory_attach_store().lock().unwrap();
+        if let Some(aliases) = store.get(name) {
+            for alias in aliases.iter() {
+                let _ = conn.execute_batch(&format!(
+                    "ATTACH DATABASE ':memory:' AS {alias}"
+                ));
+            }
+        }
+    }
+    let rc = Rc::new(RefCell::new(Db {
         conn,
         tx_stack: Vec::new(),
         tx_failed: false,
-    })))
+    }));
+    Ok(rc)
+}
+
+/// Records which logical databases have an in-memory ATTACH alias, so
+/// freshly opened connections to the same database can reproduce it.
+fn memory_attach_store() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<String>>> {
+    static STORE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> =
+        std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
 /// The `SQLiteDatabase` object for `name` — one per name (AOSP caches
@@ -316,6 +345,9 @@ fn sqlv_to_v(vm: &mut Vm, c: SV) -> V {
 
 /// Run `sql` with `binds`, materializing every row into a Cursor.
 fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
+    if crate::dbg_flag("OVELO_SQLDBG") {
+        eprintln!("[sqldbg-run] {}", &sql[..sql.len().min(300)]);
+    }
     let params = binds_of(vm, binds);
     let nparams = params.len();
     // Captured before the query consumes the vector — the workmanager
@@ -1503,12 +1535,49 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .conn
                     .execute_batch(&sql)
                     .map_err(|e| sql_err(vm, e))?;
+                let upper = sql.trim().to_uppercase();
+                if upper.starts_with("ATTACH") && upper.contains(":MEMORY:") {
+                    if let Some(alias) = upper.split(" AS ").nth(1).and_then(|t| {
+                        t.split(|c: char| c.is_whitespace() || c == ';')
+                            .next()
+                            .filter(|a| !a.is_empty())
+                            .map(str::to_string)
+                    }) {
+                        let dbname = db_name_of(vm, this).unwrap_or_else(|| "ovelo".to_string());
+                        {
+                            let mut store = memory_attach_store().lock().unwrap();
+                            let list = store.entry(dbname.clone()).or_default();
+                            if !list.contains(&alias) {
+                                list.push(alias.clone());
+                            }
+                        }
+                        // Replay onto every other live connection of this
+                        // database — they were opened before the attach
+                        // and would not see the replay-on-open. Pooled
+                        // and bundled connections both live in the vm.
+                        let targets: Vec<Rc<RefCell<Db>>> = vm
+                            .dbs
+                            .iter()
+                            .filter(|(n, _)| n.as_str() == dbname)
+                            .map(|(_, d)| d.clone())
+                            .chain(vm.bundled_conns.values().cloned())
+                            .collect();
+                        for rc in targets {
+                            let _ = rc.borrow().conn.execute_batch(&format!(
+                                "ATTACH DATABASE ':memory:' AS {alias}"
+                            ));
+                        }
+                    }
+                }
             }
             track_tx_sql(&mut db.borrow_mut(), &sql);
             Some(None)
         }
         "rawQuery" | "rawQueryWithFactory" => {
             let sql = first_string(vm, &args[1..]).unwrap_or_default();
+            if crate::dbg_flag("OVELO_SQLDBG") {
+                eprintln!("[sqldbg-raw] {}", &sql[..sql.len().min(300)]);
+            }
             let mut binds = find_array_arg(vm, &args[2..]);
             // androidx `query(SupportSQLiteQuery)` reaches us as
             // `rawQueryWithFactory(factory, sql, EMPTY, …)`: the binds
@@ -1575,6 +1644,9 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "compileStatement" => {
             let sql = first_string(vm, &args[1..]).unwrap_or_default();
+            if crate::dbg_flag("OVELO_SQLDBG") {
+                eprintln!("[sqldbg-query] {}", &sql[..sql.len().min(300)]);
+            }
             let V::Ref(st) = host(
                 vm,
                 "Landroid/database/sqlite/SQLiteStatement;",
