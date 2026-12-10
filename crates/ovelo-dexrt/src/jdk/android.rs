@@ -5397,7 +5397,15 @@ pub(crate) fn call(
             "setOnPreferenceClickListener" | "setOnPreferenceChangeListener"
             | "setSingleLineTitle" | "setIconSpaceReserved" | "setFragment"
             | "setDependency" | "setPositiveButtonText" | "setNegativeButtonText" => Some(None),
-            "setTitle" | "setSummary" | "setKey" | "setDialogTitle" | "setDialogMessage"
+            "setKey" => {
+                // The key is the lookup identity for findPreference —
+                // it must not share a slot with title/summary text.
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, P_PREF_KEY, v);
+                }
+                Some(None)
+            }
+            "setTitle" | "setSummary" | "setDialogTitle" | "setDialogMessage"
             | "setText" => {
                 if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
                     pseudo_set(vm, h, P_PREF_TEXT, v);
@@ -5439,7 +5447,18 @@ pub(crate) fn call(
                 }
                 Some(Some(V::I32(added as i32)))
             }
-            "getTitle" | "getSummary" | "getKey" | "getDialogTitle" => {
+            "getKey" => {
+                let v = args
+                    .first()
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(h) => pseudo_get(vm, h, P_PREF_KEY),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getTitle" | "getSummary" | "getDialogTitle" => {
                 let v = args
                     .first()
                     .copied()
@@ -5450,7 +5469,82 @@ pub(crate) fn call(
                     .unwrap_or(V::Ref(0));
                 Some(Some(v))
             }
+            "removeAll" => {
+                // PreferenceGroup.removeAll — drop every child entry.
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(V::Ref(l)) = pseudo_get(vm, h, P_PREF_CHILDREN) {
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(l)
+                        {
+                            items.clear();
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "findPreference" => {
+                // CharSequence key lookup across the direct children —
+                // AOSP recurses into nested groups; flat covers the
+                // programmatic-screen pattern dex apps actually build.
+                let want = args.get(1).copied().and_then(|v| sv(vm, v));
+                let mut found = V::Ref(0);
+                if let (Some(V::Ref(h)), Some(want)) = (args.first().copied(), want) {
+                    if let Some(V::Ref(l)) = pseudo_get(vm, h, P_PREF_CHILDREN) {
+                        let kids: Vec<V> = match vm.heap.get(l) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items.clone(),
+                            _ => Vec::new(),
+                        };
+                        for kid in kids {
+                            let kkey = match kid {
+                                V::Ref(kh) => pseudo_get(vm, kh, P_PREF_KEY)
+                                    .and_then(|kv| sv(vm, kv)),
+                                _ => None,
+                            };
+                            if kkey.as_deref() == Some(want.as_str()) {
+                                found = kid;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Some(Some(found))
+            }
             "isEnabled" | "isPersistent" | "isSelectable" => Some(Some(V::I32(1))),
+            "getPreferenceScreen" => {
+                // PreferenceFragment's screen — lazily minted once and
+                // cached on the fragment so addPreferencesFromResource
+                // and later lookups share one root group.
+                let out = args
+                    .first()
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(h) => pseudo_get(vm, h, P_PREF_SCREEN),
+                        _ => None,
+                    });
+                match out {
+                    Some(v @ V::Ref(x)) if x != 0 => Some(Some(v)),
+                    _ => {
+                        let scr = host(vm, "Landroid/preference/PreferenceScreen;", HostState::Empty);
+                        if let (Some(V::Ref(h)), V::Ref(sh)) = (args.first().copied(), scr) {
+                            if h != 0 && sh != 0 {
+                                pseudo_set(vm, h, P_PREF_SCREEN, V::Ref(sh));
+                            }
+                        }
+                        Some(Some(scr))
+                    }
+                }
+            }
+            "setPreferenceScreen" => {
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, P_PREF_SCREEN, v);
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Landroid/content/SharedPreferences;"
@@ -25070,6 +25164,7 @@ const P_PREF_KEY: u32 = u32::MAX - 991;
 const P_PREF_TEXT: u32 = u32::MAX - 1190;
 const P_PREF_CHILDREN: u32 = u32::MAX - 1191;
 const P_PREF_CTX: u32 = u32::MAX - 1196;
+const P_PREF_SCREEN: u32 = u32::MAX - 1197;
 const P_DM_URI: u32 = u32::MAX - 1192;
 const P_DM_DEST: u32 = u32::MAX - 1193;
 const P_DM_FILTER_IDS: u32 = u32::MAX - 1194;
