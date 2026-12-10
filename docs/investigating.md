@@ -16147,3 +16147,35 @@ cont.1246 (2026-12-11): dual-lane suppression REVERTED — kpfn165 regression: t
 cont.1247 (2026-12-11): kpfn166 treedbg at current state: TWO overlapping image views at top-left — h16822012 AppCompatImageButton (0,4,24,60) bmp24x24#c13cdb2e0 (the nav arrow, correct) and h16821999 AppCompatImageView (24,20,48,44) img=BitmapDrawable nobmp (NO bitmap — does not paint). So structurally only one arrow-painting view exists — yet two arrows render. The double-arrow must come from paint-level duplication: either the capture stream carries the same bitmap op twice (double capture emission — the view repaints without stream reset, or the flatten walk visits the view twice — CHECK: does the tree walk dedupe views reachable through multiple parent references or a stale child list), or the arrow bitmap itself contains a doubled glyph (rasterize artifact — inspect bmp24x24#c13cdb2e0 pixels directly — if the BITMAP has two arrows baked in, the whole view-level analysis is moot and the bug is in the vector raster lane — most testable hypothesis: extract and dump the bitmap alpha pattern). NEXT: bitmap-pixel inspection first (cheapest decisive).
 
 cont.1248 (2026-12-11): DECISIVE pixel measurement of kpfn163 arrow region: TWO distinct whitish clusters at capture-x 60-75 and 84-99 (logical ~x3-14 and ~x21-32), separated by a 9px gap — two separate arrow GLYPHS, not one arrow's continuous stroke. Refined theory: the SAME arrow content is painted once via the dex capture stream (canvas-translation coords) and once via the host transfer (frame coords) — slightly offset because the two lanes compute position differently (capture translation vs frame origin). The kpfn165 suppression failure is consistent: P_IMAGE holds the OUTER wrapper drawable while the dex draw() emission sets P_EMITTED_DRAW on the INNER drawable (or vice versa) — the flag lookup missed. NEXT: (1) dump the flattened capture ops for the toolbar region and count/position the arrow Bitmap ops (two ops at different offsets = confirmed); (2) if confirmed, fix by aligning flag propagation through drawable wrapper chains (walk P_DRAWABLE/inner chain in the suppression check) OR prefer the capture emission and skip host transfer when emission exists for the same content — verify with single-cluster pixel measurement.
+
+## foxydroid sync chain — precise state (cont.1249)
+
+FIXED in this chain:
+- sha256 whole-blob hashing in installed-package scanning stalled fresh-boot
+  onCreate for minutes (a5557a29) — scan path now skips the digest.
+- okhttp `ResponseBody$Companion$asResponseBody$1` constructor arg order was
+  (mt, len, buf); the dex-verified order is (BufferedSource, MediaType, long)
+  (d9461cb6).
+
+VERIFIED WORKING (evidence):
+- Fresh-install boot reaches full lifecycle + window (tabs/spinner UI).
+- bindService fires, SyncService.onBind returns binder, onServiceConnected
+  delivered (BINDDBG).
+- Index download completes: 18.6MB jar, HTTP 200, correct content-type.
+- Response body fill loop populates the okio Buffer genuinely — host-driven
+  readByte() returns PK\x03\x04 zip magic.
+- Repository table seeds 4 rows; product/category stay empty.
+
+THE REMAINING LEAF (narrowed): `input.copyTo(output)` in Downloader.download
+invokes `InputStream.read(byte[])` on ProgressInputStream EXACTLY ONCE
+(METHDBG evidence) and never again — first read returns -1 (or negative),
+so zero bytes are written, the temp file stays empty, and processFile's
+`jarFile.getEntry(...) as JarEntry` throws TypeCastException(null). No
+exception is thrown inside the copy chain itself. readByte is never invoked
+in the guest chain, so the byte-by-byte base-InputStream path does not run.
+Suspect zone: the delegation ProgressInputStream.read(b) → okio anonymous
+InputStream.read(b,off,len) → Buffer.read(sink,off,len) — some VM semantic
+in this multi-level guest delegation (outer-class field access `size` or
+segment math) mis-executes. Host-driven reads of the same buffer work,
+so the buffer itself is fine. Next step: dxdis the exact read chain in
+foxydroid's dex and step the delegate frames.
