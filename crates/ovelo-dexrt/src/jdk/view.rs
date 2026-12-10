@@ -8473,9 +8473,22 @@ pub(crate) fn call(
                 v => i32v(v),
             };
             pseudo_set(vm, this, crate::jdk::P_IMAGE_TINT, V::I32(c));
+            // Keep the original ColorStateList object for the getter —
+            // AppCompatImageView re-reads it when re-tinting on state
+            // changes (1104 stub hits/wave167).
+            pseudo_set(
+                vm,
+                this,
+                u32::MAX - 5132,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
             bump_invalid_seq(vm, this);
             Some(None)
         }
+        "getImageTintList" => Some(Some(
+            pseudo_get(vm, this, u32::MAX - 5132).unwrap_or(V::Ref(0)),
+        )),
+        "getImageTintMode" => Some(Some(V::Ref(0))),
         "setImageTintMode" => Some(None),
         "getDrawable" => Some(Some(image_drawable(vm, this))),
         "setOnTouchListener" => {

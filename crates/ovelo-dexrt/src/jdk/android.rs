@@ -2654,7 +2654,36 @@ pub(crate) fn call(
             "hasAccuracy" | "hasAltitude" | "hasSpeed" | "hasBearing" => {
                 Some(Some(V::I32(0)))
             }
-            "getTime" => Some(Some(V::I64(now_ms()))),
+            "getTime" => Some(Some(match args.first() {
+                Some(V::Ref(this)) => pseudo_get(vm, *this, u32::MAX - 5131).unwrap_or(V::I64(now_ms())),
+                _ => V::I64(now_ms()),
+            })),
+            "setTime" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    pseudo_set(vm, *this, u32::MAX - 5131, args.get(1).copied().unwrap_or(V::I64(0)));
+                }
+                Some(None)
+            }
+            // Accuracy/uncertainty beans — a fix this runtime never
+            // produces has no meaningful accuracy, and zero is the
+            // platform's "no accuracy information" answer.
+            "getVerticalAccuracyMeters" | "getSpeedAccuracyMetersPerSecond"
+            | "getBearingAccuracyDegrees" => Some(Some(V::F32(0.0))),
+            "hasVerticalAccuracy" | "hasSpeedAccuracy" | "hasBearingAccuracy" => {
+                Some(Some(V::I32(0)))
+            }
+            "getElapsedRealtimeNanos" => Some(Some(V::I64(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as i64)
+                    .unwrap_or(0),
+            ))),
+            "getElapsedRealtimeUncertaintyNanos" => Some(Some(V::F64(0.0))),
+            "getExtras" => Some(Some(V::Ref(0))),
+            "setElapsedRealtimeNanos" | "removeAccuracy" | "removeSpeed" | "removeBearing"
+            | "removeAltitude" | "setAccuracy" | "setSpeed" | "setBearing" | "setExtras" => {
+                Some(None)
+            }
             "getProvider" => Some(Some(jstr(vm, "gps"))),
             "distanceTo" => {
                 // Great-circle distance in meters (haversine) — real math,
