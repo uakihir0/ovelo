@@ -14733,3 +14733,27 @@ it appears only later, dex restructuring is real and faithful, and the
 expansion question moves entirely to material's dex-side title logic.
 ALSO: the amber imageview h16820319-family carries NO src (no src=
 line in the extended treedbg) — it is not either XML pair member.
+
+## cont.1121 — MAJOR CORRECTION: runtime-inflated CTL content differs from static document() read
+
+kpfn66 VIEWDBG inflation sequence for layout 0x7f0c0024 (24 elems,
+CTL id 2131297208 — same id, so same logical screen): CTL d4 ->
+LinearLayout d5 (id 2131296613, horizontal, gravity center,
+layout_gravity bottom|center, collapseMode=parallax, paddingBottom
+36dp) -> THREE bold 32sp TextViews d6 (textColor attrs 2130968865 /
+2130968872 / 2130968873 — the green/amber/x family) -> MaterialToolbar
+d5. NO FrameLayout, NO imageview pair in the runtime inflation! The
+static document() read of 0x7f0c0024 showed a different structure
+(FrameLayout + image pair) — so either (a) the resource has multiple
+configuration variants and document() vs the runtime pick different
+ones, or (b) the ctlstruct dump read a stale/wrong element list.
+CONSEQUENCE: the earlier 'XML pair' attribution chain needs re-
+baselining against the RUNTIME-inflated variant — the three big bold
+TextViews are probably the expanded-header title/content that should
+drive the expanded height (32sp text ~42px xN + padding 36). The
+amber imageview in the live CTL is not visible in this inflation
+sequence at all — check whether it inflates in a later pass or is
+programmatically added by the fragment. NEXT: dump all 24 elems of the
+runtime 0x7f0c0024 inflation in order (the kpfn66 log has them —
+extract the contiguous sequence) and diff against the live treedbg
+subtree member by member.
