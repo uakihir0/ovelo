@@ -14925,3 +14925,19 @@ lane. Alternative pragmatic lane: host-intercept noteStateNotSaved as
 a no-op (state-save bookkeeping is process-death correctness —
 irrelevant in this runtime) IF the trace shows the lane is not
 economically fixable; prefer the real assignment fix first.
+
+## cont.1144 — no-regression verified: unlock form intact after selector mining change
+
+kpfn79 (keepassdx-unlock-form-noregression-kpfn79.png): the unlock form
+still renders the correct green circle + white key + amber slash icon
+composition, green Unlock button, and field rows after the selector
+rest-state mining fix — no regression. Open artifacts visible here:
+label/value text overlap above the checkboxes and in the Hardware key
+row (text-baseline/overlap family — possibly the same lane as the URI
+vertical-wrap overlap in the vault picker), and a small circle glyph
+artifact left of the nested1.kdbx title. SESSION STATE: CTL expansion
+fixed+pinned (600 tests), tab bar fixed+pinned+verified, setAutoCancel
+bean landed; next lanes per queue: CTL expanded-title first-glyph +
+toolbar title width compression (text-measure family), entry-icon
+letter/circle composition, FragmentManagerViewModel NPE lane choice
+(cont.1143), OTP ring color, 96x96 silhouette, URI overlap.
