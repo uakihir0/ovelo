@@ -16464,3 +16464,24 @@ panic in URLEncoder.encode — the percent-encode arm passed an empty vec
 as the encode_utf8 buffer (io.rs url_codec), so any URL containing '~'
 or non-ASCII crashed the main thread. Fixed with a real [u8; 4] scratch;
 regression test urlencoder_encode_tilde_and_unicode_does_not_panic.
+
+## password.monitor regression — chain narrowed (cont.1304)
+NPE anatomy fully decoded via dxdis: MainActivity.onCreate calls
+`this.v()` (the kotlin-lazy getter for the prefs holder `fu0`), then a
+kotlin-intrinsic null-check (`Object.getClass` on the result) NPEs —
+v() returned null. fu0.<init> calls Context.getSharedPreferences
+("com.password.monitor_preferences") — PREFDBG VERIFIES this call
+succeeds with a valid Ref(2248) and the prefs file loads (1 entry).
+mtrace shows je0.getValue (kotlin Lazy iface) entered 3x on the same
+receiver. The initializer lambda (yi0) therefore RAN and fu0 was
+constructed — the value is lost INSIDE the kotlin lazy machinery
+(SynchronizedLazyImpl or yv0.F factory output): either the volatile
+`_value` write-back/read, the UNINITIALIZED_VALUE sentinel reference
+comparison, or enum statics (le0.c LazyThreadSafetyMode). Prime suspect:
+reference-identity semantics for a guest sentinel or volatile field
+handling in the VM — a SHARED leaf potentially affecting every
+kotlin-lazy app (fits "type-confusion" regression signature: something
+about identity/primitive-vs-ref semantics regressed). Was 383 colors in
+pass-1 era, now 51. BISECT still not done — candidates: interp
+interface-dispatch change (c116ac342) is too recent; regression
+predates it.
