@@ -48,6 +48,19 @@ pub struct ApkInfo {
 
 /// Inspect APK bytes without installing (§03 steps 1–4).
 pub fn inspect_apk(bytes: &[u8]) -> Result<ApkInfo> {
+    inspect_apk_impl(bytes, true)
+}
+
+/// Inspection without the whole-blob sha256 — scanning every installed
+/// apk for PackageManager answers never reads the hash (the store
+/// filename already IS the hash), and computing it forces every mmap'd
+/// page in: 2155 apks × several MB each made getInstalledPackages a
+/// minutes-long main-thread stall (foxydroid fresh boot).
+pub fn inspect_apk_nohash(bytes: &[u8]) -> Result<ApkInfo> {
+    inspect_apk_impl(bytes, false)
+}
+
+fn inspect_apk_impl(bytes: &[u8], need_hash: bool) -> Result<ApkInfo> {
     let (_cd, entries) = parse_central_directory(bytes, &ZipLimits::default())?;
     let mut manifest = None;
     for e in &entries {
@@ -92,12 +105,14 @@ pub fn inspect_apk(bytes: &[u8]) -> Result<ApkInfo> {
         abis: abis.into_iter().collect(),
         has_resources: names.iter().any(|n| n == "resources.arsc"),
         signed_v2_or_v3: has_v2_signature(bytes) || has_v3_signature(bytes),
-        sha256: {
+        sha256: if need_hash {
             use sha2::Digest;
             sha2::Sha256::digest(bytes)
                 .iter()
                 .map(|b| format!("{b:02x}"))
                 .collect()
+        } else {
+            String::new()
         },
     })
 }
