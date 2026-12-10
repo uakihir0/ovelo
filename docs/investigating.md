@@ -14163,3 +14163,24 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   fix (both titles coinciding) stays open as cosmetic polish, deferred
   behind the material-shape raster timing root and the tint chain.
 - Evidence index committed: docs/evidence/README-icons-slabs.md.
+
+## cont.1026 — silhouette bitmaps come through deepscan, not slots; render-target tag not firing (2026-12-11)
+
+- img2 trace: the 96x96 white silhouettes are adopted via DEEPSCAN
+  (bitmap_pixels BFS of the dex object graph) — not P_BITMAP_SLOT host
+  rasters. They are dex-side bitmap objects nested in drawable graphs.
+- Yet the render-target exclusion did NOT stop them: either the
+  material lib paints them without a tagged Canvas path (host-side
+  canvas creation paths that bypass the gfx.rs `<init>`/setBitmap arms
+  — check CLI overrides and any Canvas materialization in android.rs),
+  or the tag never lands because the bitmap objects are Host-created
+  before dex attaches a canvas. Transparent-black initial bitmaps
+  become opaque-white interiors, so SOMETHING paints white into them —
+  consistent with ripple-mask/shadow white paint in the material lib.
+- NEXT EXACT STEP: instrument bitmap_pixels skip with a one-shot log
+  printing whether P_RENDER_TARGET is present on artifact bitmaps
+  (positive control for the tag), and grep for host-side Canvas/Bitmap
+  creation paths that never pass through the tagging arms. If a host
+  path exists, tag there too — or flip the default: treat ALL nested
+  bitmaps inside ripple/shape-family drawable graphs as artifacts
+  unless explicitly tagged as content.
