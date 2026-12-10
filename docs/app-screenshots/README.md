@@ -423,3 +423,6 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.theme.three_d` | 2026-12-10 | `bd74d466` | dense 2080 colors (assets/com.anysoftkeyboard.theme.three_d-wave166-bd74d466.png) |
 | `v4lpt.vpt.i018.vpc` | 2026-12-10 | `bd74d466` | dense 1383 colors (assets/v4lpt.vpt.i018.vpc-wave166-bd74d466.png) |
 | `ie.delilahsthings.soothingloop` | 2026-12-10 | `bd74d466` | dense 973 colors (assets/ie.delilahsthings.soothingloop-wave166-bd74d466.png) |
+| `com.anysoftkeyboard.languagepack.arabic` | 2026-12-10 | `bfee369f` | dense 4992 colors (assets/com.anysoftkeyboard.languagepack.arabic-wave167-bfee369f.png) |
+| `com.anysoftkeyboard.languagepack.indonesian` | 2026-12-10 | `bfee369f` | dense 3767 colors (assets/com.anysoftkeyboard.languagepack.indonesian-wave167-bfee369f.png) |
+| `art.tessell.editor` | 2026-12-10 | `bfee369f` | dense 1605 colors (assets/art.tessell.editor-wave167-bfee369f.png) |

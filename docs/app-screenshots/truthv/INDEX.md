@@ -83,3 +83,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.secuso.privacyfriendlytapemeasure wave165: diff=0.555 ref_cov=0.297 cap_cov=0.484
 - com.anysoftkeyboard.theme.three_d wave166: diff=0.259 ref_cov=0.616 cap_cov=0.722
 - ie.delilahsthings.soothingloop wave166: diff=0.549 ref_cov=0.178 cap_cov=0.453
+- art.tessell.editor wave167: diff=0.353 ref_cov=0.349 cap_cov=0.505
+- com.anysoftkeyboard.languagepack.arabic wave167: diff=0.359 ref_cov=0.574 cap_cov=0.675
+- com.anysoftkeyboard.languagepack.indonesian wave167: diff=0.272 ref_cov=0.593 cap_cov=0.595

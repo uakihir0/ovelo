@@ -1,0 +1,24 @@
+art.tessell.editor 1605
+de.grobox.blitzmail 253
+com.corphish.nightlight.generic 292
+app.pachli 184
+org.fossify.voicerecorder 761
+de.salomax.muzei.thevergewallpapers 300
+ca.ramzan.virtuosity 210
+com.rama.teyin 423
+org.ligi.gobandroid_hd 266
+com.benarmstead.simplecooking 890
+com.anysoftkeyboard.languagepack.numpad 371
+tech.platypush.platypush 692
+com.anysoftkeyboard.languagepack.indonesian 3767
+io.github.project_kaat.gpsdrelay 215
+com.winston69.simpill 331
+com.vsmartcard.acardemulator 289
+com.github.gotify 1605
+hpl.apps.android.math 1234
+souch.smp 603 wizard-unlocked
+com.dozingcatsoftware.cardswithcats 218
+com.ktprograms.ohmsnow 270
+com.dfa.hubzilla_android 215
+com.anysoftkeyboard.languagepack.arabic 4992
+de.quaddyservices.dynamicnightlight 298
