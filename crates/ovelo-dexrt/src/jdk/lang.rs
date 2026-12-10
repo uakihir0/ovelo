@@ -5025,7 +5025,11 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     name = format!("{pkg}/{name}");
                 }
             }
-            Some(Some(apk_resource_stream(vm, &name)))
+            let r = apk_resource_stream(vm, &name);
+            if crate::dbg_flag("XMLDBG") {
+                eprintln!("[xml] getResourceAsStream {name} -> {r:?}");
+            }
+            Some(Some(r))
         }
         "getResource" => {
             // Classpath-style resource lookup — same resolution as
