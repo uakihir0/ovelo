@@ -16668,3 +16668,35 @@ square from kpfn30 and ASCII-art its alpha structure — if it is a
 solid filled square it is a bg/fill; if it is a thick diagonal it is
 the glyph scaled wrong. 10 lines of python on the already-decoded
 pixels.
+||||||| 7b5db17c
+
+## cont.5502 — wave118/119 verdicts + WifiInfo verification (2026-12-10)
+
+- mkg20001.net.samremote: was dying in onCreate calling
+  WifiInfo.getIpAddress on a null receiver. After the
+  getConnectionInfo/WifiInfo surface implementation: zero uncaught,
+  verified 2026-12-10.
+- wave118/119: no regressions (38-39 consecutive). ever-rendered 1872.
+- wave118 NPE exceptions: fragment lane (momkin), NavHostFragment cast
+  (maltaisn.notes.sync — NavController leaf, lane-owned), nlweer
+  getMenu null — constructor-death family in material NavigationView
+  (menu field never initialized), lane evidence.
+- TypedArray.getFraction assessed and SKIPPED: the attr pipeline
+  pre-decodes fractions to F32 via typed_px, losing the %/%p unit bit
+  the AOSP contract scales by. Faithful implementation needs raw-value
+  threading — deep change for a x7/1-app leaf. Documented not done.
+
+## cont.5503 — menu actionLayout root cause + fix (2026-12-10)
+
+- squeezeclient NPE anatomy: `findItem(id).actionView` — the item WAS
+  in the dex NavigationMenu (menu inflation into the dex MenuBuilder
+  works correctly — verified with targeted traces: all adds ok), but
+  the item's action view was null because menu inflation handled
+  `app:actionViewClass` but never `app:actionLayout` — the standard
+  drawer-switch pattern. onCreate died at the getClass check.
+- Fix: inflate actionLayout through inflate_res and set through the
+  dex MenuItemImpl mutator like the platform inflater. Verified:
+  onCreate completes; server-setup screen renders 600 colors.
+  Catalog-wide for navigation-drawer apps with menu action layouts.
+- Residual: setup-screen text overlap, stretched input — measurement
+  lane.

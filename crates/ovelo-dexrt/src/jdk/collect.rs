@@ -1070,7 +1070,11 @@ pub(crate) fn call(
                     Some(None)
                 }
             }
-            "newSingleThreadExecutor"
+            // ForkJoinPool.commonPool — Java 8 parallel streams and
+            // CompletableFuture's default async executor both go through
+            // this; the host executor semantics are identical.
+            "commonPool"
+            | "newSingleThreadExecutor"
             | "newCachedThreadPool"
             | "newFixedThreadPool"
             | "newScheduledThreadPool"
