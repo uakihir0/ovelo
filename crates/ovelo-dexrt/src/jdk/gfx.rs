@@ -901,7 +901,11 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
             clear,
             replace,
             src_in,
-        } => bitmap_mutate(vm, dst_h, |out, _, _| {
+        } => {
+            if crate::dbg_flag("OVELO_IMGDBG2") && *src_in {
+                eprintln!("[srcin] -> h{dst_h} argb={:08x}", *argb as u32);
+            }
+            bitmap_mutate(vm, dst_h, |out, _, _| {
             if *src_in {
                 // SRC_IN flood: the tint color survives only where the
                 // destination already has alpha — this is the masking
@@ -936,7 +940,8 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                     blend_px(&mut out[..], i, *argb);
                 }
             }
-        }),
+            })
+        },
         CanvasOp::Rect { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
             let stroke = paint.style == 1;
             let half = if stroke {
