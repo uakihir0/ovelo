@@ -1,0 +1,24 @@
+eu.quelltext.mundraub 0
+name.seguri.android.isphoneencrypted 246
+com.anysoftkeyboard.languagepack.russian2 973 wizard-unlocked
+io.github.gsantner.memetastic 12533
+app.cliphistory 1225
+io.github.marietetbc.littlepainter 271
+org.billthefarmer.gridle 575
+com.zygisk_enc.volumeX 555
+org.fedorahosted.freeotp 606
+net.sourceforge.opencamera 381
+org.rayg.streaktracker 264
+org.cheeserobot.btcwidget 505
+org.zephyrsoft.sdbviewer 563
+nl.privacydragon.bookwyrm 615
+org.basic.lg 241
+at.h4x.amsprung 291 wizard-unlocked
+de.tap.easy_xkcd 387 wizard-unlocked
+eu.lepiller.nani 399
+de.toshsoft.tsvnc 656
+dev.cosmoslab.boxbreathing 946
+com.raiiware.forcestophelper 0
+com.gmail.anubhavdas54.whatsdeleted 273
+de.qso.again 961
+com.anysoftkeyboard.theme.israel64 10690
