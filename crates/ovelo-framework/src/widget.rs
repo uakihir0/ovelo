@@ -102,7 +102,12 @@ fn release_hit(view: &mut View, x: i32, y: i32) -> bool {
 fn draw_view_background(c: &mut Canvas, view: &View) {
     let s = view.measured;
     let rect = Rect::new(view.left, view.top, s.w, s.h);
-    if let Some((iw, ih, px)) = &view.background_image {
+    // Bisection-only disable flags for the CTL artifact investigation —
+    // never enabled in production use.
+    let no_bgimg = std::env::var_os("OVELO_NOBGIMG").is_some();
+    let no_bgfill = std::env::var_os("OVELO_NOBGFILL").is_some();
+    if !no_bgimg && view.background_image.is_some() {
+        let (iw, ih, px) = view.background_image.as_ref().unwrap();
         if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
             c.draw_image(
                 rect.x,
@@ -115,7 +120,8 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             );
         }
     }
-    if let Some(bg) = view.background {
+    if !no_bgfill {
+        if let Some(bg) = view.background {
         if view.bg_radius < 0 {
             // stadium/circle: radius half the short edge
             let r = s.w.min(s.h) / 2;
@@ -124,6 +130,7 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             c.draw_round_rect(rect, view.bg_radius, Paint::color(bg));
         } else {
             c.draw_rect(rect, Paint::color(bg));
+        }
         }
     }
     if let Some((border, width)) = view.background_border {

@@ -16840,3 +16840,26 @@ Fresh TREEDBG probe kpfn41 (first with hex bg formatter):
   collapsing-scroll lane is partial. Recorded, deprioritized.
 - bg hex formatter confirmed working: bg=Some("0xff835500") style now
   shows full alpha hex in dumps.
+
+## cont.1073 — CTL bisect DECISIVE: artifact is a plain bg color fill, not a bitmap
+
+Disable-matrix results (pixel census, same probe script):
+- baseline kpfn41: amber 10400 white 10988
+- NOBGIMG kpfn42: amber 10476 white 10261 — background_image bitmap
+  lane INNOCENT (unchanged)
+- NOBGFILL kpfn43: amber 3914 white 280873 — disabling plain bg color
+  fills removes 62% of amber (the residual ~3900 is the bottom bar,
+  whose amber is legitimate per production) — THE 32x32 AMBER BOX IS A
+  VIEW BACKGROUND FILL painted amber.
+
+Mechanism hypothesis (strong, matches cont.1065): the 36x36 amber-glyph
+imageview carries background=ripple 2131230843. Ripple flattening mines
+SOME content/mask color as the flat bg — for this ripple that color is
+amber — painting a solid amber box behind the glyph. In real Android a
+ripple is transparent until touched, so the bg lane must NOT flatten a
+ripple to its content color. NEXT CONCRETE STEP: probe what flat color
+ripple 2131230843 mines to (extend ctl_ripple_effect_color_probe
+pattern), then exclude ripple drawables from flat-color bg mining or
+restrict the flatten to non-touch states. The white slab likely shares
+this mechanism family (white ripple flatten — the CTL bg ripple
+0x7f08007b resolved WHITE per cont.1067 probe).
