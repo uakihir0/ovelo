@@ -15900,3 +15900,64 @@ of the screen. Secondary confirmed facts: alpha exonerated everywhere
 (skip-invisible alpha=1); visibility skips are mostly correct-by-design;
 the one leaf-draw-at-(24,20)-with-image-but-no-blit anomaly remains
 unexplained but is irrelevant once the ops lane carries images.
+
+## cont.1188 — LANDED: framework image ops synthesis — the unified icon fix
+
+The fix is in and visually verified (kpfn123, evidence
+keepassdx-entry-imageops-kpfn123.png): the black key glyph now paints
+inside the amber circle, toolbar line glyphs and the row copy icons
+appear. Implementation: guest_draw_ops_impl's dead-end branch (no dex
+onDraw/dispatchDraw anywhere, no surface) now synthesizes a Bitmap
+canvas op from view_content_image — center-fit never-upscale matching
+the host lane, uniform-silhouette filter retained while the white-flood
+generation bug stays open. Regression test
+framework_image_view_src_records_bitmap_op added; suite 609 green.
+Remaining icon-family gaps, in order: (1) the glyph is BLACK — should
+be WHITE per the key composition; the fill-color resolution inside the
+dex-side composition lane (VectorDrawableCompat inflation / TypedArray
+getColor) is the open suspect; (2) the circle is amber-solid — per
+production the composition is green circle + white key + amber slash,
+so either the green circle layer never composited or the wrong layer
+paints; (3) CTL still collapsed-height — expansion/measure family
+unchanged by this fix; (4) the 96x96 white-flood generation site still
+open (silhouette filter still masking it — remove the filter when that
+root is fixed).
+
+## cont.1189 — aegis validation + the dark-theme unified color theory
+
+aegis welcome validated post-fix (evidence aegis-welcome-imageops-aegisv.png):
+logo card crisp, arrow button glyph visible, pager dots — the image ops
+synthesis is a broad cross-app win, no regression. Production reference
+re-examined (production-keepassdx-entry-detail-fdroid.png): production is
+DARK-themed throughout — dark surfaces, amber accents, light glyphs —
+while ovelo renders a light-green wash with dark glyphs. UNIFIED COLOR
+THEORY: the black-not-white key glyph, the white-not-amber copy icons,
+and the light wash may all be one family — KeePassDX resolves its icon
+and surface colors against the theme, and ovelo resolves a LIGHT theme
+where production resolves DARK. If the composition picks theme-dependent
+colors (text/colorControlNormal variants), every color divergence in the
+entry detail collapses into the single question of dark-vs-light theme
+resolution — including possibly the system UI mode ovelo reports to the
+app. Next cycle: determine what theme KeePassDX selects (its settings
+default follows system night mode) and what ovelo reports as the system
+night-mode/configuration uiMode — the configuration uiMode night bit is
+the cheapest first suspect.
+
+## cont.1190 — NIGHTMODE validation: theme lane faithful, production-near rendering
+
+OVELO_NIGHTMODE=1 probe (evidence keepassdx-entry-nightmode-kpfn124.png):
+the entry detail renders dark-themed and production-near — copy glyphs
+white-on-dark, bottom bar correct (amber lock square + list/clock
+icons), green FAB + white pencil correct. The light/dark divergence was
+never a bug: day_mode() faithfully follows the macOS host appearance
+(host is light), and the black-key-on-amber composition is the correct
+LIGHT-theme rendering. Remaining gaps in night mode: copy icons render
+white where production shows amber accent (icon tint lane — tints
+resolving to a plain on-surface instead of the amber accent), field
+labels dark where production is amber (same accent-tint family), title
+still duplicated, CTL still collapsed-height. The accent-tint family is
+the next color-lane suspect: colorControlActivated/colorAccent-derived
+tints resolving to the default on-surface color instead of the amber
+accent — check whether the tint resolution reads the app theme at all
+(the app theme is a dark-overlay variant in night mode; if tint lookup
+falls to a framework default the accent is lost).

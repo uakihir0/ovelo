@@ -3160,13 +3160,31 @@ impl Vm {
     /// Superclass descriptor for a class by name — the dex class def
     /// when present, else the framework `host_supers` table.
     pub(crate) fn super_desc(&self, desc: &str) -> Option<String> {
-        if let Some(hit) = self.super_desc_cache.borrow().get(desc) {
-            return hit.clone();
+        // try_borrow hardening: pure memo over immutable dex tables — a
+        // cross-thread JNI race or reentrancy conflict skips the cache
+        // instead of panicking (cont.879; the conflict diagnostic names
+        // the mutex owner to distinguish overlap from accounting lies).
+        let cached = self
+            .super_desc_cache
+            .try_borrow()
+            .ok()
+            .and_then(|c| c.get(desc).cloned());
+        if let Some(hit) = cached {
+            return hit;
         }
         let out = self.super_desc_uncached(desc);
-        self.super_desc_cache
-            .borrow_mut()
-            .insert(desc.to_string(), out.clone());
+        match self.super_desc_cache.try_borrow_mut() {
+            Ok(mut c) => {
+                c.insert(desc.to_string(), out.clone());
+            }
+            Err(_) => {
+                eprintln!(
+                    "[sdc-conflict] owner={} depth={}",
+                    crate::jni::VM_OWNER.load(std::sync::atomic::Ordering::Relaxed),
+                    crate::jni::VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+                );
+            }
+        }
         out
     }
 

@@ -5446,7 +5446,39 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             _ => None,
         }) {
             Some(d) if has_draw(vm, d) => Some(d),
-            _ => return surface_op.into_iter().collect(),
+            _ => {
+                // Framework image content never records through any dex
+                // lane: android.widget.ImageView's onDraw is host-emulated
+                // (no dex bytecode) and a host BitmapDrawable carries no
+                // dex draw override either, so the capture came back empty
+                // and every plain ImageView src — the KeePassDX CTL key
+                // glyph, toolbar icons — vanished from the flattened
+                // display stream (cont.1187). Synthesize the bitmap op
+                // directly, center-fit never-upscale like the host lane;
+                // the silhouette filter stays because the upstream
+                // white-flood generation bug is still open.
+                let mut ops: Vec<CanvasOp> = surface_op.into_iter().collect();
+                if let Some((iw, ih, px)) = super::view::view_content_image(vm, view, false) {
+                    if iw > 0 && ih > 0 && w > 0 && h > 0
+                        && !super::view::uniform_rounded_silhouette(iw, ih, &px)
+                    {
+                        let fit = (w as f32 / iw as f32).min(h as f32 / ih as f32).min(1.0);
+                        let dw = (iw as f32 * fit).max(1.0);
+                        let dh = (ih as f32 * fit).max(1.0);
+                        ops.push(CanvasOp::Bitmap {
+                            x: (w as f32 - dw) / 2.0,
+                            y: (h as f32 - dh) / 2.0,
+                            w: dw.max(1.0) as u32,
+                            h: dh.max(1.0) as u32,
+                            src_w: iw,
+                            src_h: ih,
+                            rgba: px,
+                            paint: PaintState::default(),
+                        });
+                    }
+                }
+                return ops;
+            }
         }
     } else {
         None
@@ -5899,6 +5931,45 @@ impl Default for PaintState {
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // Regression test for the framework-image ops synthesis (cont.1187):
+    // a plain ImageView — no dex onDraw anywhere in its chain — whose src
+    // is a host bitmap must still reach the flattened display stream as a
+    // Bitmap op. Before the synthesis the capture returned empty (no dex
+    // draw method anywhere) and every framework ImageView src vanished
+    // from the screen: the KeePassDX CTL key glyph, toolbar icons.
+    #[test]
+    fn framework_image_view_src_records_bitmap_op() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/widget/ImageView;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_instance_raw("Landroid/widget/ImageView;").unwrap();
+        // 2x2 opaque red bitmap as the src content — small enough to
+        // bypass the uniform-silhouette artifact filter (>= 8px gate).
+        let px: Vec<u8> = (0..4).flat_map(|_| [255u8, 0, 0, 255]).collect();
+        let bmp = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: 2,
+                h: 2,
+                rgba: std::rc::Rc::new(px),
+            },
+        );
+        pseudo_set(&mut vm, view, crate::jdk::view::P_IMAGE, V::Ref(bmp));
+        let ops = guest_draw_ops_impl(&mut vm, view, 24, 24, false);
+        assert!(
+            ops.iter().any(|op| matches!(op, CanvasOp::Bitmap { .. })),
+            "framework image src must synthesize a Bitmap op, got {} ops",
+            ops.len()
+        );
+    }
 
     // Regression test for the K-9 phantom-fill fix: compose's drawscope
     // guards paint writes with `paint.color != targetColor`, reading the

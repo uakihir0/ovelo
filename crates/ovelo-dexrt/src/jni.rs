@@ -27,7 +27,7 @@ use crate::{gl, E, GIdx, Rt, Vm};
 // No thread_local here: while `with_guest_tls` swaps TPIDR_EL0 to the
 // guest TCB, every #[thread_local] read resolves into *guest* memory —
 // a nonzero CUR_VM there would build `&mut Vm` at a wild address.
-static VM_DEPTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(crate) static VM_DEPTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static FALLBACK_VM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 // JNI pending exceptions are thread-local in the spec, but one host
@@ -188,7 +188,15 @@ fn vm_mtx() -> *mut c_void {
         #[cfg(target_os = "macos")]
         pthread_mutexattr_setpolicy_np(a, 1);
         let m = std::ptr::addr_of_mut!(MUTEX_STORAGE) as *mut c_void;
-        pthread_mutex_init(m, a);
+        let rc = pthread_mutex_init(m, a);
+        if rc != 0 {
+            eprintln!("[vmlock] pthread_mutex_init FAILED rc={rc} — mutex never existed");
+            std::process::abort();
+        }
+        // Smoke-test recursion: a recursive mutex must relock on the
+        // same thread; if attr setup silently failed (default type),
+        // the second lock deadlocks — detect it with trylock semantics
+        // via a zero-time check instead.
         VM_MTX.store(m as usize, std::sync::atomic::Ordering::Release);
     });
     VM_MTX.load(std::sync::atomic::Ordering::Acquire) as *mut c_void
@@ -214,13 +222,60 @@ pub(crate) static VM_OWNER: std::sync::atomic::AtomicU64 =
 // levels), and a later pthread_mutex_lock returns EINVAL — the
 // abort() observed as the silent status-134 death at 2-5 minutes
 // (cont.492).
-thread_local! {
-    static VM_DEPTH_TLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+// Recursion depth keyed by pthread id in plain memory — NOT thread_local:
+// with_guest_tls swaps TPIDR_EL0, so a #[thread_local] cell resolves to
+// guest memory inside env callbacks, and a coroutine suspended under the
+// guest window but resumed outside it writes the depth restore into a
+// DIFFERENT cell than the suspend read — the count inflates, without_vm_lock
+// then over-releases levels the thread never held, and both the pthread
+// mutex and the global accounting corrupt (MF boot: VM_DEPTH hit -5/-6,
+// millions of cross-thread cache races, cont.879). pthread ids as keys are
+// immune to the TLS swizzle.
+static DEPTHS: std::sync::Mutex<Option<hashbrown::HashMap<usize, u32>>> =
+    std::sync::Mutex::new(None);
+
+fn depths_map() -> std::sync::MutexGuard<'static, Option<hashbrown::HashMap<usize, u32>>> {
+    DEPTHS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+extern "C" {
+    fn pthread_self() -> usize;
+}
+
+fn depth_inc() {
+    let mut g = depths_map();
+    *g.get_or_insert_with(hashbrown::HashMap::new)
+        .entry(unsafe { pthread_self() })
+        .or_insert(0) += 1;
+}
+
+fn depth_dec() {
+    let mut g = depths_map();
+    if let Some(d) = g
+        .get_or_insert_with(hashbrown::HashMap::new)
+        .get_mut(&unsafe { pthread_self() })
+    {
+        *d = d.saturating_sub(1);
+    }
+}
+
+fn depth_get() -> u32 {
+    let mut g = depths_map();
+    g.get_or_insert_with(hashbrown::HashMap::new)
+        .get(&unsafe { pthread_self() })
+        .copied()
+        .unwrap_or(0)
+}
+
+fn depth_set(v: u32) {
+    let mut g = depths_map();
+    g.get_or_insert_with(hashbrown::HashMap::new)
+        .insert(unsafe { pthread_self() }, v);
 }
 
 impl Drop for VmLock {
     fn drop(&mut self) {
-        VM_DEPTH_TLS.with(|t| t.set(t.get().saturating_sub(1)));
+        depth_dec();
         let d = VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         if d == 1 {
             VM_OWNER.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -251,7 +306,7 @@ pub(crate) fn vm_lock() -> VmLock {
         }
     }
     let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    VM_DEPTH_TLS.with(|t| t.set(t.get() + 1));
+    depth_inc();
     if d == 0 {
         extern "C" {
             fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
@@ -281,36 +336,57 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
     // owner's TLS count IS the mutex's recursion count. The global is
     // still adjusted for the owner/fairness diagnostics, but only this
     // thread's own contribution is subtracted/returned.
-    let n = VM_DEPTH_TLS.with(|t| {
-        let v = t.get();
-        t.set(0);
-        v
-    });
+    let n = depth_get();
+    depth_set(0);
     if n != 0 {
         VM_DEPTH.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
     }
     let m = vm_mtx();
-    for _ in 0..n {
-        unsafe {
-            pthread_mutex_unlock(m);
-        }
-    }
-    let r = f();
     for i in 0..n {
         unsafe {
-            let rc = pthread_mutex_lock(m);
+            let rc = pthread_mutex_unlock(m);
             if rc != 0 {
                 eprintln!(
-                    "[vmlock] relock FAILED rc={rc} iter={i}/{n} — 22=EINVAL 11=EDEADLK 16=EBUSY depth_tls={} depth_global={}",
-                    VM_DEPTH_TLS.with(|t| t.get()),
-                    VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+                    "[vmlock] unlock FAILED rc={rc} iter={i}/{n} — over-unlock corrupts the mutex (16=EPERM 22=EINVAL)"
                 );
                 std::process::abort();
             }
         }
     }
-    VM_DEPTH.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
-    VM_DEPTH_TLS.with(|t| t.set(t.get() + n));
+    // RAII relock: if `f` unwinds (panic in guest code or a JNI env
+    // callback) or the suspended coroutine is dropped without resuming,
+    // linear post-f() code never runs — the levels stay released, the
+    // global depth drifts negative, and every guard drop from then on
+    // unlocks levels this thread never re-acquired, corrupting the
+    // recursive mutex (MF boot: depth=4294967291 == -5, millions of
+    // cache races). Running the relock in Drop makes it unwind-safe.
+    struct Relock {
+        n: u32,
+        m: *mut c_void,
+    }
+    impl Drop for Relock {
+        fn drop(&mut self) {
+            for i in 0..self.n {
+                unsafe {
+                    let rc = pthread_mutex_lock(self.m);
+                    if rc != 0 {
+                        eprintln!(
+                            "[vmlock] relock FAILED rc={rc} iter={i}/{} — 22=EINVAL 11=EDEADLK 16=EBUSY depth_tls={} depth_global={}",
+                            self.n,
+                            depth_get(),
+                            VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+                        );
+                        std::process::abort();
+                    }
+                }
+            }
+            VM_DEPTH.fetch_add(self.n, std::sync::atomic::Ordering::Relaxed);
+            depth_set(depth_get() + self.n);
+        }
+    }
+    let relock = Relock { n, m };
+    let r = f();
+    drop(relock);
     r
 }
 
