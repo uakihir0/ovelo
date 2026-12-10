@@ -14079,3 +14079,16 @@ set; CRC seeded/finalized per zlib conditioning — the naive crc32_update(0)
 produced crc.mismatch on readback). Guest-constructed ZipEntry(String)
 stores its name in P_DATA. Regression test zip_output_roundtrips_entries
 parses and extracts through ovelo-apk's strict validating reader.
+
+## (cont.5455) fdroid wave68 regression suspect CLEARED — timing artifact (2026-12-10)
+
+census_baseline flagged org.fdroid.fdroid 668 -> 103. Probe at the census
+15s window reproduces 103 (pure white loading scaffold) but at 38s the
+same build renders 668 — exactly the wave51 baseline. F-Droid populates
+only after repository processing completes; the capture window, not the
+build, determines the measurement. Same family as the scribe4
+splash-timing false positive. Residual genuine leaf observed in the boot
+log (compose lane, recorded): ktor client plugin creation throws
+kotlin-reflect typeParameter "PluginConfigT is not found in container"
+x9 — the multi-dex kotlin-reflect family already documented for
+calliope.mini.
