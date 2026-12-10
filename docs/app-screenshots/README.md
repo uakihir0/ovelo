@@ -298,3 +298,33 @@ bisected instead of rediscovered.
 | `net.osmtracker` | 2026-12-09 | `83f96ba6` | dense 4336 colors (assets/net.osmtracker-wave123-83f96ba6.png) |
 | `net.gsantner.markor` | 2026-12-09 | `83f96ba6` | dense 1734 colors (assets/net.gsantner.markor-wave123-83f96ba6.png) |
 | `org.disroot.disrootapp` | 2026-12-09 | `83f96ba6` | dense 1182 colors (assets/org.disroot.disrootapp-wave123-83f96ba6.png) |
+| `org.asafonov.accelerace` | 2026-12-09 | `f29379a1` | dense 11606 colors (assets/org.asafonov.accelerace-wave124-f29379a1.png) |
+| `net.ktnx.mobileledger` | 2026-12-09 | `f29379a1` | dense 534 colors (assets/net.ktnx.mobileledger-wave124-f29379a1.png) |
+| `de.kaffeemitkoffein.imagepipe` | 2026-12-09 | `f29379a1` | dense 452 colors (assets/de.kaffeemitkoffein.imagepipe-wave124-f29379a1.png) |
+| `app.fedilab.mobilizon` | 2026-12-09 | `f29379a1` | REGRESSION SUSPECT: best 6693 -> 233 (assets/app.fedilab.mobilizon-wave124-f29379a1-regressed.png) |
+| `com.meteocool` | 2026-12-10 | `f29379a1` | dense 904 colors (assets/com.meteocool-wave125-f29379a1.png) |
+| `com.miroir` | 2026-12-10 | `f29379a1` | dense 895 colors (assets/com.miroir-wave125-f29379a1.png) |
+| `v4lpt.vpt.f005.rsd` | 2026-12-10 | `f29379a1` | dense 882 colors (assets/v4lpt.vpt.f005.rsd-wave125-f29379a1.png) |
+| `org.stendhalgame.client` | 2026-12-10 | `a2a399c1` | dense 53010 colors (assets/org.stendhalgame.client-wave126-a2a399c1.png) |
+| `ar.kevinroberts.nicotind.tv` | 2026-12-10 | `a2a399c1` | dense 17872 colors (assets/ar.kevinroberts.nicotind.tv-wave126-a2a399c1.png) |
+| `org.schabi.newpipe.localserver` | 2026-12-10 | `a2a399c1` | dense 1587 colors (assets/org.schabi.newpipe.localserver-wave126-a2a399c1.png) |
+| `com.anysoftkeyboard.theme.israel64` | 2026-12-10 | `26e78124` | dense 10436 colors (assets/com.anysoftkeyboard.theme.israel64-wave127-26e78124.png) |
+| `io.coinos.fdroid` | 2026-12-10 | `26e78124` | dense 2445 colors (assets/io.coinos.fdroid-wave127-26e78124.png) |
+| `dev.atajan.lingva_android` | 2026-12-10 | `26e78124` | dense 1457 colors (assets/dev.atajan.lingva_android-wave127-26e78124.png) |
+| `de.reimardoeffinger.quickdic` | 2026-12-10 | `d8a24e67` | dense 2686 colors (assets/de.reimardoeffinger.quickdic-wave128-d8a24e67.png) |
+| `com.vulnerabbity.geoperion` | 2026-12-10 | `d8a24e67` | dense 1162 colors (assets/com.vulnerabbity.geoperion-wave128-d8a24e67.png) |
+| `com.anysoftkeyboard.languagepack.osspolish` | 2026-12-10 | `d8a24e67` | dense 1159 colors (assets/com.anysoftkeyboard.languagepack.osspolish-wave128-d8a24e67.png) |
+| `com.easyfitness` | 2026-12-10 | `ce90e00d` | dense 9614 colors (assets/com.easyfitness-wave132-ce90e00d.png) |
+| `au.com.wallaceit.reddinator` | 2026-12-10 | `ce90e00d` | dense 7026 colors (assets/au.com.wallaceit.reddinator-wave132-ce90e00d.png) |
+| `v4lpt.vpt.i018.vpc` | 2026-12-10 | `ce90e00d` | dense 1336 colors (assets/v4lpt.vpt.i018.vpc-wave132-ce90e00d.png) |
+| `io.github.rinoprogram.audiovisualizer` | 2026-12-10 | `6bd9f964` | dense 4310 colors (assets/io.github.rinoprogram.audiovisualizer-wave134-6bd9f964.png) |
+| `com.kasette.app` | 2026-12-10 | `6bd9f964` | dense 2169 colors (assets/com.kasette.app-wave134-6bd9f964.png) |
+| `wtf.chihuahua.huallet` | 2026-12-10 | `6bd9f964` | dense 1647 colors (assets/wtf.chihuahua.huallet-wave134-6bd9f964.png) |
+| `be.knars.netflixtoimdb` | 2026-12-10 | `306b71f8` | dense 22060 colors (assets/be.knars.netflixtoimdb-wave135-306b71f8.png) |
+| `com.debojitsantra.backlogtracker` | 2026-12-10 | `306b71f8` | dense 4099 colors (assets/com.debojitsantra.backlogtracker-wave135-306b71f8.png) |
+| `com.reteget` | 2026-12-10 | `306b71f8` | dense 1149 colors (assets/com.reteget-wave135-306b71f8.png) |
+| `com.jellodog.chat` | 2026-12-10 | `ebf076f9` | dense 1195 colors (assets/com.jellodog.chat-wave136-ebf076f9.png) |
+| `org.sosalerter.app` | 2026-12-10 | `ebf076f9` | dense 1191 colors (assets/org.sosalerter.app-wave136-ebf076f9.png) |
+| `com.autismprime.fall` | 2026-12-10 | `ebf076f9` | dense 1087 colors (assets/com.autismprime.fall-wave136-ebf076f9.png) |
+| `com.atr.hiit` | 2026-12-10 | `ebf076f9` | REGRESSION SUSPECT: best 534 -> 126 (assets/com.atr.hiit-wave136-ebf076f9-regressed.png) |
+| `com.jmstudios.chibe` | 2026-12-10 | `ebf076f9` | REGRESSION SUSPECT: best 2211 -> 292 (assets/com.jmstudios.chibe-wave136-ebf076f9-regressed.png) |
