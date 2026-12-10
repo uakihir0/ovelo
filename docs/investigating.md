@@ -15090,3 +15090,15 @@ cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, re
 ||||||| 304a8b09
 
 cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
+- cont.1046b LANDED — menu item icon tint end-to-end: contentlane now
+  shows ActionMenuItemView xtint=Some(ff49454f) with correctly tinted
+  dark pixels (center=49454fff, kpcl3). Chain: menu inflate stamps
+  vm.menu_icon_tints keyed by icon res-id; drawables now record their
+  source res-id (P_DRAWABLE_RESID pseudo, stamped in the new
+  drawable_for_res_pkg wrapper); xml_image_tint's terminal lane chases
+  Ref-valued images through it. Before/after: kpfn24 (white glyphs) vs
+  kpfn26 (dark-tinted icons, though sparse). RESIDUAL: the white square
+  artifact at the title's left persists, and menu item population is
+  sparse in some captures — next targets: (a) white-square artifact
+  identity (now reproducible against a stable tree), (b) whether the
+  sparse menu items are harness timing or a menu-inflation gap.

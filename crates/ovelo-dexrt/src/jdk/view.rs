@@ -3697,6 +3697,21 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
             }
         }
     }
+    // Same lane for Ref-valued images: menu item icons arrive as the
+    // inflated drawable instance (P_IMAGE = Ref), so the res-id keyed
+    // map misses unless the drawable's own res-id is chased first
+    // (cont.1046 — ActionMenuItemView xtint=None, white glyphs).
+    if let Some(V::Ref(dh)) = pseudo_get(vm, h, P_IMAGE) {
+        if dh != 0 {
+            if let Some(V::I32(id)) = pseudo_get(vm, dh, crate::jdk::P_DRAWABLE_RESID) {
+                if id > 0 {
+                    if let Some(t) = vm.menu_icon_tints.get(&(id as u32)) {
+                        return Some(*t);
+                    }
+                }
+            }
+        }
+    }
     return None;
 }
 

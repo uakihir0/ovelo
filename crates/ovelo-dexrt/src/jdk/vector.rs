@@ -664,6 +664,20 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
 /// cross-package icon/typeface lookups must not read the guest's own
 /// resources when the caller carries a different package identity.
 pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
+    let d = drawable_for_res_pkg_inner(vm, res_id, pkg);
+    // Record the source res-id on every instance: menu/action icons are
+    // re-inflated through constant states and clones, so the tint lanes
+    // keyed by res-id (menu_icon_tints) cannot otherwise chase a live
+    // drawable back to its source (cont.1046 — ActionMenuItemView white).
+    if let V::Ref(dh) = d {
+        if dh != 0 {
+            crate::jdk::pseudo_set(vm, dh, crate::jdk::P_DRAWABLE_RESID, V::I32(res_id as i32));
+        }
+    }
+    d
+}
+
+fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
     if crate::dbg_flag("OVELO_VECDBG") {
         let tn = vm
             .apk_res
