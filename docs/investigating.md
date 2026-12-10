@@ -15228,6 +15228,43 @@ cont.5516 — password.monitor regression refined + EDL root cause:
   host_supers (same family as the gesture listener fix). Verification
   probe queued for next wave gap.
 
+## cont.1156 — FragmentManagerViewModel NPE root-caused and fixed; onStart/onResume crash chain closed
+
+The stub-census noteStateNotSaved entries were the symptom of a real
+defect, not noise. Chain fully traced (kpfn87 TRACE_FIELD=NonConfig,
+kpfn88 TRACE_THROW): child FragmentManagers created during
+inflation-time performAttach run their dex attachController, which
+reads the parent manager's mNonConfig via getChildNonConfig — when the
+parent manager's own attach ordering is off the read NPEs INSIDE
+attachController, aborting it before the child's mNonConfig write. The
+unattached child then NPEs every noteStateNotSaved dispatch, escaping
+and crashing the activity onStart/onResume callback chain (kpfn86: 2
+crashes per probe, EntryActivity half-initialized). ftrace proved
+activity-level managers write/read mNonConfig fine (obj 341/27404);
+exactly the two child managers without any attachController write
+(16819867/16819173) were the NPE sites.
+
+Fix (view.rs performAttach path): after performAttach, backfill a fresh
+FragmentManagerViewModel into the child manager's mNonConfig when still
+missing — same treatment the inflation path already gave pre-existing
+child managers. Verification kpfn89: crashes 2→0, navigation reaches
+GroupActivity/EntryActivity cleanly. kpfn90 visual: expanded CTL header
+with correct title, circular header icon, both FABs with correct white
+glyphs, zero crashes.
+
+PROBE HARNESS GOTCHA (banked): the window owner name is the PROCESS
+name — a binary copied to /tmp/ovelo-safe owns windows as "ovelo-safe",
+not "ovelo". Two probe cycles (kpfn84-86, hash3-4) were wasted
+concluding a window-creation regression that never existed; match
+owner with 'ovelo' substring or the exact copy name.
+
+Remaining visual artifacts (kpfn90 vs production): header circle paints
+solid amber where production is green-circle + white-key + amber-slash
+(layering/tint lane); the entry letter "N" draws below the circle
+instead of inside it; field value "u" crowds its label; bottom-bar
+center icons washed faint; toolbar icons thin/light.
+||||||| aed45352
+
 cont.5517 — EDL animator verdict: crash leaf fixed, collapse is measure-lane:
   AnimatorListenerAdapter host_supers now carries both listener interface
   edges — net.xtlive.EDL.Dashboard's ClassCastException is GONE (zero
@@ -15238,3 +15275,88 @@ cont.5517 — EDL animator verdict: crash leaf fixed, collapse is measure-lane:
   than implementing the interface directly — the first fix attempt
   (interface edges alone) could not cover that path; the adapter edge
   was the missing link.
+
+## cont.1157 — aegis post-fix breadth: welcome renders; import-button artifact isolated
+
+aegis2 (docs/evidence/aegis-welcome-postfix-aegis2.png, zero crashes —
+the mNonConfig fix is cross-app): logo card, welcome text, pager dots,
+arrow FAB all correct. Two clean artifact isolations:
+
+1. Import button: the label "Import Aegis vault" paints ABOVE the pill
+   background instead of inside it — the pill is a small rounded rect
+   below the text. Not a width issue alone: the text vertical position
+   is entirely outside the background shape. Hypothesis family: the
+   button's background drawable (inset/ripple wrapper) is positioned by
+   the view frame, but the TEXT lays out as if in a larger or
+   differently-offset frame — or the background drawable's own bounds
+   never adopt the view bounds (degenerate small pill at default
+   position). The pill looks vertically-centered-ish under the text —
+   actually consistent with: view frame = text frame (correct), but
+   background drawn SMALLER than the frame and shifted down. The
+   material button background is an inset-wrapped shape — inset
+   amounts or the wrap chain dropping bounds would produce exactly a
+   small displaced pill.
+
+2. Right-edge text clipping persists: "Complete the setup firs" — the
+   paint clips at the measured width while the text needs more. Same
+   paint-wider-than-measure family (estimated_text_width vs paint
+   width mismatch).
+
+3. Pager dot active indicator is a small dark SQUARE — should be round;
+   minor shape-kind lane.
+
+## cont.1158 — setBounds wrapper forwarding landed (AOSP semantics); aegis pill NOT fixed — rasterization-size lane next
+
+Landed: wrapper setBounds now propagates to the wrapped drawable
+(previously only the outer cached rect updated; the inner shape kept
+zero/stale bounds — independently correct-by-design regardless of the
+pill question). 601+1 green.
+
+Negative result (kpfn90-era aegis4 vs aegis2 pixel-identical): the
+forwarding does NOT move the aegis import-button pill. Exonerated: the
+host InsetDrawable/DrawableWrapper setBounds lane. Remaining pill
+hypotheses, ordered: (1) the pill is a pre-rasterized ripple-content
+bitmap whose raster size was fixed at first draw with degenerate
+bounds and never re-rasterized — the render_ripple lane's sizing is
+the next instrument; (2) the dex material layer chain (RippleDrawable
+subclass) swallows setBounds before the host forward can run; (3) the
+background bitmap cache keys don't include bounds so a stale-size
+bitmap persists. Note the draw lane DOES re-issue setBounds before
+every draw (gfx.rs), so (1) requires the rasterization to be cached
+across draws independent of the repeated setBounds.
+
+## cont.1159 — pill lane: fixed 96x96 ripple raster identified as the sizing root
+
+render_ripple rasterizes inline shape content at a FIXED 96x96 bitmap
+(vector.rs:358 `let dim = 96usize`) regardless of the view bounds the
+shape will be stretched to. Shapes are infinitely scalable in AOSP —
+they carry no intrinsic size unless XML-declared, and the draw fills
+the bounds. Here the 96x96 raster becomes a fixed-size bitmap: measure
+treats it as intrinsic content and the draw lane has no fill-bounds
+semantics for it. The aegis pill IS this family: material button ripple
+content without declared size, rasterized small, never stretched.
+xml_intrinsic_size correctly returns None for these (no declared size)
+— the gap is purely in the raster+draw treatment. Correct fix shape:
+rasterize shape content at the actual draw-time bounds (re-rasterize
+on bounds change) or mark shape-backed bitmaps as fill-bounds scalable
+in the draw lane — NOT yet implemented; the lane crosses the bitmap
+cache key structure (a cached bitmap can't simply resize). The m3 tab
+indicator regression test at vector.rs:2438 pins the converse case
+(XML-declared small size must not read the 96px raster) — any fix must
+keep it green.
+
+## cont.1160 — programmatic-path mNonConfig backfill; crashes 0 across full navigation
+
+The kpfn92 probe (PAINTDBG) revealed the NPE crash chain resurfacing in
+MainCredentialActivity — fragments added PROGRAMMATICALLY (beginTransaction
+add) never pass through the inflation wiring that got the cont.1156
+backfill. Extended the same backfill to fragment_attach after the
+onCreate/onCreateView lifecycle calls (child managers come into existence
+inside those via getChildFragmentManager). Verification kpfn93: 0
+crashes across the full picker→credential→group→entry navigation, entry
+detail renders as before. NOTE the paintop lane produced zero output even
+at the entry screen — the CTL expanded title does NOT flow through the
+host drawText interception, consistent with the material CTL drawing its
+title through dex canvas ops that never hit the instrumented arm OR the
+framework-side text lane; the first-glyph "N" lane needs a different
+instrument (canvas-op census rather than the interception printf).

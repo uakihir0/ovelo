@@ -21739,6 +21739,23 @@ fn graphics_call(
                         _ => 0,
                     };
                     rect_write(vm, rh, l, t, r, b);
+                    // AOSP: a wrapper's bounds propagate to the wrapped
+                    // drawable (inset-adjusted for InsetDrawable — the
+                    // amounts are not yet modeled, so the unadjusted
+                    // bounds forward; the material-button inset is small
+                    // and symmetric, far closer than the zero bounds the
+                    // inner shape used to keep — the small displaced pill
+                    // under a correctly-centered label, aegis welcome).
+                    if let Some(V::Ref(wrapped)) = pseudo_get(vm, h, P_WRAPPED_DRAWABLE) {
+                        if wrapped != 0 && wrapped != h {
+                            let _ = vm.call_virtual_sig(
+                                wrapped,
+                                "setBounds",
+                                &["I", "I", "I", "I"],
+                                &[V::I32(l), V::I32(t), V::I32(r), V::I32(b)],
+                            );
+                        }
+                    }
                     Some(None)
                 }
                 "mutate" => Some(Some(V::Ref(h))),
@@ -24914,6 +24931,44 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
             }
             crate::jdk::pseudo_set(vm, frag, P_FRAG_DIALOG, V::Ref(d));
             let _ = vm.call_virtual(d, "show", &[]);
+        }
+    }
+    // Same child-manager non-config backfill as the inflation path:
+    // fragments added programmatically create their child manager inside
+    // onCreate/onCreateView (getChildFragmentManager), and its dex
+    // attachController can abort on the parent-manager ordering NPE —
+    // leaving mNonConfig unset and crashing every later noteStateNotSaved
+    // dispatch (the MainCredentialActivity onStart/onResume crashes).
+    if let Some(V::Ref(child_mgr)) = vm.get_object_field(
+        frag,
+        "Landroidx/fragment/app/Fragment;",
+        "mChildFragmentManager",
+    ) {
+        let missing_nc = matches!(
+            vm.get_object_field(
+                child_mgr,
+                "Landroidx/fragment/app/FragmentManagerImpl;",
+                "mNonConfig",
+            ),
+            None | Some(V::Ref(0)) | Some(V::I32(0))
+        );
+        if missing_nc {
+            let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+            if let Some((ncctor, _)) = vm
+                .ctor_list(ncd)
+                .iter()
+                .find(|(_, ps)| ps.as_slice() == ["Z"])
+                .cloned()
+            {
+                if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &[V::I32(0)]) {
+                    vm.set_object_field(
+                        child_mgr,
+                        "Landroidx/fragment/app/FragmentManagerImpl;",
+                        "mNonConfig",
+                        V::Ref(nc),
+                    );
+                }
+            }
         }
     }
     frag_list_push(vm, fm, frag);

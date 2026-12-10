@@ -21515,3 +21515,17 @@ host-composed rows just never carried a gravity. P_GRAVITY=0x11 on each
 row centers the labels — verified visually against the truth capture.
 Remaining cosmetic divergences: drop shadow under the strip, faint
 dividers between items, teardrop handle shape.
+
+## cont.877 — decor chain leaf RESOLVED: orphan host frames synced via the cf ancestor walk
+
+Live reproduction in voicerecorder confirmed theory (a) with a twist:
+the frozen frame (host FrameLayout, 640 under a 780 chain) carries NO
+android.R.id.content id — it is an intermediate host chain frame between
+the decor root and the appcompat FitWindows chain, not the synthetic
+content frame itself. FRAMEDBG proved sync never wrote it past its
+creation-time 640 while the decor root correctly rewrote to 780. Fix:
+sync_decor_frames walks the registered content frame's parent chain and
+syncs every host-allocated ancestor up to the decor root, guarded so it
+only applies when the chain terminates at a decor root (dialog chains
+under popup roots are never stretched). Verified: the chain frame now
+reads (0,0,360,780) in the live tree; dexrt 601/601+1 green.

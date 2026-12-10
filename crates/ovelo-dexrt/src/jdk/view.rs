@@ -12535,6 +12535,45 @@ fn inflate_static_fragment(
     if ra.is_err() {
         let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
     }
+    // The child manager's dex attachController pulls its non-config from
+    // the parent manager's mNonConfig via getChildNonConfig — when the
+    // parent manager's own attach ordering is off (inflation-time
+    // fragments can attach before the activity manager's controller
+    // finishes), that read NPEs INSIDE attachController, aborting it
+    // before the child manager's mNonConfig write. The unattached child
+    // manager then NPEs every noteStateNotSaved dispatch, crashing the
+    // activity's onStart/onResume callback chain (keepassdx EntryActivity).
+    // Real Android never reaches this ordering, so the compat answer is
+    // to backfill a fresh view-model instance — exactly the treatment the
+    // inflation path above gives pre-existing child managers.
+    if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, fdesc, "mChildFragmentManager") {
+        let missing_nc = matches!(
+            vm.get_object_field(
+                child_mgr,
+                "Landroidx/fragment/app/FragmentManagerImpl;",
+                "mNonConfig",
+            ),
+            None | Some(V::Ref(0)) | Some(V::I32(0))
+        );
+        if missing_nc {
+            let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+            if let Some((ncctor, _)) = vm
+                .ctor_list(ncd)
+                .iter()
+                .find(|(_, ps)| ps.as_slice() == ["Z"])
+                .cloned()
+            {
+                if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &[V::I32(0)]) {
+                    vm.set_object_field(
+                        child_mgr,
+                        "Landroidx/fragment/app/FragmentManagerImpl;",
+                        "mNonConfig",
+                        V::Ref(nc),
+                    );
+                }
+            }
+        }
+    }
     // Resolution misses return Ok(None) from call_virtual — a silent
     // no-op that looks exactly like a successful void call. Verify the
     // method actually resolves before trusting it, or the fragment's
@@ -18363,7 +18402,7 @@ fn generate_view_id() -> i32 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-fn view_id(vm: &Vm, h: u32) -> i32 {
+pub(crate) fn view_id(vm: &Vm, h: u32) -> i32 {
     match pseudo_get(vm, h, P_VIEW_ID) {
         Some(V::I32(i)) => i,
         _ => -1,
