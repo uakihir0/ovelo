@@ -3642,6 +3642,7 @@ pub(crate) fn call(
         // (SSLSockets.isSupportedSocket x20/wave151).
         || class == "Landroid/net/ssl/SSLSockets;"
         || class == "Landroid/os/ParcelUuid;"
+        || class == "Landroid/os/ResultReceiver;"
         || class == "Landroid/os/FileObserver;"
         || class == "Landroid/security/NetworkSecurityPolicy;"
         || class == "Landroid/webkit/ServiceWorkerController;"
@@ -10102,6 +10103,29 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 Some(Some(V::I32(yes as i32)))
             }
             _ => Some(None),
+        });
+    }
+    if class == "Landroid/os/ResultReceiver;" {
+        // ResultReceiver.send delivers the result to the receiver's own
+        // onReceiveResult — same-process result passing is the common
+        // case on this runtime (no cross-process parceling exists), and
+        // dropping it silently killed share/download completion chains
+        // (ietfsched wave155). Unknown methods fall through.
+        return Ok(match name {
+            "send" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if this != 0 {
+                    let code = args.get(1).copied().unwrap_or(V::I32(0));
+                    let data = args.get(2).copied().unwrap_or(V::Ref(0));
+                    let _ = vm.call_virtual(this, "onReceiveResult", &[code, data]);
+                }
+                Some(None)
+            }
+            "<init>" => Some(None),
+            _ => None,
         });
     }
     if class == "Landroid/os/ParcelUuid;" {
