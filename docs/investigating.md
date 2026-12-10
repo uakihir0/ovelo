@@ -15215,3 +15215,27 @@ computed _suggested_min_w/h), then audit the host LinearLayout/Frame
 Layout measure implementations for the same floor. Failing-first pin:
 static minHeight decode probe exists (46081=180dp); runtime verification
 via kp probe — entry AppBar should reach ~244+.
+
+## cont.1133 — CTL EXPANSION FIXED: entry detail renders expanded header
+
+The minHeight-floor fix (b9eba564: host container measure now floors
+the desired extent at minWidth/minHeight before resolve_size) landed
+and kpfn76 verifies: the entry detail renders with the EXPANDED
+collapsing header — title "NestedEntry" at top, large centered amber
+circular icon, Username/Password rows with correct amber copy/eye
+glyphs, green FAB + white pencil. Evidence committed:
+docs/evidence/keepassdx-entry-expanded-kpfn76.png. This is the
+kicker's measure-branch fix — the 64px collapsed band is gone.
+Remaining divergences visible in the same capture: (1) the entry icon
+composition — production has the letter INSIDE the colored circle;
+ours paints the amber circle with the "N" below it (layering/position
+of the letter vs circle — the circle itself is the correct styled
+oval); (2) bottom bar solid amber (open since cont.1116 — verify
+against light-theme production before treating as bug); (3) field
+label/value vertical spacing tight/overlapping; (4) small white icon
+fragments top-left. The unlock screen already rendered correctly
+(cont.1127), so the CTL family is now evidence-closable once the
+regression pin lands: static pins exist (minHeight decode 46081=180dp,
+attr chain terminals); the behavioral pin should assert host container
+measure floors at minHeight — implementable as a unit test on the
+measure path if a harness exists, else documented as probe-verified.
