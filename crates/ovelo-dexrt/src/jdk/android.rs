@@ -5362,8 +5362,9 @@ pub(crate) fn call(
             "getBondState" => Some(Some(V::I32(10))), // BOND_NONE
             _ => None,
         }
-    } else if class.starts_with("Landroid/preference/Preference")
+    } else if class.starts_with("Landroid/preference/")
         && class.ends_with(";")
+        && class != "Landroid/preference/PreferenceManager;"
     {
         // Legacy preference objects (Preference, PreferenceCategory,
         // PreferenceScreen, DialogPreference, CheckBoxPreference ...) —
