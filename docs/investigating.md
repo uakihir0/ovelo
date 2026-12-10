@@ -12089,3 +12089,19 @@ search-field width collapse.
   candidates: animated-vector frame0 path ignoring the transparent-fill
   fix (different codepath?), item-background selector/shape with white
   fill, or the active-indicator pill.
+
+## cont.1015 — white squares localized: FAB ripple + bottom-bar buttons (2026-12-11)
+
+- TREEDBG kpbt1: the bottom-right white square IS the
+  FloatingActionButton (frame 292,708,348,764 = 56x56, correct size,
+  bgd=RippleDrawable). Its ripple content is a MaterialShapeDrawable
+  whose fill should come from the M3 `colorSecondaryContainer` family —
+  exactly the attrs confirmed MISSING in the MaterialComponents-based
+  app theme (cont.957/1008 ?attr gaps). Unresolvable ⇒ white fallback
+  is the leading theory for the whole remaining white-square family
+  (bottom-left button and the toolbar-end square share the shape).
+- Next: trace what fill color the FAB's MaterialShapeDrawable actually
+  resolves (THEMEDBG/COLDBG on the FAB creation), then implement the
+  material-library fallback chain (colorSecondaryContainer →
+  colorSecondary / elevation-overlay blend) or confirm the dex side
+  supplies it and the attr lookup itself is broken.
