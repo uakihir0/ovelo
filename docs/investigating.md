@@ -15039,3 +15039,16 @@ cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing 
 ||||||| b2ef4afe
 
 cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
