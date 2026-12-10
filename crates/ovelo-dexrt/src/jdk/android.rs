@@ -21891,6 +21891,49 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             break;
                         }
                     }
+                    // Dead-end repair (cont.1323): when the reference
+                    // chain stops at an unresolved attr/reference (the
+                    // target lives in framework resources the app arsc
+                    // does not carry), AOSP still resolves through the
+                    // framework theme — dex code (MaterialColors.getColor
+                    // family) reads TypedValue.data as a color int, so
+                    // passing the raw id through poisons every downstream
+                    // consumer (the raw-attr-in-colorfilter census).
+                    if resolve_refs && matches!(ev.data_type, 0x01 | 0x02) {
+                        let mut resolved: Option<u32> = None;
+                        let mut cur = ev.data;
+                        for _ in 0..8 {
+                            if let Some(c) = if ev.data_type == 0x02 {
+                                crate::res::framework_attr_color(cur)
+                            } else {
+                                crate::res::framework_color(cur)
+                            } {
+                                resolved = Some(c);
+                                break;
+                            }
+                            let next = if ev.data_type == 0x02 {
+                                view::theme_attr_entry(vm, cur).map(|e| (e.data_type, e.data))
+                            } else {
+                                vm.apk_res.as_ref().and_then(|r| r.entry_value(cur)).map(|e| (e.data_type, e.data))
+                            };
+                            match next {
+                                Some((0x01 | 0x02, n)) => {
+                                    ev.data_type = if ev.data_type == 0x02 { 0x02 } else { 0x01 };
+                                    cur = n;
+                                }
+                                Some((t, d)) if (0x1c..=0x1f).contains(&t) => {
+                                    resolved = Some(d);
+                                    break;
+                                }
+                                _ => break,
+                            }
+                        }
+                        if let Some(c) = resolved {
+                            ev.data_type = 0x1d;
+                            ev.data = c;
+                            res_id = 0;
+                        }
+                    }
                     if crate::dbg_flag("OVELO_COLDBG") {
                         eprintln!(
                             "[coldbg] resolveAttribute attr={attr:#x} final type={:#x} data={:#x} res_id={res_id:#x}",
