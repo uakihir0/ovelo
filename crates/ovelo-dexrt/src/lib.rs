@@ -2789,6 +2789,16 @@ impl Vm {
         }
     }
 
+    /// Hidden-API framework classes support libraries instantiate
+    /// reflectively by name only (never entering the dex type table).
+    /// Enumerated narrowly — fabricating every android.* name would
+    /// break absent-optional-dependency probes (the org.apache lesson).
+    const HIDDEN_API_SHELLS: &[&str] = &[
+        "Landroid/graphics/FontFamily;",
+        "Landroid/graphics/fonts/FontFamily;",
+        "Landroid/graphics/Typeface;",
+    ];
+
     /// Instantiate `class_desc`: allocates the instance and invokes its
     /// `<init>` (a class without one gets `Object.<init>`'s no-op).
     /// Returns the heap handle.
@@ -2802,13 +2812,22 @@ impl Vm {
         // the ordinary host dispatch, and the support library's own error
         // handling decides whether to fall back. Restricted to framework
         // namespaces so a genuinely missing app/dex class still errors.
-        if (class_desc.starts_with("Landroid/") || class_desc.starts_with("Lcom/android/"))
-            && self.type_index_of(class_desc).is_some()
-            && self
-                .type_index_of(class_desc)
-                .and_then(|ty| self.def_of(ty).map(|_| ()))
-                .is_none()
-        {
+        // Reflection-only references never enter the dex type table —
+        // support-v4's font chain mentions "android.graphics.FontFamily"
+        // purely as a string constant, so the type-index guard above can
+        // never match it. The class exists on every real device (hidden
+        // API); enumerate the known reflective hidden-API set rather than
+        // fabricating every android.* name (the org.apache lesson —
+        // absent optional deps must keep throwing).
+        let type_known = self.type_index_of(class_desc).is_some();
+        let shellable = (class_desc.starts_with("Landroid/") || class_desc.starts_with("Lcom/android/"))
+            && ((type_known
+                && self
+                    .type_index_of(class_desc)
+                    .and_then(|ty| self.def_of(ty).map(|_| ()))
+                    .is_none())
+                || Self::HIDDEN_API_SHELLS.contains(&class_desc));
+        if shellable {
             return Ok(self.heap.alloc(Obj::Host {
                 class_idx: u64::MAX,
                 desc: class_desc.to_string(),
@@ -2878,6 +2897,17 @@ impl Vm {
     /// classes (and bundled libs like material's NavigationView) get
     /// real constructor state, not an opaque host stub.
     pub fn instantiate_with(&mut self, class_desc: &str, args: &[V]) -> Result<u32> {
+        if Self::HIDDEN_API_SHELLS.contains(&class_desc)
+            && self.type_index_of(class_desc).is_none()
+        {
+            // Reflection-only hidden API — same shell as instantiate().
+            return Ok(self.heap.alloc(Obj::Host {
+                class_idx: u64::MAX,
+                desc: class_desc.to_string(),
+                fields: HashMap::new(),
+                state: HostState::Empty,
+            }));
+        }
         let ty = self
             .type_index_of(class_desc)
             .ok_or_else(|| errd("dexrt.class.missing", class_desc.to_string()))?;

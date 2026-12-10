@@ -14137,3 +14137,26 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   app rendering in the wrong orientation, plus screen-state difference.
 - org.secuso.privacyfriendlyludo 0.87, com.dozingcatsoftware.bouncy 0.91 —
   high structural coverage, state differences dominate the residual.
+
+## (cont.5457) jrpn white-screen chain fully walked — hidden-API font reflection (2026-12-10)
+
+com.jovial.jrpn 106 (pure white) -> 657 (real content), onCreate crash
+eliminated. A three-deep chain, each layer catalog-wide:
+1. instantiate()/instantiate_with() required the dex type index for the
+   hidden-API shell, but reflection-only references (the support-v4 font
+   chain mentions android.graphics.FontFamily purely as a string) never
+   enter the type table — class.missing killed every reflective
+   construction. Fixed with a narrowly enumerated HIDDEN_API_SHELLS list
+   (the org.apache lesson: enumerate, never blanket-fabricate).
+2. Reflective primitive results must arrive BOXED — the FontFamily
+   addFont/freeze arm first returned bare I32, which unboxes as a null
+   Boolean receiver and NPEs the support library. boxed_boolean(true)
+   lets the chain reach Typeface creation, which answers with the
+   default host typeface — the same degradation posture as
+   createFromAsset (face not custom, but text renders and the activity
+   survives onCreate).
+3. Added Typeface.createFromFamilies/createFromFamiliesWithDefault to
+   the existing live-typeface arm.
+Residual jrpn leafs (documented, not blocking): keypad custom-draw
+incomplete, layout overlaps; fragment "No activity" timing throws
+(scheduler lane).
