@@ -2050,8 +2050,13 @@ impl GuestUi {
                     None => String::new(),
                 };
                 let _ = img;
+                let alpha = match ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_ALPHA) {
+                    Some(V::F32(a)) => format!(" a={a:.2}"),
+                    Some(V::I32(a)) => format!(" a={a}"),
+                    _ => String::new(),
+                };
                 eprintln!(
-                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}{img}",
+                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}{img}{alpha}",
                     " ".repeat(depth.min(40)),
                     info.desc,
                     info.visible as u8,

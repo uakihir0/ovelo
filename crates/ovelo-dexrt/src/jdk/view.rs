@@ -507,7 +507,7 @@ const P_OVERLAY: u32 = u32::MAX - 5083;
 const P_THRESHOLD: u32 = u32::MAX - 5084;
 const P_DROPANCHOR: u32 = u32::MAX - 5085;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
-pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
+pub const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 pub(crate) const P_ANIM_TARGET: u32 = u32::MAX - 604;
