@@ -1,0 +1,24 @@
+de.antonarnold.android.xoverrideheadphonejackdetection 105
+org.eagsoftware.laundrynotes 380 wizard-unlocked
+net.sylvek.itracing2 227
+dev.n4n5.sms2call 344
+org.tengel.planisphere 703
+com.jpwolfso.privdnsqt 224
+org.og8.a1tox 948
+de.monocles.mail 163
+com.anysoftkeyboard.theme.ics 1261
+app.fedilab.nitterizemelite 266
+net.ebt.muzei.miyazaki 878
+org.microg.nlp 189
+com.daemon.ssh 1009
+uk.org.ngo.squeezer 112
+com.tserumula.dbcleanerforwhatsapp 441
+com.ehang.ehhelper 480
+de.ferreum.pto 161
+com.mrsep.ttlchanger 598
+net.kaltner.LoanPro 534
+biz.binarysolutions.mindfulnessmeditation 300
+com.lloydtorres.stately 427
+com.cookiesextractor.app 256
+org.androidlabs.termuxvault 809
+espero.jiofibatterynotifier 905
