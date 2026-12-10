@@ -4597,6 +4597,36 @@ pub(crate) fn call(
                 Some(Some(V::I32(0)))
             }
             "noteOp" | "noteOpNoThrow" | "startOp" | "finishOp" => Some(Some(V::I32(0))),
+            // permissionToOp — the platform's static permission→op
+            // table for the dangerous permissions; unmapped names are
+            // genuinely null (AOSP contract).
+            "permissionToOp" => {
+                let p = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let op = match p.as_str() {
+                    "android.permission.CAMERA" => "android:camera",
+                    "android.permission.RECORD_AUDIO" => "android:record_audio",
+                    "android.permission.ACCESS_FINE_LOCATION" => "android:fine_location",
+                    "android.permission.ACCESS_COARSE_LOCATION" => "android:coarse_location",
+                    "android.permission.READ_CONTACTS" => "android:read_contacts",
+                    "android.permission.WRITE_CONTACTS" => "android:write_contacts",
+                    "android.permission.READ_EXTERNAL_STORAGE" => "android:read_external_storage",
+                    "android.permission.WRITE_EXTERNAL_STORAGE" => "android:write_external_storage",
+                    "android.permission.READ_PHONE_STATE" => "android:read_phone_state",
+                    "android.permission.CALL_PHONE" => "android:call_phone",
+                    "android.permission.POST_NOTIFICATIONS" => "android:post_notification",
+                    "android.permission.BODY_SENSORS" => "android:body_sensors",
+                    "android.permission.READ_CALENDAR" => "android:read_calendar",
+                    "android.permission.WRITE_CALENDAR" => "android:write_calendar",
+                    "android.permission.READ_SMS" => "android:read_sms",
+                    "android.permission.SEND_SMS" => "android:send_sms",
+                    _ => "",
+                };
+                if op.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    Some(Some(jstr(vm, op)))
+                }
+            }
             _ => None,
         }
     } else if class.starts_with("Landroid/media/MediaRouter") {
