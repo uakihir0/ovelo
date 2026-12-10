@@ -1989,6 +1989,21 @@ mod chain_probe {
     }
 
     #[test]
+    fn imagebutton_style_census() {
+        // cont.1035: names+parents+tint for the style family the
+        // imagebutton tint chain picks from.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [0x7f120137u32, 0x7f12013a, 0x7f12013c, 0x7f120141, 0x7f120142, 0x7f120143, 0x7f120146] {
+            let tint = res.style_attrs(id).iter().find(|(a, _)| *a == 0x7f0404df).map(|(_, v)| format!("{v:?}"));
+            eprintln!("{id:#x} {:?} tint={tint:?}", res.entry_name(id));
+        }
+    }
+
+    #[test]
     fn copy_button_style_probe() {
         // cont.1031: dump style 2131886402 items + iconTint resolution.
         let home = std::env::var("HOME").unwrap();

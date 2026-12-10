@@ -14509,3 +14509,20 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   Simple=2131886402=0x7f120142 carrying tint=secondary_selector), and
   trace why the chain picks 137/13a instead — then check whether
   0x7f120142 is even in their ctor_style_ids output.
+- cont.1035 style census: 137=Fab / 13a=Fab.Special (no own tint, inherit
+  white from material FAB parents — the white-tint tintfb hits were the
+  FABs themselves, CORRECT behavior: white pencil on green). 141=
+  ImageButton.OnSurface tint=?attr (dark — toolbar correct). 142=
+  ImageButton.Simple tint=secondary_selector. 13c=Icon.Entry
+  tint=ref(2131100999) resolving 0xff49454f dark — some row icons DO
+  resolve dark correctly (h16824879/90).
+- REMAINING QUESTION for next cycle: which handles are the on-screen
+  row copy/visibility buttons — correlate treedbg frame positions
+  (x~300-380, y~150-260) with contentlane/tintfb handles. If those
+  handles are absent from tintfb entirely they resolve through the
+  first branch (attr present) — but keys=[] contradicts — or their
+  xml_image_tint never runs because content uses a different lane
+  (compound drawables path — the buttons may be MaterialButtons with
+  compound icons, tinted via a separate lane that xml_image_tint does
+  not cover).
+- imagebutton_style_census pinned as permanent probe test.
