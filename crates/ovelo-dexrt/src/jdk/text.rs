@@ -2694,3 +2694,61 @@ mod date_format_symbols_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod text_direction_tests {
+    use crate::jdk::{call, sfield};
+    use crate::value::V;
+    use crate::Vm;
+
+    fn td_test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn firststrong_ltr_is_identity_stable_and_answers() {
+        // Regression: the class was entirely absent — compose reads
+        // FIRSTSTRONG_LTR per paragraph and NPEd in every composition.
+        let mut vm = td_test_vm();
+        let a = sfield(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristics;",
+            "FIRSTSTRONG_LTR",
+            "Landroid/text/TextDirectionHeuristic;",
+        );
+        let b = sfield(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristics;",
+            "FIRSTSTRONG_LTR",
+            "Landroid/text/TextDirectionHeuristic;",
+        );
+        assert_eq!(a, b, "singleton identity must be stable");
+        let rtl = sfield(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristics;",
+            "RTL",
+            "Landroid/text/TextDirectionHeuristic;",
+        );
+        assert_ne!(a, rtl, "distinct heuristics are distinct objects");
+        let Some(V::Ref(_h)) = a else { panic!("no singleton") };
+        // RTL constant answers true; LTR constant false.
+        let r = call(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristic;",
+            "isRtl",
+            "",
+            &[rtl.unwrap(), V::Ref(0)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "RTL isRtl failed");
+    }
+}
