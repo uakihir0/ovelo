@@ -21595,3 +21595,12 @@ tolerance (a real regression moves thousands). Also re-pinned notes and
 math canonicals: the old pins were captured while mutex corruption
 dropped boot composition — math now renders the full keypad, notes the
 pristine first-run editor its pin comment always described.
+
+cont.882 — post-mutex-fix app verification: Material Files folder
+navigation now works end-to-end — tapping Documents enters the folder
+(breadcrumb root > 0 > Documents, notes.txt 17B listed, back arrow
+rendered). Before the mutex fix MF crashed at boot within seconds; the
+fragment/coroutine machinery the corruption broke now runs. tasks.org
+task-detail navigation remains blocked (same SeekableTransitionState
+family leaf — tapping the Write report row stays on the list; no
+regression, pre-existing documented leaf).
