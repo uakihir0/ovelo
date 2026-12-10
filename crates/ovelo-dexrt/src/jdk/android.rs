@@ -13760,6 +13760,65 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
         | ("Landroid/net/wifi/WifiManager$WifiLock;", "setReferenceCounted")
         | ("Landroid/net/wifi/WifiManager$WifiLock;", "setWorkSource") => Some(None),
         ("Landroid/net/wifi/WifiManager$WifiLock;", "isHeld") => Some(Some(V::I32(1))),
+        // WifiInfo — LAN-device apps (remotes, casting, ssh) read the
+        // connection's own IP to enumerate the subnet. A null return
+        // kills them in onCreate; the host's real outbound address is
+        // the correct answer on a desktop with live networking.
+        ("Landroid/net/wifi/WifiManager;", "getConnectionInfo") => {
+            let info = host(vm, "Landroid/net/wifi/WifiInfo;", HostState::Empty);
+            if let V::Ref(ih) = info {
+                let ip = std::net::UdpSocket::bind("0.0.0.0:0")
+                    .and_then(|s| {
+                        s.connect("8.8.8.8:80")?;
+                        s.local_addr()
+                    })
+                    .ok()
+                    .and_then(|a| match a.ip() {
+                        std::net::IpAddr::V4(v4) => Some(v4.octets()),
+                        _ => None,
+                    })
+                    .map(|o| {
+                        // Android packs the v4 address little-endian —
+                        // Formatter.formatIpAddress reads byte 0 in the
+                        // low byte.
+                        ((o[3] as u32) << 24)
+                            | ((o[2] as u32) << 16)
+                            | ((o[1] as u32) << 8)
+                            | (o[0] as u32)
+                    })
+                    .unwrap_or(0);
+                pseudo_set(vm, ih, P_WIFI_IP, V::I32(ip as i32));
+            }
+            Some(Some(info))
+        }
+        ("Landroid/net/wifi/WifiInfo;", "getIpAddress") => {
+            let ip = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_WIFI_IP)
+                    .map(|v| i32v(v))
+                    .unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(ip)))
+        }
+        ("Landroid/net/wifi/WifiInfo;", "getSSID") => Some(Some(jstr(vm, "\"ovelo-wifi\""))),
+        ("Landroid/net/wifi/WifiInfo;", "getBSSID") => Some(Some(jstr(vm, "02:00:00:00:00:00"))),
+        ("Landroid/net/wifi/WifiInfo;", "getRssi") => Some(Some(V::I32(-40))),
+        ("Landroid/net/wifi/WifiInfo;", "getLinkSpeed") => Some(Some(V::I32(866))),
+        ("Landroid/net/wifi/WifiInfo;", "getFrequency") => Some(Some(V::I32(5180))),
+        ("Landroid/net/wifi/WifiInfo;", "getNetworkId") | ("Landroid/net/wifi/WifiInfo;", "getHiddenSSID") => {
+            if name == "getNetworkId" {
+                Some(Some(V::I32(0)))
+            } else {
+                Some(Some(V::I32(0)))
+            }
+        }
+        ("Landroid/net/wifi/WifiManager;", "isWifiEnabled") => Some(Some(V::I32(1))),
+        ("Landroid/net/wifi/WifiManager;", "getScanResults") => Some(Some(host(
+            vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![]),
+        ))),
+        ("Landroid/net/wifi/WifiManager;", "startScan") => Some(Some(V::I32(1))),
         ("Landroid/net/ConnectivityManager;", "getActiveNetwork") => {
             Some(Some(active_network(vm, args[0])))
         }
@@ -23217,6 +23276,7 @@ const P_ADDR_POSTAL: u32 = u32::MAX - 1120;
 const P_ADDR_THOROUGH: u32 = u32::MAX - 1121;
 const P_ADDR_LOCALE: u32 = u32::MAX - 1122;
 const P_ADDR_LINES: u32 = u32::MAX - 1123;
+const P_WIFI_IP: u32 = u32::MAX - 1189;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {
