@@ -54902,3 +54902,22 @@ the placeholder lane at runtime. If the CTL icon background ripple
 0x7f08007b is among them, the whole amber-box artifact reduces to
 ONE question: why does drawable_for_res fail for a ripple whose
 static lanes all test green.
+
+## cont.1101 — attr-resolution pre-pass landed in drawable_for_res
+
+`?attr/x` references reaching drawable_for_res now resolve through the
+theme before lookup (AOSP resolveAttributeReference semantics).
+Verified kpfn58: app attr #7f0403f8 resolves → #01080001 (a framework
+drawable terminal — can't rasterize framework resources, but the
+resolution chain is correct). #0101030b (framework attr) does NOT
+resolve — the theme genuinely doesn't bind it; Android would fall back
+to framework defaults we cannot replicate. Open design note: for the
+selectableItemBackground family the correct rest-state visual is
+transparent — if wrong-color fill mining invents amber on these
+placeholders, the mining lane should treat unresolvable
+selectableItemBackground-family placeholders as transparent, not mine
+fallback colors. Also unresolved: whether the CTL amber is even wrong
+— KeePassDX entry icons may legitimately use amber circles (the entry
+icon color is data-driven). Visual ground truth needed: capture the
+real KeePassDX entry screen from the Play Store / F-Droid screenshots.
+596 tests green.
