@@ -25518,6 +25518,11 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
                                 || fc.contains("Activity")
                                 || fc.contains("Application")
                                 || fc.contains("Window")
+                                || fc.contains("ResourceManager")
+                                || fc.contains("DrawableManager")
+                                || fc.contains("TintManager")
+                                || fc.contains("View")
+                                || fc.contains("Widget")
                             {
                                 continue;
                             }
