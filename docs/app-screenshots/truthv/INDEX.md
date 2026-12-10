@@ -113,3 +113,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.serwylo.babybook wave185: diff=0.320 ref_cov=0.791 cap_cov=0.549
 - org.exarhteam.iitc_mobile wave186: diff=0.226 ref_cov=0.532 cap_cov=0.669
 - de.cyberit.wasgeht wave187: diff=0.388 ref_cov=0.674 cap_cov=0.531
+- io.github.kennethchoinfosec.haven wave188: diff=0.644 ref_cov=0.123 cap_cov=0.458
+- uscartools.USTravelConverter wave188: diff=0.426 ref_cov=0.767 cap_cov=0.574

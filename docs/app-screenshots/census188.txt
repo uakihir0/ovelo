@@ -1,0 +1,24 @@
+com.developerfromjokela.motioneyeclient 488
+com.ericlowry.dnstoggle 1233
+com.timebinding.manhoodofhumanity 242
+agrigolo.opendrummer 637 wizard-unlocked
+com.zarathustra.mnemosyne 271
+uscartools.USTravelConverter 1318
+jp.ddo.hotmist.unicodepad 245
+cxa.lineswallpaper 0
+io.github.friesi23.mhabit 210
+com.better.alarm 428
+de.k4ever.k4android 245
+com.tripperdee.salmontracker 1479
+org.joinmastodon.android.moshinda 218
+com.github.cvzi.screenshottile 504
+app.snapfade 289
+evil.spin 541
+com.oasisfeng.island.fdroid 557
+org.amoradi.syncopoli 469
+com.prhlt.aemus.Read4SpeechExperiments 510 wizard-unlocked
+im.vector.app 203
+eu.berdosi.app.heartbeat 250
+com.stealthcotper.networktools 458
+com.spencerpages 262
+io.github.kennethchoinfosec.haven 1515

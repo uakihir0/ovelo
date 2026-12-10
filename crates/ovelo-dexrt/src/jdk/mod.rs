@@ -4711,6 +4711,11 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             _ => 0xFF000000u32 as i32,
         }),
         ("Landroid/os/Build$VERSION;", "SDK_INT") => V::I32(35),
+        // Deprecated string mirror pre-dating SDK_INT — legacy dex
+        // (compiled against API<4) still reads it and parses the int;
+        // an empty/missing value kills old apps with a
+        // NumberFormatException in their compat shim (nounours).
+        ("Landroid/os/Build$VERSION;", "SDK") => return Some(jstr(vm, "35")),
         ("Landroid/os/Build$VERSION;", "RELEASE" | "RELEASE_OR_CODENAME") => {
             return Some(jstr(vm, "15"))
         }
