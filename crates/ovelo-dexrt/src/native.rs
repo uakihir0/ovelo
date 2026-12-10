@@ -6291,7 +6291,7 @@ extern "C" fn sh_egl_current(_d: usize) -> usize {
 #[cfg(target_os = "macos")]
 extern "C" fn sh_egl_get_proc(name: usize) -> usize {
     let n = crate::jni::cstr_ro(name as u64);
-    builtin_shim(&n).or_else(|| host_dlsym(&n)).unwrap_or(0)
+    va_shim(&n).or_else(|| builtin_shim(&n)).or_else(|| host_dlsym(&n)).unwrap_or(0)
 }
 
 #[cfg(target_os = "macos")]
@@ -7501,6 +7501,9 @@ extern "C" fn sh_dlerror() -> usize {
 #[cfg(target_os = "macos")]
 extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
     let n = crate::jni::cstr_ro(name as u64);
+    if let Some(p) = va_shim(&n) {
+        return p;
+    }
     if handle == 0xE610 || handle == 0xE620 {
         return builtin_shim(&n)
             .or_else(|| host_dlsym(&n))
@@ -9147,6 +9150,147 @@ extern "C" fn sh_gl_get_shader_info_log(shader: u32, bufsize: i32, length: usize
     }
 }
 
+/// Linux↔Darwin variadic ABI bridge for the printf/scanf import family
+/// (cont.5460): AAPCS64 passes variadic args continuing in x-regs then
+/// the caller stack; Darwin arm64 reads them contiguously from memory.
+/// Resolving `snprintf` straight to the host symbol therefore read
+/// register-held args as garbage — JNA's `snprintf(buf, n,
+/// "ffi_type_%s", name)` produced `ffi_type_<garbage>` and every
+/// GetStaticFieldID after it missed, leaving FFIType's pointers null
+/// ("FFI types not initialized"). The `emit_va` trampoline captures
+/// x0-x7 + the caller stack; rebuilding the linear va memory and
+/// calling the host v* variant with it is the exact Darwin layout.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod va_printf {
+    use std::ffi::c_void;
+
+    extern "C" {
+        fn vsnprintf(s: *mut i8, n: usize, fmt: *const i8, ap: *mut c_void) -> i32;
+        fn vsprintf(s: *mut i8, fmt: *const i8, ap: *mut c_void) -> i32;
+        fn vprintf(fmt: *const i8, ap: *mut c_void) -> i32;
+        fn vfprintf(fp: *mut c_void, fmt: *const i8, ap: *mut c_void) -> i32;
+        fn vsscanf(s: *const i8, fmt: *const i8, ap: *mut c_void) -> i32;
+    }
+
+    pub const K_SNPRINTF: u64 = 0;
+    pub const K_SPRINTF: u64 = 1;
+    pub const K_PRINTF: u64 = 2;
+    pub const K_FPRINTF: u64 = 3;
+    pub const K_SSCANF: u64 = 4;
+
+    /// First variadic x-register per function kind: named args occupy
+    /// the low registers and the variadic tail continues from there.
+    fn first_va_reg(kind: u64) -> usize {
+        match kind {
+            K_SNPRINTF => 3, // (buf, size, fmt, ...)
+            K_SPRINTF => 2,  // (buf, fmt, ...)
+            K_PRINTF => 1,   // (fmt, ...)
+            K_FPRINTF => 2,  // (fp, fmt, ...)
+            _ => 2,          // sscanf: (str, fmt, ...)
+        }
+    }
+
+    /// Count the argument-consuming conversions in a printf/scanf
+    /// format — bounds how much caller stack the marshal reads.
+    fn count_va_slots(fmt: *const i8) -> usize {
+        let mut n = 0usize;
+        unsafe {
+            let mut p = fmt;
+            while *p != 0 {
+                if *p == b'%' as i8 {
+                    p = p.add(1);
+                    if *p == b'%' as i8 {
+                        p = p.add(1);
+                        continue;
+                    }
+                    // Flags/width/precision/length walk; '*' consumes an
+                    // extra argument each.
+                    while *p != 0
+                        && !matches!(*p as u8 as char, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 's' | 'c' | 'p' | 'n' | 'f' | 'F' | 'g' | 'G' | 'e' | 'E' | 'a' | 'A' | '[')
+                    {
+                        if *p == b'*' as i8 {
+                            n += 1;
+                        }
+                        p = p.add(1);
+                    }
+                    if *p != 0 {
+                        n += 1;
+                        p = p.add(1);
+                    }
+                } else {
+                    p = p.add(1);
+                }
+            }
+        }
+        n
+    }
+
+    /// Register-dump varargs dispatcher — same calling contract as the
+    /// JNI `callv_dispatch` (see `emit_va`): regs = x0..x7 then d0..d7,
+    /// stack_args = caller's incoming stack argument area.
+    pub extern "C" fn dispatch(regs: *const u64, stack_args: *const u64, kind: u64) -> u64 {
+        unsafe {
+            let x = std::slice::from_raw_parts(regs, 8);
+            let first = first_va_reg(kind);
+            let fmt = x[first - 1] as *const i8;
+            // Slots consumed by the format plus slack: copying a couple
+            // unused slots is harmless, reading far past the caller's
+            // frame is not.
+            let need = count_va_slots(fmt) + 2;
+            let mut va = [0u64; 64];
+            let mut n = 0usize;
+            for i in first..8 {
+                if n >= need {
+                    break;
+                }
+                va[n] = x[i];
+                n += 1;
+            }
+            let mut si = 0usize;
+            while n < need && si < 56 {
+                va[n] = (stack_args as *const u64).add(si).read();
+                n += 1;
+                si += 1;
+            }
+            let ap = va.as_ptr() as *mut c_void;
+            (match kind {
+                K_SNPRINTF => vsnprintf(x[0] as *mut i8, x[1] as usize, x[2] as *const i8, ap),
+                K_SPRINTF => vsprintf(x[0] as *mut i8, x[1] as *const i8, ap),
+                K_PRINTF => vprintf(x[0] as *const i8, ap),
+                K_FPRINTF => vfprintf(x[0] as *mut c_void, x[1] as *const i8, ap),
+                _ => vsscanf(x[0] as *const i8, x[1] as *const i8, ap),
+            }) as i64 as u64
+        }
+    }
+
+    /// Variadic-import table: name → (kind). These must never fall
+    /// through to raw host dlsym — the ABI mismatch is silent garbage,
+    /// not a crash.
+    pub fn kind_for(name: &str) -> Option<u64> {
+        Some(match name {
+            "snprintf" => K_SNPRINTF,
+            "sprintf" => K_SPRINTF,
+            "printf" => K_PRINTF,
+            "fprintf" => K_FPRINTF,
+            "sscanf" => K_SSCANF,
+            _ => return None,
+        })
+    }
+}
+
+/// Variadic-aware shim resolution: the returned address is a COMPLETE
+/// thunk (TLS swap + register capture) and must be handed to the guest
+/// verbatim — never re-wrapped in `host_thunk`.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn va_shim(name: &str) -> Option<usize> {
+    va_printf::kind_for(name)
+        .map(|k| va_thunk(va_printf::dispatch as *const () as usize, k as u16))
+}
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+fn va_shim(_name: &str) -> Option<usize> {
+    None
+}
+
 fn builtin_shim(name: &str) -> Option<usize> {
     Some(match name {
         "__cxa_pure_virtual" => sh_pure_virtual as *const () as usize,
@@ -10123,6 +10267,9 @@ fn finish_so(m: MappedLib, name: &str) -> Result<(NativeLib, Vec<usize>)> {
         {
             return Ok(a);
         }
+        if let Some(a) = va_shim(&name) {
+            return Ok(a);
+        }
         if let Some(a) = builtin_shim(&name) {
             name_target(a, &name);
             return Ok(host_thunk(a));
@@ -10473,6 +10620,63 @@ impl NativeLib {
 
     pub fn base(&self) -> usize {
         self.map as usize
+    }
+}
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+mod va_printf_tests {
+    /// The dispatcher is callable directly once the register capture
+    /// format is fabricated: snprintf(buf, n, "ffi_type_%s", "void")
+    /// must reproduce the exact string — the JNA FFIType boot blocker
+    /// (cont.5460).
+    #[test]
+    fn snprintf_formats_percent_s() {
+        let mut buf = [0i8; 64];
+        let fmt = c"ffi_type_%s";
+        let arg = c"void";
+        let regs: [u64; 16] = {
+            let mut r = [0u64; 16];
+            r[0] = buf.as_mut_ptr() as u64;
+            r[1] = 64;
+            r[2] = fmt.as_ptr() as u64;
+            r[3] = arg.as_ptr() as u64;
+            r
+        };
+        let stack = [0u64; 8];
+        let rc = super::va_printf::dispatch(
+            regs.as_ptr(),
+            stack.as_ptr(),
+            super::va_printf::K_SNPRINTF,
+        );
+        assert_eq!(rc, 13);
+        let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        assert_eq!(out.to_str().unwrap(), "ffi_type_void");
+    }
+
+    /// Two-arg mixing across the register boundary: %d reads x4 as a
+    /// 32-bit int in the low bytes.
+    #[test]
+    fn snprintf_mixed_int_and_string() {
+        let mut buf = [0i8; 64];
+        let fmt = c"%s=%d";
+        let name = c"size";
+        let regs: [u64; 16] = {
+            let mut r = [0u64; 16];
+            r[0] = buf.as_mut_ptr() as u64;
+            r[1] = 64;
+            r[2] = fmt.as_ptr() as u64;
+            r[3] = name.as_ptr() as u64;
+            r[4] = 42;
+            r
+        };
+        let stack = [0u64; 8];
+        super::va_printf::dispatch(
+            regs.as_ptr(),
+            stack.as_ptr(),
+            super::va_printf::K_SNPRINTF,
+        );
+        let out = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
+        assert_eq!(out.to_str().unwrap(), "size=42");
     }
 }
 
