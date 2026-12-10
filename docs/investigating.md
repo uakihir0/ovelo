@@ -12105,3 +12105,18 @@ search-field width collapse.
   material-library fallback chain (colorSecondaryContainer →
   colorSecondary / elevation-overlay blend) or confirm the dex side
   supplies it and the attr lookup itself is broken.
+
+## cont.1016 — M3 container attrs resolve CORRECTLY; white FAB is downstream (2026-12-11)
+
+- DISPROVEN (cont.1015 theory): `colorSecondaryContainer` IS bound in
+  the app theme and resolves end-to-end — forest_theme_light_secondary
+  Container → 0xfff57c00 (orange, matching the orange edge seen on the
+  bottom-left square), primaryContainer → 0xff43a047 (green). The
+  ?attr-resolution chain is healthy for the M3 container family. Only
+  `elevationOverlayAccentColor` is genuinely unbound (Material3-only
+  attr, absent from the MaterialComponents theme — arguably correct).
+- The white FAB therefore is NOT an attr gap: the break is downstream —
+  either the dex FAB code never applies the fill (call chain dying
+  silently), the mining never captures it, or the ripple/shape paint
+  path ignores the mined fill. Next: THEMEDBG/COLDBG runtime probe
+  focused on FAB construction + fill mining capture.
