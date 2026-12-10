@@ -13776,3 +13776,22 @@ backgrounds white instead of dark gray, labels white-on-white. Another
 instance of the stacked-rows measure-collapse family (qz rows, dicer
 overlap, bluesquarespeedometer) — the single most frequent residual
 defect across truth batch8.
+
+## cont.1017 — FAB: mined bg is CORRECT green (0xff43a047) yet paints white — paint-path break (2026-12-11)
+
+- Decoded treedbg colors: FAB bg=0xff43a047 = forest primaryContainer
+  green — MINING IS CORRECT for the FAB. The white square therefore is
+  not a color-resolution failure at all: the paint path for
+  RippleDrawable backgrounds does not apply the mined solid. Visual
+  anatomy supports it: green sliver visible at the square's left edge
+  (the correct solid showing where the white shape doesn't cover), the
+  white being the ripple/shape content painted opaque white across the
+  rectangular bounds.
+- Leading mechanism: the dex-side MaterialShapeDrawable draw ops carry
+  fill=white because M3 tonal elevation overlay
+  (`elevationOverlayAccentColor` genuinely unbound, cont.1016) computes
+  surface+white overlay, or the shape fill defaults white when the
+  elevation-overlay provider chain misses. Next: OPSDBG replay of the
+  FAB's draw ops — read the actual fill color in the op stream, then
+  decide whether the elevation-overlay fallback should degrade to the
+  container color instead of white.
