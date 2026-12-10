@@ -15168,3 +15168,23 @@ entry AppBarLayout should measure ≥180+64 and the icon frame should
 land centered large. Regression pin: static — activity_entry
 LinearLayout minHeight decodes to 180dp (data 46081) — plus the
 runtime treedbg assertion when harness exists.
+
+## cont.1131 — IN-FLIGHT: measdbg probe kpfn75 capturing the entry-screen spec sequence
+
+child_measure_spec is AOSP-faithful (verified by reading) — the circular
+collapse is NOT in spec composition but in what the chain OFFERS. Theory
+to verify from kpfn75: in production the CoordinatorLayout is
+match_parent screen height and the AppBar's wrap measure offers the
+CTL AT_MOST ~700, so the LinearLayout's 180dp minHeight + content drive
+the expanded height; in ovelo the first pass measures the AppBar wrap
+at 64 (toolbar only — content empty/zero before bind) and later passes
+re-offer the collapsed value, self-cementing — the damper cannot reject
+because the FIRST measure is already collapsed (nothing large to hold).
+Probe: kpfn75 with OVELO_MEASDBG=1 + kplean navigation to NestedEntry —
+extract the spec sequence for AppBarLayout/CollapsingToolbarLayout/
+LinearLayout-2131297201 handles: who offers what when. If the first
+offer is already small, hunt upward (CoordinatorLayout offer); if the
+first offer is large and a later pass shrinks it, the shrink-write is
+the bug lane. NOTE the credential CoordinatorLayout layout_height is
+data_type 5 data 1 (0dp — the ConstraintLayout match-constraint idiom)
+— verify host measure honors the constraint-solve height for it.
