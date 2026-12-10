@@ -3501,6 +3501,12 @@ pub(crate) fn call(
             | "isTouchExplorationEnabled"
             | "isHighTextContrastEnabled"
             | "isAudioDescriptionEnabled" => Some(Some(V::I32(0))),
+            // Interactive-ui timeout query (API 29+): with no accessibility
+            // services enabled the framework returns the caller's own
+            // default — apps pass their intended timeout as the fallback.
+            "getRecommendedTimeoutMillis" => {
+                Some(Some(V::I32(args.get(1).copied().map(|v| i32v(v)).unwrap_or(0))))
+            }
             "getEnabledAccessibilityServiceList" | "getInstalledAccessibilityServiceList"
             | "getAccessibilityServiceList" => {
                 // Empty rather than null — callers iterate or size-check

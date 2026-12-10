@@ -1260,6 +1260,53 @@ pub(crate) fn call(
         url_call(vm, name, args)?
     } else if class == "Ljava/net/InetAddress;" {
         inet_address_call(vm, name, args)
+    } else if class == "Ljava/net/NetworkInterface;" {
+        // NetworkInterface — apps enumerate host interfaces for local-IP
+        // discovery (servers, upnp, pair-by-ip flows). One synthetic
+        // interface carrying the host's real outbound address answers
+        // the overwhelmingly common iteration pattern.
+        match name {
+            "getNetworkInterfaces" | "getAll" => {
+                let local = std::net::UdpSocket::bind("0.0.0.0:0")
+                    .and_then(|s| {
+                        s.connect("8.8.8.8:80")?;
+                        s.local_addr()
+                    })
+                    .map(|a| a.ip().to_string())
+                    .unwrap_or_else(|_| "127.0.0.1".into());
+                let addr = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(local));
+                let iface = host(vm, "Ljava/net/NetworkInterface;", HostState::Slot(addr));
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/Vector;",
+                    HostState::List(vec![iface]),
+                )))
+            }
+            // Enumeration contract: callers do `while (e.hasMoreElements())` —
+            // Vector already answers that protocol, so no extra work here.
+            "getInetAddresses" => {
+                let addr = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(a),
+                            ..
+                        }) => *a,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/Vector;",
+                    HostState::List(if matches!(addr, V::Ref(0)) { vec![] } else { vec![addr] }),
+                )))
+            }
+            "getName" | "getDisplayName" => Some(Some(jstr(vm, "en0"))),
+            "isUp" | "isLoopback" | "isVirtual" => Some(Some(V::I32(
+                (name == "isUp") as i32,
+            ))),
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/net/InetSocketAddress;" {
         inet_socket_address_call(vm, name, args)
     } else if class == "Ljava/net/ServerSocket;" || desc_is_a(class, "Ljava/net/ServerSocket;") {

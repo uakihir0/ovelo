@@ -5716,6 +5716,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Ljava/util/concurrent/ExecutorService;",
             OBJ,
         ],
+        "Ljava/net/NetworkInterface;" => &[OBJ],
         "Ljava/util/concurrent/Executors;" => &[OBJ],
         "Ljava/util/concurrent/CompletionStage;" => &[OBJ],
         "Ljava/util/concurrent/CompletableFuture;" => &[
