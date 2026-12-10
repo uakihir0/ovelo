@@ -15162,3 +15162,12 @@ typography — no regression from the global minHeight-floor measure
 change. The floor only bites when content measures below the
 explicit minimum, which is the AOSP contract. More cross-app probe
 evidence would strengthen this; queue breadth probes as time allows.
+
+## cont.1153 — breadth probe: HashDroid renders correctly
+
+HashDroid main screen (docs/evidence/hashdroid-main-hash1.png): tab
+bar (3 tabs), hash-function selector row, input box, checkbox,
+Calculate button all render and lay out correctly — no artifacts
+beyond minor tab-label wrapping. Another data point that the
+minHeight-floor + selector-mining changes are regression-clean across
+apps. Breadth coverage continues.
