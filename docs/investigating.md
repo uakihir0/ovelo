@@ -14984,6 +14984,56 @@ cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs 
 ||||||| c8e8f612
 
 cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+- cont.1044 LANDED — measure instability root cause found and fixed:
+  the interop-redrive lane fired for ANY zero-framed classic view
+  inside a dex parent, re-measuring it with EXACTLY full-extent specs
+  outside the parent's own measure pass and destabilizing the whole
+  tree fixpoint. Evidence: identical kplean probes — unscoped lane
+  ~25% correct menu positions (360,32,720,96 degenerate dominant),
+  OVELO_INTEROP_REDRIVE=0 85/86 correct, scoped lane 92/93 correct and
+  the 720-space positions entirely GONE (kpfix1). Fix: eligibility
+  scoped to genuine interop bridges (viewinterop/FragmentContainer)
+  per the lane's original intent; classic zero-framed containers never
+  redriven. Regression assertions added to
+  viewinterop_containers_are_interop_redrive_eligible. NOTE the
+  residual (360,4,360,60) zero-width menu frame: transient pass where
+  the menu has no items yet — benign, not the degeneracy. Toolbar
+  determinism item (1) of the queue is thereby CLOSED modulo the
+  3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
+  and screenshot verification.
+||||||| be7b0e35
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
 
 cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
 ||||||| b2ef4afe

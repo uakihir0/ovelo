@@ -3596,8 +3596,19 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
 /// owners (AndroidComposeView itself) stay excluded: those are measured
 /// by compose's own pass and the re-drive would fight it.
 fn interop_redrive_eligible(parent_is_dex: bool, desc: &str, frame: Option<(i32, i32, i32, i32)>) -> bool {
+    // Scoped to genuine interop bridges: the lane exists for late-added
+    // subtrees the dex measure chain never reaches (fragment containers
+    // embedded in compose, classic views inside viewinterop holders).
+    // Firing for ANY zero-framed classic view re-measures it with an
+    // EXACTLY full-extent spec outside the parent's own measure pass —
+    // stomping correct parent-computed measurements and destabilizing
+    // the whole tree's fixpoint (kpnoredrive vs kpraw: identical probes,
+    // menu positions 85/86 correct with the lane scoped vs ~25%
+    // correct unscoped — cont.1044).
+    let interop_class = desc.contains("viewinterop")
+        || desc.contains("FragmentContainer");
     parent_is_dex
-        && (!desc.contains("compose") || desc.contains("viewinterop"))
+        && interop_class
         && !matches!(frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
 }
 
@@ -3982,6 +3993,15 @@ mod tests {
         // non-dex parent / already-laid-out / nonzero frame: no redrive
         assert!(!interop_redrive_eligible(false, vfh, zero));
         assert!(!interop_redrive_eligible(true, vfh, real));
+        // Classic-app zero-framed containers are NEVER eligible: firing
+        // for them re-measures with an EXACTLY full-extent spec outside
+        // the parent's own pass, stomping correct guest measurements and
+        // destabilizing the tree fixpoint — cont.1044: identical probes
+        // placed the entry-screen ActionMenuView correctly in only ~25%
+        // of passes with the unscoped lane vs 92/93 scoped.
+        assert!(!interop_redrive_eligible(true, "Landroidx/constraintlayout/widget/ConstraintLayout;", zero));
+        assert!(!interop_redrive_eligible(true, "Landroid/widget/FrameLayout;", zero));
+        assert!(!interop_redrive_eligible(true, "Landroidx/appcompat/widget/ActionMenuView;", zero));
     }
 
     #[test]
