@@ -15008,3 +15008,17 @@ everywhere string would point at a dex-side text pipeline bug instead.
 NEXT PROBE: MEASDBG run on aegis extracting the measure lines for the
 button handle + a print of the full stored text via a longer treedbg
 cutoff check (grep the raw line — no 165-char cut this time).
+
+## cont.1149 — RETRACTION: text truncation was treedbg print truncation
+
+treedbg truncates printed text at 16 chars (guest.rs:2034 `.take(16)`)
+— "Import Aegis vau" is the print, not the stored string. The
+truncation theory in cont.1148 is retracted. What STANDS: the button
+frame is exactly 88px (the floor), so desired<88 or offer~88. New
+leading candidate: the button lives in a ConstraintLayout — the
+CL-solver degeneracy lane (kicker-queued) may offer a degenerate
+width spec, with the 88 floor catching it. This UNIFIES the aegis
+button width with the CL-solver item. NEXT: MEASDBG probe on aegis —
+the button's measure spec sequence tells offer-vs-desire directly.
+Also note bg=0xffd9e2ff on the button — a correct-looking material
+tonal-button surface color — color pipeline fine here.
