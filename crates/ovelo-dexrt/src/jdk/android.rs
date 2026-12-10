@@ -3277,6 +3277,21 @@ pub(crate) fn call(
                 }
                 Some(Some(this))
             }
+            "publishProgress" => {
+                // Real semantics: invoked on the worker inside
+                // doInBackground, posts onProgressUpdate to the main
+                // queue with the same values array.
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if this != 0 {
+                        let params = args.get(1).copied().unwrap_or(V::Ref(0));
+                        let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+                        pseudo_set(vm, task, P_ASYNC_PROGRESS_TASK, V::Ref(this));
+                        pseudo_set(vm, task, P_ASYNC_PARAMS, params);
+                        vm.enqueue_runnable(task, true);
+                    }
+                }
+                Some(None)
+            }
             "cancel" => {
                 if let Some(&V::Ref(h)) = args.first() {
                     vm.countdown_timers.retain(|(t, ..)| *t != h);
@@ -3743,12 +3758,46 @@ pub(crate) fn call(
             "<init>" | "dataChanged" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/service/media/MediaBrowserService;" {
+        match name {
+            "setSessionToken" | "notifyChildrenChanged" => Some(None),
+            "getSessionToken" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/usage/UsageEvents;" {
+        match name {
+            "hasNextEvent" => Some(Some(V::I32(0))),
+            "getNextEvent" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/usage/UsageStats;" {
+        match name {
+            n if n.starts_with("get") && n.ends_with("Time") || n == "getTotalTimeInForeground"
+                || n == "getLastTimeUsed" || n == "getFirstTimeStamp" || n == "getLastTimeStamp" =>
+            {
+                Some(Some(V::I64(0)))
+            }
+            "getPackageName" => Some(Some(host(vm, "Ljava/lang/String;", HostState::StrBuf(String::new())))),
+            _ => None,
+        }
     } else if class == "Landroid/app/usage/UsageStatsManager;" {
         match name {
             // ovelo does not put installed packages into standby buckets;
             // every app is active, which is also the correct state before
             // the user grants usage access.
             "isAppInactive" => Some(Some(V::I32(0))),
+            // macOS has no Android usage-stats store — the honest answer
+            // is an EMPTY event stream, not a crash: queryEvents mints a
+            // UsageEvents whose hasNextEvent is false.
+            "queryEvents" | "queryEventsForSelf" => Some(Some(host(
+                vm,
+                "Landroid/app/usage/UsageEvents;",
+                HostState::Empty,
+            ))),
+            "queryUsageStats" | "queryConfigurations" | "queryEventStats"
+            | "queryAndAggregateUsageStats" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::Empty)))
+            }
             _ => None,
         }
     } else if class == "Landroid/app/LocaleManager;" {
@@ -4817,6 +4866,9 @@ pub(crate) fn call(
             "isAdminActive" | "isDeviceOwnerApp" | "isProfileOwnerApp"
             | "isManagingProfile" | "hasLockNowPermission" => Some(Some(V::I32(0))),
             "lockNow" | "wipeData" | "reboot" | "setPasswordQuality" => Some(None),
+            // no system cert store exists on the host — report failure
+            // honestly rather than pretending the install succeeded.
+            "installCaCert" => Some(Some(V::I32(0))),
             "getResources" => Some(Some(host(
                 vm,
                 "Landroid/app/admin/DevicePolicyResourcesManager;",
@@ -10251,6 +10303,10 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         | "setVolume"
         | "setLooping"
         | "setScreenOnWhilePlaying"
+        // gapless chaining is an audio refinement the host player does
+        // not model; dropping it degrades to a gap, never a crash.
+        | "setNextMediaPlayer"
+        | "setAudioSessionId"
             if class == "Landroid/media/MediaPlayer;" =>
         {
             Some(None)
