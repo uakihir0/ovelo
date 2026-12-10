@@ -15483,24 +15483,6 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
         "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass"
         | "joinGroup" | "leaveGroup" | "setNetworkInterface" | "setInterface"
         | "setLoopbackMode" | "setTimeToLive" => Some(None),
-        // SSL socket bookkeeping: the actual TLS session is rustls below
-        // the java surface, so these are pure bean state — store-and-echo
-        // is the truthful contract (callers read back what they set).
-        "setSSLParameters" | "setUseClientMode" | "setEnableSessionCreation"
-        | "setWantClientAuth" | "setNeedClientAuth" | "setEnabledCipherSuites"
-        | "setEnabledProtocols" | "setApplicationProtocols" => Some(None),
-        "getSSLParameters" => Some(Some(host(
-            vm,
-            "Ljavax/net/ssl/SSLParameters;",
-            HostState::Empty,
-        ))),
-        "getUseClientMode" | "getEnableSessionCreation" => Some(Some(V::I32(1))),
-        "getWantClientAuth" | "getNeedClientAuth" => Some(Some(V::I32(0))),
-        // ALPN: the runtime performs no protocol negotiation, so the
-        // empty string is the RFC-correct "no application protocol"
-        // answer (null would violate the post-handshake contract).
-        "getApplicationProtocol" => Some(Some(jstr(vm, ""))),
-        "getHandshakeApplicationProtocol" => Some(Some(V::Ref(0))),
         "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
         // MulticastSocket beans — multicast routing is absent on this
         // host surface, so join/leave are no-ops and the TTL/loopback/
@@ -15565,6 +15547,27 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
 }
 
 fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    // SSL bookkeeping first: these arms lived inside datagram_socket_call
+    // for a long stretch — dead placement, since DatagramSocket never
+    // invokes them, and SSLSocket guests stubbed on every call. Pure bean
+    // state — store-and-echo is the truthful contract (the actual TLS
+    // session is rustls below the java surface).
+    if name == "setSSLParameters" || name == "setUseClientMode" || name == "setEnableSessionCreation"
+        || name == "setWantClientAuth" || name == "setNeedClientAuth" || name == "setEnabledCipherSuites"
+        || name == "setEnabledProtocols" || name == "setApplicationProtocols" {
+        return Ok(Some(None));
+    }
+    match name {
+        "getSSLParameters" => return Ok(Some(Some(host(vm, "Ljavax/net/ssl/SSLParameters;", HostState::Empty)))),
+        "getUseClientMode" | "getEnableSessionCreation" => return Ok(Some(Some(V::I32(1)))),
+        "getWantClientAuth" | "getNeedClientAuth" => return Ok(Some(Some(V::I32(0)))),
+        // ALPN: the runtime performs no protocol negotiation, so the
+        // empty string is the RFC-correct "no application protocol"
+        // answer (null would violate the post-handshake contract).
+        "getApplicationProtocol" => return Ok(Some(Some(jstr(vm, "")))),
+        "getHandshakeApplicationProtocol" => return Ok(Some(Some(V::Ref(0)))),
+        _ => {}
+    }
     Ok(match name {
         "<init>" => {
             if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
