@@ -4254,7 +4254,10 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         }
                     }
                 }
-                Some(None)
+                // The two-argument op(Path, Op)Z is boolean-returning in
+                // AOSP exactly like the three-argument form — void here
+                // marshals garbage into move-result and kills callers.
+                Some(Some(V::I32(1)))
             }
         }
         "addPath" => {
@@ -6056,7 +6059,9 @@ mod tests {
         pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
         let oargs = [V::Ref(dst), V::Ref(srcp), V::Ref(op)];
         let r = path_call(&mut vm, "op", &oargs);
-        assert!(matches!(r, Ok(Some(None))));
+        // AOSP's two-argument op is boolean-returning since API 19 —
+        // dex compiled against it move-results the success flag.
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))));
         let (cmds, _) = path_clone(&vm, dst).expect("backing");
         assert_eq!(cmds.len(), 2, "union must append the source contour");
     }

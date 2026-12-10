@@ -9843,6 +9843,16 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/os/FileObserver;" {
+        // File-watching over the guest-visible filesystem is not wired
+        // to host fsevents; the honest degradation is a watcher that
+        // never fires (correct for files that never change during the
+        // session — the common case for preference/backup observers).
+        return Ok(match name {
+            "<init>" | "startWatching" | "stopWatching" => Some(None),
+            _ => Some(None),
+        });
+    }
     if class == "Landroid/view/accessibility/CaptioningManager;" {
         // No captioning service exists on the desktop host — disabled,
         // empty locale-less style is the honest answer.
@@ -21013,18 +21023,23 @@ fn graphics_call(
         // posture), so the chain just has to produce live objects
         // instead of stubbing out (3 apps/wave in the census mine).
         ("Landroid/graphics/fonts/Font$Builder;", "<init>")
-        | ("Landroid/graphics/fonts/Font$Builder;", "setWeight")
+        | ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>") => Some(None),
+        // The setter family is FLUENT — every one returns the builder
+        // receiver for chaining (AOSP signatures). Answering void drops
+        // the chain at the first move-result-object and kills custom-
+        // font construction in silent collapse (monocles.chat family).
+        ("Landroid/graphics/fonts/Font$Builder;", "setWeight")
         | ("Landroid/graphics/fonts/Font$Builder;", "setSlant")
         | ("Landroid/graphics/fonts/Font$Builder;", "setTtcIndex")
         | ("Landroid/graphics/fonts/Font$Builder;", "setFontVariationSettings")
-        | ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
         | ("Landroid/graphics/fonts/FontFamily$Builder;", "addFont")
-        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>")
         | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setStyle")
         | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setSystemFallback") => {
             // weight/slant configuration is dropped — custom fonts
-            // render as the default typeface here regardless.
-            Some(None)
+            // render as the default typeface here regardless — but the
+            // chain itself stays live.
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         ("Landroid/graphics/fonts/Font$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
