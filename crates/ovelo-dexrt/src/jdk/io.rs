@@ -7845,13 +7845,20 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             Some(Some(jstr(vm, &ui)))
         }
-        "getPath" => {
+        // Raw getters return the still-encoded component — exactly what
+        // the stored spec carries (the non-raw getters should decode
+        // %-escapes; today they return the same text, documented gap).
+        "getPath" | "getRawPath" => {
             let (_, _, _, path, ..) = url_parts(&t);
             Some(Some(jstr(vm, &path)))
         }
-        "getQuery" => {
+        "getQuery" | "getRawQuery" => {
             let (_, _, _, _, query, _) = url_parts(&t);
             Some(Some(jstr(vm, &query)))
+        }
+        "getRawFragment" => {
+            let (_, _, _, _, _, frag) = url_parts(&t);
+            Some(Some(jstr(vm, &frag)))
         }
         "getRef" => {
             let (_, _, _, _, _, ref_s) = url_parts(&t);
