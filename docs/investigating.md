@@ -14973,3 +14973,21 @@ title compression. THE UNIFIED TEXT-MEASURE ITEM is now the
 highest-value lane: reconcile estimated_text_width with the renderer's
 real glyph advance (measure must be >= paint for clipping correctness,
 and wrap decisions must use the same font metrics as the painter).
+
+## cont.1147 — text-measure lane precision: measure ALREADY uses real font advances
+
+estimated_text_width (view.rs:15257) uses gfx::bitmap_fonts
+char_advances — real per-glyph advances — with em_width*1.15 fallback
+only for unshapeable glyphs. So the aegis clip is NOT a naive-heuristic
+issue: either (a) the PAINTER renders with a different font/scale than
+the bitmap-font measure lane (measure font != paint font), or (b) the
+layout frame ends up narrower than the correct measure (measure fine,
+layout compression — consistent with the KeePassDX toolbar title
+compression). DISAMBIGUATION PROBE (cheap, next window): pick a text
+view whose frame is known from treedbg and whose painted glyphs
+visibly overflow — measure the painted overflow width in pixels from
+a capture and compare with the frame width vs the estimated width:
+if frame == estimate but paint overflows, the fonts diverge (lane a);
+if frame < estimate, the layout shrank the view (lane b). The aegis
+"Import Aegis vault" button is a good specimen: the treedbg frame +
+the visible overflow give both numbers in one probe.
