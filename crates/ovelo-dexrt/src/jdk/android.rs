@@ -15809,16 +15809,54 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
             0x01 => {
                 id = ev.data;
             }
-            0x02 => match view::theme_attr_entry(vm, ev.data) {
-                Some(next) if next.data_type == 0x01 => {
-                    id = next.data;
+            0x02 => {
+                // Resolve the attr chain properly (cont.1324): the theme
+                // entry can itself be another attr reference or a typed
+                // color. The old lane read `next.data` raw regardless of
+                // type — a chained attr leaked its raw attr id as a
+                // "color" downstream (the 0x7f040103/0106000d census
+                // values feeding colorfilters and fills).
+                let mut attr = ev.data;
+                let mut chained_ref: Option<u32> = None;
+                let mut final_color: Option<u32> = None;
+                for _ in 0..8 {
+                    match view::theme_attr_entry(vm, attr) {
+                        Some(next) => match next.data_type {
+                            0x01 => {
+                                chained_ref = Some(next.data);
+                                break;
+                            }
+                            0x02 => attr = next.data,
+                            0x1c..=0x1f => {
+                                final_color = Some(decode_color_data(next.data_type, next.data));
+                                break;
+                            }
+                            0x03 => {
+                                final_color = next
+                                    .string
+                                    .as_deref()
+                                    .and_then(vector::parse_color);
+                                break;
+                            }
+                            _ => break,
+                        },
+                        None => {
+                            if let Some(c) = crate::res::framework_attr_color(attr) {
+                                final_color = Some(c);
+                            }
+                            break;
+                        }
+                    }
                 }
-                Some(next) => {
-                    data = next.data;
+                if let Some(r) = chained_ref {
+                    id = r;
+                } else if let Some(c) = final_color {
+                    data = c;
+                    break;
+                } else {
                     break;
                 }
-                None => break,
-            },
+            }
             0x03 => {
                 if let Some(c) = ev.string.as_deref().and_then(vector::parse_color) {
                     data = c;
