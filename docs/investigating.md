@@ -15275,3 +15275,32 @@ cont.5517 — EDL animator verdict: crash leaf fixed, collapse is measure-lane:
   than implementing the interface directly — the first fix attempt
   (interface edges alone) could not cover that path; the adapter edge
   was the missing link.
+
+## cont.1157 — aegis post-fix breadth: welcome renders; import-button artifact isolated
+
+aegis2 (docs/evidence/aegis-welcome-postfix-aegis2.png, zero crashes —
+the mNonConfig fix is cross-app): logo card, welcome text, pager dots,
+arrow FAB all correct. Two clean artifact isolations:
+
+1. Import button: the label "Import Aegis vault" paints ABOVE the pill
+   background instead of inside it — the pill is a small rounded rect
+   below the text. Not a width issue alone: the text vertical position
+   is entirely outside the background shape. Hypothesis family: the
+   button's background drawable (inset/ripple wrapper) is positioned by
+   the view frame, but the TEXT lays out as if in a larger or
+   differently-offset frame — or the background drawable's own bounds
+   never adopt the view bounds (degenerate small pill at default
+   position). The pill looks vertically-centered-ish under the text —
+   actually consistent with: view frame = text frame (correct), but
+   background drawn SMALLER than the frame and shifted down. The
+   material button background is an inset-wrapped shape — inset
+   amounts or the wrap chain dropping bounds would produce exactly a
+   small displaced pill.
+
+2. Right-edge text clipping persists: "Complete the setup firs" — the
+   paint clips at the measured width while the text needs more. Same
+   paint-wider-than-measure family (estimated_text_width vs paint
+   width mismatch).
+
+3. Pager dot active indicator is a small dark SQUARE — should be round;
+   minor shape-kind lane.
