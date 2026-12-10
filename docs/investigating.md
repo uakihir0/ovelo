@@ -14184,3 +14184,32 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   path exists, tag there too — or flip the default: treat ALL nested
   bitmaps inside ripple/shape-family drawable graphs as artifacts
   unless explicitly tagged as content.
+
+## cont.1027 — artifact families fully decomposed: everything reduces to color resolution (2026-12-11)
+
+- bmpscan-hit trace: ALL nested bitmap hits carry rtag=None — the
+  artifacts are NOT dex-canvas render targets at all. They are the
+  host-side load-time rasters (P_BITMAP_SLOT machinery) found by the
+  BFS because pseudo fields live in the same fields map the scan walks
+  — the intended host-raster channel, not stray artifacts.
+- FAMILY DECOMPOSITION:
+  1. 24x24 white-centered bitmaps: CORRECT rasters of KeePassDX's
+     white-by-design icon vectors (ic_*_white_24dp fillColor=0xFFFFFFFF).
+     Not artifacts — they need the appcompat TINT recolor which never
+     arrives (tint chain is the fix — cont.1023 thread).
+  2. 96x96 white rounded silhouettes: host-side shape/layer-list
+     rasters whose solid fill resolves WHITE at rasterization time —
+     the rasterization color context (rctx theme) diverges from what
+     mining reads later. Wrong-color raster, correctly-shaped.
+- The render-target tagging fix (cont.1018) is correct but irrelevant
+  to this family — no dex-canvas artifacts exist in practice; the
+  regression test stays as coverage.
+- CONVERGENT ROOT: both families are color-resolution defects, not
+  adoption/scanning defects. The adoption filters already landed are
+  load-bearing band-aids; the real fixes are (i) tint resolution for
+  appcompat icon buttons and (ii) shape-fill resolution in the host
+  raster path matching what mining resolves.
+- NEXT EXACT: trace xml_image_tint for a row copy-icon button at
+  runtime — print resolved tint ARGB. If white/missing: follow the
+  appcompat tint chain (app:tint vs android:tint attrs, the
+  colorControlNormal theme lookup).

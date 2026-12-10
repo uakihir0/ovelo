@@ -22419,6 +22419,7 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
         if depth > 0 && pseudo_get(vm, h, P_RENDER_TARGET).is_some() {
             continue;
         }
+        let oh = h;
         match vm.heap.get(h) {
             Some(Obj::Host {
                 state: HostState::Bitmap { w, h, rgba },
@@ -22445,6 +22446,9 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
                             );
                         }
                     }
+                }
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[bmpscan-hit] obj{oh} {w}x{h} rtag={:?} depth={depth}", pseudo_get(vm, oh, P_RENDER_TARGET));
                 }
                 return Some((*w, *h, rgba.clone()))
             }
@@ -27918,6 +27922,34 @@ mod drawable_container_tests {
     }
 
     #[test]
+    #[test]
+    fn render_target_bitmaps_are_skipped_in_nested_scans() {
+        // cont.1018/1026: bitmaps painted as dex-canvas render targets
+        // (material shape caches) are artifacts, never content — the
+        // nested BFS must skip them once tagged.
+        let mut vm = test_vm();
+        let bmp = host(&mut vm, "Landroid/graphics/Bitmap;", HostState::Bitmap {
+            w: 4,
+            h: 4,
+            rgba: std::rc::Rc::new(vec![0xFFu8; 4 * 4 * 4]),
+        });
+        let V::Ref(bh) = bmp else { panic!() };
+        let wrapper = host(&mut vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let V::Ref(wh) = wrapper else { panic!() };
+        if let Some(Obj::Host { fields, .. }) = vm.heap.get_mut(wh) {
+            fields.insert(1, V::Ref(bh));
+        }
+        assert!(
+            super::bitmap_pixels(&vm, wrapper).is_some(),
+            "untagged nested bitmaps remain adoptable"
+        );
+        crate::jdk::pseudo_set(&mut vm, bh, crate::jdk::P_RENDER_TARGET, V::I32(1));
+        assert!(
+            super::bitmap_pixels(&vm, wrapper).is_none(),
+            "render-target-tagged nested bitmaps must be skipped"
+        );
+    }
+
     fn ripple_inset_layer_topology_unwraps_material_shape_drawable() {
         let mut vm = test_vm();
         let stroke = host(&mut vm, "Lcom/google/android/material/shape/MaterialShapeDrawable;", HostState::Empty);
