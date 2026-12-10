@@ -458,3 +458,6 @@ bisected instead of rediscovered.
 | `com.tengu.sharetoclipboard` | 2026-12-10 | `6c38237d8` | dense 1818 colors (assets/com.tengu.sharetoclipboard-wave177-6c38237d8.png) |
 | `org.billthefarmer.buses` | 2026-12-10 | `6c38237d8` | dense 1494 colors (assets/org.billthefarmer.buses-wave177-6c38237d8.png) |
 | `one.scarecrow.games.OPMT` | 2026-12-10 | `6c38237d8` | dense 1014 colors (assets/one.scarecrow.games.OPMT-wave177-6c38237d8.png) |
+| `com.bri1.soundbored2` | 2026-12-10 | `2e806b674` | dense 8279 colors (assets/com.bri1.soundbored2-wave178-2e806b674.png) |
+| `org.malinux.lectureFrancais.actLecture` | 2026-12-10 | `2e806b674` | dense 4928 colors (assets/org.malinux.lectureFrancais.actLecture-wave178-2e806b674.png) |
+| `org.scoutant.blokish` | 2026-12-10 | `2e806b674` | dense 2298 colors (assets/org.scoutant.blokish-wave178-2e806b674.png) |

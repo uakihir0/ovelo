@@ -1,0 +1,24 @@
+de.kaffeemitkoffein.imagepipe 501 wizard-unlocked
+com.iboalali.sysnotifsnooze 393 wizard-unlocked
+com.bri1.soundbored2 8279
+org.scoutant.blokish 2298
+ch.cryptobit.letterbox 1559
+org.secuso.privacyfriendlypin 370
+org.gdroid.gdroid 621
+org.fitchfamily.android.dejavu 0
+com.easwareapps.quoter 205
+io.nandandesai.privacybreacher 1455
+me.lucky.vibe 703
+rocks.poopjournal.flashy 451
+app.mcevoy.syncrecordapp 1232
+net.pejici.easydice 344
+com.jordanadema.nebula 265
+tk.al54.dev.badpixels 292
+de.tobiasbielefeld.searchbar 415
+org.malinux.lectureFrancais.actLecture 4928
+moe.dic1911.autodnd 0
+org.jpi59.ethiccompass 897
+yetzio.yetcalc 777
+ir.remote.edifier.rc10e 292
+com.hmdm.launcher 222
+com.anysoftkeyboard.languagepack.persian 1136
