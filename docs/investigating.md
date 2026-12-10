@@ -54830,3 +54830,22 @@ possibly-degenerate input specs.
 - Structural insight: apps gating content behind setup wizards never progress in census because nothing clicks through. A harness-level setup-clicker (input-script injection of Next/Skip taps) would unlock a whole tier of currently-ceilinged apps. Filed as census-infrastructure improvement candidate.
 - Canaries re-verified post-rebuild: gmdice 1158 exact, qz 393 exact.
 - smither ArrayStore fix verified visually clean: zero stubs, zero crashes, onCreate completes (cont.5508-chain closed).
+
+## cont.1097 — consolidation checkpoint
+
+State at this checkpoint (all pushed, 596+1 tests green):
+- WHITE SLAB FAMILY: closed visually (kpfn55) — compat.md updated.
+- RING-OUTLINE artifact (new, kpfn55): black stroke-only circles at
+  CTL icon positions. Zero oval/circle canvas ops in opsdbg — rings
+  do NOT come through canvas shape ops; suspect the host view
+  background border lane or a stroke-only shape raster. Paint color
+  defaulting to black on failed resolution is the unifying suspect
+  shared with the OTP ring artifact.
+- AMBER BOX: persists at CTL position, shrunken post-SRC_IN.
+- CTL expansion: dex measure computes 64px from UNSPECIFIED/AT_MOST-141
+  inputs; internal to material logic — multi-hour, banked.
+- NEXT CHEAP LEADS: (1) grep treedbg for the ring views' background
+  border fields; (2) stroke-element support in the standalone shape
+  raster lane is absent — verify whether any KeePassDX shape XML uses
+  <stroke> and whether the OTP ring is one of them; (3) probe treedbg
+  for bg_border colors at the ring positions.
