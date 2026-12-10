@@ -3497,6 +3497,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::I32(n)) => n,
                 _ => 0,
             });
+    // AOSP `singleLine=true` applies the single-line transformation WITH
+    // ellipsize-at-end unless an explicit ellipsize mode overrides it —
+    // the deprecation docs push maxLines precisely because singleLine
+    // carries this implication. Rows declaring only singleLine otherwise
+    // hard-clip mid-word instead of the "…" truncation every Android
+    // user sees (foxydroid product rows).
+    let ellipsize = if ellipsize == 0 && single_line { 3 } else { ellipsize };
     let seek = if desc.contains("SeekBar") || vm.extends_named(&desc, "SeekBar") {
         let max = seekbar_max(vm, h);
         let progress = seekbar_progress(vm, h, max);

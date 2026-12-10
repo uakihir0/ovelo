@@ -3600,6 +3600,9 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                     v => i32v(v),
                 };
                 pseudo_set(vm, h, PK_CFCOLOR, V::I32(c));
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[cfnew] h{h} argb={c:08x} raw={:?}", arg(args, 1));
+                }
             }
             Some(None)
         }
