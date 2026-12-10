@@ -1867,6 +1867,27 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         }
         // Capacity hints — the backing store is already dynamic.
         "ensureCapacity" | "trimToSize" => Some(None),
+        // Vector.setSize is a REAL mutator, not a capacity hint: grow
+        // pads with nulls, shrink truncates the tail. Expression-parser
+        // function tables built through Vector lost every entry beyond
+        // the initial size when this stubbed, surfacing downstream as
+        // "undefined 'ln'" errors (com.marktka.calculatorYou wave152).
+        "setSize" => {
+            let target = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            if let Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) = vm.heap.get_mut(match args[0] {
+                V::Ref(h) => h,
+                _ => 0,
+            }) {
+                l.truncate(target);
+                while l.len() < target {
+                    l.push(V::Ref(0));
+                }
+            }
+            Some(None)
+        }
         // java.util.Vector legacy method surface — exact aliases of the
         // modern List ops; Material Files drives its bread-crumb and
         // file-list state through these (addElement x101 per launch).
