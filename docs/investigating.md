@@ -14444,7 +14444,6 @@ cont.5467: babybook regression suspect cleared as long-standing leaf — appears
 
 ## cont.5496 — wave109-110 verdicts + font builder chain (2026-12-10)
 
-<<<<<<< HEAD
 ## cont.1035 — ctor_style_ids tint chain REGRESSED toolbar icons (2026-12-11)
 
 - kpfn15: toolbar back/pencil icons became white squares again (kpfn12
@@ -16348,7 +16347,6 @@ row icons which render sparse.
 Cost note: each probe cycle is ~2min; this thread has consumed many.
 Consider prioritizing OTP ring / title baseline / URI degeneracy items
 which may yield faster, then returning here with the contentlane probe.
-=======
 - upgradeall 532→0 verdict: 40s re-probe renders 287 — network-heavy
   slow-populating updater, timing-variant not a regression. Watchlist.
 - appshelf isolated re-probe: lifecycle completes (onCreate+onPostCreate)
@@ -16363,4 +16361,3 @@ which may yield faster, then returning here with the contentlane probe.
   view.rs once. mergestrip.py now diff3-aware; pseudo-slot keyspace is
   SHARED across modules — P_ADDR renumbered to collision-free 1113-1123,
   uniqueness test passes.
->>>>>>> fc32fb5c36b7af55c0e36e0a26a7bc8643f59ac9
