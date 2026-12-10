@@ -7794,6 +7794,13 @@ pub(crate) fn call(
         // chain, start/end are host no-ops — frames are driven by the
         // property values guests apply directly, not wall-clock here.
         match name {
+            // Static animation-settings queries: with no developer options
+            // surface, animations are enabled at the default 1x scale —
+            // the answers stock Android gives outside developer mode.
+            // Null/zero answers flip material widgets into their
+            // reduced-motion or skip-frame paths.
+            "areAnimatorsEnabled" => Some(Some(V::I32(1))),
+            "getDurationScale" => Some(Some(V::F32(1.0))),
             "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofPropertyValuesHolder" => {
                 let desc = if class == "Landroid/animation/AnimatorSet;" {
                     "Landroid/animation/AnimatorSet;"

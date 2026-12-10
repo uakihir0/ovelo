@@ -4017,6 +4017,12 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     "Lorg/apache/xerces/",
                     "Lorg/apache/harmony/",
                     "Llibcore/",
+                    // dalvik.system is genuinely platform-bundled (unlike
+                    // the org.apache trap): CloseGuard, VMRuntime, DexFile
+                    // and the classloaders all ship on the boot classpath,
+                    // and libraries probe them reflectively (ACRA init in
+                    // gsakdatabase died on CloseGuard).
+                    "Ldalvik/",
                     // Platform-bundled conscrypt — on a real device these
                     // resolve; apps reflect into them to configure the
                     // platform TLS internals (mastodon's api clinit).
