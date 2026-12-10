@@ -19553,3 +19553,24 @@ porter-duff SRC_IN family in the dex-side composite lane
 multiplies destination alpha by source coverage; failing-first
 regression: fill bitmap white, draw small glyph path with SRC_IN
 paint, assert outside-glyph pixels return to transparent.
+
+## cont.1085 — SRC_IN implemented: white slab ELIMINATED on screen
+
+Landed the unified fix: PorterDuffXfermode captures its mode enum at
+construction (it was silently dropped before — the xfermode object
+carried no mode at all), paint_state resolves SRC_IN through both the
+BlendMode and legacy xfermode lanes, and the bitmap composite lane
+implements porter-duff SRC_IN (source scaled by destination alpha,
+coverage-aware variant included). Regression test
+src_in_masks_tint_flood_to_glyph_geometry pins the glyph-flood
+semantics. 594 unit tests green.
+
+Verification kpfn50 vs kpfn47: THE 120x18 WHITE SLAB IS GONE — the
+white silhouette family is fixed on screen. The 32x32 amber box
+persists in shrunken/altered form — residual candidates: (a) the
+amber flood lane running through a path that doesn't hit the fixed
+composite (host-side replay of recorded ops onto bitmaps, or the
+rect/oval flood lanes which don't pass through blend_paint_px), (b)
+the xfermode set AFTER the flood op in a way the recording order
+loses. NEXT: check whether drawColor/drawPaint flood ops honor
+blend_mode in the bitmap composite lane — the rect flood path.
