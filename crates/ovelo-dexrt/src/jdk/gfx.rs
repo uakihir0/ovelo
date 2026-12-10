@@ -81,6 +81,7 @@ const PK_M0: u32 = 0xFFFD_FF20;
 const PK_PATHDATA: u32 = 0xFFFD_FF40;
 /// PathMeasure → source Path handle.
 const PK_PM_PATH: u32 = 0xFFFD_FF41;
+const PK_FONTVARIATION: u32 = 0xFFFD_FF43;
 
 fn flt(v: V) -> f32 {
     f64v(v) as f32
@@ -3011,11 +3012,25 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "setShadowLayer"
         | "setHinting"
         | "setFontFeatureSettings"
-        | "setFontVariationSettings"
         | "clearShadowLayer"
         | "setLocales"
         | "setTextLocales"
         | "setTextLocale" => Some(None),
+        // setFontVariationSettings returns boolean — the void-mutator
+        // catch-all answered Some(None) and the dex move-result after
+        // the invoke collapsed to dexrt.result.void, aborting every
+        // constructor chain that touched a TextAppearance (material
+        // TooltipDrawable -> BaseSlider hollowed into a host stub, then
+        // NPE'd on constructor-initialized fields — osmand slider lane).
+        "setFontVariationSettings" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, h, PK_FONTVARIATION, v);
+            }
+            Some(Some(V::I32(1)))
+        }
+        "getFontVariationSettings" => {
+            Some(Some(pseudo_get(vm, h, PK_FONTVARIATION).unwrap_or(V::Ref(0))))
+        }
         // Scalar/boolean paint state round-trips — compose configurePaint
         // guards compare with `!=`, and constant getters made them lie
         // (the documented phantom-fill failure class).
@@ -6333,6 +6348,51 @@ mod tests {
             "framework image src must synthesize a Bitmap op, got {} ops",
             ops.len()
         );
+    }
+
+    // OsmAnd material-slider lane: TextPaint.setFontVariationSettings is
+    // boolean-returning, but the void-mutator catch-all answered void —
+    // the dex move-result collapsed to dexrt.result.void and the whole
+    // TooltipDrawable/BaseSlider constructor chain aborted (the slider
+    // hollowed into a host stub and NPE'd on constructor-initialized
+    // fields). The setter must answer a real boolean and round-trip.
+    #[test]
+    fn font_variation_settings_round_trips_and_returns_true() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/text/TextPaint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/text/TextPaint;").unwrap();
+        let settings = jstr(&mut vm, "'wdth' 75");
+        let r = call(
+            &mut vm,
+            "Landroid/text/TextPaint;",
+            "setFontVariationSettings",
+            "(Ljava/lang/String;)Z",
+            &[V::Ref(h), settings],
+        );
+        if !matches!(r, Ok(Some(Some(V::I32(1))))) {
+            panic!("setFontVariationSettings must answer true");
+        }
+        let g = call(
+            &mut vm,
+            "Landroid/text/TextPaint;",
+            "getFontVariationSettings",
+            "()Ljava/lang/String;",
+            &[V::Ref(h)],
+        );
+        match g {
+            Ok(Some(Some(V::Ref(rh)))) if rh != 0 => {
+                assert_eq!(sv(&mut vm, V::Ref(rh)).as_deref(), Some("'wdth' 75"));
+            }
+            _ => panic!("getFontVariationSettings must round-trip"),
+        }
     }
 
     #[test]
