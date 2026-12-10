@@ -14547,3 +14547,13 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   Remaining artifact lane: the white-square BACKGROUND overlay at
   toolbar positions (content proven dark yet squares persist — the
   overlay lane hunt is the next item).
+- cont.1036 postscript: kpfn16 shows NO white squares at the toolbar
+  either — the "white square overlay lane" theory collapses: the
+  squares were the untinted white glyphs themselves all along (the copy
+  glyph IS a rounded-square shape). The icon-artifact thread is CLOSED
+  pending visual regression checks. Remaining tint gap visible in
+  kpfn16: bottom-bar list/clock icons still white-on-light — likely the
+  same lane applied to bottom navigation ImageViews or a tint chain
+  gap; CheckableImageButton lane (the visibility toggles inside text
+  fields, frame degenerate at 12x96) is the other open piece — their
+  frames measure 12px wide in treedbg (measure degeneracy family).
