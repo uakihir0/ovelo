@@ -16495,3 +16495,30 @@ Re-probe: 1680 colors, zero uncaught — healthy render; wave capture
 raced a loading frame. Not a regression.
 
 cont.1310 (2026-12-11): toolbar blit position census (kpfn214, IMGDRAW with extended limit + measured logging): 318 blits — toolbar-zone blits ONLY at x24 y20/24 (109 reps — probably the back arrow repainting via dirty churn) and x164 y68 (the expanded icon zone x4) — NOTHING blits at x264-312 where the menu item views are framed. List-row icons blit at correct positions (x22 y301/537/773 — visible in screenshots). CONCLUSION: menu item VIEWS transfer image=Some but never execute their paint blit — the xfer path or host layout zeroes them. Suspects ranked: (a) host layout assigns zero size to the item widgets even though dex frames exist — the census frame=(264,0,288,24) is parent-relative dex frame, but host layout may independently measure them to 0 (measure lane for ActionMenuItemView host widget); (b) visibility/alpha zeroing in transfer. RESUME: the imgdraw blit log now prints measured=WxH — grep kpfn214 for blits with measured=0x0 vs nonzero; if items blit nowhere because measured=0, trace the host measure lane for ActionMenuItemView. NOTE the xfer census xfer-none rows now correlate: host widgets with zero measure produce empty xfer. This unifies: menu icons lost in HOST LAYOUT measure, not content/paint. Suite 628 green; all pushed.
+
+### osmand RefCell panic family + constructor-hollowed dex views (cont.1311)
+assignable_desc_cache panicked `RefCell already (mutably) borrowed`
+nondeterministically (~2/3 osmand boots, main AND worker-coroutine
+lanes). Exact holding frame never resolved — single-threaded analysis
+says no borrow can be live across the uncached computation, so the
+suspicion is the stackful-coroutine suspend/resume interacting with
+deep reentrant dex-exec chains (lang.rs isAssignableFrom ->
+assignable_desc recursion inside the type walk). Hardened with
+try_borrow/try_borrow_mut + copy-out: the cache is pure memoization,
+so a conflicting access computes fresh / skips the insert — semantics
+unchanged, panic impossible. Validation: 4/4 osmand boots panic-free
+(was 2/3 crashing), 11 AppInitializer completions per boot. NOTE the
+sibling memoization caches (assignable_cache, resolve_cache,
+type_desc_cache, super_desc_cache, proto_sig_cache, str_const_cache,
+canon_field_cache, host_named_cache, named_chain_cache) share the
+exact structural hazard — if any of them ever surfaces the same panic,
+apply the same treatment without re-litigating the mechanism.
+
+NEXT osmand blocker (constructor-hollowed dex views): material
+BaseSlider.changeListeners is null at addOnChangeListener because the
+dex constructor chain crashes during inflation and try_construct_view
+falls back to the opaque host stub — every constructor-initialized
+field is then absent. Probe with OVELO_VIEWDBG and read the ctor
+failure line for BaseSlider/Slider; the real fix is upstream in
+whatever the ctor chain needs (styled attrs, theme lanes, paint
+machinery), NOT the fallback semantics.
