@@ -95382,3 +95382,30 @@ prints per-arm results — rerun with BGDBG and grep specifically for
 handles whose attrs keys include "background" + "src" to confirm which
 of (a)/(b)/(c); if (b), instrument theme_color_apk for attr
 2130968865/2130968872.
+
+## cont.1111 — amber attribution chain resolved: xmlstyle arm, NOT the multiply lane
+
+Decisive negatives/positives from kpfn62 re-read:
+1. The MULTIPLY tint lane NEVER fired in the whole run (zero tint=
+   lines) — the tint→bg cross-contamination hypothesis via that lane
+   is DEAD. The multiply lane itself remains a latent risk only.
+2. h33609447 (AppCompatImageView, keys srcCompat+tint+style, NO
+   background key) resolves bg_color=amber through the XMLSTYLE arm
+   with style=0x7f12013b. Static read of 0x7f12013b:
+   android:background=Reference(2131230842) (drawable 0x7f08007a),
+   backgroundTint=framework attr ref. So the amber comes either from
+   flat-mining drawable 2131230842 or the backgroundTint attr chain.
+3. KEY REFRAME: amber IS the KeePassDX accent — FABs and speed-dial
+   members are legitimately amber in production. The amber square in
+   the CTL band may be a legitimately-amber view that is MISPLACED/
+   MIS-SIZED by the CTL measure-collapse family (64px band
+   compression), not a wrong color at all. This reunifies the artifact
+   with the measure-degeneracy root family. NEXT LEVERS, in order:
+   (a) statically flat-mine drawable 2131230842 — if it is amber, the
+   color pipeline is CORRECT end-to-end for this view and the entire
+   remaining bug is layout (position+size), shifting the investigation
+   fully onto the CTL expansion/measure lane; (b) treedbg-correlate
+   h33609447's frame rect in the final dump — if it sits in the CTL
+   band at 32x32, hypothesis confirmed; (c) the missing green circle
+   remains a separate defect (bg attach lane for the XML pair —
+   cont.1107/1110).
