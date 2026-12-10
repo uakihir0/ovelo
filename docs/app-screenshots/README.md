@@ -136,3 +136,6 @@ bisected instead of rediscovered.
 | `com.stoptheballs` | 2026-12-09 | `be01acac` | dense 10732 colors (assets/com.stoptheballs-wave71-be01acac.png) |
 | `timur.webrtc.check` | 2026-12-09 | `be01acac` | dense 7439 colors (assets/timur.webrtc.check-wave71-be01acac.png) |
 | `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-09 | `be01acac` | dense 1708 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave71-be01acac.png) |
+| `com.alexcantini.blockstv` | 2026-12-09 | `f54dfeeb` | dense 88102 colors (assets/com.alexcantini.blockstv-wave72-f54dfeeb.png) |
+| `com.zaelio.app` | 2026-12-09 | `f54dfeeb` | dense 943 colors (assets/com.zaelio.app-wave72-f54dfeeb.png) |
+| `io.keepalive.android` | 2026-12-09 | `f54dfeeb` | dense 843 colors (assets/io.keepalive.android-wave72-f54dfeeb.png) |
