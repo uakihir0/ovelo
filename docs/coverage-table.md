@@ -13,6 +13,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
  ratio pkg                                           cdiff refcov capcov  refcol  capcol
   0.07 com.shatteredpixel.shatteredpixeldungeon      0.275  0.531  0.037   21083     234
   0.08 io.anuke.mindustry                            0.489  0.714  0.054  201773     115
+  0.09 com.srkovnar.legacyphotoframe                 0.453  0.635  0.054  222814     115
   0.09 com.vivatlas.app                              0.397  0.627  0.054   15425     139
   0.10 com.trikset.gamepad2                          0.245  0.718  0.074  216866     526
   0.12 com.dede.android_eggs                         0.466  0.848  0.100   56169    1094
@@ -28,6 +29,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.19 com.rama.txori                                0.378  0.237  0.044    3392     143
   0.19 com.xnotes                                    0.297  0.196  0.037    6084     192
   0.19 se.constructions.andraw                       0.842  0.459  0.088     860     235
+  0.20 com.vincent_falzon.discreetlauncher           0.659  0.544  0.107   39206     216
   0.22 ch.bailu.aat                                  0.353  0.249  0.054    1723     114
   0.22 one.zagura.IonLauncher                        0.335  0.443  0.099   45518     370
   0.28 S.N.A.K.E                                     0.375  0.130  0.037   18066     185
@@ -41,6 +43,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.37 om.sstvencoder                                0.428  0.752  0.279   54759     203
   0.38 io.krmanik.ankiimageocclusion                 0.224  0.703  0.264   58392     105
   0.38 me.gloeckl.fallasleep                         0.178  0.444  0.167    2560     340
+  0.38 com.oryanmat.trellowidget                     0.219  0.808  0.306   89546     217
   0.38 eu.veldsoft.scribe4                           0.334  0.754  0.289    2848     214
   0.39 com.redcoracle.episodes                       0.414  0.854  0.330   97218     208
   0.41 ac.robinson.mediaphone                        0.503  0.842  0.347   92098     227
@@ -127,6 +130,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.64 io.github.digvijaylp.OpenTeleScopeVR          0.346  0.671  0.428   83691     631
   0.64 com.lolo.io.onelist                           0.569  0.412  0.264   11430     104
   0.65 org.nhcham.hamfisted                          0.442  0.555  0.360    8577     207
+  0.65 com.asdoi.timetable                           0.341  0.543  0.353    2530     304
   0.65 godau.fynn.moodledirect                       0.372  0.581  0.378   66297     556
   0.66 com.giacomomensio.ricevapp                    0.555  0.402  0.264    3259     362
   0.66 swimminsparrow.ricordamelo                    0.215  0.451  0.297   18884     369
@@ -150,6 +154,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.68 barilyuk.texetescribe                         0.377  0.740  0.506  107440     675
   0.68 eu.uwot.fabio.altcoinprices                   0.410  0.605  0.414    9730     561
   0.68 eu.veldsoft.politrics                         0.548  0.498  0.341    9267     216
+  0.69 com.anysoftkeyboard.languagepack.italian      0.490  0.426  0.292    9425     242
   0.69 com.gaika.bilketa                             0.250  0.396  0.272    1782     249
   0.69 fr.fdesousa.bikesharinghub                    0.422  0.442  0.304    2050     222
   0.69 com.anysoftkeyboard.languagepack.basque       0.489  0.426  0.293    9425     289
@@ -160,6 +165,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.69 com.growse.android.io.github.hidroh.materialistic  0.372  0.472  0.326    7402     269
   0.69 deckers.thibault.aves.libre                   0.429  0.521  0.360  115330     213
   0.69 org.woheller69.audiometry                     0.318  0.554  0.383    1668     423
+  0.70 net.moasdawiki.app                            0.432  0.555  0.387    3141    1706
   0.70 io.github.deweyreed.timer.other               0.427  0.412  0.289    3036     150
   0.70 net.nitratine.priceperunit                    0.334  0.636  0.448    5092     540
   0.71 de.luhmer.owncloudnewsreader                  0.187  0.591  0.417   11824     781
@@ -195,6 +201,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.80 de.theiling.neatlauncher                      0.504  0.363  0.292   25728     253
   0.81 com.blogspot.developersu.ns_usbloader         0.476  0.435  0.351   12894     261
   0.81 com.mooneva.app                               0.342  0.447  0.361   10708    1899
+  0.81 cz.kyblsoft.meshcore.signaltester             0.667  0.625  0.507   14323    3046
   0.82 com.helddertierwelt.mentalmath                0.740  0.568  0.466    3342     535
   0.82 m.co.rh.id.a_news_provider                    0.480  0.321  0.264    1636     105
   0.82 org.birthdayadapter                           0.447  0.521  0.429    7057     800
@@ -303,6 +310,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.22 com.dumberkit.calculator                      0.376  0.226  0.276    1253     529
   1.22 com.nima.guessthatpokemon                     0.329  0.216  0.264    5120     107
   1.23 org.codeberg.nykula.sapfir                    0.457  0.333  0.408    1504     516
+  1.24 com.wordgame.nian                             0.409  0.360  0.445     858     240
   1.24 uk.sensoryunderload.infinilist                0.448  0.264  0.327    1451     199
   1.24 com.anysoftkeyboard.languagepack.indonesian   0.509  0.426  0.529    9425    3935
   1.25 com.rosan.dhizuku                             0.535  0.212  0.264    3596     133
@@ -330,6 +338,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.33 com.nic.roam                                  0.419  0.051  0.068     256     242
   1.35 ch.tichu.counter                              0.356  0.315  0.424    4478    1243
   1.35 org.tengel.timescale                          0.333  0.338  0.457   10626     885
+  1.37 dev.melonpan.kotori                           0.450  0.257  0.351    1845     326
   1.37 com.dozingcatsoftware.dodge                   0.357  0.409  0.559    1804     483
   1.37 io.github.ronynn.karui                        0.200  0.270  0.371   37318     419
   1.37 com.martinmimigames.littlemusicplayer         0.406  0.438  0.602     587     254
@@ -380,6 +389,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.57 de.determapp.android                          0.445  0.232  0.364    2135     368
   1.57 com.zygisk_enc.notivault                      0.360  0.175  0.275    6060     651
   1.58 org.asteroidos.sync                           0.572  0.188  0.297    1529     470
+  1.58 com.metalshard.projectwave                    0.162  0.174  0.275    4981     116
   1.58 io.github.jeffin_v.apiflow                    0.563  0.236  0.373    4628    1900
   1.60 org.connectbot                                0.761  0.172  0.275    5401     116
   1.62 de.indie42.guessiron                          0.319  0.163  0.264    1261     106
@@ -403,6 +413,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.75 eth.matteljay.mastermindy                     0.344  0.351  0.616   67046     360
   1.76 com.gianlu.dnshero                            0.288  0.227  0.400    5266     864
   1.76 net.stargw.fx                                 0.191  0.181  0.319    4572     386
+  1.77 org.secuso.aktivpause                         0.624  0.201  0.355   19811     583
   1.77 eu.veldsoft.ithaka.board.game                 0.291  0.300  0.530    9111     229
   1.78 org.billthefarmer.gurgle                      0.199  0.221  0.393    6601     273
   1.78 io.github.munzzyy.liftmath                    0.605  0.148  0.264    3676     134
@@ -428,6 +439,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.96 com.DartChecker                               0.322  0.297  0.583    5708     478
   1.99 eu.siacs.conversations                        0.506  0.232  0.461   16768    1955
   2.02 com.cliambrown.pilltime                       0.451  0.254  0.513    5072     590
+  2.03 com.harshalbhatia.whatsopen                   0.666  0.135  0.274    2911     418
   2.03 com.slate.launcher                            0.317  0.130  0.264    3975     134
   2.04 io.keepalive.android                          0.522  0.201  0.410    1509     843
   2.06 io.hoppe.whohere                              0.557  0.179  0.368     986     226
@@ -451,6 +463,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   2.28 com.stealthcotper.networktools                0.478  0.172  0.392    1326     416
   2.28 org.kalinisa.diatronome                       0.606  0.214  0.488   40662     277
   2.28 pl.lebihan.authnkey                           0.578  0.195  0.445    2254    1043
+  2.31 com.piotv.keytab                              0.495  0.195  0.451    8567     486
   2.31 com.flasskamp.subz                            0.573  0.137  0.317    1762     580
   2.33 ir.mrahimy.conceal                            0.369  0.220  0.512    2409     346
   2.33 org.billthefarmer.crossword                   0.207  0.136  0.317    2395     638
@@ -500,6 +513,8 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   3.37 org.cuberite.android                          0.668  0.094  0.317    1809     510
   3.38 net.tigr.soulcalc                             0.653  0.082  0.277    3873     139
   3.42 net.basov.lws.fdroid                          0.262  0.144  0.492     256     661
+  3.47 com.k2040.escaagnellis                        0.465  0.125  0.434   17613    1685
+  3.50 io.github.domi04151309.home                   0.705  0.094  0.329   18946    7163
   3.51 com.benarmstead.simplecooking                 0.348  0.144  0.505   11946     850
   3.54 com.sunilpaulmathew.debloater                 0.293  0.093  0.329    2226     633
   3.59 io.github.jens_3.socialdeductiongame          0.542  0.228  0.819   25179   42844
@@ -532,5 +547,5 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
  12.48 com.veszelovszki.signboard                    0.095  0.031  0.387    1393     262
  15.25 camp.werewolf.infraarcana                     0.521  0.008  0.122    6427     360
  32.45 de.georgsieber.ballbreak                      0.708  0.011  0.357    1410     256
-total compared: 521
+total compared: 536
 ```
