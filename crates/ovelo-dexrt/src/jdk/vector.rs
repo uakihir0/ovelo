@@ -678,6 +678,31 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
 }
 
 fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
+    // `?attr/x` backgrounds (selectableItemBackground family) arrive here
+    // as raw attr ids when the inflation lane passes the reference through
+    // unresolved — without the theme rewrite the lookup falls to the
+    // placeholder lane and the fill mining then invents a wrong color
+    // (cont.1100: the CTL amber box is exactly this — 0x010103xx /
+    // 0x7f04xxxx attr ids hitting drawable_for_res 18 times in one run).
+    let res_id = {
+        let is_attr = match vm.apk_res.as_ref().and_then(|r| r.type_name(res_id)) {
+            Some("attr") => true,
+            _ => (0x0101_0000..0x0102_0000).contains(&res_id),
+        };
+        if is_attr {
+            match super::view::resolve_ta_id(vm, res_id) {
+                Some((rid, ev)) if rid != res_id && (ev.data_type == 0x01 || rid >> 24 == 0x7f) => {
+                    if crate::dbg_flag("OVELO_DRAWDBG") {
+                        eprintln!("[drawdbg] attr #{res_id:08x} resolved -> #{rid:08x}");
+                    }
+                    rid
+                }
+                _ => res_id,
+            }
+        } else {
+            res_id
+        }
+    };
     if crate::dbg_flag("OVELO_VECDBG") {
         let tn = vm
             .apk_res

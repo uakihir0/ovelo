@@ -2267,6 +2267,29 @@ mod chain_probe {
         if let Some(tn) = res.type_name(0x7f080165) {
             eprintln!("type-name: {tn}");
         }
+        // cont.1097: census shape XMLs carrying <stroke> elements —
+        // the ring-outline artifact family suspects.
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some(els) = res.document(id) else { continue };
+            if els.iter().any(|e| e.name == "stroke") {
+                let root = els.iter().find(|e| e.depth == 0).map(|e| e.name.as_str()).unwrap_or("?");
+                let strokes: Vec<String> = els.iter().filter(|e| e.name == "stroke").map(|e| {
+                    e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>().join(" ")
+                }).collect();
+                eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
+            }
+        }
+        // cont.1098: what does the ring stroke attr 0x7f040128 resolve to?
+        for probe in [0x7f040128u32, 2130968872u32] {
+            let v = res.style_item(0x7f120146, probe);
+            eprintln!("attr {probe:#x} in theme 0x7f120146 -> {v:?}");
+            if let Some(ev) = v {
+                if ev.data_type == 0x01 {
+                    let c = res.entry_value(ev.data).cloned();
+                    eprintln!("  chain -> {c:?}");
+                }
+            }
+        }
     }
 
     #[test]

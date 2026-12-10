@@ -14649,11 +14649,7 @@ cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled d
 - Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
   drawable instances (untested visually — queued behind variance work).
 
-## cont.5509 — census structural ceiling: first-run setup gates
-- truthv batch (wave138): privacyfriendlynotes diff 0.487/coverage 0.29 — NOT a rendering failure: ovelo renders the first-run welcome flow with high fidelity (title/illustration/text/Skip+Next+page-dots all correct), the fdref reference is post-setup state.
-- Structural insight: apps gating content behind setup wizards never progress in census because nothing clicks through. A harness-level setup-clicker (input-script injection of Next/Skip taps) would unlock a whole tier of currently-ceilinged apps. Filed as census-infrastructure improvement candidate.
-- Canaries re-verified post-rebuild: gmdice 1158 exact, qz 393 exact.
-- smither ArrayStore fix verified visually clean: zero stubs, zero crashes, onCreate completes (cont.5508-chain closed).
+cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
 
 ## cont.5510 — dailydozen AUTOINCREMENT leaf: missing column name in generated SQL
 - SQLDBG capture: `CREATE TABLE IF NOT EXISTS dates ( INTEGER PRIMARY KEY AUTOINCREMENT)` — type present, COLUMN NAME EMPTY.
