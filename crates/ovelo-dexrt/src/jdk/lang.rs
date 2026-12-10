@@ -4693,8 +4693,57 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             }
             Some(Some(apk_resource_stream(vm, &name)))
         }
-        "getResource"
-        | "getProtectionDomain"
+        "getResource" => {
+            // Classpath-style resource lookup — same resolution as
+            // getResourceAsStream but answers a java.net.URL whose
+            // openStream serves the zip entry (androbd loadFromResource
+            // NPE'd on the previous null stub, cont.5481). Missing
+            // entries answer null, which is the correct contract.
+            let mut name = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            if !name.starts_with('/') {
+                let cdesc = class_desc_of(
+                    vm,
+                    match args[0] {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                )
+                .unwrap_or_default();
+                let path = cdesc
+                    .strip_prefix('L')
+                    .unwrap_or(&cdesc)
+                    .strip_suffix(';')
+                    .unwrap_or_else(|| cdesc.strip_prefix('L').unwrap_or(&cdesc));
+                if let Some((pkg, _)) = path.rsplit_once('/') {
+                    name = format!("{pkg}/{name}");
+                }
+            }
+            let wanted = name.trim_start_matches('/').to_string();
+            let mut hit: Option<String> = None;
+            let paths: Vec<std::path::PathBuf> = if let Some(pkg) = vm.guest_package.as_ref() {
+                vm.installed_apk_paths.get(pkg).cloned().into_iter().collect()
+            } else {
+                vm.installed_apk_paths.values().cloned().collect()
+            };
+            'outer: for path in &paths {
+                let Ok(bytes) = std::fs::read(path) else { continue };
+                let Ok(entries) = ovelo_apk::zip::parse_central_directory(
+                    &bytes,
+                    &ovelo_apk::zip::ZipLimits::default(),
+                ) else { continue };
+                for entry in entries.1 {
+                    if entry.name == wanted {
+                        hit = Some(format!("jar:file:{}!/{}", path.display(), wanted));
+                        break 'outer;
+                    }
+                }
+            }
+            match hit {
+                Some(url) => Some(Some(host(vm, "Ljava/net/URL;", HostState::StrBuf(url)))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "getProtectionDomain"
         | "getEnclosingMethod"
         | "getEnclosingConstructor"
         | "getEnclosingClass"

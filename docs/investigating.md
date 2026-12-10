@@ -14911,3 +14911,23 @@ cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `whil
   bits, or sign extension) would corrupt EVERY child spec in exactly
   this intermittent way — verify the bit math first, it is the cheapest
   common-root candidate and testable in a unit test without a probe.
+||||||| 1bbe38a7
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+
+cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
+||||||| 3b554361
+
+cont.5479 wave90-91 logscan harvest triage — per-app exception signatures now yield one leaf per wave cycle. Queue by catalog impact: (1) ethereumwidget PreferenceActivity.addPreferencesFromResource unresolved — the ACTIVITY-level variant missing while the fragment-level capture exists (preference_fragment_view); wiring needs activity-path materialization, deferred as medium-cost; (2) teapod ktor ByteBufferChannel.writeAsMuchAsPossible require failure — java.nio ByteBuffer invariant leaf affecting ktor client apps, needs ktor source pin; (3) conceal Boolean.booleanValue null receiver — unboxing-null family; (4) mightyalarmclock Context.getDataDir null receiver inside DeskClockApplication.a — upstream context provisioning; (5) viewcarousel Fragment.performCreate receives ExternalSyntheticLambda as Bundle — argument/register mapping suspect, fragment-lane adjacent; (6) IonLauncher org.json structure mismatch via ObjectInputStream; (7) debitum NavHostFragment null — fragment lane; (8) moredays XmlBlock class.missing — survivable, app catches.
+
+cont.5480 ca.leradar.app flagship evidence (wave92, 51877 colors) — full complex compose/material news app rendering with network-loaded real data: photo header, radio player card, weather chips, 1244-article feed, filter chips, article cards with images, bottom nav. The socket-stream + gson + TLS chain fixes compound: network-to-render pipeline works end-to-end for real data apps. jsonlist verification: uncaught NoSuchMethodException eliminated post-hierarchy-fix (renders 133 = file-picker-depth leaf remains, lane work).
+
+cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unconditionally, so apps bundling java-style zip-entry resources (properties/config in the apk root paths) NPE'd on url.openStream (androbd EcuConversions). Implemented the real lookup: same relative-to-class resolution as getResourceAsStream, zip-entry existence check, and a jar:file:<apk>!<entry> URL minted as java.net.URL — with jar:file support added to url_input_stream. qqnotifyevo verification: createDeviceProtectedStorageContext crash eliminated (105 colors render — minimal but alive).
