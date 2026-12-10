@@ -16390,3 +16390,64 @@ NEXT concrete steps, in order:
    id 0x7f08007b) — compare with 0x7f120146.
 3. If theme correct and still amber: instrument which lane writes the
    bg (bgwrite flag exists) for that view handle.
+
+## cont.1060 — contradiction isolated: green at construction, amber in treedbg
+
+Color decode table (treedbg/bgdbg signed ints):
+- bgdbg CTL icon h28104 bg_color = -12345273 = **0xff43a047 GREEN** — the
+  construction-time resolution is CORRECT (matches backgroundTint
+  colorPrimaryContainer chain).
+- treedbg same view family bg = -689152 = **0xfff57c00 AMBER**.
+- MaterialToolbar bg = -1706268 = 0xffe5f6e4 pale green (NOT white —
+  so the pale wash is by-design surface tint; the white slab remains
+  unattributed but is NOT the toolbar bg).
+
+CONCLUSION: the bg is resolved correctly at info-construction time but
+becomes amber by the time treedbg reads it — something REWRITES the bg
+at runtime after construction. Prime suspect: KeePassDX applies its
+theme programmatically (setBackgroundTintList / setColorFilter on the
+icon or a dex-side tint pass) and our MULTIPLY-tint lane
+(P_DRAW_CFILTER) or the backgroundTint lane then repaints — the amber
+is colorSecondary, exactly what a theme engine would apply. If so the
+amber may actually be CORRECT production behavior after all — the
+app's real entry screen in the default theme needs a production
+reference to settle. What remains certainly wrong regardless of color:
+the SHAPE (box not circle) since the radius lane provably resolves
+shape=oval statically yet the paint is square.
+
+Cheapest next verification: screenshot the REAL KeePassDX entry screen
+from the web/docs as a production reference (deferred earlier — the
+keepassdx.com screenshots 404'd; try the F-Droid listing or GitHub
+README assets instead). Then attack the shape lane with a contentlane
+dump of the exact icon view rect.
+
+## cont.1061 — production reference secured; unified silhouette-box theory
+
+Fetched the F-Droid production screenshots (committed under
+docs/evidence/production-keepassdx-*-fdroid.png). DECISIVE design truth
+from the unlock screen: the app icon inside the circle is a WHITE KEY
+plus an AMBER DIAGONAL SLASH — the amber 0xfff57c00 is a legitimate
+design color OF THE GLYPH, not a theme misresolution. The circle
+behind it is GREEN.
+
+UNIFIED THEORY fitting every observation: the CTL layout stacks the
+white-key vector (0x7f0800dd) and the amber-slash vector (0x7f0800de)
+in two imageviews; BOTH render as solid silhouette-filled boxes in
+production-ovelo — the amber square and the white box side by side in
+kpfn30 ARE those two glyphs. The green circle bg is correct but hidden
+under the boxes. The standalone raster lane is proven correct (4%
+sparse) — so the boxy rasterization happens in the lane that feeds the
+image view at runtime: the dex-side VectorDrawableCompat.draw() caching
+into a canvas-backed bitmap (the 96x96 deepscan artifact!). The vector
+draw path issues CanvasOp::Path — the drawPath recording exists in
+gfx.rs — so the bug is in how those path ops REPLAY into the cached
+bitmap host-side: likely the path fill rasterizes the bounds instead
+of the path geometry (or falls back to a bounds fill when fill_type /
+transform is unsupported). THE 96x96 SILHOUETTE AND THE CTL BOXES ARE
+THE SAME BUG.
+
+NEXT concrete step: find the host replay of CanvasOp::Path into
+bitmaps (framework canvas/bitmap composite lane) and check whether
+fill uses path geometry or the bounding rect; reproduce with a minimal
+unit rasterizer test (triangle path inside a canvas bitmap — assert
+corner pixels transparent).
