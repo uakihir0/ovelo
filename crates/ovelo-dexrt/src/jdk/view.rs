@@ -108,6 +108,12 @@ const P_POPUP_POS: u32 = u32::MAX - 5013;
 const P_ACTIONMODE_ROOT: u32 = u32::MAX - 5089;
 const P_ACTIONMODE_CB: u32 = u32::MAX - 5090;
 const P_ACTIONMODE_MENU: u32 = u32::MAX - 5091;
+/// Marker on the toolbar strip root itself: the strip is a host
+/// rendering of dex action-mode state, so its lifecycle is dex-driven
+/// (finish) — the host outside-tap popup dismissal must not tear it
+/// down (cont.871: longpress/cursor taps at the field were dismissing
+/// the paste strip before the paste tap could land).
+const P_ACTIONMODE_STRIP: u32 = u32::MAX - 5092;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
@@ -19371,6 +19377,16 @@ fn dispatch_touch_inner(
                 }
             }
             if !view_or_descendant(vm, proot, target) {
+                // Action-mode toolbar strips are host renderings of dex
+                // session state — the dex side owns their lifecycle and
+                // closes them through finish(). Host outside-tap dismissal
+                // races the user's own menu interactions: the longpress
+                // and cursor taps that raise the menu land outside the
+                // strip and would tear it down before the item tap can
+                // be processed (cont.871).
+                if pseudo_get(vm, proot, P_ACTIONMODE_STRIP) == Some(V::I32(1)) {
+                    continue;
+                }
                 let cancelable = pseudo_get(vm, popup, P_DIALOG_CANCELABLE)
                     .map(i32v)
                     .unwrap_or(1);
@@ -23679,6 +23695,7 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
     pseudo_set(vm, root, P_POPUP_XY, V::I64(packed_xy));
     pseudo_set(vm, root, P_POPUP_RS, V::I64(packed_rs));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, root, P_ACTIONMODE_STRIP, V::I32(1));
     pseudo_set(vm, menu_h, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, mode_h, P_ACTIONMODE_ROOT, V::Ref(root));
     if crate::dbg_flag("OVELO_POPDBG") {

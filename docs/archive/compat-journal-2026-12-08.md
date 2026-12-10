@@ -21438,3 +21438,30 @@ degenerate, throwing the paste strip to a window-center fallback far
 from the cursor. A zero-width rect is the cursor — the strip must
 center on it (AOSP insertion-menu behavior). Now only inverted or
 all-zero rects take the fallback.
+
+## cont.872 — copy→paste end-to-end VERIFIED: "hello worldworld"
+
+Full clipboard cycle verified through the real dex path (k9-cpe2e5):
+longpress selects "world" → Cut/Copy/Select all strip with correct
+labels → Copy click dispatches through the dex listener, setPrimaryClip
+writes the clipboard, session finishes → cursor reposition tap → second
+longpress raises the cursor menu Paste/Select all/Autofill → Paste
+click dispatches → the field reads **"hello worldworld"** — the paste
+inserted the clipboard text at the cursor.
+
+Two more defects fixed on the way:
+
+1. The host outside-tap popup dismissal was tearing down the actionmode
+   strip before the paste tap could land. The strip is a host rendering
+   of dex session state — its lifecycle is dex-driven (finish) — so it
+   is now marked P_ACTIONMODE_STRIP and skipped by the outside-tap
+   dismissal. The compose cursor-handle PopupLayout dismissal still
+   fires (cosmetic leaf: the handle popup is arguably also dex-lifecycle
+   owned; not needed for the paste path).
+2. The paste strip then survived and the tap hit the Paste row through
+   the normal touch path — no hit-test bypass anywhere in the chain.
+
+Also noteworthy: the mis-positioned strip from cpe2e2 (window-center
+fallback at (83,212)) was the zero-width-cursor-rect degenerate case,
+fixed in cont.871 — the strip now centers on the cursor (27,356) like
+AOSP's insertion menu.
