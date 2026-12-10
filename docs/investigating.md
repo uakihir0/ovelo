@@ -14493,3 +14493,19 @@ cont.5469: babybook METHDBG trace — the lifecycle-2.8 create chain RUNS correc
 cont.5470: wave80 truth batch — cointrend renders correct dark theme + error-state Retry card: the app runs its network path and handles failure gracefully, but the fetch itself fails (CoinGecko) — network-layer suspect queued for probe (TLS/DNS). alwayson onboarding renders coherently (permission screen with icon/buttons, wide vertical spacing suspect but plausibly correct).
 
 cont.5471: queryIntentActivities implementation design (deferred — large): infrastructure exists (IntentFilterEntry parsed per activity, P_ACTION pseudo on intents, mmap-fast apk inspection). Correct architecture = install-time filter extraction into store metadata (like real packages.xml), not runtime scanning — even mmap-parse costs 5.5s/2155 packages on first boot scan. Runtime path should read small filter files and lazily backfill missing ones. Payoff mainly launcher/share-sheet category; deferred behind smaller evidence-driven fixes.
+- cont.1035 tintfb DECISIVE DATA: toolbar icons resolve xtint=ff3c423a
+  AND their content pixels ARE dark (center=3c423aff) — yet kpfn15
+  shows white squares at those positions. CONCLUSION: the white squares
+  are NOT the content glyphs at all — they are a background/overlay
+  lane artifact painted behind/around the (correctly dark) glyph. The
+  content-tint investigation lane is CLOSED for the toolbar.
+- Row buttons (h16821583/16819948) resolve tint=0xffffffff WHITE from
+  styles 0x7f12013a/0x7f120137 — wrong resolution source: real Android
+  cannot be tinting white-on-light (invisible). Either wrong style in
+  chain or wrong overlay in style_attr_color. NEXT EXACT STEP: dump
+  styles 0x7f120137/13a/13c/141/143/146 names+parents+tint entries
+  (extend copy_button_style_probe into a style-family census), identify
+  which one the row buttons SHOULD use (KeepassDXStyle.ImageButton.
+  Simple=2131886402=0x7f120142 carrying tint=secondary_selector), and
+  trace why the chain picks 137/13a instead — then check whether
+  0x7f120142 is even in their ctor_style_ids output.
