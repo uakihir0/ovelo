@@ -7012,7 +7012,9 @@ pub(crate) fn call(
         }
     } else if matches!(
         class,
-        "Landroid/view/animation/BaseInterpolator;"
+        "Landroid/view/animation/Interpolator;"
+            | "Landroid/animation/TimeInterpolator;"
+            | "Landroid/view/animation/BaseInterpolator;"
             | "Landroid/view/animation/LinearInterpolator;"
             | "Landroid/view/animation/AccelerateInterpolator;"
             | "Landroid/view/animation/DecelerateInterpolator;"
@@ -7063,7 +7065,22 @@ pub(crate) fn call(
             Some(None)
         } else if name == "getInterpolation" {
             let input = fv(args.get(1)).clamp(0.0, 1.0);
-            let out = match class {
+            // Invocations through the Interpolator/TimeInterpolator interface
+            // types carry the interface as the dispatch class — the formula
+            // must be chosen by the receiver's runtime class instead.
+            let eff = match args.first() {
+                Some(&V::Ref(this)) => {
+                    let rc = crate::jdk::class_of(vm, V::Ref(this));
+                    if rc.starts_with("Landroid/view/animation/") || rc.starts_with("Landroid/animation/") {
+                        rc
+                    } else {
+                        class.to_string()
+                    }
+                }
+                _ => class.to_string(),
+            };
+            let eff = eff.as_str();
+            let out = match eff {
                 "Landroid/view/animation/AccelerateInterpolator;" => {
                     let factor = match args.first() {
                         Some(&V::Ref(this)) => {

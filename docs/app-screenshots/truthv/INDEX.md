@@ -105,3 +105,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.bri1.soundbored2 wave178: diff=0.304 ref_cov=0.360 cap_cov=0.688
 - org.malinux.lectureFrancais.actLecture wave178: diff=0.463 ref_cov=0.712 cap_cov=0.514
 - pc.javier.seguime wave179: diff=0.196 ref_cov=0.371 cap_cov=0.719
+- de.chadenas.cpudefense wave180: diff=0.209 ref_cov=0.274 cap_cov=0.244
