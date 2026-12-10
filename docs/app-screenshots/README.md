@@ -478,3 +478,7 @@ bisected instead of rediscovered.
 | `org.billthefarmer.accordion` | 2026-12-10 | `c9f8bcd3c` | dense 18499 colors (assets/org.billthefarmer.accordion-wave183-c9f8bcd3c.png) |
 | `codes.swistak.batterymonitor` | 2026-12-10 | `c9f8bcd3c` | dense 1618 colors (assets/codes.swistak.batterymonitor-wave183-c9f8bcd3c.png) |
 | `dev.margani.ghest` | 2026-12-10 | `c9f8bcd3c` | dense 880 colors (assets/dev.margani.ghest-wave183-c9f8bcd3c.png) |
+| `de.c3nav.droid` | 2026-12-10 | `5cf0d363d` | dense 9039 colors (assets/de.c3nav.droid-wave184-5cf0d363d.png) |
+| `io.github.mouse233.localsendkotlin` | 2026-12-10 | `5cf0d363d` | dense 1022 colors (assets/io.github.mouse233.localsendkotlin-wave184-5cf0d363d.png) |
+| `io.keepalive.android` | 2026-12-10 | `5cf0d363d` | dense 897 colors (assets/io.keepalive.android-wave184-5cf0d363d.png) |
+| `com.sunilpaulmathew.snotz` | 2026-12-10 | `5cf0d363d` | REGRESSION SUSPECT: best 1127 -> 352 (assets/com.sunilpaulmathew.snotz-wave184-5cf0d363d-regressed.png) |

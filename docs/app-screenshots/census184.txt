@@ -1,0 +1,24 @@
+app.weatheroverview 495 wizard-unlocked
+com.lukeneedham.vibrator 205 wizard-unlocked
+com.aidinhut.simpletextcrypt 536
+com.saha.batchuninstaller 557
+hidden.protectedwp.safespace 234
+app.motionui.android 642 wizard-unlocked
+com.termux.api 635 wizard-unlocked
+ua.gardenapple.trylbry 401
+privacyfriendlyshoppinglist.secuso.org.privacyfriendlyshoppinglist 462 wizard-unlocked
+se.constructions.andraw 292
+com.anysoftkeyboard.languagepack.latvian 278 wizard-unlocked
+com.rohitsuratekar.NCBSinfo 217 wizard-unlocked
+de.c3nav.droid 9039
+eu.mokrzycki.learndigits 208
+io.github.mouse233.localsendkotlin 1022
+us.spotco.maps 262
+io.keepalive.android 897
+com.sunilpaulmathew.snotz 352
+com.ei.bmicalc 298
+com.wian.inkorb 204
+com.powerje.nyan 401
+fr.neamar.kiss 768
+com.louissimonmcnicoll.simpleframe 270 wizard-unlocked
+de.baumann.quitsmoking 734
