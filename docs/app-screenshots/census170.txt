@@ -1,0 +1,24 @@
+com.farmerbb.taskbar 412
+com.retekey 267
+org.kvj.habtproxy.fdroid.release 269
+com.tughi.aggregator 268
+gal.sli.singal 422 wizard-unlocked
+com.github.aba2l.taswast 386 wizard-unlocked
+com.denytheflowerpot.scrunch 259
+com.anysoftkeyboard.languagepack.pilaga 297 wizard-unlocked
+com.android.shellms 267 wizard-unlocked
+eu.veldsoft.scribe4 260
+de.k3b.android.calef 332
+com.vivatlas.app 241
+io.github.digvijaylp.OpenTeleScopeVR 289
+krasilnikov.alexey.cryptopass 271
+com.decred.decredaddressscanner 395
+com.wattwurm.toodoo 1076
+app.agneldev.kochitransitgo 666
+com.harr1424.listmaker 265
+com.ghostsq.commander 580
+de.arnowelzel.android.periodical 298
+de.bahnhoefe.deutschlands.bahnhofsfotos 407
+net.stargw.applist 0
+de.reimardoeffinger.quickdic 2756
+com.fmsys.snapdrop 683

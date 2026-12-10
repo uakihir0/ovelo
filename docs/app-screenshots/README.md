@@ -432,3 +432,7 @@ bisected instead of rediscovered.
 | `org.xbmc.kore` | 2026-12-10 | `51a808d4` | dense 2591 colors (assets/org.xbmc.kore-wave169-51a808d4.png) |
 | `com.k2040.escaagnellis` | 2026-12-10 | `51a808d4` | dense 1801 colors (assets/com.k2040.escaagnellis-wave169-51a808d4.png) |
 | `dev.atajan.lingva_android` | 2026-12-10 | `51a808d4` | dense 1564 colors (assets/dev.atajan.lingva_android-wave169-51a808d4.png) |
+| `de.reimardoeffinger.quickdic` | 2026-12-10 | `a46e2047` | dense 2756 colors (assets/de.reimardoeffinger.quickdic-wave170-a46e2047.png) |
+| `com.wattwurm.toodoo` | 2026-12-10 | `a46e2047` | dense 1076 colors (assets/com.wattwurm.toodoo-wave170-a46e2047.png) |
+| `com.fmsys.snapdrop` | 2026-12-10 | `a46e2047` | dense 683 colors (assets/com.fmsys.snapdrop-wave170-a46e2047.png) |
+| `app.agneldev.kochitransitgo` | 2026-12-10 | `a46e2047` | REGRESSION SUSPECT: best 2297 -> 666 (assets/app.agneldev.kochitransitgo-wave170-a46e2047-regressed.png) |
