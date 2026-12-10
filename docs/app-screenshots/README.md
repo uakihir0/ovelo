@@ -410,3 +410,6 @@ bisected instead of rediscovered.
 | `com.easwareapps.transparentwidget` | 2026-12-10 | `2728768c` | dense 1356 colors (assets/com.easwareapps.transparentwidget-wave162-2728768c.png) |
 | `de.live.gdev.timetracker` | 2026-12-10 | `2728768c` | dense 1352 colors (assets/de.live.gdev.timetracker-wave162-2728768c.png) |
 | `org.woheller69.arity` | 2026-12-10 | `2728768c` | dense 1205 colors (assets/org.woheller69.arity-wave162-2728768c.png) |
+| `io.github.gsantner.memetastic` | 2026-12-10 | `9b30de58` | dense 12533 colors (assets/io.github.gsantner.memetastic-wave163-9b30de58.png) |
+| `com.anysoftkeyboard.theme.israel64` | 2026-12-10 | `9b30de58` | dense 10690 colors (assets/com.anysoftkeyboard.theme.israel64-wave163-9b30de58.png) |
+| `app.cliphistory` | 2026-12-10 | `9b30de58` | dense 1225 colors (assets/app.cliphistory-wave163-9b30de58.png) |

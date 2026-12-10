@@ -75,3 +75,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - xyz.cmcdaniel.localcrop wave159: diff=0.315 ref_cov=0.598 cap_cov=0.712
 - org.secuso.privacyfriendlyboardgameclock wave161: diff=0.482 ref_cov=0.354 cap_cov=0.587
 - tech.techlore.plexus wave161: diff=0.471 ref_cov=0.361 cap_cov=0.378
+- app.cliphistory wave163: diff=0.378 ref_cov=0.171 cap_cov=0.521
+- com.anysoftkeyboard.theme.israel64 wave163: diff=0.393 ref_cov=0.351 cap_cov=0.652
