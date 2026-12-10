@@ -15621,3 +15621,21 @@ ahead of the color question. Discriminators for next cycle:
 - Existing diagnostic: OVELO_IMGDBG2 prints [contentlane] per ImageView
   with src/tint/opaque census — the next probe cycle should run kplean
   with OVELO_IMGDBG2=1 and read the two icon views' lines.
+
+## cont.1176 — contentlane census: src wired, no tints, still invisible
+
+kpfn106 OVELO_IMGDBG2 contentlane lines for the entry-icon ImageViews:
+- key-glyph 32x32 bitmap view: src=Ref wired, xtint=None dtint=None,
+  center=000000ff (black opaque center), opaq=294/1024. The bitmap paints
+  as-is — a BLACK key — yet nothing appears inside the amber circle on
+  screen. No tint lane involved: either the blit never runs for this view
+  or draw ordering places the opaque amber bg OVER the image (AOSP draws
+  background first, content after — verify the host compositor order).
+- a second 32x32 view carries an amber-centered bitmap (center=f57c00ff)
+  — plausibly the circle mask/ripple content itself.
+- working 24x24 copy icons show center=ffffffff white centers — they
+  render through a different (working) path.
+Next: read the host compositor's ImageView blit ordering vs background
+(guest.rs draw lane) and check for a bg-over-content inversion, then the
+black-vs-white color lane (fill resolution inside VectorDrawableCompat
+dex inflation — TypedArray getColor of direct #FFFFFF values).
