@@ -4614,6 +4614,74 @@ pub(crate) fn call(
             "setDefaultValues" => Some(None),
             _ => None,
         }
+    } else if class.starts_with("Landroid/preference/Preference")
+        && class.ends_with(";")
+    {
+        // Legacy preference objects (Preference, PreferenceCategory,
+        // PreferenceScreen, DialogPreference, CheckBoxPreference ...) —
+        // bean surface backed by pseudo state. Dex custom-preference
+        // subclasses call these in constructors; null/stub answers broke
+        // programmatic preference screens. Rendering reads XML directly,
+        // so most writes degrade to state keeping — but the hierarchy
+        // mutators must actually chain or screens build empty.
+        match name {
+            "<init>" => Some(None),
+            "setTitle" | "setSummary" | "setKey" | "setDialogTitle" | "setDialogMessage"
+            | "setText" => {
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, P_PREF_TEXT, v);
+                }
+                Some(None)
+            }
+            "setOrder" | "setDefaultValue" | "setPersistent" | "setEnabled" | "setSelectable"
+            | "setChecked" | "setDisableDependentsState" | "setLayoutResource"
+            | "setWidgetLayoutResource" | "setDialogLayoutResource" | "setIcon" => Some(None),
+            "addPreference" => {
+                // PreferenceGroup.addPreference(child) — keep the child
+                // list so a programmatically built screen enumerates.
+                let mut added = false;
+                if let (Some(V::Ref(h)), Some(child @ V::Ref(ch))) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if h != 0 && ch != 0 {
+                        let mut list = match pseudo_get(vm, h, P_PREF_CHILDREN) {
+                            Some(V::Ref(l)) if l != 0 => l,
+                            _ => 0,
+                        };
+                        if list == 0 {
+                            if let V::Ref(lh) =
+                                host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))
+                            {
+                                pseudo_set(vm, h, P_PREF_CHILDREN, V::Ref(lh));
+                                list = lh;
+                            }
+                        }
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list)
+                        {
+                            items.push(child);
+                            added = true;
+                        }
+                    }
+                }
+                Some(Some(V::I32(added as i32)))
+            }
+            "getTitle" | "getSummary" | "getKey" | "getDialogTitle" => {
+                let v = args
+                    .first()
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(h) => pseudo_get(vm, h, P_PREF_TEXT),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "isEnabled" | "isPersistent" | "isSelectable" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Landroid/content/SharedPreferences;"
         || class.ends_with("SharedPreferences;")
         || class == "Landroid/content/SharedPreferences$Editor;"
@@ -7794,6 +7862,13 @@ pub(crate) fn call(
         // chain, start/end are host no-ops — frames are driven by the
         // property values guests apply directly, not wall-clock here.
         match name {
+            // Static animation-settings queries: with no developer options
+            // surface, animations are enabled at the default 1x scale —
+            // the answers stock Android gives outside developer mode.
+            // Null/zero answers flip material widgets into their
+            // reduced-motion or skip-frame paths.
+            "areAnimatorsEnabled" => Some(Some(V::I32(1))),
+            "getDurationScale" => Some(Some(V::F32(1.0))),
             "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofPropertyValuesHolder" => {
                 let desc = if class == "Landroid/animation/AnimatorSet;" {
                     "Landroid/animation/AnimatorSet;"
@@ -23349,6 +23424,8 @@ const P_AB_NAVMODE: u32 = u32::MAX - 942;
 // keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;
 const P_PREF_KEY: u32 = u32::MAX - 991;
+const P_PREF_TEXT: u32 = u32::MAX - 1190;
+const P_PREF_CHILDREN: u32 = u32::MAX - 1191;
 // android.location.Address field slots — the class is a plain data
 // holder and geocoding-dependent apps (net.sf.times) hammer
 // getters/setters thousands of times per session.

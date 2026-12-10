@@ -23649,7 +23649,11 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
     // depends on compose layout coordinates) fall back to the window
     // center-top area rather than (0,0).
     let (vx, vy) = abs_origin_for_dispatch(vm, view_h);
-    let degenerate = cr <= cl || cb <= ct;
+    // A zero-WIDTH rect is not degenerate — it is the cursor, and the
+    // strip must center on it exactly like AOSP's insertion handle menu
+    // does (cont.871: treating it as degenerate threw the paste menu to
+    // a window-center fallback far from the cursor).
+    let degenerate = cr < cl || cb <= ct || (cr == 0 && cb == 0);
     let (cx, ctop, cbot) = if degenerate {
         (ww / 2, wh / 3, wh / 3 + 40)
     } else {

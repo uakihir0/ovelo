@@ -122,6 +122,21 @@ pub(crate) fn call(
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Inflater;" {
         inflater_call(vm, name, args)?
+    } else if class == "Ldalvik/system/CloseGuard;" {
+        // CloseGuard is Android's resource-leak tracker — present since
+        // API 11, probed reflectively by libraries (ACRA, sqlcipher).
+        // Leak reporting has no guest-visible effect, so the faithful
+        // surface is: a live object, open/close/warnIfOpen no-ops, and
+        // the disable-oriented queries answering as a stock device
+        // (enabled only in eng builds).
+        match name {
+            "get" => Some(Some(host(vm, "Ldalvik/system/CloseGuard;", HostState::Empty))),
+            "<init>" | "open" | "close" | "warnIfOpen" | "setEnabled" | "closeAndWarnIfOpen" => {
+                Some(None)
+            }
+            "isEnabled" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Ldalvik/system/ZipPathValidator;" {
         zip_path_validator_call(vm, name, args)?
     } else if class == "Ljava/util/zip/ZipInputStream;" {
