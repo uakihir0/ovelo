@@ -1276,6 +1276,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 if let Some(V::Ref(b)) = args.get(1).copied() {
                     if android::bitmap_dims(vm, V::Ref(b)) != (0, 0) {
                         pseudo_set(vm, h, PK_TARGET, V::Ref(b));
+                        // Render-target bitmaps are intermediate artifacts
+                        // (material shape/shadow caches) — never adopt them
+                        // as view imagery (cont.1018 white slabs).
+                        pseudo_set(vm, b, crate::jdk::P_RENDER_TARGET, V::I32(1));
                         let (w, hh) = android::bitmap_dims(vm, V::Ref(b));
                         pseudo_set(vm, h, PK_CW, V::I32(w as i32));
                         pseudo_set(vm, h, PK_CH, V::I32(hh as i32));
@@ -1291,6 +1295,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 match args.get(1).copied() {
                     Some(V::Ref(b)) if b != 0 && android::bitmap_dims(vm, V::Ref(b)) != (0, 0) => {
                         pseudo_set(vm, h, PK_TARGET, V::Ref(b));
+                        pseudo_set(vm, b, crate::jdk::P_RENDER_TARGET, V::I32(1));
                         let (w, hh) = android::bitmap_dims(vm, V::Ref(b));
                         pseudo_set(vm, h, PK_CW, V::I32(w as i32));
                         pseudo_set(vm, h, PK_CH, V::I32(hh as i32));

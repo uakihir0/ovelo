@@ -13850,3 +13850,31 @@ never written by the inspection script; caught on re-probe.)
 **Canary variance correction**: gmdice color count is NOT exact — observed
 range across waves 1140/1154/1205 (settle-timing noise). Treat 1158 as center
 of a band, not an exact canary; 1205 == the most recent wave measurement.
+
+## cont.1019 — white square bitmap proven solid-white rounded silhouette (center=ffffffff) (2026-12-11)
+
+- IMGDBG2 with center-pixel logging: the 96x96 bitmap adopted as
+  bg_image for FABs and MaterialButtons is transparent at corners
+  (rounded silhouette) and **pure opaque white inside** — scaled across
+  the button it IS the white square. The correct green/orange colors
+  exist in the same view's solid bg channel (visible as thin colored
+  edges where the silhouette's corner transparency reveals them).
+- The render-target tagging fix (bitmaps attached to a dex Canvas are
+  skipped in nested graph scans) did NOT stop these adoptions — the
+  white silhouette bitmap is NOT a dex-canvas render target. Leading
+  candidate: the ripple mask / shape raster produced host-side (shape
+  XML with solid white, or the material ripple mask rasterized through
+  the drawable_bitmap machinery, which bypasses the render-target tag).
+  96x96 ≠ FAB 56dp — likely a bounds-sized cache raster.
+- NEXT EXACT STEP: trace who creates the white 96x96 — add a one-time
+  allocation-site log for Bitmap creation with uniform-white content
+  (or grep host-side ripple mask rasterization). If it is the ripple
+  mask: XML/material ripples construct masks outside the programmatic
+  RippleDrawable constructor, so extend P_RIPPLE_MASK tagging to the
+  inflation path, or exclude uniform-silhouette bitmaps from bg_image
+  adoption outright (a real BitmapDrawable background is never a
+  uniform white rounded silhouette — heuristic is safe: uniform fill +
+  transparent corners + adoption as SCALED background ⇒ refuse).
+- Note the plain-View orange solid bitmap (fb8c00ff) adoption is
+  CORRECT content — any silhouette filter must key on uniformity +
+  corner transparency, not size.

@@ -3459,10 +3459,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             if crate::dbg_flag("OVELO_IMGDBG2") {
                 if let Some((iw, ih, px)) = &img {
                     let c0 = px.chunks(4).next().map(|c| (c[0], c[1], c[2], c[3])).unwrap_or((0,0,0,0));
+                    let mid = (*iw as usize / 2 + (*ih as usize / 2) * *iw as usize) * 4;
+                    let cm = if px.len() >= mid + 4 { (px[mid], px[mid+1], px[mid+2], px[mid+3]) } else { (0,0,0,0) };
                     let opaq = px.chunks(4).filter(|c| c[3] == 255).count();
                     eprintln!(
-                        "[imgdbg2] bgadopt h{h} {} {iw}x{ih} first={:02x}{:02x}{:02x}{:02x} opaq{opaq}/{}",
-                        class_of(vm, V::Ref(h)), c0.0, c0.1, c0.2, c0.3, px.len() / 4
+                        "[imgdbg2] bgadopt h{h} {} {iw}x{ih} first={:02x}{:02x}{:02x}{:02x} center={:02x}{:02x}{:02x}{:02x} opaq{opaq}/{}",
+                        class_of(vm, V::Ref(h)), c0.0, c0.1, c0.2, c0.3, cm.0, cm.1, cm.2, cm.3, px.len() / 4
                     );
                 }
             }

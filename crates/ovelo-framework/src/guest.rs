@@ -2526,8 +2526,9 @@ impl GuestUi {
                     })
                     .take(12)
                     .collect();
+                let cls = ovelo_dexrt::dbg_class_of_v(vm, V::Ref(h));
                 eprintln!(
-                    "[opsdbg] h{h} {w}x{hh} ops={} hist={hist:?} texts={texts} {details:?}",
+                    "[opsdbg] h{h} {cls} {w}x{hh} ops={} hist={hist:?} texts={texts} {details:?}",
                     ops.len()
                 );
             }
