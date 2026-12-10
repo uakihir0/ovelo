@@ -14466,6 +14466,63 @@ cont.5468: babybook ViewModel chain anatomy (static, dxdis) — this androidx ve
 
 cont.5469: babybook METHDBG trace — the lifecycle-2.8 create chain RUNS correctly end-to-end (create(KClass,extras) → create(Class,extras) → create(Class) → new FragmentManagerViewModel), and getViewModel is called exactly once, but TWO FragmentManagerImpl instances exist (h262 early, h2562 later) and the early one's mViewModel is null — its getInstance path either never ran or failed before assignment. 27 NPEs on setIsStateSaved all stem from the early FM. Root is upstream of the factory chain (which is innocent): FragmentManager construction/attach ordering in the fragment-lifecycle lane. Full anatomy in this chain of conts for the lane owner.
 
+## cont.1035 — ctor_style_ids tint chain REGRESSED toolbar icons (2026-12-11)
+
+- kpfn15: toolbar back/pencil icons became white squares again (kpfn12
+  had them correctly dark) — the ctor_style_ids-based rewrite regressed
+  the previously-working style fallback. Row icons unchanged (white).
+- Suspect: ordering/coverage — ctor_style_ids yields xml_style first
+  but ALSO defStyleAttr-resolved styles (imageButtonStyle family) which
+  may carry tint=white (material icon tint) and now win over the
+  correct 0x7f120141 resolution, or xml_style_id resolves the style
+  attr differently than the old direct path did (old: attr_find("style")
+  raw I32 used as style id directly; new: xml_style_id treats it as
+  attr-ref when type is attr — for 2131886402 type IS style so same —
+  hmm — more likely: style_attr_color overlay_aware path picks the
+  WRONG theme overlay for the multiplied chain).
+- NEXT EXACT STEP: tintfb logging is still in place — run one IMGDBG2
+  probe and diff the tintfb lines for the toolbar handles (h11xxx)
+  against the kpfn10-era correct resolution (3c423aff) to see which
+  style in the chain produces the white. If defStyleAttr-styles poison
+  the chain, restrict tint lookup to the xml style + theme fallback
+  (drop defStyleAttr for tint specifically — real Android only applies
+  defStyle tint inside the constructor's TintTypedArray read, which is
+  narrower than the generic chain).
+||||||| da646ecb
+
 cont.5470: wave80 truth batch — cointrend renders correct dark theme + error-state Retry card: the app runs its network path and handles failure gracefully, but the fetch itself fails (CoinGecko) — network-layer suspect queued for probe (TLS/DNS). alwayson onboarding renders coherently (permission screen with icon/buttons, wide vertical spacing suspect but plausibly correct).
 
 cont.5471: queryIntentActivities implementation design (deferred — large): infrastructure exists (IntentFilterEntry parsed per activity, P_ACTION pseudo on intents, mmap-fast apk inspection). Correct architecture = install-time filter extraction into store metadata (like real packages.xml), not runtime scanning — even mmap-parse costs 5.5s/2155 packages on first boot scan. Runtime path should read small filter files and lazily backfill missing ones. Payoff mainly launcher/share-sheet category; deferred behind smaller evidence-driven fixes.
+- cont.1035 tintfb DECISIVE DATA: toolbar icons resolve xtint=ff3c423a
+  AND their content pixels ARE dark (center=3c423aff) — yet kpfn15
+  shows white squares at those positions. CONCLUSION: the white squares
+  are NOT the content glyphs at all — they are a background/overlay
+  lane artifact painted behind/around the (correctly dark) glyph. The
+  content-tint investigation lane is CLOSED for the toolbar.
+- Row buttons (h16821583/16819948) resolve tint=0xffffffff WHITE from
+  styles 0x7f12013a/0x7f120137 — wrong resolution source: real Android
+  cannot be tinting white-on-light (invisible). Either wrong style in
+  chain or wrong overlay in style_attr_color. NEXT EXACT STEP: dump
+  styles 0x7f120137/13a/13c/141/143/146 names+parents+tint entries
+  (extend copy_button_style_probe into a style-family census), identify
+  which one the row buttons SHOULD use (KeepassDXStyle.ImageButton.
+  Simple=2131886402=0x7f120142 carrying tint=secondary_selector), and
+  trace why the chain picks 137/13a instead — then check whether
+  0x7f120142 is even in their ctor_style_ids output.
+- cont.1035 style census: 137=Fab / 13a=Fab.Special (no own tint, inherit
+  white from material FAB parents — the white-tint tintfb hits were the
+  FABs themselves, CORRECT behavior: white pencil on green). 141=
+  ImageButton.OnSurface tint=?attr (dark — toolbar correct). 142=
+  ImageButton.Simple tint=secondary_selector. 13c=Icon.Entry
+  tint=ref(2131100999) resolving 0xff49454f dark — some row icons DO
+  resolve dark correctly (h16824879/90).
+- REMAINING QUESTION for next cycle: which handles are the on-screen
+  row copy/visibility buttons — correlate treedbg frame positions
+  (x~300-380, y~150-260) with contentlane/tintfb handles. If those
+  handles are absent from tintfb entirely they resolve through the
+  first branch (attr present) — but keys=[] contradicts — or their
+  xml_image_tint never runs because content uses a different lane
+  (compound drawables path — the buttons may be MaterialButtons with
+  compound icons, tinted via a separate lane that xml_image_tint does
+  not cover).
+- imagebutton_style_census pinned as permanent probe test.
