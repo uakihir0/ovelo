@@ -4487,6 +4487,16 @@ mod tint_style_probe {
                 }
             }
         }
+        // cont.1221b: dump EVERY KeePassDX ic_* vector fill raw value —
+        // literal white/black vs theme reference decides the copy-icon lane.
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some(nm) = res.entry_name(id) else { continue };
+            if !(nm.contains("copy") || nm.contains("visibility") || nm.contains("eye")) { continue }
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter().filter(|e| e.name == "path") {
+                eprintln!("[tsp] icvec {id:#x} {nm} fill={:?} stroke={:?}", e.android("fillColor"), e.android("strokeColor"));
+            }
+        }
         eprintln!("[tsp] vecfill total-ref-scan-done");
         for style in [0x7f120137u32, 0x7f12013a] {
             eprintln!("[tsp] style {style:#x} name={:?}", res.entry_name(style));
