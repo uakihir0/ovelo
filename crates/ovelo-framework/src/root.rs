@@ -93,6 +93,21 @@ impl ViewRootImpl {
     /// draw into it, and post it. `Ok(None)` when nothing changed —
     /// callers skip presentation bookkeeping on None.
     pub fn perform_traversals(&mut self, win: &mut ANativeWindow) -> Result<Option<FrameId>> {
+        if std::env::var_os("OVELO_TRAVDBG").is_some() {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static CALLS: AtomicU32 = AtomicU32::new(0);
+            static NODIRTY: AtomicU32 = AtomicU32::new(0);
+            static NOCONTENT: AtomicU32 = AtomicU32::new(0);
+            let n = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+            if self.content.is_none() {
+                NOCONTENT.fetch_add(1, Ordering::Relaxed);
+            } else if !self.content.as_ref().unwrap().is_dirty() {
+                NODIRTY.fetch_add(1, Ordering::Relaxed);
+            }
+            if n.is_multiple_of(600) {
+                eprintln!("[trav] census calls={n} nodirty={} nocontent={}", NODIRTY.load(Ordering::Relaxed), NOCONTENT.load(Ordering::Relaxed));
+            }
+        }
         let Some(v) = &mut self.content else {
             return Ok(None);
         };

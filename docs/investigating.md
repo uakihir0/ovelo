@@ -15867,3 +15867,36 @@ consumed silently. Verify by counting refresh_dex_tree early-returns
 vs materialize passes vs invalidations. The icon non-painting symptom
 is consistent with: icons composite async AFTER the one paint, the
 draw_gen bump happens, but no host repaint ever follows.
+
+## cont.1187 — the unified answer: display-list flattening makes the host widget lanes dead for dex content
+
+kpfn118 census destroyed the dirty-starvation theory: perform_traversals
+runs thousands of times, 121 dirty traversals, draws complete in 5-6ms.
+Yet leaf-draw enters stay at exactly ONE process-wide even with healthy
+repaints. The only consistent architecture: the visible dex-inflated
+screen paints through DISPLAY-LIST FLATTENING — guest ops recorded
+per-view get expanded/inlined into ancestor op streams
+(expand_display_list_ops), so the actual pixel content replays from
+group/root-level op lists, and the per-leaf host widget draw arms
+(image blits) are legacy scaffolding that barely executes for dex
+content. The host tree DOES contain the leaves (skip-invisible affects
+only genuinely invisible views — 1230 own-invisible skips are mostly
+correct: recycled rows/menu items/collapsed panels; the visible CTL
+icons ARE in the tree) — but their draw either doesn't execute or
+executes without effect because the flattened parent ops paint
+everything first/instead. THE UNIFIED FIX LANE for the whole icon
+family: framework ImageViews (android.widget.ImageView — no dex
+bytecode, host-emulated onDraw) never record their bitmap draw into the
+guest canvas op stream — proven by opsdbg showing NO ops on icon
+ImageViews while custom material widgets (MaterialSwitch) DO record
+Bitmap ops. The fix: in the display-list/guest-ops capture path
+(guest_draw_ops_raw or its callers), synthesize a Bitmap canvas op for
+framework image views carrying adopted image content — OR make the
+host-emulated ImageView.onDraw record into the recording canvas during
+capture. This single fix should surface every framework ImageView src
+in every app — the CTL key glyph, toolbar icons, the 96x96 expanded
+icon — through the SAME lane that already demonstrably paints the rest
+of the screen. Secondary confirmed facts: alpha exonerated everywhere
+(skip-invisible alpha=1); visibility skips are mostly correct-by-design;
+the one leaf-draw-at-(24,20)-with-image-but-no-blit anomaly remains
+unexplained but is irrelevant once the ops lane carries images.
