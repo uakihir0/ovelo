@@ -22333,6 +22333,13 @@ fn graphics_call(
                 _ => V::I32(1), // hasAlpha / getGenerationId
             }))
         }
+        // Bitmap.recycle — the platform contract is "free the backing
+        // store early"; this runtime's host memory is stable and never
+        // reuses pixel storage, so recycle is a correct no-op and
+        // isRecycled stays false (a true answer breaks Picasso/Glide
+        // cache-reuse paths that check before reusing).
+        ("Landroid/graphics/Bitmap;", "recycle") => Some(None),
+        ("Landroid/graphics/Bitmap;", "isRecycled") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
         // Reusing a bitmap for a differently-sized decode target — the
         // host backing store is size-agnostic, so a no-op preserves the
