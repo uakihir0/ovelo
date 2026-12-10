@@ -15839,3 +15839,31 @@ per frame and the flag is one-shot-clearing, a frame pump that reads
 it BEFORE the draw pass in the same frame would clear it and never
 repaint again — timing dependent. Verify invalidate/is_dirty semantics
 in widget.rs View.
+
+## cont.1186 — invalidation pipeline anatomy + the missing "drawn ms=" anomaly
+
+The designed pipeline is sound on paper: dex invalidate() bumps
+draw_gen → refresh_dex_tree re-materializes → update_dex_view
+invalidates host views → root dirty → perform_traversals repaints
+(called EVERY frame-loop iteration from main.rs:3528; early-returns
+when clean). View dirty semantics are one-shot: layout() clears
+dirty=false tree-wide, so a repaint consumes the dirty state and a
+fresh invalidate is required for the next one — correct by design.
+The kpfn117 anomalies to explain next cycle, in order:
+(1) exactly ONE traversal per ~110s run — near-total dirty starvation;
+(2) the one traversal printed [trav] draw but NEVER the matching
+[trav] drawn ms= — either the first draw pass hangs/panics inside
+(the pump thread may swallow it), or overlay drawing dies before the
+completion print — CHECK: wrap the draw pass with a catch/log, and
+count perform_traversals invocations vs early-returns per second;
+(3) if dirty starvation is confirmed, the suspect chain is: async dex
+invalidate DOES bump draw_gen (view.rs:10922), but refresh_dex_tree's
+re-materialize may not propagate host-side invalidation for image-only
+updates — update_dex_view DOES invalidate on img_changed — so the next
+suspect is the materialize EARLY-RETURN condition: if dex_gen_seen/
+draw_gen_seen get updated without the rebuild actually running (a pass
+that returns early but still records the gens), invalidations are
+consumed silently. Verify by counting refresh_dex_tree early-returns
+vs materialize passes vs invalidations. The icon non-painting symptom
+is consistent with: icons composite async AFTER the one paint, the
+draw_gen bump happens, but no host repaint ever follows.
