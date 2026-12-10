@@ -15681,10 +15681,8 @@ large; (2) glyph black-not-white fill resolution in dex-side
 VectorDrawableCompat inflation; (3) glyph draw even at black not visible
 inside the circle despite correct adoption+ordering — alpha probe needed
 (treedbg alpha print would settle it cheaply).
-<<<<<<< HEAD
 
 ## foxydroid memory-attach chain (partial — ATTACH fixed, catch semantics open)
-
 - ATTACH ':memory:' is now permitted (sandbox keeps denying path attaches)
   and replicated across pooled+bundled connections of the same logical db.
 - REMAINING: foxydroid probes `SELECT sql FROM "memory.sqlite_master"` —
@@ -15698,10 +15696,7 @@ inside the circle despite correct adoption+ordering — alpha probe needed
   does a dex try/catch(Throwable) around a host-thrown SQLiteException
   fire? (cont. wave156+)
 ||||||| 59e88803
-=======
-
 ## cont.1179 — alpha exonerated; snapshot-timing theory is the prime suspect
-
 amber-zoom5 at 5x: the expanded icon circle (32x32 at x220-251,y138-169)
 is completely solid amber — no glyph of any color. treedbg alpha
 instrumentation (kpfn107): NEITHER icon ImageView carries any P_ALPHA —
@@ -15719,9 +15714,7 @@ re-adopt on bitmap invalidation or adopt by reference.
 Also noted: the on-screen circle measures ~32 screen px where view
 32px x 1.31 scale would suggest ~42 — capture-scale bookkeeping worth
 rechecking before trusting pixel measurements.
-
 ## cont.1180 — snapshot theory weakened: ptr_eq refresh path exists
-
 guest.rs materialize compares image Rc's by ptr_eq and re-adopts when
 the pointer differs; bitmap_commit replaces the bitmap Rc on every
 mutation, so post-mutation invalidation SHOULD refresh the pixels. And
@@ -15741,9 +15734,7 @@ ops replay through custom_ops/guest-draw lanes which may composite
 AFTER the host image blit, covering it: ORDERING between host-adopted
 image blits and guest canvas-op replays within the same view is the
 precise open question).
-
 ## cont.1181 — ordering inversion CONFIRMED as structural: custom_ops replay after the image blit
-
 widget.rs draw order within a view: draw_view_background → host image
 blit → THEN custom_ops (guest onDraw ops) replay. If the amber circle
 shape reaches the screen through the view's custom_ops channel (the
@@ -15755,9 +15746,7 @@ if the amber oval appears in the view's custom ops (Oval/Path fill in
 f57c00), the fix is to route background-drawable ops through the
 background lane (before the image) or reorder bg-derived custom ops
 before the image blit.
-
 ## cont.1182 — custom_ops ordering exonerated; padding-zero-content theory
-
 kpfn108 OPSDBG: the icon ImageViews emit NO custom ops at all — the
 amber circle does not arrive through the view's own guest-ops channel,
 so the custom_ops-after-image ordering inversion is exonerated for this
@@ -15772,9 +15761,7 @@ print padding in treedbg/contentlane for these views, or probe P_PAD*
 pseudos; if confirmed, the fix is NOT to remove the guard but to verify
 the padding values themselves are faithful (a wrong/mirrored padding
 read would be the real upstream bug).
-
 ## cont.1183 — padding exonerated; two-view composition note
-
 kpfn109 contentlane with padding: pad=(0,0,0,0) — the padding-guard
 theory is dead; nothing in the host blit path drops the image. Noted
 structural detail: the amber-centered 32x32 bitmap view IS the visible
@@ -15786,4 +15773,97 @@ visible on top of the amber — z-order between the two sibling
 ImageViews in the host compositor (child ordering within the shared
 LinearLayout parent) is now the sharpest remaining suspect, ahead of
 the black-vs-white color lane.
->>>>>>> origin/main
+## cont.1184 — host widget lanes are nearly dead: the draw-count census
+IMGDRAW instrumentation (leaf/btn draw entries + blit prints + group
+skip prints) across a full kp probe: leaf-draw entered ONCE, btn-draw
+ONCE, group child skips ZERO, image blits ZERO — process-wide. The
+visible screen therefore paints almost entirely through the custom_ops
+replay lane (guest onDraw recording), not the host widget image arms.
+Confirmed along the way: AppCompatImageView materializes as Plain,
+image transfer into host views DOES happen (transfer prints fire), the
+overrides_draw suppression never applied to framework ImageViews anyway
+(host framework classes have no dex onDraw to find) — though the
+!is_image_view carve-out fix is landed regardless as correct hygiene.
+The one leaf draw that did enter (24x24, image=true, pad=(0,0,0,0))
+STILL did not blit: the only remaining in-arm gate is iw/ih == 0 — a
+zero-dimension adopted bitmap. Open questions for next cycle, ranked:
+(1) are adopted bitmaps zero-dimensioned for vector-backed sources at
+draw time (intrinsic size never set)? — print dims in the enter line;
+(2) why do the CTL icon Plain views never enter the leaf draw at all —
+are they in the drawn host tree (child attachment) or is the drawn tree
+a near-empty shell with all content in root-level ops replay;
+(3) the MaterialSwitch DOES record Bitmap ops into its guest canvas —
+the machinery exists — so the alternative unified fix is making
+framework ImageView drawing record bitmap ops into the guest canvas
+lane instead of relying on the dead host lane.
+||||||| 54dd291e
+
+## cont.1185 — THE decisive structural finding: one traversal per process
+
+TRAVDBG census across a full kp probe (unlock → list → entry detail,
+~110s): perform_traversals ran EXACTLY ONCE — [trav] lock/measure/
+layout/draw each appear once, "drawn ms=" never. Yet the screen visibly
+repaints through navigation (screenshots at different probe timestamps
+show correct intermediate and final screens). The only reconciling
+explanations: (a) the is_dirty propagation dies after the first paint —
+subsequent dex-side changes never re-mark the host tree, so
+perform_traversals early-returns at `if !v.is_dirty()` forever — and
+the visible screen progression comes from SOME other compositing path
+overlay/pixel-copy, or (b) the one traversal happens but the trav
+eprintln lines for later passes are lost (no — eprintln is unbuffered
+stderr, and draw-to-drawn ordering shows the draw pass itself ran once
+but never printed completion — possibly the first draw pass hangs or
+the timing print is gated by a code path not taken). NOTE the oddity:
+[trav] draw printed but [trav] drawn ms= never — the draw call itself
+may be blocking/panicking inside — or the log capture cut. THIS IS THE
+UNIFIED SUSPECT for the entire non-painting family: the host widget
+lanes are fine but the tree essentially never re-traverses, so nothing
+adopted after the first paint ever reaches the screen. Next cycle, in
+order: (1) instrument is_dirty/perform_traversals early-return counts
+per second — confirm the dirty-starvation theory; (2) if confirmed,
+trace why invalidation stops propagating (the invalidate→root chain —
+invalidate() sets a flag on the view but who re-marks the ROOT? —
+GuestView invalidation may be leaf-local with no upward propagation —
+the root's is_dirty reads only its own flag chain: is_dirty() for
+Group ORs children — so leaf invalidate SHOULD show — unless the leaf
+invalidate sets a flag that is_dirty doesn't read, or the swap of
+gr.children = kids REBUILDS fresh non-dirty children each materialize
+pass, erasing dirty state before the pump sees it). (3) the children
+swap rebuild theory is checkable cheaply: materialize_dex reassigns
+gr.children = kids every pass — fresh AbsView/SharedView wrappers —
+but SharedView wraps the same Rc — dirty flags live in the inner
+GuestView so they survive — hmm — unless invalidation is consumed
+(is_dirty clears?) — check the flag semantics: does is_dirty CLEAR
+the flag on read (one-shot)? If perform_traversals reads is_dirty once
+per frame and the flag is one-shot-clearing, a frame pump that reads
+it BEFORE the draw pass in the same frame would clear it and never
+repaint again — timing dependent. Verify invalidate/is_dirty semantics
+in widget.rs View.
+
+## cont.1186 — invalidation pipeline anatomy + the missing "drawn ms=" anomaly
+
+The designed pipeline is sound on paper: dex invalidate() bumps
+draw_gen → refresh_dex_tree re-materializes → update_dex_view
+invalidates host views → root dirty → perform_traversals repaints
+(called EVERY frame-loop iteration from main.rs:3528; early-returns
+when clean). View dirty semantics are one-shot: layout() clears
+dirty=false tree-wide, so a repaint consumes the dirty state and a
+fresh invalidate is required for the next one — correct by design.
+The kpfn117 anomalies to explain next cycle, in order:
+(1) exactly ONE traversal per ~110s run — near-total dirty starvation;
+(2) the one traversal printed [trav] draw but NEVER the matching
+[trav] drawn ms= — either the first draw pass hangs/panics inside
+(the pump thread may swallow it), or overlay drawing dies before the
+completion print — CHECK: wrap the draw pass with a catch/log, and
+count perform_traversals invocations vs early-returns per second;
+(3) if dirty starvation is confirmed, the suspect chain is: async dex
+invalidate DOES bump draw_gen (view.rs:10922), but refresh_dex_tree's
+re-materialize may not propagate host-side invalidation for image-only
+updates — update_dex_view DOES invalidate on img_changed — so the next
+suspect is the materialize EARLY-RETURN condition: if dex_gen_seen/
+draw_gen_seen get updated without the rebuild actually running (a pass
+that returns early but still records the gens), invalidations are
+consumed silently. Verify by counting refresh_dex_tree early-returns
+vs materialize passes vs invalidations. The icon non-painting symptom
+is consistent with: icons composite async AFTER the one paint, the
+draw_gen bump happens, but no host repaint ever follows.

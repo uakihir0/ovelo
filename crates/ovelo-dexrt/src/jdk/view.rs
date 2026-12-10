@@ -3468,6 +3468,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 .is_some()
         })
     });
+    let is_image_view = vm.extends_named(&desc, "ImageView");
     // AOSP ActionMenuItemView is icon-only when an icon exists — the
     // title is a contentDescription/tooltip, not drawn text. ovelo's
     // mirror draws whatever text the view carries, so action items with
@@ -3572,7 +3573,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         translation,
         scale,
         layout_requested: layout_requested(vm, h),
-        image: if overrides_draw {
+        // Framework ImageViews always "override" onDraw up their chain —
+        // that IS the image-rendering method, which this host lane
+        // replicates. Suppressing the image transfer for them left every
+        // src bitmap unpainted: the guest ops lane never carries the
+        // BitmapDrawable draw (cont.1184: imgdraw blit count zero across
+        // the whole tree). Only genuinely custom-drawn non-ImageView
+        // classes keep the suppression.
+        image: if overrides_draw && !is_image_view {
             None
         } else {
             view_content_image(vm, h, icon_only)

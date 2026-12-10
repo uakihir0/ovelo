@@ -622,6 +622,9 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
     {
         GuestView::Text(TextView::new("", 16.0, dark, fonts.clone()))
     } else {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() && info.desc.contains("ImageView") {
+            eprintln!("[imgdraw] materialize {} -> Plain image={}", info.desc, info.image.is_some());
+        }
         GuestView::Plain({
             let mut v = View::new(
                 lp.0,
@@ -732,6 +735,9 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             _ => true,
         };
         if img_changed {
+            if std::env::var_os("OVELO_IMGDRAW").is_some() && info.image.is_some() {
+                eprintln!("[imgdraw] transfer {} image=Some", info.desc);
+            }
             v.image = info.image.clone();
             changed = true;
         }
