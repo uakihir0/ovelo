@@ -3506,6 +3506,10 @@ pub(crate) fn call(
             | "setWallpaperOffsetSteps" | "addOnColorsChangedListener"
             | "removeOnColorsChangedListener" => Some(None),
             "getWallpaperInfo" => Some(Some(V::Ref(0))),
+            // No live wallpaper surface on the host — null is the correct
+            // answer exactly as on a device whose wallpaper exposes no
+            // color extras (API gates on Build.VERSION already differ).
+            "getWallpaperColors" => Some(Some(V::Ref(0))),
             _ => return Ok(None),
         }
     } else if class == "Landroid/os/CountDownTimer;" {
