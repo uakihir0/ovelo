@@ -15143,6 +15143,29 @@ fn context_call(
                     }
                     vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
+                    && {
+                        let url = pseudo_get(vm, ih, P_DATA).and_then(|v| sv(vm, v));
+                        match url {
+                            Some(u) if matches!(uri_scheme(&u), "http" | "https") => {
+                                std::process::Command::new("open")
+                                    .arg(&u)
+                                    .stdin(std::process::Stdio::null())
+                                    .stdout(std::process::Stdio::null())
+                                    .stderr(std::process::Stdio::null())
+                                    .spawn()
+                                    .is_ok()
+                            }
+                            _ => false,
+                        }
+                    }
+                {
+                    // Desktop browser integration: on-device a web URL VIEW
+                    // intent always resolves to a browser. ovelo has no
+                    // guest browser, but the host desktop does — passive
+                    // navigation handed to the host browser is the faithful
+                    // outcome (sleeptimer's onCreate died throwing
+                    // ActivityNotFoundException for a plain web link).
+                } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && host_open_file_intent(vm, ih)
                 {
                     // Desktop integration: when no guest activity can view
