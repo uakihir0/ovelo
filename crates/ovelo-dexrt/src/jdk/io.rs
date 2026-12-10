@@ -14586,7 +14586,7 @@ fn socket_write_paced(
             Some(Ok(n)) => {
                 pos += n;
                 if pos >= chunk.len() {
-                    let flush_err = shared.borrow_mut().plain.as_mut().map(|p| p.flush().err()).flatten();
+                    let flush_err = shared.borrow_mut().plain.as_mut().and_then(|p| p.flush().err());
                     if let Some(e) = flush_err {
                         if e.kind() != std::io::ErrorKind::WouldBlock {
                             if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] write-flush err kind={:?} {}", e.kind(), e); }
@@ -14702,7 +14702,7 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                     .get(1)
                     .copied()
                     .and_then(|v| match v {
-                        V::I32(p) if p >= 0 && p < 65536 => Some(p as u16),
+                        V::I32(p) if (0..65536).contains(&p) => Some(p as u16),
                         _ => None,
                     })
                     .unwrap_or(0);
