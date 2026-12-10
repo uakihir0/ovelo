@@ -14098,6 +14098,32 @@ kotlin-reflect typeParameter "PluginConfigT is not found in container"
 x9 — the multi-dex kotlin-reflect family already documented for
 calliope.mini.
 
+## cont.1024 — synthesis: the silhouette whiteness itself is the root; timing theory (2026-12-11)
+
+- content-image uniform filter (kpfn8): toolbar-end square GONE, but
+  the nav area gained a white bar and row copy icons persist —
+  whack-a-mole confirmed: filtering adoption paths just moves artifacts
+  around because the silhouette bitmaps THEMSELVES are wrong.
+- SYNTHESIS: the silhouette bitmaps are correctly-SHAPED but
+  WHITE-filled material shape rasters. Mining reads the correct
+  green/orange fill from the same drawables — so the rasters were
+  rendered BEFORE the fill colors were applied (construction-time
+  default white), then cached and never re-rendered. That makes the
+  root a TIMING defect in the material shape bitmap-cache path:
+  MaterialShapeDrawable renders its cache at construction/attach with
+  default fill, the theme-driven setFillColor lands later and the
+  cache is stale-white forever.
+- NEXT (high value): find where shape bitmap caches are created
+  (dex-side Bitmap+Canvas render or host rasterization), then either
+  (a) invalidate/re-render caches on setFillColor, or (b) treat the
+  cache as stale when the drawable's current fill differs from the
+  cached render. If solved, both the FAB/button bodies AND the
+  artifact rasters become correctly colored — the adoption filters
+  become unnecessary plumbing rather than load-bearing hacks.
+- The tint chain (cont.1023) stays open as a parallel thread for the
+  icon glyphs themselves.
+||||||| c5b4f6c1
+
 ## (cont.5456) truth batch 10 — wave69 first-expanded-pool comparisons (2026-12-10)
 
 Four fresh reference comparisons in docs/app-screenshots/truth10/:

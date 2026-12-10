@@ -3450,12 +3450,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         bg_stroke: view_bg_stroke(vm, h),
         bg_image: {
             let img = pseudo_get(vm, h, P_BGRES)
-                .and_then(|v| image_pixels(vm, v))
+                .and_then(|v| bg_image_pixels(vm, v))
                 .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
-                    Some(v) => image_pixels(vm, v),
+                    Some(v) => bg_image_pixels(vm, v),
                     None => None,
                 })
-                .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v)))
+                .or_else(|| attr_find(vm, h, "background").and_then(|v| bg_image_pixels(vm, v)))
                 .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px));
             if crate::dbg_flag("OVELO_IMGDBG2") {
                 if let Some((iw, ih, px)) = &img {
@@ -3485,7 +3485,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         image: if overrides_draw {
             None
         } else {
-            view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img))
+            view_content_image(vm, h, icon_only)
+                .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px))
+                .map(|img| tint_image(vm, h, img))
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
         scale_type: image_scale_type_index(vm, h),
@@ -3616,6 +3618,30 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         .as_ref()
         .and_then(|r| r.attr_id_named("iconTint"))?;
     style_attr_color(vm, style, attr).map(|c| c as u32)
+}
+
+/// Background bitmap adoption is only meaningful when the background
+/// drawable IS bitmap-family: ripple/shape/vector drawable graphs
+/// contain stray rasters (icon caches, mask silhouettes) that are
+/// artifacts, never content (cont.1023 — white-glyph squares at icon
+/// buttons). Their correct paint comes through the mined fill color,
+/// never a scavenged bitmap.
+fn bg_image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    match v {
+        V::I32(_) => image_pixels(vm, v),
+        V::Ref(h) if h != 0 => {
+            let bitmap_family = matches!(
+                vm.heap.get(h),
+                Some(Obj::Host { state: HostState::Bitmap { .. }, .. })
+            ) || vm.extends_named(&class_of(vm, v), "BitmapDrawable");
+            if bitmap_family {
+                image_pixels(vm, v)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }
 
 /// Ripple-mask / shape-cache artifact detection (cont.1019): bitmaps
