@@ -8571,6 +8571,21 @@ pub(crate) fn call(
         "setImageBitmap" | "setImageDrawable" | "setImageURI" | "setImageIcon"
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                let vc = class_of(vm, V::Ref(this));
+                if vc.contains("Image") {
+                    let dd = match image {
+                        V::Ref(dh) if dh != 0 => {
+                            let dc = class_of(vm, V::Ref(dh));
+                            let dims = super::android::bitmap_pixels(vm, image).map(|(w,h,_)| format!("{w}x{h}")).unwrap_or("nobmp".into());
+                            format!("ref h{dh} {dc} {dims}")
+                        }
+                        V::I32(r) => format!("res {r:#x}"),
+                        _ => "other".into(),
+                    };
+                    eprintln!("[imgset] h{this} {vc} {name} <- {dd}");
+                }
+            }
             pseudo_set(vm, this, P_IMAGE, image);
             bump_invalid_seq(vm, this);
             // AOSP ImageView.setImageDrawable resolves the drawable's

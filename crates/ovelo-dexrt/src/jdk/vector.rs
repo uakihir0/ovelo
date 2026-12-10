@@ -880,6 +880,14 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
                     "Landroid/graphics/Bitmap;",
                     HostState::Bitmap { w, h, rgba },
                 );
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    let rn = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.resource_name(res_id))
+                        .unwrap_or_else(|| "?".into());
+                    eprintln!("[vecraster] res {res_id:#x} {rn} -> drawable h{dh} bmp h{bmp} {w}x{h}");
+                }
                 pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bmp));
                 if let Some((iw, ih)) = intrinsic {
                     if iw > 0 {

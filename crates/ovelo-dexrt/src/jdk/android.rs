@@ -23575,6 +23575,10 @@ fn graphics_call(
                     .find(|a| bitmap_dims(vm, **a) != (0, 0))
                     .copied();
                 if let Some(bm) = bm {
+                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                        let dims = bitmap_dims(vm, bm);
+                        eprintln!("[bdinit] h{this} BitmapDrawable<-{bm:?} {}x{}", dims.0, dims.1);
+                    }
                     pseudo_set(vm, *this, P_BITMAP_SLOT, bm);
                 }
             }
