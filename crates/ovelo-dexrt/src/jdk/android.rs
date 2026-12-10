@@ -4357,9 +4357,12 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
-    } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/") {
+    } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/")
+        || class == "Landroid/location/Address;"
+    {
         // job_call's tuple match also carries the AppWidgetManager arms —
-        // they sat unreachable behind the job-only prefix.
+        // they sat unreachable behind the job-only prefix. Same trap for
+        // the Address data holder (location, not appwidget).
         job_call(vm, class, name, args)?
     } else if class == "Landroid/provider/DocumentsContract;" {
         // SAF URI builders only mint content:// strings — like Uri.parse.
@@ -8479,6 +8482,10 @@ pub(crate) fn call(
         || class == "Landroid/util/Size;"
         || class == "Landroid/util/SizeF;"
         || class == "Landroid/util/AttributeSet;"
+        // graphics_call also carries the MediaStore$Images$Media.getBitmap
+        // arm (content decoding shares the bitmap pipeline) — dead code
+        // until routed here.
+        || class == "Landroid/provider/MediaStore$Images$Media;"
     {
         graphics_call(vm, class, name, sig, args)?
     } else if class == "Landroid/animation/AnimatorInflater;" {

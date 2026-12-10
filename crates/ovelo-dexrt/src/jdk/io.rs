@@ -86,6 +86,23 @@ pub(crate) fn call(
             })),
             _ => None,
         }
+    } else if class == "Ljava/security/KeyPairGenerator;" {
+        // Asymmetric key generation is genuinely absent from this
+        // runtime's provider set — the honest channel for that is
+        // NoSuchAlgorithmException from getInstance, exactly what a
+        // device without the provider throws, which probing apps catch
+        // to gate their crypto features. Returning null instead breaks
+        // the contract (JCA factories never answer null) and kills
+        // kotlin !! chains with uninformative NPEs (bluegate wave153).
+        match name {
+            "getInstance" => {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    "no provider offers asymmetric key generation",
+                ));
+            }
+            _ => None,
+        }
     } else if class == "Ljava/security/KeyStore;" {
         keystore_call(vm, name, args)?
     } else if class == "Ljava/security/MessageDigest;" {
