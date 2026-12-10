@@ -4710,6 +4710,60 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
+    } else if class == "Landroid/icu/text/RuleBasedCollator;" {
+        // ICU collator configuration beans — strength/alternate settings
+        // only affect collation ordering, never structural behavior.
+        match name {
+            "<init>" | "setStrength" | "setAlternateHandlingShifted"
+            | "setVariableTop" | "setNumericCollation" | "setCaseLevel"
+            | "setDecomposition" | "setFrenchCollation" | "setCaseFirst"
+            | "setReorderCodes" | "freeze" => Some(None),
+            "getStrength" => Some(Some(V::I32(2))),  // TERTIARY default
+            "getDecomposition" => Some(Some(V::I32(0))),
+            "getAlternateHandlingShifted" => Some(Some(V::I32(0))),
+            "isFrozen" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/text/BidiFormatter;" {
+        // BidiFormatter — RTL-aware text wrapping. getInstance() mints a
+        // live formatter; isRtl(String) answers by the first strong
+        // directional character per the Unicode bidi algorithm (the exact
+        // unicode-bidi table, same source as Character.getDirectionality).
+        match name {
+            "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
+            "isRtl" | "isRtlContext" => {
+                let s = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let rtl = s.chars().find_map(|c| {
+                    use unicode_bidi::BidiClass::*;
+                    match unicode_bidi::bidi_class(c) {
+                        R | AL => Some(true),
+                        L => Some(false),
+                        _ => None,
+                    }
+                });
+                Some(Some(V::I32(rtl.unwrap_or(false) as i32)))
+            }
+            "unicodeWrap" => Some(Some(args.get(1).copied().unwrap_or(V::Ref(0)))),
+            _ => None,
+        }
+    } else if class == "Landroid/provider/Settings$System;"
+        || class == "Landroid/provider/Settings$Global;"
+        || class == "Landroid/provider/Settings$Secure;"
+    {
+        match name {
+            // WRITE_SETTINGS is a special access grant nothing on this
+            // runtime holds — apps gate their system-write features on
+            // the honest false rather than crashing on a stub.
+            "canWrite" => Some(Some(V::I32(0))),
+            "getString" | "getStringForUser" => Some(Some(args.get(2).copied().unwrap_or(V::Ref(0)))),
+            "getInt" => Some(Some(V::I32(0))),
+            "getFloat" => Some(Some(V::F32(0.0))),
+            "getLong" => Some(Some(V::I64(0))),
+            "putString" | "putInt" | "putFloat" | "putLong" | "putStringForUser" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/app/admin/DevicePolicyManager;" {
         // Device admin: no guest package is ever an active admin on this
         // runtime (there is no admin grant UI), so capability queries
@@ -8059,6 +8113,7 @@ pub(crate) fn call(
         || class == "Landroid/animation/StateListAnimator;"
         || class == "Landroid/animation/TimeAnimator;"
         || class == "Landroid/animation/ArgbEvaluator;"
+        || class == "Landroid/animation/LayoutTransition;"
     {
         // Minimal animator lifecycle: factories must return a live object
         // (null crashes every material animation path), fluent setters
@@ -8070,6 +8125,18 @@ pub(crate) fn call(
             // the answers stock Android gives outside developer mode.
             // Null/zero answers flip material widgets into their
             // reduced-motion or skip-frame paths.
+            // LayoutTransition bean configuration — pure bookkeeping.
+            "<init>" | "enableTransitionType" | "disableTransitionType" | "setDuration"
+            | "setStartDelay" | "setAnimator" | "setInterpolator"
+            | "setStagger" | "addChild" | "removeChild" | "addTransitionListener"
+            | "removeTransitionListener" | "setAnimateParentHierarchy" | "cancel"
+                if class == "Landroid/animation/LayoutTransition;" =>
+            {
+                Some(None)
+            }
+            "isTransitionTypeEnabled" if class == "Landroid/animation/LayoutTransition;" => {
+                Some(Some(V::I32(0)))
+            }
             // ArgbEvaluator.evaluate(fraction, startValue, endValue) —
             // real per-channel linear interpolation on packed ARGB;
             // material color transitions compute through this.
