@@ -1213,7 +1213,12 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
                 // stroke → the vector spec fills black.
                 let fill_argb = match fill {
                     Some(c) => Some(mul_alpha(c, f32_attr(rv, el, "fillAlpha").unwrap_or(1.0))),
-                    None if stroke.is_none() => Some(0xff00_0000),
+                    // No fill attr → transparent, NOT black: appcompat's
+                    // abc_ic_* family carries an attribute-less
+                    // full-viewport rect path that must stay invisible
+                    // (cont.1013 — the black default painted it opaque
+                    // over the whole icon, the white/black square slabs
+                    // on toolbar buttons).
                     None => None,
                 };
                 if let Some(argb) = fill_argb {

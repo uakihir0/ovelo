@@ -1871,6 +1871,84 @@ mod chain_probe {
 
     #[test]
     #[test]
+    fn vector_raster_size_alpha_probe() {
+        // Real-size raster dump (cont.1013): scan every plain-vector
+        // drawable, rasterize, and report size + alpha stats. Toolbar
+        // icons render as opaque white squares — if the raster corners
+        // are opaque or the bitmap is mostly opaque, the alpha chain
+        // inside render_vector is broken; if rasters are clean at 24px
+        // intrinsic, the defect is downstream (bitmap adoption or
+        // scaling in the host paint path).
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut n = 0;
+        let mut bad_corner = 0;
+        let mut bad_size = 0;
+        let mut mostly_opaque = 0;
+        for id in 0x7f080000u32..0x7f090000 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.depth == 0 && e.name == "vector") {
+                continue;
+            }
+            let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+            let Some((w, h, px)) = crate::jdk::vector::render_vector(rv, id) else { continue };
+            n += 1;
+            let total = (w * h) as usize;
+            let opaque = px.chunks(4).filter(|p| p[3] > 128).count();
+            let ratio = opaque as f32 / total.max(1) as f32;
+            let corner_a = px[3];
+            let (mut cr, mut cg, mut cb) = (0u32, 0u32, 0u32);
+            let mut cnt = 0u32;
+            for p in px.chunks(4) {
+                if p[3] > 128 { cr += p[0] as u32; cg += p[1] as u32; cb += p[2] as u32; cnt += 1; }
+            }
+            let (ar, ag, ab) = if cnt > 0 { (cr/cnt, cg/cnt, cb/cnt) } else { (0, 0, 0) };
+            if corner_a > 0 { bad_corner += 1; }
+            if w > 48 || h > 48 { bad_size += 1; }
+            if ratio > 0.7 { mostly_opaque += 1; }
+            if corner_a > 0 || w > 48 || ratio > 0.7 {
+                eprintln!("vec {id:#x} {:?}: {w}x{h} opaque={ratio:.2} corner_a={corner_a} avg_opaque_rgb=({ar},{ag},{ab})",
+                    res.entry_name(id));
+            }
+        }
+        eprintln!("vectors: {n} rendered, bad_corner={bad_corner} bad_size={bad_size} mostly_opaque={mostly_opaque}");
+        // Regression (cont.1013): no appcompat abc vector may rasterize
+        // as a mostly-opaque bitmap — the attribute-less full-viewport
+        // filler paths must stay transparent (they painted opaque black
+        // before the fill-default fix, turning toolbar icons into solid
+        // squares once tinted white).
+        assert!(n > 100, "expected the apk vector census to render");
+        // Filled-shape vectors (the m3 chip circle) legitimately exceed
+        // 0.7 opaque coverage — the regression target is the abc filler
+        // rect family, pinned directly below.
+        assert!(mostly_opaque <= 1, "only legitimately filled shapes may be mostly opaque");
+        let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+        let (w, h, px) = crate::jdk::vector::render_vector(rv, 0x7f08003e).expect("abc arrow renders");
+        let total = (w * h) as usize;
+        let opaque = px.chunks(4).filter(|p| p[3] > 128).count();
+        assert_eq!(px[3], 0, "abc_ic_arrow_drop_right corner must be transparent");
+        assert!(opaque * 2 < total, "abc_ic_arrow_drop_right must not be mostly opaque ({opaque}/{total})");
+    }
+
+    #[test]
+    fn arrow_drop_right_path_dump() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f08003eu32, 0x7f0800db] {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("{id:#x} d{} {} {}", e.depth, e.name, attrs.join(" "));
+            }
+        }
+    }
+
+    #[test]
     fn animated_vector_rasterizes_frame0() {
         // Regression: animated-vector drawables (material3 checkboxes,
         // toolbar icons) must rasterize their base vector statically —
@@ -1903,6 +1981,7 @@ mod chain_probe {
                 eprintln!("animated-vector {id:#x} {:?} -> NO RASTER", res.entry_name(id));
             }
         }
+
         eprintln!("animated-vectors: {rasterized}/{found} rasterized");
         // The material3 checkbox/radio family — the ones that render in
         // real app chrome — must all rasterize. avd_show/hide_password
