@@ -269,3 +269,6 @@ bisected instead of rediscovered.
 | `io.github.nyxar77.pulse` | 2026-12-09 | `c551f942` | dense 1550 colors (assets/io.github.nyxar77.pulse-wave113-c551f942.png) |
 | `anonvpn.anon_next.android` | 2026-12-09 | `c551f942` | dense 1365 colors (assets/anonvpn.anon_next.android-wave113-c551f942.png) |
 | `com.dtsykunov.pause` | 2026-12-09 | `c551f942` | dense 1341 colors (assets/com.dtsykunov.pause-wave113-c551f942.png) |
+| `io.github.choganhq.chogan` | 2026-12-09 | `cc7a755c` | dense 1502 colors (assets/io.github.choganhq.chogan-wave114-cc7a755c.png) |
+| `de.varengold.activeTAN` | 2026-12-09 | `cc7a755c` | dense 1489 colors (assets/de.varengold.activeTAN-wave114-cc7a755c.png) |
+| `v4lpt.vpt.c016.TPC` | 2026-12-09 | `cc7a755c` | dense 877 colors (assets/v4lpt.vpt.c016.TPC-wave114-cc7a755c.png) |
