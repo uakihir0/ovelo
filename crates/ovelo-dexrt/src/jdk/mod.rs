@@ -7012,11 +7012,19 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // `Cursor`/`SQLiteClosable` implement `Closeable` — kotlin's
         // `use`-extension close helpers reject anything else.
         "Landroid/database/Cursor;"
-        | "Landroid/database/MatrixCursor;"
-        | "Landroid/database/CursorWrapper;"
         | "Landroid/database/sqlite/SQLiteDatabase;"
         | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        // CursorWrapper/MatrixCursor implement the Cursor INTERFACE —
+        // without this edge a dex subclass like foxydroid's
+        // ObservableCursor fails `check-cast … -> Landroid/database/Cursor`
+        // and every cursor-loading list in the app dies in the loader.
+        "Landroid/database/CursorWrapper;" => {
+            &["Landroid/database/Cursor;", "Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        "Landroid/database/MatrixCursor;" => {
+            &["Landroid/database/Cursor;", "Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
         // Real hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram
         // extends SQLiteClosable — Room's cursor factory check-casts the
