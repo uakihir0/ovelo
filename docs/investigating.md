@@ -12002,3 +12002,24 @@ app class fluctuates with resolver state. Watchlist.
   rotation in the font pipeline, a deeper change. tunerly's vector
   triangles (path ops) would rotate correctly with just the wiring.
   Right-angle bitmap content could use exact pixel remaps.
+
+## cont.1013 — toolbar icon slabs ROOTED: vector fill-default was black, not transparent (2026-12-11)
+
+- Real-size vector raster census (228 vectors, now permanent probe
+  test `vector_raster_size_alpha_probe`): `abc_ic_arrow_drop_right_black_24dp`
+  rasterized 24x24 **fully opaque** — its XML carries a second path with
+  NO fillColor describing a full-viewport rect (`M0,0 L24,0 L24,24 Z`).
+  render_vector's "no fill + no stroke ⇒ black" fallback painted it
+  opaque; the appcompat white tint then turned the whole icon into the
+  solid white square slabs on toolbar buttons. On real Android an
+  attribute-less fill is transparent, so the filler rect is invisible.
+- FIX (jdk/vector.rs): fill default is now transparent — paths without
+  fillColor or strokeColor are not painted. Census after: no abc vector
+  mostly opaque; corner alpha correct. Regression assertions pin the
+  abc arrow corner alpha == 0 and coverage < 50%.
+- VISUAL (docs/evidence/keepassdx-entry-vectorfill-kpfn1.png): the
+  pencil/edit icon glyph now renders visibly; several slabs remain as
+  white-on-white glyphs — the scale/tint side of the icon pipeline is
+  the next thread (icons drawn filling the 48dp button instead of 24dp
+  centered, or tint rendering glyph-only-in-white).
+- 558+1 tests green.
