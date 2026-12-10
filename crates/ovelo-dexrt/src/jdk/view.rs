@@ -9517,6 +9517,12 @@ pub(crate) fn call(
         // this runtime does not materialize — null answers match a
         // theme without explicit cursor resources.
         "isHovered" => Some(Some(V::I32(0))),
+        // Fading edges are a scroll-glow rendering affordance this
+        // runtime does not paint; zero length is the correct answer
+        // when fading is disabled (the AOSP default for most widgets).
+        "getVerticalFadingEdgeLength" | "getHorizontalFadingEdgeLength" => {
+            Some(Some(V::I32(0)))
+        }
         "getLetterSpacing" => Some(Some(V::F32(0.0))),
         "getTextCursorDrawable" | "getDropDownBackground" => Some(Some(V::Ref(0))),
         "isFocusable" => Some(Some(pseudo_get(vm, this, P_FOCUSABLE).unwrap_or(V::I32(1)))),
