@@ -14906,3 +14906,22 @@ cont.5514 — autostarts truth comparison (diff 0.157 but empty content):
   (autostarts, libchecker, sdmaid, permission inspectors). Effort:
   medium-large (manifest cache scan + ResolveInfo/ActivityInfo
   materialization). Queued behind census pass-2 momentum.
+
+## cont.1143 — FragmentManagerViewModel NPE: HashMap lane already pinned, persistence means different lane
+
+collect.rs already pins the HashMap string-content-equality lane
+(hashmap_string_key_roundtrip_through_full_dispatch, cont.708) — yet
+the noteStateNotSaved NPE still fires in kpfn78. So the failure is NOT
+the lookup-miss lane: more likely the mViewModel field is never
+ASSIGNED because the dex attach path that sets it
+(FragmentManager.attachController → FragmentManagerViewModel
+creation/storage) never runs for the host-driven activity fragment
+manager, or the assignment targets a different manager instance than
+the one noteStateNotSaved runs on. NEXT: trace with OVELO_TRACE_FIELD
+on the mViewModel field write/read pair during the EntryActivity
+onResume crash; check whether attachController is ever invoked for
+the activity's support fragment manager in the host activity-drive
+lane. Alternative pragmatic lane: host-intercept noteStateNotSaved as
+a no-op (state-save bookkeeping is process-death correctness —
+irrelevant in this runtime) IF the trace shows the lane is not
+economically fixable; prefer the real assignment fix first.
