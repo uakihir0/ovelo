@@ -95537,3 +95537,27 @@ cont.5511 — visual-fidelity leaf catalog from truthv batch (waves 141-143):
       owed before trusting. (c) smsreply ovelo capture shows an extra
       checkbox the reference crops — a reminder that coverage-cap >
       coverage-ref can be CORRECT rendering, not noise.
+
+## cont.1117 — CTL measure structure decoded: the circular-collapse anatomy
+
+Layout 0x7f0c0024 structure (static): CoordinatorLayout 0dp
+(constraint-sized); AppBarLayout wrap_content; CollapsingToolbarLayout
+**match_parent** scrollFlags=19; inside it a FrameLayout match_parent
+collapseMode=parallax holding the icon pair (48dp fixed, 12dp margins)
+and a MaterialToolbar wrap_content collapseMode=pin. MEASDBG (kpfn72):
+first pass height spec UNSPECIFIED, second pass AT_MOST 64 — the 64 is
+self-referential: AppBar wrap height = max child height; CTL
+match_parent inherits circularly; the only non-circular seed is the
+wrap Toolbar (~64). In real Android the tall expanded height must
+come from somewhere else — candidates: (a) CollapsingToolbarLayout's
+dex onMeasure has special logic for scroll flags (it measures the
+parallax content fully and the expanded height is content-driven);
+(b) the FrameLayout content (icons at 48+24margins=72) seeds more;
+(c) expandedTitleMargin/minHeight attrs on the CTL not yet read.
+Neither yields the production ~300px header from the static attrs —
+so the dex CTL onMeasure logic itself must be the expansion driver.
+NEXT: read whether the material CTL class has a dex onMeasure override
+in the apk (tablayout_onmeasure_presence_probe pattern), and trace
+what it computes — the host measure lane may need to honor
+scrollFlags=19 (scroll|exitUntilCollapsed snap?) semantics where the
+expanded height is the full measured content before collapse offsets.

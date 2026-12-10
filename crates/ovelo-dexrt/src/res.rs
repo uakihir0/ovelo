@@ -2306,6 +2306,14 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1117: CTL layout 0x7f0c0024 full element dump with depth
+        // structure — what are the root heights?
+        if let Some(els) = res.document(0x7f0c0024) {
+            for e in els.iter().take(40) {
+                let keys: Vec<String> = e.attrs.iter().filter(|a| a.name.contains("layout_height") || a.name.contains("layout_width") || a.name=="id" || a.name=="layout_scrollFlags" || a.name=="layout_collapseMode").map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("ctllay d{} {} {}", e.depth, e.name, keys.join(" "));
+            }
+        }
         // cont.1114: follow style 0x7f120143 android:background full chain
         // to its terminal, mimicking what the runtime style arm should do.
         {
