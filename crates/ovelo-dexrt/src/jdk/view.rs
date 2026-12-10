@@ -1955,6 +1955,11 @@ fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32>
     themed_color_resource(res, vm.theme_id, Some(overlay), color_res, 0)
 }
 
+/// treedbg diagnostic access to the transfer-lane output (cont.1256).
+pub fn xfer_probe(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    view_content_image(vm, h, true)
+}
+
 pub(crate) fn view_content_image(
     vm: &Vm,
     h: u32,
@@ -4108,7 +4113,33 @@ fn image_pixels_at(
                     );
                 }
             }
-            let direct_bitmap = match vm.heap.get(h) {
+            // BitmapDrawable contract first (cont.1256): the drawable's
+            // content is exactly its mBitmap — resource-load-time
+            // P_BITMAP_SLOT bindings can hold a foreign raster (the
+            // toolbar padlock contamination) while the real bitmap sits
+            // in the instance field. Try the mBitmap/mBitmapState.mBitmap
+            // chain before every other extraction lane.
+            let bd_bitmap = if vm.extends_named(&class_of(vm, V::Ref(h)), "BitmapDrawable") {
+                let direct_field = vm.get_object_field(h, "Landroid/graphics/drawable/BitmapDrawable;", "mBitmap");
+                let via_state = vm
+                    .get_object_field(h, "Landroid/graphics/drawable/BitmapDrawable;", "mBitmapState")
+                    .and_then(|st| match st {
+                        V::Ref(sh) if sh != 0 => {
+                            vm.get_object_field(sh, "Landroid/graphics/drawable/BitmapDrawable$BitmapState;", "mBitmap")
+                        }
+                        _ => None,
+                    });
+                direct_field.or(via_state).and_then(|bm| {
+                    if matches!(bm, V::Ref(bh) if bh != 0) {
+                        super::android::bitmap_pixels(vm, bm)
+                    } else {
+                        None
+                    }
+                })
+            } else {
+                None
+            };
+            let direct_bitmap = bd_bitmap.or_else(|| match vm.heap.get(h) {
                 Some(Obj::Host {
                     state: HostState::Bitmap { w, h, rgba },
                     ..
@@ -4119,7 +4150,7 @@ fn image_pixels_at(
                     Some((*w, *h, rgba.clone()))
                 }
                 _ => None,
-            };
+            });
             direct_bitmap
                 .or_else(|| {
                     // The host raster bound at resource-load time is the

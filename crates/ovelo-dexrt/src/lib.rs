@@ -28,6 +28,7 @@ pub use jdk::{
     P_META, P_TARGET,
 };
 pub use jdk::android::bitmap_pixels as dbg_bitmap_pixels;
+pub use jdk::view::xfer_probe as dbg_xfer_probe;
 pub use jdk::view::dex_view_frame_parts as dbg_view_frame_parts;
 pub use jdk::class_of as dbg_class_of_v;
 pub use value::{CanvasOp, PaintState, PathCmd};
