@@ -1,0 +1,24 @@
+dev.randombits.intervaltimer 267
+com.forrestguice.suntimeswidget 294 wizard-unlocked
+fr.dzx.audiosource 246
+org.ecos.logic.flip_a_coin 0
+com.aerotoad.thud 0
+org.projectmaxs.transport.xmpp 0
+de.devmil.muzei.bingimageofthedayartsource 0
+agrigolo.chubbyclick 344
+eu.quelltext.counting 2525
+com.rascarlo.aurdroid 228 wizard-unlocked
+com.sunilpaulmathew.debloater 759
+com.zoffcc.applications.aod 763
+com.urbandroid.dontkillmyapp 492
+org.vpilo.babymonitor 215
+com.kanedias.vanilla.lyrics 235
+xyz.iridiumion.plucklockex 294
+io.github.domi04151309.home 7334
+org.covolunablu.marswallpaper 1533 wizard-unlocked
+com.vanaccess.bms 407
+com.darshancomputing.BatteryIndicator 483 wizard-unlocked
+org.droidupnp 279
+io.github.akarimarisa.tumblrdownloader 830 wizard-unlocked
+com.jkuester.unlauncher 204
+io.github.rastislavpapp.justopenlinksinabrowser 266
