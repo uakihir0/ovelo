@@ -14796,3 +14796,29 @@ VIEWDBG), plus print P_IMAGE Ref-desc for imageviews whose src is not
 I32 (the pair members may carry drawable refs rather than res ids).
 This is the sharpest open question: where do the inflated pair and
 their FrameLayout go?
+
+## cont.1124 — BREAKTHROUGH: the entry detail renders CORRECTLY at dump 77, then a rebuild breaks it
+
+kpfn71 dump 77: the entry detail screen is CORRECT — AppBarLayout
+(0,0,360,136) EXPANDED, CTL 136, FrameLayout 136, the icon pair at
+frame (156,76,204,124) — EXACTLY the kicker's reference frame — with
+src=slash/key. At dump 78 the AppBar is a DIFFERENT instance
+(h336xxxxx family vs h27xxx) at 64px collapsed. So the correct
+expanded tree is built first and then DESTROYED/REPLACED by a broken
+regeneration — this reframes the entire CTL problem: it is NOT a
+measure-computation bug at root, but a tree-regeneration bug. The
+collapsed generation measures 64 because of whatever differs in the
+rebuild (fewer/different children, missing padding resolution, or a
+different layout). THE SHARPEST QUESTIONS NOW: (1) what triggers the
+rebuild between dumps 77 and 78 — fragment re-transaction, data-load
+callback, or the input script cascade; (2) does the final collapsed
+generation inflate from the same layout — if yes, why do its children
+differ (LinearLayout+RecyclerView vs FrameLayout+pair); (3) is the
+77-generation the SAME screen or a transient — check dump 76/77 text
+content for NestedEntry. Probes: grep the kpfn71 log around the 77/78
+boundary for fragment/transaction/attach lines; print dump 76 and 77
+root/child summaries. If the rebuild is dex-driven and correct in
+production, then the divergence is in WHAT the rebuild inflates —
+possibly the fragment re-inflating with a different (broken) layout
+variant or the include-merge lane dropping content on the second
+inflation.
