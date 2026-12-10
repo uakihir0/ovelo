@@ -2641,6 +2641,12 @@ pub(crate) fn call(
             "getResolution" => Some(Some(V::F32(0.01))),
             "getPower" => Some(Some(V::F32(0.1))),
             "getMinDelay" => Some(Some(V::I32(20_000))),
+            // REPORTING_MODE_CONTINUOUS (0) — the emulated motion
+            // sensors stream continuously, which is what real
+            // accel/gyro hardware answers.
+            "getReportingMode" => Some(Some(V::I32(0))),
+            "getFifoMaxEventCount" | "getFifoReservedEventCount" => Some(Some(V::I32(0))),
+            "isWakeUpSensor" | "isDynamicSensor" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/hardware/SensorEvent;" {
@@ -2815,6 +2821,12 @@ pub(crate) fn call(
             // the contract answer and callers branch on it.
             "getBestProvider" => Some(Some(V::Ref(0))),
             "addGpsStatusListener" | "addNmeaListener" => Some(Some(V::I32(0))),
+            // No GNSS hardware exists on this host — null is the
+            // contract answer for devices without a GNSS chipset.
+            // No GNSS hardware exists on this host — null/0 are the
+            // contract answers for devices without a GNSS chipset.
+            "getGnssHardwareModelName" => Some(Some(V::Ref(0))),
+            "getGnssYearOfHardware" => Some(Some(V::I32(0))),
             "getLastKnownLocation" | "getCurrentLocation" | "getLastLocation" => Some(Some(V::Ref(0))),
             "requestLocationUpdates" | "removeUpdates" | "remove"
             | "registerGnssStatusCallback" | "unregisterGnssStatusCallback" => Some(None),
@@ -3561,7 +3573,32 @@ pub(crate) fn call(
                 Some(Some(V::I32(v)))
             }
             "isCharging" => Some(Some(V::I32(1))),
+            // Same property ids as getIntProperty but 64-bit — capacity
+            // dominates reads here too.
+            "getLongProperty" => {
+                let prop = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let v: i64 = match prop {
+                    1 => 87,
+                    2 => 4000000,
+                    5 => 30000000,
+                    _ => 0,
+                };
+                Some(Some(V::I64(v)))
+            }
+            // AOSP answers -1 when the device cannot estimate — honest
+            // for a host with no real charge-rate telemetry.
+            "computeChargeTimeRemaining" => Some(Some(V::I64(-1))),
             _ => return Ok(None),
+        }
+    } else if class == "Landroid/app/PictureInPictureParams$Builder;" {
+        match name {
+            // Fluent builder — every setter returns the receiver; build
+            // mints a params object. PiP never engages on this host, so
+            // the params content is inert either way.
+            "<init>" => Some(None),
+            "build" => Some(Some(host(vm, "Landroid/app/PictureInPictureParams;", HostState::Empty))),
+            _ if name.starts_with("set") => Some(Some(args[0])),
+            _ => None,
         }
     } else if class == "Landroid/os/VibratorManager;" {
         match name {
