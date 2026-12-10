@@ -9178,9 +9178,15 @@ pub(crate) fn call(
         match name {
             "<init>" => {
                 // (id, name, importance) — the constructor's importance is
-                // the initial value getImportance must read back.
-                if let (Some(v), V::Ref(this)) = (args.get(3).copied(), args[0]) {
-                    pseudo_set(vm, this, P_NOTIF_IMPORTANCE, V::I32(i32v(v)));
+                // the initial value getImportance must read back; the id
+                // keys the manager-side channel registry.
+                if let V::Ref(this) = args[0] {
+                    if let Some(v) = args.get(3).copied() {
+                        pseudo_set(vm, this, P_NOTIF_IMPORTANCE, V::I32(i32v(v)));
+                    }
+                    if let Some(idv) = args.get(1).copied() {
+                        pseudo_set(vm, this, P_DATA2, idv);
+                    }
                 }
                 Some(None)
             }
@@ -9201,7 +9207,12 @@ pub(crate) fn call(
             | "setName"
             | "setBypassDnd"
             | "setShowBadge" => Some(None),
-            "getId" | "getName" | "getDescription" => Some(Some(jstr(vm, ""))),
+            "getId" => Some(Some(match args[0] {
+                V::Ref(this) => pseudo_get(vm, this, P_DATA2).unwrap_or_else(|| jstr(vm, "")),
+                _ => jstr(vm, ""),
+            })),
+            "getName" | "getDescription" => Some(Some(jstr(vm, ""))),
+            "isBlocked" => Some(Some(V::I32(0))),
             "getImportance" => Some(Some(match args[0] {
                 V::Ref(this) => pseudo_get(vm, this, P_NOTIF_IMPORTANCE).unwrap_or(V::I32(3)),
                 _ => V::I32(3),
@@ -9247,10 +9258,61 @@ pub(crate) fn call(
                 Some(None)
             }
             "areNotificationsEnabled" => Some(Some(V::I32(1))),
+            "createNotificationChannel" => {
+                // Register by channel id — areNotificationsBlocked-/
+                // importance-poling apps (smsloc) read the SAME object
+                // back through getNotificationChannel and NPE on the
+                // platform-impossible null.
+                if let Some(V::Ref(ch)) = args.get(1).copied().or_else(|| args.get(2).copied()) {
+                    if ch != 0 {
+                        let id = pseudo_get(vm, ch, P_DATA2)
+                            .and_then(|v| sv(vm, v))
+                            .unwrap_or_default();
+                        if !id.is_empty() {
+                            vm.notif_channels.insert(id, ch);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getNotificationChannel" => {
+                let want = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let hit = vm.notif_channels.get(&want).copied().unwrap_or(0);
+                Some(Some(V::Ref(hit)))
+            }
+            "createNotificationChannelGroup" => {
+                if let Some(V::Ref(g)) = args.get(1).copied().or_else(|| args.get(2).copied()) {
+                    if g != 0 {
+                        let id = pseudo_get(vm, g, P_DATA2)
+                            .and_then(|v| sv(vm, v))
+                            .unwrap_or_default();
+                        if !id.is_empty() {
+                            vm.notif_channels.insert(format!("g:{id}"), g);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getNotificationChannelGroup" => {
+                let want = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let hit = vm.notif_channels.get(&format!("g:{want}")).copied().unwrap_or(0);
+                Some(Some(V::Ref(hit)))
+            }
+            "deleteNotificationChannel" => {
+                let want = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                if !want.is_empty() {
+                    vm.notif_channels.remove(&want);
+                }
+                Some(None)
+            }
             // Android never returns null here — an empty list when no
             // channels exist. Tusky iterates the result unconditionally
             // in Application.onCreate and NPEs on a null stub.
-            "getNotificationChannels" | "getNotificationChannelGroups" => Some(Some(host(
+            "getNotificationChannels" => {
+                let vals: Vec<V> = vm.notif_channels.values().map(|h| V::Ref(*h)).collect();
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vals))))
+            }
+            "getNotificationChannelGroups" => Some(Some(host(
                 vm,
                 "Ljava/util/ArrayList;",
                 HostState::List(vec![]),

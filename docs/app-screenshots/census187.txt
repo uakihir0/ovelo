@@ -1,0 +1,24 @@
+com.colnix.fta 567
+com.byterdevs.rsswidget 231 wizard-unlocked
+de.cyberit.wasgeht 2470
+com.emmanuelmess.itsdicey 388
+com.kepat.unscopemydata 242
+io.jozo.prayerbook 1970
+com.odnovolov.forgetmenot 240
+io.github.an_dr_eas_k.ncphotowidget 0
+com.dosse.airpods 278
+io.github.wandomium.smsloc 418 wizard-unlocked
+systems.sieber.remotespotlight 270
+de.maniac103.squeezeclient 709
+com.averi.worldscribe 583
+uk.co.bitethebullet.android.token 264
+io.github.folderlogs 287
+org.cry.otp 182
+com.mrsep.ttlchanger 705
+com.anysoftkeyboard.languagepack.dutch_oss 1136
+com.oml.recordtimedroid 251
+org.secuso.privacyfriendlydicer 706 wizard-unlocked
+com.example.barcodescanner 417 wizard-unlocked
+ar.kevinroberts.nicotind 17639
+de.niendo.ImapNotes3 239 wizard-unlocked
+com.paultirk.yatoo 477
