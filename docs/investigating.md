@@ -16587,3 +16587,14 @@ NEXT concrete step: read the shape rasterization in vector.rs (the
 drawable_bitmap path for <shape> elements) — assert in a unit test
 that an oval shape raster has transparent corners; expect it to FAIL;
 fix by rasterizing the ellipse geometry.
+||||||| e246f729
+
+## cont.5500 — BitmapRegionDecoder verified + emulator assessment (2026-12-10)
+
+- worldmap probe: decodeRegion stubs 539→0, full lifecycle completes.
+  Colors stay 202 because tile-canvas rasterization is the gfx lane's
+  leaf — the decoder leaf itself is resolved.
+- Emulator baseline (tasks 17/18) assessed BLOCKED: disk physically
+  full (631Mi free of 123Gi) — a system image cannot even fit. Deferred
+  with exact requirement: ~4GB free disk. Truth-corpus comparisons
+  (358 pairs) remain the quantitative-fidelity instrument.

@@ -275,3 +275,7 @@ bisected instead of rediscovered.
 | `eu.quelltext.counting` | 2026-12-09 | `ec17273c` | dense 2485 colors (assets/eu.quelltext.counting-wave115-ec17273c.png) |
 | `de.qso.again` | 2026-12-09 | `ec17273c` | dense 907 colors (assets/de.qso.again-wave115-ec17273c.png) |
 | `com.kunzisoft.keyboard.switcher` | 2026-12-09 | `ec17273c` | dense 897 colors (assets/com.kunzisoft.keyboard.switcher-wave115-ec17273c.png) |
+| `de.nellessen.usercontrolleddecryptionoperations` | 2026-12-09 | `9fe3a1d6` | dense 6781 colors (assets/de.nellessen.usercontrolleddecryptionoperations-wave116-9fe3a1d6.png) |
+| `com.redblaster.hsl.main` | 2026-12-09 | `9fe3a1d6` | dense 1256 colors (assets/com.redblaster.hsl.main-wave116-9fe3a1d6.png) |
+| `com.github.siggel.coordinatejoker` | 2026-12-09 | `9fe3a1d6` | dense 972 colors (assets/com.github.siggel.coordinatejoker-wave116-9fe3a1d6.png) |
+| `xyz.stignarnia.shelfly` | 2026-12-09 | `9fe3a1d6` | REGRESSION SUSPECT: best 478 -> 107 (assets/xyz.stignarnia.shelfly-wave116-9fe3a1d6-regressed.png) |

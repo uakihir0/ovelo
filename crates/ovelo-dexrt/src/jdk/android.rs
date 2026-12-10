@@ -21395,6 +21395,124 @@ fn graphics_call(
                 None => Some(V::Ref(0)),
             })
         }
+        // BitmapRegionDecoder — tile-based viewers (sigseg worldmap:
+        // 539 stub hits/wave) decode huge bitmaps per visible rect.
+        // Decode-once-crop-per-call produces spec-equal output bitmaps;
+        // only the memory profile differs from real region decoding.
+        ("Landroid/graphics/BitmapRegionDecoder;", "newInstance") => {
+            let bytes = match args.first().copied() {
+                Some(V::Ref(h)) if h != 0 => {
+                    if matches!(vm.heap.get(h), Some(Obj::Array { .. })) {
+                        match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().map(|v| i32v(*v) as u8).collect::<Vec<u8>>()
+                            }
+                            _ => stream_bytes(vm, h),
+                        }
+                    } else {
+                        stream_bytes(vm, h)
+                    }
+                }
+                other => sv(vm, other.unwrap_or(V::Ref(0)))
+                    .map(|p| std::fs::read(io::fspath(vm, &p)).unwrap_or_default())
+                    .unwrap_or_default(),
+            };
+            if let Ok(img) = image::load_from_memory(&bytes) {
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                Some(Some(host(
+                    vm,
+                    "Landroid/graphics/BitmapRegionDecoder;",
+                    HostState::Bitmap {
+                        w,
+                        h,
+                        rgba: std::rc::Rc::new(rgba.into_raw()),
+                    },
+                )))
+            } else {
+                Some(Some(V::Ref(0)))
+            }
+        }
+        ("Landroid/graphics/BitmapRegionDecoder;", "getWidth") => {
+            let w = match args.first().copied() {
+                Some(V::Ref(hd)) => match vm.heap.get(hd) {
+                    Some(Obj::Host {
+                        state: HostState::Bitmap { w, .. },
+                        ..
+                    }) => *w as i32,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Some(Some(V::I32(w)))
+        }
+        ("Landroid/graphics/BitmapRegionDecoder;", "getHeight") => {
+            let hd = match args.first().copied() {
+                Some(V::Ref(hd)) => match vm.heap.get(hd) {
+                    Some(Obj::Host {
+                        state: HostState::Bitmap { h, .. },
+                        ..
+                    }) => *h as i32,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Some(Some(V::I32(hd)))
+        }
+        ("Landroid/graphics/BitmapRegionDecoder;", "decodeRegion") => {
+            // rect is the first object arg after the receiver — pull
+            // edges through rect_edges.
+            let (sw, sh, src) = match args.first().copied() {
+                Some(V::Ref(hd)) => match vm.heap.get(hd) {
+                    Some(Obj::Host {
+                        state: HostState::Bitmap { w, h, rgba },
+                        ..
+                    }) => (*w, *h, rgba.clone()),
+                    _ => (0, 0, std::rc::Rc::new(vec![])),
+                },
+                _ => (0, 0, std::rc::Rc::new(vec![])),
+            };
+            let rect_h = args.iter().find_map(|a| match a {
+                V::Ref(h) if *h != 0 => {
+                    if class_of(vm, *a) == "Landroid/graphics/Rect;" {
+                        Some(*h)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            });
+            let (l, t, r, b) = rect_h
+                .map(|rh| rect_edges(vm, rh))
+                .unwrap_or((0, 0, sw as i32, sh as i32));
+            let (l, t) = (l.clamp(0, sw as i32) as u32, t.clamp(0, sh as i32) as u32);
+            let (r, b) = (r.clamp(0, sw as i32) as u32, b.clamp(0, sh as i32) as u32);
+            let (cw, ch) = (r.saturating_sub(l), b.saturating_sub(t));
+            if cw == 0 || ch == 0 || sw == 0 {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let mut out = vec![0u8; (cw * ch * 4) as usize];
+            for y in 0..ch {
+                let srow = ((t + y) * sw + l) * 4;
+                let drow = (y * cw) * 4;
+                let len = (cw * 4) as usize;
+                if (srow as usize + len) <= src.len() {
+                    out[drow as usize..drow as usize + len]
+                        .copy_from_slice(&src[srow as usize..srow as usize + len]);
+                }
+            }
+            Some(Some(host(
+                vm,
+                "Landroid/graphics/Bitmap;",
+                HostState::Bitmap {
+                    w: cw,
+                    h: ch,
+                    rgba: std::rc::Rc::new(out),
+                },
+            )))
+        }
+        ("Landroid/graphics/BitmapRegionDecoder;", "recycle") => Some(None),
+        ("Landroid/graphics/BitmapRegionDecoder;", "isRecycled") => Some(Some(V::I32(0))),
         ("Landroid/graphics/BitmapFactory;", "decodeFile") => {
             let path = sv(vm, args[0]).unwrap_or_default();
             let bytes = std::fs::read(io::fspath(vm, &path)).unwrap_or_default();
