@@ -16055,3 +16055,6 @@ cont.1212 (title-duplication anatomy): kpfn132 treedbg — the small top title i
 
 
 cont.1213 (title-duplication dex truth): METHDBG probe kpfn139 — BOTH CollapsingToolbarLayout.setTitle AND Toolbar.setTitle fire (plus setTitleCollapseMode on the CTL). Production hides the toolbar TextView title in expanded state through the material collapse logic (dex-side, driven by the expansion fraction/OnOffsetChanged lane which is unwired in ovelo). No host-side shortcut is faithful; the correct fix stays the CTL expansion-fraction wiring. Deprioritized as cosmetic relative to remaining lanes: copy-icon tint, OTP ring, URI lanes, framework-attr remaining gaps, the 0x44000000 corruption trace, residual single white-flood census hit.
+
+
+cont.1214 (0x44000000 hypothesis): as little-endian float bits 0x44000000 = 512.0f — the garbage res id is plausibly a DIMENSION value (float bits) misinterpreted as a resource reference somewhere in the typed-value decode chain (complexToFloat inputs vs raw data confusion), not a real resource id at all. Trace target: which callsite hands it to drawable_for_res — the drawdbg print context lines around the placeholder hit in kpfn136.
