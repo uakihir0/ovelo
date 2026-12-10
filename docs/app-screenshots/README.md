@@ -19,6 +19,7 @@ bisected instead of rediscovered.
 | Package | Date | Git hash | State |
 | `com.otpextractor.secureotp` | 2026-12-10 | `e2983fec` | rich 1752 colors — census zero was probe-collision artifact, re-probe confirms dense rendering (assets/secureotp-rich-e2983fec.png) |
 | `nya.kitsunyan.foxydroid` | 2026-12-10 | `f30af99d2` | **APP LIST RESTORED** — full F-Droid index chain works end-to-end: 18.6MB download, jar signature verification (verify_v1), jackson parse, sqlite merge, validation, commit (5116 products), list renders with icons/versions/descriptions (nya.kitsunyan.foxydroid/list-restored-f30af99d2.png) |
+| `com.thirtydegreesray.openhub` | 2026-12-11 | `pending-overload-fix` | login screen renders after reference-aware overload resolution fixed greenDAO schema creation (was: crash in onCreate, zero tables) (com.thirtydegreesray.openhub-login-overload-fix.png) |
 |---------|------|----------|-------|
 | sweep-2026-12-06 (87 apps) | 2026-12-06 | `b5dcac15` | full-store launch sweep: 58 PASS / 21 PARTIAL / 8 FAIL — see `sweep-2026-12-06/README.md` + `results.txt` + per-app JPEGs |
 | `org.schabi.kiba` | 2026-12-09 | `ea9b4bdb` | game board renders — green piece grid in cross formation + red capture markers; custom-drawn board correct |
@@ -474,3 +475,6 @@ bisected instead of rediscovered.
 | `com.wagebit.app` | 2026-12-10 | `293a08b94` | dense 1219 colors (assets/com.wagebit.app-wave182-293a08b94.png) |
 | `de.markusfisch.android.screentime` | 2026-12-10 | `293a08b94` | dense 673 colors (assets/de.markusfisch.android.screentime-wave182-293a08b94.png) |
 | `com.rechnen.app` | 2026-12-10 | `293a08b94` | dense 635 colors (assets/com.rechnen.app-wave182-293a08b94.png) |
+| `org.billthefarmer.accordion` | 2026-12-10 | `c9f8bcd3c` | dense 18499 colors (assets/org.billthefarmer.accordion-wave183-c9f8bcd3c.png) |
+| `codes.swistak.batterymonitor` | 2026-12-10 | `c9f8bcd3c` | dense 1618 colors (assets/codes.swistak.batterymonitor-wave183-c9f8bcd3c.png) |
+| `dev.margani.ghest` | 2026-12-10 | `c9f8bcd3c` | dense 880 colors (assets/dev.margani.ghest-wave183-c9f8bcd3c.png) |

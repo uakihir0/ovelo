@@ -6398,11 +6398,17 @@ impl Vm {
             .map(|av| {
                 av.iter()
                     .map(|v| match v {
-                        V::I64(_) => 'J',
-                        V::F64(_) => 'D',
-                        _ => '.',
+                        V::I64(_) => "J".to_string(),
+                        V::F64(_) => "D".to_string(),
+                        // The overload pick is reference-type-aware — the
+                        // cache key must carry the runtime class or a
+                        // SQLiteDatabase call would poison the entry for
+                        // a later Database call of the same shape.
+                        &V::Ref(h) if h != 0 => format!("R{:x}", self.heap.class_of(h).unwrap_or(0)),
+                        _ => ".".to_string(),
                     })
-                    .collect::<String>()
+                    .collect::<Vec<_>>()
+                    .join("|")
             })
             .unwrap_or_else(|| nslots.to_string());
         let key = (class_idx, name.to_string(), pat);
@@ -6410,26 +6416,59 @@ impl Vm {
             return Ok(*hit);
         }
         let mut out = None;
-        for _ in 0..64 {
-            let Some((cg, def)) = self.def_loc_of(class_idx) else {
-                if cfg!(debug_assertions) || std::env::var("OVELO_OPSDBG").is_ok() {
-                    eprintln!("[chainwalk-dead] ci={class_idx:#x} name={name}");
+        // Two phases: exact reference-type matches anywhere on the chain
+        // beat legacy first-shape-fits — greenDAO's helper pair overrides
+        // `onCreate(Database)` in the child and `onCreate(SQLiteDatabase)`
+        // in the parent, and the child hit otherwise shadows the correct
+        // parent overload (cont.1306 openhub: schema creation silently
+        // dead because the raw SQLiteDatabase flowed into the wrapper
+        // overload).
+        for exact_pass in [true, false] {
+            let mut ci = class_idx;
+            for _ in 0..64 {
+                let Some((cg, def)) = self.def_loc_of(ci) else {
+                    if cfg!(debug_assertions) || std::env::var("OVELO_OPSDBG").is_ok() {
+                        eprintln!("[chainwalk-dead] ci={ci:#x} name={name}");
+                    }
+                    break;
+                };
+                let sup = def.superclass_idx;
+                let desc = self.type_desc_of(cg)?;
+                let hit = if exact_pass {
+                    self.find_method_by_name_mode(&desc, name, nslots, args, true)?
+                } else {
+                    self.find_method_by_name(&desc, name, nslots, args)?
+                };
+                if let Some(m) = hit {
+                    out = Some(m);
+                    break;
                 }
-                break;
-            };
-            let sup = def.superclass_idx;
-            let desc = self.type_desc_of(cg)?;
-            if let Some(m) = self.find_method_by_name(&desc, name, nslots, args)? {
-                out = Some(m);
+                if sup == u32::MAX {
+                    break;
+                }
+                ci = gx(gd(cg), sup);
+            }
+            if out.is_some() {
                 break;
             }
-            if sup == u32::MAX {
-                break;
-            }
-            class_idx = gx(gd(cg), sup);
         }
         self.named_chain_cache.borrow_mut().insert(key, out);
         Ok(out)
+    }
+
+    /// Runtime class descriptor of a heap object — host objects report
+    /// their `desc` (`Landroid/database/sqlite/SQLiteDatabase;`), dex
+    /// instances their class's descriptor, strings/throwables the
+    /// obvious mirrors. Powers reference-aware overload resolution.
+    pub(crate) fn runtime_desc_of(&self, h: u32) -> Option<String> {
+        match self.heap.get(h)? {
+            Obj::Instance { class_idx, .. } => self.type_desc_of(*class_idx).ok(),
+            Obj::Host { desc, .. } => Some(desc.clone()),
+            Obj::Str(_) => Some("Ljava/lang/String;".to_string()),
+            Obj::Class { .. } => Some("Ljava/lang/Class;".to_string()),
+            Obj::Throwable { descriptor, .. } => Some(descriptor.clone()),
+            Obj::Array { elem, .. } => Some(format!("[{elem}")),
+        }
     }
 
     /// First method `name` on `class_desc` whose params occupy exactly
@@ -6445,12 +6484,29 @@ impl Vm {
         nslots: usize,
         args: Option<&[V]>,
     ) -> Result<Option<GIdx>> {
+        self.find_method_by_name_mode(class_desc, name, nslots, args, false)
+    }
+
+    /// `exact_only` restricts the pick to candidates whose reference
+    /// params exactly match the argument runtime classes — the first
+    /// pass of overload resolution; the fallback pass permits the
+    /// legacy first-shape-fit.
+    fn find_method_by_name_mode(
+        &self,
+        class_desc: &str,
+        name: &str,
+        nslots: usize,
+        args: Option<&[V]>,
+        exact_only: bool,
+    ) -> Result<Option<GIdx>> {
         let Some(&(di, def_i)) = self.defs.get(class_desc) else {
             return Ok(None);
         };
         let d = &self.dexes[di];
         let def = &d.class_defs()[def_i];
         let cd = d.class_data_rc(def)?;
+        let mut first_shape_fit: Option<GIdx> = None;
+        let mut exact_hit: Option<GIdx> = None;
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             let mid = d.method(m.method_idx)?;
             if &*d.string_rc(mid.name_idx)? != name {
@@ -6483,10 +6539,45 @@ impl Vm {
                 if !fits {
                     continue;
                 }
+                // Reference-type-aware overload pick: same-shape overloads
+                // (`onCreate(SQLiteDatabase)` vs `onCreate(Database)` —
+                // greenDAO's DatabaseOpenHelper pair) are indistinguishable
+                // by slot shape, and picking the interface overload hands
+                // the raw framework object to guest code that treats it as
+                // the wrapper — every interface call then dies in the host
+                // surface. Prefer the candidate whose reference params
+                // exactly match the argument runtime classes; fall back to
+                // the first shape-fit when nothing matches exactly.
+                let exact = ptypes.iter().zip(av.iter()).all(|(ty, a)| {
+                    if ty.starts_with('L') || ty.starts_with('[') {
+                        match a {
+                            V::Ref(0) => true, // null fits every reference type
+                            V::Ref(h) => self
+                                .runtime_desc_of(*h)
+                                .map(|rd| rd == *ty)
+                                .unwrap_or(false),
+                            _ => true,
+                        }
+                    } else {
+                        true
+                    }
+                });
+                if exact {
+                    return Ok(Some(gx(di, m.method_idx)));
+                }
+                if first_shape_fit.is_none() {
+                    first_shape_fit = Some(gx(di, m.method_idx));
+                }
+                continue;
             }
+            // No-arg-profile lookups (existence probes) take the first
+            // shape match — exactness is meaningless without args.
             return Ok(Some(gx(di, m.method_idx)));
         }
-        Ok(None)
+        if exact_only {
+            return Ok(None);
+        }
+        Ok(first_shape_fit)
     }
 
     /// Whether `class_desc` declares a method named `name` at all —
