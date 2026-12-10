@@ -3057,6 +3057,28 @@ pub(crate) fn call(
             "newProvider" => Some(Some(host(vm, "Ljava/security/Provider;", HostState::Empty))),
             _ => None,
         }
+    } else if class == "Landroid/database/DatabaseUtils;" {
+        match name {
+            // Spec-exact escaping: single quotes doubled, wrapped in
+            // quotes. Apps build raw SQL through this constantly.
+            "sqlEscapeString" => {
+                let raw = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                Some(Some(jstr(vm, &format!("'{}'", raw.replace('\'', "''")))))
+            }
+            "appendEscapedSQLString" => {
+                // appendEscapedSQLString(StringBuilder, sql) — mutate the
+                // builder in place through the standard append path.
+                let sb = args.first().copied().unwrap_or(V::Ref(0));
+                let raw = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let esc = format!("'{}'", raw.replace('\'', "''"));
+                if let V::Ref(sbh) = sb {
+                    let ev = jstr(vm, &esc);
+                    let _ = vm.call_virtual_direct(sbh, "append", &[ev]);
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/database/sqlite/SQLiteQueryBuilder;" {
         // Query-string builder — the WHERE clause accumulates through
         // appendWhere/appendWhereEscapeString with AND joining, the way
@@ -9706,6 +9728,31 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 0
             },
         ))),
+        // MediaPlayer.create(context, uri[, ...]) — the one-shot factory
+        // most sound-effect users actually call; it is setDataSource +
+        // prepare fused. Without it the static resolved nowhere and the
+        // stub handed back null (6 hits/wave in the census mine).
+        "create" if class == "Landroid/media/MediaPlayer;" => {
+            let mp = host(vm, class, HostState::Empty);
+            // static: args[0]=context, args[1]=uri/resId (+ optional
+            // holder/attrs). String/Uri sources resolve through the same
+            // media_uri_path mapping setDataSource uses; resId sources
+            // synthesize the android.resource path form.
+            // resId sources would need raw-resource extraction; leaving
+            // the player empty degrades to silence instead of crashing.
+            let path = match args.get(1).copied() {
+                Some(V::I32(_)) => None,
+                other => sv(vm, other.unwrap_or(V::Ref(0)))
+                    .and_then(|uri| media_uri_path(vm, &uri)),
+            };
+            if let (V::Ref(mh), Some(path)) = (mp, path) {
+                let duration = audio_file_duration_ms(vm, &path).unwrap_or(0) as i64;
+                pseudo_set(vm, mh, P_AUDIO_BUFFER_SIZE, V::I64(duration));
+                let pv = jstr(vm, &path);
+                pseudo_set(vm, mh, P_DATA, pv);
+            }
+            Some(Some(mp))
+        }
         "setDataSource" if class == "Landroid/media/MediaPlayer;" => {
             let path = if args.len() >= 3 {
                 sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
@@ -19781,10 +19828,14 @@ fn graphics_call(
         ("Landroid/graphics/fonts/Font$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
         }
-        ("Landroid/graphics/fonts/Font;", "getStyle")
-        | ("Landroid/graphics/fonts/Font;", "getWeight")
+        ("Landroid/graphics/fonts/Font;", "getWeight")
         | ("Landroid/graphics/fonts/Font;", "getSlant")
         | ("Landroid/graphics/fonts/Font;", "getTtcIndex") => Some(Some(V::I32(0))),
+        // getStyle is object-returning (FontStyle) — lumping it into the
+        // int-zero arm hands callers a type violation.
+        ("Landroid/graphics/fonts/Font;", "getStyle") => {
+            Some(Some(host(vm, "Landroid/graphics/fonts/FontStyle;", HostState::Empty)))
+        }
         ("Landroid/graphics/fonts/FontFamily$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/FontFamily;", HostState::Empty)))
         }

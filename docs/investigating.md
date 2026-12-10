@@ -16483,3 +16483,33 @@ NEXT cheapest decisive probe: contentlane/IMGDBG2 dump of the exact
 raster the CTL imageview receives (size + alpha coverage) — settles
 whether the box is content (silhouette) or bg. Instructions already in
 cont.1057; run it next cycle before any further lane archaeology.
+||||||| 213716d3
+
+## cont.5497 — verifications: LocalDateTime.format + ComponentCallbacks (2026-12-10)
+
+- dozenalclock VERIFIED: 226 colors, zero uncaught (was NumberFormatException
+  death in onCreate). java.time.format catalog usage: 41/400 sampled apks.
+- gauguin VERIFIED: ComponentCallbacks check-cast death resolved, 636 colors
+  rendering. Next leaf: ferriswheel library WheelViewConfig constructor
+  death (setBaseColor null receiver — config field null).
+- satstat: ColorStateList.getDefaultColor null receiver in support-design
+  TabLayout persists — TypedArray.getColorStateList implemented but the
+  lookup chain fails upstream (style resolution for library defaults).
+  Resources-chain leaf, needs typed-array trace.
+- MediaPlayer.create static factory implemented (uri variant wired to
+  media_uri_path; resId variant degrades silent).
+- PROBE-DISCIPLINE incident: gauguin first re-probe used a stale binary
+  (cargo test does not rebuild release) — verification invalid until
+  rebuild. Rule: always check target/release/ovelo timestamp vs commit.
+
+## cont.5498 — usagedirectplus regression verdict + canaries (2026-12-10)
+
+- usagedirectplus 451→148 regression REAL (stable at 38s re-probe). The
+  451 baseline predates the /tmp wipe; the drop is across many parallel
+  render-lane merges (oval shapes, corner-radius, pseudo-slot renumber)
+  — lane-assigned app (kicker item 5), evidence handed off here.
+- qz canary 393 EXACT after type-table/time/collection landings.
+- Character.isSurrogatePair/isHigh/isLow/charCount implemented (×179
+  stub frequency in text-processing loops); Instant.atZone/plus/minus/
+  compareTo/equals/hashCode implemented (×37); VarHandle storeStoreFence
+  assessed as harmless-void stub (no implementation value).
