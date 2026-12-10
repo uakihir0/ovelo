@@ -2841,11 +2841,11 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     };
     let class = class_of(vm, args[0]);
     Ok(match name {
-        "getProperty" if class == "Ljava/util/Properties;" => {
+        "getProperty" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             let out = map_get(vm, h, args[1]).or_else(|| args.get(2).copied());
             Some(Some(out.unwrap_or(V::Ref(0))))
         }
-        "propertyNames" if class == "Ljava/util/Properties;" => {
+        "propertyNames" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             // Enumeration over the keys — same view as Hashtable.keys.
             let items: Vec<V> = map_pairs_of(vm, h).into_iter().map(|(k, _)| k).collect();
             Some(Some(host(
@@ -2854,19 +2854,14 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 HostState::Iter(std::rc::Rc::new(items), 0),
             )))
         }
-        "load" if class == "Ljava/util/Properties;" => {
+        "load" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
+            // Drain whatever stream shape the caller hands over —
+            // FileInputStream instances carry HostState::File, not Bytes,
+            // so the bytes-only fast path silently loaded nothing and
+            // every property read back as the empty default (i2p's
+            // NumberFormatException crash chain, cont.1253).
             let bytes = match args.get(1).copied() {
-                Some(V::Ref(sh)) => match vm.heap.get_mut(sh) {
-                    Some(Obj::Host {
-                        state: HostState::Bytes(b, pos),
-                        ..
-                    }) => {
-                        let out = b[*pos..].to_vec();
-                        *pos = b.len();
-                        out
-                    }
-                    _ => Vec::new(),
-                },
+                Some(V::Ref(sh)) => crate::jdk::xml::read_stream_bytes(vm, sh).unwrap_or_default(),
                 _ => Vec::new(),
             };
             // Properties.load(InputStream) is ISO-8859-1, not UTF-8.
@@ -2880,7 +2875,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(None)
         }
-        "store" if class == "Ljava/util/Properties;" => {
+        "store" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             // store(OutputStream) writes key=value lines in ISO-8859-1 —
             // the silent no-op dropped every properties-based settings
             // persistence round trip (load came back empty).

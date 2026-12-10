@@ -3490,6 +3490,57 @@ pub(crate) fn call(
             "cancel" => Some(None),
             _ => return Ok(None),
         }
+    } else if class == "Landroid/telephony/SubscriptionManager;" {
+        // NOTE: TelephonyManager is deliberately NOT in this gate — it
+        // has a full implementation further down the chain and adding
+        // it here would shadow all of it (cont.1255).
+        match name {
+            // No SIM exists on this runtime — the empty list / null are
+            // the contract answers and callers branch to wifi-only
+            // behavior on them.
+            "getActiveSubscriptionInfoList" | "getSelectableSubscriptionInfoList"
+            | "getAvailableSubscriptionInfoList" | "getAccessibleSubscriptionInfoList" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            "getActiveSubscriptionInfo" | "getDefaultSubscriptionId" => Some(Some(V::Ref(0))),
+            "getActiveSubscriptionInfoCount" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/hardware/ConsumerIrManager;" {
+        match name {
+            // macs have no IR blaster — honest false.
+            "hasIrEmitter" => Some(Some(V::I32(0))),
+            "getCarrierFrequencies" => Some(Some(V::Ref(0))),
+            "transmit" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/content/SearchRecentSuggestionsProvider;" {
+        match name {
+            // Constructor-injected authority/mode live on the instance;
+            // setupSuggestions is a static convenience that constructs
+            // one — recording nothing is fine because there is no
+            // system search surface to consume the registration.
+            "setupSuggestions" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/service/quicksettings/TileService;" {
+        match name {
+            "requestListeningState" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/service/notification/ConditionProviderService;"
+        || class == "Landroid/service/notification/NotificationListenerService;"
+    {
+        match name {
+            // Rebind/cancel-notification requests are framework-bound
+            // no-ops here: no system notification listener exists to
+            // rebind, and posting/cancelling through the service surface
+            // has no host observer. Silent success is the honest answer.
+            "requestRebind" | "requestUnbind" | "cancelNotification" | "cancelAllNotifications"
+            | "requestHints" | "setNotificationsShown" | "requestAssistantSettings" => Some(None),
+            "getActiveNotifications" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/WallpaperManager;" {
         // Desktop runtime: no live wallpaper surface, but the manager
         // object itself is real — instance methods return empty/null
@@ -14754,6 +14805,30 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             Some(Some(V::I32(1)))
         }
+        ("Landroid/app/job/JobScheduler;", "getPendingJob") => {
+            // Genuine lookup against the scheduler's pending list —
+            // apps poll this to decide whether their periodic sync is
+            // already registered, and a constant-null answer makes them
+            // reschedule (and re-run) work every launch.
+            let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let found = vm
+                .pending_jobs
+                .iter()
+                .map(|(pj, _, _)| *pj)
+                .find(|pj| pseudo_get(vm, *pj, P_FLAGS).unwrap_or(V::I32(0)) == V::I32(id));
+            Some(Some(match found {
+                Some(jh) => V::Ref(jh),
+                None => V::Ref(0),
+            }))
+        }
+        ("Landroid/app/job/JobScheduler;", "getAllPendingJobs") => {
+            let items: Vec<V> = vm.pending_jobs.iter().map(|(pj, _, _)| V::Ref(*pj)).collect();
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(items),
+            )))
+        }
         ("Landroid/app/job/JobScheduler;", "cancel") => {
             let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let jobs = std::mem::take(&mut vm.pending_jobs);
@@ -14965,6 +15040,11 @@ fn settings_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         }
     }
     let out: Option<V> = match name {
+        // WRITE_SETTINGS is a special access grant nothing on this
+        // runtime holds — apps gate their system-write features on the
+        // honest false. The dead arm at the class-equality chain below
+        // never fired because this funnel shadows it (cont.1252).
+        "canWrite" => return Ok(Some(Some(V::I32(0)))),
         "getString" | "getStringForUser" => {
             let key = args
                 .iter()
@@ -18661,6 +18741,21 @@ fn context_call(
                     .copied()
                     .unwrap_or(V::Ref(0)),
             ))
+        }
+        "getElevation" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(
+                pseudo_get(vm, bar, view::P_ACTIONBAR_ELEVATION).unwrap_or(V::F32(0.0)),
+            ))
+        }
+        "setElevation" if class == "Landroid/app/ActionBar;" => {
+            if let Some(V::Ref(bar)) = args.first().copied() {
+                pseudo_set(vm, bar, view::P_ACTIONBAR_ELEVATION, args.get(1).copied().unwrap_or(V::F32(0.0)));
+            }
+            Some(None)
         }
         "setHomeButtonEnabled"
         | "setHomeAsUpIndicator"

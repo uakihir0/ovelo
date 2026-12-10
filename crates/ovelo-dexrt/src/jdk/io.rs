@@ -1209,6 +1209,8 @@ pub(crate) fn call(
         format_call(vm, name, args)?
     } else if class == "Lorg/json/JSONObject;" {
         json_obj(vm, name, sig, args)?
+    } else if class == "Lorg/json/JSONTokener;" {
+        json_tokener(vm, name, args)?
     } else if class == "Lorg/json/JSONArray;" {
         json_arr(vm, name, args)
     } else if class == "Ljavax/net/ssl/TrustManagerFactory;" {
@@ -1510,6 +1512,10 @@ pub(crate) fn call(
             "isUp" | "isLoopback" | "isVirtual" => Some(Some(V::I32(
                 (name == "isUp") as i32,
             ))),
+            // Ordinary ethernet/wifi interfaces multicast and are not
+            // point-to-point links — the honest answers for en0.
+            "supportsMulticast" => Some(Some(V::I32(1))),
+            "isPointToPoint" => Some(Some(V::I32(0))),
             _ => return Ok(None),
         }
     } else if class == "Ljava/net/InetSocketAddress;" {
@@ -7600,6 +7606,124 @@ fn json_coerce_number(vm: &Vm, v: V, name: &str) -> V {
             .unwrap_or_else(|| i64v(v) != 0);
         V::I32(truthy as i32)
     }
+}
+
+// JSONTokener position pseudo key — the string itself lives in
+// HostState::StrBuf.
+const TOK_POS: u32 = u32::MAX - 5136;
+
+fn json_tokener(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let h = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => return Ok(None),
+    };
+    let text = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::StrBuf(s),
+            ..
+        }) => s.clone(),
+        _ => String::new(),
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let pos = crate::jdk::pseudo_get(vm, h, TOK_POS)
+        .and_then(|v| match v {
+            V::I32(i) => Some(i as usize),
+            _ => None,
+        })
+        .unwrap_or(0);
+    let set_pos = |vm: &mut Vm, p: usize| {
+        crate::jdk::pseudo_set(vm, h, TOK_POS, V::I32(p as i32));
+    };
+    Ok(match name {
+        "<init>" => {
+            let src = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            if let Some(Obj::Host {
+                state: HostState::StrBuf(s),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                *s = src;
+            } else {
+                replace_host_state(vm, args[0], class_placeholder(), HostState::StrBuf(src));
+            }
+            set_pos(vm, 0);
+            return Ok(Some(None));
+        }
+        "nextValue" => {
+            let mut i = pos;
+            // json_value skips its own leading whitespace and parses any
+            // json literal/object/array into the same host representation
+            // JSONObject uses — exactly nextValue's contract.
+            let v = json_value(vm, &chars, &mut i, 0).unwrap_or(V::Ref(0));
+            set_pos(vm, i);
+            Some(Some(v))
+        }
+        "more" => Some(Some(V::I32((pos < chars.len()) as i32))),
+        "back" => {
+            if pos > 0 {
+                set_pos(vm, pos - 1);
+            }
+            return Ok(Some(None));
+        }
+        "next" => {
+            let mut i = pos;
+            let c = chars.get(i).copied().unwrap_or('\0');
+            i = (i + 1).min(chars.len().max(1));
+            // next(c) verifies; next() returns the char — both advance.
+            if args.len() >= 2 {
+                // verify form — mismatch throws in the real impl; the
+                // lenient answer just advances.
+                set_pos(vm, i);
+                return Ok(Some(None));
+            }
+            set_pos(vm, i);
+            Some(Some(V::I32(c as i32)))
+        }
+        "nextClean" => {
+            let mut i = pos;
+            while i < chars.len() && chars[i].is_whitespace() {
+                i += 1;
+            }
+            let c = chars.get(i).copied();
+            match c {
+                Some(ch) => {
+                    set_pos(vm, i + 1);
+                    Some(Some(V::I32(ch as i32)))
+                }
+                None => {
+                    set_pos(vm, i);
+                    Some(Some(V::I32(0)))
+                }
+            }
+        }
+        "skipTo" | "skipPast" => {
+            let target = args
+                .get(1)
+                .and_then(|v| match v {
+                    V::I32(i) => char::from_u32(*i as u32),
+                    _ => None,
+                })
+                .unwrap_or('\0');
+            let mut i = pos;
+            while i < chars.len() && chars[i] != target {
+                i += 1;
+            }
+            if name == "skipPast" && i < chars.len() {
+                i += 1;
+            }
+            set_pos(vm, i);
+            if name == "skipTo" {
+                Some(Some(V::Ref(h)))
+            } else {
+                return Ok(Some(None));
+            }
+        }
+        _ => None,
+    })
+}
+
+fn class_placeholder() -> &'static str {
+    "Lorg/json/JSONTokener;"
 }
 
 fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
