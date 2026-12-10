@@ -196,3 +196,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.fish.rings` | 2026-12-09 | `15df59c8` | dense 5845 colors (assets/eu.veldsoft.fish.rings-wave90-15df59c8.png) |
 | `net.opendsp.x4x4` | 2026-12-09 | `15df59c8` | dense 3466 colors (assets/net.opendsp.x4x4-wave90-15df59c8.png) |
 | `com.anysoftkeyboard.languagepack.esperanto` | 2026-12-09 | `15df59c8` | dense 1159 colors (assets/com.anysoftkeyboard.languagepack.esperanto-wave90-15df59c8.png) |
+| `barilyuk.mobilosignal` | 2026-12-09 | `657e0466` | dense 1797 colors (assets/barilyuk.mobilosignal-wave91-657e0466.png) |
+| `com.binaryunit.aodled` | 2026-12-09 | `657e0466` | dense 1500 colors (assets/com.binaryunit.aodled-wave91-657e0466.png) |
+| `com.swap.app` | 2026-12-09 | `657e0466` | dense 1396 colors (assets/com.swap.app-wave91-657e0466.png) |
