@@ -4026,6 +4026,64 @@ mod tests {
         assert!(found, "button handle bound");
     }
 
+    /// Regression (cont.1193): a leaf view carrying bitmap imagery must
+    /// seed its desired size from the bitmap dims — AOSP ImageView
+    /// resolves wrap_content through the drawable intrinsic size. Pre-fix
+    /// wrap/wrap icon ImageViews measured to 0x0 and the
+    /// CollapsingToolbarLayout collapsed onto the toolbar band.
+    #[test]
+    fn dex_image_seeds_leaf_desired_size() {
+        let mut v = GuestView::Plain(crate::view::View::new(
+            Length::WrapContent,
+            Length::WrapContent,
+            Size { w: 0, h: 0 },
+        ));
+        let px = std::rc::Rc::new(vec![255u8; 96 * 96 * 4]);
+        let info = ovelo_dexrt::DexViewInfo {
+            desc: "Landroidx/appcompat/widget/AppCompatImageView;".into(),
+            is_group: false,
+            text: None,
+            hint: None,
+            text_size: None,
+            text_color: None,
+            bg_color: None,
+            corner_radius: 0,
+            bg_stroke: None,
+            bg_image: None,
+            lp_w: -2,
+            lp_h: -2,
+            lp_weight: 0.0,
+            lp_margins: (0, 0, 0, 0),
+            lp_gravity: 0,
+            visible: true,
+            alpha: 1.0,
+            listener: 0,
+            frame: None,
+            translation: (0, 0),
+            scale: (1.0, 1.0),
+            layout_requested: false,
+            image: Some((96, 96, px)),
+            padding: (0, 0, 0, 0),
+            scale_type: 0,
+            parent: 0,
+            children: vec![],
+            gravity: 0,
+            clip_children: true,
+            max_lines: None,
+            ellipsize: 0,
+            single_line: false,
+            seek: None,
+            scroll_x: 0,
+            scroll_y: 0,
+            linear_vertical: true,
+            compound_checked: None,
+            adapter_row: false,
+        };
+        update_dex_view(&mut v, &info);
+        let d = v.view().desired;
+        assert_eq!((d.w, d.h), (96, 96), "wrap/wrap image leaf desired = bitmap dims");
+    }
+
     #[test]
     fn resetting_a_clean_view_still_draws() {
         let ui = GuestUi::new(64, 64, fonts());
