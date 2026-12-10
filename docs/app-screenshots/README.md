@@ -166,3 +166,6 @@ bisected instead of rediscovered.
 | `info.guardianproject.ripple` | 2026-12-09 | `50de4be2` | dense 945 colors (assets/info.guardianproject.ripple-wave80-50de4be2.png) |
 | `de.markusfisch.android.screentime` | 2026-12-09 | `50de4be2` | dense 733 colors (assets/de.markusfisch.android.screentime-wave80-50de4be2.png) |
 | `com.anysoftkeyboard.languagepack.icelandic` | 2026-12-09 | `50de4be2` | dense 568 colors (assets/com.anysoftkeyboard.languagepack.icelandic-wave80-50de4be2.png) |
+| `de.kaffeemitkoffein.feinstaubwidget` | 2026-12-09 | `80bfeb87` | dense 21044 colors (assets/de.kaffeemitkoffein.feinstaubwidget-wave81-80bfeb87.png) |
+| `com.asdoi.gymwen` | 2026-12-09 | `80bfeb87` | dense 4856 colors (assets/com.asdoi.gymwen-wave81-80bfeb87.png) |
+| `com.otpextractor.secureotp` | 2026-12-09 | `80bfeb87` | dense 1963 colors (assets/com.otpextractor.secureotp-wave81-80bfeb87.png) |

@@ -14488,3 +14488,8 @@ cont.5469: babybook METHDBG trace — the lifecycle-2.8 create chain RUNS correc
   (drop defStyleAttr for tint specifically — real Android only applies
   defStyle tint inside the constructor's TintTypedArray read, which is
   narrower than the generic chain).
+||||||| da646ecb
+
+cont.5470: wave80 truth batch — cointrend renders correct dark theme + error-state Retry card: the app runs its network path and handles failure gracefully, but the fetch itself fails (CoinGecko) — network-layer suspect queued for probe (TLS/DNS). alwayson onboarding renders coherently (permission screen with icon/buttons, wide vertical spacing suspect but plausibly correct).
+
+cont.5471: queryIntentActivities implementation design (deferred — large): infrastructure exists (IntentFilterEntry parsed per activity, P_ACTION pseudo on intents, mmap-fast apk inspection). Correct architecture = install-time filter extraction into store metadata (like real packages.xml), not runtime scanning — even mmap-parse costs 5.5s/2155 packages on first boot scan. Runtime path should read small filter files and lazily backfill missing ones. Payoff mainly launcher/share-sheet category; deferred behind smaller evidence-driven fixes.
