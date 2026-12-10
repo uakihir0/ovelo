@@ -247,3 +247,6 @@ bisected instead of rediscovered.
 | `org.exarhteam.iitc_mobile` | 2026-12-09 | `0d5d6cdd` | dense 4124 colors (assets/org.exarhteam.iitc_mobile-wave106-0d5d6cdd.png) |
 | `com.smartpack.packagemanager` | 2026-12-09 | `0d5d6cdd` | dense 807 colors (assets/com.smartpack.packagemanager-wave106-0d5d6cdd.png) |
 | `org.transdroid.full` | 2026-12-09 | `0d5d6cdd` | dense 715 colors (assets/org.transdroid.full-wave106-0d5d6cdd.png) |
+| `com.debojit.wallapp` | 2026-12-09 | `101e4152` | dense 31211 colors (assets/com.debojit.wallapp-wave107-101e4152.png) |
+| `org.sufficientlysecure.keychain` | 2026-12-09 | `101e4152` | dense 1330 colors (assets/org.sufficientlysecure.keychain-wave107-101e4152.png) |
+| `com.anysoftkeyboard.languagepack.rusyn` | 2026-12-09 | `101e4152` | dense 1094 colors (assets/com.anysoftkeyboard.languagepack.rusyn-wave107-101e4152.png) |
