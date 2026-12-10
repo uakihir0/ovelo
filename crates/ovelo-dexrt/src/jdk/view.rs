@@ -3631,15 +3631,49 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
     // `android:tint`; resolve it through the same style/theme-overlay path.
     let style = match attr_find(vm, h, "style") {
         Some(V::I32(style)) if style > 0 => style as u32,
-        _ => return None,
+        other => {
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                let keys: Vec<String> = attr_map(vm, h)
+                    .map(|m| m.iter().filter_map(|(k, _)| match k {
+                        V::Ref(kh) => vm.heap.str_val(*kh).map(|s| s.to_string()),
+                        _ => None,
+                    }).collect())
+                    .unwrap_or_default();
+                eprintln!("[tintfb] h{h} {} no-style-attr ({other:?}) keys={keys:?}", class_of(vm, V::Ref(h)));
+            }
+            return None;
+        }
     };
     // KeePassDX's copy buttons tint through the appcompat `tint` style
     // attr rather than iconTint — try both (cont.1031: the untinted white
     // glyph squares).
     for name in ["tint", "iconTint"] {
         if let Some(attr) = vm.apk_res.as_ref().and_then(|r| r.attr_id_named(name)) {
-            if let Some(c) = style_attr_color(vm, style, attr) {
+            let got = style_attr_color(vm, style, attr);
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                eprintln!("[tintfb] h{h} style={style:#x} {name} attr={attr:#x} -> {got:?}");
+            }
+            if let Some(c) = got {
                 return Some(c as u32);
+            }
+        } else if crate::dbg_flag("OVELO_IMGDBG2") {
+            eprintln!("[tintfb] h{h} style={style:#x} {name} attr-id-missing");
+        }
+    }
+    // Programmatically-constructed buttons carry no XML attrs at all
+    // (keys=[] — cont.1033): KeePassDX builds its entry-row copy/
+    // visibility buttons inside a ContextThemeWrapper whose overlay IS
+    // the style (KeepassDXStyle.ImageButton.Simple), so the tint lives
+    // in the view's theme chain. Resolve `tint`/`iconTint` as theme
+    // attrs — exactly what the AppCompat constructor does with
+    // defStyleAttr on a real device.
+    for name in ["tint", "iconTint"] {
+        for theme in view_theme_chain(vm, h) {
+            if let Some(c) = theme_color_for(vm, theme, name) {
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[tintfb] h{h} theme={theme:#x} {name} -> {c:#x}");
+                }
+                return Some(c);
             }
         }
     }
