@@ -1,0 +1,24 @@
+de.metaviewsoft.chordprogressionhelper 597
+net.sf.times 0
+com.anysoftkeyboard.theme.three_d 2080
+com.termux.tasker 654 wizard-unlocked
+io.gitlab.pycpim.marxist 255
+top.linesoft.open2share 554
+com.srkovnar.mediadatefixlegacy 422
+de.anderdonau.hackersdiet 211
+org.kalinisa.diatronome 276
+com.webmini.app 939
+com.swim.abrechnung 215
+com.hello.randomname 502
+com.asdoi.mebis 406
+community.fairphone.checkup 269 wizard-unlocked
+com.vgorcum.minedmonero 410
+com.example.sekreto 283 wizard-unlocked
+com.nemesis.droidcrypt 471
+de.cryptobitch.muelli.vouchercalc 269
+com.katsuyamaki.DroidOSFOSSLauncher 630
+com.zygisk_enc.RecorderX 702 wizard-unlocked
+v4lpt.vpt.i018.vpc 1383
+br.com.gualandi.dailypill 410 wizard-unlocked
+io.kuenzler.whatsappwebtogo 369
+ie.delilahsthings.soothingloop 973
