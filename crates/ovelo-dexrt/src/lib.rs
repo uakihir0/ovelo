@@ -31,6 +31,16 @@ pub use jdk::android::bitmap_pixels as dbg_bitmap_pixels;
 pub use jdk::view::xfer_probe as dbg_xfer_probe;
 pub use jdk::view::dex_view_frame_parts as dbg_view_frame_parts;
 pub use jdk::class_of as dbg_class_of_v;
+
+/// Debug-lane accessor: the resource id a drawable was born from
+/// (P_DRAWABLE_RESID), 0 when unset — the treedbg census uses it to name
+/// which resource a painted drawable actually carries (cont.1283).
+pub fn dbg_drawable_resid(vm: &Vm, h: u32) -> u32 {
+    match crate::jdk::pseudo_get(vm, h, crate::jdk::P_DRAWABLE_RESID) {
+        Some(V::I32(x)) => x as u32,
+        _ => 0,
+    }
+}
 pub use value::{CanvasOp, PaintState, PathCmd};
 pub use value::{Heap, HostState, Obj, V};
 

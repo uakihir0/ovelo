@@ -2049,6 +2049,9 @@ impl GuestUi {
                 let img = match ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_IMAGE) {
                     Some(V::Ref(dh)) if dh != 0 => {
                         let dcls = ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh));
+                        let resid = ovelo_dexrt::dbg_drawable_resid(vm, dh);
+                        let resid_s = if resid != 0 { format!(" rid{resid:#x}") } else { String::new() };
+                        let dcls = format!("{dcls}{resid_s}");
                         match ovelo_dexrt::dbg_bitmap_pixels(vm, V::Ref(dh)) {
                             Some((bw, bh, px)) => {
                                 let total = (bw * bh) as usize;
