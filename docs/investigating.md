@@ -54921,3 +54921,19 @@ fallback colors. Also unresolved: whether the CTL amber is even wrong
 icon color is data-driven). Visual ground truth needed: capture the
 real KeePassDX entry screen from the Play Store / F-Droid screenshots.
 596 tests green.
+
+## cont.1102 — GROUND TRUTH captured: the icon IS green-circle + white-key + amber-slash
+
+F-Droid production screenshots committed (docs/evidence/production-
+keepassdx-*-fdroid-v2.png). Decisive facts:
+- The KeePassDX key icon is EXACTLY: a GREEN filled circle, a WHITE
+  key glyph, and an AMBER slash glyph through it. All three colors in
+  the static analysis are correct design — the artifact is purely
+  that glyphs render as boxes/rings instead of their shapes.
+- The production toolbar is NORMAL height with back/title/actions —
+  the CTL in the unlock/entry flow is not a tall expanded header in
+  the resting state shown.
+- Production default theme is DARK — our probes render light green,
+  meaning the theme selection itself may diverge (probe uses light
+  theme resources); worth checking whether the dark/light resolution
+  is correct, but the artifact family is unchanged either way.
