@@ -14507,6 +14507,7 @@ fn socket_read_paced(
                 ));
             }
             Some(Err(e)) => {
+                if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] read err kind={:?} {}", e.kind(), e); }
                 return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
             }
         }
@@ -14559,6 +14560,7 @@ fn socket_write_paced(
                     let flush_err = shared.borrow_mut().plain.as_mut().map(|p| p.flush().err()).flatten();
                     if let Some(e) = flush_err {
                         if e.kind() != std::io::ErrorKind::WouldBlock {
+                            if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] write-flush err kind={:?} {}", e.kind(), e); }
                             return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
                         }
                     }
@@ -14572,6 +14574,7 @@ fn socket_write_paced(
                 }
             }
             Some(Err(e)) => {
+                if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] write err kind={:?} {}", e.kind(), e); }
                 return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
             }
         }
@@ -15384,12 +15387,20 @@ fn socket_factory_call(
                             });
                             match poll_work_paced(vm, rx) {
                                 Some(Ok(stream)) => {
+                                    if crate::dbg_flag("OVELO_TLSDBG") {
+                                        eprintln!("[tlsdbg] upgrade handshake ok host={host_name}");
+                                    }
                                     let mut st = shared.borrow_mut();
                                     st.is_tls = true;
                                     st.closed = false;
                                     st.tls = Some(stream);
                                 }
-                                Some(Err(e)) => return Err(socket_connect_error(vm, e)),
+                                Some(Err(e)) => {
+                                    if crate::dbg_flag("OVELO_TLSDBG") {
+                                        eprintln!("[tlsdbg] upgrade handshake err host={host_name}");
+                                    }
+                                    return Err(socket_connect_error(vm, e));
+                                }
                                 None => {
                                     return Err(vm.throw_builtin(
                                         "Ljava/net/ConnectException;",
