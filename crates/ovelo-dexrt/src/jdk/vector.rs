@@ -1709,12 +1709,54 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
     }
     let res = rv.res;
     let els = res.document(res_id)?;
-    // A ripple is a touch-feedback overlay: at rest it contributes nothing
-    // to the widget's appearance in the dominant borderless case, and even
-    // when it carries a content item, flattening it into a solid fill color
-    // paints opaque boxes that real Android never shows. Never mine a color
-    // from a ripple — treat its rest state as transparent.
+    // A ripple is a touch-feedback overlay: borderless ripples contribute
+    // nothing at rest. But a ripple WITH a content item shows that item at
+    // rest exactly like any other drawable — the oval/solid green circle
+    // behind KeePassDX's CTL entry icon never painted because the blanket
+    // refusal swallowed the content item too (cont.1051). Mine the content
+    // item's own fill; skip only the mask item.
     if els.first().map(|e| e.name.as_str()) == Some("ripple") {
+        for el in els.iter() {
+            if el.name != "item" {
+                continue;
+            }
+            // The mask item carries android:id="@android:id/mask"; it is
+            // alpha-channel business, never a visible fill.
+            let is_mask = el.attrs.iter().any(|a| a.name == "id");
+            if is_mask {
+                continue;
+            }
+            if let Some(c) = color_attr(rv, el, "color") {
+                return Some(c);
+            }
+            // Content item wrapping a shape/vector child: descend into the
+            // inline child elements of this item (the shape's own solid).
+            // The shape's elements are flat in the document — scan the
+            // siblings after this item for solid/color at deeper depth.
+            let item_depth = el.depth;
+            let idx = els.iter().position(|e| std::ptr::eq(e, el)).unwrap_or(0);
+            for inner in els.iter().skip(idx + 1) {
+                if inner.depth <= item_depth {
+                    break;
+                }
+                if inner.name == "solid" || inner.name == "color" {
+                    if let Some(c) = color_attr(rv, inner, "color") {
+                        return Some(c);
+                    }
+                }
+            }
+            if let Some(Value::Reference(r)) = el.android("drawable") {
+                return resolve_ref_color(rv, *r).or_else(|| {
+                    drawable_flat_color(
+                        RCtx {
+                            depth: rv.depth + 1,
+                            ..rv
+                        },
+                        *r,
+                    )
+                });
+            }
+        }
         return None;
     }
     let mut fallback: Option<u32> = None;
