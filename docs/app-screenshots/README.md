@@ -113,3 +113,6 @@ bisected instead of rediscovered.
 | `io.github.jens_3.socialdeductiongame` | 2026-12-09 | `f7d618a8` | dense 42844 colors (assets/io.github.jens_3.socialdeductiongame-wave64-f7d618a8.png) |
 | `eu.veldsoft.house.of.cards` | 2026-12-09 | `f7d618a8` | dense 5909 colors (assets/eu.veldsoft.house.of.cards-wave64-f7d618a8.png) |
 | `eu.veldsoft.hungarian.rings` | 2026-12-09 | `f7d618a8` | dense 5347 colors (assets/eu.veldsoft.hungarian.rings-wave64-f7d618a8.png) |
+| `de.huepping.wortmuehle` | 2026-12-09 | `4dc28ff4` | dense 2018 colors (assets/de.huepping.wortmuehle-wave65-4dc28ff4.png) |
+| `eu.siacs.conversations` | 2026-12-09 | `4dc28ff4` | dense 1955 colors (assets/eu.siacs.conversations-wave65-4dc28ff4.png) |
+| `de.schildbach.oeffi` | 2026-12-09 | `4dc28ff4` | dense 1843 colors (assets/de.schildbach.oeffi-wave65-4dc28ff4.png) |

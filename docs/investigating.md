@@ -13914,3 +13914,25 @@ Source-level analysis (maven hsqldb-2.3.3-sources) eliminates most theories:
 - Next experiment when budget allows: METHDBG tracing of
   UserManager.createUser/userList.add during boot2 — needs stderr-based
   tracing since METHDBG stdout is block-buffered and lost on kill.
+
+## (cont.5451) qz boot2 — TWO UserManagers, first auth SUCCEEDS (2026-12-10)
+
+METHDBG evidence (correct comma filter; pipes are literal — memory updated):
+- createUser runs exactly ONCE on UserManager h14424; auth on h14424 succeeds
+  (no throw). A SECOND Database instance h67246/UserManager h67396 then
+  appears; getUser there throws 28501 not-found: SA (x9 across retries).
+- First-open replay compiles ~70 statements (ltdb-sized), second ~21.
+- qz has TWO databases: messagecache.* (own cache) and ltdb.* (100MB TMC
+  reference data, opened with readonly/ifexists properties per dex strings).
+- CORRECTED false lead: messagecache.script DOES contain CREATE USER (line 31+
+  — an earlier head -30 read missed it); the script write path is fine.
+- Fresh boot (messagecache.* deleted): auth succeeds, zero not-found. Boot2
+  deterministically fails. The mystery is why a second Database instance is
+  created at all (same-path connects should reuse the online database) and
+  why its replay doesn't recreate the user. Leading theories: (a) qz closes
+  the first connection and HSQLDB/ovelo incorrectly drops+reopens the
+  database with a divergent replay; (b) the second open is ltdb whose
+  readonly-mode replay skips user creation; (c) registry key divergence.
+- messagecache.properties is rewritten 0 bytes each boot — properties-file
+  write path suspect (ltdb.properties has correct content, so Properties.store
+  works sometimes — checkpoint timing may differ).
