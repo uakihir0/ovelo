@@ -10679,6 +10679,9 @@ impl Vm {
                 };
                 let args = self.compact_args(loc.midx, &args, !matches!(kind, InvokeKind::Static));
                 if let Some(r) = jdk::call(self, &class, &name, &sig, &args)? {
+                    if crate::dbg_flag("OVELO_NCALL") {
+                        eprintln!("[ncall] {class}.{name}{sig} intercepted by jdk::call");
+                    }
                     return Ok(r);
                 }
                 // Annotation-interface calls (`Navigator.Name.value()`,
@@ -10709,6 +10712,9 @@ impl Vm {
                 }
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
+                if crate::dbg_flag("OVELO_NCALL") && jni::native_addr(self, &class, &name, &sig).is_none() {
+                    eprintln!("[ncall] {class}.{name}{sig} no native addr — stubbing");
+                }
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
                     if crate::dbg_flag("OVELO_CRYPTODBG") && name.contains("ransform") {
                         let desc: Vec<String> = args
