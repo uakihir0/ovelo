@@ -21583,3 +21583,15 @@ hashmap (immune to the TLS swizzle) + RAII relock in without_vm_lock
 try_borrow hardening. Result: zero conflicts, zero panics across
 repeated 60s MF boots; MF renders the real file listing
 (Android/Documents/Download/Music/Pictures + readme.md metadata).
+
+cont.881 — canonical-sweep notes instability root-caused to 36-pixel
+toolbar-icon alpha jitter (NOT a rendering regression): the mutex fix
+makes boot composition complete deterministically, but one toolbar icon
+lands in a slightly different alpha state depending on wall-clock
+timing. Pixel diff between same-state captures is exactly 36 of 436k.
+Fix: fuzzy discriminator in canonical-sweep — exact-md5 first, then
+pixel-diff against docs/captures/*-canonical.png references with a 300px
+tolerance (a real regression moves thousands). Also re-pinned notes and
+math canonicals: the old pins were captured while mutex corruption
+dropped boot composition — math now renders the full keypad, notes the
+pristine first-run editor its pin comment always described.
