@@ -34607,3 +34607,29 @@ into a collapsed band. Two independent defects may be compounding:
 rect. For (1), next lever is a birth-site census: log allocation of
 any 96x96 bitmap with the creating call (createBitmap/copy/scale lanes
 in gfx.rs) plus whether a sparse 24x24 twin exists earlier in the run.
+
+## cont.1091 — unified theory: guest-side vector fill color resolution broken
+
+The 96x96 bitmaps are the androidx VectorDrawableCompat bounds-cached
+bitmaps (view.rs:3982 comment — guest draw() caches a bitmap sized by
+bounds; P_BITMAP_SLOT host raster is the correct 24px content but loses
+or is absent for these). Guest-side rendering goes through canvas ops,
+and the ONLY path ops in the whole run carry color=000001ca — alpha
+0x00 with a garbage low bits value that looks like an unresolved
+resource/attr reference leaked into the color lane. Theory: when
+VectorDrawableCompat inflates in guest code, fillColor theme-attr
+resolution (through our XmlResourceParser / TypedValue lane) fails and
+the paint color becomes transparent garbage — the glyph paints
+invisible. Two artifact families then diverge by tint lane:
+- tint via SRC_IN flood: flood masks against empty glyph alpha → nz0
+  fully-transparent bitmaps (the majority census)
+- tint via color-filter or no xfermode: flood/fill stays solid → the
+  solid-white 96x96 boxes
+Both families share ONE root: fill color resolution in guest-side
+vector inflation. Next lever: METHDBG or a targeted trace of
+VectorDrawableCompat's inflate — check what TypedValue resolution
+returns for fillColor=?attr references in vector XML; compare with the
+static lane (probes green because render_vector resolves through RCtx
+correctly). If confirmed, fix the TypedValue theme-attr resolution
+lane — this would close the silhouette family, the nz0 invisibility
+family, and possibly the amber-box family in one fix.
