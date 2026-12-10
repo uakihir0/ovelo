@@ -16497,3 +16497,33 @@ raced a loading frame. Not a regression.
 cont.1310 (2026-12-11): toolbar blit position census (kpfn214, IMGDRAW with extended limit + measured logging): 318 blits — toolbar-zone blits ONLY at x24 y20/24 (109 reps — probably the back arrow repainting via dirty churn) and x164 y68 (the expanded icon zone x4) — NOTHING blits at x264-312 where the menu item views are framed. List-row icons blit at correct positions (x22 y301/537/773 — visible in screenshots). CONCLUSION: menu item VIEWS transfer image=Some but never execute their paint blit — the xfer path or host layout zeroes them. Suspects ranked: (a) host layout assigns zero size to the item widgets even though dex frames exist — the census frame=(264,0,288,24) is parent-relative dex frame, but host layout may independently measure them to 0 (measure lane for ActionMenuItemView host widget); (b) visibility/alpha zeroing in transfer. RESUME: the imgdraw blit log now prints measured=WxH — grep kpfn214 for blits with measured=0x0 vs nonzero; if items blit nowhere because measured=0, trace the host measure lane for ActionMenuItemView. NOTE the xfer census xfer-none rows now correlate: host widgets with zero measure produce empty xfer. This unifies: menu icons lost in HOST LAYOUT measure, not content/paint. Suite 628 green; all pushed.
 
 cont.1311 (2026-12-11): expanded-header icon breakthrough: the entry-detail ImageViews (h16818201/h16818306 pattern) DO receive assignments — sequence: setImageDrawable(null) clear, then VectorDrawableCompat instances assigned twice. So the programmatic assignment lane RUNS — the nobmp placeholders seen earlier are XML-inflation initial states, and the real defect is narrower: the assigned dex VectorDrawableCompat carries no host-visible bitmap. Two sub-cases to distinguish: (a) the vector was host-produced through fwvec (vm.instantiate path — bitmap slots ARE seeded) — then extraction failure is a slot-propagation bug on reassignment; (b) the vector was dex-inflated (VectorDrawableCompat.create/inflate running in guest bytecode, XML served through host getXml but rasterization never happening host-side) — then NO bitmap exists anywhere and the fix requires associating dex vector instances with their source res xml (the getXml serving lane knows the res id — correlation window: the inflating object is constructed around the getXml call). RESUME: capture imgset lines together with fwvec/vecraster births in one probe — if the assigned vector handles (h16818230/h16818335 pattern) appear in fwvec births, case (a); if absent, case (b). For case (b) the cleanest hook: when the XML parser for res R is handed to a dex caller that is a VectorDrawableCompat inflation (detectable by the caller chain or by tracking the most-recently-created dex VectorDrawableCompat), stamp P_DRAWABLE_RESID on it so the extraction chain can rasterize lazily. ALSO note DrawerArrowDrawable assigned nobmp (h50388028) — a dex-drawn drawable (canvas ops) — different lane, expected. Suite 628 green; all pushed.
+||||||| 5ed19127
+
+
+### osmand RefCell panic family + constructor-hollowed dex views (cont.1311)
+assignable_desc_cache panicked `RefCell already (mutably) borrowed`
+nondeterministically (~2/3 osmand boots, main AND worker-coroutine
+lanes). Exact holding frame never resolved — single-threaded analysis
+says no borrow can be live across the uncached computation, so the
+suspicion is the stackful-coroutine suspend/resume interacting with
+deep reentrant dex-exec chains (lang.rs isAssignableFrom ->
+assignable_desc recursion inside the type walk). Hardened with
+try_borrow/try_borrow_mut + copy-out: the cache is pure memoization,
+so a conflicting access computes fresh / skips the insert — semantics
+unchanged, panic impossible. Validation: 4/4 osmand boots panic-free
+(was 2/3 crashing), 11 AppInitializer completions per boot. NOTE the
+sibling memoization caches (assignable_cache, resolve_cache,
+type_desc_cache, super_desc_cache, proto_sig_cache, str_const_cache,
+canon_field_cache, host_named_cache, named_chain_cache) share the
+exact structural hazard — if any of them ever surfaces the same panic,
+apply the same treatment without re-litigating the mechanism.
+
+NEXT osmand blocker (constructor-hollowed dex views): material
+BaseSlider.changeListeners is null at addOnChangeListener because the
+dex constructor chain crashes during inflation and try_construct_view
+falls back to the opaque host stub — every constructor-initialized
+field is then absent. Probe with OVELO_VIEWDBG and read the ctor
+failure line for BaseSlider/Slider; the real fix is upstream in
+whatever the ctor chain needs (styled attrs, theme lanes, paint
+machinery), NOT the fallback semantics.
+
