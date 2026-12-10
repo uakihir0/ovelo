@@ -3570,6 +3570,22 @@ pub(crate) fn call(
             "cancel" => Some(None),
             _ => return Ok(None),
         }
+    } else if class == "Landroid/window/SplashScreen;" {
+        match name {
+            // The host window has no splash surface; exit-animation
+            // listeners never fire, and the contract no-ops are the
+            // honest answers.
+            "setOnExitAnimationListener" | "setSplashScreenTheme" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/media/midi/MidiManager;" {
+        match name {
+            // No midi devices exist on the host — empty array is the
+            // contract answer.
+            "getDevices" => Some(Some(arr(vm, "Landroid/media/midi/MidiDeviceInfo;", vec![]))),
+            "registerDeviceCallback" | "unregisterDeviceCallback" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/PackageManager;" && name == "isAutoRevokeWhitelisted" {
         // No auto-revoke policy runs on this runtime — honest false.
         Some(Some(V::I32(0)))
@@ -17973,6 +17989,7 @@ fn context_call(
             }
             Some(None)
         }
+        "getSplashScreen" => Some(Some(host(vm, "Landroid/window/SplashScreen;", HostState::Empty))),
         // Activity-private preferences are keyed by the activity class name.
         "getPreferences" => {
             let cls = crate::jdk::class_of(vm, args[0]);
