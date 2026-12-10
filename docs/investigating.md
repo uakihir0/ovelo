@@ -15344,3 +15344,19 @@ cache key structure (a cached bitmap can't simply resize). The m3 tab
 indicator regression test at vector.rs:2438 pins the converse case
 (XML-declared small size must not read the 96px raster) — any fix must
 keep it green.
+
+## cont.1160 — programmatic-path mNonConfig backfill; crashes 0 across full navigation
+
+The kpfn92 probe (PAINTDBG) revealed the NPE crash chain resurfacing in
+MainCredentialActivity — fragments added PROGRAMMATICALLY (beginTransaction
+add) never pass through the inflation wiring that got the cont.1156
+backfill. Extended the same backfill to fragment_attach after the
+onCreate/onCreateView lifecycle calls (child managers come into existence
+inside those via getChildFragmentManager). Verification kpfn93: 0
+crashes across the full picker→credential→group→entry navigation, entry
+detail renders as before. NOTE the paintop lane produced zero output even
+at the entry screen — the CTL expanded title does NOT flow through the
+host drawText interception, consistent with the material CTL drawing its
+title through dex canvas ops that never hit the instrumented arm OR the
+framework-side text lane; the first-glyph "N" lane needs a different
+instrument (canvas-op census rather than the interception printf).

@@ -24859,6 +24859,44 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
             let _ = vm.call_virtual(d, "show", &[]);
         }
     }
+    // Same child-manager non-config backfill as the inflation path:
+    // fragments added programmatically create their child manager inside
+    // onCreate/onCreateView (getChildFragmentManager), and its dex
+    // attachController can abort on the parent-manager ordering NPE —
+    // leaving mNonConfig unset and crashing every later noteStateNotSaved
+    // dispatch (the MainCredentialActivity onStart/onResume crashes).
+    if let Some(V::Ref(child_mgr)) = vm.get_object_field(
+        frag,
+        "Landroidx/fragment/app/Fragment;",
+        "mChildFragmentManager",
+    ) {
+        let missing_nc = matches!(
+            vm.get_object_field(
+                child_mgr,
+                "Landroidx/fragment/app/FragmentManagerImpl;",
+                "mNonConfig",
+            ),
+            None | Some(V::Ref(0)) | Some(V::I32(0))
+        );
+        if missing_nc {
+            let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+            if let Some((ncctor, _)) = vm
+                .ctor_list(ncd)
+                .iter()
+                .find(|(_, ps)| ps.as_slice() == ["Z"])
+                .cloned()
+            {
+                if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &[V::I32(0)]) {
+                    vm.set_object_field(
+                        child_mgr,
+                        "Landroidx/fragment/app/FragmentManagerImpl;",
+                        "mNonConfig",
+                        V::Ref(nc),
+                    );
+                }
+            }
+        }
+    }
     frag_list_push(vm, fm, frag);
     // Real Android caps fragment lifecycle progression at the host
     // activity's state: a fragment committed during the activity's
