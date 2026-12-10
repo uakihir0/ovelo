@@ -15360,3 +15360,24 @@ host drawText interception, consistent with the material CTL drawing its
 title through dex canvas ops that never hit the instrumented arm OR the
 framework-side text lane; the first-glyph "N" lane needs a different
 instrument (canvas-op census rather than the interception printf).
+
+## cont.1161 — CTL expanded-title first-glyph bug FIXED (degenerate layout width)
+
+Chain proven end to end: SL.obtain instrumented (kpfn96) — the material
+CTL genuinely passes width=0 building the expanded title layout (argc=5,
+start/end correct — marshalling exonerated). layout_lines read that as a
+1px column (maxw.max(1)): every glyph wrapped onto its own line and the
+maxLines=1 truncation kept only the first — the lone "N". Fix: degenerate
+widths (<=1) read as UNBOUNDED in layout_lines — no AOSP caller ever
+legitimately wraps into a 1px column. Verification kpfn97 vs kpfn93
+before: "NestedEntry" expanded title now renders in full below the icon.
+
+Upstream question banked (not yet root-caused): WHY the CTL's dex
+expanded-width computation yields 0 — its refreshLayout reads dimensions
+the runtime bridge never supplies at the right time (the CTL frame is
+correct at 360x180, so the computation timing or the dex-visible width
+bridge is the gap). The unbounded fallback is a compat shim over that
+gap; a principled fix would correct whichever dex-visible dimension the
+material refresh consumes. Newly visible since the fix: both the
+collapsed title (top) and expanded title (below icon) render at once —
+the material crossfade alpha lane is a separate artifact family.
