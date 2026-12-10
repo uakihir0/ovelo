@@ -14991,3 +14991,20 @@ if frame == estimate but paint overflows, the fonts diverge (lane a);
 if frame < estimate, the layout shrank the view (lane b). The aegis
 "Import Aegis vault" button is a good specimen: the treedbg frame +
 the visible overflow give both numbers in one probe.
+
+## cont.1148 — disambiguation data: button frame is EXACTLY the 88px floor
+
+aegis treedbg: the Import button h5993 frame=(136,587,224,635) —
+width exactly 88px — the material-button minimum-width floor in the
+leaf measure. The floor catching means the desired width computed
+< 88 for a ~16-char string: either the text was empty/zero-width at
+measure time (memo serving a pre-text measure — but setText
+invalidation is pinned), or char_advances returned zeros/tiny values
+AND the em_width fallback also under-delivered, or the measure ran
+with ts=0. Note the stored text reads "Import Aegis vau" — verify
+whether treedbg truncates at 16 chars (NestedEntry at 11 printed
+full) or the string itself is truncated at storage — a truncated-
+everywhere string would point at a dex-side text pipeline bug instead.
+NEXT PROBE: MEASDBG run on aegis extracting the measure lines for the
+button handle + a print of the full stored text via a longer treedbg
+cutoff check (grep the raw line — no 165-char cut this time).
