@@ -20632,6 +20632,15 @@ fn graphics_call(
         }
         // Stateful drawables: an empty state set is the default; null
         // here NPEs every stateful drawable user (selectors, ripples).
+        // AnimationDrawable — frame-by-frame animation is timer-driven
+        // drawable swapping; the runtime's honest degradation shows the
+        // static frame, but the lifecycle must answer correctly or apps
+        // spin waiting for a running state that never changes.
+        ("Landroid/graphics/drawable/AnimationDrawable;", "start") => Some(None),
+        ("Landroid/graphics/drawable/AnimationDrawable;", "stop") => Some(None),
+        ("Landroid/graphics/drawable/AnimationDrawable;", "isRunning") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/drawable/AnimationDrawable;", "setOneShot") => Some(None),
+        ("Landroid/graphics/drawable/AnimationDrawable;", "addFrame") => Some(None),
         ("Landroid/graphics/drawable/Drawable;", "getState") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }

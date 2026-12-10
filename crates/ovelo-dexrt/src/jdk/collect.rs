@@ -5921,6 +5921,31 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             Some(V::I32(out))
         }
         "size" => Some(V::I32(64)),
+        // Bitwise combination mutators — same single-word model as the
+        // set/clear/flip family; the operand reads its own slot word.
+        "or" | "and" | "xor" | "andNot" => {
+            let other = match args.get(1) {
+                Some(V::Ref(oh)) => slot_of(vm, *oh).map(i64v).unwrap_or(0),
+                _ => 0,
+            };
+            let mut w = slot_of(vm, h).map(i64v).unwrap_or(0);
+            match name {
+                "or" => w |= other,
+                "and" => w &= other,
+                "xor" => w ^= other,
+                _ => w &= !other,
+            }
+            slot_put(vm, h, V::I64(w));
+            return Some(None);
+        }
+        "intersects" => {
+            let other = match args.get(1) {
+                Some(V::Ref(oh)) => slot_of(vm, *oh).map(i64v).unwrap_or(0),
+                _ => 0,
+            };
+            let w = slot_of(vm, h).map(i64v).unwrap_or(0);
+            Some(V::I32((w & other != 0) as i32))
+        }
         "toByteArray" | "toLongArray" => Some(arr(vm, "B", vec![])),
         _ => return None,
     }
