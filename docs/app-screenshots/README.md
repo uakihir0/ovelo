@@ -104,3 +104,6 @@ bisected instead of rediscovered.
 | `io.github.patrickric.connectfourstudio` | 2026-12-09 | `2057cb91` | dense 2094 colors (assets/io.github.patrickric.connectfourstudio-wave61-2057cb91.png) |
 | `dev.alcini.cprbeat` | 2026-12-09 | `2057cb91` | dense 1221 colors (assets/dev.alcini.cprbeat-wave61-2057cb91.png) |
 | `org.fossify.voicerecorder` | 2026-12-09 | `2057cb91` | dense 769 colors (assets/org.fossify.voicerecorder-wave61-2057cb91.png) |
+| `org.billthefarmer.buses` | 2026-12-09 | `33b30987` | dense 1510 colors (assets/org.billthefarmer.buses-wave62-33b30987.png) |
+| `at.tomtasche.reader` | 2026-12-09 | `33b30987` | dense 1259 colors (assets/at.tomtasche.reader-wave62-33b30987.png) |
+| `de.duenndns.gmdice` | 2026-12-09 | `33b30987` | dense 1205 colors (assets/de.duenndns.gmdice-wave62-33b30987.png) |
