@@ -14193,7 +14193,6 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   runtime — print resolved tint ARGB. If white/missing: follow the
   appcompat tint chain (app:tint vs android:tint attrs, the
   colorControlNormal theme lookup).
-||||||| 1a499824
 - Final verdict on the cont.957 attr-resolution gap thread:
   - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
     (verified multiple windows — colorSurface light 0xffe5f6e4).
@@ -14294,7 +14293,6 @@ incomplete, layout overlaps; fragment "No activity" timing throws
   white-ish the mining extracts white for these borderless buttons
   (which on real Android is transparent) — that would re-implicate the
   fill mining for the selector/ripple class of backgrounds.
-||||||| 04bf0cc8
 
 ## (cont.5458) TextDirectionHeuristics absent — compose text NPE storm (2026-12-10)
 
@@ -14360,7 +14358,6 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   buttons before/after; if center becomes f57c00-family the fix is verified.
 - Probes pinned as permanent tests: entry_copy_button_attr_probe,
   copy_button_style_probe, tint_color_res_probe (570+1 green).
-||||||| 6d7dfe75
 
 cont.5460: wave74 truth batch — noice renders title-only blank (compose-depth, sound library rows absent); concealmobile renders dark background only (content never materializes — suspect compose or network-gated dashboard, needs 40s probe). gpstest.osmdroid shows correct first-run "Measure accuracy" dialog structure (state difference vs reference, not a defect).
 
