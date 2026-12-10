@@ -2629,6 +2629,17 @@ mod intrinsic_tests {
     }
 
     #[test]
+    fn keepass_named_res_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f08007fu32, 0x7f08015f, 0x7f0801ce] {
+            eprintln!("[named] {id:#x} -> {:?}", res.resource_name(id));
+        }
+    }
+
+    #[test]
     fn keepass_drawable_census_probe() {
         // Diagnostic (cont.1167): enumerate KeePassDX drawable resources,
         // rasterize each through the resource lane, and report any whose
