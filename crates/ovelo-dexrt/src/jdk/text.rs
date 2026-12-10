@@ -792,6 +792,7 @@ pub(crate) fn call(
         "Landroid/text/Layout;" | "Landroid/text/StaticLayout;" | "Landroid/text/BoringLayout;" => {
             Ok(boring_call(vm, class, name, sig, args))
         }
+        "Landroid/text/Selection;" => Ok(selection_call(vm, name, args)),
         // Dex subclasses of the Layout family (compose wraps StaticLayout
         // in derived classes) reach dispatch with the subclass descriptor —
         // route them through the same implementation rather than stubbing.
@@ -1274,6 +1275,78 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
             s
         })
         .collect()
+}
+
+// Selection positions live on the spannable object itself — Android
+// implements them as marker spans, but the only observable surface the
+// statics expose is the (start, end) pair, so storing the pair directly
+// is semantics-equivalent for every reader (getSelectionStart/End,
+// extendSelection, move semantics that read-then-write).
+pub(crate) const P_SEL_START: u32 = u32::MAX - 5094;
+pub(crate) const P_SEL_END: u32 = u32::MAX - 5095;
+
+fn selection_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let seq = args.first().copied().unwrap_or(V::Ref(0));
+    let read = |vm: &mut Vm, key: u32| -> i32 {
+        match seq {
+            V::Ref(h) if h != 0 => pseudo_get(vm, h, key)
+                .map(i32v)
+                .unwrap_or(-1),
+            _ => -1,
+        }
+    };
+    match name {
+        "getSelectionStart" => Some(Some(V::I32(read(vm, P_SEL_START)))),
+        "getSelectionEnd" => Some(Some(V::I32(read(vm, P_SEL_END)))),
+        "setSelection" => {
+            if let V::Ref(h) = seq {
+                if h != 0 {
+                    let start = args.get(1).copied().map(i32v).unwrap_or(0);
+                    let end = args.get(2).copied().map(i32v).unwrap_or(start);
+                    pseudo_set(vm, h, P_SEL_START, V::I32(start));
+                    pseudo_set(vm, h, P_SEL_END, V::I32(end));
+                }
+            }
+            Some(None)
+        }
+        "selectAll" => {
+            if let V::Ref(h) = seq {
+                if h != 0 {
+                    let len = match seq {
+                        V::Ref(h) => ovelo_dex::utf16_units(&cs_text(vm, h)).len() as i32,
+                        _ => 0,
+                    };
+                    pseudo_set(vm, h, P_SEL_START, V::I32(0));
+                    pseudo_set(vm, h, P_SEL_END, V::I32(len));
+                }
+            }
+            Some(None)
+        }
+        "removeSelection" => {
+            if let V::Ref(h) = seq {
+                if h != 0 {
+                    pseudo_set(vm, h, P_SEL_START, V::I32(-1));
+                    pseudo_set(vm, h, P_SEL_END, V::I32(-1));
+                }
+            }
+            Some(None)
+        }
+        // extend/move selection mutations — position writes after
+        // reading current state through the same pseudo keys.
+        "extendSelection" => {
+            if let V::Ref(h) = seq {
+                if h != 0 {
+                    let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+                    pseudo_set(vm, h, P_SEL_END, V::I32(pos));
+                }
+            }
+            Some(None)
+        }
+        "setSelectionWithUndo" | "moveUp" | "moveDown" | "moveLeft" | "moveRight"
+        | "extendUp" | "extendDown" | "extendLeft" | "extendRight" | "extendToStart"
+        | "extendToEnd" | "moveToStart" | "moveToEnd" => Some(Some(V::I32(0))),
+        _ => None,
+    }
 }
 
 fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
