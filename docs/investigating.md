@@ -24571,3 +24571,10 @@ blend_mode in the bitmap composite lane — the rect flood path.
 - Lifecycle completes cleanly (onCreate→onResume→dispatch done, window opens), zero exceptions — same silent content-collapse family as shelfly/poetassistant/mobilizon.
 - Historical variance in baseline (693 at batch67, 1127 best) = population timing sensitivity, but 40s floor of 241 means content never materializes now.
 - Evidence handed to measurement/composition lane.
+
+## cont.5508 — motionui regression root-caused: Tink PrimitiveSet key equality
+- app.motionui.android: 437→146 TRUE regression confirmed at 40s; NOT silent-collapse family — onCreate CRASHES.
+- Chain: motionUIEncryptedSharedPreferences.exists -> null receiver .contains — the EncryptedSharedPreferences construction died upstream in Tink.
+- TRACE_THROW: IllegalArgumentException at PrimitiveSet.setPrimary +0022 = "the primary entry cannot be set to an entry which is not held by this primitive set".
+- dxdis read: setPrimary looks up entries by key identifier in the primitive map (getPrimitive -> List.isEmpty) — the entry WAS added but the map lookup misses => KEY EQUALITY leaf in Tink's protobuf-derived key types (ByteString/proto message equals+hashCode contract). Protobuf-runtime semantics, catalog-wide for androidx-security-crypto apps (encrypted prefs).
+- Verification probes: motionui40.png (146 colors at 40s).
