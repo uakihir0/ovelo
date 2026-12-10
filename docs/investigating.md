@@ -15134,3 +15134,14 @@ cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurd
   render at all in the host mirror (fossify shapes DO render — so the
   defect is specific to this drawable's construction — circle shape or
   inset/ripple wrapper).
+||||||| 3d4983b0
+
+cont.5488 legacy PreferenceActivity category UNLOCKED — activity-level addPreferencesFromResource was unresolved (the fragment-level capture existed but no activity wiring). Implemented: xml capture on the activity, immediate materialization through the same preference_fragment_view tree builder, plus findPreference answering keyed host Preference objects and listener/summary no-op arms. ethereumwidget verified: full settings screen renders (309 colors) — Refresh Interval/Exchange/Currency rows with switch states from defaults, zero exceptions. openwith.floss regression CONFIRMED REAL at 40s-class probe (3792->201 reproduces) — investigation pending.
+
+cont.5489 openwith.floss regression anatomy — CollapsingToolbarLayout.setTitle NPEs because the material-library CollapsingTextHelper field is null: the dex constructor that initializes it never ran for the inflated instance. Constructor-binding/inflation lane evidence (custom-view constructor execution). Crash is pre-existing in wave102 binary (predates the preference-activity fix); the 3792-best predates the regression introduction. Bisect deferred as cross-lane.
+
+cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources.NotFoundException 0xde000000 inside CollapsingTextHelper.<init> — 0xde000000 is OUR OWN textColorPrimary sentinel default (0x1c TYPE_INT_COLOR, view.rs 13706). The value leaks into a resource-id path: either TypedArray.getResourceId answers raw color data, or getColorStateList treats a color int as a res id. The constructor dies partway -> helper field null -> setTitle NPE. Fix direction: getResourceId must not pass through non-reference data as an id (or the sentinel should be a real color resource). NOTE: probe-collision discipline self-violated once during wave103 — treat wave103 regression flags with skepticism.
+
+cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
+
+cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.

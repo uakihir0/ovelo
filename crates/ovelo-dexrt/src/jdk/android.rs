@@ -15796,6 +15796,69 @@ fn context_call(
             view::add_content_view(vm, act, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
+        // Legacy PreferenceActivity path: the fragment-level capture
+        // existed (preference_fragment_view) but the ACTIVITY-level call
+        // was unresolved, killing preference activities in onCreate
+        // (ethereumwidget). Reuses the fragment materialization — the
+        // pseudo key read is receiver-agnostic.
+        "addPreferencesFromResource" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if let Some(id) = args.get(1).copied().map(i32v) {
+                crate::jdk::pseudo_set(vm, act, P_FRAG_PREF_XML, V::I32(id));
+                let tree = preference_fragment_view(vm, act);
+                if matches!(tree, V::Ref(h) if h != 0) {
+                    view::set_content_view(vm, act, tree);
+                }
+            }
+            Some(None)
+        }
+        // Activity-level findPreference: callers wire listeners/summaries
+        // through the result and NPE-crash on null. Answer a live host
+        // Preference keyed correctly when the xml declares the key.
+        "findPreference" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let want = args
+                .get(1)
+                .copied()
+                .map(|v| crate::jdk::cs_text_arg(vm, v))
+                .unwrap_or_default();
+            let mut out = V::Ref(0);
+            if !want.is_empty() {
+                if let Some(V::I32(id)) = crate::jdk::pseudo_get(vm, act, P_FRAG_PREF_XML) {
+                    if let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(id as u32)) {
+                        let declared = doc.iter().any(|el| {
+                            el.name.ends_with("Preference")
+                                && el.android("key")
+                                    .and_then(|v| pref_text_value(vm, v))
+                                    .map(|k| k == want)
+                                    .unwrap_or(false)
+                        });
+                        if declared {
+                            let pref = host(vm, "Landroid/preference/Preference;", HostState::Empty);
+                            if let V::Ref(ph) = pref {
+                                let key_v = jstr(vm, &want);
+                                pseudo_set(vm, ph, P_PREF_KEY, key_v);
+                            }
+                            out = pref;
+                        }
+                    }
+                }
+            }
+            Some(Some(out))
+        }
+        // Preference object no-ops — listener/summary wiring degrades
+        // silently rather than killing the settings chain.
+        "setOnPreferenceChangeListener" | "setOnPreferenceClickListener" | "setSummary"
+        | "setTitle" | "setEnabled" | "setDefaultValue" | "setPersistent" | "setSelectable" => {
+            Some(None)
+        }
+        "setChecked" => Some(None),
         "setContentView_Int" => Some(None),
         "getListView" => {
             let act = match args.first() {
@@ -18331,7 +18394,19 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             }
                         }
                     }
-                    V::I32(_) | V::I64(_) => V::I32(i64v(v) as i32),
+                    V::I32(_) | V::I64(_) => {
+                        // getResourceId must answer def for non-reference
+                        // values — apps gate resolution on `resId != 0`
+                        // (material CollapsingTextHelper read our raw
+                        // textColorPrimary sentinel color as a resource id
+                        // and died in Resources.NotFoundException,
+                        // cont.5490). Colors/integers are raw data, not ids.
+                        if name == "getResourceId" {
+                            V::I32(i64v(def) as i32)
+                        } else {
+                            V::I32(i64v(v) as i32)
+                        }
+                    }
                     V::F32(f) => V::I32(f as i32),
                     other => other,
                 })
@@ -22733,6 +22808,7 @@ const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
 const P_UA_STRING: u32 = u32::MAX - 943;
+const P_PREF_KEY: u32 = u32::MAX - 944;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {
