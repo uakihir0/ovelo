@@ -5186,10 +5186,15 @@ pub(crate) fn call(
             "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
                 Some(Some(V::Ref(0)))
             }
-            "getOutgoingPersistedUriPermissions"
-            | "getSyncStatus"
-            | "startSync"
-            | "requestSync" => Some(Some(V::I32(0))),
+            "getOutgoingPersistedUriPermissions" => {
+                // Object return type (List<UriPermission>) — the shared
+                // integer-zero lump handed callers a type violation that
+                // kills iteration over outgoing grants (same family as the
+                // createDeviceProtectedStorageContext fix, cont.5480).
+                // Empty is correct: fresh install, nothing granted outward.
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
+            }
+            "getSyncStatus" | "startSync" | "requestSync" => Some(Some(V::I32(0))),
             "getSyncAdapterTypes" => {
                 Some(Some(arr(vm, "Landroid/content/SyncAdapterType;", vec![])))
             }
