@@ -21347,3 +21347,22 @@ not the id) and is recorded here as a minor open leaf: SelectAll's
 label extracting empty and the first item's id/label pairing suggest a
 remaining label-resolution or key-matching subtlety in the compose
 item build.
+
+## cont.869 — toolbar click path verified; re-selection after action-mode exit is a new leaf
+
+End-to-end verification of the floating toolbar click path (K-9 probe,
+TOUCHDBG-instrumented): the tap hit-tests into the overlay strip row
+correctly, performClick routes through P_MENU_ITEM_OBJ, the dex
+`onMenuItemClick` listener (the R8-merged TextToolbarHelper lambda)
+executes and returns true — Copy is dispatched into dex exactly as AOSP
+would. The strip tears down afterward (capture shows field with cleared
+selection, no strip), consistent with the session close firing.
+
+NEW LEAF (unverified-but-observed): after the first action-mode session
+ends, a second longpress on the field text does NOT re-select or raise
+the toolbar again — the taps hit the compose view but no selection or
+action mode follows. This blocks the copy→paste end-to-end verification
+(paste needs a second menu). Suspect compose selection state after
+session close — the selection/handle machinery may not reset. Recorded
+as the next selection-investigation leaf; the toolbar implementation
+itself is verified correct up through click dispatch.

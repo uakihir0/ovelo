@@ -16642,6 +16642,34 @@ assigns ownership conclusively.
 - wave117 exceptions dominated by the fragment-lane family
   (IllegalStateException "Can't access ViewModel"/"Activity object").
 
+## cont.1066 — bgwrite census: no programmatic bg write touches the CTL icon
+
+bgwrite probe (kpfn37): 101 writes catalogued. MaterialToolbar and
+AppBarLayout both end up with MaterialShapeDrawable backgrounds whose
+mining yields None — the shape-drawable mining lane has no answer for
+them (potential separate thread: the toolbar/appbar pale-green wash
+may be a fallback rather than the themed color). NO write touches the
+CTL icon imageviews — their bg is purely the XML-inflated ripple.
+
+Revised ownership read: since nothing rewrites the CTL icon bg at
+runtime, the treedbg-reported amber bg CANNOT belong to the CTL icon —
+the (6,14,42,50) amber-bg imageview must live elsewhere in the tree
+(entry rows or bottom bar — 36x36 amber-tinted). Therefore the amber
+32x32 screen square is most plausibly the CTL icon's CONTENT after
+all — BUT the content lane measured it sparse (28/576)... unless the
+draw path scales the sparse raster with NEAREST-neighbor and the
+silhouette-looking fill is actually the correct slash glyph rendered
+very small then scaled up: at 24x24 the slash is a thin diagonal —
+scaled to 32x32 it should still be thin. OR the glyph draws through a
+canvas op lane rather than the bitmap lane, degenerating.
+
+DECISIVE cheap experiment for next cycle: crop the exact 32x32 amber
+square from kpfn30 and ASCII-art its alpha structure — if it is a
+solid filled square it is a bg/fill; if it is a thick diagonal it is
+the glyph scaled wrong. 10 lines of python on the already-decoded
+pixels.
+||||||| 7b5db17c
+
 ## cont.5502 — wave118/119 verdicts + WifiInfo verification (2026-12-10)
 
 - mkg20001.net.samremote: was dying in onCreate calling
@@ -16672,3 +16700,34 @@ assigns ownership conclusively.
   Catalog-wide for navigation-drawer apps with menu action layouts.
 - Residual: setup-screen text overlap, stretched input — measurement
   lane.
+
+## cont.1067 — DEFINITIVE: the amber square is a 100% solid fill, zero structure
+
+ASCII-art of the exact artifact region (kpfn30, x218-254/y78-114):
+every pixel amber, 32x32 perfect solid square — no diagonal, no
+glyph structure, no transparency gradient. This rules out EVERY
+content-lane theory definitively (a scaled sparse glyph would show
+structure at any scale). The fill is painted by something that fills
+the full view bounds with a single opaque color.
+
+Candidate lanes that paint a full-bounds solid rect:
+1. bg_color flat fill via draw_view_background — but the bg resolves
+   GREEN at construction and nothing rewrites it (bgwrite census) —
+   UNLESS the bg lane resolves the ripple mining to amber at PAINT
+   time with a different theme context than the construction-time
+   probe. NOTE: the construction probe used the STATIC unit-test
+   theme 0x7f120146 — the runtime rv.theme inside the VM may differ
+   (theme wrapper chain). If the runtime theme is wrong/absent, the
+   colorPrimary resolution could fall to a default amber — check what
+   theme view_theme() yields for the CTL icon at runtime (one eprintln
+   gated on res id, one probe cycle).
+2. A drawable materialized bitmap background_image — but the shape
+   rasterizer is oval-aware and would at worst paint a green ellipse.
+3. The tint-silhouette lane: some legacy lane paints P_IMAGE_TINT as a
+   full-bounds silhouette fill when the content raster is missing —
+   but content is present and sparse.
+
+The next probe is exactly one: log the theme id + the resolved flat
+color in the bg mining lane for res 0x7f08007b at runtime, compare
+against 0x7f120146/green. This is the single remaining unknown in the
+whole thread.
