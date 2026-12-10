@@ -7009,11 +7009,52 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/telephony/TelephonyManager;"
         | "Landroid/nfc/NfcAdapter;" => &[OBJ],
         // ----- android.database / provider
+<<<<<<< HEAD
         // `Cursor`/`SQLiteClosable` implement `Closeable` — kotlin's
         // `use`-extension close helpers reject anything else.
         "Landroid/database/Cursor;"
         | "Landroid/database/sqlite/SQLiteDatabase;"
         | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
+||||||| 3b38c6e77
+        // `Cursor`/`SQLiteClosable` implement `Closeable` — kotlin's
+        // `use`-extension close helpers reject anything else.
+        "Landroid/database/Cursor;"
+        | "Landroid/database/MatrixCursor;"
+        | "Landroid/database/CursorWrapper;"
+        | "Landroid/database/sqlite/SQLiteDatabase;"
+        | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
+=======
+        // Cursor is a Closeable interface; CursorWrapper/AbstractCursor
+        // implement it and MatrixCursor extends AbstractCursor. These
+        // edges matter to dex subclasses (FoxyDroid's ObservableCursor):
+        // Loader results are check-cast back to the Cursor interface
+        // before RecyclerView binding can consume them.
+        "Landroid/database/Cursor;" => {
+            &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        "Landroid/database/CursorWrapper;" | "Landroid/database/AbstractCursor;" => &[
+            OBJ,
+            "Landroid/database/Cursor;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+        ],
+        "Landroid/database/MatrixCursor;" => &[
+            "Landroid/database/AbstractCursor;",
+            OBJ,
+            "Landroid/database/Cursor;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+        ],
+        // SQLiteClosable implements Closeable; SQLiteDatabase extends it,
+        // while SQLiteOpenHelper itself is merely Closeable.
+        "Landroid/database/sqlite/SQLiteDatabase;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteOpenHelper;" => {
+>>>>>>> origin/main
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
         // CursorWrapper/MatrixCursor implement the Cursor INTERFACE —

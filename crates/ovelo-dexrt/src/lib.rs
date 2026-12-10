@@ -17887,6 +17887,52 @@ mod tests {
     }
 
     #[test]
+    fn cursor_wrapper_subclass_is_assignable_to_cursor() {
+        // FoxyDroid's ObservableCursor extends android.database.CursorWrapper.
+        // QueryLoader check-casts the dex instance to android.database.Cursor;
+        // the host hierarchy must model CursorWrapper's interface or the cast
+        // kills every loader result before it reaches the RecyclerView.
+        let ext = |class: &'static str| C {
+            ext: true,
+            class,
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (b, ix) = build(&[
+            ext("Landroid/database/Cursor;"),
+            ext("Landroid/database/CursorWrapper;"),
+            C {
+                sup: Some("Landroid/database/CursorWrapper;"),
+                ..cls("LDexCursor;", vec![])
+            },
+        ]);
+        let v = vm(b);
+        assert!(v.assignable(
+            ix.t("LDexCursor;") as u64,
+            ix.t("Landroid/database/Cursor;") as u64
+        ));
+        assert!(v.assignable_desc(
+            "Landroid/database/CursorWrapper;",
+            "Landroid/database/Cursor;"
+        ));
+        assert!(v.assignable_desc(
+            "Landroid/database/MatrixCursor;",
+            "Landroid/database/Cursor;"
+        ));
+        assert!(v.assignable_desc(
+            "Landroid/database/sqlite/SQLiteDatabase;",
+            "Landroid/database/sqlite/SQLiteClosable;"
+        ));
+        assert!(v.assignable_desc(
+            "Landroid/database/sqlite/SQLiteDatabase;",
+            "Ljava/io/Closeable;"
+        ));
+    }
+
+    #[test]
     fn packed_switch_jumps_to_case() {
         // v0=1; packed-switch v0 -> case key 1 returns 20.
         // Layout: [0] const/4 v0,1 ; [1..3] packed-switch +8 ;

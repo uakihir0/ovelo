@@ -2736,6 +2736,23 @@ mod intrinsic_tests {
                 eprintln!("[abarrow] {abid:#x} raster NONE");
             }
         }
+        // cont.1274: fill-resolution decisive probe — print every path's
+        // raw fillColor attr plus its resolved color for the white-key and
+        // the never-born mystery resource 0x7f0800ed.
+        eprintln!("[named] 0x7f0800ed name -> {:?}", res.resource_name(0x7f0800ed));
+        for probe in ["ic_key_white_24dp", "ic_arrow_back_white_24dp"] {
+            if let Some(id) = res.typed_id_named(probe, "drawable") {
+                eprintln!("[fillprobe] {probe} id {id:#x}");
+                if let Some(els) = res.document(id) {
+                    for e in els.iter() {
+                        if e.name != "path" { continue }
+                        let raw = e.android("fillColor").map(|v| format!("{v:?}"));
+                        let rcol = super::color_attr(rv, e, "fillColor").map(|c| format!("{c:#010x}"));
+                        eprintln!("[fillprobe]   path fill raw={raw:?} resolved={rcol:?}");
+                    }
+                }
+            }
+        }
         for id in [0x7f0800d5u32, 0x7f0800d6, 0x7f08007f, 0x7f08015f, 0x7f0801ce] {
             let r = super::drawable_bitmap(rv, id);
             eprintln!("[named] raster {id:#x} -> {}", r.map(|(w,h,px)| format!("{w}x{h} nz{}", px.chunks(4).filter(|c| c[3]!=0).count())).unwrap_or("NONE".into()));
