@@ -16434,3 +16434,33 @@ historic best-206 was the transient pre-finish frame. Not a regression.
 cont.1307 (2026-12-11): ROOT CONFIRMED for the action-item icon family: guest.rs (the paint/xfer compositor) has ZERO references to compound drawables — TextView compound drawables measure (view.rs:16039 intrinsic sizing) but NEVER PAINT. ActionMenuItemView draws its icon exclusively as a compound drawable, so menu/action icons can never render regardless of the (verified-working) assignment chain. This is an app-wide family: every MaterialButton/AppCompatButton icon, menu item icon, TextView drawableLeft/Top — all invisible. IMPLEMENTATION PLAN (next concrete task): in guest.rs xfer construction, after text paint, read P_COMPOUND_DRAWABLES array (start/top/end/bottom order per view.rs:561), for each non-null drawable resolve its bitmap via the same extraction chain used for image views, compute position per AOSP compound layout rules (left compound: paddingLeft offset, vertically centered; drawablePadding gap to text), composite with the view's tint/alpha. Watch: the array order stored at view.rs:11273 — verify start/top/end/bottom vs left/top/right/bottom at the interception site. Evidence bar: pencil + overflow icons appear in the KeePassDX entry toolbar; before/after screenshots; suite green. Suite 628+2 green; all pushed.
 
 cont.1308 (2026-12-11): compound-paint implementation map (for the implementer): (1) ViewInfo in crates/ovelo-framework/src/view.rs:103-110 carries image: Option<(u32,u32,Rc<Vec<u8>>)> — compound needs a sibling field e.g. compound_left/top/right/bottom or a 4-slot array of the same tuple type. (2) Population site: the dexrt-side ViewInfo construction — find where info.image is filled (grep "image:" in dexrt view extraction — the same lane that reads P_IMAGE/bitmap extraction) and mirror it reading P_COMPOUND_DRAWABLES array slots (order at view.rs:561 comment start/top/end/bottom — verify at the view.rs:11273 interception). (3) Application: guest.rs ~line 730 img_changed pattern — mirror for compound, invalidating on change. (4) Rendering: widget.rs TextView paint — composite the left compound bitmap at paddingLeft, vertically centered, with drawablePadding gap; AOSP positions compounds relative to text layout — simplest correct-first pass: left compound only (covers ActionMenuItemView/MaterialButton icon-left), vertically centered, before text. (5) Evidence bar: pencil+overflow in KeePassDX toolbar before/after; aegis/orgzly non-regression; suite green. NOTE xfer census for compound-bearing views should then show content. Suite 628+2 green; all pushed.
+
+### osmand boot NPE chain + deriveDimension census leaf (cont.5518)
+Stub census across 10 booted apps: `TypedValue.deriveDimension` dominates
+at 153 hits, ALL from net.osmand.plus — the API-34 overload was entirely
+unimplemented, zeroing every dimension derivation through it. Implemented
+in the shared unit-conversion arm (density-1.0 model makes it agree with
+applyDimension; only nonlinear font scaling differs in real AOSP).
+
+ROOT CAUSE of the osmand boot NPE chain FOUND and it's not XML at all:
+both crash sites — `InsetTargetsCollection.add` and
+`MapPoiTypes.initFromInputStream` — share the exact shape
+`map.computeIfAbsent(key, k -> new ArrayList<>()).add(...)`, and the
+computeIfAbsent arm probed `apply` with the two-arg BiFunction shape
+FIRST. For a one-arg Function the probe resolves nothing — and
+`call_virtual`'s unresolved-name path is a non-erroring host fallback,
+so the retry never fired and EVERY computeIfAbsent in EVERY app answered
+null. XML instrumentation (XMLDBG) exonerated the whole parse lane first:
+poi_types.xml resolves via Class.getResourceAsStream, parses 15549
+events/468905 chars cleanly, 40/40 setInput parses succeed. Fixed by
+calling apply at the contract arity per method (1-arg for
+computeIfAbsent, key+old for compute/computeIfPresent, old+new for
+merge) through call_virtual_rt. Regression test:
+map_compute_if_absent_invokes_single_arg_function.
+
+FOLLOW-UP: with the NPE chain dead osmand reaches index-file download
+(`DownloadOsmandIndexesHelper Start loading list`) then dies on a host
+panic in URLEncoder.encode — the percent-encode arm passed an empty vec
+as the encode_utf8 buffer (io.rs url_codec), so any URL containing '~'
+or non-ASCII crashed the main thread. Fixed with a real [u8; 4] scratch;
+regression test urlencoder_encode_tilde_and_unicode_does_not_panic.
