@@ -1728,6 +1728,81 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(None)
         }
+        "remapCoordinateSystem" => {
+            // AOSP SensorManager.remapCoordinateSystem: X/Y encode an
+            // axis (low 7 bits: 1=X,2=Y,3=Z) and a sign bit (0x80). The
+            // target frame rows are the unit axis vectors; the matrix is
+            // orthonormal exact because valid inputs are always signed
+            // unit axes. out = M * in, row-major, stride 3 for len-9
+            // arrays and 4 for len-16. Parallel/antiparallel X,Y fail.
+            let decode = |v: i32| -> [f32; 3] {
+                let axis = v & 0x7f;
+                let neg = (v & 0x80) != 0;
+                let mut out = [0.0f32; 3];
+                if (1..=3).contains(&axis) {
+                    out[(axis - 1) as usize] = if neg { -1.0 } else { 1.0 };
+                }
+                out
+            };
+            let xv = decode(i32v(args.get(1).copied().unwrap_or(V::I32(0))));
+            let yv = decode(i32v(args.get(2).copied().unwrap_or(V::I32(0))));
+            let cross = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] {
+                [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ]
+            };
+            let zv = cross(xv, yv);
+            let zlen = (zv[0] * zv[0] + zv[1] * zv[1] + zv[2] * zv[2]).sqrt();
+            if zlen < 0.5 {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            // Re-orthogonalize Y exactly as AOSP does (no-op for exact
+            // axis inputs but keeps the general math honest).
+            let yv = cross(zv, xv);
+            let (inr, outr) = match (args.first(), args.get(3)) {
+                (Some(V::Ref(a)), Some(V::Ref(b))) => (*a, *b),
+                _ => (0, 0),
+            };
+            let read_row_major = |vm: &Vm, h: u32| -> (Vec<f32>, usize) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let stride = if data.len() >= 16 { 4 } else { 3 };
+                    let mut m = vec![0.0f32; 9];
+                    for r in 0..3 {
+                        for c in 0..3 {
+                            if let Some(v) = data.get(r * stride + c) {
+                                m[r * 3 + c] = f64v(*v) as f32;
+                            }
+                        }
+                    }
+                    (m, stride)
+                } else {
+                    (vec![0.0; 9], 3)
+                }
+            };
+            let (im, _) = read_row_major(vm, inr);
+            let rows = [xv, yv, zv];
+            let mut out = [0.0f32; 9];
+            for r in 0..3 {
+                for c in 0..3 {
+                    out[r * 3 + c] = rows[r][0] * im[c]
+                        + rows[r][1] * im[3 + c]
+                        + rows[r][2] * im[6 + c];
+                }
+            }
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(outr) {
+                let stride = if data.len() >= 16 { 4 } else { 3 };
+                for r in 0..3 {
+                    for c in 0..3 {
+                        if let Some(slot) = data.get_mut(r * stride + c) {
+                            *slot = V::F32(out[r * 3 + c]);
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "flush" => Some(Some(V::I32(1))),
         _ => None,
     })
