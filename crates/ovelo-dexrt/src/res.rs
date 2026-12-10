@@ -2039,6 +2039,57 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctlbg_drawable_probe() {
+        // cont.1048: what is the CTL icon background drawable 2131230843?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        if let Some(els) = res.document(2131230843) {
+            for e in els.iter().take(10) {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  bg2131230843 <{}> {}", e.name, attrs.join(" "));
+            }
+        } else {
+            eprintln!("  no document for 2131230843 — not xml (color ref?)");
+        }
+        let ev = res.entry_value(2131230843);
+        eprintln!("  entry_value: {ev:?}");
+    }
+
+    #[test]
+    fn ctlicon_layout_probe() {
+        // cont.1048: which layouts use the CTL icon drawables and what
+        // background do the host imageviews carry?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let targets = ["2131230941", "2131230942"];
+        for id in 0x7f0c0000u32..0x7f0e0000 {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                let joined = attrs.join(" ");
+                if targets.iter().any(|t| joined.contains(t)) {
+                    eprintln!("== {id:#x} <{}>: {}", e.name, joined);
+                }
+            }
+        }
+        // and the drawables themselves: vector? shape? what fill colors?
+        for did in [2131230941u32, 2131230942] {
+            if let Some(els) = res.document(did) {
+                for e in els.iter().take(6) {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("  drawable {did:#x} <{}> {}", e.name, attrs.join(" "));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn controlnormal_census_probe() {
         // does ANY style in the apk define attr 2130968838 (colorControlNormal)?
         let home = std::env::var("HOME").unwrap();

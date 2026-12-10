@@ -15145,3 +15145,20 @@ cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources
 cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
 
 cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
