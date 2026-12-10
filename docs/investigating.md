@@ -15136,3 +15136,35 @@ what it inflates in onCreateView plus any programmatic ImageView
 construction targeting the CTL; static: enumerate layout resources
 containing a CollapsingToolbarLayout and compare their child
 structures (ctlstruct probe extended over all candidates).
+
+## cont.1130 — entry expansion driver IDENTIFIED: minHeight 180dp on the icon LinearLayout
+
+Layout census (all three CTL layouts): activity_entry=0x7f0c001d,
+activity_file_selection=0x7f0c001f, activity_main_credential=0x7f0c0024.
+The entry-detail tree MATCHES its XML faithfully (cont.1129 structure
+is correct inflation) — the entire entry divergence is the measure
+collapse. activity_entry header anatomy: CTL match_parent +
+LinearLayout id=2131297201 match_parent with **minHeight dimen data
+46081 (>>8 = 180 — 180dp)** gravity center collapseMode=2, containing
+the wrap_content AppCompatImageView id=2131296567 src=2131230957
+margin 1025(=4dp?) style=2131886395. In production the expanded CTL
+height ≈ 180dp + toolbar — matching the production screenshot (~35%).
+Why ours collapses: the circular chain AppBar wrap → CTL match_parent
+→ LinearLayout match_parent seeds at the wrap Toolbar 64px, and the
+AT_MOST-64 offer then CLAMPS even the 180dp minHeight (AOSP
+getDefaultSize AT_MOST = min(specSize, desired)). The credential
+screen escapes via the FrameLayout paddingTop=64dp seed reaching 136.
+THE MEASURE-BRANCH FIX (the kicker's ask) is now precisely scoped:
+when an AppBarLayout wrap_content measures a match_parent CTL child,
+the child must be measured with height UNSPECIFIED (AOSP AppBarLayout
+measures children before resolving its own wrap height — see
+AppBarLayout.onMeasureChild/Behavior), so intrinsic content +
+minHeight drive the expansion instead of circular clamping.
+Implementation target: the host measure-branch in view.rs that
+composes child specs for wrap_content parents — match_parent children
+of a wrap parent must get UNSPECIFIED rather than AT_MOST-parentsize
+when the parent's own spec is not EXACTLY. Verify with kp-probe:
+entry AppBarLayout should measure ≥180+64 and the icon frame should
+land centered large. Regression pin: static — activity_entry
+LinearLayout minHeight decodes to 180dp (data 46081) — plus the
+runtime treedbg assertion when harness exists.
