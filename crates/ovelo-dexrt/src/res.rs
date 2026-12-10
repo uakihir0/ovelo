@@ -2128,7 +2128,11 @@ mod chain_probe {
         // Filled-shape vectors (the m3 chip circle) legitimately exceed
         // 0.7 opaque coverage — the regression target is the abc filler
         // rect family, pinned directly below.
-        assert!(mostly_opaque <= 1, "only legitimately filled shapes may be mostly opaque");
+        // Legitimately filled material shapes: the m3 chip circle, the
+        // switch thumb (filled circle) and the switch track (filled
+        // rounded rect) — the last two render only since the
+        // pathData-reference fix (cont.1209).
+        assert!(mostly_opaque <= 3, "only legitimately filled shapes may be mostly opaque");
         let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
         let (w, h, px) = crate::jdk::vector::render_vector(rv, 0x7f08003e).expect("abc arrow renders");
         let total = (w * h) as usize;
