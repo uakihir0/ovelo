@@ -27546,6 +27546,36 @@ mod tests {
         assert_eq!(f3, (5, 7, 134, 153));
     }
 
+    // Probe for cont.1148-1149: a Button carrying real text must measure
+    // at least text-width wide under a generous AT_MOST offer — the
+    // aegis Import button framed at exactly the 88px floor despite a
+    // 296px offer, meaning desired width computed below the floor.
+    #[test]
+    fn button_measures_text_width_not_just_min_floor() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        let btn = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(&mut vm, btn, P_IS_VIEW, V::I32(1));
+        let txt = super::jstr(&mut vm, "Import Aegis vault");
+        pseudo_set(&mut vm, btn, P_TEXT, txt);
+        pseudo_set(&mut vm, btn, P_TEXT_DISPLAY, txt);
+        let lp = vm.alloc_host("Landroid/widget/FrameLayout$LayoutParams;", HostState::Empty);
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_WIDTH, V::I32(-2));
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_HEIGHT, V::I32(-2));
+        crate::jdk::pseudo_set(&mut vm, btn, P_LP, V::Ref(lp));
+        attach(&mut vm, parent, V::Ref(btn));
+        const AT_MOST: i32 = 2 << 30;
+        measure_child(&mut vm, parent, btn, AT_MOST | 296, 0, AT_MOST | 641, 0, true);
+        let mw = pint(&vm, btn, P_MEAS_W) & 0x00FF_FFFF;
+        eprintln!("button measured width: {mw}");
+        assert!(
+            mw > 88,
+            "button with real text must measure beyond the 88px floor, got {mw}"
+        );
+    }
+
     // Regression for cont.1133: a host-measured container carrying
     // android:minHeight must floor its desired extent at that minimum
     // even when its content measures small — the KeePassDX entry-detail
