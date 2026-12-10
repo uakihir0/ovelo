@@ -14567,5 +14567,86 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   icons tint dark. Note kpcor.log contentlane is PRE-fix — do not use it
   for post-fix judgments.
 
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+- cont.1037 analysis: drawable_for_res_pkg creates FRESH host drawables
+  per call (no caching). The bottom-nav disconnect depends on which
+  lane materializes item icons: if dex NavigationBarItemView code runs
+  (getIcon->setImageDrawable) the instance IS shared and tint should
+  apply — since icons stay white, more likely ovelo host-materializes
+  bottom-nav items directly from the menu item's P_IMAGE pseudo (the
+  raw res-id), resolving fresh rasters with no tint. NEXT EXACT STEP:
+  grep how NavigationBar/bottom item views get their P_IMAGE in
+  guest.rs/view materialization; if host-side, the correct fix is to
+  stamp the resolved menu iconTint into a vm-level map keyed by res-id
+  at menu inflation and consult it in xml_image_tint as a final lane
+  (menu icons are the only drawables tinted per-res-id in practice).
+||||||| f6796c00
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
 cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
 ||||||| 9b635595
