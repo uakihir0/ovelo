@@ -16274,8 +16274,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         cw = relative_axis_span(vm, &ks, true, pad_l);
         chh = relative_axis_span(vm, &ks, false, pad_t);
     }
-    let self_w = resolve_size(cw + pad_w, pw, true).max(0);
-    let self_h = resolve_size(chh + pad_h, ph, true).max(0);
+    // AOSP floors the desired extent at the suggested minimum
+    // (minWidth/minHeight) BEFORE resolveSize clamps it against the
+    // spec — a container whose content measures small but carries
+    // android:minHeight must still measure at the minimum. The
+    // KeePassDX entry-detail header LinearLayout carries
+    // minHeight=180dp precisely so the collapsing toolbar expands;
+    // without the floor the CTL collapses to the bare toolbar height.
+    let self_w = resolve_size((cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth")), pw, true).max(0);
+    let self_h = resolve_size((chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight")), ph, true).max(0);
     // Negative extents (e.g. 0-height child with negative margins)
     // must not be stored — getMeasuredHeight masks to 24 bits and a
     // negative would read back as ~16M px.
