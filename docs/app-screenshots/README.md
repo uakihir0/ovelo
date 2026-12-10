@@ -367,3 +367,7 @@ bisected instead of rediscovered.
 | `com.cax.pmk.ext` | 2026-12-10 | `f10963d9` | dense 1430 colors (assets/com.cax.pmk.ext-wave148-f10963d9.png) |
 | `eu.veldsoft.complica4` | 2026-12-10 | `f10963d9` | dense 1177 colors (assets/eu.veldsoft.complica4-wave148-f10963d9.png) |
 | `net.xtlive.EDL.Dashboard` | 2026-12-10 | `f10963d9` | REGRESSION SUSPECT: best 1459 -> 273 (assets/net.xtlive.EDL.Dashboard-wave148-f10963d9-regressed.png) |
+| `net.gitsaibot.af` | 2026-12-10 | `8ecfd06c` | dense 6139 colors (assets/net.gitsaibot.af-wave149-8ecfd06c.png) |
+| `io.github.rinoprogram.audiovisualizer` | 2026-12-10 | `8ecfd06c` | dense 4422 colors (assets/io.github.rinoprogram.audiovisualizer-wave149-8ecfd06c.png) |
+| `ro.bucharest.transit` | 2026-12-10 | `8ecfd06c` | dense 2210 colors (assets/ro.bucharest.transit-wave149-8ecfd06c.png) |
+| `com.trikset.gamepad2` | 2026-12-10 | `8ecfd06c` | REGRESSION SUSPECT: best 1081 -> 429 (assets/com.trikset.gamepad2-wave149-8ecfd06c-regressed.png) |
