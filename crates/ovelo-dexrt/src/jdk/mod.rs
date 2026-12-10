@@ -6335,7 +6335,14 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/app/ActivityManager$MemoryInfo;"
         | "Landroid/app/role/RoleManager;" => &[OBJ],
         // ----- android.view tree
-        "Landroid/view/View;" => &[OBJ],
+        // Real android.view.View implements Drawable.Callback (drawables
+        // install views as their invalidation callback) and
+        // KeyEvent.Callback. Missing these severed lawful check-casts.
+        "Landroid/view/View;" => &[
+            "Landroid/graphics/drawable/Drawable$Callback;",
+            "Landroid/view/KeyEvent$Callback;",
+            OBJ,
+        ],
         "Landroid/view/ViewGroup;" => &[
             "Landroid/view/View;",
             "Landroid/view/ViewParent;",
