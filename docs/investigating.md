@@ -15900,3 +15900,25 @@ of the screen. Secondary confirmed facts: alpha exonerated everywhere
 (skip-invisible alpha=1); visibility skips are mostly correct-by-design;
 the one leaf-draw-at-(24,20)-with-image-but-no-blit anomaly remains
 unexplained but is irrelevant once the ops lane carries images.
+
+## cont.1188 — LANDED: framework image ops synthesis — the unified icon fix
+
+The fix is in and visually verified (kpfn123, evidence
+keepassdx-entry-imageops-kpfn123.png): the black key glyph now paints
+inside the amber circle, toolbar line glyphs and the row copy icons
+appear. Implementation: guest_draw_ops_impl's dead-end branch (no dex
+onDraw/dispatchDraw anywhere, no surface) now synthesizes a Bitmap
+canvas op from view_content_image — center-fit never-upscale matching
+the host lane, uniform-silhouette filter retained while the white-flood
+generation bug stays open. Regression test
+framework_image_view_src_records_bitmap_op added; suite 609 green.
+Remaining icon-family gaps, in order: (1) the glyph is BLACK — should
+be WHITE per the key composition; the fill-color resolution inside the
+dex-side composition lane (VectorDrawableCompat inflation / TypedArray
+getColor) is the open suspect; (2) the circle is amber-solid — per
+production the composition is green circle + white key + amber slash,
+so either the green circle layer never composited or the wrong layer
+paints; (3) CTL still collapsed-height — expansion/measure family
+unchanged by this fix; (4) the 96x96 white-flood generation site still
+open (silhouette filter still masking it — remove the filter when that
+root is fixed).

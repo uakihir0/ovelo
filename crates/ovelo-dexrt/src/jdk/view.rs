@@ -1955,7 +1955,7 @@ fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32>
     themed_color_resource(res, vm.theme_id, Some(overlay), color_res, 0)
 }
 
-fn view_content_image(
+pub(crate) fn view_content_image(
     vm: &Vm,
     h: u32,
     icon_only: bool,
@@ -3843,7 +3843,7 @@ fn bg_image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
 /// transparent corners are silhouette rasters (ripple masks, shape
 /// shadow caches) — never legitimate scaled view backgrounds. Real
 /// bitmap backgrounds (photos, textures, 9-patch) are never uniform.
-fn uniform_rounded_silhouette(iw: u32, ih: u32, px: &[u8]) -> bool {
+pub(crate) fn uniform_rounded_silhouette(iw: u32, ih: u32, px: &[u8]) -> bool {
     if iw < 8 || ih < 8 || px.len() < 16 {
         return false;
     }
