@@ -14725,3 +14725,18 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
   for the decor root across one boot; if it changes 720->360 mid-boot
   the fix is a single consistent logical conversion plus forcing a
   full re-layout when the width correction lands.
+- cont.1038 follow-up: the logical-vs-physical root measure lane is
+  ALREADY FIXED in main.rs (~3436: w.logical_size() with a comment
+  describing exactly the 2x oscillation). Residual variance therefore
+  comes from elsewhere: (a) early boot passes may run before the window
+  settles at its final size with memoized dex measured-dims lingering;
+  (b) the input script races the async settle — screenshots catch
+  mid-settle states (harness variance, not product bug); (c) a second
+  measure entry point may still feed physical units — audit ALL
+  drive_dex_layout_pass callers plus vm.set_window_size consumers for
+  unit consistency. NEXT: MEASDBG-log win_w at every pass in one boot —
+  if it is constant 360 the variance is downstream of the root spec
+  entirely (dex-side measure memoization or the feedback-loop rate cap
+  freezing mid-settle states — note the 30/s rate limiter can starve
+  late correction passes: probes ending mid-correction would show
+  exactly the observed mixed frames).
