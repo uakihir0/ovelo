@@ -13795,3 +13795,36 @@ defect across truth batch8.
   FAB's draw ops — read the actual fill color in the op stream, then
   decide whether the elevation-overlay fallback should degrade to the
   container color instead of white.
+
+## (cont.5448) org.apache reflection whitelist + qz boot2 state (2026-12-10)
+
+**Landing (8f9649ed)**: Class.forName/JNI FindClass whitelisted the blanket
+`Lorg/apache/` prefix, fabricating class mirrors for genuinely absent optional
+deps. qz's HSQLDB 2.3.3 FrameworkLogger probes `org.apache.logging.log4j.Level`
+/`org.apache.log4j.Level` expecting ClassNotFoundException; the fabricated
+mirror instead died inside populateJdkToLog4jLevels with an unresolved-invoke
+InvocationTargetException, poisoning the logger `<clinit>` DURING
+`DataFileCache.open` — the boot2 cache-open killer. Narrowed the whitelist to
+the platform-bundled subset (org.apache.http, commons.codec, harmony-derived
+xml/xpath/xalan/xerces) in BOTH lang.rs forName and jni.rs FindClass.
+Verification: toLevel chain throws eliminated (boot2 throws 152→17), database
+open now completes — connect() reaches user auth, which it never did before.
+
+**Residual qz leaf (open)**: `UserManager.get("SA")` → 28501 not found on boot2
+despite `CREATE USER SA PASSWORD DIGEST 'd41d8cd...'` present at ltdb.script:32.
+Script replay apparently does not register the user. Fresh-boot creation works
+(boot1 connects), so the replay path is the suspect: either CREATE USER replay
+skips/fails silently or the user map lookup diverges. HSQLDB version is 2.3.3
+(per ltdb.properties). String hash consistency + equals identity were ruled out
+in earlier sessions. Next probe angle: METHDBG on UserManager.createUser during
+boot2 with eprintln-based tracing (METHDBG stdout is block-buffered — pkill
+loses it; needs the draindbg-style stderr path or a graceful exit).
+
+**Also landed**: RandomAccessFile.getFD now returns a live FileDescriptor
+carrying the cloned file; FileDescriptor.sync performs a real fsync — HSQLDB
+checkpoint durability. (First edit pass missed the matches! list — file was
+never written by the inspection script; caught on re-probe.)
+
+**Canary variance correction**: gmdice color count is NOT exact — observed
+range across waves 1140/1154/1205 (settle-timing noise). Treat 1158 as center
+of a band, not an exact canary; 1205 == the most recent wave measurement.
