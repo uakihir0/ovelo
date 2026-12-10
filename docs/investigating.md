@@ -15008,3 +15008,20 @@ everywhere string would point at a dex-side text pipeline bug instead.
 NEXT PROBE: MEASDBG run on aegis extracting the measure lines for the
 button handle + a print of the full stored text via a longer treedbg
 cutoff check (grep the raw line — no 165-char cut this time).
+
+## cont.1150 — button leaf-measure EXONERATED in isolation; runtime factor suspected
+
+Unit test button_measures_text_width_not_just_min_floor: a Button with
+real text under AT_MOST 296 measures correctly beyond the 88 floor —
+PASSES on first write. The leaf measure path is exonerated; the aegis
+88px frame must come from a runtime factor: (a) ts resolving to
+zero/tiny through the app's material3 attr chain zeroing the text
+width (STRONGEST theory — test next by reading the aegis button's
+textSize attr resolution); (b) the measure running before text set
+with memo sticking through a non-setText lane; (c) a dex onMeasure
+override shadowing the host fallback. Probe when picked up: treedbg
+already shows text present at dump time; a MEASDBG_ALL or a targeted
+ts-resolution probe on the button attrs distinguishes (a) from (b/c).
+The test stays as a regression pin (601 tests). DEPRIORITIZED below
+the OTP ring and KeePassDX-visible artifacts — this is one cosmetic
+artifact on one screen.
