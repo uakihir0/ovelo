@@ -6550,6 +6550,15 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroid/animation/ValueAnimator;" => &["Landroid/animation/Animator;", OBJ],
         "Landroid/animation/AnimatorSet;" => &["Landroid/animation/Animator;", OBJ],
         "Landroid/animation/Animator;" => &["Ljava/lang/Cloneable;", OBJ],
+        // Animator listener interfaces — anonymous dex implementors
+        // (speedometer/gauge libraries are the canonical case) check-cast
+        // to these; the edges must exist or every cast fails.
+        "Landroid/animation/Animator$AnimatorListener;" => &[OBJ],
+        "Landroid/animation/Animator$AnimatorPauseListener;" => &[OBJ],
+        "Landroid/animation/ValueAnimator$AnimatorUpdateListener;" => &[OBJ],
+        "Landroid/animation/TimeAnimator$TimeListener;" => &[OBJ],
+        "Landroid/animation/TypeEvaluator;" => &[OBJ],
+        "Landroid/animation/Animator$AnimatorCaller;" => &[OBJ],
         "Landroid/animation/ArgbEvaluator;"
         | "Landroid/animation/TimeInterpolator;"
         | "Landroid/animation/AnimatorListenerAdapter;" => &[OBJ],
