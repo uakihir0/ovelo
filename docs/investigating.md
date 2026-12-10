@@ -16819,3 +16819,24 @@ background_item_selection is an XML selector without flat fill) and
 struck the hypothesis family. The kicker queue's "confirm/close the
 ?attr gaps" item is therefore already answered by the existing record —
 no further work needed, CLOSED here for the ledger.
+
+## cont.1072 — title-duplicate state measured: stale KeePassDX zero-width, single visible title
+
+Fresh TREEDBG probe kpfn41 (first with hex bg formatter):
+- stale "KeePassDX" AppCompatTextView h32210 frame (48,22,48,42) —
+  ZERO WIDTH: invisible, present in tree but paints nothing.
+- "NestedEntry" appears three times in tree: h16819368 at (196,22,285,42)
+  — the collapsed-toolbar title that visibly paints; h33605567 at
+  parent-relative (0,0,89,20) — CTL expanded-title lane; h16817978
+  frame=None never measured.
+- Screenshot evidence keepassdx-entry-titlestate-kpfn41.png: exactly ONE
+  visible title — no user-visible duplication at capture time.
+- The queue's title-duplicate item is therefore largely a stale ledger
+  entry: the duplicate zero-width stale view is a faithful mirror of
+  real Android behavior (the CTL keeps the pre-expansion title view in
+  tree). REMAINING sub-item: baseline sharing between the CTL expanded
+  title (0,0,89,20) and the collapsed one — only matters while
+  expanded; the CTL never expands in current runtime because the
+  collapsing-scroll lane is partial. Recorded, deprioritized.
+- bg hex formatter confirmed working: bg=Some("0xff835500") style now
+  shows full alpha hex in dumps.
