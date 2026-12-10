@@ -15227,3 +15227,14 @@ cont.5516 — password.monitor regression refined + EDL root cause:
   edges; FIXED by adding the Animator listener interface family to
   host_supers (same family as the gesture listener fix). Verification
   probe queued for next wave gap.
+
+cont.5517 — EDL animator verdict: crash leaf fixed, collapse is measure-lane:
+  AnimatorListenerAdapter host_supers now carries both listener interface
+  edges — net.xtlive.EDL.Dashboard's ClassCastException is GONE (zero
+  uncaught, full lifecycle, no stubs) yet still 273 colors: the content
+  collapse is the silent measure/composition family (monocles.chat,
+  shelfly, poetassistant, mobilizon). The check-cast leaf itself is
+  verified fixed. The dex class extends the framework adapter rather
+  than implementing the interface directly — the first fix attempt
+  (interface edges alone) could not cover that path; the adapter edge
+  was the missing link.
