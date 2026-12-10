@@ -14054,3 +14054,15 @@ documented as GL/timing variance suspect, watchlisted not escalated.
   questionable but visually benign while small.
 - Bigger structural fish still open: CL solver degeneracy (URI
   overlap rows + ratchet), the green-pill inner white rectangle.
+||||||| 407a1e69
+
+## (cont.5453) print-writer file-chain drop — sibling of cont.5452 (2026-12-10)
+
+Audit of the Properties.store silent-drop family found the sibling:
+PrintWriter/PrintStream print/println/printf chains ending in a file
+stream fell out of push_strbuf (StrBuf-only) and mirrored to stderr
+instead of persisting. The plain-writer path already forwarded into
+HostState::File; print_call shadows it for the Print* family, so the
+fix routes push_strbuf's innermost File target through write_all and
+printf through the same path. Regression test
+print_writer_persists_to_file_streams covers println+printf.

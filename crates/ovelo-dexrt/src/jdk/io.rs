@@ -1978,7 +1978,10 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Option<Option<
                 .skip(if args.len() > 2 { 3 } else { 2 })
                 .copied()
                 .collect();
-            eprint!("{}", simple_format(vm, &fmt, &flat));
+            let t = simple_format(vm, &fmt, &flat);
+            if !push_strbuf(vm, h_of(args[0]), &t) {
+                eprint!("{t}");
+            }
             Some(Some(args[0]))
         }
         "write" | "append" => {
@@ -2049,16 +2052,46 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
     let Some(w) = wrapped_writer(vm, this) else {
         return false;
     };
-    match vm.heap.get_mut(w) {
+    let is_strbuf = matches!(
+        vm.heap.get(w),
         Some(Obj::Host {
+            state: HostState::StrBuf(_),
+            ..
+        })
+    );
+    if is_strbuf {
+        if let Some(Obj::Host {
             state: HostState::StrBuf(b),
             ..
-        }) => {
+        }) = vm.heap.get_mut(w)
+        {
             b.push_str(t);
-            true
         }
-        _ => false,
+        return true;
     }
+    // A PrintWriter chain ending in a file stream must persist exactly
+    // like the plain-writer path does — dropping print/println output to
+    // stderr lost every PrintWriter(FileWriter) persistence round trip
+    // (same silent-drop family as Properties.store, cont.5452).
+    let is_file = matches!(
+        vm.heap.get(w),
+        Some(Obj::Host {
+            state: HostState::File(_),
+            ..
+        })
+    );
+    if is_file {
+        if let Some(Obj::Host {
+            state: HostState::File(f),
+            ..
+        }) = vm.heap.get_mut(w)
+        {
+            use std::io::Write as _;
+            let _ = f.write_all(t.as_bytes());
+        }
+        return true;
+    }
+    false
 }
 
 /// Extract the [lo, hi) span of `t` where the indices are Java UTF-16
@@ -18436,5 +18469,47 @@ mod zip_path_validator_tests {
             Some("hello.txt"),
             "cleared validator no longer observes entry paths"
         );
+    }
+}
+
+
+#[cfg(test)]
+mod print_writer_file_tests {
+    use super::*;
+
+    fn pw_test_vm() -> crate::Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn print_writer_persists_to_file_streams() {
+        // Regression: PrintWriter println/printf chains ending in a
+        // file stream dropped text to stderr instead of persisting it
+        // (same silent-drop family as Properties.store, cont.5452).
+        let mut vm = pw_test_vm();
+        let tmp = std::env::temp_dir().join(format!("ovelo-pw-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&tmp);
+        let file = std::fs::File::create(&tmp).unwrap();
+        let fos = vm.alloc_host("Ljava/io/FileOutputStream;", HostState::File(file));
+        let pw = vm.alloc_host("Ljava/io/PrintWriter;", HostState::Empty);
+        pseudo_set(&mut vm, pw, P_DATA, V::Ref(fos));
+        let s = vm.heap.intern_str("persisted-line");
+        print_call(&mut vm, "println", "", &[V::Ref(pw), V::Ref(s)]);
+        let fmt = vm.heap.intern_str("n=7");
+        print_call(&mut vm, "printf", "", &[V::Ref(pw), V::Ref(fmt)]);
+        drop(vm);
+        let body = std::fs::read_to_string(&tmp).unwrap_or_default();
+        let _ = std::fs::remove_file(&tmp);
+        assert!(body.contains("persisted-line"), "println dropped: {body:?}");
+        assert!(body.contains("n=7"), "printf dropped: {body:?}");
     }
 }

@@ -120,3 +120,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.tuty.fruty.slot` | 2026-12-09 | `3910bd5d` | dense 26615 colors (assets/eu.veldsoft.tuty.fruty.slot-wave66-3910bd5d.png) |
 | `org.billthefarmer.accordion` | 2026-12-09 | `3910bd5d` | dense 18458 colors (assets/org.billthefarmer.accordion-wave66-3910bd5d.png) |
 | `zatrit.skinbread` | 2026-12-09 | `3910bd5d` | REGRESSION SUSPECT: best 346 -> 119 (assets/zatrit.skinbread-wave66-3910bd5d-regressed.png) |
+| `org.moire.opensudoku` | 2026-12-09 | `5e08eb38` | dense 8694 colors (assets/org.moire.opensudoku-wave67-5e08eb38.png) |
+| `app.solyto` | 2026-12-09 | `5e08eb38` | dense 4230 colors (assets/app.solyto-wave67-5e08eb38.png) |
+| `eu.veldsoft.colors.overflow` | 2026-12-09 | `5e08eb38` | dense 1277 colors (assets/eu.veldsoft.colors.overflow-wave67-5e08eb38.png) |

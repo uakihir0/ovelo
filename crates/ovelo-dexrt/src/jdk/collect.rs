@@ -9649,3 +9649,63 @@ mod arrays_tostring_tests {
         assert_eq!(arrays_call1(&mut vm, "deepToString", nested), "[[7, 8]]");
     }
 }
+
+
+#[cfg(test)]
+mod properties_store_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn properties_store_writes_file_backed_streams() {
+        // Regression: store() only appended into Bytes-backed streams —
+        // a real FileOutputStream silently dropped the write, zeroing
+        // HSQLDB-style .properties persistence round trips (cont.5452).
+        let mut vm = test_vm();
+        let props = vm.alloc_host(
+            "Ljava/util/Properties;",
+            HostState::Map(Vec::new()),
+        );
+        let k = vm.heap.intern_str("modified");
+        let v = vm.heap.intern_str("yes");
+        crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Properties;",
+            "setProperty",
+            "",
+            &[V::Ref(props), V::Ref(k), V::Ref(v)],
+        );
+        let tmp = std::env::temp_dir().join(format!("ovelo-props-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&tmp);
+        // Construct the file-backed stream directly — the regression is
+        // in store()'s handling of HostState::File, not in path wiring.
+        let file = std::fs::File::create(&tmp).unwrap();
+        let fos = vm.alloc_host("Ljava/io/FileOutputStream;", HostState::File(file));
+        crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Properties;",
+            "store",
+            "",
+            &[V::Ref(props), V::Ref(fos)],
+        );
+        drop(vm);
+        let body = std::fs::read_to_string(&tmp).unwrap_or_default();
+        let _ = std::fs::remove_file(&tmp);
+        assert!(
+            body.contains("modified=yes"),
+            "file-backed store dropped content: {body:?}"
+        );
+    }
+}
