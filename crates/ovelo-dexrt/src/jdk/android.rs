@@ -19759,6 +19759,40 @@ fn graphics_call(
             Some(Some(boxed_boolean(vm, true)))
         }
         ("Landroid/graphics/FontFamily;", "<init>") => Some(None),
+        // Font/FontFamily/CustomFallbackBuilder construction chain —
+        // the builders are pure object-graph plumbing and custom fonts
+        // degrade to the default typeface here anyway (createFromAsset
+        // posture), so the chain just has to produce live objects
+        // instead of stubbing out (3 apps/wave in the census mine).
+        ("Landroid/graphics/fonts/Font$Builder;", "<init>")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setWeight")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setSlant")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setTtcIndex")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setFontVariationSettings")
+        | ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
+        | ("Landroid/graphics/fonts/FontFamily$Builder;", "addFont")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setStyle")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setSystemFallback") => {
+            // weight/slant configuration is dropped — custom fonts
+            // render as the default typeface here regardless.
+            Some(None)
+        }
+        ("Landroid/graphics/fonts/Font$Builder;", "build") => {
+            Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
+        }
+        ("Landroid/graphics/fonts/Font;", "getStyle")
+        | ("Landroid/graphics/fonts/Font;", "getWeight")
+        | ("Landroid/graphics/fonts/Font;", "getSlant")
+        | ("Landroid/graphics/fonts/Font;", "getTtcIndex") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/fonts/FontFamily$Builder;", "build") => {
+            Some(Some(host(vm, "Landroid/graphics/FontFamily;", HostState::Empty)))
+        }
+        ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "build") => {
+            Some(Some(typeface_with_style(vm, 0)))
+        }
+        ("Landroid/graphics/fonts/Font;", "getBuffer")
+        | ("Landroid/graphics/fonts/Font;", "getFile") => Some(Some(V::Ref(0))),
         ("Landroid/graphics/Typeface;", "createFromAsset")
         | ("Landroid/graphics/Typeface;", "createFromFile")
         | ("Landroid/graphics/Typeface;", "createFromFamilies")
