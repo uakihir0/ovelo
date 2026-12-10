@@ -14395,3 +14395,5 @@ cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vec
   on the ImageView — then check whether pseudo P_IMAGE on those buttons
   is the selector (Ref) whose resting-state white raster needs
   state-list-aware resolution.
+
+cont.5465: package-scan perf leaf — measured 2155 installed APKs = 12.7GB; full fs::read per inspect_apk cost ~18s wall, so scan-apps (fdroidclassic, autodnd, launchers) never finish inside the startup window. mmap read-through fix landed (strict improvement, parses untouched pages never fault in), but scan still exceeds window — residual cost is per-package host-guest round trips and guest-side interpreted loops, not I/O. Deprioritized as interpreter-perf lane; documented. learndigits regression suspect (296→105) reproduces: "Can't access ViewModels from detached fragment" in NavHostFragment.onViewCreated — fragment attachment ordering leaf, scheduler/fragment lane handoff. weechat dies in complete silence before any lifecycle callback (no exception logged) — recorded. chromalauncher/learndigits EmojiCompat BackgroundDefaultLoader throw is probably benign noise (no system font provider, loader catches).
