@@ -6111,6 +6111,23 @@ impl Vm {
         jdk::view::menu_of(self, activity)
     }
 
+    /// Backfill the activity-level androidx fragment manager's
+    /// `mNonConfig` when the dex attachController chain never completed
+    /// it — child-manager attach reads the parent's mNonConfig and
+    /// aborts, cascading into noteStateNotSaved crashes on every later
+    /// lifecycle dispatch (babybook onStart chain). Invoked after the
+    /// activity's onCreate so a healthy dex attach wins and only the
+    /// broken ordering is repaired.
+    pub fn backfill_activity_fragment_manager(&mut self, activity: u32) {
+        let r = self.call_virtual(activity, "getSupportFragmentManager", &[]);
+        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            eprintln!("[fragdbg] backfill top: getSupportFragmentManager -> {:?}", r.as_ref().map(|x| x.is_some()));
+        }
+        if let Ok(Some(V::Ref(m))) = r {
+            jdk::view::backfill_manager_nonconfig(self, m);
+        }
+    }
+
     /// Fan an options-menu callback out to legacy framework fragments
     /// registered on this activity that called setHasOptionsMenu(true).
     pub fn dispatch_legacy_options_menu(&mut self, activity: u32, menu: V, method: &str) {

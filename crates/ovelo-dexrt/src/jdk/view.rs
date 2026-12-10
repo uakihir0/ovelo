@@ -12718,6 +12718,57 @@ fn new_fragment_host_callbacks(vm: &mut Vm, activity: u32) -> Option<u32> {
 /// these APKs is often class-merged or partially obfuscated, so the
 /// exact field writes are best-effort; the fragment list registration is
 /// the part `findFragmentById` depends on.
+/// Backfill a fragment manager's `mNonConfig` view-model when the dex
+/// attachController path never completed it. The child-manager variant
+/// of this fix exists in the inflation/add paths; the TOP manager needs
+/// it too — a child manager's dex attachController reads the PARENT's
+/// mNonConfig through getChildNonConfig, and when the activity-level
+/// manager's own attach chain aborted earlier (or never ran), that read
+/// NPEs the child attach, cascading into every noteStateNotSaved
+/// dispatch (babybook onStart crash chain).
+pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
+    if manager == 0 {
+        return;
+    }
+    let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+    // Type-driven, name-agnostic: androidx renamed the holder across
+    // versions (mNonConfig in 1.1/1.2, mViewModelStore-backed variants
+    // later) and app bundling sometimes renames fields — the manager's
+    // instance field TYPED FragmentManagerViewModel is the invariant.
+    let mdesc = class_of(vm, V::Ref(manager));
+    let fgopt = vm.find_field_by_type(&mdesc, ncd, false);
+    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+        eprintln!("[fragdbg] backfill mgr class={} field-found={}", mdesc, fgopt.is_some());
+    }
+    let Some(fg) = fgopt else {
+        return;
+    };
+    let missing_nc = matches!(
+        vm.get_object_field_gidx(manager, fg),
+        None | Some(V::Ref(0)) | Some(V::I32(0))
+    );
+    if !missing_nc {
+        return;
+    }
+    // Constructor shape varies too — prefer the (Z) form, fall back to
+    // the no-arg form.
+    let ctors = vm.ctor_list(ncd);
+    let picked = ctors
+        .iter()
+        .find(|(_, ps)| ps.as_slice() == ["Z"])
+        .or_else(|| ctors.iter().find(|(_, ps)| ps.is_empty()))
+        .cloned();
+    if let Some((ncctor, ps)) = picked {
+        let argv: Vec<V> = ps.iter().map(|_| V::I32(0)).collect();
+        if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &argv) {
+            let cf = vm.canon_field(fg);
+            if let Some(m) = crate::jdk::fields_mut(vm, manager) {
+                m.insert(cf, V::Ref(nc));
+            }
+        }
+    }
+}
+
 fn inflate_static_fragment(
     vm: &mut Vm,
     class_name: &str,
@@ -12820,6 +12871,7 @@ fn inflate_static_fragment(
             "Landroidx/fragment/app/FragmentManagerImpl;",
             V::Ref(manager),
         );
+        backfill_manager_nonconfig(vm, manager);
         let pushed = register_static_fragment(vm, manager, frag);
         if std::env::var_os("OVELO_FRAGDBG").is_some() {
             eprintln!("[fragdbg] register static mgr={} frag={} pushed={}", manager, frag, pushed);
