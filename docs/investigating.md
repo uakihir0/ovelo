@@ -16901,3 +16901,32 @@ hex-formatted treedbg yields facts:
 NEXT concrete step: extend kplean.txt input script dwell time so the
 entry view is reached before capture, then rerun the bgdbg probe and
 correlate amber hits with CTL handles.
+
+## cont.1076 — amber owners ATTRIBUTED on the entry screen (kpfn45 treedbg)
+
+kpfn45 reached the entry view. Amber 0xfff57c00 bg owners:
+- h50391555 FloatingActionButton frame (-6,0,62,74) — offscreen-x
+  speed-dial FAB, bgd=InsetDrawable carrying bmp24x24 opaque273/576
+  WHITE bitmap
+- h50390859 AppCompatImageView frame (6,14,42,50) — CHILD of that FAB
+  (the cont.1065 36x36 amber view is a speed-dial FAB icon, NOT the
+  CTL toolbar icon!)
+- h16826843 RelativeLayout frame (8,8,352,56) — a large amber block
+  (bottom action bar family)
+
+MAJOR REINTERPRETATION: the cont.1063-1068 investigation chased the
+amber box at the CTL icon position as if it belonged to the CTL
+imageview pair. The real amber-bg views are the speed-dial FAB chain
+and a RelativeLayout — the CTL icon overlap was positional coincidence.
+OPEN questions: (a) is amber the CORRECT color for these speed-dial
+FABs in production KeePassDX (material theming often colors secondary
+FABs with the secondary/tertiary palette — amber may be legitimate)?
+(b) if correct, the CTL artifact may partly be CORRECT rendering of
+mis-positioned FAB chain views (the negative-x FAB at (-6,0) suggests
+the speed-dial positioning/animation state is wrong — views that
+should be hidden or parked offscreen may be painting inside the
+toolbar area). This repositions the defect from "wrong color" to
+"wrong position/visibility of the speed-dial FAB chain" — a much more
+tractable lane consistent with the green count never changing in the
+bisect (the green circle may indeed paint, hidden UNDER the
+mis-positioned amber FAB views).
