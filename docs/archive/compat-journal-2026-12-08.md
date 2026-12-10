@@ -21737,3 +21737,38 @@ behavior — winner-takes-all autodiscovery). UI still on "Looking up
 configuration…" — the next leaf is downstream: either the winner's
 XML parse/state propagation or the raw-socket server probing phase
 (java.net.Socket to imap.gmail.com:993 etc.) that follows.
+
+## cont.891 — autodiscovery leaf refined: post-execute dex processing never starts (2026-12-11)
+
+Post-fix probing with targeted METHDBG traces established the exact
+stall boundary in the K-9 autodiscovery success path:
+
+- `fetchAutoconfig` fires for each provider URL (the fetches themselves
+  are dex-driven, receiver class R8-merged into
+  `com/beetstra/jutf7/Base64Util`)
+- all 5 execute handles are allocated in quick succession — the
+  provider lookups fire in PARALLEL coroutines, so the sequential
+  appearance of the log never evidenced continuation resume
+- `mxLookup` fires exactly once — the MX branch STARTS but its DNS
+  mechanism never completes (no javax.naming/dnsjava in the dex — the
+  exact lookup mechanism is a further sub-leaf)
+- **`newPullParser`/`setInput`/`parseEmailProvider` NEVER fire** — the
+  XML parsing machinery never starts even though the thunderbird fetch
+  returns 200 with 3058 bytes and `Response.Builder.build()` now
+  succeeds (cont.890 fix)
+
+Since `Call.execute()` is implemented synchronously (park_or_block
+blocks the calling worker until the fetch lands, then builds and
+returns the Response directly — no continuation machinery), the leaf
+is precisely: **control never returns from the execute() call site
+into the fetcher's response-processing code** (or dies immediately
+after). TRACE_THROW post-build shows only JobCancellationException
+cascades — possibly the spurious cancellation of the parent
+autodiscovery job killing all children mid-processing, possibly
+benign winner-takes-all teardown. Distinguishing these and tracing
+the execute return path is the next step.
+
+Banked this investigation arc (cont.887-891): compose clicks verified
+working (coordinate calibration), networking works end-to-end through
+real fetches, okhttp response construction fixed for all okhttp5 apps,
+Intrinsics.compare fast path.
