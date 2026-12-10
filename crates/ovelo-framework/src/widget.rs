@@ -268,7 +268,8 @@ impl Drawable for View {
                 if std::env::var_os("OVELO_IMGDRAW").is_some() {
                     static ONCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                     if ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
-                        let stride = *iw as usize; let center = px[((px.len()/4/2)*stride + stride/2)*4..][..4].to_vec();
+                        let cx = (*iw as usize / 2) + (*ih as usize / 2) * (*iw as usize);
+                        let center = if px.len() >= (cx + 1) * 4 { px[cx * 4..cx * 4 + 4].to_vec() } else { vec![0, 0, 0, 0] };
                         eprintln!("[imgdraw] blit at ({},{}) {}x{} src {}x{} center={:02x?}", self.left + pl + (cw - dw) / 2, self.top + pt + (ch - dh) / 2, dw, dh, iw, ih, center);
                     }
                 }
