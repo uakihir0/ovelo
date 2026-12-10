@@ -15406,3 +15406,25 @@ row icons which render sparse.
 Cost note: each probe cycle is ~2min; this thread has consumed many.
 Consider prioritizing OTP ring / title baseline / URI degeneracy items
 which may yield faster, then returning here with the contentlane probe.
+
+## cont.1058 — content rasters PROVEN correct at runtime; boxes come from elsewhere
+
+IMGDBG2 runtime census (kpfn31): every deepscan/direct hit for the icon
+pipeline is a correct sparse-size raster — 24x24 dominates (h24 direct
+at depth1/2/7/8 thousands of hits), one stale 96x96 deepscan on
+h16817973 (the known cached-bounds artifact, already documented). NO
+large solid raster is being supplied by the content lane.
+
+Conclusion: the amber square + white box are NOT image content. They
+must be (a) the bg ripple fill mining (amber, painting box despite the
+radius lane — the radius chase may still not reach because the bg on
+these views is set via the XML attr consumed at inflation into a live
+drawable that never went through getBackground materialization), and
+(b) the white box is WIDE-and-short in kpfn30 — not icon-shaped at all
+— candidate: the title textview or a search widget painting a white
+background lane.
+
+NEXT concrete step: TREEDBG the toolbar region in kpfn31-style probe
+and correlate the box rectangles with actual view frames — the white
+box's aspect ratio should identify the owning view immediately. This is
+cheaper than further pixel-lane archaeology.
