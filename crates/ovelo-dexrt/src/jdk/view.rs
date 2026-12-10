@@ -18384,7 +18384,7 @@ fn generate_view_id() -> i32 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-fn view_id(vm: &Vm, h: u32) -> i32 {
+pub(crate) fn view_id(vm: &Vm, h: u32) -> i32 {
     match pseudo_get(vm, h, P_VIEW_ID) {
         Some(V::I32(i)) => i,
         _ => -1,

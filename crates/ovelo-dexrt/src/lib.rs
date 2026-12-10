@@ -5540,8 +5540,87 @@ impl Vm {
                 })
                 .map(|(_, cf)| *cf),
         );
+        // The registry can be superseded by the dex side: when appcompat
+        // inflates its own ContentFrameLayout into the synthetic content
+        // frame, the addView hook re-registers the dex object as the
+        // content frame and intermediate HOST chain frames drop out of
+        // the sync set — freezing at their creation-time height while dex
+        // lays the chain out at the true window height, so every
+        // hit-test below the frozen bottom dies at the orphan
+        // (cont.846 residual leaf, theory (a) confirmed live in
+        // voicerecorder: host FrameLayout h1855 id=-1 frozen at 640
+        // under a 780 chain, parented between the decor root and the
+        // appcompat FitWindows chain). Recover the chain structurally:
+        // every host-allocated ancestor of the registered content frame
+        // up to the decor root is a window-chain frame and fills the
+        // window by construction.
+        for (owner, cf) in self.content_frames.iter().map(|(o, c)| (*o, *c)).collect::<Vec<_>>() {
+            if self.legacy_actionbar_decor(owner).is_some() {
+                continue;
+            }
+            // Only apply when the chain really terminates at an activity
+            // decor root: dialog content frames live under popup roots
+            // instead, and stretching their chain frames to the full
+            // window would break dialog layout.
+            let mut cur = cf;
+            let mut chain_host = Vec::new();
+            let mut hits_decor = false;
+            for _ in 0..16 {
+                let Some(V::Ref(p)) = jdk::pseudo_get(self, cur, jdk::view::P_PARENT) else {
+                    break;
+                };
+                if p == 0 {
+                    break;
+                }
+                if self.decor_roots.values().any(|d| *d == p) {
+                    hits_decor = true;
+                    break;
+                }
+                if matches!(self.heap.get(p), Some(Obj::Host { .. })) {
+                    chain_host.push(p);
+                }
+                cur = p;
+            }
+            if hits_decor {
+                for p in chain_host {
+                    if !views.contains(&p) {
+                        views.push(p);
+                    }
+                }
+            }
+        }
         if std::env::var_os("OVELO_DECORDBG").is_some() {
             eprintln!("[decordbg] sync w{w} h{h} views={views:?} cf_all={:?}", self.content_frames.iter().map(|(o,c)| (*o,*c)).collect::<Vec<_>>());
+            // Deep tree dump on demand: the frozen-frame leaf (cont.846)
+            // needs the real structure — which decor descendants are
+            // host/dex, with what frames, and who is parented to whom.
+            if std::env::var_os("OVELO_DECORTREE").is_some() {
+                fn dump(vm: &crate::Vm, h: u32, depth: usize) {
+                    if depth > 8 {
+                        return;
+                    }
+                    let host = matches!(vm.heap.get(h), Some(Obj::Host { .. }));
+                    if let Some(info) = vm.dex_view(h) {
+                        eprintln!(
+                            "[decortree] {:pad$}h{h} {} host={host} frame={:?} parent={}",
+                            "",
+                            info.desc,
+                            info.frame,
+                            info.parent,
+                            pad = depth * 2
+                        );
+                        eprintln!("[decortree] {:pad$}  id={} hostalloc={host}", "", jdk::view::view_id(vm, h), pad = depth * 2);
+                        for k in info.children.iter().copied().take(12) {
+                            dump(vm, k, depth + 1);
+                        }
+                    } else {
+                        eprintln!("[decortree] {:pad$}h{h} <not a dex view> host={host}", "", pad = depth * 2);
+                    }
+                }
+                for d in self.decor_roots.values().copied().collect::<Vec<_>>() {
+                    dump(self, d, 0);
+                }
+            }
         }
         for v in views {
             self.view_set_frame(v, 0, 0, w, h);
