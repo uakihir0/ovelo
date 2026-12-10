@@ -3398,6 +3398,7 @@ pub(crate) fn call(
     } else if class == "Landroid/text/method/LinkMovementMethod;"
         || class == "Landroid/text/method/ScrollingMovementMethod;"
         || class == "Landroid/text/method/ArrowKeyMovementMethod;"
+        || class == "Landroid/text/method/PasswordTransformationMethod;"
     {
         match name {
             // The host selection/movement behavior is structural (click
