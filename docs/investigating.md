@@ -15457,3 +15457,27 @@ setBounds-forwarding fixes (docs/evidence/keepassdx-entry-rebaseline-kpfn98.png)
 - Paint/view alpha plumbing itself is verified end-to-end (draw_argb
   carries the alpha byte; widget.rs:926 comment confirms view alpha
   applied) — so the alpha lane is ready for whatever sets it.
+
+## cont.1166 — icon bitmap-content lanes root-caused to generation, not draw
+
+treedbg img= enhancement (new diagnostic: ImageView src class + bitmap
+census) paid off immediately, kpfn100:
+
+- amber-circle 32x32 ImageView (collapsed icon): img=BitmapDrawable
+  bmp32x32 **opaque0/1024 nzalpha0 white0** — the bitmap is COMPLETELY
+  TRANSPARENT. The glyph draw into the bitmap produced nothing at all.
+- expanded 79x96 ImageView: img=BitmapDrawable bmp96x96 **opaque8832/9216
+  white8832** — the bitmap is essentially a FULL WHITE FLOOD. This IS the
+  kicker's "96x96 silhouette resolving to white": the white is baked into
+  the generated bitmap content, not a draw-time tint resolution.
+- Both are bitmap GENERATION lanes (dex draws into a Bitmap-backed canvas;
+  the runtime raster lane composites Bitmap/Path/Color/Rect/Circle/Oval/
+  Line ops into the target). flatten_path_cmds handles MoveTo/LineTo/
+  QuadTo/CubicTo correctly, so simple path rasterization is not the gap.
+- Hypotheses to discriminate with MATDBG: (a) the white flood is a
+  drawColor/flood op that should have been masked by a subsequent SRC_IN
+  glyph composite (the PorterDuff-in-bitmap lane) — same family as the
+  vector tint contamination fixed in cont.1090; (b) the transparent 32x32
+  glyph draw uses a path/paint combination the raster lane drops (e.g.
+  drawColor with SRC_IN erasing rather than masking, or a clip op not
+  modeled for bitmap targets).

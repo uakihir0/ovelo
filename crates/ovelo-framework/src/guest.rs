@@ -2029,7 +2029,13 @@ impl GuestUi {
                     Some(V::Ref(dh)) if dh != 0 => {
                         let dcls = ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh));
                         match ovelo_dexrt::dbg_bitmap_pixels(vm, V::Ref(dh)) {
-                            Some((bw, bh, _)) => format!(" img={} bmp{bw}x{bh}", dcls.rsplit('/').next().unwrap_or(&dcls)),
+                            Some((bw, bh, px)) => {
+                                let total = (bw * bh) as usize;
+                                let opaque = px.chunks(4).filter(|c| c[3] == 255).count();
+                                let nonzero_alpha = px.chunks(4).filter(|c| c[3] != 0).count();
+                                let white_opaque = px.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                                format!(" img={} bmp{bw}x{bh} opaque{opaque}/{total} nzalpha{nonzero_alpha} white{white_opaque}", dcls.rsplit('/').next().unwrap_or(&dcls))
+                            }
                             None => format!(" img={} nobmp", dcls.rsplit('/').next().unwrap_or(&dcls)),
                         }
                     }
