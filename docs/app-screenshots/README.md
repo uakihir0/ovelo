@@ -159,3 +159,7 @@ bisected instead of rediscovered.
 | `de.chadenas.cpudefense` | 2026-12-09 | `c45f7579` | dense 3534 colors (assets/de.chadenas.cpudefense-wave78-c45f7579.png) |
 | `com.anysoftkeyboard.theme.classic_pc` | 2026-12-09 | `c45f7579` | dense 2476 colors (assets/com.anysoftkeyboard.theme.classic_pc-wave78-c45f7579.png) |
 | `deltazero.amarok.foss` | 2026-12-09 | `c45f7579` | dense 838 colors (assets/deltazero.amarok.foss-wave78-c45f7579.png) |
+| `org.afrikalan.tuxmath` | 2026-12-09 | `2b051240` | dense 50666 colors (assets/org.afrikalan.tuxmath-wave79-2b051240.png) |
+| `io.github.hathibelagal.mykanji` | 2026-12-09 | `2b051240` | dense 5269 colors (assets/io.github.hathibelagal.mykanji-wave79-2b051240.png) |
+| `pc.javier.seguime` | 2026-12-09 | `2b051240` | dense 2652 colors (assets/pc.javier.seguime-wave79-2b051240.png) |
+| `com.serwylo.babybook` | 2026-12-09 | `2b051240` | REGRESSION SUSPECT: best 791 -> 224 (assets/com.serwylo.babybook-wave79-2b051240-regressed.png) |
