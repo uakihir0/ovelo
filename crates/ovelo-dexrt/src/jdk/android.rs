@@ -5920,8 +5920,43 @@ pub(crate) fn call(
                 Some(None)
             }
             "setOrder" | "setDefaultValue" | "setPersistent" | "setEnabled" | "setSelectable"
-            | "setChecked" | "setDisableDependentsState" | "setLayoutResource"
+            | "setDisableDependentsState" | "setLayoutResource"
             | "setWidgetLayoutResource" | "setDialogLayoutResource" | "setIcon" => Some(None),
+            "setChecked" => {
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, P_PREF_CHECKED, V::I32(i32v(v)));
+                }
+                Some(None)
+            }
+            // CheckBoxPreference/TwoStatePreference read-back — apps
+            // mirror the checked state into dependent rows.
+            "isChecked" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_PREF_CHECKED).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            "removePreference" => {
+                // PreferenceGroup.removePreference(child) — drop it from
+                // the same child list addPreference maintains.
+                let mut gone = false;
+                if let (Some(V::Ref(h)), Some(V::Ref(ch))) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if h != 0 && ch != 0 {
+                        if let Some(V::Ref(list)) = pseudo_get(vm, h, P_PREF_CHILDREN) {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list)
+                            {
+                                let before = items.len();
+                                items.retain(|x| *x != V::Ref(ch));
+                                gone = items.len() != before;
+                            }
+                        }
+                    }
+                }
+                Some(Some(V::I32(gone as i32)))
+            }
             "addPreference" => {
                 // PreferenceGroup.addPreference(child) — keep the child
                 // list so a programmatically built screen enumerates.
@@ -26407,6 +26442,7 @@ const P_PREF_TEXT: u32 = u32::MAX - 1190;
 const P_PREF_CHILDREN: u32 = u32::MAX - 1191;
 const P_PREF_CTX: u32 = u32::MAX - 1196;
 const P_PREF_SCREEN: u32 = u32::MAX - 1197;
+const P_PREF_CHECKED: u32 = u32::MAX - 1198;
 const P_DM_URI: u32 = u32::MAX - 1192;
 const P_DM_DEST: u32 = u32::MAX - 1193;
 const P_DM_FILTER_IDS: u32 = u32::MAX - 1194;
