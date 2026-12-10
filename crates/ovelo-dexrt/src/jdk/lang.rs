@@ -4392,6 +4392,23 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             };
             Some(Some(jstr(vm, short)))
         }
+        "toString" => {
+            // Class.toString is `"class " + getName()` per the javadoc —
+            // not the Object identity string. Beyond fidelity, every
+            // diagnostic that prints a class through string concat
+            // (JNA's "Unsupported type " + cls being the live example)
+            // becomes useless without it.
+            let d = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_else(|| class_of(vm, args[0]));
+            let out = primitive_name(&d).map(str::to_string).unwrap_or_else(|| dotted(&d));
+            Some(Some(jstr(vm, &format!("class {out}"))))
+        }
         "getPackageName" | "getPackage" => {
             let d = class_desc_of(
                 vm,
@@ -4510,6 +4527,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // subclassing (e.g. a generated protobuf class extending
             // GeneratedMessageLite) needs assignable_desc's dex walk.
             let ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
+            if std::env::var_os("OVELO_ISASSIGN").is_some() && a.contains("Structure") || std::env::var_os("OVELO_ISASSIGN").is_some() && b.contains("uniffi") {
+                eprintln!("[isassign] {a} .isAssignableFrom {b} -> {ok}");
+            }
             Some(Some(V::I32(ok as i32)))
         }
         "getSuperclass" => {
