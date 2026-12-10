@@ -16179,3 +16179,12 @@ in this multi-level guest delegation (outer-class field access `size` or
 segment math) mis-executes. Host-driven reads of the same buffer work,
 so the buffer itself is fine. Next step: dxdis the exact read chain in
 foxydroid's dex and step the delegate frames.
+
+## regression-suspect verdicts (cont.1249)
+- in.arjsna.permissionchecker wave169 286->0: FALSE POSITIVE — reprobe shows
+  123 colors, uncaught 0, dispatch done. Capture-timing noise.
+- app.agneldev.kochitransitgo wave170 2297->666 and app.fedilab.mobilizon
+  wave171 6693->330: both reproduce LOW (116/125) with uncaught 0 and full
+  lifecycle — the silent content-collapse signature. mobilizon was already in
+  the measurement/composition-lane family; kochitransitgo now joins it.
+  Lane-owned, not a bean regression.
