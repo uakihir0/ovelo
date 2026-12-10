@@ -14339,3 +14339,24 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   square is added AFTER standalone rasterization: either the nested
   object-graph scavenge picks up extra bitmaps or compositing. Pinned as
   permanent probe test visibility_selector_render_probe.
+
+## cont.1031 — copy-button tint root identified: style `tint` attr, not iconTint (2026-12-11)
+
+- KEY: entry-row copy/visibility ImageButtons carry NO tint attr in
+  layout XML — tint comes from style 2131886402
+  (KeepassDXStyle.ImageButton.Simple) which sets appcompat `tint`
+  (0x7f0404df) = Reference → 0x7f0604b5 `secondary_selector`
+  (color state list). xml_image_tint's fallback only tried `iconTint`
+  and missed; extended fallback to try both `tint` and `iconTint`.
+- Resolution chain proven standalone: tint_color_res_probe resolves
+  0x7f0604b5 → 0xfff57c00 (amber secondary — correct for KeePassDX).
+- contentlane instrumentation (OVELO_IMGDBG2) showed content bitmaps
+  are correct thin glyphs (opaq 167-239/576) — the "white square"
+  appearance was the WHITE-BY-DESIGN glyph untinted, not a slab. The
+  earlier slab decomp was misread; glyphs tinted dark/amber ARE the fix.
+- kpfn10 visual: rows still show pale glyphs — possibly resolution
+  correct but screenshot race, or first-branch interception. Next exact
+  step: IMGDBG2 contentlane run post-fix comparing center= of the Ref-sourced
+  buttons before/after; if center becomes f57c00-family the fix is verified.
+- Probes pinned as permanent tests: entry_copy_button_attr_probe,
+  copy_button_style_probe, tint_color_res_probe (570+1 green).
