@@ -1,0 +1,24 @@
+org.secuso.privacyfriendlyrecknoningskills 868 wizard-unlocked
+com.robertmengual.open_pros_cons 459
+org.fdroid.fdroid 755
+com.asdoi.timetable 416
+me.robbyblue.mylauncher 277
+net.chlup.myshare 581
+com.github.muellerma.nfcreader 500
+trailence.org 21751
+eu.dorfbrunnen.momkin 259 wizard-unlocked
+com.vanillify.app 3113
+net.nitroshare.android 684
+sh.ftp.rocketninelabs.meditationassistant.opensource 267
+org.asafonov.weather 958
+com.peaceray.codeword 452 wizard-unlocked
+com.asdoi.gymwen 4965
+cz.martykan.webtube 206 wizard-unlocked
+com.anysoftkeyboard.theme.classic_pc 2516
+org.exarhteam.iitc_mobile 4897
+de.schildbach.oeffi 2356
+com.porter.tvremote 1302
+org.voidptr.swpieview 270
+com.mde.potdroid 312
+org.liberty.android.fantastischmemo 456
+com.kolloware.wechange 774
