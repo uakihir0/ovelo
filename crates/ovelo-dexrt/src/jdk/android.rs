@@ -23502,9 +23502,57 @@ fn graphics_call(
                     None,
                 )
             };
-            let rgba = match src.and_then(|s| bitmap_pixels(vm, s)) {
-                Some((sw, sh, px)) => scale_rgba(sw, sh, &px, w, h),
-                None => vec![0u8; (w * h * 4) as usize],
+            // createBitmap(int[] colors, [offset, stride,] w, h, Config):
+            // the int-array overloads birth the bitmap WITH content —
+            // reading (w,h) from the leading ints misparsed dimensions
+            // and the zero-init dropped the caller's pixels entirely
+            // (cont.1172 — programmatically-composed bitmaps born blank).
+            let colors_arr = if src.is_none() {
+                match args.first().copied() {
+                    Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) if sig.starts_with("([") => {
+                            Some((data.clone(), ah))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let (w, h, rgba) = if let Some((data, _)) = colors_arr {
+                // (colors, offset, stride, w, h, Config) carries four ints
+                // after the array; (colors, w, h, Config) carries two.
+                let ints: Vec<i32> = args[1..]
+                    .iter()
+                    .filter(|a| matches!(a, V::I32(_)))
+                    .map(|a| i32v(*a))
+                    .collect();
+                let (offset, stride, cw, ch) = if ints.len() >= 4 {
+                    (ints[0].max(0) as usize, ints[1].max(1) as usize, ints[2].max(0) as u32, ints[3].max(0) as u32)
+                } else {
+                    (0usize, ints.first().copied().unwrap_or(0).max(1) as usize, ints.first().copied().unwrap_or(0).max(0) as u32, ints.get(1).copied().unwrap_or(0).max(0) as u32)
+                };
+                let mut rgba = vec![0u8; (cw * ch * 4) as usize];
+                for yy in 0..ch as usize {
+                    for xx in 0..cw as usize {
+                        let idx = offset + yy * stride + xx;
+                        let Some(V::I32(px)) = data.get(idx) else { continue };
+                        let c = *px as u32;
+                        let o = (yy * cw as usize + xx) * 4;
+                        rgba[o] = ((c >> 16) & 0xff) as u8;
+                        rgba[o + 1] = ((c >> 8) & 0xff) as u8;
+                        rgba[o + 2] = (c & 0xff) as u8;
+                        rgba[o + 3] = ((c >> 24) & 0xff) as u8;
+                    }
+                }
+                (cw, ch, rgba)
+            } else {
+                let rgba = match src.and_then(|s| bitmap_pixels(vm, s)) {
+                    Some((sw, sh, px)) => scale_rgba(sw, sh, &px, w, h),
+                    None => vec![0u8; (w * h * 4) as usize],
+                };
+                (w, h, rgba)
             };
             if crate::dbg_flag("OVELO_OPSDBG") && w >= 48 && h >= 48 && src.is_none() {
                 eprintln!("[bmpcreate] {w}x{h}");
@@ -26109,6 +26157,47 @@ mod host_field_tests {
     // the dialog root otherwise stays in the hit-test registry forever and
     // a non-cancelable progress dialog consumes every later tap as a modal
     // outside-touch.
+    #[test]
+    fn create_bitmap_colors_array_births_content() {
+        // Regression (cont.1172): createBitmap(int[] colors, offset,
+        // stride, w, h, Config) must birth the bitmap with the caller's
+        // pixels — previously (w,h) misread from the leading ints and
+        // the zero-init dropped the colors entirely, so programmatically
+        // composed bitmaps were born blank.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let red = V::I32(0xFFFF0000u32 as i32);
+        let arr = vm.alloc_array("I", vec![red, red, red, red]);
+        let V::Ref(ah) = arr else { panic!() };
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            "createBitmap",
+            "([IIIIILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;",
+            &[V::Ref(ah), V::I32(0), V::I32(2), V::I32(2), V::I32(2), V::Ref(0)],
+        ) else {
+            panic!("createBitmap dispatch failed")
+        };
+        let Some(Some(bv)) = r else { panic!("createBitmap must return a bitmap, got {r:?}") };
+        let Some((w, h, px)) = bitmap_pixels(&vm, bv) else {
+            panic!("created bitmap must carry pixels")
+        };
+        assert_eq!((w, h), (2, 2), "dimensions must come from the width/height args, got {w}x{h}");
+        assert_eq!(
+            &px[0..4],
+            &[255, 0, 0, 255],
+            "first pixel must be opaque red from the colors array"
+        );
+    }
+
     #[test]
     fn set_bounds_forwards_to_wrapped_drawable() {
         // Regression (cont.1158): a wrapper's setBounds must propagate to
