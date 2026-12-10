@@ -19828,10 +19828,14 @@ fn graphics_call(
         ("Landroid/graphics/fonts/Font$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
         }
-        ("Landroid/graphics/fonts/Font;", "getStyle")
-        | ("Landroid/graphics/fonts/Font;", "getWeight")
+        ("Landroid/graphics/fonts/Font;", "getWeight")
         | ("Landroid/graphics/fonts/Font;", "getSlant")
         | ("Landroid/graphics/fonts/Font;", "getTtcIndex") => Some(Some(V::I32(0))),
+        // getStyle is object-returning (FontStyle) — lumping it into the
+        // int-zero arm hands callers a type violation.
+        ("Landroid/graphics/fonts/Font;", "getStyle") => {
+            Some(Some(host(vm, "Landroid/graphics/fonts/FontStyle;", HostState::Empty)))
+        }
         ("Landroid/graphics/fonts/FontFamily$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/FontFamily;", HostState::Empty)))
         }
