@@ -14984,3 +14984,19 @@ cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs 
 ||||||| c8e8f612
 
 cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
