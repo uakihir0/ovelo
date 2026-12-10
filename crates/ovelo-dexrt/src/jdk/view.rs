@@ -3703,7 +3703,8 @@ fn image_drawable(vm: &mut Vm, this: u32) -> V {
             V::Ref(rh) => class_of(vm, V::Ref(rh)),
             v => format!("{v:?}"),
         };
-        eprintln!("[imgdbg] wrap h{this} rawtype={rd}");
+        let resid = if let V::Ref(rh) = raw { pseudo_get(vm, rh, P_DRAWABLE_RESID) } else { None };
+        eprintln!("[imgdbg] wrap h{this} rawtype={rd} resid={resid:?}");
     }
     let d = host(
         vm,
