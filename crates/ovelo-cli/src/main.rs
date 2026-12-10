@@ -1263,14 +1263,14 @@ fn register_compat_shims(
                 .map(|s| (s.clone(), manifest.package.clone()))
                 .collect::<Vec<_>>(),
             false,
-            vec![],
+            manifest.service_intent_filters.clone(),
         ),
         (
             "Landroid/content/pm/ActivityInfo;",
             "queryIntentActivities",
             launcher_pairs.clone(),
             true,
-            vec![],
+            manifest.activity_intent_filters.clone(),
         ),
         (
             "Landroid/content/pm/ActivityInfo;",
@@ -1334,9 +1334,9 @@ fn register_compat_shims(
                         .filter(|(n, p)| {
                             want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c)
                                 && (*p == own_pkg || want.is_some() || main_query)
-                                && (intent_filters.is_empty()
-                                    || want.is_some()
+                                && (want.is_some()
                                     || action.is_none()
+                                    || (*p != own_pkg && main_query)
                                     || intent_filters.iter().any(|f| {
                                         f.activity == *n
                                             && action.as_ref().is_some_and(|act| {
