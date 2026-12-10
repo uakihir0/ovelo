@@ -15435,3 +15435,25 @@ setBounds-forwarding fixes (docs/evidence/keepassdx-entry-rebaseline-kpfn98.png)
 - Copy/eye icons render as amber outlines — plausible.
 - Toolbar: two small pencil-like glyphs top-left where back-arrow etc.
   should be; toolbar largely absent.
+
+## cont.1165 — title-duplicate structure (kpfn98 treedbg analysis)
+
+- h16818749 AppCompatTextView "NestedEntry" vis=1 frame=(196,38)-(285,58):
+  the TOP title is a real laid-out TextView — almost certainly the
+  Toolbar's internal mTitleTextView (created by Toolbar.setTitle).
+- h16816965 AppCompatTextView "NestedEntry" frame=None: the CTL expanded
+  title TextView EXISTS but was never laid out — a CTL child-layout lane
+  gap. The visible bottom title must therefore be the CollapsingTextHelper
+  canvas draw (correct material behavior), not this view.
+- Duplicate mechanism hypothesis: production shows one title because the
+  toolbar's internal title TextView never receives the title text (or is
+  alpha-0 / zero-width at expansion). Here the toolbar title IS populated
+  and visible. Two candidate lanes: (a) title routing — the activity's
+  setTitle propagates to BOTH the toolbar and the CTL where production
+  routes it to only one; (b) the CTL helper should draw over / the
+  toolbar title should be suppressed at expansion fraction 1.0 via the
+  missing AppBarLayout OnOffsetChanged wiring (no offset listener
+  mechanism exists in the runtime at all — grep confirms zero coverage).
+- Paint/view alpha plumbing itself is verified end-to-end (draw_argb
+  carries the alpha byte; widget.rs:926 comment confirms view alpha
+  applied) — so the alpha lane is ready for whatever sets it.
