@@ -1,0 +1,24 @@
+moe.martini.midictrl 327
+com.alxgnon.postwriter 247
+eu.veldsoft.house.of.cards 5926
+com.blackbox.app 835
+com.smartpack.packagemanager 925
+com.redtrigger 226
+org.secuso.privacyfriendlyludo 2607 wizard-unlocked
+com.secuso.privacyFriendlyCodeScanner 558
+de.chadenas.cpudefense 3601
+com.edward.studytracker 239
+ca.rmen.nounours 258
+com.gasperpintar.smokingtracker 219
+org.quantumbadger.redreader 605
+org.woheller69.PeakOrama 673
+io.github.munzzyy.sepia 213
+com.mrmannwood.hexlauncher 274
+de.markusfisch.android.libra 264
+cn.rbc.termuc 260
+rocks.tbog.livewallpaperit 680
+com.arslan.shizuwall 0
+axp.tool.apkextractor 359
+org.fsociety.vernet 205
+com.plum0.jabralibre 1102
+org.noise_planet.noisecapture 1175

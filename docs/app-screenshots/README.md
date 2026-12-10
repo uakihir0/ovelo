@@ -465,3 +465,6 @@ bisected instead of rediscovered.
 | `org.freemaps.datum` | 2026-12-10 | `c5776a234` | dense 24435 colors (assets/org.freemaps.datum-wave179-c5776a234.png) |
 | `com.cityzen.cityzen` | 2026-12-10 | `c5776a234` | dense 3405 colors (assets/com.cityzen.cityzen-wave179-c5776a234.png) |
 | `pc.javier.seguime` | 2026-12-10 | `c5776a234` | dense 2982 colors (assets/pc.javier.seguime-wave179-c5776a234.png) |
+| `eu.veldsoft.house.of.cards` | 2026-12-10 | `f454cc3d1` | dense 5926 colors (assets/eu.veldsoft.house.of.cards-wave180-f454cc3d1.png) |
+| `de.chadenas.cpudefense` | 2026-12-10 | `f454cc3d1` | dense 3601 colors (assets/de.chadenas.cpudefense-wave180-f454cc3d1.png) |
+| `org.noise_planet.noisecapture` | 2026-12-10 | `f454cc3d1` | dense 1175 colors (assets/org.noise_planet.noisecapture-wave180-f454cc3d1.png) |
