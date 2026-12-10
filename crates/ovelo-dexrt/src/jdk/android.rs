@@ -4990,6 +4990,17 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/content/pm/InstallSourceInfo;" {
+        match name {
+            // Honest sideload posture: no store installed these packages,
+            // so the installer/initiating names are null — the AOSP answer
+            // for adb-sideloaded apps. getPackageSource reads as
+            // INSTALL_SOURCE_OTHER on real devices for such installs.
+            "getInstallingPackageName" | "getInitiatingPackageName"
+            | "getOriginatingPackageName" => Some(Some(V::Ref(0))),
+            "getPackageSource" => Some(Some(V::I32(2))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/LauncherUserInfo;" {
         match name {
             // Primary full user — the only profile this host exposes.
@@ -17424,6 +17435,30 @@ fn context_call(
                                 })
                                 .unwrap_or(true);
                         if missing_foreign_target {
+                            // Platform system packages exist on every
+                            // device — explicit intents into them resolve
+                            // on-device even though ovelo hosts no
+                            // com.android.settings/systemui process.
+                            // Hidden engineering panels
+                            // (com.android.settings.RadioInfo — network
+                            // apps fire it unconditionally in onCreate)
+                            // absorb as a no-op rather than killing the
+                            // caller with ActivityNotFoundException.
+                            let platform_pkg = matches!(
+                                pkg,
+                                "com.android.settings"
+                                    | "com.android.systemui"
+                                    | "com.android.shell"
+                                    | "com.android.phone"
+                            );
+                            if platform_pkg {
+                                if crate::dbg_flag("OVELO_INTENTDBG") {
+                                    eprintln!(
+                                        "[intentdbg] platform-package explicit intent absorbed {} {}",
+                                        pkg, target_class
+                                    );
+                                }
+                            } else {
                             // Android resolves explicit cross-package
                             // components synchronously. A missing package or
                             // missing activity must reach the caller's catch
@@ -17434,25 +17469,52 @@ fn context_call(
                                 "Landroid/content/ActivityNotFoundException;",
                                 "No Activity found to handle Intent",
                             ));
+                            }
                         }
                     }
-                    let request = match name {
-                        "startActivityForResult" => args.get(2).map(|v| i32v(*v)),
-                        "startActivityFromChild" | "startActivityFromFragment" => {
-                            args.get(3).map(|v| i32v(*v))
-                        }
-                        _ => None,
-                    };
-                    vm.pending_activity_caller = request.and_then(|request_code| {
-                        (request_code >= 0).then(|| match args[0] {
-                            V::Ref(caller) => (caller, request_code),
-                            _ => (0, request_code),
-                        })
+                    // Platform-package absorbs above skip the launch
+                    // entirely — the target class does not exist in the
+                    // guest, so queueing pending_activity would crash the
+                    // drain instead of emulating the system panel.
+                    let absorbed_platform = target_package.as_deref().is_some_and(|p| {
+                        vm.guest_package.as_deref() != Some(p)
+                            && matches!(
+                                p,
+                                "com.android.settings"
+                                    | "com.android.systemui"
+                                    | "com.android.shell"
+                                    | "com.android.phone"
+                            )
+                            && installed_apk_info(vm, p)
+                                .map(|info| {
+                                    !info.manifest.activities.iter().any(|a| {
+                                        a == &d
+                                            .trim_start_matches('L')
+                                            .trim_end_matches(';')
+                                            .replace('/', ".")
+                                    })
+                                })
+                                .unwrap_or(true)
                     });
-                    if crate::dbg_flag("OVELO_ACTDBG") {
-                        eprintln!("[actdbg]   pending launch -> {d}");
+                    if !absorbed_platform {
+                        let request = match name {
+                            "startActivityForResult" => args.get(2).map(|v| i32v(*v)),
+                            "startActivityFromChild" | "startActivityFromFragment" => {
+                                args.get(3).map(|v| i32v(*v))
+                            }
+                            _ => None,
+                        };
+                        vm.pending_activity_caller = request.and_then(|request_code| {
+                            (request_code >= 0).then(|| match args[0] {
+                                V::Ref(caller) => (caller, request_code),
+                                _ => (0, request_code),
+                            })
+                        });
+                        if crate::dbg_flag("OVELO_ACTDBG") {
+                            eprintln!("[actdbg]   pending launch -> {d}");
+                        }
+                        vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                     }
-                    vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && {
                         let url = pseudo_get(vm, ih, P_DATA).and_then(|v| sv(vm, v));
@@ -20041,7 +20103,17 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "getModuleInfo"
             | "getInstallSourceInfo"
             | "getPackageInstaller" => {
-                if name == "getPackageInstaller" {
+                if name == "getInstallSourceInfo" {
+                    // AOSP never returns null here (API 30+): sideloaded
+                    // apps report a null INSTALLER name but the info
+                    // object itself always exists. Play-aware apps
+                    // dereference it unconditionally (zade.wallpaper).
+                    Some(Some(host(
+                        vm,
+                        "Landroid/content/pm/InstallSourceInfo;",
+                        HostState::Empty,
+                    )))
+                } else if name == "getPackageInstaller" {
                     // A real handle — install managers take
                     // `installer.getClass()`/`createSession` on it and
                     // an NPE here kills Hilt singleton construction.

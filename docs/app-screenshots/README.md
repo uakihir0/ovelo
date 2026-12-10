@@ -496,3 +496,6 @@ bisected instead of rediscovered.
 | `io.github.kennethchoinfosec.haven` | 2026-12-10 | `43773460d` | dense 1515 colors (assets/io.github.kennethchoinfosec.haven-wave188-43773460d.png) |
 | `com.tripperdee.salmontracker` | 2026-12-10 | `43773460d` | dense 1479 colors (assets/com.tripperdee.salmontracker-wave188-43773460d.png) |
 | `uscartools.USTravelConverter` | 2026-12-10 | `43773460d` | dense 1318 colors (assets/uscartools.USTravelConverter-wave188-43773460d.png) |
+| `eu.veldsoft.brainstonz` | 2026-12-10 | `46535e212` | dense 8527 colors (assets/eu.veldsoft.brainstonz-wave189-46535e212.png) |
+| `com.markusborg.test` | 2026-12-10 | `46535e212` | dense 2487 colors (assets/com.markusborg.test-wave189-46535e212.png) |
+| `io.github.u_20240816.trovepass` | 2026-12-10 | `46535e212` | dense 1483 colors (assets/io.github.u_20240816.trovepass-wave189-46535e212.png) |

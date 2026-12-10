@@ -1,0 +1,24 @@
+de.bloosberg.basti.childresuscalc 408
+com.futurice.android.reservator 265 wizard-unlocked
+com.abezb.thirukuraldaily 688
+org.disroot.disrootapp 1314
+com.slate.launcher 236
+com.simplemobiletools.thankyou 268
+com.darshancomputing.BatteryIndicatorPro 278
+com.soberdigital.screentimetracker 267
+org.supersane.wgcontrol 206
+org.joinmastodon.android 212
+de.codecivil.habsgleich 237
+de.marionoll.wgautoconnect 426
+org.decsync.cc 615
+org.musicbrainz.picard.barcodescanner 791
+de.felixnuesse.disky 1082
+fr.ac_versailles.dane.xiaexpress 359
+de.leverbursche.meinegleitzeitapp 545
+com.reminimalism.materialslivewallpaper 611
+com.bernaferrari.changedetection 248
+net.viggers.zade.wallpaper 890
+eu.veldsoft.brainstonz 8527
+dev.linwood.butterfly 211
+com.markusborg.test 2487
+io.github.u_20240816.trovepass 1483
