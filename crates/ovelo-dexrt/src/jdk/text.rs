@@ -1234,7 +1234,16 @@ fn layout_lines(vm: &Vm, this: u32) -> Vec<(String, f32)> {
         .and_then(|v| sv(vm, v))
         .unwrap_or_default();
     let size = pseudo_get(vm, this, P_LSIZE).map(f64v).unwrap_or(12.0) as f32;
-    let maxw = pseudo_get(vm, this, P_LWIDTH).map(i64v).unwrap_or(0).max(1) as f32;
+    // A zero/degenerate layout width is never a real constraint: no
+    // AOSP caller legitimately wraps text into a 1px column, and the
+    // material CTL's expanded-title builder passes width=0 when its
+    // dex-side expanded-bounds computation misses (universal in this
+    // runtime — kpfn96). Read degenerate widths as UNBOUNDED rather
+    // than 1px: the 1px reading wraps every glyph onto its own line
+    // and maxLines truncation then keeps only the first — the lone-"N"
+    // expanded-title artifact.
+    let raw_maxw = pseudo_get(vm, this, P_LWIDTH).map(i64v).unwrap_or(0);
+    let maxw = if raw_maxw <= 1 { f32::MAX } else { raw_maxw as f32 };
     let maxl = pseudo_get(vm, this, P_LMAXL).map(i64v).unwrap_or(0);
     let mut lines: Vec<(String, f32)> = Vec::new();
     for seg in text.split('\n') {
@@ -1757,7 +1766,11 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 let epoch_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
                 eprintln!(
-                    "[textmeas] SL.obtain@{epoch_ms} len={} w={} t={:?}",
+                    "[textmeas] SL.obtain@{epoch_ms} argc={} a1={} a2={} a4={} len={} w={} t={:?}",
+                    args.len(),
+                    args.get(1).copied().map(i64v).unwrap_or(-1),
+                    args.get(2).copied().map(i64v).unwrap_or(-1),
+                    args.get(4).copied().map(i64v).unwrap_or(-1),
                     text.chars().count(),
                     args.get(4).copied().map(i64v).unwrap_or(-1),
                     text.chars().take(16).collect::<String>()
