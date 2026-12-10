@@ -780,6 +780,31 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/lang/Runtime;" {
         runtime_call(vm, name, args)?
+    } else if class == "Ljava/lang/Process;" {
+        // Dead-process surface — see Runtime.exec for the semantics.
+        match name {
+            "waitFor" => Some(Some(V::I32(127))),
+            "exitValue" => Some(Some(V::I32(127))),
+            "isAlive" => Some(Some(V::I32(0))),
+            "getInputStream" | "getErrorStream" => Some(Some(host(
+                vm,
+                "Ljava/io/ByteArrayInputStream;",
+                HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+            ))),
+            "getOutputStream" => Some(Some(host(
+                vm,
+                "Ljava/io/ByteArrayOutputStream;",
+                HostState::StrBuf(String::new()),
+            ))),
+            "destroy" | "destroyForcibly" => {
+                if name == "destroyForcibly" {
+                    Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+                } else {
+                    Some(None)
+                }
+            }
+            _ => None,
+        }
     } else if class == "Ljava/lang/ProcessHandle;" || class == "Ljava/lang/ProcessHandle$Info;" {
         // Java 9+ API absent on Android — but tinylog probes it
         // reflectively and treats a resolution failure (rather than a
@@ -4005,7 +4030,18 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "freeMemory" => Some(Some(V::I64(64 << 20))),
         "totalMemory" => Some(Some(V::I64(256 << 20))),
         "maxMemory" => Some(Some(V::I64(512 << 20))),
-        "exec" => Some(Some(V::Ref(0))),
+        "exec" => {
+            // No Android shell exists on the host and spawning host
+            // processes would leak host filesystem access into guest
+            // semantics — so exec never returns null (the platform
+            // contract throws IOException rather than returning null,
+            // and callers are not null-defensive). Instead it yields a
+            // process object in the already-exited state with the
+            // command-not-found exit code and empty streams: root-probe
+            // callers read exactly the "no root" answer they get on a
+            // production device.
+            Some(Some(host(vm, "Ljava/lang/Process;", HostState::Empty)))
+        }
         "loadLibrary" | "load" => {
             let arg = sv(vm, args[0]).unwrap_or_default();
             crate::jni::load_native_lib(vm, &arg, name == "load")?;
