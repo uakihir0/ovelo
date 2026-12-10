@@ -1,0 +1,9 @@
+net.leodesouza.blitz 256
+org.secuso.privacyfriendlyludo 410
+de.koelle.christian.trickytripper 761
+io.github.buildsbyben.shoppinglistcalc 630
+com.kingalex.kingpong 2287
+uscartools.USTravelConverter 1266
+com.dozingcatsoftware.bouncy 387
+hsware.neo 519
+com.github.gianlucanitti.expreval 224

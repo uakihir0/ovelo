@@ -127,3 +127,6 @@ bisected instead of rediscovered.
 | `com.alaskalinuxuser.justchess` | 2026-12-09 | `ff6284b2` | dense 2697 colors (assets/com.alaskalinuxuser.justchess-wave68-ff6284b2.png) |
 | `io.github.jeffin_v.apiflow` | 2026-12-09 | `ff6284b2` | dense 1900 colors (assets/io.github.jeffin_v.apiflow-wave68-ff6284b2.png) |
 | `org.fdroid.fdroid` | 2026-12-09 | `ff6284b2` | REGRESSION SUSPECT: best 668 -> 103 (assets/org.fdroid.fdroid-wave68-ff6284b2-regressed.png) |
+| `com.kingalex.kingpong` | 2026-12-09 | `563c17ae` | dense 2287 colors (assets/com.kingalex.kingpong-wave69-563c17ae.png) |
+| `uscartools.USTravelConverter` | 2026-12-09 | `563c17ae` | dense 1266 colors (assets/uscartools.USTravelConverter-wave69-563c17ae.png) |
+| `de.koelle.christian.trickytripper` | 2026-12-09 | `563c17ae` | dense 761 colors (assets/de.koelle.christian.trickytripper-wave69-563c17ae.png) |
