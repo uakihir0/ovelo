@@ -8647,6 +8647,10 @@ pub(crate) fn call(
             // for programmatically-built image buttons (KeePassDX entry
             // rows, cont.1036): without it the white-by-design glyphs
             // render untinted.
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                let raw = args.get(1).copied().unwrap_or(V::I32(0));
+                eprintln!("[vtinset] h{this} {} raw={raw:?}", class_of(vm, V::Ref(this)));
+            }
             let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
                 V::Ref(csl) if csl != 0 => super::android::color_state_list_resting_color(vm, csl)
                     .map(i32v)
@@ -8683,6 +8687,10 @@ pub(crate) fn call(
             // Legacy ImageView.setColorFilter(int) — the pre-appcompat
             // tint lane still used directly by app code (KeePassDX entry
             // rows, cont.1226). Same store as setImageTintList.
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                let raw = args.get(1).copied().unwrap_or(V::I32(0));
+                eprintln!("[vtinset-cf] h{this} {} raw={raw:?}", class_of(vm, V::Ref(this)));
+            }
             let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
                 V::Ref(csl) if csl != 0 => super::android::color_state_list_resting_color(vm, csl)
                     .map(i32v)
