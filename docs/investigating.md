@@ -15334,3 +15334,14 @@ ctl_ripple_color_pipeline_regression. 600 tests green. kpfn78 probe
 verifies the bottom bar visually. This is the tint→bg
 cross-contamination fix the kicker queued — the mechanism was
 selector state semantics in the mining lane, not tint dispatch.
+
+## cont.1140 — VERIFIED: bottom tab bar renders surface, not solid amber
+
+kpfn78 evidence (keepassdx-entry-tabbar-fixed-kpfn78.png): the bottom
+tab bar is now light surface green with icons — the solid amber fill
+is gone. Expanded CTL header, amber circle icon, correct field rows,
+green FAB all intact. Remaining amber block: the bottom-left lock
+button container FrameLayout (0,713,62,780) still solid amber — check
+its bg lane next (may be the same selector family in a non-ripple
+lane, or correct-by-design). Field label/value spacing overlap ("u"
+under Username tight) and the icon letter "N" positioning remain open.
