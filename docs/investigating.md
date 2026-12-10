@@ -15215,3 +15215,110 @@ computed _suggested_min_w/h), then audit the host LinearLayout/Frame
 Layout measure implementations for the same floor. Failing-first pin:
 static minHeight decode probe exists (46081=180dp); runtime verification
 via kp probe — entry AppBar should reach ~244+.
+
+## cont.1133 — CTL EXPANSION FIXED: entry detail renders expanded header
+
+The minHeight-floor fix (b9eba564: host container measure now floors
+the desired extent at minWidth/minHeight before resolve_size) landed
+and kpfn76 verifies: the entry detail renders with the EXPANDED
+collapsing header — title "NestedEntry" at top, large centered amber
+circular icon, Username/Password rows with correct amber copy/eye
+glyphs, green FAB + white pencil. Evidence committed:
+docs/evidence/keepassdx-entry-expanded-kpfn76.png. This is the
+kicker's measure-branch fix — the 64px collapsed band is gone.
+Remaining divergences visible in the same capture: (1) the entry icon
+composition — production has the letter INSIDE the colored circle;
+ours paints the amber circle with the "N" below it (layering/position
+of the letter vs circle — the circle itself is the correct styled
+oval); (2) bottom bar solid amber (open since cont.1116 — verify
+against light-theme production before treating as bug); (3) field
+label/value vertical spacing tight/overlapping; (4) small white icon
+fragments top-left. The unlock screen already rendered correctly
+(cont.1127), so the CTL family is now evidence-closable once the
+regression pin lands: static pins exist (minHeight decode 46081=180dp,
+attr chain terminals); the behavioral pin should assert host container
+measure floors at minHeight — implementable as a unit test on the
+measure path if a harness exists, else documented as probe-verified.
+
+## cont.1134 — regression pin landed: container_measure_floors_at_min_height (600 tests)
+
+Unit test pins the minHeight floor: an empty LinearLayout with
+minHeight 180 under UNSPECIFIED must measure exactly 180. Green with
+the fix; would have measured ~0 before it. Suite at 600+1.
+Kicker CTL item status: expansion fix landed+verified (kpfn76),
+regression pin landed, bisect flags removed (OVELO_NO_OVERLAY), the
+oscillation damper documented as load-bearing-not-dead-code
+(cont.1128). Remaining CTL-family divergence: the entry-icon letter
+positioning (letter should be inside the circle) — next lane.
+
+## cont.1135 — IN-FLIGHT: kpfn77 treedbg probe for the bottom-bar amber question
+
+kpfn76 lacked OVELO_TREEDBG (no dumps). kpfn77 re-runs kplean with
+TREEDBG to answer: is the bottom bar a BottomNavigationView whose bg
+resolves amber (the tint→bg cross-contamination family) or a correct
+surface bg with amber icons? Production (dark) shows surface+amber
+icons; whether light-theme production is amber-solid is unknown —
+F-Droid screenshots are dark. The bottom bar solid amber in kpfn76
+covers the FULL width including behind the FAB region — inspect the
+final dump for the bar class+bg, then cross-check the XML/attrs.
+
+## cont.1136 — bottom bar IDENTIFIED: TabLayout with bg=0xfff57c00 solid amber
+
+kpfn77 final dump: the "bottom bar" is material TabLayout h16818449
+(0,744,360,768) bg=Some(0xfff57c00) — the solid amber fill IS the
+TabLayout background. The entry detail has two TabItems (icons
+2131231054/2131231051). In production the tab bar is surface-colored
+with amber indicators/icons — never solid amber. THE QUESTION: where
+does the TabLayout bg lane pick up amber — (a) the TabLayout XML
+carries android:background=?attr/colorSecondary and the attr chain is
+correct-by-design but the LIGHT-theme production actually differs, or
+(b) the bg mining lane cross-contaminates from the tab indicator tint
+/ icon tint (the kicker's tint→bg family). STATIC CHECK NEXT: dump
+the TabLayout element attrs in activity_entry (0x7f0c001d depth 3-4)
+— background attr presence/value; if the XML has NO background attr,
+the amber must come from a style/framework-default lane and the chain
+walk identifies the contaminating hop. Note the FrameLayout
+(0,713,62,780) bottom-left is the lock button container — correctly
+placed.
+
+## cont.1137 — TabLayout bg lane anatomy: NOT contamination so far, possibly design-correct
+
+activity_entry TabLayout attrs: background=Reference(2131230846)
+(0x7f08007e — sibling of the amber ripple 07a/green ripple 07b family)
+AND backgroundTint=Reference(2131100991), plus minWidth data 46081
+(180dp — same dimen as the header minimum) and layout_gravity 81
+(bottom-center). tabMode=1 (scrollable). The amber solid fill comes
+from EITHER the drawable itself or the tint — both are explicit
+design-lane references, NOT obviously the tint→bg cross-contamination
+bug. NEXT: (1) flat-mine drawable 0x7f08007e — if amber by design the
+solid bar may be CORRECT for light theme; (2) resolve color/tint
+2131100991; (3) find a light-theme production reference (Google Play
+listing or the app's own light screenshots) before treating any of
+this as a defect — the kicker explicitly warned the dark F-Droid
+shots cannot arbitrate the light-theme question. If both lanes are
+design-amber, CLOSE the bottom-bar item as correct-by-design.
+
+## cont.1138 — ROOT CAUSE of the amber bar: selector state-selection in the mining lane
+
+TabLayout bg drawable 0x7f08007e is a ripple whose content is a
+SELECTOR: state_selected=true → solid attr 2130968872 (AMBER);
+state_selected=false → solid attr 2130968879 (probably surface —
+resolve next). The flat-mine lane returns AMBER because it takes the
+FIRST item in XML order, but correct rendering for the unselected
+rest state is the state_selected=false color. THIS is the mechanism
+of the tint→bg / contamination family the kicker named: selector
+drawables mined without regard to state semantics. THE FIX: in
+drawable_flat_color (and wherever selector color mining happens —
+vector.rs), when descending a <selector>, prefer (a) the item with no
+state constraints, else (b) items whose states are negative/false,
+never an item gated on state_selected=true unless the view is actually
+selected — for rest-state mining the false/absent-state item is
+correct. Verification: after fixing, the bar should render attr
+2130968879's terminal color (resolve it — if surface-ish the bar stops
+being solid amber and matches production's structure). Failing-first
+pin: extend ctl_ripple_color_pipeline_regression-style test —
+flat-mine of 0x7f08007e must equal the resolved color of attr
+2130968879, not amber; also resolve attr 2130968879 terminal in the
+same test. NOTE: real StateListDrawable runtime rendering (state-
+dependent switching) is a deeper lane — the mining fix is the correct
+rest-state answer either way.

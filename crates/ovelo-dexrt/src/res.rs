@@ -2385,6 +2385,30 @@ mod chain_probe {
                 eprintln!("ctlstruct d{} {}", e.depth, e.name);
             }
         }
+        // cont.1137: mine the TabLayout bg drawable + tint color.
+        {
+            use crate::jdk::vector::{drawable_flat_color, RCtx};
+            let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+            eprintln!("tabbg 0x7f08007e flat = {:?}", drawable_flat_color(rv, 0x7f08007e).map(|c| format!("{c:#x}")));
+            eprintln!("tabtint 2131100991 entry = {:?}", res.entry_value(2131100991));
+            if let Some(els) = res.document(0x7f08007e) {
+                for e in els.iter().take(14) {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("tabbgxml d{} {} {}", e.depth, e.name, attrs.join(" "));
+                }
+            }
+        }
+        // cont.1136: the TabLayout element attrs in activity_entry —
+        // does the XML carry a background attr, or does amber arrive
+        // through a style/framework lane (tint→bg contamination)?
+        if let Some(els) = res.document(0x7f0c001d) {
+            for e in els.iter() {
+                if e.name.contains("TabLayout") {
+                    let keys: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("tablay d{} {} :: {}", e.depth, e.name, keys.join(" | "));
+                }
+            }
+        }
         // cont.1130: activity_entry (0x7f0c001d) header children full
         // attrs — the expansion drivers for the entry-detail CTL:
         // the LinearLayout and its ImageView dimensions.
