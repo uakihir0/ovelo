@@ -14120,6 +14120,124 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
 
 ## (cont.5457) jrpn white-screen chain fully walked — hidden-API font reflection (2026-12-10)
 
+- Final verdict on the cont.957 attr-resolution gap thread:
+  - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
+    (verified multiple windows — colorSurface light 0xffe5f6e4).
+  - M3 container family (colorPrimaryContainer/colorSecondaryContainer/
+    colorSecondary): BOUND in the app theme and resolve end-to-end
+    (0xff43a047 green, 0xfff57c00 orange — cont.1016 probe).
+  - elevationOverlayAccentColor: genuinely UNBOUND — but this is an
+    M3-only attr and the app theme is MaterialComponents-based, so its
+    absence is CORRECT theme content, not a resolution defect. The
+    material library falls back in dex code on real devices too.
+  - AOSP color data decode (RGB8/ARGB4/RGB4 alpha normalization) fixed
+    and regression-tested (cont.991).
+  CONCLUSION: no host-side attr-resolution gap remains open; color
+  defects still visible are downstream (raster timing, tint chain) not
+  resolution. Thread closed.
+- Title duplicate: TREEDBG kpbt1 shows two NestedEntry TextViews at
+  frames (8,24,308,44) and (0,0,89,20) plus a wide one (175,22,535,86);
+  visually a single legible title renders in kpfn6/kpfn8 — the
+  duplicate is no longer user-visible. Whether the second TextView is
+  transparent or clipped is unverified — the metrics-alignment proper
+  fix (both titles coinciding) stays open as cosmetic polish, deferred
+  behind the material-shape raster timing root and the tint chain.
+- Evidence index committed: docs/evidence/README-icons-slabs.md.
+
+## cont.1026 — silhouette bitmaps come through deepscan, not slots; render-target tag not firing (2026-12-11)
+
+- img2 trace: the 96x96 white silhouettes are adopted via DEEPSCAN
+  (bitmap_pixels BFS of the dex object graph) — not P_BITMAP_SLOT host
+  rasters. They are dex-side bitmap objects nested in drawable graphs.
+- Yet the render-target exclusion did NOT stop them: either the
+  material lib paints them without a tagged Canvas path (host-side
+  canvas creation paths that bypass the gfx.rs `<init>`/setBitmap arms
+  — check CLI overrides and any Canvas materialization in android.rs),
+  or the tag never lands because the bitmap objects are Host-created
+  before dex attaches a canvas. Transparent-black initial bitmaps
+  become opaque-white interiors, so SOMETHING paints white into them —
+  consistent with ripple-mask/shadow white paint in the material lib.
+- NEXT EXACT STEP: instrument bitmap_pixels skip with a one-shot log
+  printing whether P_RENDER_TARGET is present on artifact bitmaps
+  (positive control for the tag), and grep for host-side Canvas/Bitmap
+  creation paths that never pass through the tagging arms. If a host
+  path exists, tag there too — or flip the default: treat ALL nested
+  bitmaps inside ripple/shape-family drawable graphs as artifacts
+  unless explicitly tagged as content.
+
+## cont.1027 — artifact families fully decomposed: everything reduces to color resolution (2026-12-11)
+
+- bmpscan-hit trace: ALL nested bitmap hits carry rtag=None — the
+  artifacts are NOT dex-canvas render targets at all. They are the
+  host-side load-time rasters (P_BITMAP_SLOT machinery) found by the
+  BFS because pseudo fields live in the same fields map the scan walks
+  — the intended host-raster channel, not stray artifacts.
+- FAMILY DECOMPOSITION:
+  1. 24x24 white-centered bitmaps: CORRECT rasters of KeePassDX's
+     white-by-design icon vectors (ic_*_white_24dp fillColor=0xFFFFFFFF).
+     Not artifacts — they need the appcompat TINT recolor which never
+     arrives (tint chain is the fix — cont.1023 thread).
+  2. 96x96 white rounded silhouettes: host-side shape/layer-list
+     rasters whose solid fill resolves WHITE at rasterization time —
+     the rasterization color context (rctx theme) diverges from what
+     mining reads later. Wrong-color raster, correctly-shaped.
+- The render-target tagging fix (cont.1018) is correct but irrelevant
+  to this family — no dex-canvas artifacts exist in practice; the
+  regression test stays as coverage.
+- CONVERGENT ROOT: both families are color-resolution defects, not
+  adoption/scanning defects. The adoption filters already landed are
+  load-bearing band-aids; the real fixes are (i) tint resolution for
+  appcompat icon buttons and (ii) shape-fill resolution in the host
+  raster path matching what mining resolves.
+- NEXT EXACT: trace xml_image_tint for a row copy-icon button at
+  runtime — print resolved tint ARGB. If white/missing: follow the
+  appcompat tint chain (app:tint vs android:tint attrs, the
+  colorControlNormal theme lookup).
+||||||| 1a499824
+- Final verdict on the cont.957 attr-resolution gap thread:
+  - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
+    (verified multiple windows — colorSurface light 0xffe5f6e4).
+  - M3 container family (colorPrimaryContainer/colorSecondaryContainer/
+    colorSecondary): BOUND in the app theme and resolve end-to-end
+    (0xff43a047 green, 0xfff57c00 orange — cont.1016 probe).
+  - elevationOverlayAccentColor: genuinely UNBOUND — but this is an
+    M3-only attr and the app theme is MaterialComponents-based, so its
+    absence is CORRECT theme content, not a resolution defect. The
+    material library falls back in dex code on real devices too.
+  - AOSP color data decode (RGB8/ARGB4/RGB4 alpha normalization) fixed
+    and regression-tested (cont.991).
+  CONCLUSION: no host-side attr-resolution gap remains open; color
+  defects still visible are downstream (raster timing, tint chain) not
+  resolution. Thread closed.
+- Title duplicate: TREEDBG kpbt1 shows two NestedEntry TextViews at
+  frames (8,24,308,44) and (0,0,89,20) plus a wide one (175,22,535,86);
+  visually a single legible title renders in kpfn6/kpfn8 — the
+  duplicate is no longer user-visible. Whether the second TextView is
+  transparent or clipped is unverified — the metrics-alignment proper
+  fix (both titles coinciding) stays open as cosmetic polish, deferred
+  behind the material-shape raster timing root and the tint chain.
+- Evidence index committed: docs/evidence/README-icons-slabs.md.
+
+## cont.1026 — silhouette bitmaps come through deepscan, not slots; render-target tag not firing (2026-12-11)
+
+- img2 trace: the 96x96 white silhouettes are adopted via DEEPSCAN
+  (bitmap_pixels BFS of the dex object graph) — not P_BITMAP_SLOT host
+  rasters. They are dex-side bitmap objects nested in drawable graphs.
+- Yet the render-target exclusion did NOT stop them: either the
+  material lib paints them without a tagged Canvas path (host-side
+  canvas creation paths that bypass the gfx.rs `<init>`/setBitmap arms
+  — check CLI overrides and any Canvas materialization in android.rs),
+  or the tag never lands because the bitmap objects are Host-created
+  before dex attaches a canvas. Transparent-black initial bitmaps
+  become opaque-white interiors, so SOMETHING paints white into them —
+  consistent with ripple-mask/shadow white paint in the material lib.
+- NEXT EXACT STEP: instrument bitmap_pixels skip with a one-shot log
+  printing whether P_RENDER_TARGET is present on artifact bitmaps
+  (positive control for the tag), and grep for host-side Canvas/Bitmap
+  creation paths that never pass through the tagging arms. If a host
+  path exists, tag there too — or flip the default: treat ALL nested
+  bitmaps inside ripple/shape-family drawable graphs as artifacts
+  unless explicitly tagged as content.
 com.jovial.jrpn 106 (pure white) -> 657 (real content), onCreate crash
 eliminated. A three-deep chain, each layer catalog-wide:
 1. instantiate()/instantiate_with() required the dex type index for the
@@ -14140,3 +14258,22 @@ eliminated. A three-deep chain, each layer catalog-wide:
 Residual jrpn leafs (documented, not blocking): keypad custom-draw
 incomplete, layout overlaps; fragment "No activity" timing throws
 (scheduler lane).
+
+## cont.1028 — tint chain RESOLVES CORRECTLY (dark grey 0xff3c423a); white is downstream of resolution (2026-12-11)
+
+- tintdbg runtime trace: icon buttons resolve tint raw=0x7f040117 →
+  0xff3c423a (dark grey, correct colorControlNormal-ish) — 366
+  resolutions, all correct. The tint RESOLUTION chain is innocent.
+- Therefore the white-icon defect is downstream of resolution:
+  candidates (i) tint_image never runs on the scavenged white-glyph
+  raster in the path those icons actually take, (ii) the white squares
+  are not content images at all but residual bg/shape artifacts, or
+  (iii) tint application ordering — the white raster is adopted into
+  bg_image BEFORE tinting and the content channel stays empty.
+- NEXT EXACT: pick one copy-icon button handle from a probe, dump its
+  content image provenance (which scan source hits: P_IMAGE res-id,
+  drawable object, or graph scavenge) and whether tint_image's output
+  reaches the widget — the answer discriminates all three candidates.
+  Note the FAB pencil SHOULD stay white-on-green: verify what tint the
+  FAB resolves vs row icons — if both resolve the same dark tint yet
+  the pencil renders white, tint_image is not running at all for these.
