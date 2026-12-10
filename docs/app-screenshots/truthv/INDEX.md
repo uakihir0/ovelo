@@ -104,3 +104,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.billthefarmer.buses wave177: diff=0.592 ref_cov=0.513 cap_cov=0.484
 - com.bri1.soundbored2 wave178: diff=0.304 ref_cov=0.360 cap_cov=0.688
 - org.malinux.lectureFrancais.actLecture wave178: diff=0.463 ref_cov=0.712 cap_cov=0.514
+- pc.javier.seguime wave179: diff=0.196 ref_cov=0.371 cap_cov=0.719

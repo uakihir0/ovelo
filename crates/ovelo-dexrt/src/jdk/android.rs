@@ -3829,6 +3829,34 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/text/format/DateUtils;" {
         match name {
+            "formatElapsedTime" => {
+                // AOSP: seconds-only under an hour (mm:ss, zero-padded
+                // minutes), h:mm:ss beyond — exactly the media-player
+                // position rendering contract.
+                // Static method — the elapsed long is the first numeric
+                // argument (arg0 for the 1-arg overload, arg1 when a
+                // StringBuilder receiver-ish param leads).
+                let raw = args.iter().skip(1).find_map(|v| match v {
+                    V::I64(x) => Some(*x),
+                    V::I32(x) => Some(*x as i64),
+                    _ => None,
+                }).or_else(|| args.first().and_then(|v| match v {
+                    V::I64(x) => Some(*x),
+                    V::I32(x) => Some(*x as i64),
+                    _ => None,
+                })).unwrap_or(0);
+                let mut secs = raw.max(0);
+                let hours = secs / 3600;
+                secs %= 3600;
+                let minutes = secs / 60;
+                let seconds = secs % 60;
+                let out = if hours > 0 {
+                    format!("{hours}:{minutes:02}:{seconds:02}")
+                } else {
+                    format!("{minutes:02}:{seconds:02}")
+                };
+                return Ok(Some(Some(jstr(vm, &out))));
+            }
             "formatDateTime" => {
                 // Context receiver is args[0]; flags are Android's bitmask.
                 // Implement the common SHOW_TIME/SHOW_DATE combination used

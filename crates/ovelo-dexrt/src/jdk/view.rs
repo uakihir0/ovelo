@@ -126,6 +126,7 @@ const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
 const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
+const P_POPUP_BACKGROUND: u32 = u32::MAX - 5094;
 /// Synthetic dialog button state: target dialog, button which, and marker.
 const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 5029;
 const P_DIALOG_BUTTON_WHICH: u32 = u32::MAX - 55;
@@ -24309,10 +24310,19 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         // Popup configuration setters are bean state with no guest-visible
         // effect on this runtime's presentation; every setter is a no-op
         // rather than an unimplemented-stub scream.
+        "setBackgroundDrawable" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_POPUP_BACKGROUND, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            Some(None)
+        }
+        "getBackground" => Some(Some(
+            pseudo_get(vm, this, P_POPUP_BACKGROUND).unwrap_or(V::Ref(0)),
+        )),
         "setOverlapAnchor" | "setOutsideTouchable" | "setFocusable"
         | "setTouchable" | "setElevation" | "setAnimationStyle"
-        | "setInputMethodMode" | "setSoftInputMode"
-        | "setBackgroundDrawable" | "setClippingEnabled"
+        | "setInputMethodMode" | "setSoftInputMode" | "setWindowLayoutType"
+        | "setClippingEnabled"
         | "setSplitTouchEnabled" | "setWidth" | "setHeight"
         | "setAttachedInDecor" | "setIgnoreCheekPress" => Some(None),
         "update" => Some(None),
