@@ -16528,3 +16528,35 @@ whatever the ctor chain needs (styled attrs, theme lanes, paint
 machinery), NOT the fallback semantics.
 
 cont.1312 (2026-12-11): expanded-icon contentlane decisive reading (kpfn215, h28327 at frame 156,76,204,124): the view's extraction SUCCEEDS — 24x24 bitmap opaq28/576 (sparse = key glyph shape) with center=fb8c00ff AMBER, src=res-id 0x7f0800de, xtint=fffb8c00 and vtint=-291840 (=0xfffb8c00 — BOTH tint lanes carry amber, not zero/black!). The vector assignments are vecraster-born with correct bitmaps (all imgset vector targets trace to vecraster births — case (a) of cont.1311 confirmed, no dex-inflation gap). NEW SYNTHESIS: the extracted image is an amber-tinted key on transparent — painted over the amber circle bg it is INVISIBLE (amber-on-amber). The black silhouette actually visible must come from a SECOND draw lane — most likely the custom_ops/canvas replay of the dex-drawn vector where fill resolves black. TWO distinct defects therefore: (1) the tint VALUE is amber where production expects white (the key should be white-on-green; the amber xtint/vtint is the wrong-value tint lane — same family as menu tint), and (2) a black-glyph canvas replay paints over everything. NOTE production ground truth: white key + green circle — so BOTH the bg amber AND the key amber are wrong-value lanes — the whole expanded header is tint/attr resolution defects, not content defects. RESUME: verify the canvas-replay black glyph by disabling custom ops replay for this view class in a probe (OVELO flag or temporary bisect) — if the black key vanishes leaving amber-on-amber invisible, confirmed. Then attack the tint-value lane proper: why xtint/vtint resolve amber 0xfffb8c00 (colorAccent) instead of the white the production shows — the KeePassDX entry icon XML probably tints with ?attr/colorControlNormal or a white ref but resolution picks colorAccent — check the icon xml (0x7f0800de — find its name+attrs via the menudoc-style probe). Suite 628 green; all pushed.
+||||||| 15607d0b
+
+### material constructor-hollow family root + JNI-race soundness lane (cont.1312)
+`TextPaint.setFontVariationSettings` is BOOLEAN-returning but sat in
+paint's void-mutator catch-all — the dex move-result after the invoke
+collapsed to dexrt.result.void and every constructor chain touching a
+TextAppearance aborted: material TooltipDrawable -> BaseSlider hollowed
+into the opaque host stub (try_construct_view fallback), then NPE'd on
+constructor-initialized fields (changeListeners at addOnChangeListener
+crashed osmand MapActivity.onCreate). THE WHOLE constructor-hollow
+family reduces to this shape: any non-void method in a void catch-all
+is a constructor-killer wherever the dex reads the result. Fixed with
+the boolean round-trip; regression test
+font_variation_settings_round_trips_and_returns_true. AUDIT DIRECTION:
+grep the catch-all void arms across the jdk surface for methods that
+return values in real Android — the same defect class must exist
+elsewhere (setLocale? setLocales is void, but anything answering
+Z/I/F/Ljava/lang/Object; in AOSP is a candidate).
+
+JNI-race soundness lane (cont.1309 follow-up): the second RefCell
+panic site (canon_field_cache, lib.rs:2142) plus a str-validations
+unreachable_unchecked UB abort on an unnamed JNI thread together
+confirm REAL cross-thread Vm access — vm_lock serializes invoke_inner
+but lanes reaching the Vm without it (JNI natives, possibly drain/
+compositor paths) race the RefCell caches. try_borrow hardening stops
+the fatal symptom ONLY — the underlying data race on RefCell/HashMap
+is genuine UB. This is the deepest known soundness hole in the
+runtime; the real fix is auditing every Vm access lane for lock
+coverage (or making the caches thread-safe). Also seen in the same
+probe: mach-exc pc=0x0 null-call segv storms healed by the exception
+handler — likely related collateral.
+
