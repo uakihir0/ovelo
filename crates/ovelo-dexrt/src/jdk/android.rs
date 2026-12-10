@@ -7051,6 +7051,94 @@ pub(crate) fn call(
             // runtime thread from blocking on an empty pipe.
             // Real fd positioning — asset/file readers seek through
             // this; a stub zero corrupts offset-based reads.
+            "chmod" => {
+                let path = args
+                    .first()
+                    .copied()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let mode = args.get(1).copied().map(i32v).unwrap_or(0);
+                let host_path = io::fspath(vm, &path);
+                let cpath = match std::ffi::CString::new(host_path.to_string_lossy().as_bytes()) {
+                    Ok(c) => c,
+                    Err(_) => {
+                        return Err(vm.throw_builtin(
+                            "Landroid/system/ErrnoException;",
+                            "chmod: invalid path",
+                        ))
+                    }
+                };
+                let rc = unsafe { libc::chmod(cpath.as_ptr(), mode as libc::mode_t) };
+                if rc != 0 {
+                    return Err(vm.throw_builtin(
+                        "Landroid/system/ErrnoException;",
+                        "chmod: operation failed",
+                    ));
+                }
+                Some(None)
+            }
+            "fstat" => {
+                let fd = os_fd_of(vm, args.first().copied());
+                let mut st: libc::stat = unsafe { std::mem::zeroed() };
+                let rc = unsafe { libc::fstat(fd, &mut st) };
+                if rc != 0 {
+                    return Err(vm.throw_builtin(
+                        "Landroid/system/ErrnoException;",
+                        "fstat: bad file descriptor",
+                    ));
+                }
+                let fields: Vec<V> = vec![
+                    V::I64(st.st_dev as i64),
+                    V::I64(st.st_ino as i64),
+                    V::I32(st.st_mode as i32),
+                    V::I64(st.st_nlink as i64),
+                    V::I32(st.st_uid as i32),
+                    V::I32(st.st_gid as i32),
+                    V::I64(st.st_rdev as i64),
+                    V::I64(st.st_size),
+                    V::I64(st.st_blksize as i64),
+                    V::I64(st.st_blocks),
+                    V::I64(st.st_atime),
+                    V::I64(st.st_mtime),
+                    V::I64(st.st_ctime),
+                ];
+                Some(Some(host(
+                    vm,
+                    "Landroid/system/StructStat;",
+                    HostState::List(fields),
+                )))
+            }
+            "open" => {
+                let path = args
+                    .first()
+                    .copied()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let flags = args.get(1).copied().map(i32v).unwrap_or(0);
+                let mode = args.get(2).copied().map(i32v).unwrap_or(0);
+                let host_path = io::fspath(vm, &path);
+                let cpath = match std::ffi::CString::new(host_path.to_string_lossy().as_bytes()) {
+                    Ok(c) => c,
+                    Err(_) => {
+                        return Err(vm.throw_builtin(
+                            "Landroid/system/ErrnoException;",
+                            "open: invalid path",
+                        ))
+                    }
+                };
+                let fd = unsafe { libc::open(cpath.as_ptr(), flags, mode as libc::c_int) };
+                if fd < 0 {
+                    return Err(vm.throw_builtin(
+                        "Landroid/system/ErrnoException;",
+                        "open: no such file or directory",
+                    ));
+                }
+                let out = host(vm, "Ljava/io/FileDescriptor;", HostState::Empty);
+                if let V::Ref(h) = out {
+                    pseudo_set(vm, h, P_META, V::I32(fd));
+                }
+                Some(Some(out))
+            }
             "lseek" => {
                 let fd = os_fd_of(vm, args.first().copied());
                 // Static method: args are (fd, offset, whence).
