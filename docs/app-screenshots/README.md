@@ -417,3 +417,6 @@ bisected instead of rediscovered.
 | `net.opendsp.x4x4` | 2026-12-10 | `14386d92` | dense 1061 colors (assets/net.opendsp.x4x4-wave164-14386d92.png) |
 | `de.hampager.dapnetmobile` | 2026-12-10 | `14386d92` | dense 978 colors (assets/de.hampager.dapnetmobile-wave164-14386d92.png) |
 | `net.opendsp.x4x4` | 2026-12-10 | `14386d92` | REGRESSION SUSPECT: best 3466 -> 1061 (assets/net.opendsp.x4x4-wave164-14386d92-regressed.png) |
+| `org.secuso.privacyfriendlytapemeasure` | 2026-12-10 | `47687e1d` | dense 7080 colors (assets/org.secuso.privacyfriendlytapemeasure-wave165-47687e1d.png) |
+| `com.swatian.oceannex.free` | 2026-12-10 | `47687e1d` | dense 1711 colors (assets/com.swatian.oceannex.free-wave165-47687e1d.png) |
+| `app.chompass` | 2026-12-10 | `47687e1d` | dense 1081 colors (assets/app.chompass-wave165-47687e1d.png) |
