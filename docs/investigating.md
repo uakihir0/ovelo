@@ -14465,3 +14465,26 @@ cont.5467: babybook regression suspect cleared as long-standing leaf — appears
 cont.5468: babybook ViewModel chain anatomy (static, dxdis) — this androidx version is lifecycle-viewmodel 2.8+: ViewModelProvider.get(Class) converts to kotlin KClass via JvmClassMappingKt.getKotlinClass then delegates to ViewModelProviderImpl.getViewModel$lifecycle_viewmodel_release keyed lookup. FragmentManagerViewModel.getInstance is textbook (new ViewModelProvider(store, FACTORY).get(FMV.class)). Null mViewModel therefore means either the KClass-keyed map lookup misses across put/get (KClass equality/hashCode contract on host Class objects) or factory.create silently fails in the new CreationExtras path. This lifecycle-2.8+ keying affects ALL modern kotlin apps — highest-value fragment-depth target identified. Kicker: canonicalize or fingerprint KClass wrappers consistently.
 
 cont.5469: babybook METHDBG trace — the lifecycle-2.8 create chain RUNS correctly end-to-end (create(KClass,extras) → create(Class,extras) → create(Class) → new FragmentManagerViewModel), and getViewModel is called exactly once, but TWO FragmentManagerImpl instances exist (h262 early, h2562 later) and the early one's mViewModel is null — its getInstance path either never ran or failed before assignment. 27 NPEs on setIsStateSaved all stem from the early FM. Root is upstream of the factory chain (which is innocent): FragmentManager construction/attach ordering in the fragment-lifecycle lane. Full anatomy in this chain of conts for the lane owner.
+
+## cont.1035 — ctor_style_ids tint chain REGRESSED toolbar icons (2026-12-11)
+
+- kpfn15: toolbar back/pencil icons became white squares again (kpfn12
+  had them correctly dark) — the ctor_style_ids-based rewrite regressed
+  the previously-working style fallback. Row icons unchanged (white).
+- Suspect: ordering/coverage — ctor_style_ids yields xml_style first
+  but ALSO defStyleAttr-resolved styles (imageButtonStyle family) which
+  may carry tint=white (material icon tint) and now win over the
+  correct 0x7f120141 resolution, or xml_style_id resolves the style
+  attr differently than the old direct path did (old: attr_find("style")
+  raw I32 used as style id directly; new: xml_style_id treats it as
+  attr-ref when type is attr — for 2131886402 type IS style so same —
+  hmm — more likely: style_attr_color overlay_aware path picks the
+  WRONG theme overlay for the multiplied chain).
+- NEXT EXACT STEP: tintfb logging is still in place — run one IMGDBG2
+  probe and diff the tintfb lines for the toolbar handles (h11xxx)
+  against the kpfn10-era correct resolution (3c423aff) to see which
+  style in the chain produces the white. If defStyleAttr-styles poison
+  the chain, restrict tint lookup to the xml style + theme fallback
+  (drop defStyleAttr for tint specifically — real Android only applies
+  defStyle tint inside the constructor's TintTypedArray read, which is
+  narrower than the generic chain).
