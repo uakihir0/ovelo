@@ -12500,6 +12500,47 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     if !matches!(ctx, V::Ref(0) | V::I32(0)) {
         pseudo_set(vm, h, P_CONTEXT, ctx);
     }
+    // AOSP Spinner constructors read `android:entries` and install a
+    // realized ArrayAdapter over the string-array resource — XML-declared
+    // spinners never call setAdapter from dex, so without this their
+    // adapter is null and adapter-count readers NPE (droid_scep's
+    // ScepFragment.setSpinnerDefault).
+    if (desc.contains("Spinner") || vm.assignable_desc(&desc, "Landroid/widget/Spinner;"))
+        && matches!(attrs, V::Ref(ah) if ah != 0)
+    {
+        let entries = attrset_value(vm, attrs, "entries");
+        if let Some(ev) = entries {
+            let rid = i32v(ev);
+            if rid > 0 {
+                let items: Vec<String> = vm
+                    .apk_res
+                    .as_ref()
+                    .map(|r| {
+                        r.array_items(rid as u32)
+                            .iter()
+                            .filter_map(|it| match it.data_type {
+                                0x03 => it.string.clone(),
+                                0x01 => r.string_of(it.data).map(|s| s.to_string()),
+                                _ => None,
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !items.is_empty() {
+                    let vals: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+                    let backing = host(vm, "Ljava/util/ArrayList;", HostState::List(vals));
+                    let adapter = host(vm, "Landroid/widget/ArrayAdapter;", HostState::Empty);
+                    if let (V::Ref(bh), V::Ref(ad)) = (backing, adapter) {
+                        pseudo_set(vm, ad, P_ARRAYADAPTER_DATA, V::Ref(bh));
+                        pseudo_set(vm, h, P_ADAPTERVIEW_ADAPTER, V::Ref(ad));
+                        pseudo_set(vm, h, P_ADAPTERVIEW_SELECTED_POS, V::I32(0));
+                        adapter_track_view(vm, ad, h);
+                        refresh_adapter_view(vm, h);
+                    }
+                }
+            }
+        }
+    }
     // Static-fragment inflation: both the legacy `<fragment>` tag and the
     // modern `<androidx.fragment.app.FragmentContainerView>` tag carry the
     // fragment class in `android:name`. Limiting this to the literal
