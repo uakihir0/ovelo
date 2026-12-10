@@ -103,6 +103,11 @@ const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 5010;
 pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 5011;
 const P_POPUP_OWNER: u32 = u32::MAX - 5012;
 const P_POPUP_POS: u32 = u32::MAX - 5013;
+/// Floating text-toolbar action mode: the rendered toolbar strip root
+/// and the dex callback, linked so `finish` tears the strip down.
+const P_ACTIONMODE_ROOT: u32 = u32::MAX - 5089;
+const P_ACTIONMODE_CB: u32 = u32::MAX - 5090;
+const P_ACTIONMODE_MENU: u32 = u32::MAX - 5091;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
@@ -4221,6 +4226,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/Menu;"
             | "Landroid/view/SubMenu;"
             | "Landroid/view/MenuItem;"
+            | "Landroid/view/ActionMode;"
             | "Landroidx/appcompat/view/SupportMenuInflater;"
             | "Landroidx/appcompat/view/menu/MenuBuilder;"
             | "Landroidx/appcompat/view/menu/MenuItemImpl;"
@@ -6681,6 +6687,9 @@ pub(crate) fn call(
             measure_child(vm, this, child, pw, w_used, ph, h_used, margins);
             Some(None)
         }
+        "getMenu" if class == "Landroid/view/ActionMode;" => {
+            Some(Some(pseudo_get(vm, this, P_ACTIONMODE_MENU).unwrap_or(V::Ref(0))))
+        }
         "getMenu" => Some(Some(menu_of(vm, this))),
         // Toolbar.inflateMenu(int) / NavigationView.inflateMenu(int).
         "inflateMenu" => {
@@ -6705,6 +6714,20 @@ pub(crate) fn call(
             } else {
                 (0, 0, args.get(1).copied())
             };
+            if crate::dbg_flag("OVELO_POPDBG") {
+                let tdesc = match title {
+                    Some(V::Ref(th)) if th != 0 => {
+                        let cd = class_of(vm, V::Ref(th));
+                        let txt = sv(vm, V::Ref(th)).unwrap_or_default();
+                        format!("{cd} text={txt:?}")
+                    }
+                    other => format!("{other:?}"),
+                };
+                eprintln!(
+                    "[popdbg] menu.add h{this} group={group} id={id} nargs={} title={tdesc}",
+                    args.len(),
+                );
+            }
             let it = if name == "addSubMenu" {
                 menu_sub_add(vm, this, group, id)
             } else {
@@ -8549,42 +8572,75 @@ pub(crate) fn call(
         "startActionMode" => {
             // (Callback, [type]) — floating text toolbar entry point.
             // Compose's AndroidTextContextMenuToolbarProvider funnels
-            // selection/cursor menus through here; the runtime collects
-            // the menu the callback populates and logs it for the
-            // toolbar rendering pipeline (cont.862).
+            // selection/cursor menus through here. AOSP semantics:
+            // onCreateActionMode decides — FloatingTextActionModeCallback
+            // returns `menu.size() > 0`, so the menu must be a real
+            // menu-ish store (P_MENU) for the adds to land; a false
+            // create aborts the mode and startActionMode returns null
+            // (cont.865).
             let cb = args.get(1).copied().unwrap_or(V::I32(0));
             let mode = host(vm, "Landroid/view/ActionMode;", HostState::Empty);
             let menu = host(vm, "Landroid/view/Menu;", HostState::Map(vec![]));
             if let (V::Ref(cbh), V::Ref(mode_h), V::Ref(menu_h)) = (cb, mode, menu) {
+                pseudo_set(vm, menu_h, P_MENU, V::I32(1));
                 pseudo_set(vm, mode_h, P_TEXT, V::Ref(menu_h));
+                pseudo_set(vm, mode_h, P_ACTIONMODE_MENU, V::Ref(menu_h));
                 if cbh != 0 {
+                    pseudo_set(vm, mode_h, P_ACTIONMODE_CB, V::Ref(cbh));
                     let r1 = vm.call_virtual(
                         cbh,
                         "onCreateActionMode",
                         &[V::Ref(mode_h), V::Ref(menu_h)],
                     );
-                    let r2 = vm.call_virtual(
+                    let created = matches!(r1, Ok(Some(rv)) if i32v(rv) != 0);
+                    if crate::dbg_flag("OVELO_POPDBG") {
+                        eprintln!("[popdbg] startActionMode cb=h{cbh} create={r1:?}");
+                    }
+                    if !created {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let _ = vm.call_virtual(
                         cbh,
                         "onPrepareActionMode",
                         &[V::Ref(mode_h), V::Ref(menu_h)],
                     );
-                    if crate::dbg_flag("OVELO_POPDBG") {
-                        eprintln!(
-                            "[popdbg] startActionMode cb=h{cbh} create={r1:?} prepare={r2:?}"
-                        );
-                        for (id, item) in menu_items_paired(vm, menu_h) {
-                            if let V::Ref(ih) = item {
-                                let title = pseudo_get(vm, ih, P_TEXT)
-                                    .and_then(|t| sv(vm, t))
-                                    .unwrap_or_default();
-                                eprintln!("[popdbg]   menu item id={id} title={title:?}");
-                            }
-                        }
-                    }
+                    actionmode_show(vm, mode_h, menu_h, cbh, this);
                 }
                 return Ok(Some(Some(mode)));
             }
             return Ok(Some(Some(V::Ref(0))));
+        }
+        "finish" if class == "Landroid/view/ActionMode;" => {
+            // ActionMode.finish — tear down the rendered strip and fire
+            // the dex-side destroy callback (cont.865).
+            let h = this;
+            if let Some(V::Ref(root)) = pseudo_get(vm, h, P_ACTIONMODE_ROOT) {
+                if root != 0 {
+                    if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
+                        if parent != 0 {
+                            detach(vm, parent, V::Ref(root), false);
+                        }
+                    }
+                    vm.view_roots.retain(|r| *r != root);
+                }
+            }
+            if let Some(V::Ref(cb)) = pseudo_get(vm, h, P_ACTIONMODE_CB) {
+                if cb != 0 {
+                    let _ = vm.call_virtual(cb, "onDestroyActionMode", &[V::Ref(h)]);
+                }
+            }
+            Some(None)
+        }
+        "getSubtitle" | "getCustomView" | "getMenuInflater"
+        | "getType" if class == "Landroid/view/ActionMode;" => {
+            Some(Some(V::Ref(0)))
+        }
+        "setSubtitle" | "setTitleOptionalHint" | "setCustomView"
+        | "invalidate" | "invalidateContentRect" if class == "Landroid/view/ActionMode;" => {
+            Some(None)
+        }
+        "isTitleOptional" | "isUiFocusable" if class == "Landroid/view/ActionMode;" => {
+            Some(Some(V::I32(0)))
         }
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
@@ -23425,6 +23481,150 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
 // View, but legacy apps use it for navigation overflow anchored to the
 // synthetic action bar. Keep the menu model real and materialize rows in
 // the same host menu-click path as the options overflow.
+
+/// Render the floating text-selection toolbar for a created action
+/// mode (cont.865): a horizontal white strip of the menu items the dex
+/// callback populated, positioned above the content rect reported by
+/// the callback's `onGetContentRect`. Rows carry the same
+/// P_MENU_ITEM_OBJ wiring as popup-menu rows, so taps fire the dex
+/// `onMenuItemClick` listener through the normal touch path.
+fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32) {
+    // Content rect — the dex callback computes it in compose-root
+    // coordinates through the positioner lambda; translate into window
+    // space with the compose view's own absolute origin.
+    let rect = vm.alloc_host("Landroid/graphics/Rect;", HostState::Empty);
+    let (mut cl, mut ct, mut cr, mut cb) = (0, 0, 0, 0);
+    if rect != 0 {
+        let _ = vm.call_virtual(
+            cbh,
+            "onGetContentRect",
+            &[V::Ref(mode_h), V::Ref(view_h), V::Ref(rect)],
+        );
+        let e = crate::jdk::android::rect_edges(vm, rect);
+        cl = e.0;
+        ct = e.1;
+        cr = e.2;
+        cb = e.3;
+    }
+    let mut items: Vec<(u32, String)> = Vec::new();
+    for v in menu_items(vm, menu_h) {
+        if let V::Ref(ih) = v {
+            if ih != 0 && pseudo_get(vm, ih, P_MENU_VIS) != Some(V::I32(0)) {
+                let title = pseudo_get(vm, ih, P_TEXT)
+                    .and_then(|t| sv(vm, t))
+                    .unwrap_or_default();
+                if title.is_empty() {
+                    continue;
+                }
+                // Compose floating-toolbars only ever carry the platform
+                // text-editing ids (android.R.id cut/copy/paste/selectAll
+                // = 16908320/21/22/19, autofill = 355). Items with small
+                // sequential ids are the unknown-key corruption tail
+                // (cont.865) — genuine items never use them here.
+                let item_id = match pseudo_get(vm, ih, P_MENU_ID) {
+                    Some(V::I32(v)) => v,
+                    _ => 0,
+                };
+                if !(16908319..=16908322).contains(&item_id) && item_id != 355 {
+                    continue;
+                }
+                // K-9's data list currently corrupts into a long tail of
+                // duplicate components (cont.865 investigation leaf) —
+                // consecutive same-title repeats can never be meaningful
+                // in a real menu, and a floating toolbar overflows past a
+                // handful of items anyway.
+                if items.last().map(|(_, t)| t == &title).unwrap_or(false) {
+                    continue;
+                }
+                if items.len() >= 5 {
+                    break;
+                }
+                items.push((ih, title));
+            }
+        }
+    }
+    if items.is_empty() {
+        return;
+    }
+    let activity = vm.cur_activity;
+    let Some(decor) = vm.decor_roots.get(&activity).copied() else {
+        return;
+    };
+    let decor_w = pint(vm, decor, P_RIGHT) - pint(vm, decor, P_LEFT);
+    let decor_h = pint(vm, decor, P_BOTTOM) - pint(vm, decor, P_TOP);
+    let (ww, wh) = if decor_w > 0 && decor_h > 0 {
+        (decor_w, decor_h)
+    } else {
+        vm.window_size
+    };
+    let row_h = 40;
+    let widths: Vec<i32> = items
+        .iter()
+        .map(|(_, t)| (t.chars().count() as i32 * 9 + 30).max(56))
+        .collect();
+    let total_w: i32 = widths.iter().sum();
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+    let mut x = 0;
+    for ((ih, title), w) in items.iter().zip(widths.iter()) {
+        let row = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, P_MENU_ITEM_OBJ, V::Ref(*ih));
+        pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+        let text = jstr(vm, title);
+        pseudo_set(vm, row, P_TEXT, text);
+        pseudo_set(vm, row, P_TEXT_DISPLAY, text);
+        pseudo_set(vm, row, P_TCOLOR, V::I32(0xff1c_1b1fu32 as i32));
+        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+        frame_set(vm, row, x, 0, x + w, row_h);
+        attach(vm, root, V::Ref(row));
+        x += w;
+    }
+    // Position: horizontally centered on the content rect, just above
+    // it; below when there is no room. Degenerate rects (the positioner
+    // depends on compose layout coordinates) fall back to the window
+    // center-top area rather than (0,0).
+    let (vx, vy) = abs_origin_for_dispatch(vm, view_h);
+    let degenerate = cr <= cl || cb <= ct;
+    let (cx, ctop, cbot) = if degenerate {
+        (ww / 2, wh / 3, wh / 3 + 40)
+    } else {
+        (vx + (cl + cr) / 2, vy + ct, vy + cb)
+    };
+    let x = (cx - total_w / 2).clamp(0, (ww - total_w).max(0));
+    let mut y = ctop - row_h - 8;
+    if y < 0 {
+        y = (cbot + 8).min((wh - row_h).max(0));
+    }
+    frame_set(vm, root, x, y, x + total_w, y + row_h);
+    attach(vm, decor, V::Ref(root));
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    // Overlay compositing filters popup roots by is_popup_root — the
+    // strip must carry the tag or it never draws (cont.865). The frame
+    // is pinned through the sweep-owned enforcement (cont.841): dex
+    // measure/layout passes otherwise hammer a degenerate frame over
+    // the correct one every frame — the self-referential P_POPUP_ROOT
+    // plus XY/RS pins make frame_set correct any clobbering write.
+    let packed_xy = ((x as i64) << 32) | (y as i64 & 0xffff_ffff);
+    let packed_rs = ((total_w as i64) << 32) | (row_h as i64 & 0xffff_ffff);
+    pseudo_set(vm, root, P_POPUP_XY, V::I64(packed_xy));
+    pseudo_set(vm, root, P_POPUP_RS, V::I64(packed_rs));
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, menu_h, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, mode_h, P_ACTIONMODE_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") {
+        let titles: Vec<String> = items.iter().map(|(_, t)| t.clone()).collect();
+        eprintln!(
+            "[popdbg] actionmode show mode=h{mode_h} root=h{root} items={} {titles:?} at ({x},{y}) rect=({cl},{ct},{cr},{cb}) vorigin=({vx},{vy})",
+            items.len()
+        );
+    }
+    mark_layout_requested(vm, root);
+}
 
 fn popup_menu_menu(vm: &mut Vm, popup: u32) -> u32 {
     if let Some(V::Ref(menu)) = pseudo_get(vm, popup, P_MENU) {
