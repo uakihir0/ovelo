@@ -21506,3 +21506,12 @@ the rounded caps. Verified visually: white stadium pill with
 Cut/Copy/Select all floating above the selection, matching the truth
 capture shape. Remaining cosmetic divergences: teardrop handle shape,
 drop shadow under the strip, row text centering, pill width margins.
+
+## cont.876 — row labels centered; strip visually matches truth
+
+The horizontal-center gravity path already existed in the framework
+text renderer (gravity & 0x7 == 0x1 centers within the text area); the
+host-composed rows just never carried a gravity. P_GRAVITY=0x11 on each
+row centers the labels — verified visually against the truth capture.
+Remaining cosmetic divergences: drop shadow under the strip, faint
+dividers between items, teardrop handle shape.

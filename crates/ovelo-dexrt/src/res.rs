@@ -2385,6 +2385,28 @@ mod chain_probe {
                 eprintln!("ctlstruct d{} {}", e.depth, e.name);
             }
         }
+        // cont.1130: activity_entry (0x7f0c001d) header children full
+        // attrs — the expansion drivers for the entry-detail CTL:
+        // the LinearLayout and its ImageView dimensions.
+        if let Some(els) = res.document(0x7f0c001d) {
+            for e in els.iter() {
+                if e.depth >= 4 && e.depth <= 6 {
+                    let keys: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("entrylay d{} {} :: {}", e.depth, e.name, keys.join(" | "));
+                }
+            }
+        }
+        // cont.1129: enumerate EVERY layout containing a
+        // CollapsingToolbarLayout — the entry-detail fragment must use
+        // one of them; compare child structures (FrameLayout+pair vs
+        // LinearLayout+RecyclerView).
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.name.contains("CollapsingToolbarLayout")) { continue }
+            let names: Vec<&str> = els.iter().filter(|e| e.depth <= 6).map(|e| e.name.as_str()).collect();
+            let has_pair = els.iter().filter(|e| e.name.contains("ImageView")).count();
+            eprintln!("ctllay {id:#x} {:?} elems={} imageviews={} :: {}", res.entry_name(id), els.len(), has_pair, names.join(","));
+        }
         // cont.1119b: resolve paddingTop attr 2130968581 (the CTL content
         // FrameLayout padding) to its terminal dimen — the expansion driver.
         {
