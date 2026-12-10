@@ -241,3 +241,6 @@ bisected instead of rediscovered.
 | `com.oasisfeng.island.fdroid` | 2026-12-09 | `ec25d44c` | dense 657 colors (assets/com.oasisfeng.island.fdroid-wave104-ec25d44c.png) |
 | `fr.jnda.android.flashalert` | 2026-12-09 | `ec25d44c` | dense 588 colors (assets/fr.jnda.android.flashalert-wave104-ec25d44c.png) |
 | `livio.rssreader` | 2026-12-09 | `ec25d44c` | dense 504 colors (assets/livio.rssreader-wave104-ec25d44c.png) |
+| `com.gurkenwerfer.calyx` | 2026-12-09 | `c51f0042` | dense 2153 colors (assets/com.gurkenwerfer.calyx-wave105-c51f0042.png) |
+| `com.commit451.gitlab` | 2026-12-09 | `c51f0042` | dense 1667 colors (assets/com.commit451.gitlab-wave105-c51f0042.png) |
+| `org.akvo.rsr.up` | 2026-12-09 | `c51f0042` | dense 1558 colors (assets/org.akvo.rsr.up-wave105-c51f0042.png) |
