@@ -21657,3 +21657,19 @@ Methodology corrections banked:
    leaf — its click chain was verified deep into dex via tapview-derived
    correct coordinates, so it stands, but compose-level input is now
    exonerated as a class.
+
+## cont.888 — K-9 advances to autodiscovery screen; network path is the next leaf (2026-12-11)
+
+With corrected coordinates (cont.887 conversion), the full chain now
+works end-to-end: welcome navigation → email form → tap field (180,434)
+→ type `test@gmail.com` → tap Next (268,732) → click-fired validation
+passes for a recognized provider domain → **navigation to the
+"Looking up configuration…" autodiscovery screen with an animating
+circular progress indicator** — a screen never before reached in ovelo.
+
+Autodiscovery does not complete within ~150s. K-9's autodiscovery
+performs real network operations (Mozilla ISPDB HTTPS fetches, DNS MX
+lookups, candidate-host SSL probes), so the leaf is now the
+java.net/SSL/DNS implementation state in dexrt — the first time a real
+app has exercised it this deep. Next investigation: what socket/DNS
+surface exists, what the dex actually invokes, where it stalls.
