@@ -2052,6 +2052,32 @@ mod chain_probe {
     }
 
     #[test]
+    fn ripple_flat_color_census_probe() {
+        // cont.1074: measure what the at-rest flat-color mining returns for
+        // the two CTL ripples and what their content roots are — the
+        // decisive input for the vector-content flatten fix.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for rid in [0x7f08007bu32, 2131230843] {
+            let root = res.document(rid).and_then(|els| els.first().map(|e| e.name.clone()));
+            eprintln!("ripple {rid:#x} root={root:?}");
+            if let Some(els) = res.document(rid) {
+                for e in els.iter().take(10) {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("  d{} <{}> {}", e.depth, e.name, attrs.join(" "));
+                }
+            }
+            let flat = crate::jdk::vector::drawable_flat_color(
+                crate::jdk::vector::RCtx { res, theme: 0x7f120146, depth: 0 },
+                rid,
+            );
+            eprintln!("ripple {rid:#x} flat_color={:?}", flat.map(|c| format!("{c:#010x}")));
+        }
+    }
+
     fn ctl_ripple_effect_color_probe() {
         // cont.1067: does the CTL icon ripple 0x7f08007b carry an amber
         // effect color that a wrong at-rest paint would show as a solid
