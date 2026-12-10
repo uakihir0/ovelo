@@ -15800,3 +15800,45 @@ lane instead of relying on the dead host lane.
 ||||||| 54dd291e
 =======
 >>>>>>> 7f8224f56de6cb4271646e34bf15496d2d9ead94
+
+## cont.1185 — THE decisive structural finding: one traversal per process
+
+TRAVDBG census across a full kp probe (unlock → list → entry detail,
+~110s): perform_traversals ran EXACTLY ONCE — [trav] lock/measure/
+layout/draw each appear once, "drawn ms=" never. Yet the screen visibly
+repaints through navigation (screenshots at different probe timestamps
+show correct intermediate and final screens). The only reconciling
+explanations: (a) the is_dirty propagation dies after the first paint —
+subsequent dex-side changes never re-mark the host tree, so
+perform_traversals early-returns at `if !v.is_dirty()` forever — and
+the visible screen progression comes from SOME other compositing path
+overlay/pixel-copy, or (b) the one traversal happens but the trav
+eprintln lines for later passes are lost (no — eprintln is unbuffered
+stderr, and draw-to-drawn ordering shows the draw pass itself ran once
+but never printed completion — possibly the first draw pass hangs or
+the timing print is gated by a code path not taken). NOTE the oddity:
+[trav] draw printed but [trav] drawn ms= never — the draw call itself
+may be blocking/panicking inside — or the log capture cut. THIS IS THE
+UNIFIED SUSPECT for the entire non-painting family: the host widget
+lanes are fine but the tree essentially never re-traverses, so nothing
+adopted after the first paint ever reaches the screen. Next cycle, in
+order: (1) instrument is_dirty/perform_traversals early-return counts
+per second — confirm the dirty-starvation theory; (2) if confirmed,
+trace why invalidation stops propagating (the invalidate→root chain —
+invalidate() sets a flag on the view but who re-marks the ROOT? —
+GuestView invalidation may be leaf-local with no upward propagation —
+the root's is_dirty reads only its own flag chain: is_dirty() for
+Group ORs children — so leaf invalidate SHOULD show — unless the leaf
+invalidate sets a flag that is_dirty doesn't read, or the swap of
+gr.children = kids REBUILDS fresh non-dirty children each materialize
+pass, erasing dirty state before the pump sees it). (3) the children
+swap rebuild theory is checkable cheaply: materialize_dex reassigns
+gr.children = kids every pass — fresh AbsView/SharedView wrappers —
+but SharedView wraps the same Rc — dirty flags live in the inner
+GuestView so they survive — hmm — unless invalidation is consumed
+(is_dirty clears?) — check the flag semantics: does is_dirty CLEAR
+the flag on read (one-shot)? If perform_traversals reads is_dirty once
+per frame and the flag is one-shot-clearing, a frame pump that reads
+it BEFORE the draw pass in the same frame would clear it and never
+repaint again — timing dependent. Verify invalidate/is_dirty semantics
+in widget.rs View.
