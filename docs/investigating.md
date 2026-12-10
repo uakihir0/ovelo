@@ -15590,3 +15590,21 @@ Next: find the VectorDrawable host-draw lane (the draw() implementation
 for host/dex vector drawables compositing into bitmap-backed canvases)
 and align its fill resolution with render_vector — or rasterize via the
 resource lane and blit instead.
+
+## cont.1174 — unifying insight: content-correct bitmaps never paint
+
+amber-zoom of kpfn103: the circle is PURE solid amber — no black key
+visible despite the src bitmap carrying a black glyph (nzalpha336).
+Combined with the 96x96 white-flood bitmap also never appearing as a
+white square on screen: BOTH entry-icon ImageViews carry bitmap content
+that never paints. The ImageView src-bitmap DRAW lane is unified-suspect,
+ahead of the color question. Discriminators for next cycle:
+- bitmap draws work elsewhere (aegis logo PNG) — what differs: these
+  bitmaps are dex-generated/mutated after being set as src. Candidate
+  lanes: (a) the ImageView caches a snapshot at setImage time and later
+  bitmap mutations don't propagate (invalidation not wired for bitmap
+  content — note bitmap_commit calls invalidate_bitmap_users, verify it
+  covers ImageView src users); (b) the src draw uses a paint whose
+  blend/tint resolves destructively (SRC_IN over transparent dest =
+  nothing — the PorterDuff family again); (c) draw order: bg drawn
+  after/over the src.
