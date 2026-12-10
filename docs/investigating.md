@@ -14288,3 +14288,11 @@ paragraph. Implemented: identity-stable per-field singletons in sfield
 the isRtl spec scan over the Unicode strong-RTL blocks; LTR/RTL/LOCALE
 constants exact. Catalog-wide for compose text. Validation probe pending
 the wave window.
+
+## (cont.5459) wave73 jmule regression suspect — probe-collision self-infliction (2026-12-10)
+
+jmule flagged 901 -> 107 but reprobes at 835: the wave73 measurement was
+corrupted by my own validation probe running during the wave window
+(focus theft) — a self-inflicted demonstration of the probe-collision
+rule. No regression. Separately: oneshot validated the
+TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
