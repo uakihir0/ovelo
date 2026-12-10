@@ -23620,14 +23620,14 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
                 }
                 // Compose floating-toolbars only ever carry the platform
                 // text-editing ids (android.R.id cut/copy/paste/selectAll
-                // = 16908320/21/22/19, autofill = 355). Items with small
-                // sequential ids are the unknown-key corruption tail
+                // = 16908320/21/22/19, autofill = 16908355). Items with
+                // small sequential ids are the unknown-key corruption tail
                 // (cont.865) — genuine items never use them here.
                 let item_id = match pseudo_get(vm, ih, P_MENU_ID) {
                     Some(V::I32(v)) => v,
                     _ => 0,
                 };
-                if !(16908319..=16908322).contains(&item_id) && item_id != 355 {
+                if !(16908319..=16908322).contains(&item_id) && item_id != 16908355 {
                     continue;
                 }
                 // K-9's data list currently corrupts into a long tail of

@@ -21465,3 +21465,19 @@ Also noteworthy: the mis-positioned strip from cpe2e2 (window-center
 fallback at (83,212)) was the zero-width-cursor-rect degenerate case,
 fixed in cont.871 — the strip now centers on the cursor (27,356) like
 AOSP's insertion menu.
+
+## cont.873 — cut verified end-to-end; the text-editing surface is functionally complete
+
+Cut probe (k9-cut1): longpress selects "world" → tap the Cut row →
+setPrimaryClip writes the clipboard, the selection is deleted, session
+finishes — the capture reads "hello" (the word removed). With typing,
+delete, backspace, selection, caret, dpad, handle drag, copy, paste
+and now cut all verified through real dex listeners, the compose
+text-editing surface is functionally complete. dexrt 592/592+1 green.
+
+Remaining truth divergences on the toolbar are all cosmetic (recorded,
+not blocking): strip corners are square where truth is a rounded pill,
+selection handles render as circles where truth is a teardrop, no drop
+shadow under the strip. The compose cursor-handle PopupLayout is still
+host outside-tap-dismissed — arguably also dex-lifecycle-owned, but
+harmless in the verified flows; recorded as a minor correctness leaf.
