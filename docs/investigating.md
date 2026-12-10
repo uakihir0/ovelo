@@ -14566,3 +14566,23 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   theme_color(vm, 2130968838) per the menu XML attr, verify bottom-bar
   icons tint dark. Note kpcor.log contentlane is PRE-fix — do not use it
   for post-fix judgments.
+
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
