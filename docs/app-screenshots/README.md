@@ -263,3 +263,6 @@ bisected instead of rediscovered.
 | `io.github.double77x.radioscout` | 2026-12-09 | `68c58f6b` | dense 2964 colors (assets/io.github.double77x.radioscout-wave111-68c58f6b.png) |
 | `com.numguesser.tonio_rpchp.numberguesser` | 2026-12-09 | `68c58f6b` | dense 1015 colors (assets/com.numguesser.tonio_rpchp.numberguesser-wave111-68c58f6b.png) |
 | `aah.mozart.usagedirectplus` | 2026-12-09 | `68c58f6b` | REGRESSION SUSPECT: best 451 -> 148 (assets/aah.mozart.usagedirectplus-wave111-68c58f6b-regressed.png) |
+| `de.c3nav.droid` | 2026-12-09 | `26a88be2` | dense 8999 colors (assets/de.c3nav.droid-wave112-26a88be2.png) |
+| `me.danb.retherm` | 2026-12-09 | `26a88be2` | dense 902 colors (assets/me.danb.retherm-wave112-26a88be2.png) |
+| `io.keepalive.lite.android` | 2026-12-09 | `26a88be2` | dense 852 colors (assets/io.keepalive.lite.android-wave112-26a88be2.png) |
