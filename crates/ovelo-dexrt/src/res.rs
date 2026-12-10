@@ -1610,6 +1610,49 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctl_icon_attr_chain_terminal_colors_regression() {
+        // cont.1118 regression pin for the background-dispatch/mining
+        // chain: the CTL icon attr references must resolve through their
+        // chains to the design terminal colors — green bg tint, amber
+        // slash tint, white key tint — and the vectors must exist as
+        // documents. This is the chain the runtime mining lane walks;
+        // a regression here reintroduces the artifact family.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        // The slash/key vectors exist.
+        for v in [2131230941u32, 2131230942u32] {
+            assert!(res.document(v).is_some(), "vector {v:#x} must exist");
+        }
+        // Attr chain terminals: each CTL attr id resolves through the
+        // theme chain to the design color. Theme 0x7f120146.
+        // backgroundTint attr 2130968865 -> green 0xff43a047
+        // slash tint attr 2130968872 -> amber 0xfff57c00
+        // key tint attr 2130968847 -> white 0xffffffff
+        let cases = [
+            (2130968865u32, 0xff43a047u32, "bgTint green"),
+            (2130968872u32, 0xfff57c00u32, "slash amber"),
+            (2130968847u32, 0xffffffffu32, "key white"),
+        ];
+        for (attr, want, label) in cases {
+            // walk: theme style_item(attr) then reference chain to a literal
+            let mut cur = res.style_item(0x7f120146, attr).cloned();
+            let mut out = None;
+            for _ in 0..10 {
+                let Some(ev) = cur else { break };
+                match ev.data_type {
+                    0x1c | 0x1d | 0x1e | 0x1f => { out = Some(ev.data); break; }
+                    0x01 => { cur = res.entry_value(ev.data).cloned(); }
+                    0x02 => { cur = res.style_item(0x7f120146, ev.data).cloned(); }
+                    _ => break,
+                }
+            }
+            assert_eq!(out, Some(want), "{label}: attr {attr:#x} must terminate at {want:#x}, got {out:?}");
+        }
+    }
+
+    #[test]
     fn tablayout_onmeasure_presence_probe() {
         // Does the KeePassDX material library carry a TabLayout.onMeasure
         // override in dex, and what do the class hierarchies look like?
@@ -1634,6 +1677,36 @@ mod chain_probe {
                 let mname = dex.string(mid.name_idx).unwrap_or_default();
                 if mname.contains("easure") || mname.contains("Layout") {
                     eprintln!("{}: {}.{}", e.name, cname, mname);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ctl_onmeasure_presence_probe() {
+        // cont.1118: does the material CollapsingToolbarLayout /
+        // AppBarLayout in the KeePassDX dex set carry onMeasure /
+        // measure overrides, and what height-relevant methods exist?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !(cname.contains("CollapsingToolbarLayout") || cname.contains("appbar/AppBarLayout")) {
+                    continue;
+                }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname.contains("easure") || mname.contains("Height") || mname.contains("Offset") || mname.contains("collaps") || mname.contains("expan") {
+                    eprintln!("ctlm {}: {}.{}", e.name, cname, mname);
                 }
             }
         }
