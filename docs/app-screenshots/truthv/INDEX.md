@@ -62,3 +62,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.trikset.gamepad2 wave149: diff=0.237 ref_cov=0.718 cap_cov=0.082
 - net.gitsaibot.af wave149: diff=0.448 ref_cov=0.599 cap_cov=0.721
 - ro.bucharest.transit wave149: diff=0.147 ref_cov=0.230 cap_cov=0.722
+- de.kaffeemitkoffein.feinstaubwidget wave150: diff=0.178 ref_cov=0.854 cap_cov=0.665

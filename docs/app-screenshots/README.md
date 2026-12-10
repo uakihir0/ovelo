@@ -371,3 +371,6 @@ bisected instead of rediscovered.
 | `io.github.rinoprogram.audiovisualizer` | 2026-12-10 | `8ecfd06c` | dense 4422 colors (assets/io.github.rinoprogram.audiovisualizer-wave149-8ecfd06c.png) |
 | `ro.bucharest.transit` | 2026-12-10 | `8ecfd06c` | dense 2210 colors (assets/ro.bucharest.transit-wave149-8ecfd06c.png) |
 | `com.trikset.gamepad2` | 2026-12-10 | `8ecfd06c` | REGRESSION SUSPECT: best 1081 -> 429 (assets/com.trikset.gamepad2-wave149-8ecfd06c-regressed.png) |
+| `de.kaffeemitkoffein.feinstaubwidget` | 2026-12-10 | `d86be8fc` | dense 21082 colors (assets/de.kaffeemitkoffein.feinstaubwidget-wave150-d86be8fc.png) |
+| `eu.veldsoft.fish.rings` | 2026-12-10 | `d86be8fc` | dense 5899 colors (assets/eu.veldsoft.fish.rings-wave150-d86be8fc.png) |
+| `com.github.mkalmousli.floating_mute` | 2026-12-10 | `d86be8fc` | dense 1318 colors (assets/com.github.mkalmousli.floating_mute-wave150-d86be8fc.png) |
