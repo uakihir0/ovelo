@@ -15557,3 +15557,20 @@ wrong content regardless of which composition the dex attempts; the lane
 remains open (generation-side, outside canvas commits). Also confirmed
 by the crop: ONE large title below the icon (our duplicate is a bug),
 lock-pattern header background, amber bookmark tag chips.
+
+## cont.1172 — white-flood creation-lane leads (next probe directions)
+
+eraseColor routes through bitmap_commit — the bmpwhite probe would have
+caught a white erase at 96x96; zero hits exonerate it. So the white
+content is born at creation or arrives via decode/createBitmap-overload
+misparse. Concrete leads for the next cycle:
+- createBitmap(int[] colors, offset, stride, w, h, Config) overload: the
+  arm at android.rs:23486 reads (w,h) from args[0]/args[1] — correct only
+  for the (w,h,Config) overload; the colors-array overload misparses
+  dimensions AND never reads the colors array (zero-init instead).
+- decodeResource/decodeStream fall into the catch-all empty-host arm at
+  the bottom of android.rs if they miss the real decode lane — verify
+  which KeePassDX decode calls hit the fallback with STUBDBG/METHDBG.
+- instrumentation candidate: log creation-time non-transparent bitmaps
+  (decode + colors-array births) with size+census — the bmpwhite probe
+  only covers bitmap_commit writes.
