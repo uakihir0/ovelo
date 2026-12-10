@@ -15261,3 +15261,22 @@ icons; whether light-theme production is amber-solid is unknown —
 F-Droid screenshots are dark. The bottom bar solid amber in kpfn76
 covers the FULL width including behind the FAB region — inspect the
 final dump for the bar class+bg, then cross-check the XML/attrs.
+
+## cont.1136 — bottom bar IDENTIFIED: TabLayout with bg=0xfff57c00 solid amber
+
+kpfn77 final dump: the "bottom bar" is material TabLayout h16818449
+(0,744,360,768) bg=Some(0xfff57c00) — the solid amber fill IS the
+TabLayout background. The entry detail has two TabItems (icons
+2131231054/2131231051). In production the tab bar is surface-colored
+with amber indicators/icons — never solid amber. THE QUESTION: where
+does the TabLayout bg lane pick up amber — (a) the TabLayout XML
+carries android:background=?attr/colorSecondary and the attr chain is
+correct-by-design but the LIGHT-theme production actually differs, or
+(b) the bg mining lane cross-contaminates from the tab indicator tint
+/ icon tint (the kicker's tint→bg family). STATIC CHECK NEXT: dump
+the TabLayout element attrs in activity_entry (0x7f0c001d depth 3-4)
+— background attr presence/value; if the XML has NO background attr,
+the amber must come from a style/framework-default lane and the chain
+walk identifies the contaminating hop. Note the FrameLayout
+(0,713,62,780) bottom-left is the lock button container — correctly
+placed.
