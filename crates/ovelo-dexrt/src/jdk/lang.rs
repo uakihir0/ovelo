@@ -3274,6 +3274,43 @@ fn boxed_call(
             };
             Some(Some(V::I32(yes as i32)))
         }
+        // getDirectionality — exact Unicode bidi classes through the
+        // unicode-bidi tables, mapped onto java.lang.Character's
+        // DIRECTIONALITY_* byte constants. Text layout probes every
+        // glyph through this (1806 stub hits across 3 apps in one wave)
+        // and a stubbed answer broke RTL script analysis wholesale.
+        "getDirectionality" if class == "Ljava/lang/Character;" => {
+            let cp = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
+            let d: i32 = match char::from_u32(cp).map(unicode_bidi::bidi_class) {
+                Some(unicode_bidi::BidiClass::L) => 0,
+                Some(unicode_bidi::BidiClass::R) => 1,
+                Some(unicode_bidi::BidiClass::AL) => 2,
+                Some(unicode_bidi::BidiClass::EN) => 3,
+                Some(unicode_bidi::BidiClass::ES) => 4,
+                Some(unicode_bidi::BidiClass::ET) => 5,
+                Some(unicode_bidi::BidiClass::AN) => 6,
+                Some(unicode_bidi::BidiClass::CS) => 7,
+                Some(unicode_bidi::BidiClass::NSM) => 8,
+                Some(unicode_bidi::BidiClass::BN) => 9,
+                Some(unicode_bidi::BidiClass::B) => 10,
+                Some(unicode_bidi::BidiClass::S) => 11,
+                Some(unicode_bidi::BidiClass::WS) => 12,
+                Some(unicode_bidi::BidiClass::ON) => 13,
+                Some(unicode_bidi::BidiClass::LRE) => 14,
+                Some(unicode_bidi::BidiClass::LRO) => 15,
+                Some(unicode_bidi::BidiClass::RLE) => 16,
+                Some(unicode_bidi::BidiClass::RLO) => 17,
+                Some(unicode_bidi::BidiClass::PDF) => 18,
+                // Isolate controls postdate java.lang.Character's table;
+                // they format like their embedding counterparts.
+                Some(unicode_bidi::BidiClass::LRI) => 14,
+                Some(unicode_bidi::BidiClass::RLI) => 16,
+                Some(unicode_bidi::BidiClass::PDI) => 18,
+                Some(unicode_bidi::BidiClass::FSI) => 13,
+                _ => -1,
+            };
+            Some(Some(V::I32(d)))
+        }
         "charCount" if class == "Ljava/lang/Character;" => {
             let cp = i32v(args.first().copied().unwrap_or(V::I32(0)));
             Some(Some(V::I32(if cp >= 0x10000 { 2 } else { 1 })))
