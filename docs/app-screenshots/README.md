@@ -190,3 +190,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.brainstonz` | 2026-12-09 | `d44bb880` | dense 8953 colors (assets/eu.veldsoft.brainstonz-wave88-d44bb880.png) |
 | `at.h4x.awhip` | 2026-12-09 | `d44bb880` | dense 3298 colors (assets/at.h4x.awhip-wave88-d44bb880.png) |
 | `starcom.snd` | 2026-12-09 | `d44bb880` | dense 1933 colors (assets/starcom.snd-wave88-d44bb880.png) |
+| `eu.veldsoft.vitoshadm` | 2026-12-09 | `a7b2a050` | dense 59878 colors (assets/eu.veldsoft.vitoshadm-wave89-a7b2a050.png) |
+| `org.herrlado.ask.languagepack.czech` | 2026-12-09 | `a7b2a050` | dense 5063 colors (assets/org.herrlado.ask.languagepack.czech-wave89-a7b2a050.png) |
+| `com.mooneva.app` | 2026-12-09 | `a7b2a050` | dense 1899 colors (assets/com.mooneva.app-wave89-a7b2a050.png) |
