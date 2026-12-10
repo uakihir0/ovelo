@@ -16684,3 +16684,34 @@ cont.1340 (2026-12-11): CORRECTION to cont.1339 analysis — the posdbg "mismatc
 cont.1341 (2026-12-11): CLIPTRACE BREAKTHROUGH (kpfn237) — the toolbar geometry chain is FULLY CORRECT at paint time: menuview child draw at origin=228,4 measured=132x56 (correct), and ITEM children draw inside it at correct absolute positions (228,18 measured 74x28 and 302,18 measured 58x28, both vis=0). The items ARE in the draw stream at the right place — no clipping, no staleness, no positioning bug anywhere. The defect is therefore INSIDE the item leaf draw itself: the image blit never fires for these leaves even though transfer carried image=Some. Prime suspect: widget KIND — ActionMenuItemView carries text so it materializes as a Text/Btn widget; check whether the Text/Btn draw lane actually paints view.image (the Plain leaf does — widget.rs:247-287) — if Text/Btn skips the image slot when text is empty-but-present or entirely, that's the exact missing piece and a small fix. SECONDARY: even if it blits, the item content may need the compound extraction at paint not just transfer. NEXT: read the TextView/Btn draw impl in widget.rs (lines 660-820) for the image lane; the fix is likely <20 lines. This is now a crisp final-gap bug. Suite 633 green, all synced.
 
 cont.5454 (2026-12-11): JNI static-field host serving landed (jni.rs static_get_v — GX_NAMED static fields now consult jdk::sfield before the generic stub_ret). ROOT CAUSE of the translator JNA boot failure chain: libjnidispatch.so LOADS and JNI_OnLoad RUNS (arm64 native execution works!), but its core-ID init reads Void.TYPE via GetStaticObjectField — the named-static fallback answered a garbage stub object, so jnidispatch aborted with JNI_ERR ('Problems loading core IDs'), JNA clinit died, uniffi CatalogHandle.open NPE'd, TranslatorApplication.onCreate crashed and the whole app hollowed (lateinit translationCoordinator downstream fallout). After the fix JNI_OnLoad returns 0x10004 (JNI_VERSION_1_4) and the primitive-wrapper TYPE chain (Void/Boolean/Byte/Character/...) all resolve — validated in /tmp/translator-jni2.log. NEXT BLOCKER in-lane: one unimplemented env fn fires post-OnLoad (caller so_off=None — suspicious, possibly a trampoline frame) — the shared unimpl stub can't self-identify its table slot. RESUME: give each unimplemented table slot a DISTINCT stub address (macro-generated unimpl_0..unimpl_232) so ENV_NAMES/OVELO_ENVCALL can name the missing fn — then implement whatever JNA needs next (candidates: RegisterNatives-adjacent, direct-buffer ops, or the Call*MethodV/A varargs family). Regression test named_static_void_type_serves_primitive_class_mirror pins the Void.TYPE serving. Suite green.
+
+## cont.1309 — heartbeat colorSurface: NOT a theme-resolution leaf
+
+`eu.berdosi.app.heartbeat` crashes in onResume inside material's
+ThemeEnforcement: `SnackbarContentLayout requires a value for
+attr/colorSurface`. Investigated whether theme-attr chain resolution
+is broken. Verdict: resolution machinery is fine — the chain
+`AppTheme → Theme.AppCompat.DayNight → …` walks correctly in the arsc,
+and AppCompat themes genuinely do NOT bind colorSurface (only
+Theme.MaterialComponents descendants do). Real Android would throw the
+identical exception IF the Snackbar inflated — so the true divergence
+is upstream: the Snackbar is being shown at all (permission/nag path)
+because of an earlier state difference, or never appears in the same
+moment on-device. Not a theme leaf; deprioritized. NOTE: when probing
+store apks, the blob hash is the `apk_sha256=` line of the app's
+`current` metadata file, NOT the signer hash in the directory name
+(lost 10 minutes probing the wrong blob).
+
+## cont.1310 — pl.lebihan.network: platform-package explicit intents
+
+The app is a shortcut whose entire purpose is firing an explicit intent
+at `com.android.settings.RadioInfo` (a hidden engineering panel that
+exists in the platform Settings app on real devices). The unresolvable
+explicit intent threw ActivityNotFoundException synchronously and killed
+onCreate. Fix: explicit intents targeting platform system packages
+(com.android.settings/systemui/shell/phone) absorb as a no-op instead of
+throwing, and skip the pending-activity queue so the drain doesn't try
+to instantiate a nonexistent class. Verified: uncaught 0. The activity
+then finishes itself immediately — CORRECT behavior for a shortcut app
+whose only job was opening the panel (which we absorbed); not a fidelity
+defect.
