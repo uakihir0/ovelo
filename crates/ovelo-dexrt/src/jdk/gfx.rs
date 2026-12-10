@@ -2805,6 +2805,14 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
+        // getFontSpacing — the recommended line spacing; consistent with
+        // this runtime's own ascent/descent metric family (0.8 + 0.25
+        // of the text size, zero leading) rather than a stub.
+        "getFontSpacing" => Some(Some(V::F32(match pseudo_get(vm, h, PK_TSIZE) {
+            Some(V::F32(f)) => f * 1.05,
+            Some(v) if f64v(v) as f32 > 0.0 => f64v(v) as f32 * 1.05,
+            _ => 12.6,
+        }))),
         "descent" => Some(Some(V::F32(match pseudo_get(vm, h, PK_TSIZE) {
             Some(V::F32(f)) => f * 0.25,
             _ => 3.0,

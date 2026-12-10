@@ -1,0 +1,24 @@
+uk.co.yahoo.p1rpp.secondsclock 225
+info.varden.hauk 107
+com.abast.homebot 428
+v4lpt.vpt.f023.MYC 1143
+ru.yanus171.feedexfork 417
+de.westnordost.luftlinie 256
+phone.vishnu.dialogmusicplayer 0
+cc.occm.app 104
+org.traffxml.roadeagle 239
+com.anysoftkeyboard.languagepack.french 372
+rocks.tbog.tblauncher 0
+org.isoron.uhabits 0
+mobi.boilr.boilr 179
+com.chancehorizon.just24hoursplus 256 wizard-unlocked
+com.garyodernichts.downgrader 222
+straw.berry 275
+jp.takke.datastats 105
+site.aroy.phosphor 811
+xyz.iridiumion.plucklockex 254
+net.nhiroki.bluelinesolarinfo 414
+app.tujice.jergasColombia 421
+com.keithvassallo.ncmediaprovider 870
+org.openbanners.overlay 229
+me.murks.feedwatcher 272 wizard-unlocked

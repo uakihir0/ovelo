@@ -9047,6 +9047,17 @@ pub(crate) fn call(
         "getMeasuredState" => Some(Some(V::I32(0))),
         "getImportantForAccessibility" => Some(Some(V::I32(0))), // AUTO
         "getAccessibilityDelegate" => Some(Some(V::Ref(0))),
+        // View$AccessibilityDelegate event forwarding — the host has no
+        // accessibility service tree, so events drop silently rather
+        // than stubbing out (13 hits/wave in one launcher).
+        "sendAccessibilityEvent" | "sendAccessibilityEventUnchecked"
+        | "performAccessibilityAction" | "populateAccessibilityEvent"
+        | "onPopulateAccessibilityEvent" | "onInitializeAccessibilityEvent"
+        | "onInitializeAccessibilityNodeInfo" | "dispatchPopulateAccessibilityEvent"
+            if class.ends_with("AccessibilityDelegate;") =>
+        {
+            Some(None)
+        }
         "getElevation" => Some(Some(V::F32(
             match attr_find(vm, this, "elevation") {
                 Some(V::F32(f)) => f,
