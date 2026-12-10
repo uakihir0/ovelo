@@ -16451,3 +16451,20 @@ bitmaps (framework canvas/bitmap composite lane) and check whether
 fill uses path geometry or the bounding rect; reproduce with a minimal
 unit rasterizer test (triangle path inside a canvas bitmap — assert
 corner pixels transparent).
+
+## cont.5497 — verifications: LocalDateTime.format + ComponentCallbacks (2026-12-10)
+
+- dozenalclock VERIFIED: 226 colors, zero uncaught (was NumberFormatException
+  death in onCreate). java.time.format catalog usage: 41/400 sampled apks.
+- gauguin VERIFIED: ComponentCallbacks check-cast death resolved, 636 colors
+  rendering. Next leaf: ferriswheel library WheelViewConfig constructor
+  death (setBaseColor null receiver — config field null).
+- satstat: ColorStateList.getDefaultColor null receiver in support-design
+  TabLayout persists — TypedArray.getColorStateList implemented but the
+  lookup chain fails upstream (style resolution for library defaults).
+  Resources-chain leaf, needs typed-array trace.
+- MediaPlayer.create static factory implemented (uri variant wired to
+  media_uri_path; resId variant degrades silent).
+- PROBE-DISCIPLINE incident: gauguin first re-probe used a stale binary
+  (cargo test does not rebuild release) — verification invalid until
+  rebuild. Rule: always check target/release/ovelo timestamp vs commit.

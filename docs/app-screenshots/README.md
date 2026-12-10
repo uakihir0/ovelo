@@ -266,3 +266,6 @@ bisected instead of rediscovered.
 | `de.c3nav.droid` | 2026-12-09 | `26a88be2` | dense 8999 colors (assets/de.c3nav.droid-wave112-26a88be2.png) |
 | `me.danb.retherm` | 2026-12-09 | `26a88be2` | dense 902 colors (assets/me.danb.retherm-wave112-26a88be2.png) |
 | `io.keepalive.lite.android` | 2026-12-09 | `26a88be2` | dense 852 colors (assets/io.keepalive.lite.android-wave112-26a88be2.png) |
+| `io.github.nyxar77.pulse` | 2026-12-09 | `c551f942` | dense 1550 colors (assets/io.github.nyxar77.pulse-wave113-c551f942.png) |
+| `anonvpn.anon_next.android` | 2026-12-09 | `c551f942` | dense 1365 colors (assets/anonvpn.anon_next.android-wave113-c551f942.png) |
+| `com.dtsykunov.pause` | 2026-12-09 | `c551f942` | dense 1341 colors (assets/com.dtsykunov.pause-wave113-c551f942.png) |
