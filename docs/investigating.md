@@ -12070,3 +12070,22 @@ state is structurally strong: correct 5-tab bottom nav, working
 Search bar shows "Se…" — width collapse in the search field measure.
 Residual families updated: maroon-box artifact (fossify commons),
 search-field width collapse.
+
+## cont.1014 — icon scale fix: never upscale bitmaps in fitCenter (1x world) (2026-12-11)
+
+- FIX (framework/widget.rs): fitCenter cap at 1.0 — ovelo bitmap pixels
+  ARE logical dp; real devices get density-scaled rasters, so a 24dp
+  icon must not stretch to fill a 48dp button. Tradeoff noted: genuine
+  small-photo upscale cases will render at intrinsic size instead.
+- VISUAL (docs/evidence/keepassdx-entry-iconscale-kpfn2.png): toolbar
+  and copy icons now render at correct small scale in position. The
+  pencil glyph visible before now renders tiny (stroke-thin — possibly
+  correct for a 24dp arrow/edit icon at 1x).
+- REMAINING white squares are a SEPARATE layer from the icon: bottom
+  bar shows white squares WITH colored 1px edges (orange/green) and the
+  properly-scaled clock glyph drawn over them — the square is behind
+  the icon, so it is a button-background drawable painting opaque
+  white despite treedbg bg=None/bgd=-. Next thread: what paints it —
+  candidates: animated-vector frame0 path ignoring the transparent-fill
+  fix (different codepath?), item-background selector/shape with white
+  fill, or the active-indicator pill.
