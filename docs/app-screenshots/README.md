@@ -175,3 +175,6 @@ bisected instead of rediscovered.
 | `org.freemaps.datum` | 2026-12-09 | `32eb6981` | dense 24403 colors (assets/org.freemaps.datum-wave83-32eb6981.png) |
 | `io.nandandesai.privacybreacher` | 2026-12-09 | `32eb6981` | dense 1368 colors (assets/io.nandandesai.privacybreacher-wave83-32eb6981.png) |
 | `com.al.countforme` | 2026-12-09 | `32eb6981` | dense 1282 colors (assets/com.al.countforme-wave83-32eb6981.png) |
+| `com.github.niccokunzmann.hanumanchalisa` | 2026-12-09 | `9b635595` | dense 186899 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave84-9b635595.png) |
+| `com.sbv.linkdroid` | 2026-12-09 | `9b635595` | dense 2550 colors (assets/com.sbv.linkdroid-wave84-9b635595.png) |
+| `com.librelynx.lite` | 2026-12-09 | `9b635595` | dense 1949 colors (assets/com.librelynx.lite-wave84-9b635595.png) |
