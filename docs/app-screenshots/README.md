@@ -225,3 +225,6 @@ bisected instead of rediscovered.
 | `com.cax.pmk.ext` | 2026-12-09 | `304a8b09` | dense 1392 colors (assets/com.cax.pmk.ext-wave99-304a8b09.png) |
 | `ca.farrelltonsolar.classic` | 2026-12-09 | `304a8b09` | dense 882 colors (assets/ca.farrelltonsolar.classic-wave99-304a8b09.png) |
 | `in.sunilpaulmathew.ashell` | 2026-12-09 | `304a8b09` | dense 745 colors (assets/in.sunilpaulmathew.ashell-wave99-304a8b09.png) |
+| `com.smartfind.app` | 2026-12-09 | `ebfc3d1d` | dense 1083 colors (assets/com.smartfind.app-wave100-ebfc3d1d.png) |
+| `io.github.yawnoc.strokeinput` | 2026-12-09 | `ebfc3d1d` | dense 1001 colors (assets/io.github.yawnoc.strokeinput-wave100-ebfc3d1d.png) |
+| `eu.woshicado.circletoshare` | 2026-12-09 | `ebfc3d1d` | dense 901 colors (assets/eu.woshicado.circletoshare-wave100-ebfc3d1d.png) |
