@@ -850,8 +850,37 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
 }
 
 fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if matches!(name, "now" | "ofInstant" | "parse") {
+    if matches!(name, "now" | "ofInstant" | "parse" | "from") {
         return Ok(match name {
+            // Static factory contract: a temporal that already IS a
+            // ZonedDateTime answers itself unchanged; other temporals
+            // convert through their millis reading.
+            "from" => {
+                let src = args.first().copied().unwrap_or(V::Ref(0));
+                if let V::Ref(sh) = src {
+                    if sh != 0 {
+                        if let Some(Obj::Host { desc, .. }) = vm.heap.get(sh) {
+                            if desc == "Ljava/time/ZonedDateTime;" {
+                                return Ok(Some(Some(src)));
+                            }
+                        }
+                    }
+                }
+                // The host representation stores LOCAL wall-clock millis
+                // (see "now") — and the temporals that reach here carry
+                // local millis already, so the value passes through
+                // verbatim; only the zone-offset pseudo is stamped.
+                let off = host_tz_offset_ms(millis_of(vm, src));
+                let zh = host(
+                    vm,
+                    "Ljava/time/ZonedDateTime;",
+                    HostState::Millis(millis_of(vm, src)),
+                );
+                if let V::Ref(zhh) = zh {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                }
+                Some(Some(zh))
+            }
             "now" => {
                 if std::env::var("OVELO_TIMEDBG").is_ok() {
                     eprintln!("[time] ZonedDateTime.now");
@@ -1417,6 +1446,27 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "Ljava/time/format/DateTimeFormatter;",
             "withLocale" | "withZone" | "withChronology" | "withDecimalStyle",
         ) => Some(Some(args[0])),
+        ("Ljava/time/format/DateTimeFormatter;", "parse") => {
+            // The ISO-shaped corpus dominates app usage (RFC3339/ISO
+            // timestamps in stored data); parse_date covers that grammar.
+            // The answer is minted as a ZonedDateTime host because the
+            // idiomatic chain feeds it straight into ZonedDateTime.from,
+            // which round-trips host zoned objects losslessly.
+            let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(parse_date(&t)),
+            )))
+        }
+        ("Ljava/time/format/DateTimeFormatter;", "parseBest") => {
+            let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(parse_date(&t)),
+            )))
+        }
         ("Ljava/time/format/DateTimeFormatter;", "format") => Some(Some(jstr(
             vm,
             &format_temporal(vm, args[0], args.get(1).copied().unwrap_or(V::Ref(0))),
