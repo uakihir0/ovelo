@@ -187,3 +187,6 @@ bisected instead of rediscovered.
 | `com.supershopaholic` | 2026-12-09 | `7a3fcbbe` | dense 4637 colors (assets/com.supershopaholic-wave87-7a3fcbbe.png) |
 | `ua.com.radiokot.lnaddr2invoice` | 2026-12-09 | `7a3fcbbe` | dense 2239 colors (assets/ua.com.radiokot.lnaddr2invoice-wave87-7a3fcbbe.png) |
 | `com.alaskalinuxuser.rilcontrol` | 2026-12-09 | `7a3fcbbe` | dense 1743 colors (assets/com.alaskalinuxuser.rilcontrol-wave87-7a3fcbbe.png) |
+| `eu.veldsoft.brainstonz` | 2026-12-09 | `d44bb880` | dense 8953 colors (assets/eu.veldsoft.brainstonz-wave88-d44bb880.png) |
+| `at.h4x.awhip` | 2026-12-09 | `d44bb880` | dense 3298 colors (assets/at.h4x.awhip-wave88-d44bb880.png) |
+| `starcom.snd` | 2026-12-09 | `d44bb880` | dense 1933 colors (assets/starcom.snd-wave88-d44bb880.png) |
