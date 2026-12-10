@@ -15238,3 +15238,5 @@ cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact basel
   app theme, or the item scan picks a different item; (b) shape=oval
   geometry still renders as rect — the correct fix is a real shape
   render lane; (c) bottom-bar comparison vs production.
+
+cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
