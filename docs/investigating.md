@@ -15521,3 +15521,19 @@ remainder are correct-by-design (ic_blank IS blank, white chip/divider
 backgrounds, transparent-at-rest ripples, white tab indicator shape).
 Every SVG-converted nested-group vector in every app was affected — this
 is a broad icon-family fix. Suite 606+1.
+
+## cont.1169 — vector fix verified live; remaining glyph-color lane
+
+kpfn103 after the nested-group transform fix (evidence committed):
+- collapsed-icon bitmap: nzalpha 0 → 336/1024 with 246 fully opaque —
+  the glyph content now rasterizes into the dex-generated bitmap. BUT
+  white0: no pure-white opaque pixels, and visually the amber circle
+  still shows no obvious key. Either heavy partial-alpha AA at 32px, or
+  a tint/color-filter lane recolors the white glyph (in production the
+  collapsed icon is amber circle + white key).
+- expanded-icon bitmap: still white8832/9216 — the white-flood lane is
+  SEPARATE and still open (bitmap born white outside the canvas-commit
+  lane per cont.1167; prime suspect now the vector resource lane's
+  white tile or an eraseColor/creation-time fill).
+- toolbar top-left glyphs changed shape (small key-like glyph now
+  visible) — the broad icon family improvement is visible live.
