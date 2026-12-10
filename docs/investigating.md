@@ -14659,3 +14659,27 @@ cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled d
   kpfn19 blank) — before further tint work, run the repeatability pass
   (3 identical probes, diff treedbg toolbar subtrees) and root-cause
   whether the variance is boot ordering, input timing, or invalidation.
+
+## cont.1038 — "missing toolbar icons" reframed: ActionMenuView laid out OFF-SCREEN (2026-12-11)
+
+- DECISIVE treedbg fact: ActionMenuView frame varies across dumps —
+  (360,4,720,68) = entirely OFF-SCREEN right of the 360px window vs
+  (175,4,360,60) partially visible. The toolbar-icon "variance" across
+  probes is NOT tint and NOT missing content — it is a LAYOUT
+  degeneracy placing the menu view outside the visible area, with
+  run-to-run nondeterminism in the measure pass. This is the same
+  CL-solver/measure-degeneracy family as the URI wrap and the 12px
+  ratchet — the highest-value shared root.
+- All previous "toolbar icons missing/dark/circle" observations must be
+  re-read through this lens: glyphs render correctly when the layout
+  happens to place them on-screen.
+- NEXT EXACT STEP: trace the ActionMenuView measure: Toolbar
+  measureChildMargins chain — check whether the menu view's measured
+  width collapses (intrinsic icon sizes absent at first measure then
+  memoized) or the CollapsingToolbarLayout positions it by a stale
+  width. TREEDBG frames are parent-relative — verify by comparing the
+  ActionMenuView frame against its MaterialToolbar parent width 360.
+  The fix likely belongs in the same measure-pass scheduling lane as
+  the ratchet fix (cont.1006-1008 family).
+- Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
+  drawable instances (untested visually — queued behind variance work).
