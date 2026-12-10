@@ -34737,3 +34737,22 @@ kpfn55 evidence (docs/evidence/keepassdx-entry-noslab-kpfn55.png):
 Next: MSRDBG probe (kpfn56) reads the exact measure specs the CTL
 receives — the expansion collapse is a dex-side computation on
 possibly-degenerate input specs.
+
+## cont.1096 — CTL measure specs read: UNSPECIFIED then AT_MOST 141
+
+kpfn56 MSRDBG: the CTL receives height spec 0x0 (UNSPECIFIED) on the
+first pass and 0x4000008d (AT_MOST 141px) on the second — width
+AT_MOST 360 throughout. lp reads (-1,-2) though XML says height
+match_parent (-1) — either the lp extraction reads post-rewrite fields
+or material rewrites them. The dex onMeasure DOES run (has_virtual=true,
+no cache/memo hits). So the 64px collapse is computed INSIDE the dex
+measure chain from these inputs, not imposed by the host. Open
+questions for next round: (a) is 141px the correct propagated
+constraint (screen minus siblings) — then the collapse is internal to
+material's expanded-height logic which depends on scroll offset state
+we may not initialize (the expansion starts at 0 offset = collapsed?);
+(b) does material CTL read a minimumHeight or expandedTitleMargin
+attrs that fail to resolve. Note the production reference screenshot
+turned out to be an autofill prompt, not the entry view — no visual
+ground truth for the expanded height; consider capturing one from real
+KeePassDX documentation/f-droid screenshots.
