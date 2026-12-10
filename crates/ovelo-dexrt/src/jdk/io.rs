@@ -2869,6 +2869,126 @@ pub(crate) fn stream_forward0(vm: &mut Vm, out: u32, name: &str) {
     }
 }
 
+/// Does throwable handle `h` belong to the `java.io.IOException` family?
+/// Builtin exceptions carry their descriptor directly; guest subclasses are
+/// resolved through the dex-aware assignability walk.
+fn throwable_is_io(vm: &Vm, h: u32) -> bool {
+    let desc = match vm.heap.get(h) {
+        Some(Obj::Throwable { descriptor, .. }) => descriptor.clone(),
+        Some(Obj::Host { desc, .. }) => desc.clone(),
+        Some(Obj::Instance { class_idx, .. }) => {
+            vm.type_desc_of(*class_idx).unwrap_or_default()
+        }
+        _ => return false,
+    };
+    vm.assignable_desc(&desc, "Ljava/io/IOException;")
+}
+
+/// Serve `InputStream`'s concrete array-read defaults for dex-defined
+/// streams. The JDK contract is two-tiered: `read(byte[])` virtually
+/// delegates to `read(byte[], 0, len)`, whose base implementation loops
+/// over the abstract single-byte `read()`. Pure dex streams have no host
+/// byte payload, so without this adaptation the generic fallback below
+/// answered EOF for both forms. Okio's `Buffer$inputStream$1` overrides
+/// only the ranged form; foxydroid's `copyTo` therefore wrote zero bytes
+/// and its downloaded repository index stayed empty.
+fn inputstream_default_read(vm: &mut Vm, this: u32, args: &[V]) -> Rt<Option<V>> {
+    if !matches!(vm.heap.get(this), Some(Obj::Instance { .. })) {
+        return Ok(None);
+    }
+    let Some(&V::Ref(ah)) = args.get(1) else {
+        return Ok(None);
+    };
+    if ah == 0 {
+        return Err(vm.throw_builtin(
+            "Ljava/lang/NullPointerException;",
+            "InputStream.read destination array is null",
+        ));
+    }
+    let cap = match vm.heap.get(ah) {
+        Some(Obj::Array { elem, data, .. }) if elem == "B" => data.len(),
+        _ => return Ok(None),
+    };
+    let shorthand = args.len() == 2;
+    if !shorthand && args.len() != 4 {
+        return Ok(None);
+    }
+    let (off, len) = if shorthand {
+        (0usize, cap)
+    } else {
+        let off = i64v(args.get(2).copied().unwrap_or(V::I32(0)));
+        let len = i64v(args.get(3).copied().unwrap_or(V::I32(0)));
+        if off < 0 || len < 0 || off.saturating_add(len) > cap as i64 {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/IndexOutOfBoundsException;",
+                "InputStream.read range outside destination array",
+            ));
+        }
+        (off as usize, len as usize)
+    };
+
+    // First tier: the one-array overload is a virtual call into the
+    // ranged override when the dex class provides one. This must happen
+    // even for a zero-length array — the override is the observable target.
+    if shorthand {
+        if let Some(ci) = vm.heap.class_of(this) {
+            if let Ok(Some(midx)) =
+                vm.find_method_on_chain_sig(ci, "read", &["[B", "I", "I"])
+            {
+                if let Some(v) = vm.invoke_no_host(
+                    midx,
+                    vec![V::Ref(this), V::Ref(ah), V::I32(0), V::I32(cap as i32)],
+                    crate::InvokeKind::Virtual,
+                )? {
+                    return Ok(Some(v));
+                }
+            }
+        }
+    }
+
+    // Second tier: the base ranged implementation. Fill as much as the
+    // single-byte override yields, narrowing each int byte back into the
+    // signed byte[] representation used by the heap.
+    if len == 0 {
+        return Ok(Some(V::I32(0)));
+    }
+    let Some(ci) = vm.heap.class_of(this) else {
+        return Ok(None);
+    };
+    let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, "read", &[]) else {
+        return Ok(None);
+    };
+    let mut count = 0usize;
+    for i in 0..len {
+        let read = vm.invoke_no_host(midx, vec![V::Ref(this)], crate::InvokeKind::Virtual);
+        let v = match read {
+            Ok(Some(v)) => v,
+            Ok(None) => break,
+            // JDK InputStream catches an IOException once at least one
+            // byte has been read and returns that partial count. A failure
+            // on the first byte — and every non-IOException/VM error at
+            // any position — still propagates.
+            Err(crate::E::Throw(h)) if count > 0 && throwable_is_io(vm, h) => break,
+            Err(e) => return Err(e),
+        };
+        let b = i32v(v);
+        if b < 0 {
+            break;
+        }
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+            if let Some(slot) = data.get_mut(off + i) {
+                *slot = V::I32((b as u8) as i8 as i32);
+            }
+        }
+        count += 1;
+    }
+    Ok(Some(if count == 0 {
+        V::I32(-1)
+    } else {
+        V::I32(count as i32)
+    }))
+}
+
 fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -4129,10 +4249,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => {}
         }
     }
+    if name == "read" {
+        if let Some(v) = inputstream_default_read(vm, this, args)? {
+            return Ok(Some(Some(v)));
+        }
+    }
     Ok(match name {
         "read" => {
-            // Streams without a byte payload report EOF so callers exit
-            // loops cleanly.
+            // Streams without a byte payload or dex override report EOF so
+            // callers exit loops cleanly.
             Some(Some(V::I32(-1)))
         }
         "available" => Some(Some(V::I32(0))),
@@ -12648,9 +12773,10 @@ fn byte_stream_snapshot(vm: &Vm, v: V, depth: usize) -> Option<(std::rc::Rc<Vec<
 }
 
 /// Read every remaining byte from a stream regardless of whether it is
-/// host-backed or a pure dex implementation: host streams answer through
-/// `stream_call`; dex streams (e.g. keepassdx's HmacBlockInputStream) are
-/// invoked virtually one byte at a time. Nested host wrappers previously
+/// host-backed or a pure dex implementation: host streams and dex array-read
+/// implementations answer through `stream_call`; dex streams without an array
+/// path (e.g. keepassdx's HmacBlockInputStream) are invoked virtually one
+/// byte at a time. Nested host wrappers previously
 /// fell silent at the dex boundary because the `stream_call` fast path has
 /// no answer for `Obj::Instance` streams.
 fn stream_read_all(vm: &mut Vm, inner: u32) -> Rt<Vec<u8>> {
@@ -12658,7 +12784,10 @@ fn stream_read_all(vm: &mut Vm, inner: u32) -> Rt<Vec<u8>> {
     let mut host_answered = false;
     loop {
         let arr = byte_arr(vm, &vec![0u8; 16384]);
-        match stream_call(vm, "read", &[V::Ref(inner), arr, V::I32(0), V::I32(16384)]) {
+        // Use the one-array overload: host streams treat it as the same
+        // full-buffer read, while dex streams reach a ranged override through
+        // InputStream's concrete read(byte[]) delegation above.
+        match stream_call(vm, "read", &[V::Ref(inner), arr]) {
             Ok(Some(Some(v))) => {
                 let n = i64v(v);
                 if n <= 0 {
@@ -12668,7 +12797,10 @@ fn stream_read_all(vm: &mut Vm, inner: u32) -> Rt<Vec<u8>> {
                 let chunk = array_bytes(vm, arr, 0, Some(n as usize));
                 out.extend_from_slice(&chunk);
             }
-            _ => break,
+            Ok(_) => break,
+            // A bulk read that answered earlier bytes must not turn a later
+            // stream failure into a successfully truncated buffer.
+            Err(e) => return Err(e),
         }
     }
     if host_answered || !matches!(vm.heap.get(inner), Some(Obj::Instance { .. })) {
@@ -17236,6 +17368,288 @@ pub(crate) fn host_volume_stats(path: &std::path::Path) -> Option<(u64, u64, u64
         return None;
     }
     Some((bfree * bsize, blocks * bsize, bavail * bsize))
+}
+
+#[cfg(test)]
+mod inputstream_default_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::testdex::{build, C, M};
+    use ovelo_dex::DexFile;
+
+    fn vm_with(cls: C) -> Vm {
+        let (bytes, _) = build(&[cls]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // Regression for the foxydroid sync leaf: okio's Buffer$inputStream$1
+    // overrides only read(byte[],off,len). InputStream.read(byte[]) is a
+    // concrete JDK default which must virtually delegate to that override —
+    // the generic stream fallback previously answered EOF immediately, so
+    // InputStream.copyTo wrote zero bytes and the downloaded index jar stayed
+    // empty.
+    #[test]
+    fn inputstream_read_byte_array_delegates_to_dex_range_override() {
+        let cls = C {
+            ext: false,
+            class: "Ltest/RangeReadStream;",
+            sup: Some("Ljava/io/InputStream;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "read",
+                lits: &[],
+                ret: "I",
+                params: &["[B", "I", "I"],
+                is_virtual: true,
+                regs: 5,
+                ins: 4,
+                outs: 0,
+                // return v4 — p3 is the len parameter. Receiving the
+                // normalized array length proves both the virtual delegation
+                // and the (0, len) range expansion.
+                insns: vec![0x040f],
+                tries: vec![],
+            }],
+        };
+        let mut vm = vm_with(cls);
+        let h = vm.alloc_instance_raw("Ltest/RangeReadStream;").unwrap();
+        let buf = byte_arr(&mut vm, &[0u8; 8]);
+        let r = stream_call(&mut vm, "read", &[V::Ref(h), buf]);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(8))))),
+            "read(byte[]) must reach the dex read(byte[],off,len) override"
+        );
+    }
+
+    // The base InputStream.read(byte[],off,len) implementation loops over
+    // the abstract single-byte read(). A dex stream overriding only read()
+    // therefore still serves array reads, with byte values narrowed back
+    // into the destination byte[].
+    #[test]
+    fn inputstream_range_read_default_loops_dex_single_byte_reads() {
+        let cls = C {
+            ext: false,
+            class: "Ltest/SingleByteReadStream;",
+            sup: Some("Ljava/io/InputStream;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "read",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                // const/16 v0, 65; return v0 — always yield 'A'.
+                insns: vec![0x0013, 0x0041, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let mut vm = vm_with(cls);
+        let h = vm.alloc_instance_raw("Ltest/SingleByteReadStream;").unwrap();
+        let buf = byte_arr(&mut vm, &[0u8; 5]);
+        let r = stream_call(&mut vm, "read", &[V::Ref(h), buf, V::I32(1), V::I32(3)]);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(3))))),
+            "read(byte[],off,len) must loop over the dex read() override"
+        );
+        let V::Ref(bh) = buf else { panic!("array handle") };
+        let Some(Obj::Array { data, .. }) = vm.heap.get(bh) else {
+            panic!("array missing")
+        };
+        assert_eq!(
+            data.iter().map(|v| i32v(*v)).collect::<Vec<_>>(),
+            vec![0, 65, 65, 65, 0],
+            "single-byte reads fill exactly the requested range"
+        );
+    }
+
+    fn set_instance_field(vm: &mut Vm, h: u32, name: &'static str, ty: &'static str, v: V) {
+        let key = vm
+            .field_keys_named(name, ty)
+            .first()
+            .map(|(_, g)| *g)
+            .expect("test field key");
+        let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) else {
+            panic!("test stream must be a dex instance");
+        };
+        fields.insert(key, v);
+    }
+
+    fn install_failure(vm: &mut Vm, h: u32, descriptor: &str) -> u32 {
+        let failure = match vm.throw_builtin(descriptor, "boom") {
+            crate::E::Throw(h) => h,
+            _ => panic!("throw_builtin always returns a throw"),
+        };
+        set_instance_field(
+            vm,
+            h,
+            "failure",
+            "Ljava/lang/Throwable;",
+            V::Ref(failure),
+        );
+        failure
+    }
+
+    fn install_io_failure(vm: &mut Vm, h: u32) -> u32 {
+        install_failure(vm, h, "Ljava/io/IOException;")
+    }
+
+    // read() returns 'A' once, then throws the throwable object stored
+    // in the failure field. `count` selects the failing call so tests can
+    // distinguish first-byte errors from errors after partial progress.
+    fn single_byte_flaky_vm() -> Vm {
+        vm_with(C {
+            ext: false,
+            class: "Ltest/FlakySingleByteStream;",
+            sup: Some("Ljava/io/InputStream;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "count"), ("Ljava/lang/Throwable;", "failure")],
+            methods: vec![M {
+                name: "read",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                // p0 is v3 (regs=4, ins=1):
+                //   iget v0, v3, count@0
+                //   if-nez v0, +8                  -> throw
+                //   const/4 v1, 1
+                //   iput v1, v3, count@0
+                //   const/16 v1, 65
+                //   return v1
+                // throw:
+                //   iget-object v1, v3, failure@1
+                //   throw v1
+                insns: vec![
+                    0x3052, 0x0000, 0x0039, 0x0008, 0x1112, 0x3159, 0x0000, 0x0113,
+                    0x0041, 0x010f, 0x3154, 0x0001, 0x0127,
+                ],
+                tries: vec![],
+            }],
+        })
+    }
+
+    // Java's concrete InputStream.read(byte[],off,len) propagates an
+    // IOException only when the FIRST byte cannot be read. After at least
+    // one byte has been stored, a later IOException is treated like EOF and
+    // the partial byte count is returned.
+    #[test]
+    fn inputstream_range_read_default_returns_partial_bytes_before_io_exception() {
+        let mut vm = single_byte_flaky_vm();
+        let h = vm
+            .alloc_instance_raw("Ltest/FlakySingleByteStream;")
+            .unwrap();
+        install_io_failure(&mut vm, h);
+        let buf = byte_arr(&mut vm, &[0u8; 4]);
+        let r = stream_call(&mut vm, "read", &[V::Ref(h), buf, V::I32(1), V::I32(3)]);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(1))))),
+            "an IOException after partial progress must return the partial count"
+        );
+        let V::Ref(bh) = buf else { panic!("array handle") };
+        let Some(Obj::Array { data, .. }) = vm.heap.get(bh) else {
+            panic!("array missing")
+        };
+        assert_eq!(
+            data.iter().map(|v| i32v(*v)).collect::<Vec<_>>(),
+            vec![0, 65, 0, 0],
+            "the successfully read prefix stays in the destination range"
+        );
+    }
+
+    #[test]
+    fn inputstream_range_read_default_propagates_first_byte_io_exception() {
+        let mut vm = single_byte_flaky_vm();
+        let h = vm
+            .alloc_instance_raw("Ltest/FlakySingleByteStream;")
+            .unwrap();
+        let failure = install_io_failure(&mut vm, h);
+        set_instance_field(&mut vm, h, "count", "I", V::I32(1));
+        let buf = byte_arr(&mut vm, &[0u8; 4]);
+        let r = stream_call(&mut vm, "read", &[V::Ref(h), buf, V::I32(0), V::I32(3)]);
+        assert!(
+            matches!(r, Err(crate::E::Throw(t)) if t == failure),
+            "a first-byte IOException must propagate to the caller"
+        );
+    }
+
+    #[test]
+    fn inputstream_range_read_default_propagates_non_io_error_after_partial_progress() {
+        let mut vm = single_byte_flaky_vm();
+        let h = vm
+            .alloc_instance_raw("Ltest/FlakySingleByteStream;")
+            .unwrap();
+        let failure = install_failure(&mut vm, h, "Ljava/lang/RuntimeException;");
+        let buf = byte_arr(&mut vm, &[0u8; 4]);
+        let r = stream_call(&mut vm, "read", &[V::Ref(h), buf, V::I32(0), V::I32(3)]);
+        assert!(
+            matches!(r, Err(crate::E::Throw(t)) if t == failure),
+            "only IOException is swallowed after partial progress; runtime failures must propagate"
+        );
+    }
+
+    // A ranged override writes one byte on its first call and throws on the
+    // second. This directly exercises bulk-read callers: once any host/VM
+    // mediated array read has answered, a later read error must not be
+    // collapsed into a successfully truncated buffer.
+    #[test]
+    fn stream_read_all_propagates_errors_after_partial_array_reads() {
+        let cls = C {
+            ext: false,
+            class: "Ltest/FlakyRangeReadStream;",
+            sup: Some("Ljava/io/InputStream;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "count"), ("Ljava/lang/Throwable;", "failure")],
+            methods: vec![M {
+                name: "read",
+                lits: &[],
+                ret: "I",
+                params: &["[B", "I", "I"],
+                is_virtual: true,
+                regs: 6,
+                ins: 4,
+                outs: 0,
+                // p0/p1/p2 are v2/v3/v4 (regs=6, ins=4):
+                //   iget v0, v2, count@0
+                //   if-nez v0, +11                 -> throw
+                //   const/4 v1, 1
+                //   iput v1, v2, count@0
+                //   const/16 v1, 65
+                //   aput-byte v1, v3, v4
+                //   const/4 v1, 1
+                //   return v1
+                // throw:
+                //   iget-object v1, v2, failure@1
+                //   throw v1
+                insns: vec![
+                    0x2052, 0x0000, 0x0039, 0x000b, 0x1112, 0x2159, 0x0000, 0x0113,
+                    0x0041, 0x014e, 0x0403, 0x1112, 0x010f, 0x2154, 0x0001, 0x0127,
+                ],
+                tries: vec![],
+            }],
+        };
+        let mut vm = vm_with(cls);
+        let h = vm
+            .alloc_instance_raw("Ltest/FlakyRangeReadStream;")
+            .unwrap();
+        let failure = install_io_failure(&mut vm, h);
+        let r = stream_read_all(&mut vm, h);
+        assert!(
+            matches!(r, Err(crate::E::Throw(t)) if t == failure),
+            "stream_read_all must not report a partial buffer as success after a read error"
+        );
+    }
 }
 
 #[cfg(test)]
