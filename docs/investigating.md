@@ -15318,3 +15318,34 @@ P_BGRES or attr background carries the resid on that handle.
   ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
   workers. VERIFIED: zero Address stub hits after; app now reaches the
   known fragment-lane leaf instead.
+
+## cont.1055 — re-frame: the orange square is probably the VECTOR GLYPH, not the bg
+
+Evidence from ctlicon_layout_probe: layout 0x7f0c0024 stacks TWO imageviews
+— (1) amber-icon imageview: background=ripple 2131230843, src=vector
+2131230942 (0x7f0800de), tint attr 2130968872; (2) white-glyph imageview:
+NO background, src=vector 2131230941. The vectors are simple key/line
+paths whose fillColor is WHITE (0xffffffff) — tinted amber by the tint
+attr at draw time.
+
+NEW THEORY: the orange square is the amber vector rendering as a SOLID
+FILLED BOX — either because the vector-path raster lane falls back to a
+bounding-box fill for this drawable, or because the tint lane paints the
+silhouette. This would also explain why the oval bg lane changes nothing
+visible: the bg circle may already render correctly UNDERNEATH the
+opaque square glyph. Test: compare row copy/reveal icons (thin orange
+OUTLINES — correct vector rendering) vs the CTL icon — if the same
+vector pipeline renders both, the difference is in HOW the CTL imageview
+materializes its src (live drawable instance vs bitmap lane).
+
+Verification lane for next cycle: contentlane pixel dump at the CTL icon
+coordinates — a solid amber box with alpha=ff everywhere confirms the
+silhouette-fill theory; then trace why THIS vector loses its path
+geometry (viewport 84x84 with group translate -12,-12 — the negative
+translation may push the path outside the computed bounds, and the lane
+may fall back to a box fill when no pixels land inside).
+
+**The group translateX=-12/translateY=-12 is the smoking gun candidate**:
+the vector's path coordinates are designed for an 84x84 viewport shifted
+by -12; if the rasterizer clips at the origin instead of translating the
+group, nothing renders inside and a fallback box appears.
