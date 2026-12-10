@@ -383,3 +383,6 @@ bisected instead of rediscovered.
 | `org.asafonov.accelerace` | 2026-12-10 | `7caeada5` | dense 11721 colors (assets/org.asafonov.accelerace-wave153-7caeada5.png) |
 | `io.github.codeg0blin.videowallpaper` | 2026-12-10 | `7caeada5` | dense 1051 colors (assets/io.github.codeg0blin.videowallpaper-wave153-7caeada5.png) |
 | `org.androidlabs.termuxvault` | 2026-12-10 | `7caeada5` | dense 920 colors (assets/org.androidlabs.termuxvault-wave153-7caeada5.png) |
+| `org.anothermonitor` | 2026-12-10 | `33e89fb8` | dense 1544 colors (assets/org.anothermonitor-wave154-33e89fb8.png) |
+| `de.fff.ccgt` | 2026-12-10 | `33e89fb8` | dense 980 colors (assets/de.fff.ccgt-wave154-33e89fb8.png) |
+| `com.joeld.minesweeper` | 2026-12-10 | `33e89fb8` | dense 980 colors (assets/com.joeld.minesweeper-wave154-33e89fb8.png) |

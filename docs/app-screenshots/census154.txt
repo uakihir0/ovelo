@@ -1,0 +1,24 @@
+com.eneko.hexcolortimewallpaper 269
+org.anothermonitor 1544
+org.yuttadhammo.BodhiTimer 488
+it.diab 398
+com.willchan.simple_random_stock 546
+de.fff.ccgt 980
+fr.fdesousa.bikesharinghub 268
+com.joeld.minesweeper 980
+eu.veldsoft.tri.peaks 271
+omegacentauri.mobi.simplestopwatch 285
+org.codeberg.nykula.sapfir 556
+com.vaudibert.canidrive 436
+com.degeder.yam 705
+ca.toadlybroodle.minimalist 419
+science.itaintrocket.pomfshare 256
+com.anysoftkeyboard.languagepack.bribri 373 wizard-unlocked
+io.timelimit.android.open 462
+me.murks.filmchecker 281
+liou.rayyuan.ebooksearchtaiwan 676
+xyz.mordorx.sicmu 500 wizard-unlocked
+io.github.dhiraj_j_s.minimalsf 237
+nl.tsmeets.todotree 351
+dnsfilter.android 934
+org.billthefarmer.crossword 644
