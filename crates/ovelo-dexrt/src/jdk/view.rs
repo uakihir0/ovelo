@@ -3727,8 +3727,23 @@ fn tint_image(
     view: u32,
     image: (u32, u32, std::rc::Rc<Vec<u8>>),
 ) -> (u32, u32, std::rc::Rc<Vec<u8>>) {
-    let Some(tint) = xml_image_tint(vm, view) else {
-        return image;
+    // A tint applied to the image drawable itself (support-lib
+    // DrawableCompat.setTintList — KeePassDX's programmatically-built
+    // entry-row copy/visibility buttons, cont.1031) takes precedence
+    // over view-level tint attrs: real Android applies the drawable's
+    // own tint whenever one is set.
+    let drawable_tint = pseudo_get(vm, view, P_IMAGE)
+        .and_then(|v| match v {
+            V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_TINT_COLOR),
+            _ => None,
+        })
+        .and_then(|v| match v {
+            V::I32(c) if c != 0 => Some(c as u32),
+            _ => None,
+        });
+    let tint = match drawable_tint.or_else(|| xml_image_tint(vm, view)) {
+        Some(t) => t,
+        None => return image,
     };
     let (w, h, px) = image;
     let mut out = px.as_ref().clone();

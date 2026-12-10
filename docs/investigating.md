@@ -14371,3 +14371,17 @@ cont.5462: waves70-73 truth batch — vectorcamera renders all camera-control ch
 cont.5463: wave75 zero/blank verification — okcagent loads native ARM64 libs (libbugsnag-ndk.so, 1746 exports) and dies in JNI native execution (out-of-scope native lane). autodnd: no crash — main thread likely stuck scanning 2155 installed packages in onCreate (performance leaf). concealmobile is a WebView app (5 WebView refs, dark blank = webview content, deep area). chromalauncher: EmojiCompat font-provider RuntimeException recorded. ReflectionFactoryImpl CNFE is CORRECT behavior (class genuinely absent from dex — real Android throws too; kotlin clinit catches it). wagebit root-caused: guest.setTextColor.not_text hard error killed onCreate — setText already repairs constructor-binding artifacts; setTextColor/setTextSize now degrade to pseudo-authoritative sync instead of erroring (fixed, verification pending).
 
 cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vector logo, dark navy theme, row positions all correct; reference differs only by user-data items). qralarm: correct theme/typography but empty-state text overlaps the title area (vertical positioning leaf — measurement lane), FAB missing, "Full-screen display is not allowed" system-notice banner is an environment artifact.
+
+## cont.1032 — tint fixes land; pseudo-slot collision P_TINT_COLOR==P_RENDER_TARGET found+fixed (2026-12-11)
+
+- VERIFIED: xml_image_tint style fallback (tint+iconTint) — contentlane
+  post-fix shows toolbar/res-id ImageButton centers now 3c423aff (dark
+  tint applied; was ffffffff white). kpfn11: toolbar back/pencil icons
+  now dark.
+- FIX: tint_image now prefers the drawable's own P_TINT_COLOR
+  (DrawableCompat.setTintList — the programmatically-built entry-row
+  buttons tint through the drawable, not view attrs).
+- CRITICAL BUG FOUND: P_TINT_COLOR and P_RENDER_TARGET shared slot
+  0xFFFD_FF33 (concurrent-session merge collision) — every render-target
+  canvas bitmap tagging also wrote tint=1 and vice versa. Moved
+  P_TINT_COLOR to free slot 0xFFFD_FF5A. 570+1 green.
