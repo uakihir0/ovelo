@@ -16025,3 +16025,4 @@ cont.1202 (AppCompatDrawableManager hook — partial primary-resolution fix): th
 
 
 cont.1203 (regression validation post deepscan+hooks): aegis welcome screen renders correctly — logo card, text, import pill, arrow FAB, pager dots all correct (evidence aegis-welcome-posthooks-aegisr.png) — the deepscan constraint and AppCompatDrawableManager hooks do not regress working image lanes.
+ orgzly regression check also clean (sync icons, FAB, notebook rows correct — orgzly-notebooks-posthooks-orgzr.png).
