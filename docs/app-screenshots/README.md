@@ -215,3 +215,6 @@ bisected instead of rediscovered.
 | `com.dhangofa.networktoggle` | 2026-12-09 | `b2ef4afe` | dense 2837 colors (assets/com.dhangofa.networktoggle-wave96-b2ef4afe.png) |
 | `de.hohnepeople.keepadb` | 2026-12-09 | `b2ef4afe` | dense 1689 colors (assets/de.hohnepeople.keepadb-wave96-b2ef4afe.png) |
 | `com.tripperdee.salmontracker` | 2026-12-09 | `b2ef4afe` | dense 1436 colors (assets/com.tripperdee.salmontracker-wave96-b2ef4afe.png) |
+| `free.rm.skytube.legacy.oss` | 2026-12-09 | `9ae86161` | dense 78840 colors (assets/free.rm.skytube.legacy.oss-wave97-9ae86161.png) |
+| `com.github.trivialloop.scorehub` | 2026-12-09 | `9ae86161` | dense 17955 colors (assets/com.github.trivialloop.scorehub-wave97-9ae86161.png) |
+| `cat.pantsu.nyaapantsu` | 2026-12-09 | `9ae86161` | dense 6374 colors (assets/cat.pantsu.nyaapantsu-wave97-9ae86161.png) |
