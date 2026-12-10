@@ -218,3 +218,7 @@ bisected instead of rediscovered.
 | `free.rm.skytube.legacy.oss` | 2026-12-09 | `9ae86161` | dense 78840 colors (assets/free.rm.skytube.legacy.oss-wave97-9ae86161.png) |
 | `com.github.trivialloop.scorehub` | 2026-12-09 | `9ae86161` | dense 17955 colors (assets/com.github.trivialloop.scorehub-wave97-9ae86161.png) |
 | `cat.pantsu.nyaapantsu` | 2026-12-09 | `9ae86161` | dense 6374 colors (assets/cat.pantsu.nyaapantsu-wave97-9ae86161.png) |
+| `io.github.domi04151309.home` | 2026-12-09 | `0c98d965` | dense 7163 colors (assets/io.github.domi04151309.home-wave98-0c98d965.png) |
+| `cz.kyblsoft.meshcore.signaltester` | 2026-12-09 | `0c98d965` | dense 3046 colors (assets/cz.kyblsoft.meshcore.signaltester-wave98-0c98d965.png) |
+| `net.moasdawiki.app` | 2026-12-09 | `0c98d965` | dense 1706 colors (assets/net.moasdawiki.app-wave98-0c98d965.png) |
+| `ca.rmen.android.poetassistant` | 2026-12-09 | `0c98d965` | REGRESSION SUSPECT: best 904 -> 107 (assets/ca.rmen.android.poetassistant-wave98-0c98d965-regressed.png) |
