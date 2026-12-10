@@ -1,0 +1,24 @@
+org.asafonov.weather 957
+com.anysoftkeyboard.languagepack.danish 993
+truewatcher.tower 2126
+com.easwareapps.quoter 106
+fr.corenting.convertisseureurofranc 862
+io.simplelogin.android.fdroid 937
+de.pritcloud.appstow 1546
+com.memetro.android 523
+io.github.muntashirakon.Music 386
+de.blocklink.pigrid 409
+dev.ukanth.ufirewall 310
+com.amnesica.clearclipboard 105
+io.oversec.one 310 wizard-unlocked
+ie.delilahsthings.soothingloop 808
+app.shosetsu.android.fdroid 134
+com.thirumalai.calllimiter 617
+ws.xsoh.etar 133
+org.scid.android 1120
+app.olauncher 115
+com.plexer0.nitter 595
+com.decred.decredaddressscanner 292 wizard-unlocked
+ru.ra66it.updaterforspotify 229
+org.wentura.getflow 332
+io.github.snood21.workprofilevpnswitcher 569

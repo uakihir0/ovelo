@@ -95537,3 +95537,12 @@ cont.5511 — visual-fidelity leaf catalog from truthv batch (waves 141-143):
       owed before trusting. (c) smsreply ovelo capture shows an extra
       checkbox the reference crops — a reminder that coverage-cap >
       coverage-ref can be CORRECT rendering, not noise.
+
+cont.5512 — wrongpinshutdown regression verdict: FALSE. 40s re-probe
+with the dead-process Runtime.exec surface: no waitFor NPE, no self-exit,
+228 colors = exactly the historical best. The wave143 zero was the
+self-exit race (root-probe NPE → finish before the 11s capture). Canary
+re-verified with the EXTENDED wizard script (I agree / Continue / Got it
+/ Accept and continue): gmdice 1158 exact — script benign on non-wizard
+apps. Census wizard ceiling raised 400 → 1200 colors (text-dense license
+gates escaped the old ceiling).

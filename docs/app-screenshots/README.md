@@ -349,3 +349,6 @@ bisected instead of rediscovered.
 | `xyz.blorpblorp.app` | 2026-12-10 | `a03a0cae` | dense 34449 colors (assets/xyz.blorpblorp.app-wave143-a03a0cae.png) |
 | `com.omelan.cofi` | 2026-12-10 | `a03a0cae` | dense 882 colors (assets/com.omelan.cofi-wave143-a03a0cae.png) |
 | `de.hampager.dapnetmobile` | 2026-12-10 | `a03a0cae` | dense 773 colors (assets/de.hampager.dapnetmobile-wave143-a03a0cae.png) |
+| `truewatcher.tower` | 2026-12-10 | `a4caad93` | dense 2126 colors (assets/truewatcher.tower-wave144-a4caad93.png) |
+| `de.pritcloud.appstow` | 2026-12-10 | `a4caad93` | dense 1546 colors (assets/de.pritcloud.appstow-wave144-a4caad93.png) |
+| `org.scid.android` | 2026-12-10 | `a4caad93` | dense 1120 colors (assets/org.scid.android-wave144-a4caad93.png) |
