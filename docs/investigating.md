@@ -13987,6 +13987,28 @@ METHDBG evidence (correct comma filter; pipes are literal — memory updated):
   full-opaque bitmap adoption on plain Views may be related — the
   mask content may be rectangular white).
 
+## cont.1021 — uniform-filter extended to rectangles; welcome-screen state captured (2026-12-11)
+
+- Filter extended: uniform bitmaps are refused as scaled backgrounds
+  regardless of corner transparency (a uniform bitmap scaled ==
+  solid color, which the mined bg channel already carries correctly).
+- kpfn5 capture (docs/evidence/) — probe landed on the WELCOME screen
+  this run (input timing variance): rows render slab-free with
+  filenames and checkboxes, title correct with brand colors. Visible
+  remaining: URI/name overlap rows (CL solver degeneracy, known root),
+  the green extended-FAB pill at bottom correct but carrying a white
+  rectangle artifact inside (NOT killed by the uniform filter — so it
+  is either a non-uniform raster or not an adoption at all; candidates:
+  the FAB icon vector rasterizing white-filled — some icons carry
+  EXPLICIT white viewport-covering rects unlike the abc family — or a
+  host-painted white element).
+- The entry-screen FAB fix (cont.1020) is unaffected: bottom buttons
+  rendered correctly in kpnf4.
+- Next: capture the entry screen again to verify the toolbar
+  rectangles under the extended filter, then attack the white-in-pill
+  rectangle via its icon raster dump.
+||||||| 47379390
+
 ## (cont.5452) qz RESOLVED — Properties.store file-write drop was the root (2026-12-10)
 
 Full chain proven end to end:
