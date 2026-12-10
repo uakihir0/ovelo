@@ -14654,3 +14654,8 @@ cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled d
 - Structural insight: apps gating content behind setup wizards never progress in census because nothing clicks through. A harness-level setup-clicker (input-script injection of Next/Skip taps) would unlock a whole tier of currently-ceilinged apps. Filed as census-infrastructure improvement candidate.
 - Canaries re-verified post-rebuild: gmdice 1158 exact, qz 393 exact.
 - smither ArrayStore fix verified visually clean: zero stubs, zero crashes, onCreate completes (cont.5508-chain closed).
+
+## cont.5510 — dailydozen AUTOINCREMENT leaf: missing column name in generated SQL
+- SQLDBG capture: `CREATE TABLE IF NOT EXISTS dates ( INTEGER PRIMARY KEY AUTOINCREMENT)` — type present, COLUMN NAME EMPTY.
+- ActiveAndroid assembles `<idName> INTEGER PRIMARY KEY AUTOINCREMENT` — the id-name lookup yields empty string. annotation_method_value never fires for Column (ANNDOG silent) — failure is upstream of annotation dispatch (reflection field-scan or name fallback).
+- Catalog scan: activeandroid in 0/60 sampled apks — RARE legacy ORM. Deprioritized as niche.
