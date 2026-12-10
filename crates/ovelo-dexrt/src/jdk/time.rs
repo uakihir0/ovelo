@@ -1439,6 +1439,22 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "Ljava/time/zone/ZoneRules;",
             HostState::StrBuf("UTC".into()),
         ))),
+        // No CLDR locale-name data exists in the runtime — the zone's own
+        // id is the truthful display string within that posture (it is
+        // also what several android locales fall back to).
+        (_, "getDisplayName") if class.contains("ZoneId") => {
+            let id = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => s.clone(),
+                    _ => "UTC".into(),
+                },
+                _ => "UTC".into(),
+            };
+            Some(Some(jstr(vm, &id)))
+        }
         ("Ljava/time/zone/ZoneRules;", "isFixedOffset" | "isValidOffset") => Some(Some(V::I32(1))),
         ("Ljava/time/zone/ZoneRules;", "isDaylightSavings") => Some(Some(V::I32(0))),
         ("Ljava/time/zone/ZoneRules;", "getOffset" | "getStandardOffset") => Some(Some(host(
