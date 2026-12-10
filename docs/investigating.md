@@ -15979,3 +15979,18 @@ deprioritized. Better-value remaining queue items: CTL expansion/
 measure-collapse (still the root of the compressed-header family —
 including why production's expanded header with large icon doesn't
 materialize), title duplication, 96x96 white-flood generation site.
+
+## cont.1192 — orgzly regression check clean
+
+orgzly notebooks post-imageops (evidence orgzly-notebooks-imageops-orgzv.png):
+title bar, search icon, entry rows with sync icons, FAB + glyph all
+correct — no regression from the universal ops-synthesis lane. All three
+validation apps (KeePassDX, aegis, orgzly) render correct-or-improved.
+Open queue state at this point (ranked): (1) CTL expansion/measure —
+the compressed-header root, carries the large-icon layout, the title
+crossfade and the expansion-fraction wiring; (2) 96x96 white-flood
+generation site (silhouette filter still compensating); (3) title
+duplication (both collapsed and expanded titles paint); (4) OTP ring
+visual verification needs a TOTP-configured vault — heavy setup,
+candidates for defer-with-note; (5) URI wrap/CL degeneracy; (6)
+accent-tint chasing is deprioritized per cont.1191.
