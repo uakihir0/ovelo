@@ -15042,3 +15042,5 @@ cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers ann
 
 cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
 ||||||| 304a8b09
+
+cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
