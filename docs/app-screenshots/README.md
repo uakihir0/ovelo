@@ -202,3 +202,6 @@ bisected instead of rediscovered.
 | `ca.leradar.app` | 2026-12-09 | `49852f51` | dense 51877 colors (assets/ca.leradar.app-wave92-49852f51.png) |
 | `net.xtlive.EDL.Dashboard` | 2026-12-09 | `49852f51` | dense 1459 colors (assets/net.xtlive.EDL.Dashboard-wave92-49852f51.png) |
 | `com.subtitlescreen` | 2026-12-09 | `49852f51` | dense 639 colors (assets/com.subtitlescreen-wave92-49852f51.png) |
+| `org.ligi.passandroid` | 2026-12-09 | `b2520bd6` | dense 1602 colors (assets/org.ligi.passandroid-wave93-b2520bd6.png) |
+| `com.github.mofosyne.tagdrop` | 2026-12-09 | `b2520bd6` | dense 875 colors (assets/com.github.mofosyne.tagdrop-wave93-b2520bd6.png) |
+| `io.github.keco216.clockwork` | 2026-12-09 | `b2520bd6` | dense 826 colors (assets/io.github.keco216.clockwork-wave93-b2520bd6.png) |

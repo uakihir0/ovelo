@@ -1904,6 +1904,35 @@ fn urlconn_header_values(vm: &mut Vm, h: u32, name: &str) -> Vec<String> {
 }
 
 fn url_input_stream(vm: &mut Vm, url: &str) -> Rt<V> {
+    // jar:file://<apk>!<entry> — the shape Class.getResource returns for
+    // classpath entries bundled in the apk zip (androbd codes.properties,
+    // cont.5481). Read the entry straight out of the zip.
+    if let Some(rest) = url.strip_prefix("jar:file:") {
+        if let Some((apath, entry)) = rest.split_once('!') {
+            let entry = entry.trim_start_matches('/');
+            if let Ok(bytes) = std::fs::read(apath) {
+                if let Ok(entries) =
+                    ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default())
+                {
+                    for e in entries.1 {
+                        if e.name == entry {
+                            if let Ok(data) = ovelo_apk::zip::read_entry(&bytes, &e) {
+                                return Ok(host(
+                                    vm,
+                                    "Ljava/io/ByteArrayInputStream;",
+                                    HostState::Bytes(std::rc::Rc::new(data), 0),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            return Err(vm.throw_builtin(
+                "Ljava/io/IOException;",
+                &format!("jar entry not found: {url}"),
+            ));
+        }
+    }
     if url.starts_with("http://") || url.starts_with("https://") {
         match super::http::blocking_get(url) {
             Ok((code, bytes)) if (200..300).contains(&code) => {
