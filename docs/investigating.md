@@ -14601,3 +14601,15 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   setImageDrawable lane or in NavigationBarItemView's icon extraction).
   ALSO note bottom bar may simply be missing its own background tint —
   compare real KeePassDX bottom bar surface color before investing.
+- cont.1037 analysis: drawable_for_res_pkg creates FRESH host drawables
+  per call (no caching). The bottom-nav disconnect depends on which
+  lane materializes item icons: if dex NavigationBarItemView code runs
+  (getIcon->setImageDrawable) the instance IS shared and tint should
+  apply — since icons stay white, more likely ovelo host-materializes
+  bottom-nav items directly from the menu item's P_IMAGE pseudo (the
+  raw res-id), resolving fresh rasters with no tint. NEXT EXACT STEP:
+  grep how NavigationBar/bottom item views get their P_IMAGE in
+  guest.rs/view materialization; if host-side, the correct fix is to
+  stamp the resolved menu iconTint into a vm-level map keyed by res-id
+  at menu inflation and consult it in xml_image_tint as a final lane
+  (menu icons are the only drawables tinted per-res-id in practice).
