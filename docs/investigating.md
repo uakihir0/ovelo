@@ -15115,3 +15115,22 @@ cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurd
   Ref-null/empty or the bitmap is a white raster, trace which dex lane
   should have loaded the entry icon (IconFactory/drawable zip); if one
   is a placeholder, its visibility is a dex-state defect.
+- cont.1048 white-square DECOMPOSED (kpicon probe): the CTL icon region
+  holds TWO overlapping imageviews by design — h-x src 2131230941 tinted
+  WHITE (xtint=ffffffff, the foreground glyph) and h-y src 2131230942
+  tinted amber/green with a GREEN bg color (0xff43a047) — production
+  renders a white glyph inside a green circle. The tint lanes are
+  CORRECT for both. The actual visual defect: the solid white square is
+  the green-circle BACKGROUND not rendering (treedbg bgd=- no bitmap;
+  the bg color fill lane either not painting or painting white), so the
+  white glyph floats on the pale CTL surface — and/or a solid white
+  backing view. NOTE the glyph opaq is sparse (27/576) — the solid
+  square canNOT be the glyph itself; it is a filled rect. NEXT EXACT
+  STEP: check how the CTL icon background drawable inflates — the green
+  bg is likely a shape drawable (rounded/circle) whose fill color lane
+  fails to paint host-side (the shape-fill family — same lens as the
+  96x96 silhouette); verify by dumping what bg drawable res the layout
+  assigns to the green-backed imageview and whether shape-fill colors
+  render at all in the host mirror (fossify shapes DO render — so the
+  defect is specific to this drawable's construction — circle shape or
+  inset/ripple wrapper).
