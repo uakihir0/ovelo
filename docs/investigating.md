@@ -19553,3 +19553,9 @@ porter-duff SRC_IN family in the dex-side composite lane
 multiplies destination alpha by source coverage; failing-first
 regression: fill bitmap white, draw small glyph path with SRC_IN
 paint, assert outside-glyph pixels return to transparent.
+
+## cont.5507 — snotz true regression (1127→241, verified 40s)
+- com.sunilpaulmathew.snotz: wave133 flag 1127→241; 40s re-probe still 241 = TRUE regression, not timing.
+- Lifecycle completes cleanly (onCreate→onResume→dispatch done, window opens), zero exceptions — same silent content-collapse family as shelfly/poetassistant/mobilizon.
+- Historical variance in baseline (693 at batch67, 1127 best) = population timing sensitivity, but 40s floor of 241 means content never materializes now.
+- Evidence handed to measurement/composition lane.
