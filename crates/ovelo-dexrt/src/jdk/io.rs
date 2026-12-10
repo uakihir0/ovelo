@@ -15213,6 +15213,9 @@ fn connect_socket_state(
             }
         }
     };
+    if crate::dbg_flag("OVELO_NETDBG") {
+        eprintln!("[netdbg] connect outcome ok={}", outcome.is_ok());
+    }
     match outcome {
         Ok(ConnOutcome::Plain(sock)) => {
             // Nonblocking host socket: Java blocking semantics are paced
@@ -15270,7 +15273,12 @@ fn socket_read_paced(
             None => {
                 return Err(vm.throw_builtin("Ljava/net/SocketException;", "socket is closed"));
             }
-            Some(Ok(n)) => return Ok(n),
+            Some(Ok(n)) => {
+                if crate::dbg_flag("OVELO_NETDBG") {
+                    eprintln!("[netdbg] read n={n}");
+                }
+                return Ok(n);
+            }
             Some(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 if let Some(dl) = deadline {
                     if now_ms() >= dl {

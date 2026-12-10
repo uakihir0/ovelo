@@ -21673,3 +21673,38 @@ lookups, candidate-host SSL probes), so the leaf is now the
 java.net/SSL/DNS implementation state in dexrt — the first time a real
 app has exercised it this deep. Next investigation: what socket/DNS
 surface exists, what the dex actually invokes, where it stalls.
+
+## cont.889 — networking works end-to-end; autodiscovery leaf bounded to post-delivery continuation (2026-12-11)
+
+HTTPDBG tracing of the K-9 autodiscovery flow proves the network stack
+works end-to-end through real dex-driven flows:
+
+- `GET https://autoconfig.gmail.com/mail/config-v1.1.xml` → DNS failure
+  (correct — host does not exist)
+- `GET https://gmail.com/.well-known/autoconfig/mail/config-v1.1.xml`
+  → real 404, 1604-byte body delivered into dex
+- `GET https://autoconfig.thunderbird.net/v1.1/gmail.com` → **real 200,
+  3058 bytes of text/xml delivered** — the actual ISPDB autoconfig
+  document for gmail.com
+
+DNS resolution, TLS handshake, HTTP exchange, and body delivery into
+the guest all work (ureq-backed HttpURLConnection/okhttp host paths).
+The ESTABLISHED-but-idle connections observed via lsof are these ureq
+fetches, not the java.net.Socket layer (NETDBG instrumentation of the
+socket layer shows zero activity — the app never reaches raw-socket
+server probing).
+
+Leaf boundary: after `delivered ticket=5` no further activity — the
+dex-side continuation that should parse the XML and advance the
+autodiscovery state machine either never resumes or never completes.
+The interpreter is simultaneously saturated by the compose progress
+animation's recomposition load (MCOUNT: SlotWriter/Snapshot/scatter-map
+machinery dominates, 5.5M invokes per census window), so the two
+candidate explanations are (a) continuation-resume defect in the
+delivery path, or (b) starvation — the parse work never gets scheduled
+ahead of perpetual recomposition. Distinguishing test: freeze the
+animation (navigate past or time out the spinner) or trace the
+continuation resume directly.
+
+Also banked: `Intrinsics.compare(JJ)I` host fast path (247k invokes per
+window, bit-exact — committed 19595d94..ec062d83 series).

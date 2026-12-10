@@ -536,6 +536,13 @@ const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// Display string resolved from the live P_TEXT object for host rendering.
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
+/// TextView allCaps transformation flag — set by the textAllCaps attr,
+/// `setAllCaps`, or defaulted true for button-family widgets per the
+/// material widget styles (`Widget.Material.Button` declares
+/// `textAllCaps: true`, which is why real Android renders button
+/// labels uppercased while `getText` still returns the mixed-case
+/// original).
+const P_ALL_CAPS: u32 = u32::MAX - 5138;
 /// Memoized `TextView.mLayout` host — refreshed in place as text,
 /// width, or text size changes so repeated getter calls are stable.
 const P_TEXT_LAYOUT: u32 = u32::MAX - 621;
@@ -3022,6 +3029,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         && text.is_none()
     {
         Some(pint(vm, h, P_NPICK_VALUE).to_string())
+    } else {
+        text
+    };
+    // allCaps transformation applies at DISPLAY time regardless of the
+    // text's source (attr-declared or runtime-set) — AOSP routes both
+    // through the same transformation method.
+    let text = if pseudo_get(vm, h, P_ALL_CAPS).map(i32v) == Some(1) {
+        text.map(|t| t.chars().flat_map(|c| c.to_uppercase()).collect::<String>())
     } else {
         text
     };
@@ -11156,6 +11171,15 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "setAllCaps" => {
+            let on = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
+            pseudo_set(vm, this, P_ALL_CAPS, V::I32(on as i32));
+            // Re-run the display transform on the current text.
+            if let Some(cur) = pseudo_get(vm, this, P_TEXT) {
+                set_text_value(vm, this, cur);
+            }
+            Some(None)
+        }
         "setSingleLine" => {
             let enabled = args.get(1).copied().map(i32v).unwrap_or(1);
             pseudo_set(vm, this, P_SINGLE_LINE, V::I32((enabled != 0) as i32));
@@ -12481,6 +12505,19 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
         // view identity markers the rest of the pipeline keys on must
         // be stamped here.
         pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+        // Same textAllCaps defaulting as make_view_named: appcompat's
+        // factory constructs buttons directly, bypassing the inflation
+        // path where the material button-style default is otherwise
+        // applied (Test Alert buttons rendered mixed-case).
+        {
+            let fdesc = class_of(vm, v);
+            let is_buttonish = fdesc.contains("Button")
+                || vm.assignable_desc(&fdesc, "Landroid/widget/Button;");
+            let attr_caps = attrset_value(vm, attrs, "textAllCaps").map(|v2| i32v(v2) != 0);
+            if attr_caps.unwrap_or(is_buttonish) {
+                pseudo_set(vm, h, P_ALL_CAPS, V::I32(1));
+            }
+        }
         if !matches!(ctx, V::Ref(0) | V::I32(0)) {
             pseudo_set(vm, h, P_CONTEXT, ctx);
         }
@@ -12561,6 +12598,24 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     }
     if !matches!(ctx, V::Ref(0) | V::I32(0)) {
         pseudo_set(vm, h, P_CONTEXT, ctx);
+    }
+    // textAllCaps: the XML attr applies to any TextView-family view;
+    // button-family widgets default it TRUE per the material widget
+    // styles (Widget.Material.Button declares `textAllCaps: true`) —
+    // this is why real Android renders button labels in uppercase while
+    // getText still returns the mixed-case original. The transformation
+    // itself runs in set_text_value when the text is (re)written.
+    {
+        let is_buttonish = desc.contains("Button")
+            || vm.assignable_desc(&desc, "Landroid/widget/Button;");
+        let attr_caps = attrset_value(vm, attrs, "textAllCaps").map(|v| i32v(v) != 0);
+        let caps = attr_caps.unwrap_or(is_buttonish);
+        if caps {
+            pseudo_set(vm, h, P_ALL_CAPS, V::I32(1));
+            if let Some(cur) = pseudo_get(vm, h, P_TEXT) {
+                set_text_value(vm, h, cur);
+            }
+        }
     }
     // AOSP Spinner constructors read `android:entries` and install a
     // realized ArrayAdapter over the string-array resource — XML-declared
@@ -18770,11 +18825,19 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     // churn visible on idle screens. AOSP textually identical writes still
     // measure, but converge in one pass; here the interpreter pass cost is
     // the dominant factor so convergence must come from the guard.
+    // AOSP applies the transformation method at display time: the
+    // stored text keeps its original case, the rendered/layout string
+    // is uppercased when allCaps is active.
+    let display = if pseudo_get(vm, this, P_ALL_CAPS).map(i32v) == Some(1) {
+        text.chars().flat_map(|c| c.to_uppercase()).collect::<String>()
+    } else {
+        text.clone()
+    };
     let unchanged = pseudo_get(vm, this, P_TEXT_DISPLAY)
         .and_then(|v| sv(vm, v))
-        .map(|old| old == text)
+        .map(|old| old == display)
         .unwrap_or(false);
-    let text_v = jdynstr(vm, &text);
+    let text_v = jdynstr(vm, &display);
     pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
     if crate::dbg_flag("OVELO_TEXTDBG") {
         eprintln!("[textdbg] setText h{this} {} = {text:?}", vm.dbg_class_of(this));

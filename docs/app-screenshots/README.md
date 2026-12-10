@@ -487,3 +487,6 @@ bisected instead of rediscovered.
 | `v4lpt.vpt.f006.yxn` | 2026-12-10 | `cc8f75d69` | dense 1034 colors (assets/v4lpt.vpt.f006.yxn-wave185-cc8f75d69.png) |
 | `com.serwylo.babybook` | 2026-12-10 | `cc8f75d69` | REGRESSION SUSPECT: best 791 -> 267 (assets/com.serwylo.babybook-wave185-cc8f75d69-regressed.png) |
 | com.saha.batchuninstaller | 40e07822d | list renders with real labels/icons/sizes — getApplicationLabel wired to the disk-cached corpus label scan |
+| `trailence.org` | 2026-12-10 | `7feacf143` | dense 21751 colors (assets/trailence.org-wave186-7feacf143.png) |
+| `com.asdoi.gymwen` | 2026-12-10 | `7feacf143` | dense 4965 colors (assets/com.asdoi.gymwen-wave186-7feacf143.png) |
+| `org.exarhteam.iitc_mobile` | 2026-12-10 | `7feacf143` | dense 4897 colors (assets/org.exarhteam.iitc_mobile-wave186-7feacf143.png) |
