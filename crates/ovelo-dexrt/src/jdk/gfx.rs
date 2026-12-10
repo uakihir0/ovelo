@@ -3920,6 +3920,237 @@ fn path_clone(vm: &Vm, h: u32) -> Option<(Vec<PathCmd>, i32)> {
 /// `android.graphics.Path` command recording. Compose ImageVector
 /// rendering uses only the move/line/curve/close subset; shapes are
 /// flattened at replay time.
+/// Parse the `pathData` mini-language into absolute host path commands —
+/// the `android.util.PathParser.createPathFromPathData` contract.
+/// androidx VectorDrawableCompat parses every vector path through it, and
+/// with no host implementation the entire dex-composed icon family drew
+/// empty (cont.1215). Arcs approximate to straight segments (rare in
+/// practice; strictly better than empty).
+pub(crate) fn parse_pathdata_cmds(d: &str) -> Vec<crate::value::PathCmd> {
+    use crate::value::PathCmd as P;
+    let b = d.as_bytes();
+    let mut i = 0usize;
+    let mut out = Vec::new();
+    let (mut cx, mut cy) = (0.0f32, 0.0f32);
+    let (mut sx, mut sy) = (0.0f32, 0.0f32); // contour start
+    let (mut pcx, mut pcy) = (0.0f32, 0.0f32); // last cubic control
+    let (mut pqx, mut pqy) = (0.0f32, 0.0f32); // last quad control
+    let mut prev_cubic = false;
+    let mut prev_quad = false;
+    fn skip(b: &[u8], i: &mut usize) {
+        while *i < b.len() && (b[*i] == b',' || b[*i].is_ascii_whitespace()) {
+            *i += 1;
+        }
+    }
+    fn num(b: &[u8], i: &mut usize) -> Option<f32> {
+        skip(b, i);
+        let s = *i;
+        if *i < b.len() && (b[*i] == b'+' || b[*i] == b'-') {
+            *i += 1;
+        }
+        let mut any = false;
+        let mut dot = false;
+        while *i < b.len() {
+            let c = b[*i];
+            if c.is_ascii_digit() {
+                any = true;
+            } else if c == b'.' && !dot {
+                dot = true;
+            } else {
+                break;
+            }
+            *i += 1;
+        }
+        // exponent suffix
+        if *i < b.len() && (b[*i] == b'e' || b[*i] == b'E') {
+            let mut j = *i + 1;
+            if j < b.len() && (b[j] == b'+' || b[j] == b'-') {
+                j += 1;
+            }
+            if j < b.len() && b[j].is_ascii_digit() {
+                *i = j;
+                while *i < b.len() && b[*i].is_ascii_digit() {
+                    *i += 1;
+                }
+            }
+        }
+        if !any {
+            return None;
+        }
+        std::str::from_utf8(&b[s..*i]).ok()?.parse().ok()
+    }
+    let mut cmd = 0u8;
+    while i < b.len() {
+        skip(b, &mut i);
+        if i >= b.len() {
+            break;
+        }
+        if b[i].is_ascii_alphabetic() {
+            cmd = b[i];
+            i += 1;
+        }
+        let rel = cmd.is_ascii_lowercase();
+        let up = cmd.to_ascii_uppercase();
+        let mut nums = |n: usize| -> Option<Vec<f32>> {
+            let mut v = Vec::with_capacity(n);
+            for _ in 0..n {
+                v.push(num(b, &mut i)?);
+            }
+            Some(v)
+        };
+        match up {
+            b'M' => {
+                let Some(v) = nums(2) else { break };
+                let (mut x, mut y) = (v[0], v[1]);
+                if rel {
+                    x += cx;
+                    y += cy;
+                }
+                out.push(P::MoveTo { x, y });
+                cx = x;
+                cy = y;
+                sx = x;
+                sy = y;
+                // implicit subsequent pairs are LineTo
+                cmd = if rel { b'l' } else { b'L' };
+            }
+            b'L' => {
+                let Some(v) = nums(2) else { break };
+                let (mut x, mut y) = (v[0], v[1]);
+                if rel {
+                    x += cx;
+                    y += cy;
+                }
+                out.push(P::LineTo { x, y });
+                cx = x;
+                cy = y;
+            }
+            b'H' => {
+                let Some(v) = nums(1) else { break };
+                let mut x = v[0];
+                if rel {
+                    x += cx;
+                }
+                out.push(P::LineTo { x, y: cy });
+                cx = x;
+            }
+            b'V' => {
+                let Some(v) = nums(1) else { break };
+                let mut y = v[0];
+                if rel {
+                    y += cy;
+                }
+                out.push(P::LineTo { x: cx, y });
+                cy = y;
+            }
+            b'C' => {
+                let Some(v) = nums(6) else { break };
+                let (mut x1, mut y1, mut x2, mut y2, mut x, mut y) =
+                    (v[0], v[1], v[2], v[3], v[4], v[5]);
+                if rel {
+                    x1 += cx;
+                    y1 += cy;
+                    x2 += cx;
+                    y2 += cy;
+                    x += cx;
+                    y += cy;
+                }
+                out.push(P::CubicTo { cx1: x1, cy1: y1, cx2: x2, cy2: y2, x, y });
+                pcx = x2;
+                pcy = y2;
+                cx = x;
+                cy = y;
+                prev_cubic = true;
+                prev_quad = false;
+                continue;
+            }
+            b'S' => {
+                let Some(v) = nums(4) else { break };
+                let (mut x2, mut y2, mut x, mut y) = (v[0], v[1], v[2], v[3]);
+                if rel {
+                    x2 += cx;
+                    y2 += cy;
+                    x += cx;
+                    y += cy;
+                }
+                let (x1, y1) = if prev_cubic {
+                    (2.0 * cx - pcx, 2.0 * cy - pcy)
+                } else {
+                    (cx, cy)
+                };
+                out.push(P::CubicTo { cx1: x1, cy1: y1, cx2: x2, cy2: y2, x, y });
+                pcx = x2;
+                pcy = y2;
+                cx = x;
+                cy = y;
+                prev_cubic = true;
+                prev_quad = false;
+                continue;
+            }
+            b'Q' => {
+                let Some(v) = nums(4) else { break };
+                let (mut x1, mut y1, mut x, mut y) = (v[0], v[1], v[2], v[3]);
+                if rel {
+                    x1 += cx;
+                    y1 += cy;
+                    x += cx;
+                    y += cy;
+                }
+                out.push(P::QuadTo { cx: x1, cy: y1, x, y });
+                pqx = x1;
+                pqy = y1;
+                cx = x;
+                cy = y;
+                prev_quad = true;
+                prev_cubic = false;
+                continue;
+            }
+            b'T' => {
+                let Some(v) = nums(2) else { break };
+                let (mut x, mut y) = (v[0], v[1]);
+                if rel {
+                    x += cx;
+                    y += cy;
+                }
+                let (x1, y1) = if prev_quad {
+                    (2.0 * cx - pqx, 2.0 * cy - pqy)
+                } else {
+                    (cx, cy)
+                };
+                out.push(P::QuadTo { cx: x1, cy: y1, x, y });
+                pqx = x1;
+                pqy = y1;
+                cx = x;
+                cy = y;
+                prev_quad = true;
+                prev_cubic = false;
+                continue;
+            }
+            b'A' => {
+                // rx ry rot large sweep x y — approximate the endpoint.
+                let Some(v) = nums(7) else { break };
+                let (mut x, mut y) = (v[5], v[6]);
+                if rel {
+                    x += cx;
+                    y += cy;
+                }
+                out.push(P::LineTo { x, y });
+                cx = x;
+                cy = y;
+            }
+            b'Z' => {
+                out.push(P::Close);
+                cx = sx;
+                cy = sy;
+            }
+            _ => break,
+        }
+        prev_cubic = false;
+        prev_quad = false;
+    }
+    out
+}
+
 fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = arg(args, 0) else {
         return Ok(Some(None));
@@ -4960,6 +5191,24 @@ pub(crate) fn call(
             "isEmpty" => Some(Some(V::I32(0))),
             _ => None,
         }),
+        "Landroid/util/PathParser;" => {
+            // createPathFromPathData(String) — androidx VectorDrawableCompat
+            // parses every vector path through this framework class.
+            if name == "createPathFromPathData" {
+                let txt = args
+                    .first()
+                    .and_then(|v| crate::jdk::sv(vm, *v))
+                    .unwrap_or_default();
+                let cmds = parse_pathdata_cmds(&txt);
+                let ph = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+                if !cmds.is_empty() {
+                    with_path(vm, ph, |dst| *dst = cmds);
+                }
+                Ok(Some(Some(V::Ref(ph))))
+            } else {
+                Ok(None)
+            }
+        }
         "Landroid/graphics/Path;" => path_call(vm, name, args),
         "Landroid/graphics/PathMeasure;" => pathmeasure_call(vm, name, args),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {
@@ -5924,6 +6173,33 @@ impl Default for PaintState {
             fake_bold: false,
             blend_mode: 0,
         }
+    }
+}
+
+#[test]
+fn pathdata_parser_parses_vector_mini_language() {
+    // Regression for cont.1216: androidx VectorDrawableCompat parses every
+    // vector path through android.util.PathParser.createPathFromPathData;
+    // without the mini-language implementation every glyph rasterized empty.
+    use crate::value::PathCmd as P;
+    let cmds = parse_pathdata_cmds("M10,20 L30,40 H50 V60 C1,2 3,4 5,6 Q7,8 9,10 Z");
+    assert!(matches!(cmds[0], P::MoveTo { x, y } if x == 10.0 && y == 20.0));
+    assert!(matches!(cmds[1], P::LineTo { x, y } if x == 30.0 && y == 40.0));
+    assert!(matches!(cmds[2], P::LineTo { x, y } if x == 50.0 && y == 40.0));
+    assert!(matches!(cmds[3], P::LineTo { x, y } if x == 50.0 && y == 60.0));
+    assert!(matches!(cmds[4], P::CubicTo { x, y, .. } if x == 5.0 && y == 6.0));
+    assert!(matches!(cmds[5], P::QuadTo { x, y, .. } if x == 9.0 && y == 10.0));
+    assert!(matches!(cmds[6], P::Close));
+    // relative ops accumulate
+    let rel = parse_pathdata_cmds("M10,10 l5,5 l5,-5");
+    assert!(matches!(rel[2], P::LineTo { x, y } if x == 20.0 && y == 10.0));
+    // smooth cubic reflects the previous control point
+    let sm = parse_pathdata_cmds("M0,0 C10,0 20,10 30,10 S50,20 60,20");
+    if let P::CubicTo { cx1, cy1, x, y, .. } = sm[2] {
+        assert_eq!((cx1, cy1), (40.0, 10.0));
+        assert_eq!((x, y), (60.0, 20.0));
+    } else {
+        panic!("expected smooth cubic");
     }
 }
 
