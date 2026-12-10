@@ -19574,3 +19574,15 @@ rect/oval flood lanes which don't pass through blend_paint_px), (b)
 the xfermode set AFTER the flood op in a way the recording order
 loses. NEXT: check whether drawColor/drawPaint flood ops honor
 blend_mode in the bitmap composite lane — the rect flood path.
+
+## cont.1086 — drawColor/drawPaint SRC_IN flood lane implemented
+
+CanvasOp::Color gained src_in: drawColor(color, PorterDuff.Mode) now
+captures SRC_IN (previously only CLEAR/SRC were read — the mode fell
+through to a plain opaque flood), drawPaint honors paint blend_mode==2,
+and the bitmap composite applies the destination-alpha-scaled flood.
+kpfn51 evidence: artifact geometry shifted again — the tint floods are
+now interacting with the mask lane end to end. Remaining amber square
+at the CTL position persists; white slab reappeared at a DIFFERENT
+position (left side — capture timing variance suspected, needs a
+repeat capture to attribute). 594 tests green.

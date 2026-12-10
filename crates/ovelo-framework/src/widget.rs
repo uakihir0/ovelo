@@ -1208,6 +1208,10 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 argb,
                 clear,
                 replace,
+                // SRC_IN masking is a bitmap-generation idiom — the mask
+                // is already applied where the bitmap is composed; on the
+                // screen canvas the plain draw is the closest approximation.
+                src_in: _,
             } => {
                 let color = Color::from_srgb8(
                     (argb >> 16) as u8,
