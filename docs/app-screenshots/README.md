@@ -295,3 +295,6 @@ bisected instead of rediscovered.
 | `com.aerotoad.thud` | 2026-12-09 | `e45c8f21` | dense 36857 colors (assets/com.aerotoad.thud-wave122-e45c8f21.png) |
 | `org.asafonov.blockbuster` | 2026-12-09 | `e45c8f21` | dense 2887 colors (assets/org.asafonov.blockbuster-wave122-e45c8f21.png) |
 | `com.hifnawy.caffeinate` | 2026-12-09 | `e45c8f21` | dense 1040 colors (assets/com.hifnawy.caffeinate-wave122-e45c8f21.png) |
+| `net.osmtracker` | 2026-12-09 | `83f96ba6` | dense 4336 colors (assets/net.osmtracker-wave123-83f96ba6.png) |
+| `net.gsantner.markor` | 2026-12-09 | `83f96ba6` | dense 1734 colors (assets/net.gsantner.markor-wave123-83f96ba6.png) |
+| `org.disroot.disrootapp` | 2026-12-09 | `83f96ba6` | dense 1182 colors (assets/org.disroot.disrootapp-wave123-83f96ba6.png) |
