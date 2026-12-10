@@ -15366,7 +15366,16 @@ fn socket_factory_call(
                         };
                         if let Some(raw_sock) = layered {
                             // Handshake over the layered raw socket on a
-                            // spawned thread, polled in paced slices.
+                            // spawned thread, polled in paced slices. The
+                            // plain socket was flipped to nonblocking for
+                            // paced read/write and the clone inherits that
+                            // flag — rustls complete_io on a nonblocking
+                            // socket fails mid-handshake with WouldBlock
+                            // (os error 35 killing every okhttp
+                            // createSocket-wrap upgrade, cointrend). TLS
+                            // transport is blocking by design, so restore
+                            // the flag before handshaking.
+                            let _ = raw_sock.set_nonblocking(false);
                             let rt = shared.borrow().read_timeout_ms;
                             let hn = host_name.clone();
                             let (tx, rx) = std::sync::mpsc::channel();
