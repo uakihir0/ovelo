@@ -1191,6 +1191,10 @@ pub struct Vm {
     /// overlay must still fall through to that activity's base theme
     /// after another activity is launched and popped.
     pub activity_theme_layers: HashMap<u32, Vec<u32>>,
+    /// Menu-item iconTint resolved at menu inflation, keyed by icon
+    /// res-id — bottom-nav item icons materialize host-side from the
+    /// raw res-id, bypassing the tinted drawable instance (cont.1037).
+    pub menu_icon_tints: HashMap<u32, u32>,
     /// Framework singleton host objects keyed by class descriptor —
     /// `ActivityThread.currentActivityThread`, `WindowManagerGlobal
     /// .getInstance` and friends must be identity-stable because guest
@@ -1778,6 +1782,7 @@ impl Vm {
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
             activity_theme_layers: HashMap::new(),
+            menu_icon_tints: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
             provider_authorities: HashMap::new(),

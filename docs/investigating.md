@@ -14652,3 +14652,4 @@ cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled d
 ||||||| 9b635595
 
 cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
+||||||| 52ddd50e
