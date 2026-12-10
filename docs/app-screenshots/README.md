@@ -386,3 +386,6 @@ bisected instead of rediscovered.
 | `org.anothermonitor` | 2026-12-10 | `33e89fb8` | dense 1544 colors (assets/org.anothermonitor-wave154-33e89fb8.png) |
 | `de.fff.ccgt` | 2026-12-10 | `33e89fb8` | dense 980 colors (assets/de.fff.ccgt-wave154-33e89fb8.png) |
 | `com.joeld.minesweeper` | 2026-12-10 | `33e89fb8` | dense 980 colors (assets/com.joeld.minesweeper-wave154-33e89fb8.png) |
+| `com.github.niccokunzmann.hanumanchalisa` | 2026-12-10 | `88a21356` | dense 187009 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave155-88a21356.png) |
+| `uk.megalith.lidar` | 2026-12-10 | `88a21356` | dense 9792 colors (assets/uk.megalith.lidar-wave155-88a21356.png) |
+| `net.moasdawiki.app` | 2026-12-10 | `88a21356` | dense 1746 colors (assets/net.moasdawiki.app-wave155-88a21356.png) |

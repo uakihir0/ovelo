@@ -66,3 +66,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.buildsbyben.shoppinglistcalc wave151: diff=0.790 ref_cov=0.217 cap_cov=0.388
 - org.androidlabs.termuxvault wave153: diff=0.171 ref_cov=0.077 cap_cov=0.286
 - org.asafonov.accelerace wave153: diff=0.157 ref_cov=0.202 cap_cov=0.413
+- net.moasdawiki.app wave155: diff=0.465 ref_cov=0.555 cap_cov=0.466

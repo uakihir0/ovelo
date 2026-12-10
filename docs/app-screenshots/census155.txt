@@ -1,0 +1,24 @@
+org.ietf.ietfsched 244
+ru.ra66it.updaterforspotify 271
+nya.kitsunyan.foxydroid 213
+org.ddosolitary.okcagent 0
+pl.kuben.progressapp 308
+uk.megalith.lidar 9792
+com.github.niccokunzmann.hanumanchalisa 187009
+com.ticktock.app 1117
+com.github.premnirmal.tickerwidget 306
+com.micoyc.speakthat 1006 wizard-unlocked
+com.aurora.adroid 209
+dev.danjackson.noisecancel 452
+org.debian.eugen.headingcalculator 635
+com.harshalbhatia.whatsopen 248
+net.nhiroki.bluesquarespeedometer 532
+com.bagaturchess 357
+org.jfo.app.makesomenoise 1002
+com.upbad.apps.autonotify 512
+com.bytehamster.flowitgame 218
+com.sleistikow.roamingborders 899
+io.github.aoc_normal 296
+com.jairaj.janglegmail.motioneye 289
+bombvault.halleluja.design 220
+net.moasdawiki.app 1746
