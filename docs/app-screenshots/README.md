@@ -360,3 +360,6 @@ bisected instead of rediscovered.
 | `au.com.wallaceit.reddinator` | 2026-12-10 | `7d982423` | dense 7026 colors (assets/au.com.wallaceit.reddinator-wave146-7d982423.png) |
 | `com.julij.arsovreme` | 2026-12-10 | `7d982423` | dense 2142 colors (assets/com.julij.arsovreme-wave146-7d982423.png) |
 | `de.monocles.chat` | 2026-12-10 | `7d982423` | REGRESSION SUSPECT: best 347 -> 132 (assets/de.monocles.chat-wave146-7d982423-regressed.png) |
+| `fr.ign.geoportail` | 2026-12-10 | `814a3060` | dense 14469 colors (assets/fr.ign.geoportail-wave147-814a3060.png) |
+| `com.destructo.botox` | 2026-12-10 | `814a3060` | dense 1641 colors (assets/com.destructo.botox-wave147-814a3060.png) |
+| `com.agatamessina.quandointv` | 2026-12-10 | `814a3060` | dense 756 colors (assets/com.agatamessina.quandointv-wave147-814a3060.png) |
