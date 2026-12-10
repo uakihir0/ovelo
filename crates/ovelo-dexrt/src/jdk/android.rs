@@ -18320,8 +18320,28 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "queryIntentActivityOptions"
             | "queryIntentServices"
             | "queryIntentContentProviders"
-            | "queryBroadcastReceivers"
-            | "getPackagesHoldingPermissions"
+            | "queryBroadcastReceivers" => {
+                // Real corpus scan — extract the intent's action and
+                // match it against every installed manifest's filters.
+                let action = args
+                    .get(1)
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, P_ACTION),
+                        _ => None,
+                    })
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let kind = if name == "queryBroadcastReceivers" {
+                    "receiver"
+                } else if name == "queryIntentServices" {
+                    "service"
+                } else {
+                    "activity"
+                };
+                let items = query_corpus(vm, &action, kind);
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
+            }
+            "getPackagesHoldingPermissions"
             | "getPreferredPackages" => {
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
             }
@@ -18353,6 +18373,88 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         },
         _ => None,
     })
+}
+
+/// Scan the installed-apk corpus for components whose intent filters
+/// match `action` — the package-introspection family (autostarts,
+/// libchecker, permission inspectors) is empty-list-dead without it.
+/// `kind` selects receiver/activity/service filter tables. Manifests
+/// are parsed once per apk path and memoized thread-locally.
+fn query_corpus(vm: &mut Vm, action: &str, kind: &str) -> Vec<V> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+    thread_local! {
+        static CACHE: RefCell<HashMap<std::path::PathBuf, Rc<ovelo_apk::manifest::ManifestInfo>>> =
+            RefCell::new(HashMap::new());
+    }
+    let mut out = Vec::new();
+    if action.is_empty() {
+        return out;
+    }
+    let paths: Vec<std::path::PathBuf> = vm.installed_apk_paths.values().cloned().collect();
+    for path in paths {
+        let info = CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            if let Some(hit) = c.get(&path) {
+                return Some(hit.clone());
+            }
+            let bytes = std::fs::read(&path).ok()?;
+            let entries = ovelo_apk::zip::parse_central_directory(
+                &bytes,
+                &ovelo_apk::zip::ZipLimits::default(),
+            )
+            .ok()?;
+            let entry = entries
+                .1
+                .iter()
+                .find(|e| e.name == "AndroidManifest.xml")?;
+            let xml = ovelo_apk::zip::read_entry(&bytes, entry).ok()?;
+            let parsed = ovelo_apk::manifest::parse_manifest(&xml).ok()?;
+            let rc = Rc::new(parsed);
+            c.insert(path.clone(), rc.clone());
+            Some(rc)
+        });
+        let Some(info) = info else { continue };
+        let filters: &[ovelo_apk::manifest::IntentFilterEntry] = match kind {
+            "receiver" => &info.receiver_intent_filters,
+            "service" => &info.service_intent_filters,
+            _ => &info.activity_intent_filters,
+        };
+        let mut matched: Vec<&str> = Vec::new();
+        for f in filters {
+            if f.actions.iter().any(|a| a == action) && !matched.contains(&f.activity.as_str()) {
+                matched.push(f.activity.as_str());
+            }
+        }
+        for class_name in matched {
+            out.push(mint_resolve_info(vm, &info.package, class_name));
+        }
+    }
+    out
+}
+
+/// Mint a ResolveInfo whose activityInfo/serviceInfo carries the real
+/// package + class names — package inspectors read exactly those fields
+/// (and loadLabel, which the label machinery answers from the same data).
+fn mint_resolve_info(vm: &mut Vm, pkg: &str, class_name: &str) -> V {
+    let ai = host(vm, "Landroid/content/pm/ActivityInfo;", HostState::Empty);
+    if let V::Ref(h) = ai {
+        let pkgv = jstr(vm, pkg);
+        let namev = jstr(vm, class_name);
+        // ComponentInfo.packageName + ActivityInfo.name — the canonical
+        // field pair every inspector iterates.
+        vm.set_object_field(h, "Landroid/content/pm/ComponentInfo;", "packageName", pkgv);
+        vm.set_object_field(h, "Landroid/content/pm/ComponentInfo;", "name", namev);
+        vm.set_object_field(h, "Landroid/content/pm/ActivityInfo;", "packageName", pkgv);
+        vm.set_object_field(h, "Landroid/content/pm/ActivityInfo;", "name", namev);
+    }
+    let ri = host(vm, "Landroid/content/pm/ResolveInfo;", HostState::Empty);
+    if let (V::Ref(r), V::Ref(_a)) = (ri, ai) {
+        vm.set_object_field(r, "Landroid/content/pm/ResolveInfo;", "activityInfo", ai);
+        vm.set_object_field(r, "Landroid/content/pm/ResolveInfo;", "serviceInfo", ai);
+    }
+    ri
 }
 
 fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -> String {
