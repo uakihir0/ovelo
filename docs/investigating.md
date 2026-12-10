@@ -16480,3 +16480,17 @@ corner pixels transparent).
   stub frequency in text-processing loops); Instant.atZone/plus/minus/
   compareTo/equals/hashCode implemented (×37); VarHandle storeStoreFence
   assessed as harmless-void stub (no implementation value).
+
+## cont.5499 — activeTAN fidelity evidence package (2026-12-10)
+
+Quantified truth comparison (grid_diff 0.272, ref coverage 0.399 vs cap
+0.491) on the user's critical example. Structure renders (app bar,
+welcome heading, illustration, checklist, init card) but pixel fidelity
+fails on four lane-owned defects:
+1. illustration overflowed/cropped at the right edge — measure lane
+   width computation;
+2. green checkmark graphic missing entirely — vector/bitmap gfx lane;
+3. 2x2 checklist grid collapsed to one column with items missing
+   (einfach/sicher only) — measure lane multi-column flow;
+4. init card background styling absent — theme/decor.
+German rendering is correct locale behavior, not a defect.
