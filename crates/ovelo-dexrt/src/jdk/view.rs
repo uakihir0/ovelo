@@ -8546,6 +8546,15 @@ pub(crate) fn call(
             pseudo_get(vm, this, u32::MAX - 5132).unwrap_or(V::Ref(0)),
         )),
         "getImageTintMode" => Some(Some(V::Ref(0))),
+        // Software/hardware layer beans — the host compositor owns
+        // layering, so the type round-trips as pure view state.
+        "setLayerType" => {
+            pseudo_set(vm, this, u32::MAX - 5133, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        "getLayerType" => Some(Some(
+            pseudo_get(vm, this, u32::MAX - 5133).unwrap_or(V::I32(0)),
+        )),
         "setImageTintMode" => Some(None),
         "getDrawable" => Some(Some(image_drawable(vm, this))),
         "setOnTouchListener" => {

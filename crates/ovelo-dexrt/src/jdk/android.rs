@@ -18093,6 +18093,10 @@ fn context_call(
             };
             Some(Some(V::Ref(view::window_of(vm, act).unwrap_or(0))))
         }
+        // Embedded-activity surfaces — no activity group nesting exists
+        // here, so the parent is genuinely absent.
+        "getParent" => Some(Some(V::Ref(0))),
+        "isChild" => Some(Some(V::I32(0))),
         "getLayoutInflater" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,
