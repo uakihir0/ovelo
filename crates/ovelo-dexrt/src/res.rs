@@ -4468,6 +4468,26 @@ mod tint_style_probe {
                 }
             }
         }
+        // cont.1219b: scan every vector path for fillColor/strokeColor
+        // REFERENCE values (?attr or @color) — hypothesis: copy/eye glyphs
+        // should resolve amber through their fills without any view tint.
+        let mut nref = 0u32;
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.name == "vector") { continue }
+            for e in els.iter().filter(|e| e.name == "path") {
+                for an in ["fillColor", "strokeColor"] {
+                    if let Some(v) = e.android(an) {
+                        let isref = matches!(v, ovelo_apk::manifest::Value::Reference(_) | ovelo_apk::manifest::Value::Other { data_type: 1 | 2, .. });
+                        if isref && nref < 14 {
+                            nref += 1;
+                            eprintln!("[tsp] vecfill {id:#x} {:?} {an}={:?}", res.entry_name(id), v);
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("[tsp] vecfill total-ref-scan-done");
         for style in [0x7f120137u32, 0x7f12013a] {
             eprintln!("[tsp] style {style:#x} name={:?}", res.entry_name(style));
             // colorControlNormal / colorAccent theme resolution — the
