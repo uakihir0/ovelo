@@ -2062,7 +2062,24 @@ impl GuestUi {
                                 let mut top: Vec<_> = histo.into_iter().collect();
                                 top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
                                 let dom = top.first().map(|((r, g, b), n)| format!(" dom#{r:02x}{g:02x}{b:02x}x{n}")).unwrap_or_default();
-                                format!(" img={} bmp{bw}x{bh}#{:x} opaque{opaque}/{total} nzalpha{nonzero_alpha} white{white_opaque}{dom}", dcls.rsplit('/').next().unwrap_or(&dcls), std::rc::Rc::as_ptr(&px) as usize)
+                                // cont.1250: ASCII-art alpha map for small
+                                // bitmaps — identifies WHAT glyph a bitmap
+                                // carries (arrow vs pencil vs circle) when
+                                // statistics alone can't distinguish them.
+                                let art = if bw <= 48 && bh <= 48 && bw > 0 && bh > 0 {
+                                    let mut out = String::new();
+                                    for y in 0..bh as usize {
+                                        out.push_str(" |");
+                                        for x in 0..bw as usize {
+                                            let a = px[(y * bw as usize + x) * 4 + 3];
+                                            out.push(if a > 200 { '#' } else if a > 80 { '+' } else if a > 20 { '.' } else { ' ' });
+                                        }
+                                    }
+                                    out
+                                } else {
+                                    String::new()
+                                };
+                                format!(" img={} bmp{bw}x{bh}#{:x} opaque{opaque}/{total} nzalpha{nonzero_alpha} white{white_opaque}{dom}{art}", dcls.rsplit('/').next().unwrap_or(&dcls), std::rc::Rc::as_ptr(&px) as usize)
                             }
                             None => format!(" img={} nobmp", dcls.rsplit('/').next().unwrap_or(&dcls)),
                         }
