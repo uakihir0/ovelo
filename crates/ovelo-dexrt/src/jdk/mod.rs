@@ -4935,6 +4935,33 @@ fn context_service_name(n: &str) -> &'static str {
 /// fields the guest reads before writing (`PackageInfo.versionCode`,
 /// `DisplayMetrics.density`, `Point.x`…).
 pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
+    // android.system.StructStat public final fields — the object carries
+    // the AOSP field order in a HostState::List (minted by Os.stat/lstat).
+    if owner == "Landroid/system/StructStat;" {
+        let idx = match name {
+            "st_dev" => 0usize,
+            "st_ino" => 1,
+            "st_mode" => 2,
+            "st_nlink" => 3,
+            "st_uid" => 4,
+            "st_gid" => 5,
+            "st_rdev" => 6,
+            "st_size" => 7,
+            "st_blksize" => 8,
+            "st_blocks" => 9,
+            "st_atime" => 10,
+            "st_mtime" => 11,
+            "st_ctime" => 12,
+            _ => return None,
+        };
+        return match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) => Some(l.get(idx).copied().unwrap_or(V::I64(0))),
+            _ => Some(V::I64(0)),
+        };
+    }
     match (owner, name) {
         ("Landroid/accounts/Account;", "name") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
@@ -7378,6 +7405,84 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             "addLogger" | "removeLogger" | "reset" | "readConfiguration" | "<init>" => None,
             _ => return None,
         });
+    }
+    if class == "Ljava/util/logging/LogRecord;" {
+        // java.util.logging.LogRecord — plain data holder. java-ported
+        // libraries build records then read them back through the
+        // formatter path; the stub surface lost every field (x34 each in
+        // wave153). Pseudo-keyed beans with AOSP defaults.
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        match name {
+            "<init>" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5101, v);
+                }
+                if let Some(v) = args.get(2).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5102, v);
+                }
+                return Some(None);
+            }
+            "setThrown" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5103, v);
+                }
+                return Some(None);
+            }
+            "getThrown" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5103).unwrap_or(V::Ref(0))));
+            }
+            "setSourceMethodName" | "setSourceClassName" | "setLoggerName" => {
+                let key = match name {
+                    "setSourceMethodName" => u32::MAX - 5104,
+                    "setSourceClassName" => u32::MAX - 5105,
+                    _ => u32::MAX - 5106,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, key, v);
+                }
+                return Some(None);
+            }
+            "getSourceMethodName" | "getSourceClassName" | "getLoggerName" => {
+                let key = match name {
+                    "getSourceMethodName" => u32::MAX - 5104,
+                    "getSourceClassName" => u32::MAX - 5105,
+                    _ => u32::MAX - 5106,
+                };
+                return Some(Some(pseudo_get(vm, h, key).unwrap_or(V::Ref(0))));
+            }
+            "getLevel" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5101).unwrap_or(V::Ref(0))));
+            }
+            "getMessage" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5102).unwrap_or(V::Ref(0))));
+            }
+            "setLevel" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5101, v);
+                }
+                return Some(None);
+            }
+            "setMessage" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5102, v);
+                }
+                return Some(None);
+            }
+            "getMillis" => return Some(Some(V::I64(0))),
+            "getSequenceNumber" => return Some(Some(V::I64(0))),
+            "getThreadID" => return Some(Some(V::I32(0))),
+            "setMillis" | "setSequenceNumber" | "setParameters"
+            | "setResourceBundle" | "setResourceBundleName" | "setThreadID" => {
+                return Some(None)
+            }
+            "getParameters" | "getResourceBundle" | "getResourceBundleName" => {
+                return Some(Some(V::Ref(0)))
+            }
+            _ => return None,
+        }
     }
     if class == "Ljava/util/logging/Logger;" {
         return Some(match name {
