@@ -26816,7 +26816,44 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
             let hit = frag_entries(vm, fm).into_iter().find(|f| {
                 crate::jdk::pseudo_get(vm, *f, P_FRAG_CONTAINER) == Some(V::I32(want))
             });
-            Some(Some(V::Ref(hit.unwrap_or(0))))
+            if let Some(h) = hit {
+                return Some(Some(V::Ref(h)));
+            }
+            // androidx FragmentManagerImpl is a DEX object — frag_entries
+            // (host List backing) is always empty for it. Static inflation
+            // pushes fragments into the store's dex lists and writes
+            // mFragmentId/mContainerId on the fragment itself, so walk
+            // the manager's object graph for the fragment list and match
+            // the dex-visible id fields (bmicalc populateData NPE leaf:
+            // findFragmentById returned null for a fragment that was
+            // verifiably inflated).
+            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                let nrefs = instance_refs_android(vm, fm).len();
+                eprintln!("[fragdbg] findById fm={} want={} refs={}", fm, want, nrefs);
+            }
+            let mut found = 0u32;
+            'outer: for store in instance_refs_android(vm, fm) {
+                for cand in instance_refs_android(vm, store) {
+                    let items: Vec<u32> = match vm.heap.get(cand) {
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.iter().filter_map(|v| match v {
+                            V::Ref(h) if *h != 0 => Some(*h),
+                            _ => None,
+                        }).collect(),
+                        _ => Vec::new(),
+                    };
+                    for f in items {
+                        let fid = vm.get_object_field(f, "Landroidx/fragment/app/Fragment;", "mFragmentId")
+                            .or_else(|| vm.get_object_field(f, "Landroidx/fragment/app/Fragment;", "mContainerId"));
+                        if let Some(V::I32(i)) = fid {
+                            if i == want {
+                                found = f;
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(V::Ref(found)))
         }
         "executePendingTransactions" => {
             let pending: Vec<u32> = std::mem::take(&mut vm.pending_frag_tx);
@@ -26830,6 +26867,19 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
         "getBackStackEntryCount" => Some(Some(V::I32(0))),
         "isDestroyed" | "isStateSaved" => Some(Some(V::I32(0))),
         _ => None,
+    }
+}
+
+fn instance_refs_android(vm: &Vm, h: u32) -> Vec<u32> {
+    match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields
+            .values()
+            .filter_map(|v| match v {
+                V::Ref(r) if *r != 0 => Some(*r),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 

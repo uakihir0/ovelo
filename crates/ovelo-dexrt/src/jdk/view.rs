@@ -12643,6 +12643,21 @@ fn push_fragment_unique(vm: &mut Vm, list: u32, frag: u32) -> bool {
 /// covers R8 class merging/renaming by looking for the store shape (a
 /// small object holding both a List and a HashMap-like object).
 fn register_static_fragment(vm: &mut Vm, manager: u32, frag: u32) -> bool {
+    // Old androidx (fragment 1.0/1.1) keeps the fragment list DIRECTLY
+    // on the manager as `mAdded: ArrayList` — and the dex
+    // findFragmentById iterates exactly that field first
+    // (bmicalc: fragments verifiably inflated yet findFragmentById
+    // returned null because registration landed in a discovery-walked
+    // wrong list). Push there before any heuristic digging.
+    if let Some(V::Ref(added)) = vm.get_object_field(
+        manager,
+        "Landroidx/fragment/app/FragmentManagerImpl;",
+        "mAdded",
+    ) {
+        if push_fragment_unique(vm, added, frag) {
+            return true;
+        }
+    }
     if let Some(V::Ref(store)) = vm.get_object_field(
         manager,
         "Landroidx/fragment/app/FragmentManagerImpl;",
@@ -12794,7 +12809,10 @@ fn inflate_static_fragment(
             "Landroidx/fragment/app/FragmentManagerImpl;",
             V::Ref(manager),
         );
-        register_static_fragment(vm, manager, frag);
+        let pushed = register_static_fragment(vm, manager, frag);
+        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            eprintln!("[fragdbg] register static mgr={} frag={} pushed={}", manager, frag, pushed);
+        }
     }
 
     if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, fdesc, "mChildFragmentManager") {
