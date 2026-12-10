@@ -3941,8 +3941,15 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
             continue;
         }
         let cd = class_of(vm, cur);
+        if crate::dbg_flag("OVELO_IMGDBG2") && depth <= 2 {
+            eprintln!("[dextint] walk depth{depth} {cd}");
+        }
         if cd.contains("ColorStateList") {
-            if let Some(cv) = super::android::color_state_list_resting_color(vm, h) {
+            let resolved = super::android::color_state_list_resting_color(vm, h);
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                eprintln!("[dextint] csl h{h} -> {resolved:?}");
+            }
+            if let Some(cv) = resolved {
                 let u = i32v(cv) as u32;
                 if u != 0 && u != 0xffff_ffff {
                     return Some(u);
