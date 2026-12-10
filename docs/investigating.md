@@ -15188,3 +15188,30 @@ first offer is large and a later pass shrinks it, the shrink-write is
 the bug lane. NOTE the credential CoordinatorLayout layout_height is
 data_type 5 data 1 (0dp — the ConstraintLayout match-constraint idiom)
 — verify host measure honors the constraint-solve height for it.
+
+## cont.1132 — measdbg DECISIVE: the UNSPECIFIED first-pass itself returns 64
+
+kpfn75 spec sequence for the entry screen: CoordinatorLayout EXACTLY
+780 (correct full screen); AppBarLayout height UNSPECIFIED (correct —
+wrap content); then CollapsingToolbarLayout measured TWICE per pass:
+first UNSPECIFIED 0x0, then AT_MOST 64 (0x40000040). THE AT_MOST-64
+re-measure is the AppBar's second pass at its own resolved height —
+meaning the AppBar resolved to 64 because the CTL's UNSPECIFIED
+intrinsic measure ALREADY answered 64. The circular-offer theory is
+DEAD: the offer chain is correct. The bug is inside the first-pass
+intrinsic measure of the CTL content: LinearLayout-2131297201 should
+floor at minHeight 180dp + toolbar and yield ~244, but the chain
+returns 64 (bare toolbar). Prime suspects in order: (1) LinearLayout
+is an android.framework class — HOST-implemented, not dex — and the
+host LinearLayout measure may not apply the minHeight floor (note:
+jdk/view.rs:15757 reads `_suggested_min_h` and never uses it — the
+leaf fallback drops the floor on the floor!); (2) the wrap ImageView's
+vector src intrinsic size may resolve to 0, zeroing content height
+(but the 180 minHeight floor should still apply — so (1) is the prime
+lane); (3) the CTL dex onMeasure reads children measured dims before
+they are written. CONCRETE NEXT FIX: apply the suggested-minimum floor
+in the host measure paths — leaf fallback first (use the already
+computed _suggested_min_w/h), then audit the host LinearLayout/Frame
+Layout measure implementations for the same floor. Failing-first pin:
+static minHeight decode probe exists (46081=180dp); runtime verification
+via kp probe — entry AppBar should reach ~244+.
