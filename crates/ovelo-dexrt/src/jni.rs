@@ -1916,6 +1916,15 @@ fn static_get_v(_clazz: u64, id: u64) -> V {
             };
             return crate::jdk::jstr(&mut v, service);
         }
+        // Host-implemented classes carry real static state the generic
+        // stub must not invent: primitive-wrapper TYPE fields are the
+        // primitive Class mirrors (jnidispatch's core-ID probing reads
+        // Void.TYPE first and aborts JNI_OnLoad when the value is a
+        // garbage stub), charset/byte-order singletons likewise. Serve
+        // the host static table before falling back to stub objects.
+        if let Some(val) = crate::jdk::sfield(&mut v, &owner, &name, &sig) {
+            return val;
+        }
         if sig.starts_with("()") || sig.starts_with('L') {
             return crate::jdk::stub_ret(&mut v, &sig);
         }
@@ -3021,6 +3030,43 @@ fn virtual_jni_builtin_throw_becomes_pending_exception() {
             matches!(v.heap.get(pending), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/StringIndexOutOfBoundsException;"),
             "pending exception keeps the builtin throwable object"
         );
+    });
+}
+
+#[test]
+fn named_static_void_type_serves_primitive_class_mirror() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        v.jni_named_fields.push((
+            "Ljava/lang/Void;".into(),
+            "TYPE".into(),
+            "Ljava/lang/Class;".into(),
+        ));
+        let idx = (v.jni_named_fields.len() - 1) as u64;
+        v.jni_fids.push(GX_NAMED | idx);
+        let fid = v.jni_fids.len() as u64;
+        drop(v);
+        let got = static_get_v(0, fid);
+        let v = vm();
+        let V::Ref(h) = got else { panic!("TYPE must be a class object ref") };
+        assert_ne!(h, 0);
+        // The primitive void class mirror carries the "V" descriptor —
+        // jnidispatch's core-ID init aborts JNI_OnLoad outright when this
+        // read returns a generic stub object instead.
+        let desc = crate::jdk::class_desc_of(&v, h);
+        assert_eq!(desc.as_deref(), Some("V"), "Void.TYPE is the void primitive class");
     });
 }
 
