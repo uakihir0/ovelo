@@ -4132,6 +4132,11 @@ fn image_pixels_at(
                     });
                 direct_field.or(via_state).and_then(|bm| {
                     if matches!(bm, V::Ref(bh) if bh != 0) {
+                        if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+                            if let V::Ref(bh) = bm {
+                                eprintln!("[img2] bdcontract h{h} mBitmap=h{bh}");
+                            }
+                        }
                         super::android::bitmap_pixels(vm, bm)
                     } else {
                         None
