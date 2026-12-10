@@ -16810,3 +16810,12 @@ background-dispatch items: set_background_drawable_aliases_set_background
 and getbackground_materializes_inflation_background_attr already pin
 the alias + materialization chain (cont.953 vintage) — no duplicate
 tests added. 591 unit tests green.
+
+## cont.1071 — queue item closure: ?attr gaps from cont.957 already CLOSED
+
+The cont.957 entry itself resolved both color=None cases as legitimate
+behavior (actionBarItemBackground is a ripple drawable, not a color;
+background_item_selection is an XML selector without flat fill) and
+struck the hypothesis family. The kicker queue's "confirm/close the
+?attr gaps" item is therefore already answered by the existing record —
+no further work needed, CLOSED here for the ledger.
