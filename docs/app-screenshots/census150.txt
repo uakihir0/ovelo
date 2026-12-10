@@ -1,0 +1,24 @@
+com.anysoftkeyboard.languagepack.danish 1033
+fr.gaulupeau.apps.InThePoche 285
+com.noto 182
+ru.hyst329.openfool 211
+com.ghisguth.sun 206
+com.kaeruct.gotosleep 303
+eu.imouto.hupl 864
+com.kaz.midnight 584
+org.kknickkk.spider 269
+com.github.mkalmousli.floating_mute 1318
+dev.patri9ck.a2ln 501 wizard-unlocked
+de.kaffeemitkoffein.feinstaubwidget 21082
+com.github.vgaj.proxy 271
+page.ooooo.geoshare 1290
+background.work.around 469
+com.quaap.launchtime 0
+com.nima.openbooksdownloader 216
+io.anuke.mindustry 556
+org.og8.a1tox 1047
+eu.veldsoft.fish.rings 5899
+de.j4velin.wifiAutoOff 253
+com.simpledecredwidget 263
+com.guillaumepayet.remotenumpad 914
+home.wyoming_android_tts.indigane 267

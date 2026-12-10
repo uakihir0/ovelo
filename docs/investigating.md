@@ -15263,3 +15263,15 @@ solid amber where production is green-circle + white-key + amber-slash
 (layering/tint lane); the entry letter "N" draws below the circle
 instead of inside it; field value "u" crowds its label; bottom-bar
 center icons washed faint; toolbar icons thin/light.
+||||||| aed45352
+
+cont.5517 — EDL animator verdict: crash leaf fixed, collapse is measure-lane:
+  AnimatorListenerAdapter host_supers now carries both listener interface
+  edges — net.xtlive.EDL.Dashboard's ClassCastException is GONE (zero
+  uncaught, full lifecycle, no stubs) yet still 273 colors: the content
+  collapse is the silent measure/composition family (monocles.chat,
+  shelfly, poetassistant, mobilizon). The check-cast leaf itself is
+  verified fixed. The dex class extends the framework adapter rather
+  than implementing the interface directly — the first fix attempt
+  (interface edges alone) could not cover that path; the adapter edge
+  was the missing link.

@@ -1,0 +1,24 @@
+de.cryptobitch.muelli.barcodegen 264
+org.surrel.facebooknotifications 272
+org.softcatala.traductor 564
+com.example.muzei.muzeiapod 266
+io.github.smailzhu.ibeacontasker 271
+de.qwerty287.ftpclient 455
+com.anysoftkeyboard.languagepack.basque 333
+nabu.iris.keyboard 244
+com.tananaev.logcat 444
+com.woefe.shoppinglist 217
+com.maltaisn.notes.sync 238
+com.trikset.gamepad2 429
+eu.webdragon.storygame 741
+net.toload.main.hd 267
+com.tss.android 0
+io.github.rinoprogram.audiovisualizer 4422
+ro.bucharest.transit 2210
+io.github.yawnoc.strokeinput 1041
+io.github.probecat.airplanescheduler 687
+net.gitsaibot.af 6139
+com.thirumalai.calllimiter 823 wizard-unlocked
+ac.robinson.mediaphone 268
+info.metadude.android.divoc.schedule 465
+simple.reboot.com 213

@@ -1616,6 +1616,7 @@ pub(crate) fn call(
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
             | "setUseCaches"
+            | "setIfModifiedSince"
             | "setInstanceFollowRedirects" => Some(None),
             // follow-redirects defaults true per the URLConnection
             // contract; the runtime's own fetch follows them regardless.

@@ -55,3 +55,11 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - [xyz.blorpblorp.app](xyz.blorpblorp.app.png)
 - com.destructo.botox.png — wave147 truth comparison
 - com.agatamessina.quandointv.png — wave147 truth comparison
+- com.cax.pmk.ext.png — wave148/149 truth comparison
+- com.trikset.gamepad2.png — wave148/149 truth comparison
+- ro.bucharest.transit.png — wave148/149 truth comparison
+- net.gitsaibot.af.png — wave148/149 truth comparison
+- com.trikset.gamepad2 wave149: diff=0.237 ref_cov=0.718 cap_cov=0.082
+- net.gitsaibot.af wave149: diff=0.448 ref_cov=0.599 cap_cov=0.721
+- ro.bucharest.transit wave149: diff=0.147 ref_cov=0.230 cap_cov=0.722
+- de.kaffeemitkoffein.feinstaubwidget wave150: diff=0.178 ref_cov=0.854 cap_cov=0.665

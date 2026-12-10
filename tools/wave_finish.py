@@ -83,3 +83,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+    try:
+        subprocess.run(["python3", "tools/truth_wave.py", sys.argv[1]], timeout=600)
+    except Exception:
+        pass
