@@ -21393,3 +21393,48 @@ toolbar machinery resets correctly.
 Also observed: the second session's menu contains four adds including
 the paste-id slot, consistent with the clipboard now holding content —
 clipboard state propagates into menu construction.
+
+## cont.871 — framework string table was fabricated contiguous: real root of empty/mislabeled menu items
+
+The empty-label oddity from cont.868/869 (SelectAll extracting empty,
+the first item "Paste"-labeled-with-cut-id) is fully solved, and the
+root cause is not in compose or extraction at all: ovelo's framework
+string fallback table in res.rs `string_of` assigned android.R.string
+ids as a fabricated contiguous run (cut@0002, paste@0003, selectAll@0004,
+then invented Share/Yes/No/Undo/Redo at 0005-0009). The real AOSP ids
+(verified against the API reference) are NOT contiguous:
+
+```
+cancel 0000   copy 0001   copyUrl 0002   cut 0003
+no 0009       ok 000a     paste 000b     search_go 000c
+selectAll 000d            paste_as_plain_text 0019   autofill 001a
+```
+
+Every observed anomaly falls out of this one table:
+
+- dex asks cut@0003 → table said "Paste" → the Cut item rendered as
+  "Paste" (the cont.868 "id/label mismatch" — there never was a key or
+  extraction mismatch, the string content itself was wrong)
+- dex asks paste@000b / selectAll@000d / autofill@001a → no table
+  entries → "" → empty labels → actionmode_show skipped the items →
+  THE WHOLE CURSOR PASTE MENU never rendered (items empty → early
+  return) — this was the real blocker behind the paste e2e, not any
+  click-path or session defect
+- copy@0001 → "Copy" correct by coincidence (ids happen to agree)
+
+TRACE_FIELD on TextContextMenuItem.label was the decisive experiment:
+the constructor itself received the empty/wrong strings, proving the
+corruption was upstream in resource resolution, not in menu storage
+or extraction. The low handle Ref(413) seen for the empty labels is
+the shared empty-string instance.
+
+Fixed the table to the verified AOSP values. Post-fix probe: selection
+menu reads exactly Cut/Copy/Select all, cursor menu Paste/Select
+all/Autofill — matching AOSP truth.
+
+Second fix in the same vein: the cursor content rect is legitimately
+zero-WIDTH (cl==cr), and actionmode_show treated `cr <= cl` as
+degenerate, throwing the paste strip to a window-center fallback far
+from the cursor. A zero-width rect is the cursor — the strip must
+center on it (AOSP insertion-menu behavior). Now only inverted or
+all-zero rects take the fallback.

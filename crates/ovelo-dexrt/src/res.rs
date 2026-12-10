@@ -583,18 +583,24 @@ impl ApkResources {
     pub fn string_of(&self, res_id: u32) -> Option<&str> {
         // Framework strings are not packaged into app arsc tables. Keep
         // the common action labels used by `@android:string/...` XML refs.
+        // Ids are the real android.R.string constants from AOSP
+        // public.xml (verified against the API reference, cont.871) —
+        // they are NOT contiguous: paste is 000b, selectAll 000d. A
+        // fabricated contiguous table here mislabeled every text-editing
+        // menu item (cut resolved to "Paste") and starved paste/selectAll
+        // to empty labels, which also killed the cursor paste menu.
         match res_id {
             0x0104_0000 => return Some("Cancel"),
             0x0104_0001 => return Some("Copy"),
-            0x0104_0002 => return Some("Cut"),
-            0x0104_0003 => return Some("Paste"),
-            0x0104_0004 => return Some("Select all"),
-            0x0104_0005 => return Some("Share"),
-            0x0104_0006 => return Some("Yes"),
-            0x0104_0007 => return Some("No"),
-            0x0104_0008 => return Some("Undo"),
-            0x0104_0009 => return Some("Redo"),
+            0x0104_0002 => return Some("Copy URL"),
+            0x0104_0003 => return Some("Cut"),
+            0x0104_0009 => return Some("No"),
             0x0104_000a => return Some("OK"),
+            0x0104_000b => return Some("Paste"),
+            0x0104_000c => return Some("Search"),
+            0x0104_000d => return Some("Select all"),
+            0x0104_0019 => return Some("Paste as plain text"),
+            0x0104_001a => return Some("Autofill"),
             _ => {}
         }
         let mut cur = res_id;
