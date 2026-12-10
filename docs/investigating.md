@@ -14385,3 +14385,13 @@ cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vec
   0xFFFD_FF33 (concurrent-session merge collision) — every render-target
   canvas bitmap tagging also wrote tint=1 and vice versa. Moved
   P_TINT_COLOR to free slot 0xFFFD_FF5A. 570+1 green.
+- kpfn11/kpfn12 evidence committed: toolbar icons now tinted dark
+  (fallback fix verified); row copy/visibility icons still pale — the
+  dex side may not call setTintList on those drawables at all, or the
+  ColorStateList resting color resolves white. Next exact step:
+  OPSDBG tintset trace grep for the row-button drawable handles; if no
+  setTintList fires, real Android's tint for these icons must come from
+  the ImageSpan/compound lane or KeePassDX applies icon tint via code
+  on the ImageView — then check whether pseudo P_IMAGE on those buttons
+  is the selector (Ref) whose resting-state white raster needs
+  state-list-aware resolution.
