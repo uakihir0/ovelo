@@ -14941,3 +14941,15 @@ bean landed; next lanes per queue: CTL expanded-title first-glyph +
 toolbar title width compression (text-measure family), entry-icon
 letter/circle composition, FragmentManagerViewModel NPE lane choice
 (cont.1143), OTP ring color, 96x96 silhouette, URI overlap.
+
+## cont.1145 — stub-mine beans landed: Linkify.addLinks, isHovered, getLetterSpacing, cursor/dropdown drawables
+
+kpfn80 stubdbg mine results and actions: Linkify.addLinks (x12) now
+host-answered false-no-mutation (link rendering is a deeper lane);
+isHovered=false, getLetterSpacing=0.0, getTextCursorDrawable/
+getDropDownBackground=null beans landed in the view dispatch. 600
+tests green. Remaining mine items: NestedScrollView stub-shell x56
+(needs lane reading — likely shell instances not method gaps),
+PasswordTransformationMethod.getInstance x3 stub hits (yet passwords
+DO render masked — verify whether the stub is a fallback path or a
+real gap), EditText.requestFocusFromTouch x4.

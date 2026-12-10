@@ -9510,6 +9510,15 @@ pub(crate) fn call(
         | "isImportantForAccessibility" => Some(Some(V::I32(1))),
         "hasWindowFocus" => Some(Some(V::I32(view_has_window_focus(vm, this) as i32))),
         "isEnabled" => Some(Some(V::I32(view_enabled_state(vm, this) as i32))),
+        // Small framework beans surfaced by the KeePassDX stub mine
+        // (cont.1144): hover state is a mouse-here concern — never true
+        // in this runtime; letter spacing defaults to zero; the cursor
+        // drawable / dropdown background are framework-drawable lookups
+        // this runtime does not materialize — null answers match a
+        // theme without explicit cursor resources.
+        "isHovered" => Some(Some(V::I32(0))),
+        "getLetterSpacing" => Some(Some(V::F32(0.0))),
+        "getTextCursorDrawable" | "getDropDownBackground" => Some(Some(V::Ref(0))),
         "isFocusable" => Some(Some(pseudo_get(vm, this, P_FOCUSABLE).unwrap_or(V::I32(1)))),
         "isFocusableInTouchMode" => {
             Some(Some(pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1))))
