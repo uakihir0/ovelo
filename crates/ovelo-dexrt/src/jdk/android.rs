@@ -3147,6 +3147,7 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/widget/Toast;" {
         match name {
+            "getView" => Some(Some(V::Ref(0))),
             "makeText" => Some(Some(view::toast_make(vm, args))),
             "show" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
@@ -3489,6 +3490,17 @@ pub(crate) fn call(
             "getVibratorIds" => Some(Some(vm.alloc_array("I", Vec::new()))),
             "cancel" => Some(None),
             _ => return Ok(None),
+        }
+    } else if class == "Landroid/location/LocationManager;" {
+        match name {
+            // One passive network-backed provider exists conceptually;
+            // gps is the honest best-provider name apps branch on, and
+            // status listeners simply never fire without hardware.
+            "getBestProvider" => Some(Some(jstr(vm, "gps"))),
+            "addGpsStatusListener" | "addNmeaListener" => Some(Some(V::I32(0))),
+            "isProviderEnabled" => Some(Some(V::I32(0))),
+            "getLastKnownLocation" | "getLastLocation" => Some(Some(V::Ref(0))),
+            _ => None,
         }
     } else if class == "Landroid/telephony/SubscriptionManager;" {
         // NOTE: TelephonyManager is deliberately NOT in this gate — it
@@ -4406,6 +4418,9 @@ pub(crate) fn call(
         // `maxSize <= 0` before image fetching even starts.
         match name {
             "getMemoryClass" => Some(Some(V::I32(256))),
+            // No other processes exist to kill — silently succeed; the
+            // caller's contract is best-effort cleanup.
+            "killBackgroundProcesses" | "clearApplicationUserData" => Some(None),
             // A desktop window exposes a normal touchscreen-capable
             // configuration rather than leaving all input bits zero.
             // Field readers resolve through dex field ids, so write the
@@ -26872,6 +26887,49 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getFragmentManager" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_MANAGER).unwrap_or(V::Ref(0)),
         )),
+        // Fragment-level findPreference mirrors the activity-level one:
+        // the XML resource id is already keyed on the receiver by the
+        // add/setPreferencesFromResource arm below.
+        "findPreference" => {
+            let frag = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let want = args
+                .get(1)
+                .copied()
+                .map(|v| crate::jdk::cs_text_arg(vm, v))
+                .unwrap_or_default();
+            let mut out = V::Ref(0);
+            if !want.is_empty() {
+                if let Some(V::I32(id)) = crate::jdk::pseudo_get(vm, frag, P_FRAG_PREF_XML) {
+                    if let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(id as u32)) {
+                        let declared = doc.iter().any(|el| {
+                            el.name.ends_with("Preference")
+                                && el.android("key")
+                                    .and_then(|v| pref_text_value(vm, v))
+                                    .map(|k| k == want)
+                                    .unwrap_or(false)
+                        });
+                        if declared {
+                            let pref = host(vm, "Landroid/preference/Preference;", HostState::Empty);
+                            if let V::Ref(ph) = pref {
+                                let key_v = jstr(vm, &want);
+                                pseudo_set(vm, ph, P_PREF_KEY, key_v);
+                            }
+                            out = pref;
+                        }
+                    }
+                }
+            }
+            Some(Some(out))
+        }
+        // Menu lifecycle base implementations are no-op voids — the
+        // guest override chain calls super and must not unresolve.
+        "onCreateOptionsMenu" | "onPrepareOptionsMenu" | "onDestroyOptionsMenu" => Some(None),
+        // boolean-shaped selection callbacks — the super implementation
+        // answers false (event not consumed).
+        "onOptionsItemSelected" | "onContextItemSelected" => Some(Some(V::I32(0))),
         "addPreferencesFromResource" | "setPreferencesFromResource" => {
             // Legacy PreferenceFragment: capture the XML res id; the
             // fragment attach path materializes it when onCreateView
