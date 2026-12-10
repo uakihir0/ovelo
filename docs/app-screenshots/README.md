@@ -401,3 +401,6 @@ bisected instead of rediscovered.
 | `xyz.cmcdaniel.localcrop` | 2026-12-10 | `cdf9c08f` | dense 1477 colors (assets/xyz.cmcdaniel.localcrop-wave159-cdf9c08f.png) |
 | `com.yeapguy.volumescroll` | 2026-12-10 | `cdf9c08f` | dense 1435 colors (assets/com.yeapguy.volumescroll-wave159-cdf9c08f.png) |
 | `com.dede.android_eggs` | 2026-12-10 | `cdf9c08f` | dense 1094 colors (assets/com.dede.android_eggs-wave159-cdf9c08f.png) |
+| `io.github.jens_3.socialdeductiongame` | 2026-12-10 | `6238cb36` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave160-6238cb36.png) |
+| `com.easyfitness` | 2026-12-10 | `6238cb36` | dense 9713 colors (assets/com.easyfitness-wave160-6238cb36.png) |
+| `com.halftab.breakthrough` | 2026-12-10 | `6238cb36` | dense 2276 colors (assets/com.halftab.breakthrough-wave160-6238cb36.png) |
