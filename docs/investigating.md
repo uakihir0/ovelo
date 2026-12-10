@@ -15663,3 +15663,21 @@ dex inflation — TypedArray getColor of direct #FFFFFF values).
   expansion (or the reverse), the correctly-adopted bitmaps never show.
   This converges with the title-duplicate crossfade lane — both are the
   missing expansion-fraction/alpha wiring (no OnOffsetChanged at all).
+
+## cont.1178 — structure correction: the amber circle IS the expanded icon
+
+treedbg parent chain: the 32x32 amber-circle ImageView sits inside the
+expanded header LinearLayout (0,0,360,180) at centered frame (164,68)-
+(196,100) — NOT in the toolbar row. So the visible artifact IS the
+expanded icon itself, at wrong SIZE (32x32 vs production-large) and with
+the key glyph invisible. All ancestors vis=1 — no visibility zeroing
+(alpha not yet ruled out; treedbg prints no alpha). The 79x96 white-flood
+ImageView at (96,0) is a SECOND icon-ish view in the same header; its
+uniform-white bitmap is suppressed from adoption by the
+uniform_rounded_silhouette filter — that is why no white square paints
+(filter works as designed; the content bug is upstream in generation).
+Open lane ranking: (1) why the expanded icon measures 32x32 instead of
+large; (2) glyph black-not-white fill resolution in dex-side
+VectorDrawableCompat inflation; (3) glyph draw even at black not visible
+inside the circle despite correct adoption+ordering — alpha probe needed
+(treedbg alpha print would settle it cheaply).
