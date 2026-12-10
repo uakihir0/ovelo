@@ -3398,6 +3398,7 @@ pub(crate) fn call(
     } else if class == "Landroid/text/method/LinkMovementMethod;"
         || class == "Landroid/text/method/ScrollingMovementMethod;"
         || class == "Landroid/text/method/ArrowKeyMovementMethod;"
+        || class == "Landroid/text/method/PasswordTransformationMethod;"
     {
         match name {
             // The host selection/movement behavior is structural (click
@@ -8464,7 +8465,7 @@ pub(crate) fn call(
             }
             "setDuration" | "setStartDelay" | "setRepeatCount" | "setRepeatMode"
             | "setFloatValues" | "setIntValues" | "setObjectValues" | "setValues"
-            | "setPropertyName" | "setTarget" | "setEvaluator" => {
+            | "setPropertyName" | "setTarget" | "setEvaluator" | "setAutoCancel" => {
                 if let Some(V::Ref(this)) = args.first() {
                     // Extract before taking the mutable entry borrow.
                     let target_v = if name == "setTarget" {

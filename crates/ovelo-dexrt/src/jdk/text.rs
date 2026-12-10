@@ -730,6 +730,15 @@ pub(crate) fn call(
             })),
             _ => None,
         }),
+        "Landroid/text/util/Linkify;" => Ok(match name {
+            // Linkify mutates the spannable in place adding URL spans;
+            // the boolean answer reports whether anything was linked.
+            // KeePassDX calls it on every entry field — a false answer
+            // with no mutation is the correct result for text without
+            // links, and link rendering is a deeper lane either way.
+            "addLinks" => Some(Some(V::I32(0))),
+            _ => None,
+        }),
         "Landroid/text/TextDirectionHeuristic;" | "Landroid/text/TextDirectionHeuristics;" => {
             // The heuristics are opaque framework singletons (minted by
             // sfield with the field name in StrBuf). isRtl implements the
