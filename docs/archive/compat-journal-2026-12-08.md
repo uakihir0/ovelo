@@ -21366,3 +21366,30 @@ action mode follows. This blocks the copy→paste end-to-end verification
 session close — the selection/handle machinery may not reset. Recorded
 as the next selection-investigation leaf; the toolbar implementation
 itself is verified correct up through click dispatch.
+
+## cont.870 — re-selection leaf REFUTED: copy→close→re-select chain works end-to-end
+
+POPDBG-instrumented probe (k9-resel3, finish/setPrimaryClip arms newly
+instrumented for the occasion) gives the decisive lifecycle ordering
+for a longpress→copy-tap→longpress sequence:
+
+```
+startActionMode create=true    ← first longpress raises the toolbar
+setPrimaryClip                 ← Copy tap dispatches, clipboard write lands
+actionmode finish              ← compose closes the session; strip torn down
+startActionMode create=true    ← SECOND longpress re-selects and re-opens
+```
+
+The cont.869 "re-selection leaf" was a harness artifact: in the earlier
+probe the copy tap at (143,376) intermittently MISSED the strip row
+(timing variance in how long the strip takes to lay out), so the first
+session never closed and the second longpress's behavior could not be
+distinguished. With a longer settle wait the tap lands and the whole
+chain — select, copy to clipboard, session close, re-select — executes
+exactly as AOSP would. The touch events for the second longpress were
+always reaching the AndroidComposeView (touchdbg); the selection and
+toolbar machinery resets correctly.
+
+Also observed: the second session's menu contains four adds including
+the paste-id slot, consistent with the clipboard now holding content —
+clipboard state propagates into menu construction.
