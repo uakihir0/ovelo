@@ -73,3 +73,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.wikipedia wave158: diff=0.261 ref_cov=0.636 cap_cov=0.288
 - com.yeapguy.volumescroll wave159: diff=0.279 ref_cov=0.135 cap_cov=0.453
 - xyz.cmcdaniel.localcrop wave159: diff=0.315 ref_cov=0.598 cap_cov=0.712
+- org.secuso.privacyfriendlyboardgameclock wave161: diff=0.482 ref_cov=0.354 cap_cov=0.587
+- tech.techlore.plexus wave161: diff=0.471 ref_cov=0.361 cap_cov=0.378

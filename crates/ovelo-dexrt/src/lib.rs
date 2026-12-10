@@ -1146,6 +1146,7 @@ pub struct Vm {
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
+    pub(crate) hostfb_depth: u32,
     /// Active Compose measure/layout calls, keyed by receiver and method.
     /// The runtime's cooperative scheduling can otherwise re-enter the
     /// same measure pass in orders that cannot occur on Android's
@@ -1864,6 +1865,7 @@ impl Vm {
             vto_predraw: HashMap::new(),
             draining: false,
             park_depth: 0,
+            hostfb_depth: 0,
             invoke_drain_inhibit: 0,
             compose_measure_active: Vec::new(),
             measure_active: Vec::new(),
@@ -3553,12 +3555,25 @@ impl Vm {
             // invoking `SQLiteDatabase.rawQuery` through a host-callback
             // boundary) must fall through to the host surface rather
             // than silent-null, exactly like `call_virtual` already does.
+            // — but ONLY for host-backed receivers: a dex instance's
+            // resolution failure means the method is genuinely absent
+            // (an optional callback), and routing its dex descriptor
+            // into the host surface re-enters virtual dispatch through
+            // the loose `ends_with` gates and recurses to a stack
+            // overflow (com.dtsykunov.pause regression).
+            let host_backed = matches!(self.heap.get(this), Some(Obj::Host { .. }));
             let desc = jdk::class_of(self, V::Ref(this));
-            if desc != "Ljava/lang/Object;" {
+            if host_backed && desc != "Ljava/lang/Object;" && self.hostfb_depth == 0 {
+                if crate::dbg_flag("OVELO_RESMISS") {
+                    eprintln!("[hostfb] {desc}.{name}");
+                }
                 let mut a = Vec::with_capacity(args.len() + 1);
                 a.push(V::Ref(this));
                 a.extend_from_slice(args);
-                let r = match jdk::call(self, &desc, name, "", &a) {
+                self.hostfb_depth += 1;
+                let r = jdk::call(self, &desc, name, "", &a);
+                self.hostfb_depth -= 1;
+                let r = match r {
                     Ok(r) => r,
                     Err(E::Vm(v)) => return Err(E::Vm(v)),
                     Err(E::Throw(t)) => {

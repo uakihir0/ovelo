@@ -1,0 +1,24 @@
+com.dtsykunov.pause 0
+org.schabi.kiba 1227 wizard-unlocked
+com.chemistry.admin.chemistrylab 1205 wizard-unlocked
+life.furrer.l9 417
+org.secuso.privacyfriendlyboardgameclock 781
+com.farmerbb.secondscreen.free 251
+com.fr3ts0n.stagefever 271
+tech.techlore.plexus 498
+x653.bullseye 9568
+cloud.valetudo.companion 829 wizard-unlocked
+xyz.apiote.bimba.czwek 343
+me.zhanghai.android.textselectionwebsearch 0
+org.transdroid.search 441
+com.autismprime.animationmaker 265
+org.bitbucket.watashi564.combapp 368
+im.fdx.v2ex 344
+no.falkp.vario 412
+com.nbossard.packlist 441 wizard-unlocked
+androdns.android.leetdreams.ch.androdns 299 wizard-unlocked
+com.vecturagames.android.app.passwordgenerator 457
+com.anysoftkeyboard.languagepack.sardinian 1199 wizard-unlocked
+horse.amazin.my.stratum0.statuswidget 265
+io.github.domi04151309.alwayson 580 wizard-unlocked
+de.mathfactory.mooltifill 254
