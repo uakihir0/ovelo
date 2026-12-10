@@ -15961,3 +15961,21 @@ tints resolving to the default on-surface color instead of the amber
 accent — check whether the tint resolution reads the app theme at all
 (the app theme is a dark-overlay variant in night mode; if tint lookup
 falls to a framework default the accent is lost).
+
+## cont.1191 — tint lane exonerated: resolution chain correct, divergence is theme-variant selection
+
+keepass_control_normal_probe: the copy-icon tint attr is colorOnSurface
+(0x7f040117), which the app theme resolves to color resource
+forest_theme_light_onSurface; framework colorControlNormal (0x1010098)
+hops to the same app attr. The nightmode probe's e2e3dd is a dark-theme
+onSurface near-white — the resolution chain itself works as designed.
+Production's amber copy icons therefore do NOT come from this tint attr
+at all (colorOnSurface is never amber in material themes) — either the
+production device runs a different KeePassDX theme variant/setting, or
+the amber accents flow through a different lane (custom tinting logic
+in dex). The icon tint lane is exonerated as a bug family; chasing the
+amber further is theme-variant-selection territory with low certainty —
+deprioritized. Better-value remaining queue items: CTL expansion/
+measure-collapse (still the root of the compressed-header family —
+including why production's expanded header with large icon doesn't
+materialize), title duplication, 96x96 white-flood generation site.

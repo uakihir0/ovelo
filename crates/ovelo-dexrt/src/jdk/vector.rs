@@ -2472,6 +2472,39 @@ mod intrinsic_tests {
     }
 
     #[test]
+    fn keepass_control_normal_probe() {
+        // Diagnostic: what does the app theme actually define for the
+        // copy-icon tint attrs? Production tints them amber; the runtime
+        // resolves e2e3dd. Probe 0x7f040117 (the XML tint attr reference)
+        // and framework colorControlNormal 0x1010098 across the theme.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for attr in [0x7f040117u32, 0x1010098u32] {
+            let name = res.resource_name(attr).unwrap_or_else(|| "?".into());
+            for theme in [0x7f120146u32] {
+                match res.style_item(theme, attr) {
+                    Some(ev) => eprintln!("[tnorm] attr={attr:#x} {name} theme={theme:#x} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string),
+                    None => eprintln!("[tnorm] attr={attr:#x} {name} theme={theme:#x} ABSENT"),
+                }
+            }
+        }
+        // Also: what attr NAME is 0x7f040117, and trace one hop if it is a reference.
+        if let Some(ev) = res.style_item(0x7f120146, 0x7f040117) {
+            if ev.data_type == 0x02 || ev.data_type == 0x01 {
+                let n2 = res.resource_name(ev.data).unwrap_or_else(|| "?".into());
+                eprintln!("[tnorm] 0x7f040117 hops to {:#x} {n2}", ev.data);
+                if let Some(ev2) = res.style_item(0x7f120146, ev.data) {
+                    eprintln!("[tnorm]   hop2 type={:#x} data={:#x} str={:?}", ev2.data_type, ev2.data, ev2.string);
+                } else {
+                    eprintln!("[tnorm]   hop2 ABSENT in app theme");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn white_key_dominant_color_probe() {
         // Diagnostic: dominant color census of the rendered key glyph.
         let home = std::env::var("HOME").unwrap();
