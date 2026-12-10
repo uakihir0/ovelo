@@ -193,3 +193,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.vitoshadm` | 2026-12-09 | `a7b2a050` | dense 59878 colors (assets/eu.veldsoft.vitoshadm-wave89-a7b2a050.png) |
 | `org.herrlado.ask.languagepack.czech` | 2026-12-09 | `a7b2a050` | dense 5063 colors (assets/org.herrlado.ask.languagepack.czech-wave89-a7b2a050.png) |
 | `com.mooneva.app` | 2026-12-09 | `a7b2a050` | dense 1899 colors (assets/com.mooneva.app-wave89-a7b2a050.png) |
+| `eu.veldsoft.fish.rings` | 2026-12-09 | `15df59c8` | dense 5845 colors (assets/eu.veldsoft.fish.rings-wave90-15df59c8.png) |
+| `net.opendsp.x4x4` | 2026-12-09 | `15df59c8` | dense 3466 colors (assets/net.opendsp.x4x4-wave90-15df59c8.png) |
+| `com.anysoftkeyboard.languagepack.esperanto` | 2026-12-09 | `15df59c8` | dense 1159 colors (assets/com.anysoftkeyboard.languagepack.esperanto-wave90-15df59c8.png) |

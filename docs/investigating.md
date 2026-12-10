@@ -14844,3 +14844,34 @@ cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instructi
   tint source is the ToolbarAction constructor reading custom attrs
   (tintColor etc.) — probe the ToolbarAction layout root attrs next.
   Everything else stable: rows amber, FABs correct, bottom list dark.
+||||||| f7a64e46
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+
+cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
+||||||| 15df59c8

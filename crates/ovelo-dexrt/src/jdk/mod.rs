@@ -6231,6 +6231,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/content/Context;",
             OBJ,
         ],
+        // ContextImpl extends Context DIRECTLY — never ContextWrapper.
+        // This is what terminates the getBaseContext unwrap loop
+        // (etb.filemanager ContextUtils.getContextImpl spun forever).
+        "Landroid/app/ContextImpl;" => &["Landroid/content/Context;", OBJ],
         "Landroid/app/Application;" => &[
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
@@ -7364,6 +7368,18 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn context_impl_is_not_a_context_wrapper() {
+        // The getBaseContext unwrap loop `while (c instanceof
+        // ContextWrapper)` terminates only because ContextImpl extends
+        // Context directly (etb.filemanager spin, cont.5477).
+        let supers = host_supers("Landroid/app/ContextImpl;");
+        assert!(supers.contains(&"Landroid/content/Context;"));
+        assert!(!supers.contains(&"Landroid/content/ContextWrapper;"));
+        let app = host_supers("Landroid/app/Application;");
+        assert!(app.contains(&"Landroid/content/ContextWrapper;"));
+    }
+
     #[test]
     fn locale_static_constants_match_java_tags() {
         // Language-only constants carry no country; country constants do.
