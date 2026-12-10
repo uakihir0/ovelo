@@ -15025,3 +15025,116 @@ ts-resolution probe on the button attrs distinguishes (a) from (b/c).
 The test stays as a regression pin (601 tests). DEPRIORITIZED below
 the OTP ring and KeePassDX-visible artifacts — this is one cosmetic
 artifact on one screen.
+||||||| 4477bc64
+## cont.1143 — FragmentManagerViewModel NPE: HashMap lane already pinned, persistence means different lane
+
+collect.rs already pins the HashMap string-content-equality lane
+(hashmap_string_key_roundtrip_through_full_dispatch, cont.708) — yet
+the noteStateNotSaved NPE still fires in kpfn78. So the failure is NOT
+the lookup-miss lane: more likely the mViewModel field is never
+ASSIGNED because the dex attach path that sets it
+(FragmentManager.attachController → FragmentManagerViewModel
+creation/storage) never runs for the host-driven activity fragment
+manager, or the assignment targets a different manager instance than
+the one noteStateNotSaved runs on. NEXT: trace with OVELO_TRACE_FIELD
+on the mViewModel field write/read pair during the EntryActivity
+onResume crash; check whether attachController is ever invoked for
+the activity's support fragment manager in the host activity-drive
+lane. Alternative pragmatic lane: host-intercept noteStateNotSaved as
+a no-op (state-save bookkeeping is process-death correctness —
+irrelevant in this runtime) IF the trace shows the lane is not
+economically fixable; prefer the real assignment fix first.
+
+## cont.1144 — no-regression verified: unlock form intact after selector mining change
+
+kpfn79 (keepassdx-unlock-form-noregression-kpfn79.png): the unlock form
+still renders the correct green circle + white key + amber slash icon
+composition, green Unlock button, and field rows after the selector
+rest-state mining fix — no regression. Open artifacts visible here:
+label/value text overlap above the checkboxes and in the Hardware key
+row (text-baseline/overlap family — possibly the same lane as the URI
+vertical-wrap overlap in the vault picker), and a small circle glyph
+artifact left of the nested1.kdbx title. SESSION STATE: CTL expansion
+fixed+pinned (600 tests), tab bar fixed+pinned+verified, setAutoCancel
+bean landed; next lanes per queue: CTL expanded-title first-glyph +
+toolbar title width compression (text-measure family), entry-icon
+letter/circle composition, FragmentManagerViewModel NPE lane choice
+(cont.1143), OTP ring color, 96x96 silhouette, URI overlap.
+
+## cont.1145 — stub-mine beans landed: Linkify.addLinks, isHovered, getLetterSpacing, cursor/dropdown drawables
+
+kpfn80 stubdbg mine results and actions: Linkify.addLinks (x12) now
+host-answered false-no-mutation (link rendering is a deeper lane);
+isHovered=false, getLetterSpacing=0.0, getTextCursorDrawable/
+getDropDownBackground=null beans landed in the view dispatch. 600
+tests green. Remaining mine items: NestedScrollView stub-shell x56
+(needs lane reading — likely shell instances not method gaps),
+PasswordTransformationMethod.getInstance x3 stub hits (yet passwords
+DO render masked — verify whether the stub is a fallback path or a
+real gap), EditText.requestFocusFromTouch x4.
+
+## cont.1146 — aegis first-run renders well; button-width measure artifact
+
+Aegis (com.beemdevelopment.aegis) welcome screen probes clean
+(docs/evidence/aegis-welcome-aegis1.png): correct layout, vector logo,
+page dots, next arrow. Visible artifacts: (1) the "Import Aegis vault"
+button is narrower than its text — text overflows the pill (button
+min-width measure lane: material buttons carry minWidth 88dp but the
+text width should expand the button beyond it — measure uses the
+estimated text width; likely the wrap-content measure underestimates
+or the pill is constraint-clamped); (2) body text clips at the right
+edge ("setup firs") — the text width measurement vs actual glyph
+advance divergence (the wrap estimate uses a fatter factor than the
+renderer — here the RENDERER is wider than the measure estimate, so
+no wrap happens but painting overflows). Both are the text-measure
+family — same family as the KeePassDX label overlaps and toolbar
+title compression. THE UNIFIED TEXT-MEASURE ITEM is now the
+highest-value lane: reconcile estimated_text_width with the renderer's
+real glyph advance (measure must be >= paint for clipping correctness,
+and wrap decisions must use the same font metrics as the painter).
+
+## cont.1147 — text-measure lane precision: measure ALREADY uses real font advances
+
+estimated_text_width (view.rs:15257) uses gfx::bitmap_fonts
+char_advances — real per-glyph advances — with em_width*1.15 fallback
+only for unshapeable glyphs. So the aegis clip is NOT a naive-heuristic
+issue: either (a) the PAINTER renders with a different font/scale than
+the bitmap-font measure lane (measure font != paint font), or (b) the
+layout frame ends up narrower than the correct measure (measure fine,
+layout compression — consistent with the KeePassDX toolbar title
+compression). DISAMBIGUATION PROBE (cheap, next window): pick a text
+view whose frame is known from treedbg and whose painted glyphs
+visibly overflow — measure the painted overflow width in pixels from
+a capture and compare with the frame width vs the estimated width:
+if frame == estimate but paint overflows, the fonts diverge (lane a);
+if frame < estimate, the layout shrank the view (lane b). The aegis
+"Import Aegis vault" button is a good specimen: the treedbg frame +
+the visible overflow give both numbers in one probe.
+
+## cont.1148 — disambiguation data: button frame is EXACTLY the 88px floor
+
+aegis treedbg: the Import button h5993 frame=(136,587,224,635) —
+width exactly 88px — the material-button minimum-width floor in the
+leaf measure. The floor catching means the desired width computed
+< 88 for a ~16-char string: either the text was empty/zero-width at
+measure time (memo serving a pre-text measure — but setText
+invalidation is pinned), or char_advances returned zeros/tiny values
+AND the em_width fallback also under-delivered, or the measure ran
+with ts=0. Note the stored text reads "Import Aegis vau" — verify
+whether treedbg truncates at 16 chars (NestedEntry at 11 printed
+full) or the string itself is truncated at storage — a truncated-
+everywhere string would point at a dex-side text pipeline bug instead.
+NEXT PROBE: MEASDBG run on aegis extracting the measure lines for the
+button handle + a print of the full stored text via a longer treedbg
+cutoff check (grep the raw line — no 165-char cut this time).
+cont.5515 — expandable-list hang leaf + corpus-scan verified design:
+  autostarts (legacy ExpandableListActivity) hangs burning CPU after
+  "dexes verified" when getExpandableListView is answered with a
+  freshly-minted host ExpandableListView — reverted; unresolved-method
+  crash is strictly better than a census-poisonous infinite loop.
+  Real fix needs expandable-list inflation + measure support (view
+  lane). Meanwhile the queryIntent*/queryBroadcastReceivers corpus scan
+  IS validated in isolation: scanbench parses all 2155 manifests in
+  300ms, disk-cached under ~/.ovelo/store/intentscan-v1.txt keyed by
+  path+size. Canary gmdice 1158 exact after both changes — no global
+  regression from the merge window (selector-mining gfx lane etc).

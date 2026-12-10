@@ -1,0 +1,24 @@
+eu.quelltext.gita 256
+s1m.savertuner 228
+com.emacberry.uuid0xfd6fscan 222
+com.lukeneedham.braillekeyboard 476
+com.MarcosDiez.shareviahttp 632 wizard-unlocked
+com.metalshard.projectwave 116
+com.prangesoftwaresolutions.audioanchor 217
+com.agatamessina.quandointv 756
+org.crazydan.studio.app.ime.kuaizi 445
+org.microg.nlp.backend.apple 173
+com.klee.volumelockr 354
+com.concept1tech.instalate 235
+dev.develsinthedetails.eatpoopyoucat 278
+com.destructo.botox 1641
+fr.ign.geoportail 14469
+au.id.colby.nfcquicksettings 610 wizard-unlocked
+com.machiav3lli.derdiedas 105
+com.germainz.identiconizer 107
+com.anysoftkeyboard.languagepack.nias 608
+com.ashkanrafiee.balance 603
+felixwiemuth.lincal 256
+dev.mlzzen.androidnga 136
+org.y20k.transistor 164
+cat.mvmike.minimalcalendarwidget 0
