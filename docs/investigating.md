@@ -16598,3 +16598,16 @@ fix by rasterizing the ellipse geometry.
   full (631Mi free of 123Gi) — a system image cannot even fit. Deferred
   with exact requirement: ~4GB free disk. Truth-corpus comparisons
   (358 pairs) remain the quantitative-fidelity instrument.
+
+## cont.5501 — wave116/117 regression verdicts (2026-12-10)
+
+- superfreeze.tool.android 134→0: FALSE — 40s re-probe 557 (slow
+  starter, appcompat inflation past the 15s census window).
+- xyz.stignarnia.shelfly 478→107: reproducible but zero stubs, zero
+  exceptions, full lifecycle — window opens with collapsed empty
+  content (one small box at bottom). Composition/measurement-lane
+  evidence; same family as poetassistant (cont.5486).
+- io.github.demshick.gmdice canary: 1158 exact at 15s post-fixes —
+  the 107 reading at 40s is capture-state variance, not a regression.
+- wave117 exceptions dominated by the fragment-lane family
+  (IllegalStateException "Can't access ViewModel"/"Activity object").

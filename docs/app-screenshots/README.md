@@ -279,3 +279,7 @@ bisected instead of rediscovered.
 | `com.redblaster.hsl.main` | 2026-12-09 | `9fe3a1d6` | dense 1256 colors (assets/com.redblaster.hsl.main-wave116-9fe3a1d6.png) |
 | `com.github.siggel.coordinatejoker` | 2026-12-09 | `9fe3a1d6` | dense 972 colors (assets/com.github.siggel.coordinatejoker-wave116-9fe3a1d6.png) |
 | `xyz.stignarnia.shelfly` | 2026-12-09 | `9fe3a1d6` | REGRESSION SUSPECT: best 478 -> 107 (assets/xyz.stignarnia.shelfly-wave116-9fe3a1d6-regressed.png) |
+| `com.julij.arsovreme` | 2026-12-09 | `65c06c81` | dense 2338 colors (assets/com.julij.arsovreme-wave117-65c06c81.png) |
+| `com.remotephone` | 2026-12-09 | `65c06c81` | dense 1255 colors (assets/com.remotephone-wave117-65c06c81.png) |
+| `com.kolloware.wechange` | 2026-12-09 | `65c06c81` | dense 732 colors (assets/com.kolloware.wechange-wave117-65c06c81.png) |
+| `ch.joshuah.bibleverseapp` | 2026-12-09 | `65c06c81` | REGRESSION SUSPECT: best 786 -> 239 (assets/ch.joshuah.bibleverseapp-wave117-65c06c81-regressed.png) |
