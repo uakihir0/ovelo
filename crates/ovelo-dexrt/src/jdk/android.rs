@@ -16094,6 +16094,14 @@ fn context_call(
                         if a.starts_with("android.settings.")
                             || a == "android.intent.action.POWER_USAGE_SUMMARY"
                             || a == "android.settingsinternal.QUICK_SETTINGS"
+                            // The system wallpaper picker is part of the
+                            // system image, so live-wallpaper apps'
+                            // "set wallpaper" entry points always resolve
+                            // on-device — same silent-success degradation
+                            // as the settings screens.
+                            || a == "android.service.wallpaper.CHANGE_LIVE_WALLPAPER"
+                            || a == "android.service.wallpaper.ACTION_LIVE_WALLPAPER"
+                            || a == "android.service.wallpaper.LIVE_WALLPAPER_SETTINGS"
                         {
                             return Ok(Some(None));
                         }
