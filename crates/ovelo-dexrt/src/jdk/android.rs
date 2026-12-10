@@ -4506,6 +4506,26 @@ pub(crate) fn call(
             "getCurrentModeType" => Some(Some(V::I32(1))),
             _ => None,
         }
+    } else if class.starts_with("Landroid/media/MediaRouter") {
+        // Legacy android.media.MediaRouter — one logical output route
+        // exists (the host mixer) but user routes never do; callbacks
+        // are registration no-ops since the topology never changes.
+        match name {
+            "createRouteCategory" | "createUserRoute" => Some(Some(host(
+                vm,
+                class,
+                HostState::Empty,
+            ))),
+            "getRouteCount" => Some(Some(V::I32(0))),
+            "getRouteAt" | "getDefaultRoute" | "getSelectedRoute" => Some(Some(V::Ref(0))),
+            _ => {
+                if !sig.contains(")L") && !sig.contains(")Z") && !sig.contains(")I") {
+                    Some(None)
+                } else {
+                    None
+                }
+            }
+        }
     } else if class.starts_with("Landroid/media/browse/MediaBrowser") {
         // MediaBrowser connects to a MediaBrowserService — none exists
         // in the runtime, so connect() is a truthful no-op that never

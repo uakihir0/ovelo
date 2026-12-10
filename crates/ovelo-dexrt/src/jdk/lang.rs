@@ -964,7 +964,7 @@ pub(crate) fn call(
             None
         }
     } else if desc_is_a(class, "Ljava/lang/ClassLoader;") || class.ends_with("ClassLoader;") {
-        classloader_call(vm, name, args)
+        classloader_call(vm, name, args)?
     } else if class == "Ljava/lang/Package;" {
         package_call(vm, name, sig, args)
     } else if desc_is_a(class, "Ljava/lang/Thread;")
@@ -4211,6 +4211,43 @@ fn field_write_through_mirror(vm: &mut Vm, mirror: V, recv: V, val: V) {
     }
 }
 
+// Shared forName/loadClass resolvability: a name resolves when the dex
+// DEFINES it (type-table references to stripped classes must not count —
+// R8 strips generated classes whose names only survive as runtime string
+// concatenation, and the type table is the wrong witness) or the host
+// shims the family. Anything else is genuinely absent and the contract
+// is ClassNotFoundException — probe-and-fallback reflection (ButterKnife
+// superclass walks, optional-dep detection) depends on it.
+fn class_name_resolvable(vm: &Vm, d: &str) -> bool {
+    if vm.type_index_of(d).is_some() {
+        return true;
+    }
+    d.starts_with('[')
+        || [
+            "Ljava/",
+            "Ljavax/",
+            "Lsun/",
+            "Lcom/sun/",
+            "Landroid/",
+            "Lkotlin/",
+            "Lkotlinx/",
+            "Lorg/json/",
+            "Lorg/xmlpull/",
+            "Lorg/apache/http/",
+            "Lorg/apache/commons/codec/",
+            "Lorg/apache/xml/",
+            "Lorg/apache/xpath/",
+            "Lorg/apache/xalan/",
+            "Lorg/apache/xerces/",
+            "Lorg/apache/harmony/",
+            "Llibcore/",
+            "Ldalvik/",
+            "Lcom/android/org/conscrypt/",
+        ]
+        .iter()
+        .any(|p| d.starts_with(p))
+}
+
 fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "getRuntime" => Some(Some(host(vm, "Ljava/lang/Runtime;", HostState::Empty))),
@@ -5373,8 +5410,8 @@ fn apk_resource_url(vm: &mut Vm, name: &str) -> V {
     V::Ref(0)
 }
 
-fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
-    match name {
+fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
         "getSystemClassLoader" | "getPlatformClassLoader" | "getParent" | "getClassLoader" => {
             Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)))
         }
@@ -5385,6 +5422,9 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let mut d = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             if !d.starts_with('L') {
                 d = format!("L{};", d.replace('.', "/"));
+            }
+            if !class_name_resolvable(vm, &d) {
+                return Err(vm.throw_builtin("Ljava/lang/ClassNotFoundException;", &d));
             }
             Some(Some(class_obj(vm, d)))
         }
@@ -5426,7 +5466,7 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
         }
         _ => None,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------
