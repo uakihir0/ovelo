@@ -5767,6 +5767,9 @@ pub(crate) fn call(
                     .skip(1)
                     .find_map(|a| sv(vm, *a))
                     .unwrap_or_default();
+                if std::env::var_os("OVELO_CONTENTDBG").is_some() {
+                    eprintln!("[content] query enter uri={uri:?} nargs={}", args.len());
+                }
                 // query(uri, projection, selection, selectionArgs,
                 // sortOrder): honor the projection — positional reads
                 // (getString(0)) must return the requested column.
@@ -5789,6 +5792,7 @@ pub(crate) fn call(
                         let provider_args: Vec<V> = (1..=4)
                             .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
                             .collect();
+                        if std::env::var_os("OVELO_CONTENTDBG").is_some() { eprintln!("[content] query dispatch authority={authority}"); }
                         match vm.call_virtual_rt(ph, "query", &provider_args)? {
                             Some(v) => Some(v),
                             None => {

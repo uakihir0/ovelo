@@ -3547,6 +3547,29 @@ impl Vm {
                 let r = jdk::jstr(self, &ident);
                 return Ok(Some(r));
             }
+            // Framework-class receivers carry no dex methods at all,
+            // so the chain walk misses EVERY framework method — a
+            // virtual call on one (e.g. a ContentProvider implementation
+            // invoking `SQLiteDatabase.rawQuery` through a host-callback
+            // boundary) must fall through to the host surface rather
+            // than silent-null, exactly like `call_virtual` already does.
+            let desc = jdk::class_of(self, V::Ref(this));
+            if desc != "Ljava/lang/Object;" {
+                let mut a = Vec::with_capacity(args.len() + 1);
+                a.push(V::Ref(this));
+                a.extend_from_slice(args);
+                let r = match jdk::call(self, &desc, name, "", &a) {
+                    Ok(r) => r,
+                    Err(E::Vm(v)) => return Err(E::Vm(v)),
+                    Err(E::Throw(t)) => {
+                        // A dex caller inside a host-callback boundary
+                        // still observes the throw as a Java exception —
+                        // propagate it rather than flattening to null.
+                        return Err(E::Throw(t));
+                    }
+                };
+                return Ok(r.flatten());
+            }
             return Ok(None);
         };
         let mut a = Vec::with_capacity(eff_args.len() + 1);
