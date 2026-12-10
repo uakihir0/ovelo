@@ -2644,6 +2644,9 @@ mod intrinsic_tests {
             }
             let name = res.resource_name(id).unwrap_or_default();
             let Some((w, h, px)) = super::drawable_bitmap(rv, id) else {
+                if name.contains("arrow") || name.contains("nav") || name.contains("menu") || name.contains("close") || name.contains("back") {
+                    eprintln!("[census-none] {id:#x} {name} raster NONE");
+                }
                 continue;
             };
             let total = (w * h) as usize;
