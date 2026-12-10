@@ -14832,3 +14832,15 @@ cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instructi
   if None, the xml-style lane misses because these ToolbarAction child
   views are created through the custom-view inflation path that drops
   attrs (same keys=[] family as the row buttons).
+- cont.1039 VISUAL VERIFICATION (kpfn21): bottom-bar list icon now
+  renders DARK grey (style lane works end-to-end: xml-inflated
+  ToolbarAction child views DO carry their attrs — keys=[] does not
+  apply to them). Clock icon (plain ImageView, no style/tint anywhere
+  in XML) still white — its production tint must be applied by dex code
+  in ToolbarAction bind; xtint=None only reflects xml_image_tint, not
+  the P_IMAGE_TINT lane — verify by logging whether setImageTintList
+  fires for that view (add a hit log to the lane) OR whether
+  setColorFilter on its drawable fires — if neither fires, production
+  tint source is the ToolbarAction constructor reading custom attrs
+  (tintColor etc.) — probe the ToolbarAction layout root attrs next.
+  Everything else stable: rows amber, FABs correct, bottom list dark.
