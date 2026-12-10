@@ -591,10 +591,11 @@ pub(crate) fn call(
                     ..
                 }) = vm.heap.get_mut(this)
                 {
-                    use std::io::{Read, Seek, SeekFrom};
-                    if f.seek(SeekFrom::Start(pos)).is_ok() {
-                        read_len = f.read(&mut bytes).unwrap_or(0);
-                    }
+                    // Positional read — seeking the shared handle would
+                    // corrupt the channel position for every subsequent
+                    // read/write (map() must not move it).
+                    use std::os::unix::fs::FileExt as _;
+                    read_len = f.read_at(&mut bytes, pos).unwrap_or(0);
                 }
                 bytes.truncate(read_len);
                 let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
