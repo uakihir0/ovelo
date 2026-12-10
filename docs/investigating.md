@@ -15000,3 +15000,20 @@ cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-r
   collapsing title should not render as a separate textview inside the
   pinned toolbar when collapsed; verify which handle is dex-real vs
   host-materialized and suppress the duplicate.
+- cont.1044 LANDED — measure instability root cause found and fixed:
+  the interop-redrive lane fired for ANY zero-framed classic view
+  inside a dex parent, re-measuring it with EXACTLY full-extent specs
+  outside the parent's own measure pass and destabilizing the whole
+  tree fixpoint. Evidence: identical kplean probes — unscoped lane
+  ~25% correct menu positions (360,32,720,96 degenerate dominant),
+  OVELO_INTEROP_REDRIVE=0 85/86 correct, scoped lane 92/93 correct and
+  the 720-space positions entirely GONE (kpfix1). Fix: eligibility
+  scoped to genuine interop bridges (viewinterop/FragmentContainer)
+  per the lane's original intent; classic zero-framed containers never
+  redriven. Regression assertions added to
+  viewinterop_containers_are_interop_redrive_eligible. NOTE the
+  residual (360,4,360,60) zero-width menu frame: transient pass where
+  the menu has no items yet — benign, not the degeneracy. Toolbar
+  determinism item (1) of the queue is thereby CLOSED modulo the
+  3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
+  and screenshot verification.
