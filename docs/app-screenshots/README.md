@@ -436,3 +436,4 @@ bisected instead of rediscovered.
 | `com.wattwurm.toodoo` | 2026-12-10 | `a46e2047` | dense 1076 colors (assets/com.wattwurm.toodoo-wave170-a46e2047.png) |
 | `com.fmsys.snapdrop` | 2026-12-10 | `a46e2047` | dense 683 colors (assets/com.fmsys.snapdrop-wave170-a46e2047.png) |
 | `app.agneldev.kochitransitgo` | 2026-12-10 | `a46e2047` | REGRESSION SUSPECT: best 2297 -> 666 (assets/app.agneldev.kochitransitgo-wave170-a46e2047-regressed.png) |
+| `app.fedilab.mobilizon` | 2026-12-10 | `a671f7bc` | REGRESSION SUSPECT: best 6693 -> 330 (assets/app.fedilab.mobilizon-wave171-a671f7bc-regressed.png) |

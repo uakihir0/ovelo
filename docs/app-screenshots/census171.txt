@@ -1,0 +1,24 @@
+com.amaze.filemanager 252
+io.vertretungsplan.client.android 217 wizard-unlocked
+io.krmanik.ankiimageocclusion 218
+com.theforeveriris.simplevoicetool 2176
+io.github.vipaol.mobapp.game 213
+org.icasdri.mather 342
+org.michaelevans.nightmodeenabler 266
+de.szalkowski.activitylauncher 0
+com.jvillalba.apod.md 446
+xyz.crucitti.friendalert 664
+com.github.xfalcon.vhosts 214
+com.internalpositioning.find3.find3app 399
+me.lecaro.breakout 3084
+com.gitlab.mudlej.MjPdfReader 616
+com.serwylo.babydots 270 wizard-unlocked
+com.nunosempere.distributioncalculator 217
+org.runnerup.free 341
+godau.fynn.usagedirect.system 511 wizard-unlocked
+app.fedilab.mobilizon 330
+com.nicue.onetwo 389
+com.nima.demomusix 200
+io.github.ephemera42.tapjackingbypass 267
+com.documentsui.shortcut 0
+net.xvello.salasana 288

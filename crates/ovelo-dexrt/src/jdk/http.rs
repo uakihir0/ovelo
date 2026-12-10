@@ -650,9 +650,15 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
                 // delegate, so source() returned null and closeQuietly's
                 // intrinsic null check NPE'd inside every ktor/okhttp
                 // response close (F-Droid's repo-update coroutine leaf).
+                // Verified against foxydroid's dex: the synthetic
+                // constructor is (BufferedSource, MediaType, long) —
+                // receiver capture first. Passing (mt, len, buf) left
+                // the source slot unpopulated, so byteStream() read an
+                // empty stream and the 18 MB index download materialized
+                // as a zero-byte file with zero file-write calls.
                 if let Ok(body) = vm.instantiate_with(
                     "Lokhttp3/ResponseBody$Companion$asResponseBody$1;",
-                    &[mt, V::I64(len as i64), V::Ref(buf)],
+                    &[V::Ref(buf), mt, V::I64(len as i64)],
                 ) {
                     let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
                     field_set(vm, body, body_desc, "$contentType", mt);
