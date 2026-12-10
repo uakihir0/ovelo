@@ -16782,3 +16782,20 @@ with a direct probe of what background_image the icon view carries.
   Verified: esupnfctagdroid renders, canaries exact (gmdice 1158,
   qz 393). Resolution-layer catalog-wide fix — every APK carries these
   stubs for post-release platform APIs.
+
+## cont.1069 — drawArc sweep geometry implemented; first arc renders on screen
+
+Landed: drawArc no longer substitutes a full oval — partial sweeps
+flatten into segmented paths with correct start/sweep/useCenter
+semantics. Verification kpfn40: a ring now renders in the toolbar icon
+region (previously invisible) — the arc lane works end to end. OPEN:
+the ring renders BLACK and as a full circle rather than a partial
+colored sweep — either the paint color resolution for the custom view
+falls to black, or this particular arc's sweep is full-circle at
+capture time (OTP ring at rest may indeed draw a full track ring in a
+track color — black suggests color resolution failure since the track
+should be a translucent theme color). ALSO the ring position overlaps
+the CTL icon area — the OTP ring belongs to the bottom-bar clock —
+this ring may be a different arc (perhaps the CTL icon's own circular
+progress or the collapsing toolbar element). Needs paint-color
+verification next.

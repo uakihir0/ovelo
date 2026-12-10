@@ -1715,17 +1715,68 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 4)),
                 )
             };
-            rec(
-                vm,
-                this,
-                CanvasOp::Oval {
-                    l,
-                    t,
-                    r,
-                    b,
-                    paint: p,
-                },
-            );
+            // drawArc carries (startAngle, sweepAngle, useCenter) after
+            // the rect — a partial sweep is NOT the full oval: OTP/progress
+            // rings draw exactly such arcs and a full-oval substitution
+            // paints the wrong geometry entirely. Flatten the arc into a
+            // path of line segments (matching what the vector flattener
+            // produces) whenever the sweep is not a full turn.
+            let is_arc = name == "drawArc";
+            let (start, sweep, use_center) = if is_arc {
+                let base = if rect_edges_of(vm, arg(args, 1)).is_some() { 2 } else { 5 };
+                (
+                    flt(arg(args, base)),
+                    flt(arg(args, base + 1)),
+                    matches!(arg(args, base + 2), V::I32(v) if v != 0),
+                )
+            } else {
+                (0.0, 360.0, true)
+            };
+            if is_arc && sweep.abs() < 359.999 {
+                let cx = (l + r) / 2.0;
+                let cy = (t + b) / 2.0;
+                let rx = (r - l) / 2.0;
+                let ry = (b - t) / 2.0;
+                let mut cmds = Vec::new();
+                let segs = ((sweep.abs() / 6.0).ceil() as i32).max(8);
+                let rad0 = start.to_radians();
+                if use_center {
+                    cmds.push(PathCmd::MoveTo { x: cx, y: cy });
+                }
+                for i in 0..=segs {
+                    let a = rad0 + sweep.to_radians() * (i as f32 / segs as f32);
+                    let (x, y) = (cx + rx * a.cos(), cy + ry * a.sin());
+                    if i == 0 && !use_center {
+                        cmds.push(PathCmd::MoveTo { x, y });
+                    } else {
+                        cmds.push(PathCmd::LineTo { x, y });
+                    }
+                }
+                if use_center {
+                    cmds.push(PathCmd::Close);
+                }
+                rec(
+                    vm,
+                    this,
+                    CanvasOp::Path {
+                        cmds,
+                        fill_type: 0,
+                        paint: p,
+                    },
+                );
+            } else {
+                rec(
+                    vm,
+                    this,
+                    CanvasOp::Oval {
+                        l,
+                        t,
+                        r,
+                        b,
+                        paint: p,
+                    },
+                );
+            }
             Some(None)
         }
         "drawCircle" => {
