@@ -12580,6 +12580,184 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/appwidget/AppWidgetManager;", "getAppWidgetIds") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }
+        // ----- android.location.Address — plain data holder. Real
+        // Android tracks hasLatitude/hasLongitude as flags flipped by
+        // the setters; missing getters answered defaults and geocoder
+        // worker loops (net.sf.times: 4500+ stub hits/wave) spun on
+        // garbage. String slots default to null like a fresh instance.
+        ("Landroid/location/Address;", "setLatitude") => {
+            pseudo_set(vm, this, P_ADDR_LAT, args.get(1).copied().unwrap_or(V::F64(0.0)));
+            Some(None)
+        }
+        ("Landroid/location/Address;", "setLongitude") => {
+            pseudo_set(vm, this, P_ADDR_LON, args.get(1).copied().unwrap_or(V::F64(0.0)));
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getLatitude") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_LAT).unwrap_or(V::F64(0.0))))
+        }
+        ("Landroid/location/Address;", "getLongitude") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_LON).unwrap_or(V::F64(0.0))))
+        }
+        ("Landroid/location/Address;", "hasLatitude") => {
+            Some(Some(V::I32(matches!(pseudo_get(vm, this, P_ADDR_LAT), Some(V::F64(_))) as i32)))
+        }
+        ("Landroid/location/Address;", "hasLongitude") => {
+            Some(Some(V::I32(matches!(pseudo_get(vm, this, P_ADDR_LON), Some(V::F64(_))) as i32)))
+        }
+        ("Landroid/location/Address;", "setLocality") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_LOCALITY, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getLocality") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_LOCALITY).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setCountryName") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_COUNTRY, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getCountryName") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_COUNTRY).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setCountryCode") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_CCODE, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getCountryCode") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_CCODE).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setAdminArea") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_ADMIN, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getAdminArea") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_ADMIN).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setFeatureName") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_FEATURE, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getFeatureName") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_FEATURE).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setPostalCode") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_POSTAL, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getPostalCode") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_POSTAL).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setThoroughfare") => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADDR_THOROUGH, v);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getThoroughfare") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_THOROUGH).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "getLocale") => {
+            Some(Some(pseudo_get(vm, this, P_ADDR_LOCALE).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/location/Address;", "setAddressLine") => {
+            // address lines are indexed; keep them in an insertion
+            // ordered host list so getAddressLine(i) round-trips.
+            let idx = match args.get(1) {
+                Some(V::I32(i)) => *i as usize,
+                _ => 0,
+            };
+            let line = args.get(2).copied().unwrap_or(V::Ref(0));
+            let mut lines = match pseudo_get(vm, this, P_ADDR_LINES) {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(v),
+                        ..
+                    }) => v.clone(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            while lines.len() <= idx {
+                lines.push(V::Ref(0));
+            }
+            lines[idx] = line;
+            let lv = host(vm, "Ljava/util/List;", HostState::List(lines));
+            pseudo_set(vm, this, P_ADDR_LINES, lv);
+            Some(None)
+        }
+        ("Landroid/location/Address;", "getAddressLine") => {
+            let idx = match args.get(1) {
+                Some(V::I32(i)) => *i as usize,
+                _ => 0,
+            };
+            let line = match pseudo_get(vm, this, P_ADDR_LINES) {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(v),
+                        ..
+                    }) => v.get(idx).copied().unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                },
+                _ => V::Ref(0),
+            };
+            Some(Some(line))
+        }
+        ("Landroid/location/Address;", "getMaxAddressLineIndex") => {
+            let n = match pseudo_get(vm, this, P_ADDR_LINES) {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(v),
+                        ..
+                    }) => v.len() as i32 - 1,
+                    _ => -1,
+                },
+                _ => -1,
+            };
+            Some(Some(V::I32(n)))
+        }
+        ("Landroid/location/Address;", "<init>") => {
+            // Address(Locale) — capture the constructor locale so
+            // getLocale round-trips instead of answering null.
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_ADDR_LOCALE, v);
+            }
+            Some(None)
+        }
+        ("Landroid/location/Address;", "describeContents") => Some(Some(V::I32(0))),
+        ("Landroid/location/Address;", "writeToParcel") => Some(None),
+        // Less-common holder members — round-trip null/no-op rather
+        // than stubbing: subAdminArea/subLocality/subThoroughfare/
+        // premises/phone/url/extras. Apps treat them as optional.
+        ("Landroid/location/Address;", n)
+            if n.starts_with("getSub")
+                || n == "getPremises"
+                || n == "getPhone"
+                || n == "getUrl"
+                || n == "getExtras" =>
+        {
+            Some(Some(V::Ref(0)))
+        }
+        ("Landroid/location/Address;", n)
+            if n.starts_with("setSub")
+                || n == "setPremises"
+                || n == "setPhone"
+                || n == "setUrl"
+                || n == "setExtras"
+                || n == "clearLatitude"
+                || n == "clearLongitude" =>
+        {
+            if n == "clearLatitude" {
+                pseudo_set(vm, this, P_ADDR_LAT, V::I32(0));
+            } else if n == "clearLongitude" {
+                pseudo_set(vm, this, P_ADDR_LON, V::I32(0));
+            }
+            Some(None)
+        }
         ("Landroid/appwidget/AppWidgetManager;", "getInstance") => {
             // Widget host is out of scope, but callers only null-check the
             // manager and chain no-op updates — hand back a live object.
@@ -22811,10 +22989,25 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
-// 990/991: 943/944 collided with view.rs's P_TRANSX/P_TRANSY — pseudo
-// slots share one keyspace across modules (caught by the uniqueness test).
-const P_UA_STRING: u32 = u32::MAX - 990;
-const P_PREF_KEY: u32 = u32::MAX - 991;
+const P_UA_STRING: u32 = u32::MAX - 943;
+const P_PREF_KEY: u32 = u32::MAX - 944;
+// android.location.Address field slots — the class is a plain data
+// holder and geocoding-dependent apps (net.sf.times) hammer
+// getters/setters thousands of times per session.
+const P_ADDR_LAT: u32 = u32::MAX - 945;
+const P_ADDR_LON: u32 = u32::MAX - 946;
+const P_ADDR_LOCALITY: u32 = u32::MAX - 947;
+const P_ADDR_COUNTRY: u32 = u32::MAX - 948;
+const P_ADDR_CCODE: u32 = u32::MAX - 949;
+const P_ADDR_ADMIN: u32 = u32::MAX - 950;
+const P_ADDR_FEATURE: u32 = u32::MAX - 951;
+const P_ADDR_POSTAL: u32 = u32::MAX - 952;
+const P_ADDR_THOROUGH: u32 = u32::MAX - 953;
+const P_ADDR_LOCALE: u32 = u32::MAX - 954;
+const P_ADDR_LINES: u32 = u32::MAX - 955;
+||||||| 0422450c
+const P_UA_STRING: u32 = u32::MAX - 943;
+const P_PREF_KEY: u32 = u32::MAX - 944;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {

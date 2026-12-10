@@ -6830,6 +6830,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/bluetooth/BluetoothDevice;"
         | "Landroid/bluetooth/BluetoothSocket;"
         | "Landroid/location/Location;"
+        | "Landroid/location/Address;"
         | "Landroid/location/LocationManager;"
         | "Landroid/location/LocationListener;"
         | "Landroid/telephony/TelephonyManager;"

@@ -15303,3 +15303,18 @@ the orange color is correct-by-design and only the shape is wrong.
 **Next**: probe which lane paints the square — contentlane dump at the
 icon view coordinates (x~0-90,y~30-90 in toolbar space), check whether
 P_BGRES or attr background carries the resid on that handle.
+||||||| 22c4fb08
+
+## cont.5495 — SearchView actionView null + Address holder (2026-12-10)
+
+- **actionViewClass framework mint** — `android.widget.SearchView` in
+  menu XML `actionViewClass` failed try_construct_view (framework class
+  not in dex) → getActionView null → setOnQueryTextListener NPE in
+  onCreateOptionsMenu (autostarts, toload family). Host-mint fallback
+  mirroring make_view_named. VERIFIED: autostarts zero uncaught after.
+- **android.location.Address implemented** — full data-holder surface
+  (lat/lon with has-flags, locality/country/admin/feature/postal/
+  thoroughfare round-trips, indexed address lines, locale capture in
+  ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
+  workers. VERIFIED: zero Address stub hits after; app now reaches the
+  known fragment-lane leaf instead.
