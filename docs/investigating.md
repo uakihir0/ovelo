@@ -15345,3 +15345,20 @@ button container FrameLayout (0,713,62,780) still solid amber — check
 its bg lane next (may be the same selector family in a non-ripple
 lane, or correct-by-design). Field label/value spacing overlap ("u"
 under Username tight) and the icon letter "N" positioning remain open.
+
+## cont.1141 — CTL frame VERIFIED at exactly 180 + remaining title artifacts anatomy
+
+kpfn77 final dump: CollapsingToolbarLayout frame=(0,0,360,180) —
+exactly the 180dp minHeight driver. Measure fix fully confirmed in
+tree structure. Remaining artifacts in the header: (1) the toolbar
+title TextView (196,38,285,58) renders "NestedEnt" TRUNCATED — width
+89px too narrow for the full text: a text-width measurement or
+toolbar title-layout issue; (2) the stray "N" glyph mid-header is NOT
+a TextView — no text=Some("N") exists in the dump — it is the
+material CTL's own expanded-title text drawing (dex onDraw): the
+expanded title should render the full "NestedEntry" large at the
+header bottom-left in production; ours draws just the first glyph —
+suspect the CTL text-measure/draw lane (text bounds or canvas
+clipping in the material CTL's dex drawing path). Both are
+text-measurement-family issues, not color/layout-structure. The lock
+FAB amber is plausibly correct-by-design (accent FAB) — deprioritized.
