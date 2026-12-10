@@ -19698,6 +19698,9 @@ fn dispatch_touch_inner(
                         if let Some(item @ V::Ref(ih)) = pseudo_get(vm, v, P_MENU_ITEM_OBJ) {
                             if ih != 0 {
                                 let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+                                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                    eprintln!("[touchdbg] menu-item click ih={ih} enabled={enabled} listener={:?}", pseudo_get(vm, ih, P_LISTENER));
+                                }
                                 if enabled {
                                     let popup_menu_listener = match pseudo_get(vm, v, P_POPUP_OWNER)
                                     {
@@ -19713,10 +19716,13 @@ fn dispatch_touch_inner(
                                     };
                                     let popup_menu_click = popup_menu_listener.is_some();
                                     let item_handled = match pseudo_get(vm, ih, P_LISTENER) {
-                                        Some(V::Ref(l)) if l != 0 => matches!(
-                                            vm.call_virtual(l, "onMenuItemClick", &[item]),
-                                            Ok(Some(rv)) if i32v(rv) != 0
-                                        ),
+                                        Some(V::Ref(l)) if l != 0 => {
+                                            let r = vm.call_virtual(l, "onMenuItemClick", &[item]);
+                                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                                eprintln!("[touchdbg] onMenuItemClick l={l} -> {r:?}");
+                                            }
+                                            matches!(r, Ok(Some(rv)) if i32v(rv) != 0)
+                                        }
                                         _ => false,
                                     };
                                     // A submenu parent opens its submenu in

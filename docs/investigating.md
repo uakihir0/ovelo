@@ -16759,3 +16759,26 @@ the ripple MASK item color mining might resolve amber through the
 secondary chain), (2) an overlay view outside the CTL hierarchy
 absolutely positioned at the same rect. Next cycle resumes at (1)
 with a direct probe of what background_image the icon view carries.
+||||||| 7d7f8411
+
+## cont.5504 — sticky-battery null-receiver fix verified (2026-12-10)
+
+- reservator anatomy: `registerReceiver(null, filter(BATTERY_CHANGED))`
+  is the documented sticky-read idiom; ovelo answered null because the
+  sticky lookup was gated behind a non-null receiver. The app then
+  NPEd reading the intent's extras in onCreate.
+- Fix: sticky query runs regardless of receiver, and BATTERY_CHANGED
+  is synthesized on first query (the system stickies it independent of
+  any app) with plugged-in charging state. Verified: zero uncaught,
+  onCreate completes.
+
+## cont.5505 — android.* stub shadowing at dex indexing (2026-12-10)
+
+- esupnfctagdroid SplashActivity died before dispatch: the dex bundles
+  D8-generated android.* stub defs (minSdk gating) whose methods throw
+  RuntimeException("Stub!"); def_loc_of shadowed them but the direct/
+  signature tables did not, so dex Context.<init> actually executed.
+- Fix: shadowed owners never enter defined/methods_by_sig at indexing.
+  Verified: esupnfctagdroid renders, canaries exact (gmdice 1158,
+  qz 393). Resolution-layer catalog-wide fix — every APK carries these
+  stubs for post-release platform APIs.

@@ -1984,6 +1984,25 @@ impl Vm {
         self.str_const_cache.borrow_mut().clear();
         let di = self.dexes.len();
         for (class_idx, em) in dex.methods()? {
+            // The def_loc_of shadow must hold here too: D8-generated
+            // `android.*` stub defs (minSdk gating) throw "Stub!" from
+            // every method, and a direct-table hit on the stub bypassed
+            // the shadow — dex `Context.<init>` actually EXECUTED
+            // (esupnfctagdroid SplashActivity never dispatched). On a
+            // device the boot classpath always wins, so the stub must
+            // never enter the resolution tables at all.
+            let owner_desc = dex
+                .method(em.method_idx)
+                .ok()
+                .and_then(|mid| dex.type_descriptor(mid.class_idx as u32).ok());
+            let shadowed = owner_desc
+                .map(|o| {
+                    o.starts_with("Landroid/") && !o.starts_with("Landroid/support/")
+                })
+                .unwrap_or(false);
+            if shadowed {
+                continue;
+            }
             self.defined
                 .insert(gx(di, em.method_idx), (gx(di, class_idx), em));
             if let Ok(mid) = dex.method(em.method_idx) {
