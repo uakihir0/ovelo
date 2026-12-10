@@ -14097,3 +14097,17 @@ log (compose lane, recorded): ktor client plugin creation throws
 kotlin-reflect typeParameter "PluginConfigT is not found in container"
 x9 — the multi-dex kotlin-reflect family already documented for
 calliope.mini.
+
+## (cont.5456) truth batch 10 — wave69 first-expanded-pool comparisons (2026-12-10)
+
+Four fresh reference comparisons in docs/app-screenshots/truth10/:
+- uscartools.USTravelConverter (cap/ref coverage 0.65/0.77): unit-card
+  photos AND labels all render, but rows collapse vertically — photos
+  bleed full-height while the EditText rows crush to the top. A new,
+  unusually clear specimen of the measure-lane vertical-collapse family
+  (mixed bitmap+text rows): the exact same leaf as qz rows/dicer overlap.
+- com.kingalex.kingpong (1.08 coverage ratio): rich correct menu render —
+  but portrait where the reference is landscape; a forced-orientation
+  app rendering in the wrong orientation, plus screen-state difference.
+- org.secuso.privacyfriendlyludo 0.87, com.dozingcatsoftware.bouncy 0.91 —
+  high structural coverage, state differences dominate the residual.
