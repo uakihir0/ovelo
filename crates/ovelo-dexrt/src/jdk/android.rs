@@ -19962,7 +19962,27 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(Some(V::Ref(0)))
                 }
             }
-            "getApplicationLabel" => Some(Some(jstr(vm, "app"))),
+            "getApplicationLabel" => {
+                // The ApplicationInfo carries its package in P_COMPONENT
+                // (app_info_for_package) — never bare `sv` coercion,
+                // which falls through to the P_DATA dataDir
+                // ("/data/data/<pkg>") and mislabels every row.
+                let pkg = args.iter().skip(1).find_map(|a| match a {
+                    V::Ref(h) if *h != 0 => match vm.heap.get(*h) {
+                        Some(crate::value::Obj::Str(_)) => sv(vm, *a),
+                        _ => pseudo_get(vm, *h, P_COMPONENT)
+                            .or_else(|| pseudo_get(vm, *h, P_PACKAGE))
+                            .and_then(|v| sv(vm, v)),
+                    },
+                    _ => None,
+                });
+                let label = pkg
+                    .as_deref()
+                    .and_then(|p| package_label_for_package(vm, p))
+                    .or(pkg)
+                    .unwrap_or_else(|| "app".to_string());
+                Some(Some(jstr(vm, &label)))
+            }
             "getInstalledPackages" => {
                 let vals = installed_package_names(vm)
                     .into_iter()
