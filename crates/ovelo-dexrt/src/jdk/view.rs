@@ -24002,7 +24002,21 @@ pub(crate) fn menu_of(vm: &mut Vm, view_h: u32) -> V {
         .unwrap_or_else(|| host(vm, "Landroid/view/Menu;", HostState::Map(vec![])))
     });
     if crate::dbg_flag("OVELO_TRACE_MENU") {
-        eprintln!("[menu_of] view={view_h} menu={m:?}");
+        let cls = vm.dbg_class_of(view_h);
+        let kind = match vm.heap.get(view_h) {
+            Some(Obj::Instance { .. }) => "dex",
+            Some(Obj::Host { .. }) => "host",
+            _ => "other",
+        };
+        let mkind = match m {
+            V::Ref(mh) => match vm.heap.get(mh) {
+                Some(Obj::Instance { .. }) => format!("dex#{mh}"),
+                Some(Obj::Host { .. }) => format!("host#{mh}"),
+                _ => format!("other#{mh}"),
+            },
+            other => format!("{other:?}"),
+        };
+        eprintln!("[menu_of] view={view_h}({kind} {cls}) menu={mkind}");
     }
     if let V::Ref(mh) = m {
         pseudo_set(vm, mh, P_MENU, V::I32(1));
@@ -24379,6 +24393,34 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                 pseudo_set(vm, av, P_CONTEXT, ctx);
                 menu_item_action_view(vm, ih, V::Ref(av));
             }
+            // app:actionLayout="@layout/..." — the other half of the
+            // action-view contract (drawer switches, widget chips).
+            // Without it the item carries no action view and the
+            // caller's `item.actionView`/`getActionView` chain NPEs
+            // (squeezeclient's local-playback switch killed onCreate).
+            if let Some(layout_id) = el
+                .attrs
+                .iter()
+                .find(|a| a.name == "actionLayout")
+                .map(|a| attr_v(vm, &a.value))
+                .and_then(|v| match v {
+                    V::I32(id) if id != 0 => Some(id as u32),
+                    _ => None,
+                })
+            {
+                let ctx = vm
+                    .get_object_field(
+                        menu_h,
+                        "Landroidx/appcompat/view/menu/MenuBuilder;",
+                        "mContext",
+                    )
+                    .filter(|v| !is_null(*v))
+                    .unwrap_or(V::Ref(vm.cur_activity));
+                let av = inflate_res(vm, layout_id, ctx);
+                if !is_null(av) {
+                    menu_item_action_view(vm, ih, av);
+                }
+            }
         }
         if sub {
             let sub_h = match it {
@@ -24405,6 +24447,14 @@ fn menu_add_entry(
     title: V,
     sub: bool,
 ) -> V {
+    if crate::dbg_flag("OVELO_TRACE_MENU") {
+        let kind = match vm.heap.get(menu_h) {
+            Some(Obj::Instance { .. }) => format!("dex {}", vm.dbg_class_of(menu_h)),
+            Some(Obj::Host { desc, .. }) => format!("host {desc}"),
+            _ => "other".into(),
+        };
+        eprintln!("[menu_add] menu={menu_h} ({kind}) id={id}");
+    }
     if matches!(vm.heap.get(menu_h), Some(Obj::Instance { .. })) {
         let title_v = menu_title(vm, title);
         let m = if sub { "addSubMenu" } else { "add" };
@@ -24420,13 +24470,17 @@ fn menu_add_entry(
         } else {
             "(IIILjava/lang/CharSequence;)Landroid/view/MenuItem;"
         };
-        match vm.call_exact_direct(
+        let r0 = vm.call_exact_direct(
             menu_h,
             "Landroidx/appcompat/view/menu/MenuBuilder;",
             m,
             sig,
             &[V::I32(group), V::I32(id), V::I32(order), title_v],
-        ) {
+        );
+        if crate::dbg_flag("OVELO_TRACE_MENU") {
+            eprintln!("[menu_add] dex add result: {}", match &r0 { Ok(Some(_)) => "ok", Ok(None) => "none", Err(_) => "err" });
+        }
+        match r0 {
             Ok(Some(it)) => {
                 // Mirror constructor metadata for the host compatibility
                 // store (`findItem`/`size`); the dex fields remain the
