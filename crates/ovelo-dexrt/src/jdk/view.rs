@@ -3667,12 +3667,18 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
     // in the view's theme chain. Resolve `tint`/`iconTint` as theme
     // attrs — exactly what the AppCompat constructor does with
     // defStyleAttr on a real device.
+    if crate::dbg_flag("OVELO_IMGDBG2") {
+        let chain = view_theme_chain(vm, h);
+        let ctx = pseudo_get(vm, h, P_CONTEXT);
+        eprintln!("[tintfb] h{h} chain={chain:?} ctx={ctx:?}");
+        for theme in &chain {
+            eprintln!("[tintfb] h{h} theme={theme:#x} tint-lookup={:?} iconTint-lookup={:?}",
+                theme_color_for(vm, *theme, "tint"), theme_color_for(vm, *theme, "iconTint"));
+        }
+    }
     for name in ["tint", "iconTint"] {
         for theme in view_theme_chain(vm, h) {
             if let Some(c) = theme_color_for(vm, theme, name) {
-                if crate::dbg_flag("OVELO_IMGDBG2") {
-                    eprintln!("[tintfb] h{h} theme={theme:#x} {name} -> {c:#x}");
-                }
                 return Some(c);
             }
         }

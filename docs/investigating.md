@@ -14419,3 +14419,25 @@ cont.5466: waves77-78 truth batch — privacyfriendlyshoppinglist: correct teal 
       because a color-state-list reference doesn't resolve there —
       reuse the resolve_ref_color logic proven in tint_color_res_probe.
 - All state through cont.1034 banked; 570+1 green; binary fresh 18:27.
+- cont.1034 verification (kpfn14): row copy/visibility icons STILL
+  white — theme-chain fallback did not fix them; tintfb shows the only
+  fallthrough handles are non-row views whose activity-theme chain
+  (0x7f120146/0x7f120153) has no tint — the row buttons never even
+  reach the fallback, meaning their xml_image_tint resolution dies
+  EARLIER (first branch attr_find hit that resolves to None? or
+  src=Ref lane bypass — VERIFY: does the first branch return None early
+  when attr present but unresolvable, skipping fallbacks? YES —
+  xml_image_tint first branch returns `out` unconditionally once the
+  attr exists: if attr_find finds a tint attr that resolves to None the
+  whole function returns None and fallbacks never run — but keys=[] so
+  no attr exists — contradiction; real possibility: the row buttons
+  resolve Some(white) through the FIRST branch because the inflated
+  selector INSTANCE carries the tint attr reference that resolves
+  white, short-circuiting everything).
+  ALSO kpfn14 toolbar icons missing entirely vs kpfn12 — either probe
+  variance (cold-boot flakiness documented) or interference — rerun
+  before trusting.
+  NEXT EXACT STEP: print the contentlane tint STATE — extend the
+  contentlane log line with the resolved tint value per handle (Some/
+  None + color), so one probe shows which lane each row button exits
+  through instead of inferring from glyph color.
