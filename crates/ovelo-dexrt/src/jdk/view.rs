@@ -8986,6 +8986,17 @@ pub(crate) fn call(
             };
             Some(Some(id))
         }
+        // DisplayCutout — the desktop window has no notch, so every
+        // safe inset is exactly zero (the AOSP no-cutout answer).
+        "getSafeInsetLeft" | "getSafeInsetTop" | "getSafeInsetRight"
+        | "getSafeInsetBottom" if class == "Landroid/view/DisplayCutout;" => {
+            Some(Some(V::I32(0)))
+        }
+        "getBoundingRects" if class == "Landroid/view/DisplayCutout;" => Some(Some(host(
+            vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![]),
+        ))),
         // WindowInsets consume* — returning the receiver keeps chained
         // insets flows alive; ovelo does not model per-type insets yet.
         "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
@@ -23881,6 +23892,16 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
             }
             Some(None)
         }
+        // Popup configuration setters are bean state with no guest-visible
+        // effect on this runtime's presentation; every setter is a no-op
+        // rather than an unimplemented-stub scream.
+        "setOverlapAnchor" | "setOutsideTouchable" | "setFocusable"
+        | "setTouchable" | "setElevation" | "setAnimationStyle"
+        | "setInputMethodMode" | "setSoftInputMode"
+        | "setBackgroundDrawable" | "setClippingEnabled"
+        | "setSplitTouchEnabled" | "setWidth" | "setHeight"
+        | "setAttachedInDecor" | "setIgnoreCheekPress" => Some(None),
+        "update" => Some(None),
         "dismiss" => {
             if this != 0 {
                 pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(0));
