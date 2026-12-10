@@ -922,6 +922,14 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
             d
         }
         None => {
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                let rn = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.resource_name(res_id))
+                    .unwrap_or_else(|| "?".into());
+                eprintln!("[vecplaceholder] res {res_id:#x} {rn} is_vector={is_vector} color={color:?} pkg={pkg:?}");
+            }
             // A `res/color` id handed to getDrawable becomes a
             // ColorDrawable: carry the resolved ARGB so `draw` can
             // emit a fill for it.
