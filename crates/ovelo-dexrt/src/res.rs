@@ -1989,6 +1989,25 @@ mod chain_probe {
     }
 
     #[test]
+    fn menu_icontint_attr_probe() {
+        // cont.1037: what is attr 2130968838 (menu iconTint) and does it resolve?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        eprintln!("attr 2130968838 = {:#x} name={:?} type={:?}", 2130968838u32, res.entry_name(2130968838), res.type_name(2130968838));
+        // resolve through the app theme
+        for (attr, val) in res.style_attrs(0x7f120146) {
+            if attr == 2130968838 {
+                eprintln!("theme entry: {val:?}");
+            }
+        }
+        let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+        eprintln!("resolve_ref_color on attr id: {:?}", crate::jdk::vector::resolve_ref_color(rv, 2130968838));
+    }
+
+    #[test]
     fn imagebutton_style_census() {
         // cont.1035: names+parents+tint for the style family the
         // imagebutton tint chain picks from.

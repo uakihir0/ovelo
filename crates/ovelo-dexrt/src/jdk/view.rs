@@ -24001,6 +24001,31 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                         }
                         other => other,
                     };
+                    // Menu-item iconTint (app namespace — cont.1036
+                    // bottom-bar icons): resolve and stamp onto the
+                    // drawable itself; the tint_image drawable lane then
+                    // applies it wherever the dex re-uses the instance
+                    // (NavigationBarItemView setImageDrawable fan-out).
+                    if let Some(tint_attr) = el.attrs.iter().find(|a| a.name == "iconTint") {
+                        // resolve_ref_color handles both attr ids and
+                        // direct refs through the bound theme (proven
+                        // standalone in menu_icontint_attr_probe:
+                        // colorControlNormal -> dark grey).
+                        let tint: Option<u32> = match &tint_attr.value {
+                            Value::Other { data_type: 0x01 | 0x02, data } => {
+                                vector::rctx(vm).and_then(|r| vector::resolve_ref_color(r, *data))
+                            }
+                            Value::Other { data_type: 0x1c..=0x1f, data } => Some(*data),
+                            _ => None,
+                        };
+                        if let Some(t) = tint {
+                            if let V::Ref(dh) = dobj {
+                                if dh != 0 {
+                                    pseudo_set(vm, dh, crate::jdk::P_TINT_COLOR, V::I32(t as i32));
+                                }
+                            }
+                        }
+                    }
                     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
                         let r = vm.call_virtual_direct(ih, "setIcon", &[dobj]);
                         if crate::dbg_flag("OVELO_TRACE_MENU") {
