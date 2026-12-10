@@ -1293,6 +1293,158 @@ pub(crate) fn call(
         url_call(vm, name, args)?
     } else if class == "Ljava/net/InetAddress;" {
         inet_address_call(vm, name, args)
+    } else if class.starts_with("Lorg/apache/http/") {
+        // Legacy Apache HttpClient (bundled on the Android boot
+        // classpath) — response/entity/header objects are pure data
+        // holders. Header objects are StrBuf "name\u{1}value"; the
+        // response carries a header list, entity reference and status.
+        // P keys: 5124 headers, 5125 entity, 5126 status code,
+        // 5127 content-type, 5128 content-length, 5129 reason.
+        match name {
+            "<init>" => Some(None),
+            "addHeader" | "setHeader" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    let hdr = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let cur = match pseudo_get(vm, this, u32::MAX - 5124) {
+                        Some(V::Ref(l)) => l,
+                        _ => {
+                            let l = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                            if let V::Ref(lh) = l {
+                                pseudo_set(vm, this, u32::MAX - 5124, V::Ref(lh));
+                                lh
+                            } else {
+                                0
+                            }
+                        }
+                    };
+                    if cur != 0 {
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(cur)
+                        {
+                            if name == "addHeader" {
+                                items.push(hdr);
+                            } else {
+                                items.clear();
+                                items.push(hdr);
+                            }
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getAllHeaders" | "getHeaders" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5124).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getFirstHeader" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => match pseudo_get(vm, this, u32::MAX - 5124) {
+                    Some(V::Ref(l)) => match vm.heap.get(l) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => items.first().copied().unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                },
+                _ => V::Ref(0),
+            })),
+            "setEntity" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    pseudo_set(vm, this, u32::MAX - 5125, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(None)
+            }
+            "getEntity" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5125).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "setStatusCode" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    pseudo_set(vm, this, u32::MAX - 5126, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+                Some(None)
+            }
+            "getStatusLine" => {
+                let sl = host(vm, "Lorg/apache/http/StatusLine;", HostState::Empty);
+                if let (V::Ref(slh), Some(&V::Ref(this))) = (sl, args.first()) {
+                    let code = pseudo_get(vm, this, u32::MAX - 5126).unwrap_or(V::I32(200));
+                    pseudo_set(vm, slh, u32::MAX - 5126, code);
+                }
+                Some(Some(sl))
+            }
+            "getStatusCode" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5126).unwrap_or(V::I32(200)),
+                _ => V::I32(200),
+            })),
+            "getReasonPhrase" => Some(Some(jstr(vm, ""))),
+            "setContentType" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    pseudo_set(vm, this, u32::MAX - 5127, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(None)
+            }
+            "getContentType" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5127).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "setContentLength" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    pseudo_set(vm, this, u32::MAX - 5128, args.get(1).copied().unwrap_or(V::I64(0)));
+                }
+                Some(None)
+            }
+            "getContentLength" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5128).unwrap_or(V::I64(-1)),
+                _ => V::I64(-1),
+            })),
+            "setContent" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    pseudo_set(vm, this, u32::MAX - 5130, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(None)
+            }
+            "getContent" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5130).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getName" => {
+                let t = match args.first() {
+                    Some(&V::Ref(this)) => match vm.heap.get(this) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => s.split('\u{1}').next().unwrap_or("").to_string(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                Some(Some(jstr(vm, &t)))
+            }
+            "getValue" => {
+                let t = match args.first() {
+                    Some(&V::Ref(this)) => match vm.heap.get(this) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => s.split('\u{1}').nth(1).unwrap_or("").to_string(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                Some(Some(jstr(vm, &t)))
+            }
+            "isChunked" | "isRepeatable" | "isStreaming" | "consumeContent" => {
+                if sig.contains(")Z") {
+                    Some(Some(V::I32(0)))
+                } else {
+                    Some(None)
+                }
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/net/NetworkInterface;" {
         // NetworkInterface — apps enumerate host interfaces for local-IP
         // discovery (servers, upnp, pair-by-ip flows). One synthetic

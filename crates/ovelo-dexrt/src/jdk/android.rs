@@ -4560,6 +4560,16 @@ pub(crate) fn call(
             "getCurrentModeType" => Some(Some(V::I32(1))),
             _ => None,
         }
+    } else if class == "Landroid/app/AppOpsManager;" {
+        match name {
+            // No permission is restricted on this host — every op is
+            // allowed, which is what a permissive device answers.
+            "checkOpNoThrow" | "unsafeCheckOpNoThrow" | "checkOp" | "unsafeCheckOp" => {
+                Some(Some(V::I32(0)))
+            }
+            "noteOp" | "noteOpNoThrow" | "startOp" | "finishOp" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class.starts_with("Landroid/media/MediaRouter") {
         // Legacy android.media.MediaRouter — one logical output route
         // exists (the host mixer) but user routes never do; callbacks
