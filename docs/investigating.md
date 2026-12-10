@@ -15590,3 +15590,76 @@ Next: find the VectorDrawable host-draw lane (the draw() implementation
 for host/dex vector drawables compositing into bitmap-backed canvases)
 and align its fill resolution with render_vector — or rasterize via the
 resource lane and blit instead.
+
+## cont.1174 — unifying insight: content-correct bitmaps never paint
+
+amber-zoom of kpfn103: the circle is PURE solid amber — no black key
+visible despite the src bitmap carrying a black glyph (nzalpha336).
+Combined with the 96x96 white-flood bitmap also never appearing as a
+white square on screen: BOTH entry-icon ImageViews carry bitmap content
+that never paints. The ImageView src-bitmap DRAW lane is unified-suspect,
+ahead of the color question. Discriminators for next cycle:
+- bitmap draws work elsewhere (aegis logo PNG) — what differs: these
+  bitmaps are dex-generated/mutated after being set as src. Candidate
+  lanes: (a) the ImageView caches a snapshot at setImage time and later
+  bitmap mutations don't propagate (invalidation not wired for bitmap
+  content — note bitmap_commit calls invalidate_bitmap_users, verify it
+  covers ImageView src users); (b) the src draw uses a paint whose
+  blend/tint resolves destructively (SRC_IN over transparent dest =
+  nothing — the PorterDuff family again); (c) draw order: bg drawn
+  after/over the src.
+
+## cont.1175 — uniform_rounded_silhouette filter located; contentlane probe exists
+
+- The image-adoption lane has a `uniform_rounded_silhouette` filter
+  (cont.1019/1020 artifact heuristic): uniform-color bitmaps are
+  suppressed as view content. The 96x96 white flood IS uniform — filtered
+  (correctly, since the content is wrong anyway); the 32x32 black glyph
+  is NOT uniform — passes. So the filter explains neither disappearance
+  by itself; for the 32x32 the remaining lanes are destructive tint
+  (amber-on-amber / transparent) or the blit never running.
+- Existing diagnostic: OVELO_IMGDBG2 prints [contentlane] per ImageView
+  with src/tint/opaque census — the next probe cycle should run kplean
+  with OVELO_IMGDBG2=1 and read the two icon views' lines.
+
+## cont.1176 — contentlane census: src wired, no tints, still invisible
+
+kpfn106 OVELO_IMGDBG2 contentlane lines for the entry-icon ImageViews:
+- key-glyph 32x32 bitmap view: src=Ref wired, xtint=None dtint=None,
+  center=000000ff (black opaque center), opaq=294/1024. The bitmap paints
+  as-is — a BLACK key — yet nothing appears inside the amber circle on
+  screen. No tint lane involved: either the blit never runs for this view
+  or draw ordering places the opaque amber bg OVER the image (AOSP draws
+  background first, content after — verify the host compositor order).
+- a second 32x32 view carries an amber-centered bitmap (center=f57c00ff)
+  — plausibly the circle mask/ripple content itself.
+- working 24x24 copy icons show center=ffffffff white centers — they
+  render through a different (working) path.
+Next: read the host compositor's ImageView blit ordering vs background
+(guest.rs draw lane) and check for a bg-over-content inversion, then the
+black-vs-white color lane (fill resolution inside VectorDrawableCompat
+dex inflation — TypedArray getColor of direct #FFFFFF values).
+
+## cont.1177 — adoption chain fully verified; remaining discriminators narrow
+
+- `image: if overrides_draw { None }` — host adoption skips draw-overriding
+  views; the contentlane prints therefore PROVE the icon ImageViews do not
+  override draw and DO adopt their bitmap pixels into the host image field.
+- Host draw order verified correct: draw_view_background first, image
+  content after (widget.rs:201 then ~244) — no bg-over-content inversion
+  for the src image. (Inside draw_view_background the solid bg paints over
+  background_image — worth a second look for the adoption lane but not
+  implicated for src images.)
+- The 32x32 bitmap in a 32x32 view: fit=1.0 exact, centered — geometry
+  is not the drop. Remaining discriminators, in order of likelihood:
+  (a) alpha chain — multiply_alpha/visibility/alpha zeroing the draw for
+  these specific views (the collapsed icon sits inside the collapsing
+  toolbar — the CTL alpha/crossfade lane may zero children it considers
+  collapsed-state-invisible!); (b) RGBA byte order or premultiplication
+  divergence between dex-generated bitmaps and decoded PNGs in the blit;
+  (c) the image draw happening but clipped by an ancestor's clipChildren.
+- NOTE the CTL connection: the icon views live inside the CTL — if the
+  host-side CTL alpha logic zeroes/hides collapsed-state content at
+  expansion (or the reverse), the correctly-adopted bitmaps never show.
+  This converges with the title-duplicate crossfade lane — both are the
+  missing expansion-fraction/alpha wiring (no OnOffsetChanged at all).
