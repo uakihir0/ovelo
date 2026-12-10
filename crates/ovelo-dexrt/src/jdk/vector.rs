@@ -2752,6 +2752,22 @@ mod intrinsic_tests {
         for tname in [0x7f120153u32] {
             eprintln!("[tprobe] theme {tname:#x} -> {:?}", res.resource_name(tname));
         }
+        // cont.1281 followup: which attrs in the night theme resolve to
+        // the dark 1d2f1f — the wrong icon-tint suspect.
+        let items = res.style_attrs(0x7f120153); if !items.is_empty() {
+            for (aid, ev) in items.iter() {
+                let c = super::entry_color_depth(&res, ev, 0, Some(0x7f120153)).or_else(|| {
+                    if ev.data_type == 0x02 || ev.data_type == 0x01 {
+                        super::resolve_ref_color(super::RCtx { res: &res, theme: 0x7f120153, depth: 0 }, ev.data)
+                    } else { None }
+                });
+                if let Some(c) = c {
+                    if c == 0xff1d2f1f || c == 0xffe2e3dd || c == 0xffcac4d0 {
+                        eprintln!("[tprobe] theme-item {aid:#x} {:?} -> {c:#010x}", res.resource_name(*aid));
+                    }
+                }
+            }
+        }
         // find attr ids by name
         for an in ["colorControlNormal", "colorSurface", "colorAccent", "textColorPrimary", "android:colorControlNormal"] {
             let id = res.typed_id_named(an, "attr");
