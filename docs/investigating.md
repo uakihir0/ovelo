@@ -95523,3 +95523,17 @@ measures 32x32 although XML says 48dp at data 12289 — decode the dimen
 path for why 48 becomes 32, since 48*2/3=32 hints at a density or
 complex-dimen scaling error!). (b) bottom-bar bg flat-fill. (c)
 label/value colors.
+||||||| bb93bfd3
+
+cont.5511 — visual-fidelity leaf catalog from truthv batch (waves 141-143):
+  (a) material button labels must render ALL-CAPS when textAllCaps is in
+      effect (default for MaterialButton) — ovelo shows the raw
+      mixed-case string (smsreply: "Start Service" vs ref "START
+      SERVICE"); the transformation affects measurement AND rendering —
+      measure/decor lane target. (b) license-gate screens are TEXT-DENSE
+      (timelimit 422 colors) and escaped the 400-color wizard ceiling —
+      census ceiling raised to 1200 + script extended (I agree /
+      Continue / Got it / Accept and continue); canary re-verification
+      owed before trusting. (c) smsreply ovelo capture shows an extra
+      checkbox the reference crops — a reminder that coverage-cap >
+      coverage-ref can be CORRECT rendering, not noise.
