@@ -14759,3 +14759,4 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
   after the last input event.
 
 cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
+||||||| a7b2a050
