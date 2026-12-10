@@ -486,3 +486,4 @@ bisected instead of rediscovered.
 | `io.coinos.fdroid` | 2026-12-10 | `cc8f75d69` | dense 2549 colors (assets/io.coinos.fdroid-wave185-cc8f75d69.png) |
 | `v4lpt.vpt.f006.yxn` | 2026-12-10 | `cc8f75d69` | dense 1034 colors (assets/v4lpt.vpt.f006.yxn-wave185-cc8f75d69.png) |
 | `com.serwylo.babybook` | 2026-12-10 | `cc8f75d69` | REGRESSION SUSPECT: best 791 -> 267 (assets/com.serwylo.babybook-wave185-cc8f75d69-regressed.png) |
+| com.saha.batchuninstaller | 40e07822d | list renders with real labels/icons/sizes — getApplicationLabel wired to the disk-cached corpus label scan |
