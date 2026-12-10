@@ -7406,6 +7406,84 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             _ => return None,
         });
     }
+    if class == "Ljava/util/logging/LogRecord;" {
+        // java.util.logging.LogRecord — plain data holder. java-ported
+        // libraries build records then read them back through the
+        // formatter path; the stub surface lost every field (x34 each in
+        // wave153). Pseudo-keyed beans with AOSP defaults.
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        match name {
+            "<init>" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5101, v);
+                }
+                if let Some(v) = args.get(2).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5102, v);
+                }
+                return Some(None);
+            }
+            "setThrown" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5103, v);
+                }
+                return Some(None);
+            }
+            "getThrown" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5103).unwrap_or(V::Ref(0))));
+            }
+            "setSourceMethodName" | "setSourceClassName" | "setLoggerName" => {
+                let key = match name {
+                    "setSourceMethodName" => u32::MAX - 5104,
+                    "setSourceClassName" => u32::MAX - 5105,
+                    _ => u32::MAX - 5106,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, key, v);
+                }
+                return Some(None);
+            }
+            "getSourceMethodName" | "getSourceClassName" | "getLoggerName" => {
+                let key = match name {
+                    "getSourceMethodName" => u32::MAX - 5104,
+                    "getSourceClassName" => u32::MAX - 5105,
+                    _ => u32::MAX - 5106,
+                };
+                return Some(Some(pseudo_get(vm, h, key).unwrap_or(V::Ref(0))));
+            }
+            "getLevel" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5101).unwrap_or(V::Ref(0))));
+            }
+            "getMessage" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5102).unwrap_or(V::Ref(0))));
+            }
+            "setLevel" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5101, v);
+                }
+                return Some(None);
+            }
+            "setMessage" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5102, v);
+                }
+                return Some(None);
+            }
+            "getMillis" => return Some(Some(V::I64(0))),
+            "getSequenceNumber" => return Some(Some(V::I64(0))),
+            "getThreadID" => return Some(Some(V::I32(0))),
+            "setMillis" | "setSequenceNumber" | "setParameters"
+            | "setResourceBundle" | "setResourceBundleName" | "setThreadID" => {
+                return Some(None)
+            }
+            "getParameters" | "getResourceBundle" | "getResourceBundleName" => {
+                return Some(Some(V::Ref(0)))
+            }
+            _ => return None,
+        }
+    }
     if class == "Ljava/util/logging/Logger;" {
         return Some(match name {
             "getLogger" | "getAnonymousLogger" => {
