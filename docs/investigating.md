@@ -14258,3 +14258,22 @@ eliminated. A three-deep chain, each layer catalog-wide:
 Residual jrpn leafs (documented, not blocking): keypad custom-draw
 incomplete, layout overlaps; fragment "No activity" timing throws
 (scheduler lane).
+
+## cont.1028 — tint chain RESOLVES CORRECTLY (dark grey 0xff3c423a); white is downstream of resolution (2026-12-11)
+
+- tintdbg runtime trace: icon buttons resolve tint raw=0x7f040117 →
+  0xff3c423a (dark grey, correct colorControlNormal-ish) — 366
+  resolutions, all correct. The tint RESOLUTION chain is innocent.
+- Therefore the white-icon defect is downstream of resolution:
+  candidates (i) tint_image never runs on the scavenged white-glyph
+  raster in the path those icons actually take, (ii) the white squares
+  are not content images at all but residual bg/shape artifacts, or
+  (iii) tint application ordering — the white raster is adopted into
+  bg_image BEFORE tinting and the content channel stays empty.
+- NEXT EXACT: pick one copy-icon button handle from a probe, dump its
+  content image provenance (which scan source hits: P_IMAGE res-id,
+  drawable object, or graph scavenge) and whether tint_image's output
+  reaches the widget — the answer discriminates all three candidates.
+  Note the FAB pencil SHOULD stay white-on-green: verify what tint the
+  FAB resolves vs row icons — if both resolve the same dark tint yet
+  the pencil renders white, tint_image is not running at all for these.

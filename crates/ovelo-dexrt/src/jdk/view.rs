@@ -3590,7 +3590,7 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
     if let Some(V::I32(raw)) = attr_find(vm, h, "tint").or_else(|| attr_find(vm, h, "drawableTint"))
     {
         let u = raw as u32;
-        return if raw >= 0 && (0x0101_0000..0x0102_0000).contains(&u) {
+        let out = if raw >= 0 && (0x0101_0000..0x0102_0000).contains(&u) {
             crate::theme_color(vm, u)
         } else if raw >= 0 && u >= 0x0100_0000 {
             let is_attr = vm
@@ -3606,6 +3606,10 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         } else {
             Some(u)
         };
+        if crate::dbg_flag("OVELO_IMGDBG2") {
+            eprintln!("[tintdbg] h{h} {} raw={u:#x} -> {out:?}", class_of(vm, V::Ref(h)));
+        }
+        return out;
     }
     // MaterialButton styles carry `iconTint` rather than ImageView's
     // `android:tint`; resolve it through the same style/theme-overlay path.
