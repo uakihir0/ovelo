@@ -19058,22 +19058,64 @@ fn perm_arg(vm: &Vm, args: &[V]) -> Option<String> {
 fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
     let path = vm.installed_apk_paths.get(pkg)?.clone();
     let meta = std::fs::metadata(&path).ok()?;
-    let key = (
-        path.clone(),
-        meta.len(),
-        meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0),
-    );
+    let size = meta.len();
+    let key = (path.clone(), size);
     thread_local! {
-        static LABEL_CACHE: std::cell::RefCell<hashbrown::HashMap<(std::path::PathBuf, u64, u128), Option<String>>> =
-            std::cell::RefCell::new(hashbrown::HashMap::new());
+        static LABEL_CACHE: std::cell::RefCell<Option<hashbrown::HashMap<(std::path::PathBuf, u64), Option<String>>>> =
+            std::cell::RefCell::new(None);
     }
-    if let Some(hit) = LABEL_CACHE.with(|c| c.borrow().get(&key).cloned()) {
-        return hit;
+    // Package-inspection apps enumerate every installed package, and the
+    // census launches one process per app — a process-local cache still
+    // pays 2155 full-apk parses per process. The disk cache
+    // (`pkglabels-v1.txt`, path+size keyed, intentscan pattern) makes the
+    // steady state a single small-file read; only never-seen or resized
+    // apks are actually parsed.
+    let cache_path = std::env::var("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("/tmp"))
+        .join(".ovelo/store/pkglabels-v1.txt");
+    let mut map = LABEL_CACHE.with(|c| {
+        let mut slot = c.borrow_mut();
+        if slot.is_none() {
+            let mut m = hashbrown::HashMap::new();
+            if let Ok(text) = std::fs::read_to_string(&cache_path) {
+                for line in text.lines() {
+                    let mut parts = line.splitn(3, '\t');
+                    let (Some(p), Some(sz), Some(lbl)) =
+                        (parts.next(), parts.next(), parts.next())
+                    else {
+                        continue;
+                    };
+                    let Ok(size) = sz.parse::<u64>() else { continue };
+                    let label = if lbl.is_empty() { None } else { Some(lbl.to_string()) };
+                    m.insert((std::path::PathBuf::from(p), size), label);
+                }
+            }
+            *slot = Some(m);
+        }
+        slot.clone().unwrap()
+    });
+    if let Some(hit) = map.get(&key) {
+        return hit.clone();
     }
     let out = std::fs::read(&path)
         .ok()
         .and_then(|bytes| crate::package_label(&bytes));
-    LABEL_CACHE.with(|c| c.borrow_mut().insert(key, out.clone()));
+    map.insert(key.clone(), out.clone());
+    // Append just the new row — the file is small and rewrites are
+    // rare (only when the corpus changes).
+    if let Some(parent) = cache_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&cache_path) {
+        use std::io::Write;
+        let lbl = out.clone().unwrap_or_default().replace('\t', " ").replace('\n', " ");
+        let _ = writeln!(f, "{}\t{}\t{}", path.display(), size, lbl);
+    }
+    LABEL_CACHE.with(|c| {
+        let mut slot = c.borrow_mut();
+        *slot = Some(map);
+    });
     out
 }
 
