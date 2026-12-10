@@ -16627,3 +16627,17 @@ treedbg dump (accumulate parent frames) for both the CTL icon h-family
 and the amber 36x36 imageview — one python pass over kpfn32 — and
 overlay against the screenshot box coordinates. That final correlation
 assigns ownership conclusively.
+||||||| 2b6280af
+
+## cont.5501 — wave116/117 regression verdicts (2026-12-10)
+
+- superfreeze.tool.android 134→0: FALSE — 40s re-probe 557 (slow
+  starter, appcompat inflation past the 15s census window).
+- xyz.stignarnia.shelfly 478→107: reproducible but zero stubs, zero
+  exceptions, full lifecycle — window opens with collapsed empty
+  content (one small box at bottom). Composition/measurement-lane
+  evidence; same family as poetassistant (cont.5486).
+- io.github.demshick.gmdice canary: 1158 exact at 15s post-fixes —
+  the 107 reading at 40s is capture-state variance, not a regression.
+- wave117 exceptions dominated by the fragment-lane family
+  (IllegalStateException "Can't access ViewModel"/"Activity object").
