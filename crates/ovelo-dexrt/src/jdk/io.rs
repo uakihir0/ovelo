@@ -1512,6 +1512,10 @@ pub(crate) fn call(
             "isUp" | "isLoopback" | "isVirtual" => Some(Some(V::I32(
                 (name == "isUp") as i32,
             ))),
+            // Ordinary ethernet/wifi interfaces multicast and are not
+            // point-to-point links — the honest answers for en0.
+            "supportsMulticast" => Some(Some(V::I32(1))),
+            "isPointToPoint" => Some(Some(V::I32(0))),
             _ => return Ok(None),
         }
     } else if class == "Ljava/net/InetSocketAddress;" {
