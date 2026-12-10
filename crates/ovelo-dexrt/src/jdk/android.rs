@@ -15854,8 +15854,12 @@ fn context_call(
         }
         // Preference object no-ops — listener/summary wiring degrades
         // silently rather than killing the settings chain.
+        // setTitle is deliberately absent here — the earlier ActionBar arm
+        // at the activity chain already matches the name (clippy flagged the
+        // unreachable duplicate); a preference hitting it degrades to a
+        // harmless pseudo write.
         "setOnPreferenceChangeListener" | "setOnPreferenceClickListener" | "setSummary"
-        | "setTitle" | "setEnabled" | "setDefaultValue" | "setPersistent" | "setSelectable" => {
+        | "setEnabled" | "setDefaultValue" | "setPersistent" | "setSelectable" => {
             Some(None)
         }
         "setChecked" => Some(None),
