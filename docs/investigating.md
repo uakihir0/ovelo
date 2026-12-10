@@ -95338,3 +95338,25 @@ never completes the walk. Given the depth of the machinery the next
 round should instrument the ACTUAL resolution walk at runtime for one
 of the pair (h16821627) rather than extend static analysis further —
 the divergence point is in the runtime chain, not the data.
+
+## cont.1109 — kpfn65 visual state after attr-resolution + ripple-lane fixes
+
+Evidence committed: keepassdx-entry-ripplelane-kpfn65.png + zoom.
+Pixel census of the icon region (156,76)-(204,124): light green
+0xe5f6e4/0xdcf1db dominates 87%, amber 0xf57c00 only 10.5% — but the
+zoom shows the amber is still a SOLID SQUARE (not the slash glyph) and
+the green circle does NOT paint as a circle. The white 120x18 slab is
+GONE everywhere. Open defects, in order of visual impact:
+1. The 32x32-ish amber solid square (the speed-dial-chain imageview
+   h83947168 from cont.1106, or the slash vector's flood leaking) —
+   needs the BGWRITE/runtime-resolution walk for the exact owner.
+2. No green circle anywhere — the ripple bitmap exists statically
+   (78.3% coverage probe) but never reaches the screen: the bg=None
+   on the XML icon pair means the ripple never attaches; next lever
+   per cont.1107 is instrumenting the runtime resolution walk for
+   h16821627 (BGWRITE showed NO setBackground for imageviews at all —
+   so inflation-time attr processing is the lane to read:
+   view.rs:9342 'materialize the inflation-time android:background').
+3. Suspicious light-green wash across the whole panel region — possibly
+   tint contamination spreading beyond the icon; verify against
+   production screenshots (white panel).
