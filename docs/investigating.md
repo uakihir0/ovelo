@@ -15238,3 +15238,41 @@ cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact basel
   app theme, or the item scan picks a different item; (b) shape=oval
   geometry still renders as rect — the correct fix is a real shape
   render lane; (c) bottom-bar comparison vs production.
+
+## cont.1053 — oval shape render lane + pseudo-slot collision repair
+
+**Landed**:
+1. `vector::drawable_shape_kind` — reads the shape kind of a drawable's
+   first shape element, descending into ripple content items (skipping
+   mask items). In the dex view info construction, a background whose
+   drawable chain resolves to shape=oval now yields corner_radius -1
+   (circle/stadium) instead of painting a box — direct attack on the
+   square-vs-circle artifact.
+2. Regression probe `ctlbg_shape_is_oval_probe` — proves the CTL icon bg
+   ripple 0x7f08007b content resolves shape kind 1 (oval).
+3. `colorprimary_census_probe` — permanent census of colorPrimary
+   definitions; amber f57c00 IS a legitimate resource (0x7f060411) and
+   multiple themes define distinct primaries, so the amber bottom bar /
+   CTL fill may be CORRECT production behavior (theme-dependent).
+   Verdict on the orange-vs-green question is therefore suspended as
+   likely-correct: KeePassDX's production entry screen bottom bar is
+   amber.
+4. Pseudo-slot collision repair: the other session's P_UA_STRING /
+   P_PREF_KEY (u32::MAX-943/944) collided with view.rs's
+   P_TRANSX/P_TRANSY — renumbered to 990/991. The uniqueness regression
+   test caught it immediately (working as designed).
+
+**Verification kpfn28**: bottom bar amber with white icons (production-
+consistent), row copy/reveal icons now orange-tinted outline glyphs,
+pencil FAB green correct. REMAINING artifact: the CTL icon region still
+shows a small orange SQUARE beside the title — the oval lane may not
+reach it because that icon's background may arrive through a different
+lane (programmatic or layout-attr chain), or its corner radius lane is
+gated on the info construction path. Also new observation: entry row
+icons are thin orange OUTLINES — correct per production.
+
+**Next**: (a) trace whether the CTL icon ImageView's bg goes through
+P_BGRES/attr lane the oval check reads — if it arrives via setBackground
+with a live drawable instance, extend drawable_res_id chase; (b) OTP
+ring draw lane; (c) title baseline metrics; (d) then the heuristic
+deletion sweep.

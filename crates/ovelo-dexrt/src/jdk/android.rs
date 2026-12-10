@@ -22811,8 +22811,10 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
-const P_UA_STRING: u32 = u32::MAX - 943;
-const P_PREF_KEY: u32 = u32::MAX - 944;
+// 990/991: 943/944 collided with view.rs's P_TRANSX/P_TRANSY — pseudo
+// slots share one keyspace across modules (caught by the uniqueness test).
+const P_UA_STRING: u32 = u32::MAX - 990;
+const P_PREF_KEY: u32 = u32::MAX - 991;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {

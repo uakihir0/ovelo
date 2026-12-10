@@ -2052,6 +2052,52 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctlbg_shape_is_oval_probe() {
+        // cont.1053: the CTL icon bg ripple content shape resolves to
+        // oval — the render lane must see corner_radius -1 (circle),
+        // never a box.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        use crate::jdk::vector::{drawable_shape_kind, RCtx};
+        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        // 0x7f08007b — the ctl icon bg ripple
+        assert_eq!(drawable_shape_kind(rv, 0x7f08007b), Some(1),
+            "ctl icon bg ripple content must resolve shape=oval");
+    }
+
+    #[test]
+    fn colorprimary_census_probe() {
+        // cont.1052: which themes define colorPrimary, and as what —
+        // is amber f57c00 a legitimate colorPrimary somewhere?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut hits = 0;
+        for id in 0x7f120000u32..0x7f130000 {
+            let attrs = res.style_attrs(id);
+            if let Some(h) = attrs.iter().find(|(a, _)| *a == 2130968864) {
+                eprintln!("style {id:#x} colorPrimary -> {:?}", h.1);
+                hits += 1;
+                if hits > 10 { break; }
+            }
+        }
+        // and what is color 2131099964/2131099918 chain final — already
+        // proven green; check the amber 0xfff57c00 — what res is that?
+        for c in 0x7f060000u32..0x7f070000 {
+            if let Some(ev) = res.entry_value(c) {
+                if ev.data == 0xfff57c00 && (0x1c..=0x1f).contains(&ev.data_type) {
+                    eprintln!("amber f57c00 IS res {c:#x}");
+                    break;
+                }
+            }
+        }
+    }
+
+    #[test]
     fn ripple9i_structure_probe() {
         // what exactly is inside res 0x7f08007c (imageButtonStyle ripple)?
         let home = std::env::var("HOME").unwrap();

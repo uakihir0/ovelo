@@ -1697,6 +1697,56 @@ pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i
     None
 }
 
+/// The shape kind (`shape` attr: 0=rectangle, 1=oval) of a drawable's
+/// first shape element — descending into a ripple's content item, since
+/// ripples wrap their visible shape as a child item. Used to render
+/// oval backgrounds as circles instead of boxes (cont.1052).
+pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let res = rv.res;
+    let els = res.document(res_id)?;
+    let mut in_shape = false;
+    for el in els.iter() {
+        match el.name.as_str() {
+            "shape" => {
+                in_shape = true;
+                for a in &el.attrs {
+                    if a.name == "shape" {
+                        if let Value::Int(k) = a.value {
+                            return Some(k as i32);
+                        }
+                    }
+                }
+                return Some(0); // shape element present, kind default rect
+            }
+            "item" if !in_shape => {
+                // ripple/selector content item: skip mask items, recurse
+                // into referenced drawables; inline children are flat
+                // siblings scanned by the outer loop naturally.
+                let is_mask = el.attrs.iter().any(|a| a.name == "id");
+                if is_mask {
+                    continue;
+                }
+                if let Some(Value::Reference(r)) = el.android("drawable") {
+                    if let Some(k) = drawable_shape_kind(
+                        RCtx {
+                            depth: rv.depth + 1,
+                            ..rv
+                        },
+                        *r,
+                    ) {
+                        return Some(k);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// A drawable resource's representative fill color — used when a view
 /// `background`/`foreground` resolves to an XML drawable we can't fully
 /// rasterize: `<shape><solid>`, `<color>`, `<ripple>`'s color, a
