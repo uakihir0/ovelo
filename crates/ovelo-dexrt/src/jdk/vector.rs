@@ -2787,7 +2787,7 @@ mod intrinsic_tests {
                 }
             }
         }
-        for probe in ["ic_key_white_24dp", "ic_arrow_back_white_24dp"] {
+        for probe in ["ic_key_white_24dp", "ic_key_24dp", "ic_vpn_key", "ic_vpn_key_24dp", "ic_key_black_24dp", "ic_baseline_vpn_key", "ic_arrow_back_white_24dp"] {
             if let Some(id) = res.typed_id_named(probe, "drawable") {
                 eprintln!("[fillprobe] {probe} id {id:#x}");
                 if let Some(els) = res.document(id) {
