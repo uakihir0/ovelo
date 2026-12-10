@@ -320,6 +320,18 @@ pub enum HostState {
         /// Verified signer certificate DER inherited from the archive.
         cert_der: Option<std::rc::Rc<Vec<u8>>>,
     },
+    /// A streaming `java.util.zip.ZipOutputStream`: entries accumulate
+    /// fully in memory and the archive is emitted into the wrapped
+    /// stream on finish/close (fully buffered writes mean every header
+    /// field is final — no data descriptors needed).
+    ZipOut {
+        /// Wrapped sink stream handle.
+        out: u32,
+        /// Finalized entries: (name, method, raw bytes).
+        entries: Vec<(String, u8, Vec<u8>)>,
+        /// Open entry accumulating writes: (name, method, raw bytes).
+        cur: Option<(String, u8, Vec<u8>)>,
+    },
     /// A streaming `java.util.zip.ZipInputStream`. Small resource ZIPs are
     /// buffered once and exposed one entry at a time; this preserves the
     /// sequential API without implementing deflate streaming state.
