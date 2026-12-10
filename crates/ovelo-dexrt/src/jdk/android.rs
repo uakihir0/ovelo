@@ -9706,6 +9706,31 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 0
             },
         ))),
+        // MediaPlayer.create(context, uri[, ...]) — the one-shot factory
+        // most sound-effect users actually call; it is setDataSource +
+        // prepare fused. Without it the static resolved nowhere and the
+        // stub handed back null (6 hits/wave in the census mine).
+        "create" if class == "Landroid/media/MediaPlayer;" => {
+            let mp = host(vm, class, HostState::Empty);
+            // static: args[0]=context, args[1]=uri/resId (+ optional
+            // holder/attrs). String/Uri sources resolve through the same
+            // media_uri_path mapping setDataSource uses; resId sources
+            // synthesize the android.resource path form.
+            // resId sources would need raw-resource extraction; leaving
+            // the player empty degrades to silence instead of crashing.
+            let path = match args.get(1).copied() {
+                Some(V::I32(_)) => None,
+                other => sv(vm, other.unwrap_or(V::Ref(0)))
+                    .and_then(|uri| media_uri_path(vm, &uri)),
+            };
+            if let (V::Ref(mh), Some(path)) = (mp, path) {
+                let duration = audio_file_duration_ms(vm, &path).unwrap_or(0) as i64;
+                pseudo_set(vm, mh, P_AUDIO_BUFFER_SIZE, V::I64(duration));
+                let pv = jstr(vm, &path);
+                pseudo_set(vm, mh, P_DATA, pv);
+            }
+            Some(Some(mp))
+        }
         "setDataSource" if class == "Landroid/media/MediaPlayer;" => {
             let path = if args.len() >= 3 {
                 sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
