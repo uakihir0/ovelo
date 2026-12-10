@@ -22989,25 +22989,22 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
-const P_UA_STRING: u32 = u32::MAX - 943;
-const P_PREF_KEY: u32 = u32::MAX - 944;
+const P_UA_STRING: u32 = u32::MAX - 990;
+const P_PREF_KEY: u32 = u32::MAX - 991;
 // android.location.Address field slots — the class is a plain data
 // holder and geocoding-dependent apps (net.sf.times) hammer
 // getters/setters thousands of times per session.
-const P_ADDR_LAT: u32 = u32::MAX - 945;
-const P_ADDR_LON: u32 = u32::MAX - 946;
-const P_ADDR_LOCALITY: u32 = u32::MAX - 947;
-const P_ADDR_COUNTRY: u32 = u32::MAX - 948;
-const P_ADDR_CCODE: u32 = u32::MAX - 949;
-const P_ADDR_ADMIN: u32 = u32::MAX - 950;
-const P_ADDR_FEATURE: u32 = u32::MAX - 951;
-const P_ADDR_POSTAL: u32 = u32::MAX - 952;
-const P_ADDR_THOROUGH: u32 = u32::MAX - 953;
-const P_ADDR_LOCALE: u32 = u32::MAX - 954;
-const P_ADDR_LINES: u32 = u32::MAX - 955;
-||||||| 0422450c
-const P_UA_STRING: u32 = u32::MAX - 943;
-const P_PREF_KEY: u32 = u32::MAX - 944;
+const P_ADDR_LAT: u32 = u32::MAX - 1113;
+const P_ADDR_LON: u32 = u32::MAX - 1114;
+const P_ADDR_LOCALITY: u32 = u32::MAX - 1115;
+const P_ADDR_COUNTRY: u32 = u32::MAX - 1116;
+const P_ADDR_CCODE: u32 = u32::MAX - 1117;
+const P_ADDR_ADMIN: u32 = u32::MAX - 1118;
+const P_ADDR_FEATURE: u32 = u32::MAX - 1119;
+const P_ADDR_POSTAL: u32 = u32::MAX - 1120;
+const P_ADDR_THOROUGH: u32 = u32::MAX - 1121;
+const P_ADDR_LOCALE: u32 = u32::MAX - 1122;
+const P_ADDR_LINES: u32 = u32::MAX - 1123;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {
