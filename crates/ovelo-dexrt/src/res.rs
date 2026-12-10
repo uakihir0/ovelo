@@ -2039,6 +2039,47 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctlbg_attr_resolution_probe() {
+        // cont.1050: what does the CTL icon bg solid-color attr resolve to?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // attr 2130968864 — name?
+        eprintln!("attr name: {:?}", res.attr_name(2130968864));
+        let mut cur = Some(0x7f120146u32);
+        let mut hops = 0;
+        while let Some(t) = cur {
+            hops += 1;
+            if hops > 30 { break; }
+            let attrs = res.style_attrs(t);
+            if let Some(h) = attrs.iter().find(|(a, _)| *a == 2130968864) {
+                eprintln!("theme {t:#x}: attr 2130968864 -> {:?}", h.1);
+                // chase one ref hop
+                if h.1.data_type == 0x01 {
+                    eprintln!("  ref target entry: {:?}", res.entry_value(h.1.data));
+                    let mut c2 = h.1.data;
+                    for _ in 0..8 {
+                        match res.entry_value(c2) {
+                            Some(e2) if e2.data_type == 0x01 => { c2 = e2.data; }
+                            Some(e2) => { eprintln!("  final: type={:#x} data={:#x}", e2.data_type, e2.data); break; }
+                            None => { eprintln!("  chain ends at {c2:#x} (not in arsc — framework or xml)"); break; }
+                        }
+                    }
+                    if let Some(els) = res.document(h.1.data) {
+                        for e in els.iter().take(4) {
+                            eprintln!("  doc <{}> {:?}", e.name, e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
+                        }
+                    }
+                }
+                break;
+            }
+            cur = res.style_parent(t);
+        }
+    }
+
+    #[test]
     fn ctlbg_drawable_probe() {
         // cont.1048: what is the CTL icon background drawable 2131230843?
         let home = std::env::var("HOME").unwrap();

@@ -15145,6 +15145,75 @@ cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources
 cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
 
 cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+- cont.1050 pixel-level correction: the artifact is NOT pure white —
+  sampled (248,255,248) vs CTL surface (229,246,228) — a lighter-green
+  filled RECT, not a mask silhouette. This reframes again: the fill is
+  a real painted rect whose color is wrong (too pale) — candidates:
+  (a) the shape solid attr 2130968864 resolving to the wrong color
+  (surface tint instead of the saturated green 0xff43a047), (b) the
+  correct green fill overlaid by a light elevation/surface tint rect,
+  (c) color_attr failing TYPE_ATTRIBUTE resolution and falling back to
+  a light default. NOTE the mined view bg (treedbg) IS the correct
+  saturated green — so the rect is painted by a DIFFERENT lane than the
+  view bg mining. NEXT EXACT STEP: resolve attr 2130968864 statically
+  in the app theme chain (same probe pattern as colorControlNormal) —
+  if it resolves pale-green, the fill is CORRECT and the visual defect
+  is instead that the oval shape renders as a rectangle (shape=oval
+  geometry ignored host-side) — which would make production match
+  except for the circle shape; if it resolves saturated green, the fill
+  lane is losing the color.
+||||||| ce04a119
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
 
 cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
 ||||||| ec25d44c
+- cont.1051 colorPrimary resolves CORRECTLY end-to-end: attr 2130968864
+  = colorPrimary -> 0xff43a047 saturated green (static chain proven in
+  ctlbg_attr_resolution_probe). So the pale artifact rect is NOT the
+  icon bg fill using a wrong color — the green is available. Remaining
+  candidates narrowed to two: (a) shape=oval geometry ignored host-side
+  — production's green circle renders as a green RECT — but the
+  artifact is PALE not green, so this alone doesn't explain it;
+  (b) the pale rect is a DIFFERENT overlapping element — most likely
+  the CTL expanded-region surface/scrim showing through where the icon
+  should draw, i.e. the icon bg drawable never paints at all (ripple
+  rest-state flattening deliberately mines nothing — vector.rs
+  drawable_flat_color returns None for ripples — and no other lane
+  paints the content item). (b) is now the leading theory: the fix is
+  to paint the ripple's CONTENT item at rest (the oval shape with its
+  solid green) — the "never mine ripple" rule is correct for the flat-
+  color lane but the shape needs a real render lane. Verify first with
+  a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
