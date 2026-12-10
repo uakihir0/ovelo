@@ -15568,6 +15568,21 @@ fn context_call(
                         eprintln!("stub: implicit picker intent no-op {:?}", action);
                     }
                 } else {
+                    // System settings screens always resolve on-device
+                    // (the Settings app is part of the system image), so
+                    // throwing here is unfaithful for android.settings.*
+                    // and the power/usage system actions. ovelo has no
+                    // settings UI to offer — the faithful degradation is
+                    // a silent success, the same shape as the picker
+                    // no-op above (batterytile/sun/lebihan onCreate).
+                    if let Some(a) = action.as_deref() {
+                        if a.starts_with("android.settings.")
+                            || a == "android.intent.action.POWER_USAGE_SUMMARY"
+                            || a == "android.settingsinternal.QUICK_SETTINGS"
+                        {
+                            return Ok(Some(None));
+                        }
+                    }
                     // Android resolves the component before dispatch and
                     // throws ActivityNotFoundException synchronously when
                     // neither an explicit component nor any implicit
