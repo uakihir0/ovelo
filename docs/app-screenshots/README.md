@@ -451,3 +451,7 @@ bisected instead of rediscovered.
 | `ca.vaults.randomlydie` | 2026-12-10 | `d7a580277` | dense 1614 colors (assets/ca.vaults.randomlydie-wave175-d7a580277.png) |
 | `eu.veldsoft.colors.overflow` | 2026-12-10 | `d7a580277` | REGRESSION SUSPECT: best 1277 -> 293 (assets/eu.veldsoft.colors.overflow-wave175-d7a580277-regressed.png) |
 | `com.tasomaniac.openwith.floss` | 2026-12-10 | `d7a580277` | REGRESSION SUSPECT: best 3792 -> 280 (assets/com.tasomaniac.openwith.floss-wave175-d7a580277-regressed.png) |
+| `io.github.lunchwine.spacetraderclassic` | 2026-12-10 | `37e70876b` | dense 45989 colors (assets/io.github.lunchwine.spacetraderclassic-wave176-37e70876b.png) |
+| `org.herrlado.ask.languagepack.czech` | 2026-12-10 | `37e70876b` | dense 4968 colors (assets/org.herrlado.ask.languagepack.czech-wave176-37e70876b.png) |
+| `com.alaskalinuxuser.rilcontrol` | 2026-12-10 | `37e70876b` | dense 1839 colors (assets/com.alaskalinuxuser.rilcontrol-wave176-37e70876b.png) |
+| `com.jmstudios.chibe` | 2026-12-10 | `37e70876b` | REGRESSION SUSPECT: best 2211 -> 332 (assets/com.jmstudios.chibe-wave176-37e70876b-regressed.png) |

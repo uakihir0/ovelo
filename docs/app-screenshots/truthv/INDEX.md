@@ -99,3 +99,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.supershopaholic wave175: diff=0.224 ref_cov=0.167 cap_cov=0.222
 - com.tasomaniac.openwith.floss wave175: diff=0.471 ref_cov=0.424 cap_cov=0.452
 - eu.veldsoft.colors.overflow wave175: diff=0.472 ref_cov=0.234 cap_cov=0.480
+- org.herrlado.ask.languagepack.czech wave176: diff=0.367 ref_cov=0.648 cap_cov=0.617

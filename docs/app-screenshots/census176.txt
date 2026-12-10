@@ -1,0 +1,24 @@
+com.github.mofosyne.tagdrop 608 wizard-unlocked
+com.damiengo.websiterss 219
+org.wentura.getflow 449
+de.gabbo.forro_lyrics 271
+ademar.bitac 699 wizard-unlocked
+org.schabi.jedentageinset 499 wizard-unlocked
+org.herrlado.ask.languagepack.czech 4968
+de.micmun.android.nextcloudcookbook 481
+com.aragaer.jtt 266
+org.secuso.privacyfriendlynotes 395
+com.david.waterreminder 367
+com.quaap.computationaldemonology 968
+io.github.hufrea.keysh 394
+com.alaskalinuxuser.rilcontrol 1839
+io.github.lunchwine.spacetraderclassic 45989
+com.serwylo.lexica 206
+com.github.cvzi.wallpaperexport 694
+player.efis.pfd 217
+de.nodomain.tobihille.seniorlauncher 281
+com.github.ashutoshgngwr.noice 373
+com.jmstudios.chibe 332
+com.punksta.apps.volumecontrol 468
+saschpe.poker 274
+de.lukaspieper.gcam.services 0
