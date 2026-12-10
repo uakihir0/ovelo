@@ -3492,6 +3492,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     }
                     _ => None,
                 }
+            })
+            .or_else(|| match attr_find(vm, h, "style") {
+                // The XML `style` attr supplies the background for
+                // programmatically constructed views (the KeePassDX CTL
+                // entry-icon pair — cont.1114): their bg resolves through
+                // the style arm, and without this lane an oval style
+                // background paints as a box. Mirrors view_bg_stroke.
+                Some(V::I32(style)) if style > 0 => {
+                    let res = vm.apk_res.as_ref()?;
+                    let ev = res.style_item(style as u32, 0x0101_00d4)?;
+                    (ev.data_type == 0x01)
+                        .then_some(ev.data)
+                        .and_then(|id| drawable_res_id(vm, V::I32(id as i32)))
+                }
+                _ => None,
             });
         if let Some(res_id) = bg_res {
             if let Some(rv) = vector::rctx(vm) {

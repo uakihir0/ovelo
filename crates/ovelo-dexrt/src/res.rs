@@ -2279,6 +2279,36 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1114: follow style 0x7f120143 android:background full chain
+        // to its terminal, mimicking what the runtime style arm should do.
+        {
+            let mut chain: Vec<String> = Vec::new();
+            let mut cur_ev = res.style_item(0x7f120143, 0x010100d4).cloned();
+            for _ in 0..10 {
+                let Some(ev) = cur_ev else { break };
+                chain.push(format!("t{:x}d{:#x}", ev.data_type, ev.data));
+                match ev.data_type {
+                    0x01 => {
+                        // reference: is it a document (drawable) or another entry?
+                        if res.document(ev.data).is_some() {
+                            chain.push(format!("->document {:#x}", ev.data));
+                            let rc2 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+                            let flat = crate::jdk::vector::drawable_flat_color(rc2, ev.data);
+                            chain.push(format!("flat={flat:?}"));
+                            break;
+                        }
+                        cur_ev = res.entry_value(ev.data).cloned();
+                    }
+                    0x02 => {
+                        // attribute reference: resolve through the theme
+                        cur_ev = res.style_item(0x7f120146, ev.data).cloned();
+                        chain.push(format!("attr-hop theme->"));
+                    }
+                    _ => break,
+                }
+            }
+            eprintln!("chain0143: {}", chain.join(" | "));
+        }
         // cont.1111: flat-mine drawable 2131230842 (0x7f08007a) — the
         // android:background of style 0x7f12013b — plus the ripple
         // 2131230843 for comparison.
