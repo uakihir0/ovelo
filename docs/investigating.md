@@ -15942,3 +15942,22 @@ app. Next cycle: determine what theme KeePassDX selects (its settings
 default follows system night mode) and what ovelo reports as the system
 night-mode/configuration uiMode — the configuration uiMode night bit is
 the cheapest first suspect.
+
+## cont.1190 — NIGHTMODE validation: theme lane faithful, production-near rendering
+
+OVELO_NIGHTMODE=1 probe (evidence keepassdx-entry-nightmode-kpfn124.png):
+the entry detail renders dark-themed and production-near — copy glyphs
+white-on-dark, bottom bar correct (amber lock square + list/clock
+icons), green FAB + white pencil correct. The light/dark divergence was
+never a bug: day_mode() faithfully follows the macOS host appearance
+(host is light), and the black-key-on-amber composition is the correct
+LIGHT-theme rendering. Remaining gaps in night mode: copy icons render
+white where production shows amber accent (icon tint lane — tints
+resolving to a plain on-surface instead of the amber accent), field
+labels dark where production is amber (same accent-tint family), title
+still duplicated, CTL still collapsed-height. The accent-tint family is
+the next color-lane suspect: colorControlActivated/colorAccent-derived
+tints resolving to the default on-surface color instead of the amber
+accent — check whether the tint resolution reads the app theme at all
+(the app theme is a dark-overlay variant in night mode; if tint lookup
+falls to a framework default the accent is lost).
