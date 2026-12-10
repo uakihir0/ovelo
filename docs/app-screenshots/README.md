@@ -228,3 +228,7 @@ bisected instead of rediscovered.
 | `com.smartfind.app` | 2026-12-09 | `ebfc3d1d` | dense 1083 colors (assets/com.smartfind.app-wave100-ebfc3d1d.png) |
 | `io.github.yawnoc.strokeinput` | 2026-12-09 | `ebfc3d1d` | dense 1001 colors (assets/io.github.yawnoc.strokeinput-wave100-ebfc3d1d.png) |
 | `eu.woshicado.circletoshare` | 2026-12-09 | `ebfc3d1d` | dense 901 colors (assets/eu.woshicado.circletoshare-wave100-ebfc3d1d.png) |
+| `com.maze_squirrel` | 2026-12-09 | `33afc735` | dense 6824 colors (assets/com.maze_squirrel-wave101-33afc735.png) |
+| `dev.alexjyong.babbypaint` | 2026-12-09 | `33afc735` | dense 1968 colors (assets/dev.alexjyong.babbypaint-wave101-33afc735.png) |
+| `dev.steamy.bitcointicker` | 2026-12-09 | `33afc735` | dense 1559 colors (assets/dev.steamy.bitcointicker-wave101-33afc735.png) |
+| `com.tasomaniac.openwith.floss` | 2026-12-09 | `33afc735` | REGRESSION SUSPECT: best 3792 -> 201 (assets/com.tasomaniac.openwith.floss-wave101-33afc735-regressed.png) |
