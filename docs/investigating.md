@@ -54849,3 +54849,21 @@ State at this checkpoint (all pushed, 596+1 tests green):
   raster lane is absent — verify whether any KeePassDX shape XML uses
   <stroke> and whether the OTP ring is one of them; (3) probe treedbg
   for bg_border colors at the ring positions.
+
+## cont.1098 — stroke-xml census: ring suspects named
+
+11 drawables carry <stroke> elements. Prime ring suspects:
+- 0x7f08007c (ripple): stroke color=attr 2130968872 — a THEME ATTR
+  reference; sits immediately after the CTL ripple 0x7f08007b in id
+  order, likely the circular button/outline family. If attr resolution
+  fails at runtime the stroke defaults black — the kpfn55 black rings.
+- 0x7f080156-15b (shape roots): stroke colors as ordinary color
+  References 2131099982-84 — the OTP/progress ring candidates.
+- host vector.rs line 1660 admits stroke is NOT spatially rendered in
+  the flat/background lane ("the stroke is spatial and cannot be") —
+  yet rings paint on screen, so they come through a different lane
+  (bitmap raster or view border). Next: (1) resolve attr 2130968872
+  statically — what color should it be; (2) identify which lane paints
+  the black ring (treedbg border fields vs bitmap content); (3) check
+  whether 0x7f080156+ are the OTP ring drawables and what lane they
+  use.
