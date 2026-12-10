@@ -4779,6 +4779,15 @@ pub(crate) fn call(
                 );
                 Some(Some(prefs_file(vm, &name)))
             }
+            // AOSP composes the default name as `<package>_preferences` —
+            // identical to the factory above, by contract.
+            "getDefaultSharedPreferencesName" => {
+                let name = format!(
+                    "{}_preferences",
+                    vm.guest_package.as_deref().unwrap_or("app")
+                );
+                Some(Some(jstr(vm, &name)))
+            }
             // setDefaultValues(ctx, resId, readAgain) seeds defaults from a
             // preference XML. Guests almost always re-supply their own
             // defaults at every getBoolean/getString call site, so treating
@@ -9823,6 +9832,27 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/view/accessibility/CaptioningManager;" {
+        // No captioning service exists on the desktop host — disabled,
+        // empty locale-less style is the honest answer.
+        return Ok(match name {
+            "isEnabled" => Some(Some(V::I32(0))),
+            "getLocale" => Some(Some(V::Ref(0))),
+            "getFontScale" => Some(Some(V::F32(1.0))),
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/widget/ZoomButtonsController;" {
+        // Legacy zoom chrome — visible only when explicitly shown; the
+        // registration beans are honest no-ops and it starts hidden.
+        return Ok(match name {
+            "<init>" | "setZoomInEnabled" | "setZoomOutEnabled" | "setOnZoomListener"
+            | "setFocusable" | "setVisible" | "setAutoDismissed" => Some(None),
+            "isVisible" => Some(Some(V::I32(0))),
+            "getContainer" | "getZoomControls" => Some(Some(V::Ref(0))),
+            _ => Some(None),
+        });
+    }
     if class == "Landroid/security/NetworkSecurityPolicy;" {
         // No cleartext restrictions are configured on this host, and the
         // policy is a process-wide singleton.
