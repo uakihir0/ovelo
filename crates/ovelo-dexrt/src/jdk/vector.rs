@@ -1410,6 +1410,13 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
             }
         }
     }
+    if crate::dbg_flag("OVELO_OPSDBG") && out_w >= 48 && out_h >= 48 {
+        let total = (out_w * out_h) as usize;
+        let whiteop = out.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+        if whiteop * 100 / total.max(1) > 80 {
+            eprintln!("[vecwhite] {out_w}x{out_h} white{whiteop}/{total}");
+        }
+    }
     Some((out_w, out_h, Rc::new(out)))
 }
 
