@@ -15113,3 +15113,26 @@ cont.5513 — MILESTONE: first complete census pass finished (2155/2155
   some arm returning integer zero for an object-typed result; lifecycle
   completes and window opens at 131. Unbisected; suspect pool includes
   recent bean batches.
+
+## cont.1129 — entry-detail CTL structure: pair ABSENT, not hidden
+
+Final kpfn71 dump CTL children (entry detail, collapsed 64px):
+- LinearLayout (0,6,360,58) containing AppCompatImageView 32x32 at
+  (164,4,196,36) — THE amber-box artifact view — plus a RecyclerView
+  vis=0/gone
+- MaterialToolbar (0,0,360,64) with back button, small icon
+  (96,0,175,64), ActionMenuView, title "NestedEntry"
+NO FrameLayout and NO icon pair anywhere in the tree — they are absent
+rather than vis=0. So the entry-detail divergence is structural: in
+production the large centered icon exists in the expanded CTL, which
+means either (a) the entry fragment PROGRAMMATICALLY inserts the icon
+image into the CTL (a dex path that never runs or fails here), or
+(b) it inflates a different layout resource than the unlock screen.
+The 32x32 LinearLayout-wrapped ImageView is not in the unlock CTL
+either — suggesting the entry fragment builds its own header content.
+Next probe: dex-side — find the entry fragment class
+(com.kunzisoft.keepass.*EntryFragment / EntryDetailFragment) and check
+what it inflates in onCreateView plus any programmatic ImageView
+construction targeting the CTL; static: enumerate layout resources
+containing a CollapsingToolbarLayout and compare their child
+structures (ctlstruct probe extended over all candidates).
