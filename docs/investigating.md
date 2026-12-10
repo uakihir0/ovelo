@@ -14875,3 +14875,13 @@ cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instructi
 
 cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
 ||||||| 15df59c8
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
