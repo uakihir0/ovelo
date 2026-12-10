@@ -14007,3 +14007,27 @@ METHDBG evidence (correct comma filter; pipes are literal — memory updated):
 - Next: capture the entry screen again to verify the toolbar
   rectangles under the extended filter, then attack the white-in-pill
   rectangle via its icon raster dump.
+||||||| 47379390
+
+## (cont.5452) qz RESOLVED — Properties.store file-write drop was the root (2026-12-10)
+
+Full chain proven end to end:
+1. Properties.store only appended into Bytes-backed streams; a real
+   FileOutputStream (HostState::File) silently dropped the write.
+2. HSQLDB's .properties therefore stayed 0 bytes across boots.
+3. Boot2+ open-mode detection diverged — the second database open never
+   replayed its .script (no CREATE USER), producing the two-UserManager
+   split-brain: first database (ltdb) replayed fine and authenticated,
+   the second (messagecache) had an empty user map -> 28501 not found: SA.
+4. Fix: store writes through HostState::File handles. Fresh boot now writes
+   `version=2.3.3 / modified=yes`; boot2 replays BOTH databases
+   (createUser x2), auth failures 9 -> 0, and qz renders persisted TMC rows
+   ("Marijampole -> Vilnius", "Bull fight, animals on roadway", A16 badge).
+   Capture: docs/app-screenshots/qz-boot2-persisted-*.png.
+5. Catalog-wide impact: every app persisting settings via
+   java.util.Properties.store to a file was silently losing them.
+Residual qz leaves (measure lane, documented): row-height collapse
+(overlapping text lines), badge fill rendering.
+zatrit.skinbread 346->119 flagged by census_baseline: reproduced at 119 —
+black GL-surface app (skin renderer); in-lane changes cannot affect GL —
+documented as GL/timing variance suspect, watchlisted not escalated.

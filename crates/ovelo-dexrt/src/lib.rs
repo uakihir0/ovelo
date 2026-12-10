@@ -9548,14 +9548,30 @@ impl Vm {
                                     // (InputMethodManager.updateSelection
                                     // selStart/selEnd) are undecidable from
                                     // a1 alone (cont.732).
-                                    let d2 = args.get(2).map(|v| format!("{v:?}")).unwrap_or_default();
-                                    let d3 = args.get(3).map(|v| format!("{v:?}")).unwrap_or_default();
+                                    // Decode string-valued args inline —
+                                    // SQL text in compileStatement tracing
+                                    // is undecidable from handles (cont.5451).
+                                    let dec = |v: &V| match v {
+                                        V::Ref(h) if *h != 0 => {
+                                            if let Some(s) = crate::jdk::sv(self, *v) {
+                                                let short: String = s.chars().take(90).collect();
+                                                format!("\"{short}\"")
+                                            } else {
+                                                format!("{v:?}")
+                                            }
+                                        }
+                                        _ => format!("{v:?}"),
+                                    };
+                                    let d1s = args.get(1).map(|v| dec(v)).unwrap_or_default();
+                                    let d2 = args.get(2).map(|v| dec(v)).unwrap_or_default();
+                                    let d3 = args.get(3).map(|v| dec(v)).unwrap_or_default();
                                     eprintln!(
-                                        "[methdbg] {}.{} recv={} a1={} a2={} a3={}",
+                                        "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={}",
                                         &ms.0[1..ms.0.len().min(90)],
                                         ms.1,
                                         rdesc,
                                         cdesc,
+                                        d1s,
                                         d2,
                                         d3
                                     );

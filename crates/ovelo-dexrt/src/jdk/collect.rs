@@ -2871,13 +2871,27 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             let bytes: Vec<u8> = body.chars().map(|c| c as u8).collect();
             if let Some(V::Ref(sh)) = args.get(1).copied() {
-                if let Some(Obj::Host {
-                    state: HostState::Bytes(b, pos),
-                    ..
-                }) = vm.heap.get_mut(sh)
-                {
-                    let _ = pos;
-                    std::rc::Rc::make_mut(b).extend_from_slice(&bytes);
+                match vm.heap.get_mut(sh) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, pos),
+                        ..
+                    }) => {
+                        let _ = pos;
+                        std::rc::Rc::make_mut(b).extend_from_slice(&bytes);
+                    }
+                    // A FileOutputStream-backed stream carries a live host
+                    // file — writing only into the Bytes variant silently
+                    // dropped every properties persistence round trip to
+                    // disk (HSQLDB's .properties stayed 0 bytes, corrupting
+                    // the open-mode detection on the next boot).
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        use std::io::Write as _;
+                        let _ = f.write_all(&bytes);
+                    }
+                    _ => {}
                 }
             }
             Some(None)
