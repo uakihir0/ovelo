@@ -19759,6 +19759,40 @@ fn graphics_call(
             Some(Some(boxed_boolean(vm, true)))
         }
         ("Landroid/graphics/FontFamily;", "<init>") => Some(None),
+        // Font/FontFamily/CustomFallbackBuilder construction chain —
+        // the builders are pure object-graph plumbing and custom fonts
+        // degrade to the default typeface here anyway (createFromAsset
+        // posture), so the chain just has to produce live objects
+        // instead of stubbing out (3 apps/wave in the census mine).
+        ("Landroid/graphics/fonts/Font$Builder;", "<init>")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setWeight")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setSlant")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setTtcIndex")
+        | ("Landroid/graphics/fonts/Font$Builder;", "setFontVariationSettings")
+        | ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
+        | ("Landroid/graphics/fonts/FontFamily$Builder;", "addFont")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setStyle")
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setSystemFallback") => {
+            // weight/slant configuration is dropped — custom fonts
+            // render as the default typeface here regardless.
+            Some(None)
+        }
+        ("Landroid/graphics/fonts/Font$Builder;", "build") => {
+            Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
+        }
+        ("Landroid/graphics/fonts/Font;", "getStyle")
+        | ("Landroid/graphics/fonts/Font;", "getWeight")
+        | ("Landroid/graphics/fonts/Font;", "getSlant")
+        | ("Landroid/graphics/fonts/Font;", "getTtcIndex") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/fonts/FontFamily$Builder;", "build") => {
+            Some(Some(host(vm, "Landroid/graphics/FontFamily;", HostState::Empty)))
+        }
+        ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "build") => {
+            Some(Some(typeface_with_style(vm, 0)))
+        }
+        ("Landroid/graphics/fonts/Font;", "getBuffer")
+        | ("Landroid/graphics/fonts/Font;", "getFile") => Some(Some(V::Ref(0))),
         ("Landroid/graphics/Typeface;", "createFromAsset")
         | ("Landroid/graphics/Typeface;", "createFromFile")
         | ("Landroid/graphics/Typeface;", "createFromFamilies")
@@ -22989,25 +23023,25 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
-// 990/991: 943/944 collide with view.rs's P_TRANSX/P_TRANSY and
-// 945-955 are the Address slots — pseudo keys share one keyspace
-// across modules (the uniqueness test catches collisions).
+// 990/991: 943/944 collide with view.rs's P_TRANSX/P_TRANSY — pseudo
+// keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;
 const P_PREF_KEY: u32 = u32::MAX - 991;
 // android.location.Address field slots — the class is a plain data
 // holder and geocoding-dependent apps (net.sf.times) hammer
 // getters/setters thousands of times per session.
-const P_ADDR_LAT: u32 = u32::MAX - 945;
-const P_ADDR_LON: u32 = u32::MAX - 946;
-const P_ADDR_LOCALITY: u32 = u32::MAX - 947;
-const P_ADDR_COUNTRY: u32 = u32::MAX - 948;
-const P_ADDR_CCODE: u32 = u32::MAX - 949;
-const P_ADDR_ADMIN: u32 = u32::MAX - 950;
-const P_ADDR_FEATURE: u32 = u32::MAX - 951;
-const P_ADDR_POSTAL: u32 = u32::MAX - 952;
-const P_ADDR_THOROUGH: u32 = u32::MAX - 953;
-const P_ADDR_LOCALE: u32 = u32::MAX - 954;
-const P_ADDR_LINES: u32 = u32::MAX - 955;
+// 1113-1123: 945-955 collide with view.rs's activity/actionbar slots.
+const P_ADDR_LAT: u32 = u32::MAX - 1113;
+const P_ADDR_LON: u32 = u32::MAX - 1114;
+const P_ADDR_LOCALITY: u32 = u32::MAX - 1115;
+const P_ADDR_COUNTRY: u32 = u32::MAX - 1116;
+const P_ADDR_CCODE: u32 = u32::MAX - 1117;
+const P_ADDR_ADMIN: u32 = u32::MAX - 1118;
+const P_ADDR_FEATURE: u32 = u32::MAX - 1119;
+const P_ADDR_POSTAL: u32 = u32::MAX - 1120;
+const P_ADDR_THOROUGH: u32 = u32::MAX - 1121;
+const P_ADDR_LOCALE: u32 = u32::MAX - 1122;
+const P_ADDR_LINES: u32 = u32::MAX - 1123;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {
