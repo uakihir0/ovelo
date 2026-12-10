@@ -437,3 +437,6 @@ bisected instead of rediscovered.
 | `com.fmsys.snapdrop` | 2026-12-10 | `a46e2047` | dense 683 colors (assets/com.fmsys.snapdrop-wave170-a46e2047.png) |
 | `app.agneldev.kochitransitgo` | 2026-12-10 | `a46e2047` | REGRESSION SUSPECT: best 2297 -> 666 (assets/app.agneldev.kochitransitgo-wave170-a46e2047-regressed.png) |
 | `app.fedilab.mobilizon` | 2026-12-10 | `a671f7bc` | REGRESSION SUSPECT: best 6693 -> 330 (assets/app.fedilab.mobilizon-wave171-a671f7bc-regressed.png) |
+| `io.github.domi04151309.home` | 2026-12-10 | `00383c02` | dense 7334 colors (assets/io.github.domi04151309.home-wave172-00383c02.png) |
+| `eu.quelltext.counting` | 2026-12-10 | `00383c02` | dense 2525 colors (assets/eu.quelltext.counting-wave172-00383c02.png) |
+| `com.zoffcc.applications.aod` | 2026-12-10 | `00383c02` | dense 763 colors (assets/com.zoffcc.applications.aod-wave172-00383c02.png) |
