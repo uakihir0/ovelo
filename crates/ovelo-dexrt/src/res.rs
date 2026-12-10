@@ -2232,6 +2232,9 @@ mod chain_probe {
                 }
             }
             let pct = opaque * 100 / total.max(1);
+            if w >= 64 || h >= 64 {
+                eprintln!("big-vector {id:#x} {w}x{h} {pct}%opaque");
+            }
             if pct >= 85 {
                 solid += 1;
                 eprintln!("solid-vector {id:#x} {w}x{h} {pct}% distinct-colors={} {:?}", colors.len(), colors.iter().take(3).collect::<Vec<_>>());

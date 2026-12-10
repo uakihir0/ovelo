@@ -34663,3 +34663,25 @@ The correct fix direction either way: bind the host static raster
 so image_pixels_at never falls to the guest-rendered cached bitmap —
 e.g. when the guest inflates a vector resource, stamp the resource id
 + host raster on the drawable wrapper.
+
+## cont.1093 — birth-lane elimination: not createBitmap, shared object, never a render target
+
+kpfn53/54 evidence refinement:
+- obj50381301 is ONE shared 96x96 white bitmap reused across many
+  unrelated drawables (depth 6-7 in their graphs), rtag=None — no
+  Canvas ever targeted it (otherwise P_RENDER_TARGET would be set by
+  the ctor/setBitmap lane). Its pixels must arrive via direct pixel
+  write (setPixels/createBitmap-with-array) or a host lane that
+  mints white bitmaps directly.
+- ZERO [bmpcreate] lines in opsdbg runs — not born in the plain
+  createBitmap(w,h) lane. Remaining birth candidates:
+  createScaledBitmap from a white/transparent source, createBitmap
+  with a pixel array, decode lanes, or a host-side cache keyed wrong
+  (one white bitmap accidentally shared across many drawables — the
+  sharing itself is suspicious: legitimate content would differ per
+  icon). The SHARING is the strongest signal: this smells like a
+  host-side placeholder/fallback bitmap cached once and handed out
+  for every failure — find host lanes that memoize bitmaps globally.
+Per kicker guidance this thread is parked again with exact state;
+switching to cheaper queue items (background-dispatch regression
+tests) and returning with the global-cache lens.
