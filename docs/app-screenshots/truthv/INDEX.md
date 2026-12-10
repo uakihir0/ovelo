@@ -93,3 +93,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.fmsys.snapdrop wave170: diff=0.376 ref_cov=0.584 cap_cov=0.412
 - com.akexorcist.ruammij wave173: diff=0.399 ref_cov=0.587 cap_cov=0.402
 - com.binaryunit.aodled wave173: diff=0.440 ref_cov=0.411 cap_cov=0.513
+- com.jakubhlavacek.gtfsrealtimemap wave174: diff=0.455 ref_cov=0.581 cap_cov=0.585
+- com.noirgym.app wave174: diff=0.682 ref_cov=0.233 cap_cov=0.722
+- fr.mobdev.peertubelive wave174: diff=0.488 ref_cov=0.220 cap_cov=0.509
