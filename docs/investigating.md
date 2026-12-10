@@ -14845,3 +14845,19 @@ pre-navigation (short input script variant), census the icon region
 for green 0xff43a047 — the kicker's failing-first test may already be
 close to satisfiable on that screen, and the entry-detail gap is a
 separate item.
+
+## cont.1126 — vault-picker capture + census ambiguity resolved
+
+kpfn73 (evidence committed: keepassdx-vault-picker-kpfn73.png) is the
+VAULT PICKER, not the password unlock form — the waitidle-only script
+never navigates. It still evidences: (1) the KeePassDX Pro wordmark
+renders correctly in green/amber; (2) the URI vertical-wrap overlap is
+clearly visible in rows 2-4 (two-line overlapping text — the queue
+item is real and visible); (3) the earlier green/amber census of the
+icon region was contaminated by the wordmark text glyphs — inconclusive
+for the icon. OPEN: capture the actual password-unlock form (input
+script: clickview nested1 then waitidle) and census (156,76)-(204,124)
+there — the tree at kpfn71-dump77 was correct, so the paint question
+is the only open piece for the unlock screen; the entry-detail gap
+remains a separate item (different fragment, possibly different
+layout).
