@@ -16598,3 +16598,32 @@ fix by rasterizing the ellipse geometry.
   full (631Mi free of 123Gi) — a system image cannot even fit. Deferred
   with exact requirement: ~4GB free disk. Truth-corpus comparisons
   (358 pairs) remain the quantitative-fidelity instrument.
+
+## cont.1065 — frame correlation: the amber-bg imageview is NOT the CTL icon
+
+TREEDBG frame census (kpfn32): the CTL icon pair carries frame
+(156,76,204,124) — 48x48 parent-relative — with bg=-12345273 =
+**0xff43a047 GREEN, CORRECT** (62 occurrences, stable). The amber
+bg=Some(-689152)=0xfff57c00 belongs to a DIFFERENT imageview with
+frame (6,14,42,50) — 36x36 — matching the contentlane h16832610 src
+2131230981 xtint fff57c00 opaq 523/1296 (40%) — a DIFFERENT artifact
+family entirely (36x36 amber-tinted icon, high opacity — likely the
+correct-by-design amber elements like the lock).
+
+Yet the screen shows a 32x32 amber square at screen x220-251/y80-111
+AND no green circle anywhere. The green-bg 48x48 CTL icon view exists
+in the tree with correct bg — but its pixels never reach the screen.
+Either (a) the view is positioned off-screen / zero-clipped in the
+collapsed toolbar coordinate space (frame is parent-relative — the
+parent chain translation may push it out), or (b) the bg paints but is
+immediately overpainted. The amber square's screen position converted
+to logical (~x168-191, y61-85 at 1.31 scale) does NOT match the CTL
+icon frame — reinforcing that the visible amber square is the OTHER
+36x36 amber imageview artifact (whose 40%-opaque content may render as
+a near-solid small square at scale).
+
+NEXT: compute absolute positions by walking the parent chain in the
+treedbg dump (accumulate parent frames) for both the CTL icon h-family
+and the amber 36x36 imageview — one python pass over kpfn32 — and
+overlay against the screenshot box coordinates. That final correlation
+assigns ownership conclusively.
