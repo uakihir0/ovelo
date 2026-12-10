@@ -3525,6 +3525,10 @@ pub(crate) fn call(
         || class == "Landroid/net/Network;"
         || class == "Landroid/net/wifi/WifiManager;"
         || class.starts_with("Landroid/net/wifi/WifiManager$")
+        // WifiInfo itself must funnel too — the getIpAddress/getSSID arms
+        // inside network_call are dead code without it (mpvremote hit the
+        // getIpAddress stub despite the implemented arm).
+        || class == "Landroid/net/wifi/WifiInfo;"
     {
         network_call(vm, class, name, sig, args)
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
@@ -6824,6 +6828,22 @@ pub(crate) fn call(
                     format!("{:.2} {}", v, units[u])
                 };
                 Some(Some(jstr(vm, &text)))
+            }
+            // formatIpAddress — deprecated but still the standard way LAN
+            // apps render the packed int from WifiInfo.getIpAddress. The
+            // packing is little-endian: low byte first octet.
+            "formatIpAddress" => {
+                let a = i32v(args.first().copied().unwrap_or(V::I32(0)));
+                Some(Some(jstr(
+                    vm,
+                    &format!(
+                        "{}.{}.{}.{}",
+                        a & 0xff,
+                        (a >> 8) & 0xff,
+                        (a >> 16) & 0xff,
+                        (a >> 24) & 0xff
+                    ),
+                )))
             }
             _ => None,
         }
