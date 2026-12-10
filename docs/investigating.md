@@ -16863,3 +16863,20 @@ pattern), then exclude ripple drawables from flat-color bg mining or
 restrict the flatten to non-touch states. The white slab likely shares
 this mechanism family (white ripple flatten — the CTL bg ripple
 0x7f08007b resolved WHITE per cont.1067 probe).
+
+## cont.1074 — ripple census: ONE shared ripple, mining correct — contamination is runtime
+
+KEY FACT: 2131230843 decimal == 0x7f08007b — the "two ripples" are ONE
+resource shared by both CTL imageviews. Probe ripple_flat_color_census:
+- structure: ripple color=csl-ref, content item = shape oval with solid
+  color=attr 2130968864 (colorPrimary)
+- flat_color mines 0xff43a047 GREEN — CORRECT for both views.
+
+Therefore the amber bg in treedbg cannot come from static mining — the
+contamination happens at RUNTIME on the materialized drawable instance
+(P_DRAW_COLOR stamped at vector.rs:836 / view.rs:9321/31717/31746 /
+android.rs:20518/20559) or on the view itself. Leading mechanism
+hypothesis: the memoized/shared drawable or view state is mutated by
+the amber glyph tint lane (setImageTintList / ColorFilter application)
+leaking into the background color readback. bgdbg probe kpfn44 running
+to attribute the exact arm that yields amber for the CTL views.
