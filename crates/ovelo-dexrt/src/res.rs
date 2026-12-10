@@ -1583,6 +1583,33 @@ mod chain_probe {
     }
 
     #[test]
+    fn ctl_ripple_color_pipeline_regression() {
+        // cont.1112/1114 regression pin: the CTL icon color pipeline is
+        // exonerated — the amber oval ripple and the green circle ripple
+        // must flat-mine to their design colors, and both must report
+        // oval shape kind (shape=1) so the renderer never paints them as
+        // boxes. If either regresses the CTL icon artifacts return.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = std::sync::Arc::new(crate::res::ApkResources::open(bytes).expect("open"));
+        use crate::jdk::vector::{drawable_flat_color, drawable_shape_kind, RCtx};
+        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        assert_eq!(drawable_flat_color(rv, 0x7f08007b), Some(0xff43_a047),
+            "CTL icon ripple must mine colorPrimary green");
+        assert_eq!(drawable_flat_color(rv, 0x7f08007a), Some(0xfff5_7c00),
+            "style-0x7f12013b background ripple must mine amber by design");
+        assert_eq!(drawable_shape_kind(rv, 0x7f08007b), Some(1), "green ripple content is an oval");
+        assert_eq!(drawable_shape_kind(rv, 0x7f08007a), Some(1), "amber ripple content is an oval");
+        // The style background chain: 0x7f12013b android:background must be
+        // a direct reference to the amber ripple — the style-arm oval fix
+        // (cont.1114) depends on this reference staying a plain TYPE_REFERENCE.
+        let ev = res.style_item(0x7f12013b, 0x0101_00d4).expect("style bg present");
+        assert_eq!((ev.data_type, ev.data), (0x01, 2131230842),
+            "style 0x7f12013b android:background must reference the amber ripple");
+    }
+
+    #[test]
     fn tablayout_onmeasure_presence_probe() {
         // Does the KeePassDX material library carry a TabLayout.onMeasure
         // override in dex, and what do the class hierarchies look like?
@@ -2278,6 +2305,36 @@ mod chain_probe {
                 }).collect();
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
+        }
+        // cont.1114: follow style 0x7f120143 android:background full chain
+        // to its terminal, mimicking what the runtime style arm should do.
+        {
+            let mut chain: Vec<String> = Vec::new();
+            let mut cur_ev = res.style_item(0x7f120143, 0x010100d4).cloned();
+            for _ in 0..10 {
+                let Some(ev) = cur_ev else { break };
+                chain.push(format!("t{:x}d{:#x}", ev.data_type, ev.data));
+                match ev.data_type {
+                    0x01 => {
+                        // reference: is it a document (drawable) or another entry?
+                        if res.document(ev.data).is_some() {
+                            chain.push(format!("->document {:#x}", ev.data));
+                            let rc2 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+                            let flat = crate::jdk::vector::drawable_flat_color(rc2, ev.data);
+                            chain.push(format!("flat={flat:?}"));
+                            break;
+                        }
+                        cur_ev = res.entry_value(ev.data).cloned();
+                    }
+                    0x02 => {
+                        // attribute reference: resolve through the theme
+                        cur_ev = res.style_item(0x7f120146, ev.data).cloned();
+                        chain.push(format!("attr-hop theme->"));
+                    }
+                    _ => break,
+                }
+            }
+            eprintln!("chain0143: {}", chain.join(" | "));
         }
         // cont.1111: flat-mine drawable 2131230842 (0x7f08007a) — the
         // android:background of style 0x7f12013b — plus the ripple

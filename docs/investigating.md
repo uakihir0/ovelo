@@ -95447,3 +95447,49 @@ Compared against production-keepassdx-screen4-fdroid-v2.png:
   or (b) the slash vector's unmasked flood covering the green circle.
   NEXT: treedbg-correlate the exact view at the icon frame rect in the
   final dump and read its handle + style + bg resolution.
+
+## cont.1114 — oval-style fix landed: amber square is now an amber circle
+
+Root cause of the square: the corner/oval lane only consulted P_BGRES,
+the attrs background, and the materialized drawable — never the XML
+`style` arm. The painted CTL icon views are programmatic (attrs keys:
+id/layout_width/layout_height/layout_margin/src/style only — NOT the
+XML-inflated pair, proven by inverse keysets vs the VIEWDBG dump), so
+their background resolves through the style arm (style 0x7f12013b ->
+android:background=Reference(2131230842) -> ripple 0x7f08007a whose
+content is a solid amber OVAL) and the oval geometry was dropped.
+Fix: the corner lane now falls through to the style arm exactly like
+view_bg_stroke. Verification kpfn70 (evidence committed): the amber
+square renders as a circle. 596+1 tests green.
+
+Remaining icon-frame defects: (1) green circle + white key + amber
+slash layering still missing — production design per cont.1102 ground
+truth; (2) the frame is 32x32 at (164,4) inside the collapsed 64px CTL
+band — the measure-collapse family (cont.1096) still governs size and
+position; (3) chain0143 probe: style 0x7f120143 android:background is
+`?android:attr/0x0101039c` which fails static resolution — the
+framework-attr fallback for theme resolution is a gap worth closing
+(colorControlHighlight-family ripples are transparent at rest, so
+correct resolution may make some artifact fills vanish entirely).
+
+## cont.1115 — next-lever ordering after the oval-style fix (597 tests green)
+
+Immediate queue positions when this is read:
+1. GREEN CIRCLE LAYERING: the painted CTL icon instance h16821817-style
+   (programmatic, style-arm bg) renders the amber oval correctly now.
+   The missing piece is the green circle + white key: determine which
+   view carries them in production — candidates: the XML-inflated pair
+   (h28xxx family, attrs complete, resolve green+oval correctly per
+   kpfn67 ovalchk) may be painted UNDER the amber instance or
+   off-frame; the MaterialToolbar member h16821687-style (attrs=None!)
+   is a suspect for a broken inflation/copy path. Probe: treedbg +
+   bgdbg same-run correlation for the full CTL subtree with src values
+   printed (extend treedbg to print src res ids for imageviews).
+2. CTL EXPANSION (root measure family, cont.1096): spec chain measured
+   UNSPECIFIED -> AT_MOST 141, dex computes 64px. Everything about the
+   icon frame size/position is downstream of this.
+3. Framework-attr fallback: ?android:attr/actionBarItemBackground
+   (0x0101039c) family fails static resolution; correct semantics are
+   transparent-at-rest ripples. Closing this may remove residual fills.
+4. Theme divergence: production is dark-themed, we render light —
+   check whether the dark theme should apply (uiMode/night resolution).
