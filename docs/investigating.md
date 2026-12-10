@@ -19391,3 +19391,35 @@ legitimately-amber speed-dial content mis-positioned through a
 translation/animation lane rather than scale. Scale-nonzero rendering
 still unimplemented (documented as such) — only the zero case, which
 is the common collapse idiom.
+
+## cont.1078 — absolute frame correlation: ZOMBIE HIERARCHIES are the artifact family
+
+First absolute-position correlation of kpfn45 treedbg (indent-aware
+parent-chain walk) reveals the toolbar region is crowded with views
+from MULTIPLE STALE hierarchies coexisting in the tree:
+- TWO alert dialogs (h33616467 / h33614573 chains, AlertDialogLayout)
+  with TextViews at abs(52,68)-(308,88) — geometrically matching the
+  120x18 white slab family
+- FOUR+ overlapping FitWindowsLinearLayout roots (h1734, h27583,
+  h50390622, h16824365) — successive screens (unlock → list → entry)
+  never removed from the tree
+- h67166912 AppCompatImageView abs(137,72)-(169,104) 32x32 — EXACTLY
+  the amber artifact's 32x32 geometry, inside a MaterialCardView chip
+  chain of the MAIN SCREEN's recycler header (a hierarchy that should
+  be invisible behind the entry screen)
+
+ROOT-CAUSE FAMILY IDENTIFIED: the artifacts are ZOMBIE VIEWS — stale
+window/activity hierarchies that should have been removed or occluded
+when navigation moved on, but remain mounted and painting. This
+explains everything the lane-by-lane bisect could not: the artifacts
+were never the CTL icon at all, and no amount of CTL-lane correctness
+would remove them. Also explains green-absence: the entry screen's
+correct green circle paints but is OVERPAINTED by later zombie layers
+(z-order inversion — stale roots mounted after the current one).
+
+NEXT concrete step: probe the window/fragment removal lane — why do
+successive activity/fragment hierarchies accumulate instead of
+replacing? Check the host-side root management on navigation
+(setContentView / fragment replace should drop the previous tree or at
+least z-order it below). The fix lane is window hierarchy management,
+not rendering.
