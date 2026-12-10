@@ -138,6 +138,7 @@ fn drawable_bitmap_impl(
         .or_else(|| render_animated_vector(rv, res_id, exif_orientation))
         .or_else(|| render_adaptive(rv, res_id, exif_orientation))
         .or_else(|| render_layer_list(rv, res_id, exif_orientation))
+        .or_else(|| render_ripple(rv, res_id, exif_orientation))
         .or_else(|| render_selector(rv, res_id, exif_orientation))
         .or_else(|| render_rotate(rv, res_id, exif_orientation))
         .or_else(|| render_bitmap_xml(rv, res_id, exif_orientation))
@@ -301,6 +302,77 @@ fn render_animated_vector(
             })
             .collect();
         return render_vector_els(rv, &rebased);
+    }
+    None
+}
+
+/// Rasterize a `<ripple>` at rest: the content item (everything except
+/// the `@android:id/mask` item) is exactly what the drawable shows when
+/// nothing is pressed — the ripple flash itself is transient feedback
+/// and contributes nothing at rest. Without this lane every ripple-wrapped
+/// icon background fell through to the placeholder lane and the fill
+/// mining invented wrong colors (cont.1100-1103: the CTL green circle).
+fn render_ripple(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    if rv.depth >= 15 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    els.iter().find(|e| e.depth == 0 && e.name == "ripple")?;
+    for (i, el) in els.iter().enumerate() {
+        if el.depth != 1 || el.name != "item" {
+            continue;
+        }
+        let is_mask = el.attrs.iter().any(|a| a.name == "id");
+        if is_mask {
+            continue;
+        }
+        if let Some(Value::Reference(child)) = el.android("drawable") {
+            return drawable_bitmap_impl(
+                RCtx {
+                    depth: rv.depth + 1,
+                    ..rv
+                },
+                *child,
+                exif_orientation,
+            );
+        }
+        // Inline shape child: rasterize through the layer-list shape
+        // painter by treating the item as a single-item layer list —
+        // the shape elements are flat in the document under this item.
+        let end = els[i + 1..]
+            .iter()
+            .position(|e| e.depth <= 1)
+            .map(|p| i + 1 + p)
+            .unwrap_or(els.len());
+        if let Some(shape) = els[i + 1..end].iter().find(|e| e.name == "shape") {
+            let oval = matches!(shape.android("shape"), Some(Value::Int(1)));
+            let solid = els[i + 1..end]
+                .iter()
+                .find(|e| e.name == "solid")
+                .and_then(|e| color_attr(rv, e, "color"));
+            if let Some(argb) = solid {
+                let dim = 96usize;
+                let mut canvas = vec![0u8; dim * dim * 4];
+                for y in 0..dim {
+                    for x in 0..dim {
+                        let inside = !oval || {
+                            let nx = x as f32 + 0.5 - dim as f32 / 2.0;
+                            let ny = y as f32 + 0.5 - dim as f32 / 2.0;
+                            let r = dim as f32 / 2.0;
+                            (nx * nx + ny * ny) <= r * r
+                        };
+                        if inside {
+                            blend_px(&mut canvas, x, y, dim, argb);
+                        }
+                    }
+                }
+                return Some((dim as u32, dim as u32, Rc::new(canvas)));
+            }
+        }
     }
     None
 }
