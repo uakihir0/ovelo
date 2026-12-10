@@ -14395,3 +14395,24 @@ cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vec
   on the ImageView — then check whether pseudo P_IMAGE on those buttons
   is the selector (Ref) whose resting-state white raster needs
   state-list-aware resolution.
+
+## cont.1033 — row-icon tint: zero setTintList calls in dex (2026-12-11)
+
+- OPSDBG probe: tintset count 0 — the dex NEVER tints the row drawables
+  programmatically, so the visible tint on real devices must come from
+  the style lane after all: the XML-inflated buttons (layout
+  0x7f0c0044/45, style=2131886402 carrying tint=secondary_selector).
+- Deduction chain for next step: the row buttons store src as
+  Ref(selector-instance) not the raw I32 — consistent with ovelo
+  inflating @drawable refs into instances. The style fallback therefore
+  SHOULD reach them via xml_image_tint — so verify in order:
+  (1) does the inflater preserve `style` as a findable attr? grep
+      attr_find/inflate for how style=Reference is stored — if dropped,
+      THAT is the bug: preserve it and the whole fallback chain works;
+  (2) if preserved, does style_attr_color(2131886402, 0x7f0404df)
+      resolve at RUNTIME (works standalone — tint_color_res_probe)?
+      possible runtime failure: vm.apk_res not bound at tint time or
+      overlay_aware_style_color needing theme context the probe lacks.
+  Exact probe: IMGDBG2 tintdbg lines filtered for one row-copy handle —
+  the tintdbg log line fires only in the first branch; add a fallback-
+  path log line recording style/attr/outcome, then read it directly.
