@@ -15324,3 +15324,23 @@ background bitmap cache keys don't include bounds so a stale-size
 bitmap persists. Note the draw lane DOES re-issue setBounds before
 every draw (gfx.rs), so (1) requires the rasterization to be cached
 across draws independent of the repeated setBounds.
+
+## cont.1159 — pill lane: fixed 96x96 ripple raster identified as the sizing root
+
+render_ripple rasterizes inline shape content at a FIXED 96x96 bitmap
+(vector.rs:358 `let dim = 96usize`) regardless of the view bounds the
+shape will be stretched to. Shapes are infinitely scalable in AOSP —
+they carry no intrinsic size unless XML-declared, and the draw fills
+the bounds. Here the 96x96 raster becomes a fixed-size bitmap: measure
+treats it as intrinsic content and the draw lane has no fill-bounds
+semantics for it. The aegis pill IS this family: material button ripple
+content without declared size, rasterized small, never stretched.
+xml_intrinsic_size correctly returns None for these (no declared size)
+— the gap is purely in the raster+draw treatment. Correct fix shape:
+rasterize shape content at the actual draw-time bounds (re-rasterize
+on bounds change) or mark shape-backed bitmaps as fill-bounds scalable
+in the draw lane — NOT yet implemented; the lane crosses the bitmap
+cache key structure (a cached bitmap can't simply resize). The m3 tab
+indicator regression test at vector.rs:2438 pins the converse case
+(XML-declared small size must not read the 96px raster) — any fix must
+keep it green.
