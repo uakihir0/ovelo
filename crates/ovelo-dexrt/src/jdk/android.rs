@@ -20475,6 +20475,34 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // the same densityless host metrics the inflater uses.
         // AOSP getFloat() is literally Float.intBitsToFloat(data) — the
         // object carries float bits in the same int field dimensions use.
+        ("Landroid/util/TypedValue;", "getFraction") => {
+            // AOSP complexToFloat: mantissa in bits 8..31 times the
+            // radix scale from bits 4..5 — 50% comes back as exactly 0.5
+            // regardless of parent/own unit (the unit only changes what
+            // the consumer multiplies against).
+            let data = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => {
+                        let keys = vm.field_keys_named("data", "I");
+                        match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                keys.iter().find_map(|(_, k)| fields.get(k).copied())
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            let mantissa = (data & (0xffffffu32 as i32) << 8) as i64;
+            let radix = ((data >> 4) & 3) as u32;
+            let mults = [1.0f32 / 8388608.0, 1.0 / 32768.0, 1.0 / 128.0, 1.0];
+            let f = mantissa as f32 * mults[radix as usize];
+            Some(Some(V::F32(f)))
+        }
         ("Landroid/util/TypedValue;", "getFloat") => {
             let data = args
                 .first()
