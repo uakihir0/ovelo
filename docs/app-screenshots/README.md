@@ -292,3 +292,6 @@ bisected instead of rediscovered.
 | `org.ligi.materialteatimer` | 2026-12-09 | `e67e54e9` | dense 21832 colors (assets/org.ligi.materialteatimer-wave121-e67e54e9.png) |
 | `ar.kevinroberts.nicotind` | 2026-12-09 | `e67e54e9` | dense 17633 colors (assets/ar.kevinroberts.nicotind-wave121-e67e54e9.png) |
 | `v4lpt.vpt.f003.gdp` | 2026-12-09 | `e67e54e9` | dense 929 colors (assets/v4lpt.vpt.f003.gdp-wave121-e67e54e9.png) |
+| `com.aerotoad.thud` | 2026-12-09 | `e45c8f21` | dense 36857 colors (assets/com.aerotoad.thud-wave122-e45c8f21.png) |
+| `org.asafonov.blockbuster` | 2026-12-09 | `e45c8f21` | dense 2887 colors (assets/org.asafonov.blockbuster-wave122-e45c8f21.png) |
+| `com.hifnawy.caffeinate` | 2026-12-09 | `e45c8f21` | dense 1040 colors (assets/com.hifnawy.caffeinate-wave122-e45c8f21.png) |

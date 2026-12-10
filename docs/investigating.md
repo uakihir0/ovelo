@@ -16731,3 +16731,14 @@ The next probe is exactly one: log the theme id + the resolved flat
 color in the bg mining lane for res 0x7f08007b at runtime, compare
 against 0x7f120146/green. This is the single remaining unknown in the
 whole thread.
+
+## cont.5504 — sticky-battery null-receiver fix verified (2026-12-10)
+
+- reservator anatomy: `registerReceiver(null, filter(BATTERY_CHANGED))`
+  is the documented sticky-read idiom; ovelo answered null because the
+  sticky lookup was gated behind a non-null receiver. The app then
+  NPEd reading the intent's extras in onCreate.
+- Fix: sticky query runs regardless of receiver, and BATTERY_CHANGED
+  is synthesized on first query (the system stickies it independent of
+  any app) with plugged-in charging state. Verified: zero uncaught,
+  onCreate completes.
