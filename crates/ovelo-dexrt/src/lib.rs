@@ -1995,9 +1995,16 @@ impl Vm {
                 .method(em.method_idx)
                 .ok()
                 .and_then(|mid| dex.type_descriptor(mid.class_idx as u32).ok());
+            // Library namespaces under android.* ship INSIDE apps as real
+            // dex code and must never be shadowed: android.support.* and
+            // android.arch.* (legacy lifecycle + Room persistence — the
+            // blanket shadow erased ReportFragment/LifecycleRegistry method
+            // tables entirely, breaking every pre-androidx app).
             let shadowed = owner_desc
                 .map(|o| {
-                    o.starts_with("Landroid/") && !o.starts_with("Landroid/support/")
+                    o.starts_with("Landroid/")
+                        && !o.starts_with("Landroid/support/")
+                        && !o.starts_with("Landroid/arch/")
                 })
                 .unwrap_or(false);
             if shadowed {
@@ -2157,7 +2164,10 @@ impl Vm {
         if crate::dbg_flag("OVELO_IMGDBG2") && desc.contains("MaterialShape") {
             eprintln!("[defloc-dbg] ci={class_idx:#x} desc={desc} hit={}", self.defs.contains_key(&desc));
         }
-        if desc.starts_with("Landroid/") && !desc.starts_with("Landroid/support/") {
+        if desc.starts_with("Landroid/")
+            && !desc.starts_with("Landroid/support/")
+            && !desc.starts_with("Landroid/arch/")
+        {
             return None;
         }
         let hit = self.defs.get(&desc).copied();
