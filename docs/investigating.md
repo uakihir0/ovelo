@@ -14294,3 +14294,23 @@ incomplete, layout overlaps; fragment "No activity" timing throws
   white-ish the mining extracts white for these borderless buttons
   (which on real Android is transparent) — that would re-implicate the
   fill mining for the selector/ripple class of backgrounds.
+||||||| 04bf0cc8
+
+## (cont.5458) TextDirectionHeuristics absent — compose text NPE storm (2026-12-10)
+
+de.ptrlx.oneshot (compose) probe: 143x NPE "FIRSTSTRONG_LTR must not be
+null" — the android.text.TextDirectionHeuristics class was entirely
+absent while compose text layout reads FIRSTSTRONG_LTR for every
+paragraph. Implemented: identity-stable per-field singletons in sfield
+(keyed desc#name in fw_singletons, field name carried in StrBuf) plus
+the isRtl spec scan over the Unicode strong-RTL blocks; LTR/RTL/LOCALE
+constants exact. Catalog-wide for compose text. Validation probe pending
+the wave window.
+
+## (cont.5459) wave73 jmule regression suspect — probe-collision self-infliction (2026-12-10)
+
+jmule flagged 901 -> 107 but reprobes at 835: the wave73 measurement was
+corrupted by my own validation probe running during the wave window
+(focus theft) — a self-inflicted demonstration of the probe-collision
+rule. No regression. Separately: oneshot validated the
+TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.

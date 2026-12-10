@@ -730,6 +730,62 @@ pub(crate) fn call(
             })),
             _ => None,
         }),
+        "Landroid/text/TextDirectionHeuristic;" | "Landroid/text/TextDirectionHeuristics;" => {
+            // The heuristics are opaque framework singletons (minted by
+            // sfield with the field name in StrBuf). isRtl implements the
+            // spec algorithm: LTR/RTL constants are constant answers;
+            // FIRSTSTRONG_* scans for the first strong-directional
+            // character using the Unicode strong-RTL blocks (Hebrew,
+            // Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic, and the
+            // RTL presentation forms); LOCALE behaves as LTR for the
+            // dominant locale set.
+            Ok(match name {
+                "isRtl" => {
+                    let which = match args.first().copied() {
+                        Some(V::Ref(h)) => match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::StrBuf(s),
+                                ..
+                            }) => s.clone(),
+                            _ => String::new(),
+                        },
+                        _ => String::new(),
+                    };
+                    let ans = match which.as_str() {
+                        "RTL" => true,
+                        "LTR" | "LOCALE" | "ANYRTL_LTR" => false,
+                        _ => {
+                            // FIRSTSTRONG_* — scan the text argument for
+                            // the first strong character.
+                            let text = args
+                                .get(1)
+                                .copied()
+                                .and_then(|v| sv(vm, v))
+                                .unwrap_or_default();
+                            let strong_rtl = |c: char| {
+                                matches!(c as u32,
+                                    0x0590..=0x08FF   // Hebrew/Arabic/Syriac/Thaana/NKo/Samaritan/Mandaic
+                                    | 0xFB1D..=0xFEFC) // presentation forms
+                            };
+                            let mut rtl = false;
+                            for c in text.chars() {
+                                if strong_rtl(c) {
+                                    rtl = true;
+                                    break;
+                                }
+                                if c.is_alphabetic() {
+                                    break; // first strong LTR letter
+                                }
+                            }
+                            rtl
+                        }
+                    };
+                    Some(Some(V::I32(ans as i32)))
+                }
+                "<init>" => Some(None),
+                _ => None,
+            })
+        }
         "Landroid/text/StaticLayout$Builder;" | "Landroid/text/Layout$Builder;" => {
             Ok(builder_call(vm, name, args))
         }
@@ -2638,3 +2694,61 @@ mod date_format_symbols_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod text_direction_tests {
+    use crate::jdk::{call, sfield};
+    use crate::value::V;
+    use crate::Vm;
+
+    fn td_test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn firststrong_ltr_is_identity_stable_and_answers() {
+        // Regression: the class was entirely absent — compose reads
+        // FIRSTSTRONG_LTR per paragraph and NPEd in every composition.
+        let mut vm = td_test_vm();
+        let a = sfield(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristics;",
+            "FIRSTSTRONG_LTR",
+            "Landroid/text/TextDirectionHeuristic;",
+        );
+        let b = sfield(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristics;",
+            "FIRSTSTRONG_LTR",
+            "Landroid/text/TextDirectionHeuristic;",
+        );
+        assert_eq!(a, b, "singleton identity must be stable");
+        let rtl = sfield(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristics;",
+            "RTL",
+            "Landroid/text/TextDirectionHeuristic;",
+        );
+        assert_ne!(a, rtl, "distinct heuristics are distinct objects");
+        let Some(V::Ref(_h)) = a else { panic!("no singleton") };
+        // RTL constant answers true; LTR constant false.
+        let r = call(
+            &mut vm,
+            "Landroid/text/TextDirectionHeuristic;",
+            "isRtl",
+            "",
+            &[rtl.unwrap(), V::Ref(0)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "RTL isRtl failed");
+    }
+}

@@ -136,3 +136,10 @@ bisected instead of rediscovered.
 | `com.stoptheballs` | 2026-12-09 | `be01acac` | dense 10732 colors (assets/com.stoptheballs-wave71-be01acac.png) |
 | `timur.webrtc.check` | 2026-12-09 | `be01acac` | dense 7439 colors (assets/timur.webrtc.check-wave71-be01acac.png) |
 | `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-09 | `be01acac` | dense 1708 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave71-be01acac.png) |
+| `com.alexcantini.blockstv` | 2026-12-09 | `f54dfeeb` | dense 88102 colors (assets/com.alexcantini.blockstv-wave72-f54dfeeb.png) |
+| `com.zaelio.app` | 2026-12-09 | `f54dfeeb` | dense 943 colors (assets/com.zaelio.app-wave72-f54dfeeb.png) |
+| `io.keepalive.android` | 2026-12-09 | `f54dfeeb` | dense 843 colors (assets/io.keepalive.android-wave72-f54dfeeb.png) |
+| `org.blitzortung.android.app` | 2026-12-09 | `c23d11bb` | dense 1049 colors (assets/org.blitzortung.android.app-wave73-c23d11bb.png) |
+| `com.autismprime.krassesSpiel` | 2026-12-09 | `c23d11bb` | dense 540 colors (assets/com.autismprime.krassesSpiel-wave73-c23d11bb.png) |
+| `fr.byped.bwarearea` | 2026-12-09 | `c23d11bb` | dense 534 colors (assets/fr.byped.bwarearea-wave73-c23d11bb.png) |
+| `org.dkf.jmule` | 2026-12-09 | `c23d11bb` | REGRESSION SUSPECT: best 901 -> 107 (assets/org.dkf.jmule-wave73-c23d11bb-regressed.png) |

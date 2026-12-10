@@ -8415,6 +8415,46 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "startActionMode" => {
+            // (Callback, [type]) — floating text toolbar entry point.
+            // Compose's AndroidTextContextMenuToolbarProvider funnels
+            // selection/cursor menus through here; the runtime collects
+            // the menu the callback populates and logs it for the
+            // toolbar rendering pipeline (cont.862).
+            let cb = args.get(1).copied().unwrap_or(V::I32(0));
+            let mode = host(vm, "Landroid/view/ActionMode;", HostState::Empty);
+            let menu = host(vm, "Landroid/view/Menu;", HostState::Map(vec![]));
+            if let (V::Ref(cbh), V::Ref(mode_h), V::Ref(menu_h)) = (cb, mode, menu) {
+                pseudo_set(vm, mode_h, P_TEXT, V::Ref(menu_h));
+                if cbh != 0 {
+                    let r1 = vm.call_virtual(
+                        cbh,
+                        "onCreateActionMode",
+                        &[V::Ref(mode_h), V::Ref(menu_h)],
+                    );
+                    let r2 = vm.call_virtual(
+                        cbh,
+                        "onPrepareActionMode",
+                        &[V::Ref(mode_h), V::Ref(menu_h)],
+                    );
+                    if crate::dbg_flag("OVELO_POPDBG") {
+                        eprintln!(
+                            "[popdbg] startActionMode cb=h{cbh} create={r1:?} prepare={r2:?}"
+                        );
+                        for (id, item) in menu_items_paired(vm, menu_h) {
+                            if let V::Ref(ih) = item {
+                                let title = pseudo_get(vm, ih, P_TEXT)
+                                    .and_then(|t| sv(vm, t))
+                                    .unwrap_or_default();
+                                eprintln!("[popdbg]   menu item id={id} title={title:?}");
+                            }
+                        }
+                    }
+                }
+                return Ok(Some(Some(mode)));
+            }
+            return Ok(Some(Some(V::Ref(0))));
+        }
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
                 if parent != 0 {
