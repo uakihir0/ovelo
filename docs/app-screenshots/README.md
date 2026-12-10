@@ -178,3 +178,6 @@ bisected instead of rediscovered.
 | `com.github.niccokunzmann.hanumanchalisa` | 2026-12-09 | `9b635595` | dense 186899 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave84-9b635595.png) |
 | `com.sbv.linkdroid` | 2026-12-09 | `9b635595` | dense 2550 colors (assets/com.sbv.linkdroid-wave84-9b635595.png) |
 | `com.librelynx.lite` | 2026-12-09 | `9b635595` | dense 1949 colors (assets/com.librelynx.lite-wave84-9b635595.png) |
+| `com.covertwogames.dozeoff.foss` | 2026-12-09 | `52ddd50e` | dense 1050 colors (assets/com.covertwogames.dozeoff.foss-wave85-52ddd50e.png) |
+| `v4lpt.vpt.pwg` | 2026-12-09 | `52ddd50e` | dense 1019 colors (assets/v4lpt.vpt.pwg-wave85-52ddd50e.png) |
+| `com.kolloware.hypezigapp` | 2026-12-09 | `52ddd50e` | dense 854 colors (assets/com.kolloware.hypezigapp-wave85-52ddd50e.png) |
