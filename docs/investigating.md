@@ -16562,3 +16562,13 @@ fails on four lane-owned defects:
    (einfach/sicher only) — measure lane multi-column flow;
 4. init card background styling absent — theme/decor.
 German rendering is correct locale behavior, not a defect.
+
+## cont.5500 — BitmapRegionDecoder verified + emulator assessment (2026-12-10)
+
+- worldmap probe: decodeRegion stubs 539→0, full lifecycle completes.
+  Colors stay 202 because tile-canvas rasterization is the gfx lane's
+  leaf — the decoder leaf itself is resolved.
+- Emulator baseline (tasks 17/18) assessed BLOCKED: disk physically
+  full (631Mi free of 123Gi) — a system image cannot even fit. Deferred
+  with exact requirement: ~4GB free disk. Truth-corpus comparisons
+  (358 pairs) remain the quantitative-fidelity instrument.
