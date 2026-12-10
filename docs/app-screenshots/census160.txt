@@ -1,0 +1,24 @@
+com.asdoi.quicktiles 1152
+com.todobom.opennotescanner 343
+de.paradox.screenshotassistant 740
+org.broeuschmeul.android.gps.usb.provider 379
+org.secuso.privacyfriendlyintervaltimer 1064
+de.z11.roboyard 1064
+io.github.ronynn.karui 419
+org.dmfs.tasks 300
+askanimus.arbeitszeiterfassung2 396
+com.minar.randomix 245 wizard-unlocked
+io.github.dorumrr.de1984 215
+com.halftab.breakthrough 2276
+com.android.gpstest.osmdroid 1061 wizard-unlocked
+groomiac.voicemailplayer 925
+io.github.jens_3.socialdeductiongame 42955
+com.mustafaali.sensorssandbox 267
+ru.ikkui.achie 247
+org.isoron.uhabits 0
+de.blocklink.pigrid 512
+org.secuso.aktivpause 6011 wizard-unlocked
+com.easyfitness 9713
+space.bm835.pb 1061
+de.retujo.bierverkostung 246
+com.ruesga.rview 380

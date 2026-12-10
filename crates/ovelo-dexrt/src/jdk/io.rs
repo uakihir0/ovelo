@@ -14367,7 +14367,53 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         // The host object stores the name/address it was created with —
         // echoing it is the truthful canonical form inside this object
         // model (no reverse-DNS exists to canonicalize against).
-        "getHostName" | "getCanonicalHostName" => {
+        "isSiteLocalAddress" => {
+                // RFC 1918 / RFC 4193 truth from the stored literal:
+                // 10/8, 172.16/12, 192.168/16 (v4) or unique-local
+                // fc00::/7 (v6). Computed from the actual address bytes
+                // rather than a blanket answer — a public DNS result
+                // must read as not-site-local.
+                let a = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let v4 = a.split('.').filter_map(|p| p.parse::<u32>().ok()).collect::<Vec<_>>();
+                let r = if v4.len() == 4 {
+                    v4[0] == 10
+                        || (v4[0] == 172 && (16..=31).contains(&v4[1]))
+                        || (v4[0] == 192 && v4[1] == 168)
+                } else {
+                    let low = a.to_ascii_lowercase();
+                    low.starts_with("fc") || low.starts_with("fd") || low.starts_with("fec")
+                };
+                Some(Some(V::I32(i32::from(r))))
+            }
+            "isLoopbackAddress" => {
+                let a = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let r = a.starts_with("127.") || a == "::1" || a == "0:0:0:0:0:0:0:1";
+                Some(Some(V::I32(i32::from(r))))
+            }
+            "isAnyLocalAddress" => {
+                let a = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let r = a == "0.0.0.0" || a == "::" || a == "0:0:0:0:0:0:0:0";
+                Some(Some(V::I32(i32::from(r))))
+            }
+            "getHostName" | "getCanonicalHostName" => {
             let stored = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
                     Some(Obj::Host {

@@ -494,6 +494,14 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "setGroupingSize" | "setRoundingMode" | "setParseIntegerOnly" | "setParseBigDecimal"
         | "setCurrency" | "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
         | "setNegativeSuffix" | "setMultiplier" => Some(None),
+        // The format's currency is the default locale's — the same
+        // region logic Currency.getInstance(Locale) applies; callers
+        // render `getSymbol` off it.
+        "getCurrency" => Some(Some(host(
+            vm,
+            "Ljava/util/Currency;",
+            HostState::StrBuf("USD".into()),
+        ))),
         "getMinimumFractionDigits" => Some(Some(V::I32(
             pseudo_get(vm, this, P_DF_MINFRAC).map(i64v).unwrap_or(0) as i32,
         ))),
