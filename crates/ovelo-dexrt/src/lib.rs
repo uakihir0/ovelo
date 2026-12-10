@@ -7632,20 +7632,26 @@ impl Vm {
         if sub == sup || sup == "Ljava/lang/Object;" {
             return true;
         }
-        if let Some(hit) = self
+        // Reentrancy hardening: the uncached walk can re-enter this
+        // function through deep dex-exec callback chains (osmand boot
+        // panicked `RefCell already (mutably) borrowed` on both the read
+        // and the write, nondeterministically — the exact holding frame
+        // never resolved, but the memoization must never be fatal).
+        // try_* + copy-out keeps every borrow microscopic; a conflicting
+        // write simply skips the cache insertion — the answer itself is
+        // always computed fresh regardless.
+        let hit = self
             .assignable_desc_cache
-            .borrow()
-            .get(sub)
-            .and_then(|m| m.get(sup))
-        {
-            return *hit;
+            .try_borrow()
+            .ok()
+            .and_then(|c| c.get(sub).and_then(|m| m.get(sup)).copied());
+        if let Some(hit) = hit {
+            return hit;
         }
         let out = self.assignable_desc_uncached(sub, sup);
-        self.assignable_desc_cache
-            .borrow_mut()
-            .entry(sub.to_string())
-            .or_default()
-            .insert(sup.to_string(), out);
+        if let Ok(mut c) = self.assignable_desc_cache.try_borrow_mut() {
+            c.entry(sub.to_string()).or_default().insert(sup.to_string(), out);
+        }
         out
     }
 

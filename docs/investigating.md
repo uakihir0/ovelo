@@ -16435,6 +16435,9 @@ cont.1307 (2026-12-11): ROOT CONFIRMED for the action-item icon family: guest.rs
 
 cont.1308 (2026-12-11): compound-paint implementation map (for the implementer): (1) ViewInfo in crates/ovelo-framework/src/view.rs:103-110 carries image: Option<(u32,u32,Rc<Vec<u8>>)> — compound needs a sibling field e.g. compound_left/top/right/bottom or a 4-slot array of the same tuple type. (2) Population site: the dexrt-side ViewInfo construction — find where info.image is filled (grep "image:" in dexrt view extraction — the same lane that reads P_IMAGE/bitmap extraction) and mirror it reading P_COMPOUND_DRAWABLES array slots (order at view.rs:561 comment start/top/end/bottom — verify at the view.rs:11273 interception). (3) Application: guest.rs ~line 730 img_changed pattern — mirror for compound, invalidating on change. (4) Rendering: widget.rs TextView paint — composite the left compound bitmap at paddingLeft, vertically centered, with drawablePadding gap; AOSP positions compounds relative to text layout — simplest correct-first pass: left compound only (covers ActionMenuItemView/MaterialButton icon-left), vertically centered, before text. (5) Evidence bar: pencil+overflow in KeePassDX toolbar before/after; aegis/orgzly non-regression; suite green. NOTE xfer census for compound-bearing views should then show content. Suite 628+2 green; all pushed.
 
+cont.1309 (2026-12-11): compound-paint lane REASSESSMENT — the pipeline largely EXISTS: view_content_image falls back to compound extraction for icon-only views (view.rs:1980-2003), contentlane logs show ActionMenuItemView extracting correct tinted 24x24 bitmaps (center=cac4d0ff opaq=58/576, xtint=ffcac4d0 correct), IMGDRAW shows ActionMenuItemView transfers image=Some and blits execute (blit at (24,20) center=cac4d0ff). So menu icons DO reach the paint path — the remaining toolbar-invisibility is NOT missing compound support but position/clip/z-order (blit positions look left-side (24,20) not right-aligned x288+ — either the items blit at wrong positions or get overpainted). Also fixed: IMGDRAW debug indexing panic (widget.rs:271 garbage center-index math crashed any IMGDRAW probe) — tooling bug only. xfer-none census rows for these views remain unexplained — possibly the census reads a lane the paint path doesn't use. RESUME: capture blit POSITIONS with view identity (extend imgdraw log with desc+handle), compare against toolbar geometry; check whether the toolbar container overpaints children (draw-order inversion) — the CTL/toolbar background paints after items in some lane. Suite 628 green; all pushed.
+
+
 ### osmand boot NPE chain + deriveDimension census leaf (cont.5518)
 Stub census across 10 booted apps: `TypedValue.deriveDimension` dominates
 at 153 hits, ALL from net.osmand.plus — the API-34 overload was entirely
@@ -16506,3 +16509,69 @@ class idx. VERIFIED: 10 CREATE TABLEs execute, AUTH_USER/etc exist,
 uncaught 0, login screen renders (was hard crash in onCreate). Generic
 VM semantics — every dex hierarchy with same-name reference overloads
 across levels was mis-resolving (greenDAO/Room-adjacent patterns).
+
+cont.1310 (2026-12-11): toolbar blit position census (kpfn214, IMGDRAW with extended limit + measured logging): 318 blits — toolbar-zone blits ONLY at x24 y20/24 (109 reps — probably the back arrow repainting via dirty churn) and x164 y68 (the expanded icon zone x4) — NOTHING blits at x264-312 where the menu item views are framed. List-row icons blit at correct positions (x22 y301/537/773 — visible in screenshots). CONCLUSION: menu item VIEWS transfer image=Some but never execute their paint blit — the xfer path or host layout zeroes them. Suspects ranked: (a) host layout assigns zero size to the item widgets even though dex frames exist — the census frame=(264,0,288,24) is parent-relative dex frame, but host layout may independently measure them to 0 (measure lane for ActionMenuItemView host widget); (b) visibility/alpha zeroing in transfer. RESUME: the imgdraw blit log now prints measured=WxH — grep kpfn214 for blits with measured=0x0 vs nonzero; if items blit nowhere because measured=0, trace the host measure lane for ActionMenuItemView. NOTE the xfer census xfer-none rows now correlate: host widgets with zero measure produce empty xfer. This unifies: menu icons lost in HOST LAYOUT measure, not content/paint. Suite 628 green; all pushed.
+
+cont.1311 (2026-12-11): expanded-header icon breakthrough: the entry-detail ImageViews (h16818201/h16818306 pattern) DO receive assignments — sequence: setImageDrawable(null) clear, then VectorDrawableCompat instances assigned twice. So the programmatic assignment lane RUNS — the nobmp placeholders seen earlier are XML-inflation initial states, and the real defect is narrower: the assigned dex VectorDrawableCompat carries no host-visible bitmap. Two sub-cases to distinguish: (a) the vector was host-produced through fwvec (vm.instantiate path — bitmap slots ARE seeded) — then extraction failure is a slot-propagation bug on reassignment; (b) the vector was dex-inflated (VectorDrawableCompat.create/inflate running in guest bytecode, XML served through host getXml but rasterization never happening host-side) — then NO bitmap exists anywhere and the fix requires associating dex vector instances with their source res xml (the getXml serving lane knows the res id — correlation window: the inflating object is constructed around the getXml call). RESUME: capture imgset lines together with fwvec/vecraster births in one probe — if the assigned vector handles (h16818230/h16818335 pattern) appear in fwvec births, case (a); if absent, case (b). For case (b) the cleanest hook: when the XML parser for res R is handed to a dex caller that is a VectorDrawableCompat inflation (detectable by the caller chain or by tracking the most-recently-created dex VectorDrawableCompat), stamp P_DRAWABLE_RESID on it so the extraction chain can rasterize lazily. ALSO note DrawerArrowDrawable assigned nobmp (h50388028) — a dex-drawn drawable (canvas ops) — different lane, expected. Suite 628 green; all pushed.
+
+
+### osmand RefCell panic family + constructor-hollowed dex views (cont.1311)
+assignable_desc_cache panicked `RefCell already (mutably) borrowed`
+nondeterministically (~2/3 osmand boots, main AND worker-coroutine
+lanes). Exact holding frame never resolved — single-threaded analysis
+says no borrow can be live across the uncached computation, so the
+suspicion is the stackful-coroutine suspend/resume interacting with
+deep reentrant dex-exec chains (lang.rs isAssignableFrom ->
+assignable_desc recursion inside the type walk). Hardened with
+try_borrow/try_borrow_mut + copy-out: the cache is pure memoization,
+so a conflicting access computes fresh / skips the insert — semantics
+unchanged, panic impossible. Validation: 4/4 osmand boots panic-free
+(was 2/3 crashing), 11 AppInitializer completions per boot. NOTE the
+sibling memoization caches (assignable_cache, resolve_cache,
+type_desc_cache, super_desc_cache, proto_sig_cache, str_const_cache,
+canon_field_cache, host_named_cache, named_chain_cache) share the
+exact structural hazard — if any of them ever surfaces the same panic,
+apply the same treatment without re-litigating the mechanism.
+
+NEXT osmand blocker (constructor-hollowed dex views): material
+BaseSlider.changeListeners is null at addOnChangeListener because the
+dex constructor chain crashes during inflation and try_construct_view
+falls back to the opaque host stub — every constructor-initialized
+field is then absent. Probe with OVELO_VIEWDBG and read the ctor
+failure line for BaseSlider/Slider; the real fix is upstream in
+whatever the ctor chain needs (styled attrs, theme lanes, paint
+machinery), NOT the fallback semantics.
+
+cont.1312 (2026-12-11): expanded-icon contentlane decisive reading (kpfn215, h28327 at frame 156,76,204,124): the view's extraction SUCCEEDS — 24x24 bitmap opaq28/576 (sparse = key glyph shape) with center=fb8c00ff AMBER, src=res-id 0x7f0800de, xtint=fffb8c00 and vtint=-291840 (=0xfffb8c00 — BOTH tint lanes carry amber, not zero/black!). The vector assignments are vecraster-born with correct bitmaps (all imgset vector targets trace to vecraster births — case (a) of cont.1311 confirmed, no dex-inflation gap). NEW SYNTHESIS: the extracted image is an amber-tinted key on transparent — painted over the amber circle bg it is INVISIBLE (amber-on-amber). The black silhouette actually visible must come from a SECOND draw lane — most likely the custom_ops/canvas replay of the dex-drawn vector where fill resolves black. TWO distinct defects therefore: (1) the tint VALUE is amber where production expects white (the key should be white-on-green; the amber xtint/vtint is the wrong-value tint lane — same family as menu tint), and (2) a black-glyph canvas replay paints over everything. NOTE production ground truth: white key + green circle — so BOTH the bg amber AND the key amber are wrong-value lanes — the whole expanded header is tint/attr resolution defects, not content defects. RESUME: verify the canvas-replay black glyph by disabling custom ops replay for this view class in a probe (OVELO flag or temporary bisect) — if the black key vanishes leaving amber-on-amber invisible, confirmed. Then attack the tint-value lane proper: why xtint/vtint resolve amber 0xfffb8c00 (colorAccent) instead of the white the production shows — the KeePassDX entry icon XML probably tints with ?attr/colorControlNormal or a white ref but resolution picks colorAccent — check the icon xml (0x7f0800de — find its name+attrs via the menudoc-style probe). Suite 628 green; all pushed.
+
+### material constructor-hollow family root + JNI-race soundness lane (cont.1312)
+`TextPaint.setFontVariationSettings` is BOOLEAN-returning but sat in
+paint's void-mutator catch-all — the dex move-result after the invoke
+collapsed to dexrt.result.void and every constructor chain touching a
+TextAppearance aborted: material TooltipDrawable -> BaseSlider hollowed
+into the opaque host stub (try_construct_view fallback), then NPE'd on
+constructor-initialized fields (changeListeners at addOnChangeListener
+crashed osmand MapActivity.onCreate). THE WHOLE constructor-hollow
+family reduces to this shape: any non-void method in a void catch-all
+is a constructor-killer wherever the dex reads the result. Fixed with
+the boolean round-trip; regression test
+font_variation_settings_round_trips_and_returns_true. AUDIT DIRECTION:
+grep the catch-all void arms across the jdk surface for methods that
+return values in real Android — the same defect class must exist
+elsewhere (setLocale? setLocales is void, but anything answering
+Z/I/F/Ljava/lang/Object; in AOSP is a candidate).
+
+JNI-race soundness lane (cont.1309 follow-up): the second RefCell
+panic site (canon_field_cache, lib.rs:2142) plus a str-validations
+unreachable_unchecked UB abort on an unnamed JNI thread together
+confirm REAL cross-thread Vm access — vm_lock serializes invoke_inner
+but lanes reaching the Vm without it (JNI natives, possibly drain/
+compositor paths) race the RefCell caches. try_borrow hardening stops
+the fatal symptom ONLY — the underlying data race on RefCell/HashMap
+is genuine UB. This is the deepest known soundness hole in the
+runtime; the real fix is auditing every Vm access lane for lock
+coverage (or making the caches thread-safe). Also seen in the same
+probe: mach-exc pc=0x0 null-call segv storms healed by the exception
+handler — likely related collateral.
+
+cont.1313 (2026-12-11): 0x7f0800de = ic_app_lock_white_24dp — the expanded entry icon — fillColor hardcoded 0xffffffff WHITE (two configs: 24x24 and 84x84 viewports — the 84vp one carries a diagonal-slash path). Raster is white; ALL amber comes from tint application (xtint=vtint=0xfffb8c00 colorAccent). Production ground truth: WHITE glyphs — so the expanded-icon defect is purely the tint-VALUE lane: the tint should be white-ish (colorControlNormal in night) but resolves colorAccent amber. The tint application mechanism itself works correctly. Where the amber enters: either (a) KeePassDX legitimately passes colorAccent for entry icons and production resolves it differently in the entry-detail context (per-context theme — the entry detail may use a theme overlay where colorAccent IS white-ish — check theme overlay resolution in view_theme lanes), or (b) the tint attr reference resolution picks the wrong attr entirely. The black glyph overpaint remains a separate unverified lane (custom_ops replay hypothesis — untested). RESUME: find where xtint (xml tint) for the expanded icon comes from — the xml_image_tint lane reads which attr — and what the correct resolution should be; check if KeePassDX entry detail applies a theme overlay (ThemeOverlay.MaterialComponents themes in the layout xml). Suite 628+3 green; all pushed.
