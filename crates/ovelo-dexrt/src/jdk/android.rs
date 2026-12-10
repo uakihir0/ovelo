@@ -12572,6 +12572,19 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 })
                 .unwrap_or(V::Ref(0)),
         ),
+        // Dialog.getLayoutInflater — dialogs inflate their content with a
+        // context of their own; reuse the window inflater minted in the
+        // dialog's context so themed custom rows resolve.
+        "getLayoutInflater" => {
+            let ctx = args
+                .first()
+                .map(|a| match a {
+                    V::Ref(h) => view::dialog_ctx(vm, *h),
+                    _ => V::Ref(0),
+                })
+                .unwrap_or(V::Ref(0));
+            Some(view::inflater(vm, Some(ctx)))
+        }
         "setContentView" => {
             if let Some(V::Ref(this)) = args.first().copied() {
                 view::set_content_view(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
