@@ -15362,3 +15362,21 @@ suspect the CTL text-measure/draw lane (text bounds or canvas
 clipping in the material CTL's dex drawing path). Both are
 text-measurement-family issues, not color/layout-structure. The lock
 FAB amber is plausibly correct-by-design (accent FAB) — deprioritized.
+
+## cont.1142 — defect mine: FragmentManagerViewModel null receiver crashing EntryActivity lifecycle
+
+kpfn78 log defect mine: onResume AND onStart crash in EntryActivity
+with NPE — null receiver (Ref(0)) calling
+FragmentManagerViewModel.setIsStateSaved(Z)V from
+FragmentManager.noteStateNotSaved. The FragmentManagerViewModel
+instance is never materialized/attached — the mViewModel field read
+returns null. This is a real framework defect in the fragment
+lifecycle lane: noteStateNotSaved runs on EVERY activity resume, so
+the crash path is hot (swallowed by the callback handler, but the
+state-save semantics are wrong and the exception churn is noise in
+every trace). FIX DIRECTION: FragmentManager's viewModel store —
+either instantiate FragmentManagerViewModel lazily in the host
+fragment-manager lane, or make the field read materialize it. Also
+stubbed: ObjectAnimator.setAutoCancel(Z)V — trivial bean to implement.
+Both are small high-value framework completions; queue after the
+text-measure family.
