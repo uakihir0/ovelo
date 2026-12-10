@@ -1663,15 +1663,23 @@ pub(crate) fn pull_call(
     // absorbed the call and the parser sat at END_DOCUMENT forever —
     // phyphox experiments loaded zero titles.
     if name == "setInput" {
+        if crate::dbg_flag("XMLDBG") {
+            eprintln!("[xml] setInput reader={:?}", args.get(1));
+        }
         if let Some(V::Ref(reader)) = args.get(1).copied() {
             if let Some(text) = read_reader_text(vm, reader) {
                 let events = parse_text_xml(&text);
+                if crate::dbg_flag("XMLDBG") {
+                    eprintln!("[xml] parsed events={} chars={}", events.len(), text.len());
+                }
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
                     *state = HostState::TextXml {
                         events: std::rc::Rc::new(events),
                         pos: 0,
                     };
                 }
+            } else if crate::dbg_flag("XMLDBG") {
+                eprintln!("[xml] read_reader_text None");
             }
         }
         return Ok(Some(None));
