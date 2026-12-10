@@ -3537,10 +3537,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     };
     let overrides_draw = vm.heap.class_of(h).is_some_and(|ci| {
         ["onDraw", "dispatchDraw"].iter().any(|m| {
-            vm.find_method_on_chain_sig(ci, m, &["Landroid/graphics/Canvas;"])
+            let found = vm
+                .find_method_on_chain_sig(ci, m, &["Landroid/graphics/Canvas;"])
                 .ok()
-                .flatten()
-                .is_some()
+                .flatten();
+            if found.is_some() && crate::dbg_flag("OVELO_IMGDBG2") {
+                static ODN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                if ODN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 80 {
+                    eprintln!("[contentlane] overrides_draw h{h} via {m} chain ci={ci}");
+                }
+            }
+            found.is_some()
         })
     });
     let is_image_view = vm.extends_named(&desc, "ImageView");
