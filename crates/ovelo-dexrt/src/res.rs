@@ -1417,6 +1417,39 @@ fn seed_framework_styles(res: &mut ApkResources) {
         });
     }
 
+    // Framework WIDGET style items the generic theme-items filler cannot
+    // supply: appcompat/material chains terminate at platform widget styles
+    // (`Base.Widget.AppCompat.Button` → `android:Widget.Material.Button`),
+    // and the attrs they define there — most visibly `gravity` — otherwise
+    // never resolve, dropping buttons to the TextView start|top default
+    // (calculator digits rendering left-aligned). Item values verified
+    // against AOSP frameworks/base core/res/res/values/styles.xml and
+    // styles_material.xml: both Widget.Button and Widget.Material.Button
+    // declare gravity=center_vertical|center_horizontal (0x11), EditText
+    // gravity=center_vertical (0x10).
+    let intdec = |data: u32| EntryValue {
+        data_type: 0x10,
+        data,
+        string: None,
+    };
+    for (id, gravity) in [
+        (0x0103_0014u32, 0x11u32), // Widget.Button
+        (0x0103_0258, 0x11),       // Widget.Material.Button (appcompat base parent id, observed in chains)
+        (0x0103_0023, 0x10),       // Widget.EditText
+    ] {
+        res.styles
+            .entry(id)
+            .and_modify(|s| {
+                if !s.items.iter().any(|(k, _)| *k == 0x0101_00af) {
+                    s.items.push((0x0101_00af, intdec(gravity)));
+                }
+            })
+            .or_insert(StyleDef {
+                parent: 0,
+                items: vec![(0x0101_00af, intdec(gravity))],
+            });
+    }
+
     // Material framework-theme chain — ids, parents, and item values verified
     // against AOSP android-12.1.0_r1 themes_material.xml / colors_material.xml:
     // Theme.Material(.Light).windowBackground = ?attr/colorBackground, and
@@ -1528,6 +1561,32 @@ fn seed_framework_styles(res: &mut ApkResources) {
 /// One-off static resolution-chain probe for the white-button defect.
 #[cfg(test)]
 mod chain_probe {
+    #[test]
+    fn framework_button_gravity_resolves_through_appcompat_chain() {
+        // Regression pin: simplemobiletools-calculator's `style/MyButton`
+        // (0x7f110176) chains through Widget.AppCompat.Button /
+        // Base.Widget.AppCompat.Button into the platform
+        // `android:Widget.Material.Button` (0x01030258) — outside any APK
+        // style table. Without the framework widget seeds the gravity walk
+        // terminates unresolved and buttons fall back to the TextView
+        // start|top default (digits rendering left-aligned). AOSP declares
+        // center_vertical|center_horizontal (0x11) for both Widget.Button
+        // and Widget.Material.Button.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/54d8c6121fb5353483d49a099e0ce3ae818086d1d926792638d3d53c3a19b29f");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("calculator apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let hit = res.style_item(0x7f110176, 0x0101_00af);
+        assert_eq!(
+            hit.map(|v| (v.data_type, v.data)),
+            Some((0x10, 0x11)),
+            "MyButton chain must resolve gravity center from the framework button seed"
+        );
+    }
+
     #[test]
     fn ripple_xml_structure_probe() {
         // Dump the layer structure of the imageButtonStyle ripple fixture:
