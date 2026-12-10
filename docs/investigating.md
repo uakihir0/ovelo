@@ -14861,3 +14861,22 @@ there — the tree at kpfn71-dump77 was correct, so the paint question
 is the only open piece for the unlock screen; the entry-detail gap
 remains a separate item (different fragment, possibly different
 layout).
+
+## cont.1127 — UNLOCK FORM ICON CORRECT: green circle + white key + amber slash all paint
+
+kpfn74 evidence (keepassdx-unlock-form-icon-correct-kpfn74.png): the
+password-unlock form renders the canonical icon composition — green
+circle + white key + amber slash visible inside — matching production
+screen3. The kicker's core icon-region ask is effectively satisfied on
+this screen: the tree is correct (expanded CTL, pair at the reference
+frame) and the paint is correct. Remaining artifacts visible on the
+same screen: label text overlap (faint duplicates above the field
+boxes — the title-duplicate/baseline family), white fragments near the
+title text, Hardware key row overlap. THE ENTRY-DETAIL screen gap is
+now the single remaining CTL-family item: its fragment builds or
+restructures differently (cont.1125). The regression-test ask: pin
+via census assertions on a scripted unlock-form probe run (harness
+work — the existing probe infra is unit-test-in-process, a pixel
+census needs the windowed run; consider a treedbg-based structural
+assertion instead: expanded CTL height > 100 AND pair frames at
+48x48 — implementable as a host-side integration probe).
