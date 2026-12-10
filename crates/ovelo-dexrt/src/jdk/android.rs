@@ -4198,6 +4198,31 @@ pub(crate) fn call(
             | "removeApplicationStartInfoCompletionListener" => Some(None),
             // Contract: a list, possibly empty — never null. F-Droid's
             // privileged-extension probe iterates it; a stub null NPEs.
+            // Fills the caller's out-object (void). The process hosting
+            // the activity the user is interacting with is foreground —
+            // that is the truth of this runtime, not a convenience
+            // answer: nothing here ever runs backgrounded.
+            "getMyMemoryState" => {
+                if let Some(V::Ref(info)) = args.get(1) {
+                    if *info != 0 {
+                        for (field, value) in [
+                            ("importance", 100), // IMPORTANCE_FOREGROUND
+                            ("importanceReasonCode", 0),
+                            ("importanceReasonPid", 0),
+                            ("lru", 0),
+                            ("lastTrimLevel", 0),
+                        ] {
+                            vm.set_object_field(
+                                *info,
+                                "Landroid/app/ActivityManager$RunningAppProcessInfo;",
+                                field,
+                                V::I32(value),
+                            );
+                        }
+                    }
+                }
+                Some(None)
+            }
             "getRunningAppProcesses" | "getRunningServices" | "getRunningTasks"
             | "getProcessesInErrorState" | "getProcessMemoryInfo" => {
                 if name == "getProcessMemoryInfo" {
