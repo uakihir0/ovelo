@@ -6575,8 +6575,15 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroid/animation/TypeEvaluator;" => &[OBJ],
         "Landroid/animation/Animator$AnimatorCaller;" => &[OBJ],
         "Landroid/animation/ArgbEvaluator;"
-        | "Landroid/animation/TimeInterpolator;"
-        | "Landroid/animation/AnimatorListenerAdapter;" => &[OBJ],
+        | "Landroid/animation/TimeInterpolator;" => &[OBJ],
+        // The adapter implements both listener interfaces — anonymous dex
+        // subclasses (speedviewlib's gauge listener is canonical) must
+        // check-cast to either through the host walk.
+        "Landroid/animation/AnimatorListenerAdapter;" => &[
+            "Landroid/animation/Animator$AnimatorListener;",
+            "Landroid/animation/Animator$AnimatorPauseListener;",
+            OBJ,
+        ],
         "Landroid/view/MotionEvent;" | "Landroid/view/KeyEvent;" => {
             &["Landroid/view/InputEvent;", OBJ]
         }
