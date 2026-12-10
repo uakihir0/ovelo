@@ -2241,6 +2241,32 @@ mod chain_probe {
             }
         }
         eprintln!("census: {solid}/{total_vecs} vectors rasterize near-solid");
+        // cont.1093: the layer-list lane uses a fixed 96x96 minimum
+        // canvas — census ALL drawables (any XML root) for solid white
+        // 96x96 outputs, the exact artifact signature seen at runtime.
+        let mut hits = 0u32;
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, id) else { continue };
+            if w != 96 || h != 96 { continue }
+            let total = (w * h) as usize;
+            let whiteop = px.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+            let pct = whiteop * 100 / total.max(1);
+            if pct >= 85 {
+                hits += 1;
+                eprintln!("SOLID-WHITE-96 hit {id:#x} {pct}%");
+            }
+        }
+        eprintln!("solid-white-96 census: {hits} hits");
+        // Dump the structure of the offender 0x7f080165.
+        if let Some(els) = res.document(0x7f080165) {
+            for e in els.iter().take(40) {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("d{} {} {}", e.depth, e.name, attrs.join(" "));
+            }
+        }
+        if let Some(tn) = res.type_name(0x7f080165) {
+            eprintln!("type-name: {tn}");
+        }
     }
 
     #[test]
