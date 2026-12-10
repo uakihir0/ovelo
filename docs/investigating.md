@@ -15500,3 +15500,24 @@ creation-site backtrace flag); (b) check whether KeePassDX's icon
 generation uses drawBitmap of a vector-lane bitmap (in which case the
 white flood originates in the vector resource rasterizer, same family
 as the fixed-96x96 ripple raster dimension noted in vector.rs:358).
+
+## cont.1168 — nested-group vector transform FIXED: two composition bugs
+
+Root cause of the missing white key glyph / transparent material icon
+family, found via the census probe (keepass_drawable_census_probe) +
+focused lane probe:
+
+1. xf stack stored CUMULATIVE matrices while both composition sites fold
+   the whole stack — every ancestor double-composed (G1·G1G2·G1G2G3…).
+   Fixed to store per-group locals.
+2. group_mat composed translate BEFORE the pivot scale/rotate, so the
+   translation itself got scaled (1.78× of a -205px offset = hundreds of
+   px offscreen). Fixed to AOSP order T(tx,ty)·T(px,py)·R·S·T(-px,-py).
+
+Verification: ic_password_white_24dp went 0/576 → visible coverage;
+failing-first regression test nested_group_vector_renders_nonzero_alpha
+pins it. Census suspicious-drawable count dropped from 30+ to 6, and the
+remainder are correct-by-design (ic_blank IS blank, white chip/divider
+backgrounds, transparent-at-rest ripples, white tab indicator shape).
+Every SVG-converted nested-group vector in every app was affected — this
+is a broad icon-family fix. Suite 606+1.

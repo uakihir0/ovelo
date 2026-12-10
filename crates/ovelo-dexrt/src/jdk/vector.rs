@@ -1302,8 +1302,13 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
         match el.name.as_str() {
             "group" => {
                 let m = group_mat(rv, el);
-                let parent = xf.iter().fold(Mat::IDENT, |acc, (_, m)| acc.then(m));
-                xf.push((el.depth, parent.then(&m)));
+                // Store the LOCAL matrix: both composition sites fold the
+                // whole stack, so entries must be per-group locals. Storing
+                // the cumulative matrix here double-composed every ancestor
+                // (G1·G1G2·G1G2G3…) and flung nested-group geometry
+                // offscreen — SVG-converted icons rasterized fully
+                // transparent (cont.1168).
+                xf.push((el.depth, m));
             }
             "path" => {
                 let m = xf.iter().fold(Mat::IDENT, |acc, (_, m)| acc.then(m));
@@ -1480,10 +1485,16 @@ fn group_mat(rv: RCtx<'_>, el: &Element) -> Mat {
     let sy = f32_attr(rv, el, "scaleY").unwrap_or(1.0);
     let tx = f32_attr(rv, el, "translateX").unwrap_or(0.0);
     let ty = f32_attr(rv, el, "translateY").unwrap_or(0.0);
-    Mat::translate(px, py)
+    // AOSP order: M = T(tx,ty) · T(px,py) · R · S · T(-px,-py) — the
+    // group translation applies AFTER the pivot-relative scale/rotate.
+    // The previous chain applied translate BEFORE scaling, so the
+    // translation itself got scaled (1.78× a -205px offset flings the
+    // glyph hundreds of px offscreen — nested-group SVG-converted icons
+    // rasterized fully transparent, cont.1168).
+    Mat::translate(tx, ty)
+        .then(&Mat::translate(px, py))
         .then(&Mat::rotate(rot))
         .then(&Mat::scale(sx, sy))
-        .then(&Mat::translate(tx, ty))
         .then(&Mat::translate(-px, -py))
 }
 
@@ -2458,5 +2469,133 @@ mod intrinsic_tests {
             "intrinsic height must be the few-dp line, not the 96px raster: {:?}",
             size
         );
+    }
+
+    #[test]
+    fn nested_group_vector_renders_nonzero_alpha() {
+        // Regression (cont.1168): nested <group> transforms double-composed
+        // — each stack entry stored the CUMULATIVE matrix and the path-time
+        // fold composed the cumulative entries again, so nested-group
+        // vectors (SVG-converted icons: ic_password_white_24dp, the whole
+        // material_XX_32dp family) landed offscreen and rasterized fully
+        // transparent. The white key glyph missing inside the amber circle.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let (w, h, px) = super::render_vector(rv, 0x7f080139).expect("ic_password_white_24dp must render");
+        let total = (w * h) as usize;
+        let nz = px.chunks(4).filter(|c| c[3] != 0).count();
+        assert!(
+            nz * 100 / total > 5,
+            "nested-group vector must paint visible coverage, got {nz}/{total}"
+        );
+    }
+
+    #[test]
+    fn white_key_vector_lane_probe() {
+        // Focused diagnostic: ic_password_white_24dp rasterizes fully
+        // transparent in the census — print the per-path fill/stroke
+        // resolution and path-parse results to identify the drop lane.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        for id in [0x7f080139u32, 0x7f080167] {
+            let name = res.resource_name(id).unwrap_or_default();
+            let Some(els) = res.document(id) else {
+                eprintln!("[wprobe] {id:#x} {name}: no document (not xml?)");
+                continue;
+            };
+            for el in els.iter().filter(|e| e.name == "path") {
+                let data = super::path_attr(el).map(|d| d.chars().take(40).collect::<String>());
+                let fill_raw = el.android("fillColor").map(|v| format!("{v:?}"));
+                let fill = super::color_attr(rv, el, "fillColor").map(|c| format!("{c:#010x}"));
+                let stroke = super::color_attr(rv, el, "strokeColor").map(|c| format!("{c:#010x}"));
+                let full = super::path_attr(el).unwrap_or_default();
+                let parsed = super::parse_path(&full);
+                let pts: Vec<usize> = parsed.iter().map(|sp| sp.pts.len()).collect();
+                let first = parsed.first().and_then(|sp| sp.pts.first().copied());
+                eprintln!("[wprobe] {id:#x} {name} path: fill={fill:?} stroke={stroke:?} nsub={} pts={pts:?} first={first:?} fulllen={}", parsed.len(), full.len());
+            }
+            let root = els.iter().find(|e| e.depth == 0);
+            if let Some(r) = root {
+                eprintln!("[wprobe] {id:#x} {name} root={} tint={:?} w={:?} h={:?}", r.name, r.android("tint").map(|v| format!("{v:?}")), r.android("width").map(|v| format!("{v:?}")), r.android("height").map(|v| format!("{v:?}")));
+            }
+            if let Some(r) = els.iter().find(|e| e.depth == 0) {
+                eprintln!("[wprobe] {id:#x} viewportW={:?} viewportH={:?}", r.android("viewportWidth").map(|v| format!("{v:?}")), r.android("viewportHeight").map(|v| format!("{v:?}")));
+                eprintln!("[wprobe] {id:#x} f32viewportW={:?} f32viewportH={:?}", super::f32_attr(rv, r, "viewportWidth"), super::f32_attr(rv, r, "viewportHeight"));
+                eprintln!("[wprobe] {id:#x} width_dimen={:?}", super::xml_dimen_attr(rv, r, "width"));
+            }
+            for el in els.iter().filter(|e| e.name == "group") {
+                eprintln!("[wprobe] {id:#x} group: scaleX={:?} scaleY={:?} transX={:?} transY={:?} rot={:?}",
+                    el.android("scaleX").map(|v| format!("{v:?}")), el.android("scaleY").map(|v| format!("{v:?}")),
+                    el.android("translateX").map(|v| format!("{v:?}")), el.android("translateY").map(|v| format!("{v:?}")),
+                    el.android("rotation").map(|v| format!("{v:?}")));
+            }
+            if let Some((w, h, px)) = super::render_vector(rv, id) {
+                let total = (w * h) as usize;
+                let nz = px.chunks(4).filter(|c| c[3] != 0).count();
+                let wh = px.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                eprintln!("[wprobe] {id:#x} {name} render_vector direct: {w}x{h} nz{}/{} white{}", nz, total, wh);
+            } else {
+                eprintln!("[wprobe] {id:#x} {name} render_vector direct: None");
+            }
+            if let Some((w, h, px)) = super::drawable_bitmap(rv, id) {
+                let total = (w * h) as usize;
+                let nz = px.chunks(4).filter(|c| c[3] != 0).count();
+                eprintln!("[wprobe] {id:#x} {name} drawable_bitmap: {w}x{h} nz{}/{}", nz, total);
+            }
+        }
+    }
+
+    #[test]
+    fn keepass_drawable_census_probe() {
+        // Diagnostic (cont.1167): enumerate KeePassDX drawable resources,
+        // rasterize each through the resource lane, and report any whose
+        // output is fully transparent or >80% white-opaque — the two
+        // failure shapes observed in the entry-icon bitmaps. Not an
+        // assertion test: a census printout for lane identification.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let mut hits = 0usize;
+        for id in 0x7f080001u32..0x7f080400 {
+            if res.type_name(id) != Some("drawable") {
+                continue;
+            }
+            let name = res.resource_name(id).unwrap_or_default();
+            let Some((w, h, px)) = super::drawable_bitmap(rv, id) else {
+                continue;
+            };
+            let total = (w * h) as usize;
+            if total == 0 {
+                continue;
+            }
+            let nzalpha = px.chunks(4).filter(|c| c[3] != 0).count();
+            let whiteop = px.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+            if nzalpha == 0 || whiteop * 100 / total > 80 {
+                hits += 1;
+                eprintln!(
+                    "[census] {id:#x} {name} {w}x{h} nzalpha{}% white{}%",
+                    nzalpha * 100 / total,
+                    whiteop * 100 / total
+                );
+            }
+        }
+        eprintln!("[census] done, {hits} suspicious drawables");
     }
 }
