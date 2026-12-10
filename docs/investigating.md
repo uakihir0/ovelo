@@ -15184,3 +15184,29 @@ content is icon+text measure shorter than the line-height sum. Worth
 one focused investigation: pick the simplest reproduction (orgzly
 status row), extract the row view measure/frame from treedbg, compare
 against text line height + icon height sum.
+
+## cont.1155 — bean batch landing + pseudo-slot collision repair
+
+Stub re-mine (kpfn83, fresh binary — the kpfn82 mine ran a STALE binary:
+the bean batch compiled into the test harness but the main binary was
+2 days old; full `cargo build` required, exactly the AGENTS.md trap):
+fading-edge/Linkify/textCursorDrawable/requestFocusFromTouch stubs all
+gone — the cont.1152 bean batch works. Remaining census:
+noteStateNotSaved x16 (FragmentManager/FragmentController/Fragment),
+setIsStateSaved x2, FragmentActivity/AppCompatActivity onStart/onResume
+x2 each, AppCompatTextView.getLineHeight x1.
+
+Landed: (1) noteStateNotSaved/setIsStateSaved absorbed at the jdk::call
+head — androidx lifecycle bookkeeping whose only consumer is the
+commit-time state-loss guard, unobservable since the host never
+recreates from saved state; (2) getLineHeight bean (ts*1.3 rounded).
+
+Collision repair: the concurrent session's io.rs socket slots
+(P_SOCK_IN_SHUT/OUT_SHUT at MAX-5092/5093) collided with view.rs
+P_ACTIONMODE_STRIP/P_CORNER_RADIUS — pseudo_slot_uniqueness failed.
+Renumbered the socket slots to MAX-5098/5099. 601+1 green.
+
+Open: androidx FragmentActivity/AppCompatActivity onStart/onResume
+reaching the stub — needs the dex-vs-host resolution answer: if the
+receiver is a dex object these should never reach jdk::call, so either
+the receiver is host-allocated or the dex lookup genuinely misses.

@@ -1789,8 +1789,8 @@ pub(crate) fn call(
 }
 
 const P_DATA2: u32 = u32::MAX - 1009;
-const P_SOCK_IN_SHUT: u32 = u32::MAX - 5092;
-const P_SOCK_OUT_SHUT: u32 = u32::MAX - 5093;
+const P_SOCK_IN_SHUT: u32 = u32::MAX - 5098;
+const P_SOCK_OUT_SHUT: u32 = u32::MAX - 5099;
 const P_LINE_NO: u32 = u32::MAX - 1019;
 const P_DATA3: u32 = u32::MAX - 1008;
 const P_URLCONN_DONE: u32 = u32::MAX - 1500;
