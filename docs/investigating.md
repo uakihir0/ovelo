@@ -14776,3 +14776,23 @@ full CTL subtree print from kpfn71/69 beyond the 12-line truncation —
 the FrameLayout+pair must be somewhere; if present with frame=None or
 vis issues, the measure/visibility lane for the parallax-collapseMode
 child is the suspect.
+
+## cont.1123 — full CTL subtree verified: XML FrameLayout+pair genuinely absent from live tree
+
+kpfn71 full CTL subtree (no truncation): children are exactly
+LinearLayout(amber-imageview+RecyclerView) + MaterialToolbar +
+LinearProgressIndicator(vis=0). The XML FrameLayout with the icon
+pair — which IS inflated per kpfn66 — is NOT in the live CTL at all.
+Since inflation creates it and the live tree lacks it, dex-side
+restructuring removes/reparents it: strongest candidate is the
+KeePassDX fragment setup calling findViewById on the pair and the
+material CTL collapsing logic, OR the parallax-collapseMode FrameLayout
+being incorrectly dropped by ovelo's own view management (check
+removeView/detach traces — none instrumented yet). The amber
+imageview inside the programmatic LinearLayout carries no src — it is
+not a pair member. NEXT INSTRUMENTATION: log removeView/detach/
+addView calls involving CTL descendants (new REMOVEDBG flag or extend
+VIEWDBG), plus print P_IMAGE Ref-desc for imageviews whose src is not
+I32 (the pair members may carry drawable refs rather than res ids).
+This is the sharpest open question: where do the inflated pair and
+their FrameLayout go?
