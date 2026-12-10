@@ -15171,3 +15171,16 @@ Calculate button all render and lay out correctly — no artifacts
 beyond minor tab-label wrapping. Another data point that the
 minHeight-floor + selector-mining changes are regression-clean across
 apps. Breadth coverage continues.
+
+## cont.1154 — breadth: orgzly notebooks render; icon/text spacing overlap visible
+
+orgzly notebooks screen (docs/evidence/orgzly-notebooks-orgz1.png):
+title, notebook entry, sync-status rows, FAB all render. Artifact:
+the two status rows (clock icons + text) vertically overlap slightly —
+line-spacing/row-height compression, same measure-spacing family as
+the KeePassDX label overlap. This cross-app recurrence confirms the
+row-spacing measure lane as a shared root candidate: rows whose
+content is icon+text measure shorter than the line-height sum. Worth
+one focused investigation: pick the simplest reproduction (orgzly
+status row), extract the row view measure/frame from treedbg, compare
+against text line height + icon height sum.
