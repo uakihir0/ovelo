@@ -1271,7 +1271,17 @@ extern "C" fn find_class(_e: u64, name_p: u64) -> u64 {
                     "Lkotlinx/",
                     "Lorg/json/",
                     "Lorg/xmlpull/",
-                    "Lorg/apache/",
+                    // Same narrowed set as Class.forName — the blanket
+                    // org.apache prefix fabricated mirrors for genuinely
+                    // absent optional deps (log4j) and broke reflection
+                    // probing semantics.
+                    "Lorg/apache/http/",
+                    "Lorg/apache/commons/codec/",
+                    "Lorg/apache/xml/",
+                    "Lorg/apache/xpath/",
+                    "Lorg/apache/xalan/",
+                    "Lorg/apache/xerces/",
+                    "Lorg/apache/harmony/",
                 ]
                 .iter()
                 .any(|p| desc.starts_with(p));
