@@ -14137,3 +14137,29 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   app rendering in the wrong orientation, plus screen-state difference.
 - org.secuso.privacyfriendlyludo 0.87, com.dozingcatsoftware.bouncy 0.91 —
   high structural coverage, state differences dominate the residual.
+
+## cont.1025 — ?attr gaps from cont.957: CLOSED (2026-12-11)
+
+- Final verdict on the cont.957 attr-resolution gap thread:
+  - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
+    (verified multiple windows — colorSurface light 0xffe5f6e4).
+  - M3 container family (colorPrimaryContainer/colorSecondaryContainer/
+    colorSecondary): BOUND in the app theme and resolve end-to-end
+    (0xff43a047 green, 0xfff57c00 orange — cont.1016 probe).
+  - elevationOverlayAccentColor: genuinely UNBOUND — but this is an
+    M3-only attr and the app theme is MaterialComponents-based, so its
+    absence is CORRECT theme content, not a resolution defect. The
+    material library falls back in dex code on real devices too.
+  - AOSP color data decode (RGB8/ARGB4/RGB4 alpha normalization) fixed
+    and regression-tested (cont.991).
+  CONCLUSION: no host-side attr-resolution gap remains open; color
+  defects still visible are downstream (raster timing, tint chain) not
+  resolution. Thread closed.
+- Title duplicate: TREEDBG kpbt1 shows two NestedEntry TextViews at
+  frames (8,24,308,44) and (0,0,89,20) plus a wide one (175,22,535,86);
+  visually a single legible title renders in kpfn6/kpfn8 — the
+  duplicate is no longer user-visible. Whether the second TextView is
+  transparent or clipped is unverified — the metrics-alignment proper
+  fix (both titles coinciding) stays open as cosmetic polish, deferred
+  behind the material-shape raster timing root and the tint chain.
+- Evidence index committed: docs/evidence/README-icons-slabs.md.
