@@ -14740,3 +14740,20 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
   freezing mid-settle states — note the 30/s rate limiter can starve
   late correction passes: probes ending mid-correction would show
   exactly the observed mixed frames).
+- cont.1038 MEASDBG decisive negative: root measure spec is CONSTANT
+  logical 360x780 across the whole boot (winsize never varies) — the
+  physical/logical oscillation theory is dead. 94 layout passes in one
+  boot. NEW FACT: passes run for THREE different activity contexts
+  (16821830/24321/248 — multiple windows incl. non-current) — variance
+  may be cross-window frame confusion or, more likely, the
+  CollapsingToolbarLayout collapse-state differing with input timing:
+  the menu position in a collapsing header legitimately depends on
+  scroll offset, so input-script timing variance lands different
+  collapse states — harness-side, not product-side. Test next probe:
+  pin scroll state by adding a fling-to-top input step before capture,
+  or compare treedbg MaterialToolbar/CTL frames across probes — if the
+  menu x correlates with CTL height/scroll, variance is explained and
+  the correct fix is harness stabilization (fixed waitidle+settle time),
+  not layout. Rate-limiter starvation (30/s cap) remains a secondary
+  suspect for frozen mid-settle states — measurable by counting passes
+  after the last input event.
