@@ -15701,3 +15701,25 @@ re-adopt on bitmap invalidation or adopt by reference.
 Also noted: the on-screen circle measures ~32 screen px where view
 32px x 1.31 scale would suggest ~42 — capture-scale bookkeeping worth
 rechecking before trusting pixel measurements.
+
+## cont.1180 — snapshot theory weakened: ptr_eq refresh path exists
+
+guest.rs materialize compares image Rc's by ptr_eq and re-adopts when
+the pointer differs; bitmap_commit replaces the bitmap Rc on every
+mutation, so post-mutation invalidation SHOULD refresh the pixels. And
+if the dex finishes composition before setImage, content is correct at
+adoption regardless. Yet nothing paints. Remaining discriminating
+experiments, cheapest first: (1) REPLAYFULL/ops dump for one icon view —
+does the host blit op even reach the canvas; (2) read image_pixels path
+for BitmapDrawable-wrapped mutated bitmaps — verify the pixel read goes
+through to the live HostState::Bitmap rgba rather than a stale copy;
+(3) test whether the visible circle is even the ImageView at all — the
+amber circle might be painted by the BACKGROUND lane (shape drawable)
+while the ImageView content is a separate layer entirely — meaning the
+glyph could be painting UNDER an opaque bg shape drawn later in the
+compositor's own layering (bg radius shape paints in draw_view_background
+BEFORE the image — verified correct — but the SHAPE drawable's canvas
+ops replay through custom_ops/guest-draw lanes which may composite
+AFTER the host image blit, covering it: ORDERING between host-adopted
+image blits and guest canvas-op replays within the same view is the
+precise open question).
