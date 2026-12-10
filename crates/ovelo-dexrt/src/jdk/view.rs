@@ -24351,14 +24351,19 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                     .filter(|v| !is_null(*v))
                     .unwrap_or(V::Ref(vm.cur_activity));
                 let desc = format!("L{};", action_class.replace('.', "/"));
-                if let Some(av) = try_construct_view(vm, &desc, ctx, V::Ref(0)) {
-                    pseudo_set(vm, av, P_IS_VIEW, V::I32(1));
-                    if desc_is_a(&desc, VIEWGROUP) || vm.assignable_desc(&desc, VIEWGROUP) {
-                        pseudo_set(vm, av, P_IS_GROUP, V::I32(1));
-                    }
-                    pseudo_set(vm, av, P_CONTEXT, ctx);
-                    menu_item_action_view(vm, ih, V::Ref(av));
+                // Framework widgets (android.widget.SearchView &co) are not
+                // in the dex — try_construct_view answers None and the item
+                // ended up with a null action view, NPEing
+                // setOnQueryTextListener in onCreateOptionsMenu (autostarts).
+                // Same host-mint fallback make_view_named uses.
+                let av = try_construct_view(vm, &desc, ctx, V::Ref(0))
+                    .unwrap_or_else(|| vm.alloc_host(&desc, HostState::Empty));
+                pseudo_set(vm, av, P_IS_VIEW, V::I32(1));
+                if desc_is_a(&desc, VIEWGROUP) || vm.assignable_desc(&desc, VIEWGROUP) {
+                    pseudo_set(vm, av, P_IS_GROUP, V::I32(1));
                 }
+                pseudo_set(vm, av, P_CONTEXT, ctx);
+                menu_item_action_view(vm, ih, V::Ref(av));
             }
         }
         if sub {
