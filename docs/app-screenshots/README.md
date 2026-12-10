@@ -505,3 +505,6 @@ bisected instead of rediscovered.
 | `io.github.double77x.radioscout` | 2026-12-10 | `4ac83c7db` | dense 2965 colors (assets/io.github.double77x.radioscout-wave191-4ac83c7db.png) |
 | `app.xcy7e.contextium` | 2026-12-10 | `4ac83c7db` | dense 1835 colors (assets/app.xcy7e.contextium-wave191-4ac83c7db.png) |
 | `com.al.countforme` | 2026-12-10 | `4ac83c7db` | dense 1282 colors (assets/com.al.countforme-wave191-4ac83c7db.png) |
+| `org.afrikalan.tuxmath` | 2026-12-10 | `7e63636a0` | dense 50666 colors (assets/org.afrikalan.tuxmath-wave192-7e63636a0.png) |
+| `io.github.ukpratik.lanternsudoku` | 2026-12-10 | `7e63636a0` | dense 1295 colors (assets/io.github.ukpratik.lanternsudoku-wave192-7e63636a0.png) |
+| `com.daemon.ssh` | 2026-12-10 | `7e63636a0` | dense 972 colors (assets/com.daemon.ssh-wave192-7e63636a0.png) |
