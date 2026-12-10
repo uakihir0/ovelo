@@ -4788,12 +4788,78 @@ pub(crate) fn call(
                 );
                 Some(Some(jstr(vm, &name)))
             }
-            // setDefaultValues(ctx, resId, readAgain) seeds defaults from a
-            // preference XML. Guests almost always re-supply their own
-            // defaults at every getBoolean/getString call site, so treating
-            // the seeding as a no-op preserves observable behavior while
-            // keeping the call chain alive (anuto boot hits this).
-            "setDefaultValues" => Some(None),
+            // setDefaultValues(ctx, resId, readAgain): AOSP parses the
+            // preference XML and seeds every key's defaultValue into the
+            // default shared prefs on first run (sentinel
+            // `_has_set_default_values`), writing each key only when
+            // absent. Apps then read those keys passing null defaults at
+            // the call site — the no-op left them null and NPEd first-run
+            // setup chains (lnkshortener UrlManager seeds api_key this
+            // way, then reads it back with a null default).
+            "setDefaultValues" => {
+                let res_id = args
+                    .iter()
+                    .filter_map(|v| match v {
+                        V::I32(i) if *i > 0x7f00_0000 => Some(*i as u32),
+                        _ => None,
+                    })
+                    .next();
+                let read_again = args
+                    .last()
+                    .map(|v| i32v(*v) != 0)
+                    .unwrap_or(false);
+                if let Some(id) = res_id {
+                    let file = default_prefs_name(vm);
+                    let prefs = prefs_file(vm, &file);
+                    if let V::Ref(ph) = prefs {
+                        let sentinel = jstr(vm, "_has_set_default_values");
+                        let already = map_get(vm, ph, sentinel).is_some();
+                        if read_again || !already {
+                            if let Some(doc) =
+                                vm.apk_res.as_ref().and_then(|r| r.document(id))
+                            {
+                                for el in doc.iter() {
+                                    let Some(key) = el
+                                        .android("key")
+                                        .and_then(|v| pref_text_value(vm, v))
+                                        .filter(|k| !k.is_empty())
+                                    else {
+                                        continue;
+                                    };
+                                    let Some(def) = el
+                                        .android("defaultValue")
+                                        .and_then(|v| pref_text_value(vm, v))
+                                    else {
+                                        continue;
+                                    };
+                                    let key_v = jstr(vm, &key);
+                                    if map_get(vm, ph, key_v).is_some() {
+                                        continue;
+                                    }
+                                    let is_bool = el.name == "CheckBoxPreference"
+                                        || el.name == "SwitchPreference"
+                                        || el.name == "SwitchPreferenceCompat"
+                                        || el.name == "TwoStatePreference";
+                                    let value = if is_bool {
+                                        boxed_boolean(
+                                            vm,
+                                            def == "true" || def == "1",
+                                        )
+                                    } else {
+                                        jstr(vm, &def)
+                                    };
+                                    map_put(vm, ph, key_v, value);
+                                }
+                            }
+                            let sentinel = jstr(vm, "_has_set_default_values");
+                            let tval = boxed_boolean(vm, true);
+                            map_put(vm, ph, sentinel, tval);
+                            save_prefs(vm, &file, ph);
+                        }
+                    }
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Landroid/app/DownloadManager$Request;" {
@@ -13501,6 +13567,14 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         | ("Landroid/appwidget/AppWidgetHost;", "stopListening")
         | ("Landroid/appwidget/AppWidgetHost;", "deleteHost") => Some(None),
         ("Landroid/appwidget/AppWidgetHost;", "allocateAppWidgetId") => Some(Some(V::I32(1))),
+        // No widgets are ever bound to an ovelo host (there is no widget
+        // surface), so the empty id set is the true system state — the
+        // unresolved invoke killed GlobState.onCreate before it could
+        // store the Widget helper, cascading to a null-receiver NPE in
+        // MainActivity (com.quaap.launchtime wave150 regression probe).
+        ("Landroid/appwidget/AppWidgetHost;", "getAppWidgetIds") => {
+            Some(Some(vm.alloc_array("I", vec![])))
+        }
         ("Landroid/appwidget/AppWidgetManager;", "getAppWidgetIds") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }

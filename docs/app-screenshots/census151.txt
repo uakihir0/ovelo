@@ -1,0 +1,24 @@
+uk.org.boddie.android.weatherforecast 0
+com.craigd.lmsmaterial.app 234
+com.anysoftkeyboard.languagepack.armenian2 295
+de.hirtenstrasse.michael.lnkshortener 440
+org.billthefarmer.siggen 274
+eth.matteljay.mastermindy 364
+de.nellessen.usercontrolleddecryptionoperations 6885
+io.github.buildsbyben.shoppinglistcalc 754
+de.baumann.browser 353
+a2dp.Vol 270
+bluepie.ad_silence 257
+com.kolktech.linxshare 241
+site.leos.setter 531
+hans.b.skewy1_0 525
+de.nproth.pin 258
+org.t2.synconwifi 273
+org.transdroid.full 813
+ru.henridellal.dialer 258
+com.fredhappyface.brainf 1119 wizard-unlocked
+com.nicolasbrailo.vlcfreemote 545
+xyz.yeikoff.librebible 233
+com.rama.tui 292
+com.esperantajvortaroj.app 340
+com.tunerly 360

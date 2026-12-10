@@ -63,3 +63,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - net.gitsaibot.af wave149: diff=0.448 ref_cov=0.599 cap_cov=0.721
 - ro.bucharest.transit wave149: diff=0.147 ref_cov=0.230 cap_cov=0.722
 - de.kaffeemitkoffein.feinstaubwidget wave150: diff=0.178 ref_cov=0.854 cap_cov=0.665
+- io.github.buildsbyben.shoppinglistcalc wave151: diff=0.790 ref_cov=0.217 cap_cov=0.388
