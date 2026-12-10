@@ -2052,6 +2052,50 @@ mod chain_probe {
     }
 
     #[test]
+    fn bgtint_attr_resolution_probe() {
+        // cont.1058: the CTL icon carries backgroundTint=attr 2130968865.
+        // What does that attr resolve to — is the amber bg correct?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        eprintln!("attr name: {:?}", res.attr_name(2130968865));
+        // walk the theme chain for the app theme
+        let mut theme = 0x7f120146u32;
+        for hop in 0..30 {
+            if let Some(ev) = res.style_item(theme, 2130968865) {
+                eprintln!("hop{hop} theme {theme:#x} -> {ev:?}");
+                if ev.data_type == 0x01 {
+                    // reference — chase the color chain to the final value
+                    let mut cur = ev.data;
+                    for _ in 0..12 {
+                        match res.entry_value(cur) {
+                            Some(cv) if (0x7f060000..0x7f070000).contains(&cv.data)
+                                && !(0x1c..=0x1f).contains(&cv.data_type) =>
+                            {
+                                eprintln!("  chain {cur:#x} -> ref {:#x}", cv.data);
+                                cur = cv.data;
+                            }
+                            Some(cv) => {
+                                eprintln!("  chain {cur:#x} = {:#010x} type {:#x}", cv.data, cv.data_type);
+                                break;
+                            }
+                            None => { eprintln!("  chain {cur:#x} missing"); break; }
+                        }
+                    }
+                    break;
+                }
+                break;
+            }
+            match res.style_parent(theme) {
+                Some(p) if p != 0 && p != theme => theme = p,
+                _ => { eprintln!("chain ends at {theme:#x} without hit"); break; }
+            }
+        }
+    }
+
+    #[test]
     fn ctl_amber_vector_raster_probe() {
         // cont.1055: does the amber key-line vector 0x7f0800de rasterize
         // as a sparse path or as a solid box? ASCII-art the alpha

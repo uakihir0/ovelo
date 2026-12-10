@@ -16361,3 +16361,32 @@ which may yield faster, then returning here with the contentlane probe.
   view.rs once. mergestrip.py now diff3-aware; pseudo-slot keyspace is
   SHARED across modules — P_ADDR renumbered to collision-free 1113-1123,
   uniqueness test passes.
+
+## cont.1059 — DECISIVE: correct color is GREEN; runtime amber is a resolution bug
+
+TREEDBG kpfn32 settles ownership: the amber square IS the CTL icon
+AppCompatImageView's bg — treedbg shows `bg=-0xa8400` (=0xfff57c00
+amber) on exactly that view. The white wide box: MaterialToolbar itself
+carries `bg=0xffffff` — if that is 0x00ffffff transparent it is a
+no-op, but if the alpha is being dropped in the paint lane it explains
+the white slab (CHECK: print full u32 in treedbg, currently signed
+decimal-ish formatting hides the alpha byte).
+
+`bgtint_attr_resolution_probe`: backgroundTint attr = colorPrimaryContainer,
+chain resolves cleanly to **0xff43a047 GREEN** — the production design
+is a GREEN circle. The static mining of the ripple content also yields
+the same green (ripple_background_never_mines_flat_color asserts it).
+Yet the runtime view carries amber. Since both static lanes agree on
+green, the runtime divergence must be in the RUNTIME THEME used for
+resolution (rv.theme / vm.theme_id not being the app theme 0x7f120146)
+or in a different lane writing bg (backgroundTint applied as a flat
+replacement rather than a tint over the ripple).
+
+NEXT concrete steps, in order:
+1. treedbg bg field must print the full u32 hex including alpha —
+   fix the formatter so transparent-vs-opaque white is decidable.
+2. runtime probe: log the theme id used when the CTL icon bg resolves
+   (THEMEDBG or a one-off eprintln in the mining lane gated on the res
+   id 0x7f08007b) — compare with 0x7f120146.
+3. If theme correct and still amber: instrument which lane writes the
+   bg (bgwrite flag exists) for that view handle.
