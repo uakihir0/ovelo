@@ -2279,6 +2279,16 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1104: full attr dump of the CTL credential layout —
+        // which backgrounds do the icon imageviews actually declare?
+        if let Some(els) = res.document(0x7f0c0024) {
+            for e in els.iter().take(60) {
+                if e.name.contains("ImageView") || e.name.contains("ImageButton") {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("ctlicon d{} {} {}", e.depth, e.name, attrs.join(" "));
+                }
+            }
+        }
         // cont.1103: the CTL ripple 0x7f08007b must now rasterize its
         // green oval content item at rest through render_ripple.
         if let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, 0x7f08007b) {
@@ -2294,14 +2304,19 @@ mod chain_probe {
             eprintln!("ctl-ripple-raster NONE — render_ripple did not fire");
         }
         // cont.1098: what does the ring stroke attr 0x7f040128 resolve to?
-        for probe in [0x7f040128u32, 2130968872u32] {
+        for probe in [0x7f040128u32, 2130968872u32, 2130968865u32, 2130968847u32] {
             let v = res.style_item(0x7f120146, probe);
             eprintln!("attr {probe:#x} in theme 0x7f120146 -> {v:?}");
             if let Some(ev) = v {
-                if ev.data_type == 0x01 {
-                    let c = res.entry_value(ev.data).cloned();
-                    eprintln!("  chain -> {c:?}");
+                let mut cur = ev.clone();
+                for _ in 0..8 {
+                    if cur.data_type != 0x01 { break }
+                    match res.entry_value(cur.data).cloned() {
+                        Some(nx) => cur = nx,
+                        None => break,
+                    }
                 }
+                eprintln!("  chain terminal -> type={:#x} data={:#x}", cur.data_type, cur.data);
             }
         }
     }
