@@ -126,7 +126,7 @@ const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
 const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
-const P_POPUP_BACKGROUND: u32 = u32::MAX - 5094;
+const P_POPUP_BACKGROUND: u32 = u32::MAX - 5141;
 /// Synthetic dialog button state: target dialog, button which, and marker.
 const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 5029;
 const P_DIALOG_BUTTON_WHICH: u32 = u32::MAX - 55;
