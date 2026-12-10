@@ -3570,6 +3570,14 @@ pub(crate) fn call(
             "cancel" => Some(None),
             _ => return Ok(None),
         }
+    } else if class == "Landroid/app/ActivityManager$TaskDescription$Builder;" {
+        match name {
+            // Fluent builder: every setter returns the builder instance.
+            "setStatusBarColor" | "setNavigationBarColor" | "setBackgroundColor"
+            | "setLabel" | "setIcon" | "setPrimaryColor" => Some(Some(args[0])),
+            "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/window/SplashScreen;" {
         match name {
             // The host window has no splash surface; exit-animation
@@ -4794,6 +4802,9 @@ pub(crate) fn call(
         match name {
             // Standard contrast — 0.0 is the platform default (1.0 is max).
             "getContrast" => Some(Some(V::F32(0.0))),
+            // The host never changes contrast — listeners registered here
+            // simply never fire.
+            "addContrastChangeListener" | "removeContrastChangeListener" => Some(None),
             "setApplicationNightMode" | "setNightMode" | "setNightModeCustomType" => Some(None),
             "getNightMode" => Some(Some(V::I32(1))),
             "getCurrentModeType" => Some(Some(V::I32(1))),
