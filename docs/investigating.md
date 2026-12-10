@@ -24571,3 +24571,18 @@ blend_mode in the bitmap composite lane — the rect flood path.
 - Lifecycle completes cleanly (onCreate→onResume→dispatch done, window opens), zero exceptions — same silent content-collapse family as shelfly/poetassistant/mobilizon.
 - Historical variance in baseline (693 at batch67, 1127 best) = population timing sensitivity, but 40s floor of 241 means content never materializes now.
 - Evidence handed to measurement/composition lane.
+
+## cont.1087 — SRC_IN verified end-to-end; 96x96 silhouettes are a DIFFERENT lane
+
+kpfn52 opsdbg evidence (post-SRC_IN binary): the 96x96 bitmaps are STILL
+solid opaque white 8832/8832. Therefore the white-slab removal at kpfn50
+was the drawColor/drawPaint lane win, but the silhouette family does NOT
+flow through the PorterDuff idiom at all — confirmed by matdbg emitting
+zero lines: raster_path_to_bitmap is never invoked for large bitmaps,
+i.e. vector paths never reach the bitmap rasterizer. Open question for
+the next round: how VectorDrawable inflation rasterizes — if it parses
+XML and paints paths directly (res.rs lane), the solid box must come
+from the path flattening or the viewport scaling there, NOT from a
+dropped xfermode. xfermode capture itself verified correct end to end
+(PorterDuffXfermode stores the enum ref; paint_state legacy lane reads
+it via enum_name). Bisect-only flags OVELO_NOBGIMG/NOBGFILL deleted.
