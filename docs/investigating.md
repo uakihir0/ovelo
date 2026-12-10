@@ -14650,3 +14650,12 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   compare real KeePassDX bottom bar surface color before investing.
 cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
 ||||||| 9b635595
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.

@@ -3662,6 +3662,16 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
             }
         }
     }
+    // Menu-item iconTint keyed by the image res-id: bottom-nav item
+    // icons materialize host-side from the raw res-id, bypassing the
+    // tinted drawable instance (cont.1037).
+    if let Some(V::I32(id)) = pseudo_get(vm, h, P_IMAGE) {
+        if id > 0 {
+            if let Some(t) = vm.menu_icon_tints.get(&(id as u32)) {
+                return Some(*t);
+            }
+        }
+    }
     return None;
 }
 
@@ -24022,6 +24032,11 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                             if let V::Ref(dh) = dobj {
                                 if dh != 0 {
                                     pseudo_set(vm, dh, crate::jdk::P_TINT_COLOR, V::I32(t as i32));
+                                }
+                            }
+                            if let V::I32(id) = icon {
+                                if id > 0 {
+                                    vm.menu_icon_tints.insert(id as u32, t);
                                 }
                             }
                         }
