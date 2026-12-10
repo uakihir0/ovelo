@@ -24860,6 +24860,11 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         return Some(Some(vm.instantiate(&desc).map(V::Ref).unwrap_or(V::Ref(0))));
     }
     match name {
+        // visibility hint is advisory — the host fragment host has no
+        // menu-invalidation semantics to feed it into. (setHasOptionsMenu
+        // / setUserVisibleHint / setRetainInstance already have arms
+        // below — adding them here would shadow the real ones.)
+        "setMenuVisibility" => Some(None),
         "onCreateView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
         "getListView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
         "setListAdapter" if is_list_fragment(vm, frag) => {
