@@ -9843,6 +9843,33 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/webkit/ServiceWorkerController;" {
+        // Service-worker machinery only exists inside a real web engine;
+        // registration is a no-op singleton surface.
+        return Ok(match name {
+            "getInstance" => Some(Some(host(
+                vm,
+                "Landroid/webkit/ServiceWorkerController;",
+                HostState::Empty,
+            ))),
+            "setServiceWorkerClient" => Some(None),
+            "getServiceWorkerClient" => Some(Some(V::Ref(0))),
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/app/ProgressDialog;" {
+        // Legacy determinate/indeterminate dialog beans — the dialog
+        // renders through the window layer; the tuning knobs are honest
+        // stores-nothing no-ops.
+        return Ok(match name {
+            "setMax" | "setProgress" | "setSecondaryProgress" | "setIndeterminate"
+            | "setProgressStyle" | "setMessage" | "setTitle" | "setCancelable"
+            | "incrementProgressBy" | "incrementSecondaryProgressBy" => Some(None),
+            "getMax" | "getProgress" | "getSecondaryProgress" => Some(Some(V::I32(0))),
+            "isIndeterminate" => Some(Some(V::I32(1))),
+            _ => None,
+        });
+    }
     if class == "Landroid/os/FileObserver;" {
         // File-watching over the guest-visible filesystem is not wired
         // to host fsevents; the honest degradation is a watcher that
