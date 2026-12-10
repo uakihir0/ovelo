@@ -23640,6 +23640,37 @@ fn graphics_call(
         // reuses pixel storage, so recycle is a correct no-op and
         // isRecycled stays false (a true answer breaks Picasso/Glide
         // cache-reuse paths that check before reusing).
+        ("Landroid/graphics/Bitmap;", "copy") => {
+            // copy(config, mutable): an independent pixel-copy — canvas
+            // scribbles on the result must not write back into the
+            // source backing (they share nothing). Config conversion is
+            // a no-op here because the runtime backing is always RGBA.
+            let src = match args[0] {
+                V::Ref(bh) => match vm.heap.get(bh) {
+                    Some(Obj::Host {
+                        state: HostState::Bitmap { w, h, rgba },
+                        ..
+                    }) => Some((*w, *h, rgba.clone())),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match src {
+                Some((w, h, rgba)) => {
+                    let pixels = (*rgba).clone();
+                    Some(Some(host(
+                        vm,
+                        "Landroid/graphics/Bitmap;",
+                        HostState::Bitmap {
+                            w,
+                            h,
+                            rgba: std::rc::Rc::new(pixels),
+                        },
+                    )))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         ("Landroid/graphics/Bitmap;", "recycle") => Some(None),
         ("Landroid/graphics/Bitmap;", "isRecycled") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),

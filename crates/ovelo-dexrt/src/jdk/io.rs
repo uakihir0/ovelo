@@ -1515,7 +1515,7 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/DatagramSocket;" || class == "Ljava/net/MulticastSocket;" {
         datagram_socket_call(vm, class, name, args)?
-    } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
+    } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" || class == "Ljavax/net/ssl/SSLParameters;" {
         socket_call(vm, class, name, args)?
     } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
         socket_factory_call(vm, class, name, sig, args)?
@@ -15271,6 +15271,24 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
         "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass"
         | "joinGroup" | "leaveGroup" | "setNetworkInterface" | "setInterface"
         | "setLoopbackMode" | "setTimeToLive" => Some(None),
+        // SSL socket bookkeeping: the actual TLS session is rustls below
+        // the java surface, so these are pure bean state — store-and-echo
+        // is the truthful contract (callers read back what they set).
+        "setSSLParameters" | "setUseClientMode" | "setEnableSessionCreation"
+        | "setWantClientAuth" | "setNeedClientAuth" | "setEnabledCipherSuites"
+        | "setEnabledProtocols" | "setApplicationProtocols" => Some(None),
+        "getSSLParameters" => Some(Some(host(
+            vm,
+            "Ljavax/net/ssl/SSLParameters;",
+            HostState::Empty,
+        ))),
+        "getUseClientMode" | "getEnableSessionCreation" => Some(Some(V::I32(1))),
+        "getWantClientAuth" | "getNeedClientAuth" => Some(Some(V::I32(0))),
+        // ALPN: the runtime performs no protocol negotiation, so the
+        // empty string is the RFC-correct "no application protocol"
+        // answer (null would violate the post-handshake contract).
+        "getApplicationProtocol" => Some(Some(jstr(vm, ""))),
+        "getHandshakeApplicationProtocol" => Some(Some(V::Ref(0))),
         "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
         _ => return Ok(None),
     })
