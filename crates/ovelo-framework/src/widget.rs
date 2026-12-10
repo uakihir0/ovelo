@@ -398,18 +398,28 @@ impl Drawable for ViewGroup {
                 }
                 continue;
             }
-            // Dex-positioned children (RV rows, adapter content) carry
-            // precise guest-laid-out frames; the host `measured` size of
-            // an intermediate group can collapse below the dex layout
-            // (NestedScrollView content measures with UNSPEC height, so
-            // the host pass never sees the real extent), and clipping
-            // those children to the collapsed parent rect culls visible
-            // content wholesale — the KeepassDX row-invisibility leaf.
-            // AOSP clips in the parent's own coordinate space after a
-            // correct measure pass; our composite must defer to the dex
-            // frames instead.
-            let skip_clip = ch.dex_frame().is_some();
-            if self.clip_children && !skip_clip && std::env::var_os("OVELO_NO_CLIP").is_none() {
+            // AOSP `clipChildren`: every child is clipped to the parent's
+            // own bounds and its own. Dex-positioned children are no
+            // exception — AbsView.measure pins their host `measured` to
+            // the dex frame, so the parent's rect is authoritative even
+            // in guest-laid-out subtrees. An earlier revision skipped
+            // clipping for dex-framed children wholesale (the KeepassDX
+            // collapsed-measure leaf), which let adjacent ViewPager2
+            // pages bleed into the capture (foxydroid cont.); the measure
+            // fixpoint work since carries the correct extents, making
+            // the exemption unnecessary and harmful.
+            if std::env::var_os("OVELO_CLIPTRACE").is_some() {
+                let (cl, ct) = ch.origin();
+                let cs = ch.measured();
+                eprintln!(
+                    "[cliptrace] parent {},{} {}x{} scroll={},{} child origin={},{} measured={}x{} dexframe={:?} skip={} vis={}",
+                    self.view.left, self.view.top, s.w, s.h,
+                    self.scroll_x, self.scroll_y,
+                    cl, ct, cs.w, cs.h,
+                    ch.dex_frame(), ch.dex_frame().is_some() as u8, ch.visibility()
+                );
+            }
+            if self.clip_children && std::env::var_os("OVELO_NO_CLIP").is_none() {
                 if dbg_flag("OVELO_CLIPDBG") {
                     eprintln!(
                         "[clipdbg] parent clip {},{} {s:?}",

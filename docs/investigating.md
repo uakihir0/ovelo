@@ -16337,3 +16337,24 @@ cont.1279 (2026-12-11): bitmap_blit (canvas-into-bitmap compositing, gfx.rs:2285
 cont.1280 (2026-12-11): bitmap_blit tint fix landed (627 tests green, failing-first regression bitmap_blit_applies_paint_tint). Visual verification kpfn196 (evidence committed): MIXED result — the previously visible white lock-ish icon at top-left is now DARK/invisible (faint dark outlines of two icons remain): the tint application is now semantically correct but exposes the WRONG TINT VALUE lane — census had 0xff1d2f1f (dark night-surface) x22 as a live tint, which dark-on-darkens the toolbar icons. So the next root lane is TINT VALUE RESOLUTION: the menu/toolbar icons should tint to a light foreground (colorControlNormal in night theme ≈ e2e3dd-ish or white) but resolve to the dark surface 1d2f1f — probably a theme attr chain picking colorSurface/colorBackground instead of colorControlNormal, OR the appcompat action-menu widget tint lane reading the wrong attr. NOTE the expanded icon is unchanged (black key/amber circle — separate generation family). Also visible: two faint icon outlines at top-LEFT — the positioning question from cont.1278 still open (are these nav-area or misplaced menu items). RESUME: (1) trace where tint 0xff1d2f1f resolves from — instrument the CSL/theme resolution for the menu-icon tint chain; the dextint walk lines print csl handles — correlate which csl resolves to 1d2f1f and why; (2) the two-icon-outline identity — treedbg one probe and read the census rows for the top bar.
 
 cont.1281 (2026-12-11): TINT RESOLUTION MACHINERY EXONERATED — tprobe results for KeepassDXStyle.Night (0x7f120153): colorControlNormal resolves CORRECTLY to 0xffcac4d0 (m3 night light-grey-lavender) — and that EXACTLY matches the nav-blob dom#cac4d0: the nav button tint is CORRECT — its problem is pure SHAPE (rounded blob vs arrow — the mystery BitmapDrawable content lane, still open). colorAccent correctly 0xfffb8c00, colorSurface 0xff1a251c. The mystery dark tint 0xff1d2f1f is NOT colorSurface (1a251c) — candidates: colorSurfaceVariant/surfaceContainer/background or a material3 surface-container role — identify by dumping the full theme item list matching 1d2f1f (extend tprobe: iterate style items of the night theme and print every attr whose resolved color is 1d2f1f — one test run answers which attr the icon tint chain wrongly picks). Toolbar icons should resolve tint through colorControlNormal per appcompat (AppCompatImageHelper/tint manager) — if they pick a surface role instead, the bug is in the tint-attr selection of the menu-icon chain, not in color resolution. All banked; suite 627 green; everything pushed through the bitmap_blit tint fix.
+||||||| b555c5d6
+
+### foxydroid pager-bleed leaf resolved (compositor clip fix)
+The two-column overlap was correctly diagnosed as unclipped adjacent
+ViewPager2 pages: `ViewGroup.draw` skipped ALL clipping for any
+dex-positioned child (`skip_clip = ch.dex_frame().is_some()`, the Dec-5
+KeepassDX collapsed-measure workaround), so page 1 at x=360 painted
+straight into the capture. Reapplying clipping blindly culled the product
+rows wholesale in the first experiment — but that run predated the cursor
+merge, so the rows never existed in-tree. Rebased onto the cursor fix,
+the decisive probe showed the opposite: with uniform clipping the rows
+render perfectly (full-width 72dp, icons loading) AND the adjacent page
+no longer bleeds. Cliptrace census of the chain showed every dex-framed
+parent carrying correct measured extents (AbsView.measure pins them) —
+the measure-fixpoint work since Dec 5 made the exemption obsolete.
+Control probes (org.fdroid.fdroid, org.fossify.filemanager, org.tasks)
+are pixel-identical before/after; their half-width compression is a
+pre-existing density artifact unrelated to clipping. Fix: remove the
+skip_clip exemption entirely — clipChildren now applies uniformly, with
+OVELO_CLIPTRACE kept as opt-in draw-time geometry tracing.
+
