@@ -54882,3 +54882,23 @@ never invoke theme resolution at all. This is THE question to answer
 next round — pick ONE artifact (the black ring is easiest — its
 position is fixed) and trace its color end to end with instrumentation
 at the consumption lane, not the mining lane.
+
+## cont.1100 — treedbg reread: amber box is h16822121's BACKGROUND, its drawable is a PLACEHOLDER
+
+kpfn41 treedbg precise read:
+- h16822121 AppCompatImageView (32x32 at (164,4)-(196,36) inside the
+  CTL LinearLayout) carries bg=AMBER 0xfff57c00 and bgd=Drawable —
+  a plain host Drawable PLACEHOLDER (vector.rs:909 fallback), nobmp
+  content. The amber box on screen IS this view's background fill.
+  Chain: (a) the real background drawable failed to materialize →
+  placeholder; (b) fill mining on the placeholder yields the wrong
+  amber; (c) the image content is nobmp — vector glyphs never arrive.
+- h16821566 CardView carries bgd=RoundRectDrawable with the white
+  96x96 bmp — CONFIRMING the 0x7f080165 panel bitmap is the card
+  background, correctly attributed. Its visibility/frame state in the
+  compressed layout is what leaks it into view.
+Next decisive probe: DRAWDBG run (kpfn57) — which res ids fall to
+the placeholder lane at runtime. If the CTL icon background ripple
+0x7f08007b is among them, the whole amber-box artifact reduces to
+ONE question: why does drawable_for_res fail for a ripple whose
+static lanes all test green.
