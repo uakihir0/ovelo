@@ -23720,6 +23720,8 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
         // pill — an absent bg falls back to the default dark button face
         // and square fills would square off the rounded caps at the ends.
         pseudo_set(vm, row, P_BGCOLOR, V::I32(0x0000_0000));
+        // Truth centers each action label in its segment of the pill.
+        pseudo_set(vm, row, P_GRAVITY, V::I32(0x11));
         frame_set(vm, row, x, 0, x + w, row_h);
         attach(vm, root, V::Ref(row));
         x += w;
