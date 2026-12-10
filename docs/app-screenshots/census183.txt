@@ -1,0 +1,24 @@
+de.phrogg.bg2banglejs 268
+me.testcase.ognarviewer 240
+dev.margani.ghest 880
+com.yassirh.digitalocean 414
+systems.sieber.droid_scep 338 wizard-unlocked
+de.mwvb.blockpuzzle 749
+com.wbpxre150.shoppinglist 439 wizard-unlocked
+freemap.hikar 278
+eu.radio_science_institute.smart_radio_telescope 256
+com.starapps.tools.tnefextractor 0
+codes.swistak.batterymonitor 1618
+io.github.sspanak.tt9 505
+com.thirtydegreesray.openhub 214
+com.atul.musicplayer 336 wizard-unlocked
+org.sufficientlysecure.ical 268
+org.secuso.privacyfriendly2048 2950 wizard-unlocked
+com.github.girator.rebooter 704 wizard-unlocked
+org.mosad.seil0.projectlaogai 695
+es.eoinrul.ecwt 266
+com.github.siggel.coordinatejoker 1013 wizard-unlocked
+ee.ioc.phon.android.speak 280
+net.stargw.contacts 426 wizard-unlocked
+org.gc.networktester 472
+org.billthefarmer.accordion 18499

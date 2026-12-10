@@ -475,3 +475,6 @@ bisected instead of rediscovered.
 | `com.wagebit.app` | 2026-12-10 | `293a08b94` | dense 1219 colors (assets/com.wagebit.app-wave182-293a08b94.png) |
 | `de.markusfisch.android.screentime` | 2026-12-10 | `293a08b94` | dense 673 colors (assets/de.markusfisch.android.screentime-wave182-293a08b94.png) |
 | `com.rechnen.app` | 2026-12-10 | `293a08b94` | dense 635 colors (assets/com.rechnen.app-wave182-293a08b94.png) |
+| `org.billthefarmer.accordion` | 2026-12-10 | `c9f8bcd3c` | dense 18499 colors (assets/org.billthefarmer.accordion-wave183-c9f8bcd3c.png) |
+| `codes.swistak.batterymonitor` | 2026-12-10 | `c9f8bcd3c` | dense 1618 colors (assets/codes.swistak.batterymonitor-wave183-c9f8bcd3c.png) |
+| `dev.margani.ghest` | 2026-12-10 | `c9f8bcd3c` | dense 880 colors (assets/dev.margani.ghest-wave183-c9f8bcd3c.png) |
