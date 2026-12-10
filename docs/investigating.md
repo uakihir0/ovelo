@@ -14757,3 +14757,22 @@ programmatically added by the fragment. NEXT: dump all 24 elems of the
 runtime 0x7f0c0024 inflation in order (the kpfn66 log has them —
 extract the contiguous sequence) and diff against the live treedbg
 subtree member by member.
+
+## cont.1122 — correction of cont.1121: the pair IS in the runtime inflation
+
+Re-extraction of the kpfn66 runtime inflation sequence for layout
+0x7f0c0024 with correct regex: the CTL DOES contain d5 FrameLayout ->
+d6 AppCompatImageView id=0x7f09006e (the slash, 2131296366) + d6 key
+imageview + d5 MaterialToolbar — the static document() read was right
+all along; the LinearLayout+three-TextViews sequence belongs to a
+DIFFERENT layout that happens to contain a same-named CTL class (id
+collision in my earlier reading). CONT.1121 IS RETRACTED. Restored
+position: the XML pair inflates into the tree; the live-treedbg CTL
+subtree print (12 lines) did not show the FrameLayout because of
+truncation or z-order — verify by printing the FULL CTL subtree. The
+LinearLayout inside the live CTL is confirmed absent from inflation,
+so it IS added dex-side (material CTL internals or fragment). NEXT:
+full CTL subtree print from kpfn71/69 beyond the 12-line truncation —
+the FrameLayout+pair must be somewhere; if present with frame=None or
+vis issues, the measure/visibility lane for the parallax-collapseMode
+child is the suspect.
