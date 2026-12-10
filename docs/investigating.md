@@ -12023,3 +12023,50 @@ app class fluctuates with resolver state. Watchlist.
   the next thread (icons drawn filling the 48dp button instead of 24dp
   centered, or tint rendering glyph-only-in-white).
 - 558+1 tests green.
+||||||| bc128ded
+
+## cont.5444 — truth batch8 review: melodeon + fossify.contacts + fossify.gallery (2026-12-10)
+22 comparisons auto-generated (wave57-60 caps × fdref references).
+- **melodeon** (cap 19093 colors, richer than ref): bellows texture and
+  pearl-button layout structurally accurate — left column + 2 right
+  buttons all correct. Residual defects: (1) app bar inverted light
+  instead of dark, (2) title double-rendered (black box + white text),
+  (3) bottom toggle missing, small checkbox artifact instead.
+- **fossify.contacts**: empty state high fidelity — search bar, "No
+  contacts found" + "Change filter", bottom nav (Contacts/Favorites/
+  Groups) all correct. Residual: two dial-pad grid artifacts floating
+  mid-screen (dark green box + dashed grid) — FAB duplication/
+  misplacement family; search bar theme color blue vs ref teal.
+- **fossify.gallery** (state-limited: no photos on macOS): one folder
+  tile renders but its thumbnail is a GREEN-STRIPED diagonal pattern —
+  same artifact family as the Music Player green-stripe decode defect,
+  recurring through the glide thumbnail path. Grid doesn't fill
+  (single tile + loading spinner persists). Investigate: which bitmap
+  decode path glide uses (BitmapFactory vs inBitmap reuse) and whether
+  stride/format conversion is faithful there.
+- Observation: empty-state screens now frequently reach reference-grade
+  fidelity; the recurring residual families are theme inversion,
+  title double-render, FAB/grid artifact placement, and bitmap decode
+  fidelity — all measure/gfx lane items already handed off.
+
+## cont.5445 — de.mlex.same circle interior contamination (2026-12-10)
+Same game truth compare: 3x3 circle grid renders at correct positions
+with correct-ish colors, but each circle's interior contains WRONG
+content — copies of the app's palette/grid toolbar icons (and
+half-circle vertical artifacts) instead of plain fills. Title and
+stats row render correctly (font falls back vs custom reference font).
+This is a drawable/bitmap cross-contamination defect: owner-drawn or
+cached bitmap content landing in unrelated shapes. Adjacent to the
+owner-drawn graph-scanned bitmap fix (796511fa) but distinct — shapes
+correct, interiors wrong. Evidence: /tmp/truth-de.mlex.same.png.
+
+## cont.5446 — fossify cross-app maroon-rectangle artifact (2026-12-10)
+The SAME maroon solid rectangle renders top-right in BOTH
+fossify.gallery and fossify.musicplayer (truth batch8) — a shared
+fossify-commons component misrendering as a solid box (probably the
+overflow-menu anchor or a themed FAB). Otherwise musicplayer empty
+state is structurally strong: correct 5-tab bottom nav, working
+"seed-tone-1" player bar with play button, correct track counts.
+Search bar shows "Se…" — width collapse in the search field measure.
+Residual families updated: maroon-box artifact (fossify commons),
+search-field width collapse.

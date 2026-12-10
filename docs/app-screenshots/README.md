@@ -95,3 +95,12 @@ bisected instead of rediscovered.
 | `io.github.cinocinorob.gruzzolo` | 2026-12-09 | `44ee6b75` | dense 17777 colors (assets/io.github.cinocinorob.gruzzolo-wave58-44ee6b75.png) |
 | `com.bombfork.opensecretsanta` | 2026-12-09 | `44ee6b75` | dense 2439 colors (assets/com.bombfork.opensecretsanta-wave58-44ee6b75.png) |
 | `org.ghostrain` | 2026-12-09 | `44ee6b75` | dense 1161 colors (assets/org.ghostrain-wave58-44ee6b75.png) |
+| `org.fossify.gallery` | 2026-12-09 | `87932bb4` | dense 2680 colors (assets/org.fossify.gallery-wave59-87932bb4.png) |
+| `org.scoutant.blokish` | 2026-12-09 | `87932bb4` | dense 2298 colors (assets/org.scoutant.blokish-wave59-87932bb4.png) |
+| `com.quaap.phonefonefun` | 2026-12-09 | `87932bb4` | dense 1706 colors (assets/com.quaap.phonefonefun-wave59-87932bb4.png) |
+| `dk.dustytales.sixshooter` | 2026-12-09 | `46ba179d` | dense 18585 colors (assets/dk.dustytales.sixshooter-wave60-46ba179d.png) |
+| `com.santiagorodriguez.countaway` | 2026-12-09 | `46ba179d` | dense 5725 colors (assets/com.santiagorodriguez.countaway-wave60-46ba179d.png) |
+| `app.tally.expenses` | 2026-12-09 | `46ba179d` | dense 2281 colors (assets/app.tally.expenses-wave60-46ba179d.png) |
+| `io.github.patrickric.connectfourstudio` | 2026-12-09 | `2057cb91` | dense 2094 colors (assets/io.github.patrickric.connectfourstudio-wave61-2057cb91.png) |
+| `dev.alcini.cprbeat` | 2026-12-09 | `2057cb91` | dense 1221 colors (assets/dev.alcini.cprbeat-wave61-2057cb91.png) |
+| `org.fossify.voicerecorder` | 2026-12-09 | `2057cb91` | dense 769 colors (assets/org.fossify.voicerecorder-wave61-2057cb91.png) |

@@ -343,7 +343,13 @@ pub(crate) fn call(
                     }) => {
                         if name == "readFully" {
                             match f.read_exact(&mut buf) {
-                                Ok(()) => cap,
+                                Ok(()) => {
+                                    if crate::dbg_flag("OVELO_FILEDBG") {
+                                        let hex: String = buf.iter().take(cap.min(16)).map(|b| format!("{b:02x}")).collect();
+                                        eprintln!("[filedbg] file-readfully cap={cap} hex={hex}");
+                                    }
+                                    cap
+                                }
                                 Err(_) => {
                                     // Java readFully throws EOFException when
                                     // the file ends before the buffer fills —
@@ -354,7 +360,12 @@ pub(crate) fn call(
                                 }
                             }
                         } else {
-                            f.read(&mut buf).unwrap_or(0)
+                            let n = f.read(&mut buf).unwrap_or(0);
+                            if crate::dbg_flag("OVELO_FILEDBG") {
+                                let hex: String = buf.iter().take(n.min(16)).map(|b| format!("{b:02x}")).collect();
+                                eprintln!("[filedbg] file-read n={n} cap={cap} hex={hex}");
+                            }
+                            n
                         }
                     }
                     _ => 0,
