@@ -6600,11 +6600,23 @@ pub(crate) fn call(
         ))),
         // Static View/ViewGroup.getChildMeasureSpec(parentSpec,
         // padding, childDimension) — AOSP packing rules.
-        "getChildMeasureSpec" => Some(Some(V::I32(child_measure_spec(
-            i32v(args.first().copied().unwrap_or(V::I32(0))),
-            i32v(args.get(1).copied().unwrap_or(V::I32(0))),
-            i32v(args.get(2).copied().unwrap_or(V::I32(0))),
-        )))),
+        "getChildMeasureSpec" => {
+            let ps = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let pad = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let dim = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            let out = child_measure_spec(ps, pad, dim);
+            if std::env::var_os("OVELO_CMSDBG").is_some() {
+                const MM: i32 = 0x3 << 30;
+                let psize = ps & !MM;
+                let osize = out & !MM;
+                // Anomaly: child offered MORE than the parent had —
+                // impossible under AOSP rules unless inputs are corrupt.
+                if osize > psize && ps & MM != 0 {
+                    eprintln!("[cmsdbg] EXPAND pspec={ps:#x} pad={pad} dim={dim} out={out:#x} cls={class}");
+                }
+            }
+            Some(Some(V::I32(out)))
+        }
         // Static View size resolution — every dex container's
         // onMeasure folds its content size against the spec through
         // these; stubs returning null collapse the whole tree to 0×0.
