@@ -8678,7 +8678,7 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "getSubtitle" | "getCustomView" | "getMenuInflater"
+        "getSubtitle" | "getCustomView"
         | "getType" if class == "Landroid/view/ActionMode;" => {
             Some(Some(V::Ref(0)))
         }

@@ -3525,6 +3525,10 @@ pub(crate) fn call(
         || class == "Landroid/net/Network;"
         || class == "Landroid/net/wifi/WifiManager;"
         || class.starts_with("Landroid/net/wifi/WifiManager$")
+        // WifiInfo itself must funnel too — the getIpAddress/getSSID arms
+        // inside network_call are dead code without it (mpvremote hit the
+        // getIpAddress stub despite the implemented arm).
+        || class == "Landroid/net/wifi/WifiInfo;"
     {
         network_call(vm, class, name, sig, args)
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
@@ -6824,6 +6828,22 @@ pub(crate) fn call(
                     format!("{:.2} {}", v, units[u])
                 };
                 Some(Some(jstr(vm, &text)))
+            }
+            // formatIpAddress — deprecated but still the standard way LAN
+            // apps render the packed int from WifiInfo.getIpAddress. The
+            // packing is little-endian: low byte first octet.
+            "formatIpAddress" => {
+                let a = i32v(args.first().copied().unwrap_or(V::I32(0)));
+                Some(Some(jstr(
+                    vm,
+                    &format!(
+                        "{}.{}.{}.{}",
+                        a & 0xff,
+                        (a >> 8) & 0xff,
+                        (a >> 16) & 0xff,
+                        (a >> 24) & 0xff
+                    ),
+                )))
             }
             _ => None,
         }
@@ -15123,6 +15143,29 @@ fn context_call(
                     }
                     vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
+                    && {
+                        let url = pseudo_get(vm, ih, P_DATA).and_then(|v| sv(vm, v));
+                        match url {
+                            Some(u) if matches!(uri_scheme(&u), "http" | "https") => {
+                                std::process::Command::new("open")
+                                    .arg(&u)
+                                    .stdin(std::process::Stdio::null())
+                                    .stdout(std::process::Stdio::null())
+                                    .stderr(std::process::Stdio::null())
+                                    .spawn()
+                                    .is_ok()
+                            }
+                            _ => false,
+                        }
+                    }
+                {
+                    // Desktop browser integration: on-device a web URL VIEW
+                    // intent always resolves to a browser. ovelo has no
+                    // guest browser, but the host desktop does — passive
+                    // navigation handed to the host browser is the faithful
+                    // outcome (sleeptimer's onCreate died throwing
+                    // ActivityNotFoundException for a plain web link).
+                } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && host_open_file_intent(vm, ih)
                 {
                     // Desktop integration: when no guest activity can view
@@ -15143,6 +15186,16 @@ fn context_call(
                     // ActivityNotFoundException.
                     if crate::dbg_flag("OVELO_INTENTDBG") {
                         eprintln!("[intentdbg] package uninstall intent treated as cancelled");
+                    }
+                } else if action.as_deref() == Some("android.app.action.ADD_DEVICE_ADMIN")
+                {
+                    // Device-admin activation is system UI on Android; the
+                    // runtime cannot grant admin, but throwing
+                    // ActivityNotFoundException kills apps in onCreate
+                    // before they can degrade (sleeptimer). Treat the panel
+                    // as dismissed, like the platform-settings precedent.
+                    if crate::dbg_flag("OVELO_INTENTDBG") {
+                        eprintln!("[intentdbg] device-admin activation treated as dismissed");
                     }
                 } else if action
                     .as_deref()
