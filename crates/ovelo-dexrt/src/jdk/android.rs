@@ -15243,11 +15243,17 @@ fn context_call(
                 name,
                 "isRestricted"
                     | "isDeviceProtectedStorage"
-                    | "createDeviceProtectedStorageContext"
                     | "moveResources"
                     | "reloadResources"
             ) {
                 Some(Some(V::I32(0)))
+            } else if name == "createDeviceProtectedStorageContext" {
+                // Returns a Context, not a boolean — the I32(0) lump-in
+                // made kotlin's checkNotNullExpressionValue kill every
+                // pre-boot storage user (qqnotifyevo, wave92). Storage
+                // dirs are unified in this runtime, so the receiver
+                // context is a faithful-enough answer.
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
             } else if name == "registerReceiver" {
                 let receiver = args.get(1).copied().and_then(|v| match v {
                     V::Ref(h) if h != 0 => Some(h),
