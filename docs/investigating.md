@@ -14277,3 +14277,14 @@ incomplete, layout overlaps; fragment "No activity" timing throws
   Note the FAB pencil SHOULD stay white-on-green: verify what tint the
   FAB resolves vs row icons — if both resolve the same dark tint yet
   the pencil renders white, tint_image is not running at all for these.
+
+## (cont.5458) TextDirectionHeuristics absent — compose text NPE storm (2026-12-10)
+
+de.ptrlx.oneshot (compose) probe: 143x NPE "FIRSTSTRONG_LTR must not be
+null" — the android.text.TextDirectionHeuristics class was entirely
+absent while compose text layout reads FIRSTSTRONG_LTR for every
+paragraph. Implemented: identity-stable per-field singletons in sfield
+(keyed desc#name in fw_singletons, field name carried in StrBuf) plus
+the isRtl spec scan over the Unicode strong-RTL blocks; LTR/RTL/LOCALE
+constants exact. Catalog-wide for compose text. Validation probe pending
+the wave window.
