@@ -15415,3 +15415,23 @@ pending (aegis3).
   modeled (the cont.1158 fix comment already noted this), so the real lane
   is likely inset modeling or content-padding in the button measure, not
   bounds propagation.
+
+## cont.1164 — post-fix re-baseline (kpfn98 evidence committed)
+
+Current entry-detail state after the fragment-NPE + expanded-title +
+setBounds-forwarding fixes (docs/evidence/keepassdx-entry-rebaseline-kpfn98.png):
+
+- CTL expanded: amber circle present at top center — but NO glyphs inside
+  (should be green circle + white key + amber slash); the 96x96 expanded
+  icon content lane is still open.
+- Title duplicated: small "NestedEntry" both in the toolbar row (y~118)
+  AND below the icon (y~221), both fully opaque. Production shows one
+  large title below the icon. This is the material crossfade lane:
+  collapsed-title alpha should be 0 at full expansion. The expansion
+  fraction either never reaches 1.0 or the alpha never applies.
+- Username "u" value crowding the label (row-spacing family still present
+  in KeePassDX though improved in orgzly).
+- FABs correct: amber lock + green pencil with white glyphs.
+- Copy/eye icons render as amber outlines — plausible.
+- Toolbar: two small pencil-like glyphs top-left where back-arrow etc.
+  should be; toolbar largely absent.
