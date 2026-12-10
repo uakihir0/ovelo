@@ -2026,7 +2026,7 @@ impl GuestUi {
                     fr,
                     raw,
                     info.text.as_ref().map(|t| t.chars().take(16).collect::<String>()),
-                    info.bg_color,
+                    info.bg_color.map(|c| format!("{:#010x}", c as u32)),
                     bgd,
                 );
                 if std::env::var_os("OVELO_RULEDBG").is_some() {
