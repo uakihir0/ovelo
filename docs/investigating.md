@@ -95306,3 +95306,23 @@ bitmap now exists so adoption is the open lane). Next: trace why the
 ripple background fails to attach to the slash imageview — the
 inflation lane's background attr processing for android:background
 on ImageView.
+
+## cont.1107 — bgdbg: CTL icon pair resolves bg_color=None; attr-map forensics needed
+
+kpfn62 bgdbg: the CTL icon imageviews (h16821627/h16821639, matching
+the XML pair by attr keys) resolve bg_color=None through every arm —
+neither P_BGCOLOR, drawable arm, bgres arm, nor attr-map background.
+Their attrs map keys lack "background"/"backgroundTint" even though
+the XML declares them on the first of the pair — either (a) inflation
+consumes android:background into P_BGRES/P_BACKGROUND_DRAWABLE without
+leaving it in the attrs map (then why is the bgres arm empty — check
+whether setBackgroundResource fired at all), or (b) the attr is never
+read. Also both use style=0x7f120143 — the XML `style` reference —
+whose style-arm resolution yields nothing either. NEXT LEVER: probe
+with BGWRITE to see whether setBackgroundResource/setBackground ever
+fires for these views during inflation, and read what style 0x7f120143
+binds for background/backgroundTint statically. Also note: NO bgdbg
+line anywhere emits f57c00 — the amber on h83947168 comes from a lane
+that does not log (P_DRAW_COLOR mining, the tint_probe multiply arm,
+or programmatic setBackgroundColor — all worth a targeted BGWRITE
+probe).
