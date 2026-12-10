@@ -13796,6 +13796,28 @@ defect across truth batch8.
   decide whether the elevation-overlay fallback should degrade to the
   container color instead of white.
 
+## cont.1018 — white-square common thread: ALL sit on ripple-backgrounded views (2026-12-11)
+
+- Toolbar nav/overflow buttons (selectableItemBackgroundBorderless =
+  ripple), bottom-bar buttons, and the FAB (bgd=RippleDrawable) — every
+  remaining white square sits on a ripple-backgrounded view. The design
+  intent in widget.rs comments is "selectable-item ripple, invisible at
+  rest", so either (a) the ripple state is stuck pressed/focused and
+  the highlight paints at full alpha, or (b) the ripple's content layer
+  (the shape) paints with an alpha-lost white. The FAB's correct mined
+  green shows at the edges, so the white layer is painted OVER the
+  solid — consistent with a highlight/mask layer.
+- Regression coverage confirmed existing: setBackgroundDrawable alias
+  test (view.rs:27085), ripple layer topology test (android.rs:27914),
+  animated-vector frame0 census, vector fill-default census+assertions.
+- Next precise step: read the FAB's replay op stream fill colors
+  directly (OPSDBG needs class tags — currently anonymous handles;
+  either tag opsdbg output with the view class or add a REPLAYFULL run
+  focused on the FAB frame) — decide alpha-loss-in-ripple vs
+  stuck-state, then fix and verify visually.
+- DEFERRED (human-only): nothing new.
+||||||| b9793a4c
+
 ## (cont.5448) org.apache reflection whitelist + qz boot2 state (2026-12-10)
 
 **Landing (8f9649ed)**: Class.forName/JNI FindClass whitelisted the blanket
