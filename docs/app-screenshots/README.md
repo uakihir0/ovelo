@@ -334,3 +334,6 @@ bisected instead of rediscovered.
 | `org.malinux.lectureFrancais.actLecture` | 2026-12-10 | `7f021a34` | dense 4888 colors (assets/org.malinux.lectureFrancais.actLecture-wave138-7f021a34.png) |
 | `io.gitlab.listentogether` | 2026-12-10 | `7f021a34` | dense 1466 colors (assets/io.gitlab.listentogether-wave138-7f021a34.png) |
 | `com.streamplayer.app` | 2026-12-10 | `7f021a34` | dense 1100 colors (assets/com.streamplayer.app-wave138-7f021a34.png) |
+| `org.itishka.pointim` | 2026-12-10 | `3c296ead` | dense 14445 colors (assets/org.itishka.pointim-wave139-3c296ead.png) |
+| `fr.mobdev.peertubelive` | 2026-12-10 | `3c296ead` | dense 2558 colors (assets/fr.mobdev.peertubelive-wave139-3c296ead.png) |
+| `com.prayertimemuter` | 2026-12-10 | `3c296ead` | dense 907 colors (assets/com.prayertimemuter-wave139-3c296ead.png) |

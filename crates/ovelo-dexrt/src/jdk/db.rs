@@ -1475,6 +1475,9 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "execSQL" => {
             let sql = first_string(vm, &args[1..]).unwrap_or_default();
+            if crate::dbg_flag("OVELO_SQLDBG") {
+                eprintln!("[sqldbg-exec] {}", &sql[..sql.len().min(300)]);
+            }
             let db = conn_of(vm, this)?;
             if let Some(&binds) = args.get(2).filter(|b| !is_null(**b)) {
                 let params = binds_of(vm, binds);
