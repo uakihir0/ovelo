@@ -34718,3 +34718,22 @@ content chain, excluding sibling layers in a layer-list that are
 background panels.
 The regression test: image_pixels_at on a view whose drawable graph
 embeds 0x7f080165 must NOT return the white panel bitmap.
+
+## cont.1095 — kpfn55 visual: white slab family CLOSED; new ring-outline artifact surfaced
+
+kpfn55 evidence (docs/evidence/keepassdx-entry-noslab-kpfn55.png):
+- the 120x18 white slab is gone from the CTL region — the white panel
+  misadoption/squash artifact no longer paints.
+- NEW visible artifact: two black ring outlines (stroke-only circles)
+  where the green circle + key/slash glyphs should be. Reads as the
+  oval shape rendering stroke-only with fill resolution failing at
+  runtime (static mining resolves green correctly — runtime theme
+  divergence again), OR the SRC_IN masking erasing the fill and
+  leaving only edge coverage.
+- bottom bar now renders correctly-ish: amber band with white glyph
+  icons visible (lock/list/clock) and green FAB with pencil glyph.
+- row copy/eye icons render as amber outlines — plausibly correct.
+- the amber square at the CTL position persists unchanged.
+Next: MSRDBG probe (kpfn56) reads the exact measure specs the CTL
+receives — the expansion collapse is a dex-side computation on
+possibly-degenerate input specs.
