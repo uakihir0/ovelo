@@ -1056,6 +1056,14 @@ pub(crate) fn framework_drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Opti
         HostState::Empty,
     );
     if let (V::Ref(dh), Some(bmp)) = (d, bitmap) {
+        if crate::dbg_flag("OVELO_IMGDBG2") {
+            let rn = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.resource_name(res_id))
+                .unwrap_or_else(|| "?".into());
+            eprintln!("[fwvec] res {res_id:#x} {rn} -> h{dh} slot={bmp:?}");
+        }
         pseudo_set(vm, dh, P_BITMAP_SLOT, bmp);
     }
     // Propagate the source res-id — the platform wrapper is what view
