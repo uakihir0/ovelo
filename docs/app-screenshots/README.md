@@ -256,3 +256,6 @@ bisected instead of rediscovered.
 | `de.HS_Aalen.don` | 2026-12-09 | `191e30d9` | dense 12263 colors (assets/de.HS_Aalen.don-wave109-191e30d9.png) |
 | `com.fm619.paperphoneplus` | 2026-12-09 | `191e30d9` | dense 8591 colors (assets/com.fm619.paperphoneplus-wave109-191e30d9.png) |
 | `com.bri1.soundbored2` | 2026-12-09 | `191e30d9` | dense 8273 colors (assets/com.bri1.soundbored2-wave109-191e30d9.png) |
+| `com.example.booklistingapk` | 2026-12-09 | `c2cce931` | dense 56452 colors (assets/com.example.booklistingapk-wave110-c2cce931.png) |
+| `com.hos_dvk.easyphone.full` | 2026-12-09 | `c2cce931` | dense 25395 colors (assets/com.hos_dvk.easyphone.full-wave110-c2cce931.png) |
+| `com.anysoftkeyboard.languagepack.catalan` | 2026-12-09 | `c2cce931` | dense 5497 colors (assets/com.anysoftkeyboard.languagepack.catalan-wave110-c2cce931.png) |

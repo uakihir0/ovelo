@@ -15349,3 +15349,20 @@ may fall back to a box fill when no pixels land inside).
 the vector's path coordinates are designed for an 84x84 viewport shifted
 by -12; if the rasterizer clips at the origin instead of translating the
 group, nothing renders inside and a fallback box appears.
+
+## cont.5496 — wave109-110 verdicts + font builder chain (2026-12-10)
+
+- upgradeall 532→0 verdict: 40s re-probe renders 287 — network-heavy
+  slow-populating updater, timing-variant not a regression. Watchlist.
+- appshelf isolated re-probe: lifecycle completes (onCreate+onPostCreate)
+  with zero exceptions but NO WINDOW EVER APPEARS — composition-lane
+  surface-creation failure, evidence handed off. (Earlier no-capture
+  was my probe using the wrong package name — io.github.xtratter.appshelf.)
+- Font/FontFamily/CustomFallbackBuilder chain implemented — degenerate
+  object-graph plumbing feeding the existing default-typeface fallback
+  (3 apps/wave in stubmine). Weight/slant config dropped by design.
+- Merge-artifact incident: diff3-style ||||||| markers survived the old
+  stripper and broke main's compile; parallel-lane pushed uncompilable
+  view.rs once. mergestrip.py now diff3-aware; pseudo-slot keyspace is
+  SHARED across modules — P_ADDR renumbered to collision-free 1113-1123,
+  uniqueness test passes.
