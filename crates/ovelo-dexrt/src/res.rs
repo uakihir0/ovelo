@@ -4448,6 +4448,56 @@ mod tint_style_probe {
                 }
             }
         }
+        // cont.1218b: locate the copy/eye button construction — scan all
+        // layouts for elements referencing the visibility/copy drawables
+        // or with contentDescription attrs, print their full attrs incl. tint.
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                if !e.name.contains("Image") { continue }
+                let src = e.attrs.iter().find(|a| a.name == "src" || a.name == "srcCompat");
+                let Some(srcv) = src else { continue };
+                let hit = match &srcv.value {
+                    ovelo_apk::manifest::Value::Reference(r) if *r == 0x7f0800d5 || *r == 0x7f0800d6 => true,
+                    ovelo_apk::manifest::Value::Other { data_type: 1, data } if *data == 0x7f0800d5 || *data == 0x7f0800d6 => true,
+                    _ => false,
+                };
+                if hit {
+                    let keys: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("[tsp] eyebtn layout {id:#x} {:?} {} :: {}", res.entry_name(id), e.name, keys.join(" | "));
+                }
+            }
+        }
+        // cont.1219b: scan every vector path for fillColor/strokeColor
+        // REFERENCE values (?attr or @color) — hypothesis: copy/eye glyphs
+        // should resolve amber through their fills without any view tint.
+        let mut nref = 0u32;
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some(els) = res.document(id) else { continue };
+            if !els.iter().any(|e| e.name == "vector") { continue }
+            for e in els.iter().filter(|e| e.name == "path") {
+                for an in ["fillColor", "strokeColor"] {
+                    if let Some(v) = e.android(an) {
+                        let isref = matches!(v, ovelo_apk::manifest::Value::Reference(_) | ovelo_apk::manifest::Value::Other { data_type: 1 | 2, .. });
+                        if isref && nref < 14 {
+                            nref += 1;
+                            eprintln!("[tsp] vecfill {id:#x} {:?} {an}={:?}", res.entry_name(id), v);
+                        }
+                    }
+                }
+            }
+        }
+        // cont.1221b: dump EVERY KeePassDX ic_* vector fill raw value —
+        // literal white/black vs theme reference decides the copy-icon lane.
+        for id in 0x7f080000u32..0x7f090000u32 {
+            let Some(nm) = res.entry_name(id) else { continue };
+            if !(nm.contains("copy") || nm.contains("visibility") || nm.contains("eye")) { continue }
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter().filter(|e| e.name == "path") {
+                eprintln!("[tsp] icvec {id:#x} {nm} fill={:?} stroke={:?}", e.android("fillColor"), e.android("strokeColor"));
+            }
+        }
+        eprintln!("[tsp] vecfill total-ref-scan-done");
         for style in [0x7f120137u32, 0x7f12013a] {
             eprintln!("[tsp] style {style:#x} name={:?}", res.entry_name(style));
             // colorControlNormal / colorAccent theme resolution — the
