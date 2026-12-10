@@ -116,3 +116,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.kennethchoinfosec.haven wave188: diff=0.644 ref_cov=0.123 cap_cov=0.458
 - uscartools.USTravelConverter wave188: diff=0.426 ref_cov=0.767 cap_cov=0.574
 - io.github.u_20240816.trovepass wave189: diff=0.422 ref_cov=0.291 cap_cov=0.368
+- com.example.booklistingapk wave190: diff=0.466 ref_cov=0.375 cap_cov=0.560
+- com.sbv.linkdroid wave190: diff=0.410 ref_cov=0.287 cap_cov=0.482
+- de.pritcloud.appstow wave190: diff=0.432 ref_cov=0.234 cap_cov=0.419

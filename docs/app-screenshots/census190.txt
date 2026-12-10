@@ -1,0 +1,24 @@
+com.tvlauncher 397
+org.knightstalker.app 115
+org.secuso.privacyfriendlyfoodtracker 496 wizard-unlocked
+dev.alcini.cprbeat 1119
+de.pritcloud.appstow 1451
+com.utyf.pmetro 185
+net.typeblog.shelter 278
+com.nima.socketchat 145
+de.westnordost.luftlinie 255
+de.kromke.andreas.musictagger 481
+uk.co.busydoingnothing.pocketrl 222
+io.github.xtratter.cathunt 251
+de.schliweb.sambalite 907
+org.nuclearfog.smither 510
+org.mosad.teapod 134
+ws.xsoh.etar 133
+io.github.herrerad85.tallybook 741
+tech.bogomolov.incomingsmsgateway 376
+com.example.booklistingapk 56456
+com.nfcalarmclock 461 wizard-unlocked
+com.thesis.yokatta 734 wizard-unlocked
+io.github.openchordbook 136
+com.blankdev.sidestep 107
+com.sbv.linkdroid 2575

@@ -499,3 +499,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.brainstonz` | 2026-12-10 | `46535e212` | dense 8527 colors (assets/eu.veldsoft.brainstonz-wave189-46535e212.png) |
 | `com.markusborg.test` | 2026-12-10 | `46535e212` | dense 2487 colors (assets/com.markusborg.test-wave189-46535e212.png) |
 | `io.github.u_20240816.trovepass` | 2026-12-10 | `46535e212` | dense 1483 colors (assets/io.github.u_20240816.trovepass-wave189-46535e212.png) |
+| `com.example.booklistingapk` | 2026-12-10 | `23bfd8287` | dense 56456 colors (assets/com.example.booklistingapk-wave190-23bfd8287.png) |
+| `com.sbv.linkdroid` | 2026-12-10 | `23bfd8287` | dense 2575 colors (assets/com.sbv.linkdroid-wave190-23bfd8287.png) |
+| `de.pritcloud.appstow` | 2026-12-10 | `23bfd8287` | dense 1451 colors (assets/de.pritcloud.appstow-wave190-23bfd8287.png) |
