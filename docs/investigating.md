@@ -15322,3 +15322,14 @@ flat-mine of 0x7f08007e must equal the resolved color of attr
 same test. NOTE: real StateListDrawable runtime rendering (state-
 dependent switching) is a deeper lane — the mining fix is the correct
 rest-state answer either way.
+
+cont.5514 — autostarts truth comparison (diff 0.157 but empty content):
+  the appbar chrome renders perfectly (even MORE icons than the
+  reference) yet the receiver list is empty — queryBroadcastReceivers
+  (and the whole queryIntent* family) returns empty lists always
+  (android.rs funnel). HIGH-VALUE LEAF: the install store has 2155 apks
+  with derived/ manifest data — implementing real intent-filter matching
+  over the corpus would transform the package-introspection family
+  (autostarts, libchecker, sdmaid, permission inspectors). Effort:
+  medium-large (manifest cache scan + ResolveInfo/ActivityInfo
+  materialization). Queued behind census pass-2 momentum.
