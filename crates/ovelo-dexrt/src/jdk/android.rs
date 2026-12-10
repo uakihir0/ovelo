@@ -3766,6 +3766,15 @@ pub(crate) fn call(
             "<init>" | "dataChanged" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/media/MediaScannerConnection;" {
+        match name {
+            // no shared media store exists on the host — scans are
+            // silently complete (the callback contract fires with the
+            // same path/null uri, which apps handle as the no-op case).
+            "scanFile" | "connect" | "disconnect" => Some(None),
+            "isConnected" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Landroid/service/media/MediaBrowserService;" {
         match name {
             "setSessionToken" | "notifyChildrenChanged" => Some(None),
@@ -4063,6 +4072,37 @@ pub(crate) fn call(
                     }
                 }
                 Some(Some(info))
+            }
+            // getMemoryInfo(MemoryInfo) is VOID — it fills the caller's
+            // out-object. Report a healthy desktop memory posture: the
+            // exact numbers matter less than the ratios apps gate on
+            // (availMem large, lowMemory false).
+            "getMemoryInfo" => {
+                if let Some(V::Ref(info)) = args.get(1) {
+                    if *info != 0 {
+                        for (field, value) in [
+                            ("availMem", 8i64 << 30),
+                            ("totalMem", 16i64 << 30),
+                            ("threshold", 192i64 << 20),
+                        ] {
+                            vm.set_object_field(
+                                *info,
+                                "Landroid/app/ActivityManager$MemoryInfo;",
+                                field,
+                                V::I64(value),
+                            );
+                        }
+                        for field in ["lowMemory", "isLowRamDevice"] {
+                            vm.set_object_field(
+                                *info,
+                                "Landroid/app/ActivityManager$MemoryInfo;",
+                                field,
+                                V::I32(0),
+                            );
+                        }
+                    }
+                }
+                Some(None)
             }
             // No monkey/exerciser drives the input — always false.
             "isUserAMonkey" => Some(Some(V::I32(0))),
@@ -4426,9 +4466,20 @@ pub(crate) fn call(
                     if let Some(V::I32(id)) = args.get(1).copied() {
                         pseudo_set(vm, this, P_A11Y_ACTION_ID, V::I32(id));
                     }
+                    // ctor is (int, CharSequence) — the label is the
+                    // second real argument.
+                    if let Some(&lbl) = args.get(2) {
+                        pseudo_set(vm, this, P_A11Y_ACTION_LABEL, lbl);
+                    }
                 }
                 Some(None)
             }
+            "getLabel" => match args.first().copied() {
+                Some(V::Ref(this)) => Some(Some(
+                    pseudo_get(vm, this, P_A11Y_ACTION_LABEL).unwrap_or(V::Ref(0)),
+                )),
+                _ => Some(Some(V::Ref(0))),
+            },
             "getId" => {
                 let id = match args.first().copied() {
                     Some(V::Ref(this)) => pseudo_get(vm, this, P_A11Y_ACTION_ID)
@@ -8272,6 +8323,14 @@ pub(crate) fn call(
             }
             "isTransitionTypeEnabled" if class == "Landroid/animation/LayoutTransition;" => {
                 Some(Some(V::I32(0)))
+            }
+            // setProperty assigns the animated Property object — the
+            // runtime's animators don't interpolate per-frame, so the
+            // assignment has no observable effect beyond not failing.
+            "setProperty" | "setPropertyName" | "setPropertyValuesHolder"
+                if class == "Landroid/animation/ObjectAnimator;" || class == "Landroid/animation/ValueAnimator;" =>
+            {
+                Some(None)
             }
             // Keyframe factory — animation keyframes are pure value
             // holders; minting a live object keeps the graph plumbing
