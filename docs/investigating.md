@@ -95326,3 +95326,15 @@ line anywhere emits f57c00 — the amber on h83947168 comes from a lane
 that does not log (P_DRAW_COLOR mining, the tint_probe multiply arm,
 or programmatic setBackgroundColor — all worth a targeted BGWRITE
 probe).
+
+## cont.1108 — style 0x7f120143 binding chain read
+
+Static read: the CTL icon style binds android:background via
+TYPE_ATTRIBUTE indirection to framework attr 0x0101039c (the chain
+needs attribute-following resolution), tint to another attr reference,
+backgroundTint to data=0. The full resolution chain exists statically
+but is deep (attr → attr → resource). Runtime consumption apparently
+never completes the walk. Given the depth of the machinery the next
+round should instrument the ACTUAL resolution walk at runtime for one
+of the pair (h16821627) rather than extend static analysis further —
+the divergence point is in the runtime chain, not the data.

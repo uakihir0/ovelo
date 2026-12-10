@@ -2279,6 +2279,18 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1107: what does style 0x7f120143 (the CTL icon style)
+        // bind for background/backgroundTint/tint?
+        for probe_style in [0x7f120143u32, 0x7f120141u32, 0x7f12013bu32] {
+            for aname in ["background", "backgroundTint", "tint"] {
+                if let Some(attr) = res.attr_id_named(aname) {
+                    let v = res.style_item(probe_style, attr);
+                    eprintln!("style {probe_style:#x} attr {aname}({attr:#x}) -> {v:?}");
+                }
+            }
+            let v = res.style_item(probe_style, 0x010100d4);
+            eprintln!("style {probe_style:#x} attr android:background -> {v:?}");
+        }
         // cont.1104: full attr dump of the CTL credential layout —
         // which backgrounds do the icon imageviews actually declare?
         if let Some(els) = res.document(0x7f0c0024) {
