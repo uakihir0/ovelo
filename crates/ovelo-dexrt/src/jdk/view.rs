@@ -3956,11 +3956,15 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
                 }
             }
         }
-        // Never cross into shared infrastructure (the bitmap_pixels rule).
+        // Never cross into shared infrastructure (the bitmap_pixels rule)
+        // or back into owning VIEWS — the drawable's graph references its
+        // host ImageView through callbacks, and adopting the view's own
+        // tint state recolors unrelated icons (cont.1224 toolbar keys).
         if depth > 0 {
             let fc = &cd;
             if fc.contains("Context") || fc.contains("Resources") || fc.contains("AssetManager")
-                || fc.contains("Activity") || fc.contains("Application") || fc.contains("Window") {
+                || fc.contains("Activity") || fc.contains("Application") || fc.contains("Window")
+                || fc.contains("View") || fc.contains("Widget") {
                 continue;
             }
         }
