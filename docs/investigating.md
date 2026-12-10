@@ -15768,3 +15768,28 @@ visible on top of the amber — z-order between the two sibling
 ImageViews in the host compositor (child ordering within the shared
 LinearLayout parent) is now the sharpest remaining suspect, ahead of
 the black-vs-white color lane.
+
+## cont.1184 — host widget lanes are nearly dead: the draw-count census
+
+IMGDRAW instrumentation (leaf/btn draw entries + blit prints + group
+skip prints) across a full kp probe: leaf-draw entered ONCE, btn-draw
+ONCE, group child skips ZERO, image blits ZERO — process-wide. The
+visible screen therefore paints almost entirely through the custom_ops
+replay lane (guest onDraw recording), not the host widget image arms.
+Confirmed along the way: AppCompatImageView materializes as Plain,
+image transfer into host views DOES happen (transfer prints fire), the
+overrides_draw suppression never applied to framework ImageViews anyway
+(host framework classes have no dex onDraw to find) — though the
+!is_image_view carve-out fix is landed regardless as correct hygiene.
+The one leaf draw that did enter (24x24, image=true, pad=(0,0,0,0))
+STILL did not blit: the only remaining in-arm gate is iw/ih == 0 — a
+zero-dimension adopted bitmap. Open questions for next cycle, ranked:
+(1) are adopted bitmaps zero-dimensioned for vector-backed sources at
+draw time (intrinsic size never set)? — print dims in the enter line;
+(2) why do the CTL icon Plain views never enter the leaf draw at all —
+are they in the drawn host tree (child attachment) or is the drawn tree
+a near-empty shell with all content in root-level ops replay;
+(3) the MaterialSwitch DOES record Bitmap ops into its guest canvas —
+the machinery exists — so the alternative unified fix is making
+framework ImageView drawing record bitmap ops into the guest canvas
+lane instead of relying on the dead host lane.

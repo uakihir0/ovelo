@@ -196,6 +196,12 @@ impl Drawable for View {
         self.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() {
+            static N2: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
+                eprintln!("[imgdraw] leaf-draw enter at={},{} measured={}x{} image={} vis={} pad={:?}", self.left, self.top, self.measured.w, self.measured.h, self.image.is_some(), self.visibility, self.padding);
+            }
+        }
         c.multiply_alpha(self.alpha);
         let s = self.measured;
         draw_view_background(c, self);
@@ -259,6 +265,13 @@ impl Drawable for View {
                         (*ih as f32 * fit).max(1.0) as i32,
                     )
                 };
+                if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                    static ONCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
+                        let stride = *iw as usize; let center = px[((px.len()/4/2)*stride + stride/2)*4..][..4].to_vec();
+                        eprintln!("[imgdraw] blit at ({},{}) {}x{} src {}x{} center={:02x?}", self.left + pl + (cw - dw) / 2, self.top + pt + (ch - dh) / 2, dw, dh, iw, ih, center);
+                    }
+                }
                 c.draw_image(
                     self.left + pl + (cw - dw) / 2,
                     self.top + pt + (ch - dh) / 2,
@@ -376,6 +389,13 @@ impl Drawable for ViewGroup {
         // with clipChildren=false (overflowing menus, FABs, …).
         for ch in &mut self.children {
             if ch.visibility() != 0 {
+                if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                    static N4: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if N4.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
+                        let m = ch.measured();
+                        eprintln!("[imgdraw] group skipping child vis={} measured={}x{}", ch.visibility(), m.w, m.h);
+                    }
+                }
                 continue;
             }
             // Dex-positioned children (RV rows, adapter content) carry
@@ -882,6 +902,12 @@ impl Drawable for Button {
         self.tv.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() {
+            static N3: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 80 {
+                eprintln!("[imgdraw] btn-draw enter measured={}x{} image={} vis={}", self.tv.view.measured.w, self.tv.view.measured.h, self.tv.view.image.is_some(), self.tv.view.visibility);
+            }
+        }
         c.multiply_alpha(self.tv.view.alpha);
         let s = self.tv.view.measured;
         // An image-carrying button (ImageButton/AppCompatImageButton)
