@@ -15723,3 +15723,17 @@ ops replay through custom_ops/guest-draw lanes which may composite
 AFTER the host image blit, covering it: ORDERING between host-adopted
 image blits and guest canvas-op replays within the same view is the
 precise open question).
+
+## cont.1181 — ordering inversion CONFIRMED as structural: custom_ops replay after the image blit
+
+widget.rs draw order within a view: draw_view_background → host image
+blit → THEN custom_ops (guest onDraw ops) replay. If the amber circle
+shape reaches the screen through the view's custom_ops channel (the
+shape drawable's dex draw emitting canvas ops) rather than the
+background-color lane, it paints OVER the already-blitted key glyph —
+exactly producing a solid amber circle hiding correct content beneath.
+Verification for next cycle: OPSDBG/REPLAYFULL on one icon ImageView —
+if the amber oval appears in the view's custom ops (Oval/Path fill in
+f57c00), the fix is to route background-drawable ops through the
+background lane (before the image) or reorder bg-derived custom ops
+before the image blit.
