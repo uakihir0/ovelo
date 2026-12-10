@@ -54867,3 +54867,18 @@ State at this checkpoint (all pushed, 596+1 tests green):
   the black ring (treedbg border fields vs bitmap content); (3) check
   whether 0x7f080156+ are the OTP ring drawables and what lane they
   use.
+
+## cont.1099 — ring stroke attr resolves statically; runtime divergence again
+
+attr 0x7f040128 resolves in app theme through a reference chain
+(→ 2131099921 → 2131100689, a color resource) — statically resolvable,
+matching the pattern of every other artifact in this thread: static
+resolution correct, runtime divergent. The unifying question of the
+whole artifact family is now sharp: WHY does runtime resolution
+diverge from static — the runtime theme applied to these contexts
+must differ from 0x7f120146, or the resolution calls fail to walk
+chains at runtime depth limits, or the lanes consuming these colors
+never invoke theme resolution at all. This is THE question to answer
+next round — pick ONE artifact (the black ring is easiest — its
+position is fixed) and trace its color end to end with instrumentation
+at the consumption lane, not the mining lane.

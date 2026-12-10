@@ -2279,6 +2279,17 @@ mod chain_probe {
                 eprintln!("stroke-xml {id:#x} root={root} {}", strokes.join(" | "));
             }
         }
+        // cont.1098: what does the ring stroke attr 0x7f040128 resolve to?
+        for probe in [0x7f040128u32, 2130968872u32] {
+            let v = res.style_item(0x7f120146, probe);
+            eprintln!("attr {probe:#x} in theme 0x7f120146 -> {v:?}");
+            if let Some(ev) = v {
+                if ev.data_type == 0x01 {
+                    let c = res.entry_value(ev.data).cloned();
+                    eprintln!("  chain -> {c:?}");
+                }
+            }
+        }
     }
 
     #[test]
