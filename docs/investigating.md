@@ -95493,3 +95493,33 @@ Immediate queue positions when this is read:
    transparent-at-rest ripples. Closing this may remove residual fills.
 4. Theme divergence: production is dark-themed, we render light —
    check whether the dark theme should apply (uiMode/night resolution).
+
+## cont.1116 — PRODUCTION ENTRY DETAIL ground truth captured (screen5)
+
+docs/evidence/production-keepassdx-entry-detail-fdroid.png is THE
+reference for the entry detail screen (dark theme):
+1. The CTL/header is EXPANDED at rest — a tall header (~35% of screen)
+   with the entry icon LARGE and centered, the title big beneath it,
+   back arrow top-left, edit/otp/overflow top-right. Our 64px collapse
+   is definitively broken; the amber circle at 32x32 in the collapsed
+   band is a downstream artifact of the measure-collapse, and likely
+   even the amber color question is moot once expansion lands (the
+   expanded layout reflows everything).
+2. Field labels are amber small caps, values white — our label/value
+   colors need checking once the theme question is settled.
+3. The bottom bar is dark/surface with amber icons — our solid-amber
+   bar fill is wrong; the bar bg should NOT flat-fill with the accent.
+   This is the same flat-mining family: a ripple/selector bar
+   background whose rest state is transparent being painted as its
+   highlight/accent color.
+4. production-keepassdx-unlock-icon-fdroid.png (screen3) shows the
+   canonical icon composition: green circle + WHITE key + thick AMBER
+   diagonal slash — all three layers visible simultaneously.
+
+ATTACK ORDER for the continuation: (a) CTL expansion first — it
+reframes every other icon-region artifact; the measure chain facts are
+at cont.1096 (spec UNSPECIFIED->AT_MOST 141, dex computes 64; icon
+measures 32x32 although XML says 48dp at data 12289 — decode the dimen
+path for why 48 becomes 32, since 48*2/3=32 hints at a density or
+complex-dimen scaling error!). (b) bottom-bar bg flat-fill. (c)
+label/value colors.

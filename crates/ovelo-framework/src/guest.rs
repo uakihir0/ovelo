@@ -2035,6 +2035,13 @@ impl GuestUi {
                     info.bg_color.map(|c| format!("{:#010x}", c as u32)),
                     bgd,
                 );
+                if info.desc.contains("ImageView") || info.desc.contains("ImageButton") {
+                    if let Some(V::I32(src)) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_IMAGE) {
+                        if src != 0 {
+                            eprintln!("[treedbg]{}  src={:#x}", " ".repeat(depth.min(40)), src as u32);
+                        }
+                    }
+                }
                 if std::env::var_os("OVELO_RULEDBG").is_some() {
                     let rules = ovelo_dexrt::dump_rel_rules(vm, h);
                     if !rules.is_empty() {
