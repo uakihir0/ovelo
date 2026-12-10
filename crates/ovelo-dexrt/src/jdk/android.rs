@@ -8196,7 +8196,7 @@ pub(crate) fn call(
             }
             "getFraction" if class == "Landroid/animation/Keyframe;" => Some(Some(V::F32(0.0))),
             "getValue" if class == "Landroid/animation/Keyframe;" => Some(Some(V::Ref(0))),
-            "hasValue" if class == "Landroid/animation/Keyframe;" => Some(Some(V::I32(1)))
+            "hasValue" if class == "Landroid/animation/Keyframe;" => Some(Some(V::I32(1))),
             // ArgbEvaluator.evaluate(fraction, startValue, endValue) —
             // real per-channel linear interpolation on packed ARGB;
             // material color transitions compute through this.
