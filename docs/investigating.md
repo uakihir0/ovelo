@@ -14032,6 +14032,30 @@ zatrit.skinbread 346->119 flagged by census_baseline: reproduced at 119 —
 black GL-surface app (skin renderer); in-lane changes cannot affect GL —
 documented as GL/timing variance suspect, watchlisted not escalated.
 
+## cont.1022 — toolbar large white rectangle GONE under extended filter (2026-12-11)
+
+- VISUAL (docs/evidence/keepassdx-entry-toolbarfix-kpfn6.png): the
+  large toolbar-area white rectangle is gone (back glyph visible),
+  FABs correct green/orange with glyphs. Extended uniform filter
+  confirmed effective for the rectangular artifact family.
+- REMAINING artifact family — small white squares AT icon positions
+  (toolbar overflow, copy/visibility row icons): these are the icon
+  rasters themselves rendering white-filled, not scaled backgrounds.
+  Adopted 24x24 bitmaps show center=ffffffff — vector fill resolving
+  WHITE in a light theme where glyphs should be dark. Next thread:
+  why vector fillColor resolution yields white — either (a) the
+  fillColor attr ref chain resolves to a light color, (b) tint_image
+  flood-whitening (tint applied over transparent+opaque uniformly
+  keeps alpha but whitens RGB — invisible on light bg only if alpha
+  correct; check compositing), or (c) appcompat tint resolution
+  picking the wrong color. Also note several 24x24 semi-transparent
+  adopted bitmaps pass the uniform filter correctly (opaque<50%) —
+  they are genuine icon rasters; their adoption as bg_image is itself
+  questionable but visually benign while small.
+- Bigger structural fish still open: CL solver degeneracy (URI
+  overlap rows + ratchet), the green-pill inner white rectangle.
+||||||| 407a1e69
+
 ## (cont.5453) print-writer file-chain drop — sibling of cont.5452 (2026-12-10)
 
 Audit of the Properties.store silent-drop family found the sibling:
