@@ -3711,6 +3711,11 @@ pub(crate) fn call(
             "getDefaultAdapter" => Some(Some(host(vm, class, HostState::Empty))),
             "isEnabled" | "isNdefPushEnabled" | "isSecureNfcEnabled" => Some(Some(V::I32(0))),
             "enable" | "disable" => Some(Some(V::I32(0))),
+            // foreground dispatch/reader-mode registration is advisory —
+            // with no NFC hardware no tags ever arrive, so dropping the
+            // registration is behaviorally identical to registering.
+            "enableForegroundDispatch" | "disableForegroundDispatch" | "enableReaderMode"
+            | "disableReaderMode" => Some(None),
             _ => None,
         }
     } else if class.starts_with("Landroid/media/MediaCodec")
