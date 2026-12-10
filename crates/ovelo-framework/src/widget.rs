@@ -729,6 +729,28 @@ impl Drawable for TextView {
                 );
             }
         }
+        // Compound-icon content (ActionMenuItemView, MaterialButton):
+        // the image slot carries the icon extracted from the view's
+        // compound drawables. AOSP draws it as a left compound drawable;
+        // for icon-only action items the text is never displayed, so a
+        // centered blit matches exactly — and when text IS present the
+        // icon still belongs at the left edge before it (cont.1341:
+        // the TextView draw lane never painted the image slot, so
+        // toolbar action icons transferred but never appeared).
+        if let Some((iw, ih, px)) = &self.view.image {
+            if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
+                let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
+                let (dw, dh) = ((*iw as f32 * fit) as i32, (*ih as f32 * fit) as i32);
+                let has_text = !self.shown_text().is_empty();
+                let x = if has_text {
+                    self.view.left + self.view.padding.0
+                } else {
+                    self.view.left + (s.w - dw) / 2
+                };
+                let y = self.view.top + (s.h - dh) / 2;
+                c.draw_image(x, y, dw.max(0) as usize, dh.max(0) as usize, *iw as usize, *ih as usize, px);
+            }
+        }
         let single_line = self.single_line;
         let transformed = singleline_transformed(self.shown_text(), single_line);
         let shown = transformed.as_ref();
