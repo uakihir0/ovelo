@@ -2855,18 +2855,13 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             )))
         }
         "load" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
+            // Drain whatever stream shape the caller hands over —
+            // FileInputStream instances carry HostState::File, not Bytes,
+            // so the bytes-only fast path silently loaded nothing and
+            // every property read back as the empty default (i2p's
+            // NumberFormatException crash chain, cont.1253).
             let bytes = match args.get(1).copied() {
-                Some(V::Ref(sh)) => match vm.heap.get_mut(sh) {
-                    Some(Obj::Host {
-                        state: HostState::Bytes(b, pos),
-                        ..
-                    }) => {
-                        let out = b[*pos..].to_vec();
-                        *pos = b.len();
-                        out
-                    }
-                    _ => Vec::new(),
-                },
+                Some(V::Ref(sh)) => crate::jdk::xml::read_stream_bytes(vm, sh).unwrap_or_default(),
                 _ => Vec::new(),
             };
             // Properties.load(InputStream) is ISO-8859-1, not UTF-8.

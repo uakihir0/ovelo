@@ -323,7 +323,7 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
     out
 }
 
-fn read_stream_bytes(vm: &mut Vm, h: u32) -> Option<Vec<u8>> {
+pub(crate) fn read_stream_bytes(vm: &mut Vm, h: u32) -> Option<Vec<u8>> {
     let direct = match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Bytes(data, pos),
