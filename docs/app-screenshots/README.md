@@ -235,3 +235,6 @@ bisected instead of rediscovered.
 | `com.StudyDesk.app` | 2026-12-09 | `67895a49` | dense 3360 colors (assets/com.StudyDesk.app-wave102-67895a49.png) |
 | `io.github.rajnishkmehta.dhwanicontrol` | 2026-12-09 | `67895a49` | dense 1089 colors (assets/io.github.rajnishkmehta.dhwanicontrol-wave102-67895a49.png) |
 | `com.example.wiprober` | 2026-12-09 | `67895a49` | dense 1055 colors (assets/com.example.wiprober-wave102-67895a49.png) |
+| `com.uli.bokyfivavahana2` | 2026-12-09 | `7e761ee4` | dense 1359 colors (assets/com.uli.bokyfivavahana2-wave103-7e761ee4.png) |
+| `app.mcevoy.syncrecordapp` | 2026-12-09 | `7e761ee4` | dense 1067 colors (assets/app.mcevoy.syncrecordapp-wave103-7e761ee4.png) |
+| `de.schliweb.sambalite` | 2026-12-09 | `7e761ee4` | dense 885 colors (assets/de.schliweb.sambalite-wave103-7e761ee4.png) |

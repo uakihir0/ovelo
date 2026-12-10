@@ -18394,7 +18394,19 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             }
                         }
                     }
-                    V::I32(_) | V::I64(_) => V::I32(i64v(v) as i32),
+                    V::I32(_) | V::I64(_) => {
+                        // getResourceId must answer def for non-reference
+                        // values — apps gate resolution on `resId != 0`
+                        // (material CollapsingTextHelper read our raw
+                        // textColorPrimary sentinel color as a resource id
+                        // and died in Resources.NotFoundException,
+                        // cont.5490). Colors/integers are raw data, not ids.
+                        if name == "getResourceId" {
+                            V::I32(i64v(def) as i32)
+                        } else {
+                            V::I32(i64v(v) as i32)
+                        }
+                    }
                     V::F32(f) => V::I32(f as i32),
                     other => other,
                 })
