@@ -16641,3 +16641,30 @@ assigns ownership conclusively.
   the 107 reading at 40s is capture-state variance, not a regression.
 - wave117 exceptions dominated by the fragment-lane family
   (IllegalStateException "Can't access ViewModel"/"Activity object").
+
+## cont.1066 — bgwrite census: no programmatic bg write touches the CTL icon
+
+bgwrite probe (kpfn37): 101 writes catalogued. MaterialToolbar and
+AppBarLayout both end up with MaterialShapeDrawable backgrounds whose
+mining yields None — the shape-drawable mining lane has no answer for
+them (potential separate thread: the toolbar/appbar pale-green wash
+may be a fallback rather than the themed color). NO write touches the
+CTL icon imageviews — their bg is purely the XML-inflated ripple.
+
+Revised ownership read: since nothing rewrites the CTL icon bg at
+runtime, the treedbg-reported amber bg CANNOT belong to the CTL icon —
+the (6,14,42,50) amber-bg imageview must live elsewhere in the tree
+(entry rows or bottom bar — 36x36 amber-tinted). Therefore the amber
+32x32 screen square is most plausibly the CTL icon's CONTENT after
+all — BUT the content lane measured it sparse (28/576)... unless the
+draw path scales the sparse raster with NEAREST-neighbor and the
+silhouette-looking fill is actually the correct slash glyph rendered
+very small then scaled up: at 24x24 the slash is a thin diagonal —
+scaled to 32x32 it should still be thin. OR the glyph draws through a
+canvas op lane rather than the bitmap lane, degenerating.
+
+DECISIVE cheap experiment for next cycle: crop the exact 32x32 amber
+square from kpfn30 and ASCII-art its alpha structure — if it is a
+solid filled square it is a bg/fill; if it is a thick diagonal it is
+the glyph scaled wrong. 10 lines of python on the already-decoded
+pixels.
