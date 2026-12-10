@@ -19518,3 +19518,19 @@ rec() for CanvasOp::Path handling — expect a bounds-fill or missing
 flatten; the fix is to share the host flatten_path/fill_polys
 geometry logic. This unifies with the OTP-ring black paint question:
 the ring draws arcs onto its own backing bitmap through the same lane.
+
+## cont.1083 — inverse-fill ruled out; matrix-scale hypothesis for the white silhouette
+
+rasterinv count ZERO in kpfn48 — the inverse-fill lane never fires,
+so the solid white 96x96 is not an inverse fill. The scanline
+rasterizer itself is geometric (flatten + winding/evenodd scanline) —
+innocent by construction. Remaining hypothesis family: the PATH DATA
+or MATRIX recorded for the bitmap-bound draw is wrong — prime suspect
+is the viewport→bitmap scale matrix being double-applied or misread
+(vector viewport 24x24 onto 96x96 bitmap: correct scale 4x; a wrong
+matrix would explode the glyph past the bounds and fill everything,
+or misplace it entirely). NEXT concrete step: instrument the matrix m
+at raster_path_to_bitmap for bitmaps ≥64px (matrixdbg print) and
+compare against the vector's expected viewport scale — one probe
+answers it. This is now the single sharpest lead for both the 96x96
+silhouette and the residual solid-box family.
