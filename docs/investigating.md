@@ -15381,3 +15381,19 @@ gap; a principled fix would correct whichever dex-visible dimension the
 material refresh consumes. Newly visible since the fix: both the
 collapsed title (top) and expanded title (below icon) render at once —
 the material crossfade alpha lane is a separate artifact family.
+
+## cont.1162 — setBounds forwarding was dead code; two-layer root cause fixed
+
+The cont.1158 forwarding never fired in production: (1) for host-backed
+wrapped drawables `call_virtual_sig` errors out before reaching the
+builtin fallback (no dex chain → class-index resolution fails), so the
+forwarding must route through `jdk::call` directly for `Obj::Host`
+receivers; (2) `Landroid/graphics/drawable/DrawableWrapper;` was missing
+from the host supers table, so `assignable_desc(c, Drawable)` was false
+and the drawable `setBounds` arm never even matched wrapper receivers —
+the exact class family the fix targeted. Both fixed; regression tests
+`set_bounds_forwards_to_wrapped_drawable` (android.rs) and
+`layout_lines_degenerate_width_does_not_wrap_every_glyph` (text.rs)
+landed. Suite 603+1. The aegis pixel-identical negative from cont.1158
+is explained: the code path was dead, so nothing could change. Re-probe
+pending (aegis3).
