@@ -21481,3 +21481,13 @@ selection handles render as circles where truth is a teardrop, no drop
 shadow under the strip. The compose cursor-handle PopupLayout is still
 host outside-tap-dismissed — arguably also dex-lifecycle-owned, but
 harmless in the verified flows; recorded as a minor correctness leaf.
+
+## cont.874 — select-all verified end-to-end; editing surface fully verified
+
+Select-all probe (k9-selall1): longpress selects "world" → tap the
+Select all row → selection extends over all of "hello world" → typing X
+replaces everything — the capture reads exactly "x". Cut, copy, paste
+and select-all are all verified end-to-end through real dex listeners
+now; the compose text-editing surface in ovelo is functionally complete
+for the verified flow set. The autofill id filter fix (16908355) makes
+the cursor menu render its Autofill row matching the truth capture.
