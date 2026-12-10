@@ -4169,7 +4169,15 @@ fn image_pixels_at(
                     // The outermost bitmap search already walks the wrapper
                     // graph. Repeating that deep search at every nested node
                     // multiplies cyclic drawable graphs into unbounded work.
-                    if depth == 0 {
+                    // Vector drawables are exempt (cont.1258): a dex-inflated
+                    // vector's legitimate content is path data, never a
+                    // bitmap — the deepscan can only adopt FOREIGN bitmaps
+                    // through context/menu references (the nav-button pencil
+                    // contamination). Its real content arrives through
+                    // P_BITMAP_SLOT (host-rasterized) or the capture lane.
+                    let cd = class_of(vm, V::Ref(h));
+                    let is_vector = cd.contains("VectorDrawable");
+                    if depth == 0 && !is_vector {
                         let hit = super::android::bitmap_pixels(vm, v);
                         if crate::dbg_flag("OVELO_IMGDBG2") {
                             if let Some((bw, bh, _)) = &hit {
