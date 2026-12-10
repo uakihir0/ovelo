@@ -1210,7 +1210,13 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             _ => "?".into(),
         };
         if !matches!(d.as_str(), "S" | "s" | "t" | "m" | "c") {
-            eprintln!("[op] h{h} {d}");
+            let tdim = match pseudo_get(vm, h, PK_TARGET) {
+                Some(V::Ref(th)) if th != 0 => match super::android::bitmap_dims(vm, V::Ref(th)) {
+                    (bw, bh) => format!(" tgt{bw}x{bh}"),
+                },
+                _ => String::new(),
+            };
+            eprintln!("[op] h{h}{tdim} {d}");
         }
     }
     // A canvas bound to a Bitmap (`new Canvas(bitmap)`) composites

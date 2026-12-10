@@ -34633,3 +34633,33 @@ static lane (probes green because render_vector resolves through RCtx
 correctly). If confirmed, fix the TypedValue theme-attr resolution
 lane — this would close the silhouette family, the nz0 invisibility
 family, and possibly the amber-box family in one fix.
+
+## cont.1092 — deepscan lane confirmed as the 96x96 source; SRC_IN exposes missing glyphs
+
+kpfn53 IMGDBG2: the 96x96 bitmaps all surface through the DEEPSCAN
+fallback (`[img2] deepscan h67162652/h33601600`) — P_BITMAP_SLOT is
+absent for these drawables. kpfn54 (opsdbg with target dims):
+- composed bitmaps are now almost all nz0/opaq0 — the SRC_IN flood now
+  correctly masks against glyph alpha, but the glyphs never painted,
+  so previously-white-silhouette icons go fully invisible. This is not
+  a regression of the masking logic — it EXPOSES the upstream truth:
+  glyph paths never reach the backing bitmaps.
+- only 13 P ops in the run, all color=000001ca (alpha zero, garbage
+  low bits) — whatever path recording exists carries broken paint
+  color resolution.
+- no tgt dims printed at all: PK_TARGET never reads back on the opsdbg
+  print site even though the raster dispatch uses it — instrumentation
+  bug to fix next round (the print runs before the dispatch? or the
+  target slot key differs — check PK_TARGET vs the key used in the
+  raster lanes).
+Open contradiction to resolve next: VectorDrawableCompat overrides
+draw() so owner_drawn detection should early-return None and deepscan
+should never fire — yet it does. Either owner_drawn detection fails
+for these classes or the deepscanning objects are genuine
+BitmapDrawable wrappers around bitmaps someone else rendered. Identify
+the class of h67162652/h33601600's drawable chain next.
+The correct fix direction either way: bind the host static raster
+(census-verified correct for all 228 vectors) into the inflation lane
+so image_pixels_at never falls to the guest-rendered cached bitmap —
+e.g. when the guest inflates a vector resource, stamp the resource id
++ host raster on the drawable wrapper.
