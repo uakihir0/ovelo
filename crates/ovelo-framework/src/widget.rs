@@ -233,7 +233,13 @@ impl Drawable for View {
                 let (dw, dh) = if self.scale_type == 1 {
                     (cw, ch)
                 } else {
-                    let fit = (cw as f32 / *iw as f32).min(ch as f32 / *ih as f32);
+                    // Never upscale: ovelo's bitmap pixels ARE logical dp
+                    // (1x world) — real devices get larger rasters from
+                    // density-scaled vectors, so a 24dp icon in a 48dp
+                    // button must stay 24px centered, not stretch to fill
+                    // (cont.1013: toolbar icons rendered as giant white
+                    // glyphs filling the whole button).
+                    let fit = (cw as f32 / *iw as f32).min(ch as f32 / *ih as f32).min(1.0);
                     (
                         (*iw as f32 * fit).max(1.0) as i32,
                         (*ih as f32 * fit).max(1.0) as i32,
