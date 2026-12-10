@@ -383,7 +383,12 @@ fn render_selector(
     exif_orientation: bool,
 ) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let els = rv.res.document(res_id)?;
-    els.iter().find(|e| e.depth == 0 && e.name == "selector")?;
+    // `<animated-selector>` carries the same resting-state item structure
+    // as `<selector>` plus transition references — the static raster is
+    // the resting item either way (m3_password_eye/mtrl_switch_thumb
+    // family, cont.1208).
+    els.iter()
+        .find(|e| e.depth == 0 && (e.name == "selector" || e.name == "animated-selector"))?;
     let item = els
         .iter()
         .filter(|e| e.depth == 1 && e.name == "item")
@@ -1318,7 +1323,7 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
             }
             "path" => {
                 let m = xf.iter().fold(Mat::IDENT, |acc, (_, m)| acc.then(m));
-                let Some(data) = path_attr(el) else { continue };
+                let Some(data) = path_attr_res(rv, el).or_else(|| path_attr(el)) else { continue };
                 let tr = Mat::scale(kx, ky).then(&m);
                 let subs = parse_path(&data);
                 let polys: Vec<Vec<(f32, f32)>> = subs
@@ -1533,6 +1538,19 @@ fn f32_attr(rv: RCtx<'_>, el: &Element, name: &str) -> Option<f32> {
 fn path_attr(el: &Element) -> Option<String> {
     match el.android("pathData") {
         Some(Value::Str(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// `pathData` resolving through the string table: aapt compiles long
+/// path-data strings into TYPE_REFERENCE indirections in some builds
+/// (design_ic_visibility — cont.1209), and reading only the inline
+/// string form silently rasterized those vectors to nothing.
+fn path_attr_res(rv: RCtx<'_>, el: &Element) -> Option<String> {
+    match el.android("pathData") {
+        Some(Value::Str(s)) => Some(s.clone()),
+        Some(Value::Reference(r)) => rv.res.string_of(*r).map(|s| s.to_string()),
+        Some(Value::Other { data_type: 0x03, data }) => rv.res.string_of(*data).map(|s| s.to_string()),
         _ => None,
     }
 }
@@ -2634,8 +2652,28 @@ mod intrinsic_tests {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        for id in [0x7f08007fu32, 0x7f08015f, 0x7f0801ce] {
+        for probe in ["abc_ic_ab_back_material", "abc_ic_arrow_drop_right_material", "ic_arrow_back_24px"] {
+            eprintln!("[named] probe {probe} -> {:#x?}", res.typed_id_named(probe, "drawable"));
+        }
+        for cid in [0x7f0800d5u32, 0x7f0800d6] {
+            eprintln!("[named] child {cid:#x} -> {:?}", res.resource_name(cid));
+            if let Some(els) = res.document(cid) {
+                for e in els.iter().take(4) {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("[named]   d{} {} {}", e.depth, e.name, attrs.join(" ").chars().take(220).collect::<String>());
+                }
+            }
+        }
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        for id in [0x7f0800d5u32, 0x7f0800d6, 0x7f08007f, 0x7f08015f, 0x7f0801ce] {
+            let r = super::drawable_bitmap(rv, id);
+            eprintln!("[named] raster {id:#x} -> {}", r.map(|(w,h,px)| format!("{w}x{h} nz{}", px.chunks(4).filter(|c| c[3]!=0).count())).unwrap_or("NONE".into()));
             eprintln!("[named] {id:#x} -> {:?}", res.resource_name(id));
+            if let Some(els) = res.document(id) {
+                for e in els.iter().take(6) {
+                    eprintln!("[named]   d{} {} {:?}", e.depth, e.name, e.android("drawable"));
+                }
+            }
         }
     }
 
