@@ -34685,3 +34685,36 @@ kpfn53/54 evidence refinement:
 Per kicker guidance this thread is parked again with exact state;
 switching to cheaper queue items (background-dispatch regression
 tests) and returning with the global-cache lens.
+
+## cont.1094 — BREAKTHROUGH: the solid white 96x96 is resource 0x7f080165, a legitimate panel background
+
+Static census extension nailed the exact artifact signature: resource
+0x7f080165 rasterizes as a 95% solid white 96x96 — matching the runtime
+nz8832/9216 (95.7%) census exactly. Its XML: a layer-list with a single
+item — rectangle shape, solid color=Reference(17170443=0x0106000b, a
+framework WHITE), slightly rounded corners (radii 3px/0px), insets ~2dp.
+THIS IS A LEGITIMATE white rounded panel background (a card/chip
+background) — the rasterization is CORRECT. The layer-list lane's fixed
+96x96 minimum canvas explains the size exactly.
+
+So the artifact is not a rendering bug at all: a legitimate white panel
+BACKGROUND bitmap is being adopted as ImageView CONTENT by the deepscan
+lane (android.rs bitmap_pixels, `[bmpscan-hit] obj50381301 depth6-7`)
+and painted squashed into the icon region — the 120x18 white slab and
+its siblings. The DRAW_CACHE thread-local keyed by (res_id,theme,pkg)
+explains why ONE object id serves many drawables.
+
+Next round lens: trace the exact object chain from the scanning view
+handles (h67162652/h33601600) to the panel bitmap — which drawable
+graph legitimately contains it (a Chip/Card background wrapper), and
+why image_pixels_at walks INTO that graph. Candidate fixes:
+(1) never deepscan through StateListDrawable/RippleDrawable/InflateDrawable
+wrappers for image content — a BitmapDrawable reached directly is the
+only legitimate content carrier;
+(2) tag host-rasterized panel/background bitmaps with the resource id
+and refuse adoption when the scanning view's image resource differs;
+(3) narrow deepscan to objects reached through the drawable's own
+content chain, excluding sibling layers in a layer-list that are
+background panels.
+The regression test: image_pixels_at on a view whose drawable graph
+embeds 0x7f080165 must NOT return the white panel bitmap.
