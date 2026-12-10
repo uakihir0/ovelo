@@ -14650,6 +14650,49 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   compare real KeePassDX bottom bar surface color before investing.
 cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
 ||||||| 9b635595
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+## cont.1038 — "missing toolbar icons" reframed: ActionMenuView laid out OFF-SCREEN (2026-12-11)
+
+- DECISIVE treedbg fact: ActionMenuView frame varies across dumps —
+  (360,4,720,68) = entirely OFF-SCREEN right of the 360px window vs
+  (175,4,360,60) partially visible. The toolbar-icon "variance" across
+  probes is NOT tint and NOT missing content — it is a LAYOUT
+  degeneracy placing the menu view outside the visible area, with
+  run-to-run nondeterminism in the measure pass. This is the same
+  CL-solver/measure-degeneracy family as the URI wrap and the 12px
+  ratchet — the highest-value shared root.
+- All previous "toolbar icons missing/dark/circle" observations must be
+  re-read through this lens: glyphs render correctly when the layout
+  happens to place them on-screen.
+- NEXT EXACT STEP: trace the ActionMenuView measure: Toolbar
+  measureChildMargins chain — check whether the menu view's measured
+  width collapses (intrinsic icon sizes absent at first measure then
+  memoized) or the CollapsingToolbarLayout positions it by a stale
+  width. TREEDBG frames are parent-relative — verify by comparing the
+  ActionMenuView frame against its MaterialToolbar parent width 360.
+  The fix likely belongs in the same measure-pass scheduling lane as
+  the ratchet fix (cont.1006-1008 family).
+- Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
+  drawable instances (untested visually — queued behind variance work).
+||||||| b40e10cf
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
 
 cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
 ||||||| 52ddd50e
