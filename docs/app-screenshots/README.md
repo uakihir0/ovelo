@@ -337,3 +337,6 @@ bisected instead of rediscovered.
 | `org.itishka.pointim` | 2026-12-10 | `3c296ead` | dense 14445 colors (assets/org.itishka.pointim-wave139-3c296ead.png) |
 | `fr.mobdev.peertubelive` | 2026-12-10 | `3c296ead` | dense 2558 colors (assets/fr.mobdev.peertubelive-wave139-3c296ead.png) |
 | `com.prayertimemuter` | 2026-12-10 | `3c296ead` | dense 907 colors (assets/com.prayertimemuter-wave139-3c296ead.png) |
+| `v4lpt.vpt.f023.MYC` | 2026-12-10 | `8704ec19` | dense 1143 colors (assets/v4lpt.vpt.f023.MYC-wave140-8704ec19.png) |
+| `com.keithvassallo.ncmediaprovider` | 2026-12-10 | `8704ec19` | dense 870 colors (assets/com.keithvassallo.ncmediaprovider-wave140-8704ec19.png) |
+| `site.aroy.phosphor` | 2026-12-10 | `8704ec19` | dense 811 colors (assets/site.aroy.phosphor-wave140-8704ec19.png) |

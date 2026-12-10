@@ -746,6 +746,17 @@ pub(crate) fn call(
         math_call(vm, name, args)?
     } else if class == "Ljava/lang/System;" {
         system_call(vm, name, sig, args)?
+    } else if class == "Ljava/lang/invoke/VarHandle;" {
+        // VarHandle memory-fence statics — kotlinx-coroutines' lock-free
+        // machinery calls these in its hot loops. The interpreter
+        // serializes memory effects per-thread and host memory is
+        // coherent, so the fences are correct as no-ops; handle accessors
+        // stay unimplemented (the lookup chain is not surfaced yet).
+        match name {
+            "loadLoadFence" | "storeStoreFence" | "acquireFence" | "releaseFence"
+            | "fullFence" => Some(None),
+            _ => None,
+        }
     } else if class == "Ljava/lang/management/ManagementFactory;" {
         match name {
             // The platform bean is a singleton; one typed host object is
