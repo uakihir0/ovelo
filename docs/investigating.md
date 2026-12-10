@@ -14931,6 +14931,28 @@ cont.5479 wave90-91 logscan harvest triage — per-app exception signatures now 
 cont.5480 ca.leradar.app flagship evidence (wave92, 51877 colors) — full complex compose/material news app rendering with network-loaded real data: photo header, radio player card, weather chips, 1244-article feed, filter chips, article cards with images, bottom nav. The socket-stream + gson + TLS chain fixes compound: network-to-render pipeline works end-to-end for real data apps. jsonlist verification: uncaught NoSuchMethodException eliminated post-hierarchy-fix (renders 133 = file-picker-depth leaf remains, lane work).
 
 cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unconditionally, so apps bundling java-style zip-entry resources (properties/config in the apk root paths) NPE'd on url.openStream (androbd EcuConversions). Implemented the real lookup: same relative-to-class resolution as getResourceAsStream, zip-entry existence check, and a jar:file:<apk>!<entry> URL minted as java.net.URL — with jar:file support added to url_input_stream. qqnotifyevo verification: createDeviceProtectedStorageContext crash eliminated (105 colors render — minimal but alive).
+- cont.1041 cmsdbg NEGATIVE result: zero getChildMeasureSpec expansion
+  anomalies across a full probe — the host child-spec packing is
+  innocent at runtime too (already unit-pinned). The unconstrained
+  title measure (135 -> 312 wide transition) therefore originates in
+  GUEST-side measure math: Toolbar.measureChildCollapseMargins reading
+  margin/padding/LP fields, or resolveSize/getDefaultSize folding.
+  Correct-vs-degenerate comparison pinned: same MaterialTextView
+  h25476 measures (143,19,278,45) correct vs (143,19,455,45)
+  degenerate — the title itself grows unconstrained; both states appear
+  within ONE probe, correct first then degenerate sticking. Open
+  question: whether correct-period samples belong to a different
+  activity/screen (handles recycle across activities) — if the ENTRY
+  screen toolbar is deterministically degenerate, this is not
+  nondeterminism at all but a deterministic CTL/Toolbar measure bug on
+  that screen, and the "variance" across probes was the input-timing
+  of which screen was captured. NEXT EXACT STEPS in order: (a) probe
+  with no input script at all and dump the unlock-screen menu position
+  — isolates screen provenance; (b) log resolveSize calls whose result
+  exceeds the spec size (same anomaly lens, one level down); (c) read
+  Toolbar measureChildCollapseMargins LP/margin extraction — the
+  lp_width lane for menu children added programmatically by androidx.
+||||||| fbaaab71
 
 cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
 
