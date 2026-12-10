@@ -3609,6 +3609,19 @@ pub(crate) fn call(
         || class.starts_with("Landroid/media/MediaDescription")
         || class.starts_with("Landroid/media/LoudnessCodecController")
         || class.starts_with("Landroid/media/RouteDiscoveryPreference")
+        // The audio_call gate list also covers a miscellany of small
+        // framework beans (ssl/os/webkit/a11y) — without routing them
+        // here the gates were dead code and every call stubbed
+        // (SSLSockets.isSupportedSocket x20/wave151).
+        || class == "Landroid/net/ssl/SSLSockets;"
+        || class == "Landroid/os/ParcelUuid;"
+        || class == "Landroid/os/FileObserver;"
+        || class == "Landroid/security/NetworkSecurityPolicy;"
+        || class == "Landroid/webkit/ServiceWorkerController;"
+        || class == "Landroid/view/accessibility/CaptioningManager;"
+        || class == "Landroid/widget/ZoomButtonsController;"
+        || class == "Landroid/app/ProgressDialog;"
+        || class == "Landroid/util/Range;"
     {
         audio_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/security/keystore/KeyGenParameterSpec") {
@@ -9987,10 +10000,15 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         // ssl sockets, so the honest answer mirrors the object's class.
         return Ok(match name {
             "isSupportedSocket" => {
+                // Conscrypt socket implementation classes do not carry
+                // "SSLSocket" in their simple name (ConscryptFileDescriptorSocket
+                // &co) — walk the hierarchy instead of matching the name.
                 let yes = args
                     .first()
                     .map(|v| {
-                        class_of(vm, *v).contains("SSLSocket")
+                        let c = class_of(vm, *v);
+                        c.contains("SSLSocket")
+                            || vm.assignable_desc(&c, "Ljavax/net/ssl/SSLSocket;")
                     })
                     .unwrap_or(false);
                 Some(Some(V::I32(yes as i32)))
