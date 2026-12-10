@@ -2440,7 +2440,12 @@ impl Vm {
     pub fn dbg_class_contains(&self, h: u32, needle: &str) -> bool {
         match self.heap.get(h) {
             Some(Obj::Instance { class_idx, .. }) => {
-                if let Some(hit) = self.type_desc_cache.borrow().get(class_idx) {
+                let cached = self
+                    .type_desc_cache
+                    .try_borrow()
+                    .ok()
+                    .and_then(|c| c.get(class_idx).cloned());
+                if let Some(hit) = cached {
                     return hit.as_deref().is_some_and(|d| d.contains(needle));
                 }
                 self.type_desc_of(*class_idx)
@@ -2563,8 +2568,18 @@ impl Vm {
     }
 
     pub(crate) fn type_desc_of(&self, g: GIdx) -> Result<String> {
-        if let Some(hit) = self.type_desc_cache.borrow().get(&g) {
-            return hit.clone().ok_or_else(|| err("dexrt.dex.idx"));
+        // Clone out of the borrow in the same statement: the shared
+        // borrow must never outlive this line — the resolution below can
+        // re-enter this function through arbitrarily deep interpreter
+        // recursion (MF boot panicked "RefCell already borrowed" at the
+        // insert when a caller's outstanding borrow met the miss path).
+        let cached = self
+            .type_desc_cache
+            .try_borrow()
+            .ok()
+            .and_then(|c| c.get(&g).cloned());
+        if let Some(hit) = cached {
+            return hit.ok_or_else(|| err("dexrt.dex.idx"));
         }
         let out = self.dex_of(g).and_then(|d| d.type_descriptor(gl(g)).ok());
         if out.is_none() && crate::dbg_flag("OVELO_OPSDBG") {
@@ -2574,7 +2589,16 @@ impl Vm {
             let indx = self.dexes.get(di).is_some();
             eprintln!("[typedesc-fail] g={g:#x} ord={di} local={li:#x} dexes={ndx} ord_in_range={indx}");
         }
-        self.type_desc_cache.borrow_mut().insert(g, out.clone());
+        // try_borrow_mut: this is a pure memo over immutable dex tables —
+        // when a re-entrant or JNI-thread access already holds the cell
+        // (coroutine suspension can strand outer-frame borrows), skipping
+        // the cache write costs one recompute next time, while a hard
+        // borrow_mut() panicked and killed the whole app (MF boot).
+        if let Ok(mut c) = self.type_desc_cache.try_borrow_mut() {
+            c.insert(g, out.clone());
+        } else if crate::dbg_flag("OVELO_OPSDBG") {
+            eprintln!("[typedesc-conflict] cache write skipped g={g:#x}");
+        }
         out.ok_or_else(|| err("dexrt.dex.idx"))
     }
 
@@ -9122,6 +9146,15 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        // Serialize with JNI entry points: guest `.so`s spawn real
+        // pthreads whose env calls must not alias the interpreter's
+        // heap access (recursive mutex — nested invoke/JNI re-enters
+        // fine, call_native drops all levels while guest code runs).
+        // This must precede EVERY Vm access in the preamble: method_sig
+        // and the resolution caches below touch RefCells, and a JNI
+        // thread racing them crashed MF at boot with "RefCell already
+        // borrowed" in type_desc_of.
+        let _vmlock = jni::vm_lock();
         // Root the argument backing for the GC scan: refs sitting in this
         // Rust-heap Vec are invisible to both the coroutine-stack scan and
         // the register scan, so a collection firing while the callee chain
@@ -9541,11 +9574,6 @@ impl Vm {
                 }
             }
         }
-        // Serialize with JNI entry points: guest `.so`s spawn real
-        // pthreads whose env calls must not alias the interpreter's
-        // heap access (recursive mutex — nested invoke/JNI re-enters
-        // fine, call_native drops all levels while guest code runs).
-        let _vmlock = jni::vm_lock();
         if matches!(kind, InvokeKind::Static) && self.is_main_getter(midx) {
             return Ok(Some(jdk::main_dispatcher(self)));
         }

@@ -15681,6 +15681,7 @@ large; (2) glyph black-not-white fill resolution in dex-side
 VectorDrawableCompat inflation; (3) glyph draw even at black not visible
 inside the circle despite correct adoption+ordering — alpha probe needed
 (treedbg alpha print would settle it cheaply).
+<<<<<<< HEAD
 
 ## foxydroid memory-attach chain (partial — ATTACH fixed, catch semantics open)
 
@@ -15696,3 +15697,93 @@ inside the circle despite correct adoption+ordering — alpha probe needed
   SQLiteException), not at SQL support. Worth a catch-dispatch probe:
   does a dex try/catch(Throwable) around a host-thrown SQLiteException
   fire? (cont. wave156+)
+||||||| 59e88803
+=======
+
+## cont.1179 — alpha exonerated; snapshot-timing theory is the prime suspect
+
+amber-zoom5 at 5x: the expanded icon circle (32x32 at x220-251,y138-169)
+is completely solid amber — no glyph of any color. treedbg alpha
+instrumentation (kpfn107): NEITHER icon ImageView carries any P_ALPHA —
+the CTL-alpha hypothesis is dead; alpha is default 1.0.
+With adoption proven (contentlane), ordering correct, geometry exact,
+alpha clean, the prime remaining suspect is SNAPSHOT TIMING: the host
+image adoption reads bitmap pixels once into the view struct; treedbg
+reads live pixels (correct content NOW), but the screen shows the
+adoption-time snapshot — transparent if the dex generated the bitmap
+content after first materialization. invalidate_bitmap_users bumps the
+invalid seq, but whether the compositor RE-ADOPTS the image pixels on
+rebuild is unverified. Next: read whether image adoption re-runs on the
+invalidation path in guest.rs materialize; if it snapshots once, either
+re-adopt on bitmap invalidation or adopt by reference.
+Also noted: the on-screen circle measures ~32 screen px where view
+32px x 1.31 scale would suggest ~42 — capture-scale bookkeeping worth
+rechecking before trusting pixel measurements.
+
+## cont.1180 — snapshot theory weakened: ptr_eq refresh path exists
+
+guest.rs materialize compares image Rc's by ptr_eq and re-adopts when
+the pointer differs; bitmap_commit replaces the bitmap Rc on every
+mutation, so post-mutation invalidation SHOULD refresh the pixels. And
+if the dex finishes composition before setImage, content is correct at
+adoption regardless. Yet nothing paints. Remaining discriminating
+experiments, cheapest first: (1) REPLAYFULL/ops dump for one icon view —
+does the host blit op even reach the canvas; (2) read image_pixels path
+for BitmapDrawable-wrapped mutated bitmaps — verify the pixel read goes
+through to the live HostState::Bitmap rgba rather than a stale copy;
+(3) test whether the visible circle is even the ImageView at all — the
+amber circle might be painted by the BACKGROUND lane (shape drawable)
+while the ImageView content is a separate layer entirely — meaning the
+glyph could be painting UNDER an opaque bg shape drawn later in the
+compositor's own layering (bg radius shape paints in draw_view_background
+BEFORE the image — verified correct — but the SHAPE drawable's canvas
+ops replay through custom_ops/guest-draw lanes which may composite
+AFTER the host image blit, covering it: ORDERING between host-adopted
+image blits and guest canvas-op replays within the same view is the
+precise open question).
+
+## cont.1181 — ordering inversion CONFIRMED as structural: custom_ops replay after the image blit
+
+widget.rs draw order within a view: draw_view_background → host image
+blit → THEN custom_ops (guest onDraw ops) replay. If the amber circle
+shape reaches the screen through the view's custom_ops channel (the
+shape drawable's dex draw emitting canvas ops) rather than the
+background-color lane, it paints OVER the already-blitted key glyph —
+exactly producing a solid amber circle hiding correct content beneath.
+Verification for next cycle: OPSDBG/REPLAYFULL on one icon ImageView —
+if the amber oval appears in the view's custom ops (Oval/Path fill in
+f57c00), the fix is to route background-drawable ops through the
+background lane (before the image) or reorder bg-derived custom ops
+before the image blit.
+
+## cont.1182 — custom_ops ordering exonerated; padding-zero-content theory
+
+kpfn108 OPSDBG: the icon ImageViews emit NO custom ops at all — the
+amber circle does not arrive through the view's own guest-ops channel,
+so the custom_ops-after-image ordering inversion is exonerated for this
+case. With adoption/alpha/ordering/geometry all clean, the strongest
+remaining candidate: the host image blit is skipped by the padding
+guard `if cw > 0 && ch > 0` — ImageView content width/height subtract
+padding, and icon ImageViews in material layouts routinely carry
+padding (the key glyph is inset within the tile by design). If padding
+eats the whole 32px content box, the blit never runs while the bg circle
+paints normally — pixel-perfect match to the observed artifact. Next:
+print padding in treedbg/contentlane for these views, or probe P_PAD*
+pseudos; if confirmed, the fix is NOT to remove the guard but to verify
+the padding values themselves are faithful (a wrong/mirrored padding
+read would be the real upstream bug).
+
+## cont.1183 — padding exonerated; two-view composition note
+
+kpfn109 contentlane with padding: pad=(0,0,0,0) — the padding-guard
+theory is dead; nothing in the host blit path drops the image. Noted
+structural detail: the amber-centered 32x32 bitmap view IS the visible
+circle (content correct, painting fine); the black-key 32x32 is a
+SEPARATE view — the composition is two overlaid ImageViews, not one
+composite bitmap. The open question reframes narrowly: does the
+black-key view's blit execute at its frame, and if so why is it not
+visible on top of the amber — z-order between the two sibling
+ImageViews in the host compositor (child ordering within the shared
+LinearLayout parent) is now the sharpest remaining suspect, ahead of
+the black-vs-white color lane.
+>>>>>>> origin/main

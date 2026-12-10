@@ -3593,11 +3593,18 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                 V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_TINT_COLOR),
                                 _ => None,
                             });
-                        eprintln!("[contentlane] h{h} {} {iw}x{ih} center={c} opaq={op}/{tot} src={:?} xtint={:?} dtint={:?}",
+                        eprintln!("[contentlane] h{h} {} {iw}x{ih} center={c} opaq={op}/{tot} src={:?} xtint={:?} dtint={:?} pad={:?} measured={:?}",
                             class_of(vm, V::Ref(h)),
                             pseudo_get(vm, h, P_IMAGE).map(|v| format!("{v:?}")),
                             xml_image_tint(vm, h).map(|t| format!("{t:08x}")),
-                            dt.map(|v| format!("{v:?}")));
+                            dt.map(|v| format!("{v:?}")),
+                            (
+                                pseudo_get(vm, h, P_PAD_L).map(i32v).unwrap_or(0),
+                                pseudo_get(vm, h, P_PAD_T).map(i32v).unwrap_or(0),
+                                pseudo_get(vm, h, P_PAD_R).map(i32v).unwrap_or(0),
+                                pseudo_get(vm, h, P_PAD_B).map(i32v).unwrap_or(0),
+                            ),
+                            vm.dex_view_frame(h));
                     }
                     img
                 })
