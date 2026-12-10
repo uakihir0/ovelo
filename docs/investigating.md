@@ -15179,3 +15179,24 @@ cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now a
   geometry ignored host-side) — which would make production match
   except for the circle shape; if it resolves saturated green, the fill
   lane is losing the color.
+||||||| ce04a119
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+
+cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
+||||||| ec25d44c

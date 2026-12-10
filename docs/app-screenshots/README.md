@@ -238,3 +238,6 @@ bisected instead of rediscovered.
 | `com.uli.bokyfivavahana2` | 2026-12-09 | `7e761ee4` | dense 1359 colors (assets/com.uli.bokyfivavahana2-wave103-7e761ee4.png) |
 | `app.mcevoy.syncrecordapp` | 2026-12-09 | `7e761ee4` | dense 1067 colors (assets/app.mcevoy.syncrecordapp-wave103-7e761ee4.png) |
 | `de.schliweb.sambalite` | 2026-12-09 | `7e761ee4` | dense 885 colors (assets/de.schliweb.sambalite-wave103-7e761ee4.png) |
+| `com.oasisfeng.island.fdroid` | 2026-12-09 | `ec25d44c` | dense 657 colors (assets/com.oasisfeng.island.fdroid-wave104-ec25d44c.png) |
+| `fr.jnda.android.flashalert` | 2026-12-09 | `ec25d44c` | dense 588 colors (assets/fr.jnda.android.flashalert-wave104-ec25d44c.png) |
+| `livio.rssreader` | 2026-12-09 | `ec25d44c` | dense 504 colors (assets/livio.rssreader-wave104-ec25d44c.png) |
