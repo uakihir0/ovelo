@@ -1810,9 +1810,14 @@ impl GuestUi {
                     return Ok(None);
                 };
                 let mut g = rc.borrow_mut();
-                let tv = g
-                    .text_mut()
-                    .ok_or_else(|| crate::err("guest.setTextSize.not_text"))?;
+                // Not text-capable yet (constructor binding artifact): the
+                // P_TSIZE pseudo recorded above is authoritative and applies
+                // when the view becomes text, so degrade instead of killing
+                // guest code (wagebit onCreate died here).
+                let Some(tv) = g.text_mut() else {
+                    ovelo_dexrt::mark_layout_requested(vm, this);
+                    return Ok(None);
+                };
                 tv.text_size = size;
                 tv.set_text(tv.text.clone());
                 ovelo_dexrt::mark_layout_requested(vm, this);
@@ -1837,11 +1842,12 @@ impl GuestUi {
                     return Ok(None);
                 };
                 if let Ok(mut g) = rc.try_borrow_mut() {
-                    let tv = g
-                        .text_mut()
-                        .ok_or_else(|| crate::err("guest.setTextColor.not_text"))?;
-                    tv.color = argb(raw);
-                    tv.invalidate();
+                    // Same constructor-binding artifact as setTextSize: the
+                    // P_TCOLOR pseudo above wins in later sync passes.
+                    if let Some(tv) = g.text_mut() {
+                        tv.color = argb(raw);
+                        tv.invalidate();
+                    }
                 }
                 Ok(None)
             });
@@ -1874,11 +1880,10 @@ impl GuestUi {
                         return Ok(None);
                     };
                     if let Ok(mut g) = rc.try_borrow_mut() {
-                        let tv = g
-                            .text_mut()
-                            .ok_or_else(|| crate::err("guest.setTextColor.not_text"))?;
-                        tv.color = argb(raw);
-                        tv.invalidate();
+                        if let Some(tv) = g.text_mut() {
+                            tv.color = argb(raw);
+                            tv.invalidate();
+                        }
                     }
                     Ok(None)
                 },
