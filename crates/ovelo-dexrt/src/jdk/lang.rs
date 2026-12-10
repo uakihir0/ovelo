@@ -7155,10 +7155,22 @@ fn unsafe_key(args: &[V]) -> Option<(u32, i64)> {
 /// it read/write the owning class's static table, not instance fields.
 const UNSAFE_STATIC_BASE: &str = "Lsun/misc/Unsafe$StaticBase;";
 
+fn unsafe_elem_scale(elem: &str) -> i64 {
+    match elem.trim_start_matches('[').as_bytes().first() {
+        Some(b'J') | Some(b'D') => 8,
+        Some(b'B') | Some(b'Z') => 1,
+        Some(b'S') | Some(b'C') => 2,
+        _ => 4,
+    }
+}
+
 fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
-    // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
-    if let Some(Obj::Array { data, .. }) = vm.heap.get(obj) {
-        return data.get(off as usize).copied().unwrap_or(V::Ref(0));
+    // Array-element ops: arrayBaseOffset=0 and the caller-computed
+    // offset is index*scale — divide back by the ELEMENT-TYPE scale
+    // (see arrayIndexScale; consistent-pair arithmetic).
+    if let Some(Obj::Array { data, elem, .. }) = vm.heap.get(obj) {
+        let scale = unsafe_elem_scale(elem);
+        return data.get((off / scale) as usize).copied().unwrap_or(V::Ref(0));
     }
     if off < UNSAFE_TOKEN_BASE {
         // Static base: the offset indexes the owning class's statics.
@@ -7241,11 +7253,13 @@ fn unsafe_read_width(vm: &mut Vm, obj: u32, off: i64, width: usize) -> V {
 }
 
 fn unsafe_write(vm: &mut Vm, obj: u32, off: i64, v: V) {
-    // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
+    // Array-element ops: offset is index*4 — divide back (see
+    // arrayIndexScale).
     if let Some(Obj::Array { .. }) = vm.heap.get(obj) {
-        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
-            if (off as usize) < data.len() {
-                data[off as usize] = v;
+        if let Some(Obj::Array { data, elem, .. }) = vm.heap.get_mut(obj) {
+            let idx = (off / unsafe_elem_scale(elem)) as usize;
+            if idx < data.len() {
+                data[idx] = v;
             }
         }
         return;
@@ -7333,7 +7347,29 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(base)
         }
         "arrayBaseOffset" => Some(V::I32(0)),
-        "arrayIndexScale" => Some(V::I32(1)),
+        // Element-size faithful: rx-java's unsafe queues hard-reject
+        // unexpected scales in <clinit> ("Unknown pointer size" /
+        // "Unexpected long[] element size") — long/double arrays must
+        // report 8, byte/boolean 1, short/char 2, references and
+        // int/float 4 (compressed-reference scale). Element access
+        // divides back by the queried value per array type below, so
+        // the (base, scale) pairs stay self-consistent.
+        "arrayIndexScale" => {
+            let elem_scale = match args.get(1) {
+                Some(V::Ref(h)) if *h != 0 => {
+                    let cd = class_desc_of(vm, *h).unwrap_or_default();
+                    let inner = cd.trim_start_matches('[');
+                    match inner.as_bytes().first() {
+                        Some(b'J') | Some(b'D') => 8,
+                        Some(b'B') | Some(b'Z') => 1,
+                        Some(b'S') | Some(b'C') => 2,
+                        _ => 4,
+                    }
+                }
+                _ => 4,
+            };
+            Some(V::I32(elem_scale))
+        }
         "allocateInstance" => {
             // No constructor runs for Unsafe.allocateInstance.
             let d = class_desc_of(

@@ -585,7 +585,12 @@ fn icon_cache_write(key: &str, w: u32, h: u32, rgba: &[u8]) {
 
 pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
     let idbg = std::env::var_os("OVELO_ICONDBG").is_some();
-    let apk_path = vm.installed_apk_paths.get(pkg)?.clone();
+    // AOSP ApplicationInfo.loadIcon is specified NON-NULL for any
+    // installed package — unresolvable or iconless apps fall back to
+    // the system default activity icon. Apps hold exactly that
+    // contract (kotlin `!!` in batchuninstaller's adapter), so a
+    // null here is a contract violation crash, not honest absence.
+    let apk_path = vm.installed_apk_paths.get(pkg).cloned().unwrap_or_default();
     if idbg {
         eprintln!("[icondbg] enter pkg={pkg} path={apk_path:?}");
     }
@@ -604,7 +609,14 @@ pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
     if idbg {
         eprintln!("[icondbg] decoded={}", decoded.is_some());
     }
-    let (w, h, rgba) = decoded?;
+    let (w, h, rgba) = decoded.unwrap_or_else(|| {
+        // system default-icon stand-in: a neutral mid-grey block.
+        let mut px = Vec::with_capacity(48 * 48 * 4);
+        for _ in 0..(48 * 48) {
+            px.extend_from_slice(&[0x9E, 0x9E, 0x9E, 0xFF]);
+        }
+        (48u32, 48u32, std::rc::Rc::new(px))
+    });
     let d = host(
         vm,
         "Landroid/graphics/drawable/BitmapDrawable;",
