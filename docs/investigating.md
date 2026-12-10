@@ -14757,3 +14757,16 @@ cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction:
   not layout. Rate-limiter starvation (30/s cap) remains a secondary
   suspect for frozen mid-settle states — measurable by counting passes
   after the last input event.
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
