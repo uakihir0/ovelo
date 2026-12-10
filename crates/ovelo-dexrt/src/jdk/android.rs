@@ -4462,6 +4462,9 @@ pub(crate) fn call(
             // caches (KISS app-list indexing).
             "getSerialNumberForUser" => Some(Some(V::I64(10))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
+            // No multi-user or work-profile quiet mode exists on the
+            // desktop — always-enabled is the truthful answer.
+            "isQuietModeEnabled" => Some(Some(V::I32(0))),
             // Never null per the platform contract — launchers enumerate
             // profiles to build their app list (KISS crashed its onResume
             // iterating the null stub).
@@ -11042,6 +11045,26 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I32((rate * channels).max(2048) as i32)))
         }
         "getState" if class == "Landroid/media/AudioTrack;" => Some(Some(V::I32(1))),
+        // Playback-rate bean: AOSP applies it to the resampler and
+        // returns the rate actually set. The host pipeline plays at the
+        // recorded rate regardless — record-and-echo is the honest
+        // surface for callers that gate UI on the configured rate.
+        "setPlaybackRate" if class == "Landroid/media/AudioTrack;" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, u32::MAX - 5116, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(Some(args.get(1).copied().unwrap_or(V::I32(0))))
+        }
+        "getPlaybackRate" if class == "Landroid/media/AudioTrack;" => {
+            let r = match args.first().copied() {
+                Some(V::Ref(h)) => match pseudo_get(vm, h, u32::MAX - 5116) {
+                    Some(V::I32(r)) => r,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Some(Some(V::I32(r)))
+        }
         "getState" if class == "Landroid/media/AudioRecord;" => Some(Some(V::I32(1))),
         "getRecordingState" if class == "Landroid/media/AudioRecord;" => Some(Some(V::I32(3))),
         "startRecording" | "stop" | "release" if class == "Landroid/media/AudioRecord;" => {

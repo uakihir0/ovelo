@@ -1,0 +1,24 @@
+systems.sieber.fsclock 429
+net.sourceforge.wifiremoteplay 331
+ch.logixisland.anuto 294
+io.github.installalogs 1027 wizard-unlocked
+de.bernd.bikalo 705
+io.simplelogin.android.fdroid 994 wizard-unlocked
+koeln.mop.elpeefpe 299
+open.com.permissionsmanager 0
+de.syss.MifareClassicTool 271
+com.nltechno.dolidroidpro 585
+com.simonimal.minimalcurconv 932
+com.anysoftkeyboard.languagepack.croatian 280
+io.github.snood21.workprofilevpnswitcher 540 wizard-unlocked
+com.mathi_amorim.emmanuel.metrictime 268
+de.live.gdev.timetracker 1352
+com.anysoftkeyboard.languagepack.ossturkish 1027
+org.eagsoftware.laundrynotes 459
+org.woheller69.arity 1205
+io.github.dkter.aaaaa 290
+codes.swee.diceapp 262
+com.anysoftkeyboard.languagepack.esperanto 1199
+com.easwareapps.transparentwidget 1356
+ru.natsuru.websdr 660
+net.tlfoxhuman.fakeblankscreen 214

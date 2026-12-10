@@ -407,3 +407,6 @@ bisected instead of rediscovered.
 | `x653.bullseye` | 2026-12-10 | `50b95bf1` | dense 9568 colors (assets/x653.bullseye-wave161-50b95bf1.png) |
 | `org.secuso.privacyfriendlyboardgameclock` | 2026-12-10 | `50b95bf1` | dense 781 colors (assets/org.secuso.privacyfriendlyboardgameclock-wave161-50b95bf1.png) |
 | `tech.techlore.plexus` | 2026-12-10 | `50b95bf1` | dense 498 colors (assets/tech.techlore.plexus-wave161-50b95bf1.png) |
+| `com.easwareapps.transparentwidget` | 2026-12-10 | `2728768c` | dense 1356 colors (assets/com.easwareapps.transparentwidget-wave162-2728768c.png) |
+| `de.live.gdev.timetracker` | 2026-12-10 | `2728768c` | dense 1352 colors (assets/de.live.gdev.timetracker-wave162-2728768c.png) |
+| `org.woheller69.arity` | 2026-12-10 | `2728768c` | dense 1205 colors (assets/org.woheller69.arity-wave162-2728768c.png) |
