@@ -15052,3 +15052,22 @@ cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers ann
   against production expansion state next (queue item 2). The one
   (360,4,360,60) zero-width frame per run is the transient empty-menu
   pass, benign.
+- cont.1046 LANDED — framework-attr resolution fallback: appcompat's
+  colorControlNormal chains to framework attr android:textColorSecondary
+  (0x01010038) which is never in the app arsc; resolve_ref_color
+  dead-ended on the `?` in its style_item loop, so menu iconTint never
+  resolved. Fix: res::framework_attr_color table (mirrors the view.rs
+  fw_color lane) + resolve_ref_color falls back to it when the theme
+  walk misses. Regression test
+  controlnormal_resolves_through_framework_attr_fallback green (581+1
+  total). VERIFICATION STATUS: kpfn23/24 screenshots — the menu icons
+  still render whitish; menu positions all correct (kpfn24 histogram
+  clean, items present). So the white-glyph appearance is NOT (only)
+  the iconTint resolution — either the menu-item icons tint through a
+  different lane, or the correct dark tint is being applied but the
+  glyphs render as the white-vector raster beneath (the white-square
+  artifact family resurfacing now that positions are stable). NEXT
+  EXACT STEP: IMGDBG2 contentlane probe on the now-stable tree —
+  xtint/dtint for the ActionMenuItemView icons specifically; if xtint
+  resolves 0x8a000000 yet the pixels render white, the defect is in
+  the tint_image application lane for menu drawables, not resolution.

@@ -1441,14 +1441,22 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
     }
     let mut cur = id;
     for _ in 0..8 {
-        let ev = res.style_item(rv.theme, cur)?;
+        let Some(ev) = res.style_item(rv.theme, cur) else {
+            // The reference chain can end at a FRAMEWORK attr
+            // (0x0101xxxx — e.g. appcompat's colorControlNormal ->
+            // android:textColorSecondary): framework attrs are never in
+            // the app arsc, so the theme walk misses — resolve against
+            // the AOSP default-theme values instead of dead-ending the
+            // whole chain (white toolbar menu icons, cont.1046).
+            return crate::res::framework_attr_color(cur);
+        };
         match entry_color_depth(res, ev, 0, Some(rv.theme)) {
             Some(c) => return Some(c),
             None if ev.data_type == 0x02 => cur = ev.data,
             None => return None,
         }
     }
-    None
+    crate::res::framework_attr_color(cur)
 }
 
 fn entry_color_depth(
