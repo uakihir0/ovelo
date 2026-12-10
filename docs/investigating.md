@@ -95409,3 +95409,21 @@ Decisive negatives/positives from kpfn62 re-read:
    band at 32x32, hypothesis confirmed; (c) the missing green circle
    remains a separate defect (bg attach lane for the XML pair —
    cont.1107/1110).
+
+## cont.1112 — COLOR PIPELINE EXONERATED: amber is design-correct; remaining bug is pure layout
+
+Static flat-mine results: drawable 0x7f08007a (the style-0x7f12013b
+background) flat-mines to 0xFFF57C00 — amber BY DESIGN (its ripple
+content shape solid attr is 2130968872, the same amber attr). The CTL
+ripple 0x7f08007b flat-mines 0xFF43A047 green, also correct. So the
+amber square is a LEGITIMATELY amber view — the entire color
+resolution pipeline (theme, attrs, chains, ripple flat-mining) is now
+correct end-to-end for this view. THE REMAINING CTL-BAND DEFECTS ARE
+PURELY LAYOUT/VISIBILITY: (1) why is a speed-dial-chain member
+visible/painted inside the collapsed CTL band at 32x32 — its real
+position/visibility in production differs (measure-collapse family,
+cont.1096: dex measure computes 64px from UNSPECIFIED/AT_MOST-141);
+(2) the green circle missing because the XML pair's ripple never
+attaches (bg=None) — separate lane per cont.1110 hypotheses.
+Everything else in the kicker's CTL spec reduces to the CTL
+expansion/measure root fix plus the bg-attach lane.
