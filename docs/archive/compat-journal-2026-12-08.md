@@ -21175,3 +21175,31 @@ Next investigation unit: WHY nodes churn — trace node attach/detach
 cycles against recomposition; check whether the re-drive machinery or
 snapshot application loops cause continuous recomposition that re-creates
 modifier nodes instead of reusing them.
+
+## cont.864 — textclassifier chain implemented; toolbar coroutine unblocked to the provider
+
+TRACE_THROW stacks flipped the toolbar theory again: the menu-show
+coroutine `onShowContextMenuOrSelectionToolbar` was dying inside
+`requireTextClassificationSession` on unimplemented
+`TextClassification$Request$Builder` methods — not on modifier-node
+lifecycle (cont.863's surviving theory was wrong; the exception storms
+are real but orthogonal). Iterated fixes:
+
+1. TextClassification$Request$Builder + Request host objects (mirror of
+   the TextSelection chain) — killed the DEX_UNSUPPORTED.
+2. TextClassification.getActions/getEntityTypes return empty host
+   ArrayLists — killed the `List.size()` NPE in
+   createTextClassificationResult.
+3. TextClassificationManager.createTextClassificationSession mints a
+   TextClassifier host (was falling to the generic stub).
+4. TextSelection$Request$Builder setters return the receiver — the
+   chainable-builder contract; a void return broke the dex chain.
+
+After (4) the run is clean of every menu-pipeline exception and
+`TextContextMenuProvider.showTextContextMenu` verifiably fires — the
+chain reaches the provider. REMAINING GAP: the dropdown still never
+composes a popup window — the visibility state write inside the menu
+coroutine never reaches recomposition. This is the same
+coroutine-resumption/snapshot-propagation territory as the known churn
+issues and is the next investigation unit. The toolbar work to date is
+infrastructure-correct regardless of how that resolves.

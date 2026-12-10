@@ -184,3 +184,6 @@ bisected instead of rediscovered.
 | `eu.quelltext.memory` | 2026-12-09 | `a1cfcbfc` | dense 7494 colors (assets/eu.quelltext.memory-wave86-a1cfcbfc.png) |
 | `com.anysoftkeyboard.theme.three_d` | 2026-12-09 | `a1cfcbfc` | dense 2040 colors (assets/com.anysoftkeyboard.theme.three_d-wave86-a1cfcbfc.png) |
 | `com.oriondev.moneywallet` | 2026-12-09 | `a1cfcbfc` | dense 1436 colors (assets/com.oriondev.moneywallet-wave86-a1cfcbfc.png) |
+| `com.supershopaholic` | 2026-12-09 | `7a3fcbbe` | dense 4637 colors (assets/com.supershopaholic-wave87-7a3fcbbe.png) |
+| `ua.com.radiokot.lnaddr2invoice` | 2026-12-09 | `7a3fcbbe` | dense 2239 colors (assets/ua.com.radiokot.lnaddr2invoice-wave87-7a3fcbbe.png) |
+| `com.alaskalinuxuser.rilcontrol` | 2026-12-09 | `7a3fcbbe` | dense 1743 colors (assets/com.alaskalinuxuser.rilcontrol-wave87-7a3fcbbe.png) |
