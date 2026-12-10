@@ -4935,6 +4935,33 @@ fn context_service_name(n: &str) -> &'static str {
 /// fields the guest reads before writing (`PackageInfo.versionCode`,
 /// `DisplayMetrics.density`, `Point.x`…).
 pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
+    // android.system.StructStat public final fields — the object carries
+    // the AOSP field order in a HostState::List (minted by Os.stat/lstat).
+    if owner == "Landroid/system/StructStat;" {
+        let idx = match name {
+            "st_dev" => 0usize,
+            "st_ino" => 1,
+            "st_mode" => 2,
+            "st_nlink" => 3,
+            "st_uid" => 4,
+            "st_gid" => 5,
+            "st_rdev" => 6,
+            "st_size" => 7,
+            "st_blksize" => 8,
+            "st_blocks" => 9,
+            "st_atime" => 10,
+            "st_mtime" => 11,
+            "st_ctime" => 12,
+            _ => return None,
+        };
+        return match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) => Some(l.get(idx).copied().unwrap_or(V::I64(0))),
+            _ => Some(V::I64(0)),
+        };
+    }
     match (owner, name) {
         ("Landroid/accounts/Account;", "name") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))

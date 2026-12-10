@@ -4319,6 +4319,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/widget/ListAdapter;"
             | "Landroid/widget/BaseAdapter;"
             | "Landroid/widget/ArrayAdapter;"
+            | "Landroid/view/View$AccessibilityDelegate;"
             | "Landroid/view/ViewTreeObserver;"
             | "Landroid/view/MotionEvent;"
             | "Landroid/view/KeyEvent;"

@@ -6671,6 +6671,60 @@ pub(crate) fn call(
                 }
                 Some(Some(out))
             }
+            // stat family — file-existence and metadata probes (reverb
+            // x32/wave152). Real host stat on the translated guest path;
+            // missing files raise ErrnoException(ENOENT) exactly like
+            // libcore, which existence-check callers catch. The struct is
+            // a HostState::List of the AOSP field order so ifield can
+            // serve the public final fields without burning pseudo keys.
+            "lstat" | "stat" => {
+                let path = args
+                    .first()
+                    .copied()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let host_path = io::fspath(vm, &path);
+                let cpath = match std::ffi::CString::new(host_path.to_string_lossy().as_bytes()) {
+                    Ok(c) => c,
+                    Err(_) => {
+                        return Err(vm.throw_builtin(
+                            "Landroid/system/ErrnoException;",
+                            "stat: invalid path",
+                        ))
+                    }
+                };
+                let mut st: libc::stat = unsafe { std::mem::zeroed() };
+                let rc = unsafe { libc::stat(cpath.as_ptr(), &mut st) };
+                if rc != 0 {
+                    return Err(vm.throw_builtin(
+                        "Landroid/system/ErrnoException;",
+                        &format!("stat: {}: no such file or directory", path),
+                    ));
+                }
+                // st_mode/st_uid/st_gid are int fields in AOSP; the rest
+                // are long — iget type fidelity matters for direct field
+                // reads landing in reference vs int slots.
+                let fields: Vec<V> = vec![
+                    V::I64(st.st_dev as i64),
+                    V::I64(st.st_ino as i64),
+                    V::I32(st.st_mode as i32),
+                    V::I64(st.st_nlink as i64),
+                    V::I32(st.st_uid as i32),
+                    V::I32(st.st_gid as i32),
+                    V::I64(st.st_rdev as i64),
+                    V::I64(st.st_size),
+                    V::I64(st.st_blksize as i64),
+                    V::I64(st.st_blocks),
+                    V::I64(st.st_atime),
+                    V::I64(st.st_mtime),
+                    V::I64(st.st_ctime),
+                ];
+                Some(Some(host(
+                    vm,
+                    "Landroid/system/StructStat;",
+                    HostState::List(fields),
+                )))
+            }
             // read/poll on real host fds: pipes created by the guest's
             // native libraries are genuine host fds whose int the java
             // FileDescriptor carries verbatim. Material Files shovels
