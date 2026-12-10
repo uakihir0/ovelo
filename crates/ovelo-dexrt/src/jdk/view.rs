@@ -9043,6 +9043,9 @@ pub(crate) fn call(
         // Notes typing-interaction census (cont.559) — high-frequency
         // faithful defaults, several attr-backed:
         "getLayoutDirection" => Some(Some(V::I32(0))), // LTR
+        // resolved once the view is attached/laid out — this runtime
+        // lays out eagerly, so the resolved answer is the honest one.
+        "isLayoutDirectionResolved" => Some(Some(V::I32(1))),
         "getOverScrollMode" => Some(Some(V::I32(0))),  // OVER_SCROLL_ALWAYS
         "getMeasuredState" => Some(Some(V::I32(0))),
         "getImportantForAccessibility" => Some(Some(V::I32(0))), // AUTO
