@@ -1942,7 +1942,24 @@ fn static_get_v(_clazz: u64, id: u64) -> V {
 }
 fn static_set_v(_clazz: u64, id: u64, val: u64) {
     let Some(g) = fid_of(id) else { return };
-    vm().sput_pub(g, V::I64(val as i64));
+    let mut v = vm();
+    // JNI hands every value across the boundary as a raw u64; the dex
+    // static slot must carry the field-typed representation or the
+    // guest sget reads garbage. Object fields in particular need the
+    // heap-handle `Ref` form — storing the raw bits as I64 left JNA's
+    // FFITypes pointers unreadable to dex bytecode (the `null receiver
+    // on Pointer.share` chain after the variadic-ABI fix), exactly as
+    // the instance-field path already converts (cont.5461).
+    let f = v.canon_field(g);
+    let typed = match v.field_type_desc(f).as_deref() {
+        Some("Z" | "B" | "C" | "S" | "I") => V::I32(val as i32),
+        Some("J") => V::I64(val as i64),
+        Some("F") => V::F32(f32::from_bits(val as u32)),
+        Some("D") => V::F64(f64::from_bits(val)),
+        Some(_) => V::Ref(val as u32),
+        None => V::I64(val as i64),
+    };
+    v.sput_pub(g, typed);
 }
 
 macro_rules! getf {
@@ -3037,6 +3054,42 @@ fn virtual_jni_builtin_throw_becomes_pending_exception() {
         assert!(
             matches!(v.heap.get(pending), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/StringIndexOutOfBoundsException;"),
             "pending exception keeps the builtin throwable object"
+        );
+    });
+}
+
+#[test]
+fn object_static_write_stores_ref_not_raw_bits() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Lcom/sun/jna/Pointer;", "ffi_type_void")],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let ci = v.type_index_of("Ltest/T;").unwrap();
+        let g = v
+            .find_field_by_name(ci, "ffi_type_void", true, Some("Lcom/sun/jna/Pointer;"))
+            .expect("static field resolves");
+        v.jni_fids.push(g);
+        let fid = v.jni_fids.len() as u64;
+        drop(v);
+        static_set_v(0, fid, 0xBEEF);
+        let mut v = vm();
+        let got = v.sget_pub(g).expect("static slot populated");
+        // The dex bytecode sget consumes object fields as heap-handle
+        // refs; storing the raw JNI u64 as I64 made the pointer
+        // unreadable to the FFIType clinit (cont.5461).
+        assert!(
+            matches!(got, V::Ref(0xBEEF)),
+            "object static must store V::Ref, got {got:?}"
         );
     });
 }
