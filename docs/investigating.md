@@ -15153,3 +15153,12 @@ transparent-at-rest ripple. CONCLUSION: this gap is visually
 correct-by-design for rest state; the only loss is pressed-state
 feedback, which is a deeper animation lane. Item evidence-closed
 unless a visible artifact reattributes to it.
+
+## cont.1152 — cross-app regression check: chess clock clean after minHeight floor
+
+chess1 evidence (chessclock-noregression-chess1.png): the chess clock
+renders correctly — both timers positioned right, correct colors and
+typography — no regression from the global minHeight-floor measure
+change. The floor only bites when content measures below the
+explicit minimum, which is the AOSP contract. More cross-app probe
+evidence would strengthen this; queue breadth probes as time allows.
