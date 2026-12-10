@@ -1672,6 +1672,35 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(Some(V::I32(1)))
         }
+        "getOrientation" => {
+            // AOSP: azimuth=atan2(R[1],R[4]), pitch=asin(-R[7]),
+            // roll=atan2(-R[6],R[8]) over the row-major rotation matrix —
+            // real math, not a constant, so corrected/remapped matrices
+            // produce correct headings.
+            let (r, out) = match (args.first(), args.get(1)) {
+                (Some(V::Ref(r)), Some(V::Ref(o))) => (*r, *o),
+                _ => (0, 0),
+            };
+            let mut m = [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(r) {
+                for (i, slot) in data.iter().take(9).enumerate() {
+                    m[i] = f64v(*slot) as f32;
+                }
+            }
+            let vals = [
+                m[1].atan2(m[4]),
+                (-m[7]).clamp(-1.0, 1.0).asin(),
+                (-m[6]).atan2(m[8]),
+            ];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(out) {
+                for (i, v) in vals.into_iter().enumerate() {
+                    if let Some(slot) = data.get_mut(i) {
+                        *slot = V::F32(v);
+                    }
+                }
+            }
+            Some(None)
+        }
         "flush" => Some(Some(V::I32(1))),
         _ => None,
     })
