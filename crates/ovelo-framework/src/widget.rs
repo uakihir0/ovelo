@@ -1485,6 +1485,46 @@ mod tests {
     }
 
     #[test]
+    fn path_fill_uses_geometry_not_bounds() {
+        // cont.1061 regression pin: a triangle path filled through the
+        // replay lane must leave the opposite corner transparent — if
+        // the fill degenerates to a bounds box (the CTL silhouette-box
+        // artifact), the corner pixel is opaque and this test fails.
+        let mut surf = Surface::new(64, 64).unwrap();
+        let fonts = ovelo_ui::font::FontSet::new();
+        let paint = PaintState {
+            argb: 0xffff0000u32 as i32,
+            tint_argb: None,
+            text_size: 16.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 1.0,
+            fake_bold: false,
+            blend_mode: 0,
+        };
+        let ops = vec![
+            CanvasOp::Path {
+                cmds: vec![
+                    PathCmd::MoveTo { x: 4.0, y: 4.0 },
+                    PathCmd::LineTo { x: 60.0, y: 4.0 },
+                    PathCmd::LineTo { x: 4.0, y: 60.0 },
+                    PathCmd::Close,
+                ],
+                fill_type: 0,
+                paint,
+            },
+        ];
+        {
+            let mut c = Canvas::new(&mut surf, &fonts);
+            replay_guest_ops(&mut c, &ops);
+        }
+        assert_eq!(surf.pixel(10, 10).a, 255, "inside triangle must fill");
+        assert_eq!(surf.pixel(56, 56).a, 0,
+            "opposite corner must stay transparent — a bounds-fill box fills it");
+    }
+
+    #[test]
     fn image_button_falls_back_to_transparent_face_not_gray() {
         // Regression for the KeePassDX gray slabs: an ImageButton whose
         // dex background is a transparent-at-rest ripple captures no

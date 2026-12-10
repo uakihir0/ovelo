@@ -16452,6 +16452,39 @@ fill uses path geometry or the bounding rect; reproduce with a minimal
 unit rasterizer test (triangle path inside a canvas bitmap — assert
 corner pixels transparent).
 
+## cont.1062 — replay lane PROVEN INNOCENT by regression test
+
+`path_fill_uses_geometry_not_bounds` (framework): a triangle CanvasOp::Path
+replayed through the exact production lane fills inside and leaves the
+opposite corner transparent — PASSING on first run. The host replay of
+path geometry is correct, curves included (flatten_path handles
+QuadTo/CubicTo).
+
+Therefore the silhouette box does NOT come from path replay. Remaining
+suspects, re-ranked:
+1. The path never REACHES the replay — the dex-side vector draw emits
+   few drawPath calls (pathdbg: only 13 drawPath with cmds=7 vs
+   hundreds of moveTo/lineTo on path h=33611054 — the big path is
+   CONSTRUCTED but drawPath on it is rare). If the cached bitmap is
+   never drawn with real geometry, the content lane falls back to
+   something else — perhaps a silhouette-of-alpha fill or the tint lane
+   painting the full-bleed rect.
+2. The `addRect(0,0,0,0)` zero-rect paths (16 hits) — clips or
+   viewport rects — may degenerate canvas clips to empty, making real
+   glyph draws invisible, while the visible boxes come from the bg lane
+   after all (bg fill painting box because corner-radius info lost on
+   THAT view — needs the contentlane correlation pending since
+   cont.1057).
+3. VectorDrawableCompat's width/height intrinsics: if the drawable
+   reports zero intrinsic size, the cached bitmap is 0x0 and the image
+   view falls back to a scale-type fill of the tint color.
+
+NEXT cheapest decisive probe: contentlane/IMGDBG2 dump of the exact
+raster the CTL imageview receives (size + alpha coverage) — settles
+whether the box is content (silhouette) or bg. Instructions already in
+cont.1057; run it next cycle before any further lane archaeology.
+||||||| 213716d3
+
 ## cont.5497 — verifications: LocalDateTime.format + ComponentCallbacks (2026-12-10)
 
 - dozenalclock VERIFIED: 226 colors, zero uncaught (was NumberFormatException
