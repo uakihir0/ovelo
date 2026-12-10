@@ -4446,6 +4446,20 @@ mod tint_style_probe {
                 }
             }
         }
+        // cont.1230: dump EVERY ImageButton in every layout with tint attrs
+        // + layout name — find the entry-row construction site.
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            let ibs = els.iter().filter(|e| e.name.contains("ImageButton")).count();
+            let ivs = els.iter().filter(|e| e.name.contains("ImageView")).count();
+            let tvs = els.iter().filter(|e| e.name.contains("TextView")).count();
+            if ibs > 0 && tvs > 1 {
+                let tin: Vec<String> = els.iter().filter(|e| e.name.contains("Image"))
+                    .flat_map(|e| e.attrs.iter().filter(|a| a.name.contains("tint")).map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>()).collect();
+                eprintln!("[tsp] rowcand {id:#x} {:?} imagebuttons={ibs} imageviews={ivs} textviews={tvs} tints={}", res.entry_name(id), tin.len());
+                for t in tin.iter().take(3) { eprintln!("[tsp]   rowcand-tint {t}"); }
+            }
+        }
         // cont.1218: scan every layout for ImageButton/ImageView tint attrs
         // — the copy/eye icon tint source (production amber = colorAccent).
         for id in 0x7f0c0000u32..0x7f0d0000u32 {
