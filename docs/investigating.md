@@ -14955,3 +14955,29 @@ cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unc
 ||||||| fbaaab71
 
 cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
+- cont.1042 DETERMINISM evidence — 3 independent same-script probes
+  (kpraw, kpdet1, kpdet2) show IDENTICAL distribution shape: unlock
+  screen menu always correct (228,4,360,60); entry screen oscillates
+  with degenerate (360,32,720,96) dominant ~75% and correct
+  (159-183,4,360,60) interleaved — det2 even alternates correct/degen
+  in the final passes. So: NOT probe-to-probe randomness; a per-pass
+  fixpoint instability on the entry screen, reproducible in structure.
+  Separately proven: the (360,4,720,784) full-height degenerate menus
+  belong exclusively to the INVISIBLE ToolbarSpecial search toolbar
+  (pvis=0) — irrelevant to rendering, though itself a measure bug.
+  Anatomy of the two states: correct menu y=4 h=56-60 (collapsed
+  toolbar band 0-64); degenerate menu y=32 h=64 — positioned in the
+  EXPANDED CTL coordinate space. Degenerate menu width exactly 360 =
+  the AT_MOST bound — consistent with LinearLayout weight-expansion
+  filling the offer, i.e. the menu's children sometimes measure with
+  expanding LP (width=0+weight) instead of wrap. HYPOTHESIS (next to
+  falsify): the pass-to-pass flip is the CTL collapse-state machine
+  itself — expanded-state passes measure the toolbar/menu in expanded
+  coordinates, collapsed passes in pinned ones, and the collapse state
+  never converges because the content height feedback loop (NSV
+  content 350 vs frame 668) keeps flipping it. NEXT EXACT STEP: probe
+  with MSRDBG extended to CollapsingToolbarLayout+AppBarLayout drives
+  and correlate pass-level collapse state with menu positions; if
+  confirmed, the fix is in the CTL collapse convergence (same family
+  as the RV/NSV measure feedback loop the 30/s rate-limiter papered
+  over), not in the menu measure at all.
