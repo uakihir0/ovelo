@@ -14952,3 +14952,6 @@ cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unc
   exceeds the spec size (same anomaly lens, one level down); (c) read
   Toolbar measureChildCollapseMargins LP/margin extraction — the
   lp_width lane for menu children added programmatically by androidx.
+||||||| fbaaab71
+
+cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
