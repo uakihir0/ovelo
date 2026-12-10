@@ -2003,6 +2003,10 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             let dow = ((ldate_days(ms) + 3).rem_euclid(7)) + 1;
             Some(Some(day_of_week_obj(vm, dow)))
         }
+        "format" => Some(Some(jstr(
+            vm,
+            &format_temporal(vm, args.get(1).copied().unwrap_or(V::Ref(0)), args[0]),
+        ))),
         "getHour" => Some(Some(V::I32(h as i32))),
         "getMinute" => Some(Some(V::I32(mi as i32))),
         "getSecond" => Some(Some(V::I32(s as i32))),

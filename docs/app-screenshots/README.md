@@ -256,3 +256,10 @@ bisected instead of rediscovered.
 | `de.HS_Aalen.don` | 2026-12-09 | `191e30d9` | dense 12263 colors (assets/de.HS_Aalen.don-wave109-191e30d9.png) |
 | `com.fm619.paperphoneplus` | 2026-12-09 | `191e30d9` | dense 8591 colors (assets/com.fm619.paperphoneplus-wave109-191e30d9.png) |
 | `com.bri1.soundbored2` | 2026-12-09 | `191e30d9` | dense 8273 colors (assets/com.bri1.soundbored2-wave109-191e30d9.png) |
+| `com.example.booklistingapk` | 2026-12-09 | `c2cce931` | dense 56452 colors (assets/com.example.booklistingapk-wave110-c2cce931.png) |
+| `com.hos_dvk.easyphone.full` | 2026-12-09 | `c2cce931` | dense 25395 colors (assets/com.hos_dvk.easyphone.full-wave110-c2cce931.png) |
+| `com.anysoftkeyboard.languagepack.catalan` | 2026-12-09 | `c2cce931` | dense 5497 colors (assets/com.anysoftkeyboard.languagepack.catalan-wave110-c2cce931.png) |
+| `nl.devluuk.sleepywifi` | 2026-12-09 | `68c58f6b` | dense 3161 colors (assets/nl.devluuk.sleepywifi-wave111-68c58f6b.png) |
+| `io.github.double77x.radioscout` | 2026-12-09 | `68c58f6b` | dense 2964 colors (assets/io.github.double77x.radioscout-wave111-68c58f6b.png) |
+| `com.numguesser.tonio_rpchp.numberguesser` | 2026-12-09 | `68c58f6b` | dense 1015 colors (assets/com.numguesser.tonio_rpchp.numberguesser-wave111-68c58f6b.png) |
+| `aah.mozart.usagedirectplus` | 2026-12-09 | `68c58f6b` | REGRESSION SUSPECT: best 451 -> 148 (assets/aah.mozart.usagedirectplus-wave111-68c58f6b-regressed.png) |
