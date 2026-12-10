@@ -14557,3 +14557,12 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   gap; CheckableImageButton lane (the visibility toggles inside text
   fields, frame degenerate at 12x96) is the other open piece — their
   frames measure 12px wide in treedbg (measure degeneracy family).
+- cont.1036 lead for bottom-bar icons: they are MENU items — the menu
+  XML carries iconTint=TYPE_ATTRIBUTE ref 2130968838 (an ?attr reference
+  requiring theme resolution). The menu-item icon lane likely neither
+  resolves the attr-ref tint nor applies it. NEXT EXACT STEP: find where
+  menu items materialize icons (grep setMenuItemIcon/menu item icon lane
+  in guest.rs/menu.rs), implement iconTint resolution via
+  theme_color(vm, 2130968838) per the menu XML attr, verify bottom-bar
+  icons tint dark. Note kpcor.log contentlane is PRE-fix — do not use it
+  for post-fix judgments.
