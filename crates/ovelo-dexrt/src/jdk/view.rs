@@ -4309,6 +4309,8 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/Surface;"
             | "Landroid/view/WindowMetrics;"
             | "Landroid/view/WindowInsets;"
+            | "Landroid/view/DisplayCutout;"
+            | "Landroid/view/DisplayCutout$Builder;"
             | "Landroid/view/WindowInsets$Type;"
             | "Landroid/view/WindowInsets$Builder;"
             | "Landroid/view/WindowInsetsController;"
@@ -8996,6 +8998,18 @@ pub(crate) fn call(
             vm,
             "Ljava/util/ArrayList;",
             HostState::List(vec![]),
+        ))),
+        // DisplayCutout$Builder — bean chain; build() yields a plain
+        // no-insets cutout object.
+        "<init>" | "setSafeInsets" | "setBoundingRects" | "setWaterfallInsets"
+            if class == "Landroid/view/DisplayCutout$Builder;" =>
+        {
+            Some(None)
+        }
+        "build" if class == "Landroid/view/DisplayCutout$Builder;" => Some(Some(host(
+            vm,
+            "Landroid/view/DisplayCutout;",
+            HostState::Empty,
         ))),
         // WindowInsets consume* — returning the receiver keeps chained
         // insets flows alive; ovelo does not model per-type insets yet.
