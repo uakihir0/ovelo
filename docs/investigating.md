@@ -14590,8 +14590,6 @@ cont.5471: queryIntentActivities implementation design (deferred — large): inf
   stamp the resolved menu iconTint into a vm-level map keyed by res-id
   at menu inflation and consult it in xml_image_tint as a final lane
   (menu icons are the only drawables tinted per-res-id in practice).
-||||||| f6796c00
-## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
 
 - FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
   theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
@@ -19586,3 +19584,4990 @@ now interacting with the mask lane end to end. Remaining amber square
 at the CTL position persists; white slab reappeared at a DIFFERENT
 position (left side — capture timing variance suspected, needs a
 repeat capture to attribute). 594 tests green.
+||||||| d9aa74cc
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
+||||||| 9b635595
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+## cont.1038 — "missing toolbar icons" reframed: ActionMenuView laid out OFF-SCREEN (2026-12-11)
+
+- DECISIVE treedbg fact: ActionMenuView frame varies across dumps —
+  (360,4,720,68) = entirely OFF-SCREEN right of the 360px window vs
+  (175,4,360,60) partially visible. The toolbar-icon "variance" across
+  probes is NOT tint and NOT missing content — it is a LAYOUT
+  degeneracy placing the menu view outside the visible area, with
+  run-to-run nondeterminism in the measure pass. This is the same
+  CL-solver/measure-degeneracy family as the URI wrap and the 12px
+  ratchet — the highest-value shared root.
+- All previous "toolbar icons missing/dark/circle" observations must be
+  re-read through this lens: glyphs render correctly when the layout
+  happens to place them on-screen.
+- NEXT EXACT STEP: trace the ActionMenuView measure: Toolbar
+  measureChildMargins chain — check whether the menu view's measured
+  width collapses (intrinsic icon sizes absent at first measure then
+  memoized) or the CollapsingToolbarLayout positions it by a stale
+  width. TREEDBG frames are parent-relative — verify by comparing the
+  ActionMenuView frame against its MaterialToolbar parent width 360.
+  The fix likely belongs in the same measure-pass scheduling lane as
+  the ratchet fix (cont.1006-1008 family).
+- Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
+  drawable instances (untested visually — queued behind variance work).
+||||||| b40e10cf
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
+||||||| 52ddd50e
+
+cont.5474 host_supers audit — systematic scan of all 173 host-minted descriptors against the host_supers table found 37 unregistered. Most are leaf types never cast to parents; socket streams were the critical exception (cont.5472). Added android.icu/util/TimeZone -> java.util.TimeZone interop chain. Data-driven rule: add entries only where evidence shows a parent cast. Wave85/86 zero-flags (hacs, arabic languagepack) both verified false positives in isolation (4970 colors each) — timing/contention noise family; probe-collision rule reinforced after hacs probe overlapped wave86 start. gmdice canary exact 1158 post socket-stream fix.
+- cont.1038 measurement note: treedbg frames include entries exceeding
+  the 360 logical width (right=656/720) — coordinate spaces may be
+  mixed (parent-relative vs window) or 2x-scale windows exist. Before
+  root-causing measure non-determinism, the frame semantics must be
+  pinned: add a treedbg log of each view's frame in BOTH raw and
+  window-composed coordinates for one probe, or verify whether the
+  window logical width is 360 or 720 in these runs. kprep1 visual:
+  bottom-bar list/clock icons now greyish-visible (getIcon re-stamp
+  plausibly working); toolbar icons absent despite correct-content
+  glyphs — consistent with off-screen layout, not tint.
+||||||| 788749f3
+
+cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction: real apk is ef10a05a…, classes.dex+classes2.dex). Chain anatomy: network bytes arrive fine; Lor.b (coroutine resume) invokes Luk.R = the retrofit/kotlinx converter suspend call; result cast to CoinGeckoSearchTrendingDto passes; Lmr.c iterates getCoins() and per-element check-cast to CoinGeckoSearchTrendingDto$CoinDto fails because elements are Ls71 = a java.util.AbstractMap subclass = the obfuscated kotlinx JsonObject. Diagnosis: the LIST ELEMENT serializer resolves to the JsonElement/JsonObject fallback instead of the generated CoinDto$$serializer — consistent with the serializer(KType) resolution depending on kotlin-reflect machinery that is partially broken (ReflectionFactoryImpl CNFE in clinit, though the catch survives). Root suspect: type-token/serializer resolution path, not the network or the generated bytecode. Next step when picked up: METHDBG probe on the resolution path or testdex repro of kotlinx serializer(Type) fallback behavior. Affects the retrofit+kotlinx compose app family catalog-wide if confirmed.
+- cont.1038 frame semantics pinned: treedbg frames are dex mLeft/mTop/
+  mRight/mBottom + translation — PARENT-relative by Android semantics.
+  Entries exceeding the 360 parent width (menu at left=360, rows at
+  right=656/720) are genuinely degenerate. STRONG HYPOTHESIS: the root
+  measure spec oscillates between 360 logical and 720 physical pixels
+  (the mac window is 720 physical at 2x = 360 logical) — an early
+  measure pass using physical width lays children out for a 720-wide
+  parent, pushing right-aligned content exactly one screen right;
+  later passes correct it, producing the within-probe frame variance.
+  NEXT EXACT STEP: grep where the root/decor measure spec width is
+  derived (surface pixel width vs logical) — MEASDBG-log the spec width
+  for the decor root across one boot; if it changes 720->360 mid-boot
+  the fix is a single consistent logical conversion plus forcing a
+  full re-layout when the width correction lands.
+- cont.1038 follow-up: the logical-vs-physical root measure lane is
+  ALREADY FIXED in main.rs (~3436: w.logical_size() with a comment
+  describing exactly the 2x oscillation). Residual variance therefore
+  comes from elsewhere: (a) early boot passes may run before the window
+  settles at its final size with memoized dex measured-dims lingering;
+  (b) the input script races the async settle — screenshots catch
+  mid-settle states (harness variance, not product bug); (c) a second
+  measure entry point may still feed physical units — audit ALL
+  drive_dex_layout_pass callers plus vm.set_window_size consumers for
+  unit consistency. NEXT: MEASDBG-log win_w at every pass in one boot —
+  if it is constant 360 the variance is downstream of the root spec
+  entirely (dex-side measure memoization or the feedback-loop rate cap
+  freezing mid-settle states — note the 30/s rate limiter can starve
+  late correction passes: probes ending mid-correction would show
+  exactly the observed mixed frames).
+- cont.1038 MEASDBG decisive negative: root measure spec is CONSTANT
+  logical 360x780 across the whole boot (winsize never varies) — the
+  physical/logical oscillation theory is dead. 94 layout passes in one
+  boot. NEW FACT: passes run for THREE different activity contexts
+  (16821830/24321/248 — multiple windows incl. non-current) — variance
+  may be cross-window frame confusion or, more likely, the
+  CollapsingToolbarLayout collapse-state differing with input timing:
+  the menu position in a collapsing header legitimately depends on
+  scroll offset, so input-script timing variance lands different
+  collapse states — harness-side, not product-side. Test next probe:
+  pin scroll state by adding a fling-to-top input step before capture,
+  or compare treedbg MaterialToolbar/CTL frames across probes — if the
+  menu x correlates with CTL height/scroll, variance is explained and
+  the correct fix is harness stabilization (fixed waitidle+settle time),
+  not layout. Rate-limiter starvation (30/s cap) remains a secondary
+  suspect for frozen mid-settle states — measurable by counting passes
+  after the last input event.
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+## cont.1039 — bottom-nav lane verdict: host-side, but menu tint lanes now broadly live (2026-12-11)
+
+- geticon-hit count ZERO — the dex getIcon lane never fires; bottom-nav
+  icons are host-materialized. The getIcon re-stamp is dead code in
+  practice (harmless; keep for correctness).
+- HOWEVER contentlane post-fix shows the res-id keyed menu_icon_tints
+  lane IS applying broadly: multiple ImageViews resolve xtint=
+  ff49454f/ff3c423a dark greys. One bottom candidate (src
+  I32(2131231029)) has xtint=None — that item's menu entry may lack
+  iconTint (per-item attr, not bar-wide). Verify in the menu XML:
+  dump all items of the bottom nav menu res with their iconTint attrs
+  (extend menu probe) — if some items genuinely lack iconTint, their
+  correct color comes from the BottomNavigationView's own
+  itemIconTintList XML attr (a view-level tint lane not yet consulted).
+  NEXT EXACT STEP: probe the bottom navigation view XML for
+  itemIconTintList/itemIconTint attrs and implement view-level lane.
+- Toolbar variance reframe stands: collapse-state/input timing.
+||||||| f462ea7c
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
+||||||| a7b2a050
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+- cont.1039 VISUAL VERIFICATION (kpfn21): bottom-bar list icon now
+  renders DARK grey (style lane works end-to-end: xml-inflated
+  ToolbarAction child views DO carry their attrs — keys=[] does not
+  apply to them). Clock icon (plain ImageView, no style/tint anywhere
+  in XML) still white — its production tint must be applied by dex code
+  in ToolbarAction bind; xtint=None only reflects xml_image_tint, not
+  the P_IMAGE_TINT lane — verify by logging whether setImageTintList
+  fires for that view (add a hit log to the lane) OR whether
+  setColorFilter on its drawable fires — if neither fires, production
+  tint source is the ToolbarAction constructor reading custom attrs
+  (tintColor etc.) — probe the ToolbarAction layout root attrs next.
+  Everything else stable: rows amber, FABs correct, bottom list dark.
+||||||| f7a64e46
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+
+cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
+||||||| 15df59c8
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+- cont.1040 measure-degeneracy breakthrough evidence (kpraw.log):
+  translations are ZERO everywhere — the off-screen menu positions are
+  genuine layout positions, not animation offsets. Temporal pattern:
+  menus start CORRECT (x right-aligned at 360) for the first ~4000
+  treedbg lines, then transition to DEGENERATE (right-aligned at 720)
+  mid-probe and stick. Degenerate-state tree anatomy (line 10196+):
+  MaterialToolbar frame correct (0,0,360,64) yet children positioned in
+  a 720-wide coordinate space: title MaterialTextView (143,19,455,45),
+  spacer View at x=455, ActionMenuView (360,32,720,96). Simultaneously
+  the content ConstraintLayout degenerates narrow: MaterialCardView
+  width 124 instead of ~328. Both symptoms = width-space confusion in
+  the SAME pass family (the 2x physical/logical unit leak signature),
+  but MEASDBG previously proved root specs constant logical 360x780 —
+  so the 720-unit leak enters INSIDE the guest measure chain, not at
+  the root. Probeable candidates: (a) a child measure spec constructed
+  guest-side from DisplayMetrics widthPixels (which lane? widthPixels
+  serves vm.window_size logical — but the 411x891 FALLBACK lane at
+  view.rs:29191-29202 could fire if window_size not yet set, and 411
+  dp x 2x density... no — 720 literally); (b) fitsSystemWindows/inset
+  math in the decor chain; (c) NestedScrollView/CL child measure spec
+  construction degeneracy (same family as the URI overlap). NEXT EXACT
+  STEP: grep how MeasureSpec.getSize/makeMeasureSpec are implemented
+  host-side — a broken getSize bit-mask (e.g. failing to mask mode
+  bits, or sign extension) would corrupt EVERY child spec in exactly
+  this intermittent way — verify the bit math first, it is the cheapest
+  common-root candidate and testable in a unit test without a probe.
+||||||| 1bbe38a7
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+
+cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
+||||||| 3b554361
+
+cont.5479 wave90-91 logscan harvest triage — per-app exception signatures now yield one leaf per wave cycle. Queue by catalog impact: (1) ethereumwidget PreferenceActivity.addPreferencesFromResource unresolved — the ACTIVITY-level variant missing while the fragment-level capture exists (preference_fragment_view); wiring needs activity-path materialization, deferred as medium-cost; (2) teapod ktor ByteBufferChannel.writeAsMuchAsPossible require failure — java.nio ByteBuffer invariant leaf affecting ktor client apps, needs ktor source pin; (3) conceal Boolean.booleanValue null receiver — unboxing-null family; (4) mightyalarmclock Context.getDataDir null receiver inside DeskClockApplication.a — upstream context provisioning; (5) viewcarousel Fragment.performCreate receives ExternalSyntheticLambda as Bundle — argument/register mapping suspect, fragment-lane adjacent; (6) IonLauncher org.json structure mismatch via ObjectInputStream; (7) debitum NavHostFragment null — fragment lane; (8) moredays XmlBlock class.missing — survivable, app catches.
+
+cont.5480 ca.leradar.app flagship evidence (wave92, 51877 colors) — full complex compose/material news app rendering with network-loaded real data: photo header, radio player card, weather chips, 1244-article feed, filter chips, article cards with images, bottom nav. The socket-stream + gson + TLS chain fixes compound: network-to-render pipeline works end-to-end for real data apps. jsonlist verification: uncaught NoSuchMethodException eliminated post-hierarchy-fix (renders 133 = file-picker-depth leaf remains, lane work).
+
+cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unconditionally, so apps bundling java-style zip-entry resources (properties/config in the apk root paths) NPE'd on url.openStream (androbd EcuConversions). Implemented the real lookup: same relative-to-class resolution as getResourceAsStream, zip-entry existence check, and a jar:file:<apk>!<entry> URL minted as java.net.URL — with jar:file support added to url_input_stream. qqnotifyevo verification: createDeviceProtectedStorageContext crash eliminated (105 colors render — minimal but alive).
+- cont.1041 cmsdbg NEGATIVE result: zero getChildMeasureSpec expansion
+  anomalies across a full probe — the host child-spec packing is
+  innocent at runtime too (already unit-pinned). The unconstrained
+  title measure (135 -> 312 wide transition) therefore originates in
+  GUEST-side measure math: Toolbar.measureChildCollapseMargins reading
+  margin/padding/LP fields, or resolveSize/getDefaultSize folding.
+  Correct-vs-degenerate comparison pinned: same MaterialTextView
+  h25476 measures (143,19,278,45) correct vs (143,19,455,45)
+  degenerate — the title itself grows unconstrained; both states appear
+  within ONE probe, correct first then degenerate sticking. Open
+  question: whether correct-period samples belong to a different
+  activity/screen (handles recycle across activities) — if the ENTRY
+  screen toolbar is deterministically degenerate, this is not
+  nondeterminism at all but a deterministic CTL/Toolbar measure bug on
+  that screen, and the "variance" across probes was the input-timing
+  of which screen was captured. NEXT EXACT STEPS in order: (a) probe
+  with no input script at all and dump the unlock-screen menu position
+  — isolates screen provenance; (b) log resolveSize calls whose result
+  exceeds the spec size (same anomaly lens, one level down); (c) read
+  Toolbar measureChildCollapseMargins LP/margin extraction — the
+  lp_width lane for menu children added programmatically by androidx.
+||||||| fbaaab71
+
+cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
+- cont.1042 DETERMINISM evidence — 3 independent same-script probes
+  (kpraw, kpdet1, kpdet2) show IDENTICAL distribution shape: unlock
+  screen menu always correct (228,4,360,60); entry screen oscillates
+  with degenerate (360,32,720,96) dominant ~75% and correct
+  (159-183,4,360,60) interleaved — det2 even alternates correct/degen
+  in the final passes. So: NOT probe-to-probe randomness; a per-pass
+  fixpoint instability on the entry screen, reproducible in structure.
+  Separately proven: the (360,4,720,784) full-height degenerate menus
+  belong exclusively to the INVISIBLE ToolbarSpecial search toolbar
+  (pvis=0) — irrelevant to rendering, though itself a measure bug.
+  Anatomy of the two states: correct menu y=4 h=56-60 (collapsed
+  toolbar band 0-64); degenerate menu y=32 h=64 — positioned in the
+  EXPANDED CTL coordinate space. Degenerate menu width exactly 360 =
+  the AT_MOST bound — consistent with LinearLayout weight-expansion
+  filling the offer, i.e. the menu's children sometimes measure with
+  expanding LP (width=0+weight) instead of wrap. HYPOTHESIS (next to
+  falsify): the pass-to-pass flip is the CTL collapse-state machine
+  itself — expanded-state passes measure the toolbar/menu in expanded
+  coordinates, collapsed passes in pinned ones, and the collapse state
+  never converges because the content height feedback loop (NSV
+  content 350 vs frame 668) keeps flipping it. NEXT EXACT STEP: probe
+  with MSRDBG extended to CollapsingToolbarLayout+AppBarLayout drives
+  and correlate pass-level collapse state with menu positions; if
+  confirmed, the fix is in the CTL collapse convergence (same family
+  as the RV/NSV measure feedback loop the 30/s rate-limiter papered
+  over), not in the menu measure at all.
+||||||| c8e8f612
+
+cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+- cont.1044 LANDED — measure instability root cause found and fixed:
+  the interop-redrive lane fired for ANY zero-framed classic view
+  inside a dex parent, re-measuring it with EXACTLY full-extent specs
+  outside the parent's own measure pass and destabilizing the whole
+  tree fixpoint. Evidence: identical kplean probes — unscoped lane
+  ~25% correct menu positions (360,32,720,96 degenerate dominant),
+  OVELO_INTEROP_REDRIVE=0 85/86 correct, scoped lane 92/93 correct and
+  the 720-space positions entirely GONE (kpfix1). Fix: eligibility
+  scoped to genuine interop bridges (viewinterop/FragmentContainer)
+  per the lane's original intent; classic zero-framed containers never
+  redriven. Regression assertions added to
+  viewinterop_containers_are_interop_redrive_eligible. NOTE the
+  residual (360,4,360,60) zero-width menu frame: transient pass where
+  the menu has no items yet — benign, not the degeneracy. Toolbar
+  determinism item (1) of the queue is thereby CLOSED modulo the
+  3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
+  and screenshot verification.
+||||||| be7b0e35
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+
+cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
+||||||| b2ef4afe
+
+cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+- cont.1046 LANDED — framework-attr resolution fallback: appcompat's
+  colorControlNormal chains to framework attr android:textColorSecondary
+  (0x01010038) which is never in the app arsc; resolve_ref_color
+  dead-ended on the `?` in its style_item loop, so menu iconTint never
+  resolved. Fix: res::framework_attr_color table (mirrors the view.rs
+  fw_color lane) + resolve_ref_color falls back to it when the theme
+  walk misses. Regression test
+  controlnormal_resolves_through_framework_attr_fallback green (581+1
+  total). VERIFICATION STATUS: kpfn23/24 screenshots — the menu icons
+  still render whitish; menu positions all correct (kpfn24 histogram
+  clean, items present). So the white-glyph appearance is NOT (only)
+  the iconTint resolution — either the menu-item icons tint through a
+  different lane, or the correct dark tint is being applied but the
+  glyphs render as the white-vector raster beneath (the white-square
+  artifact family resurfacing now that positions are stable). NEXT
+  EXACT STEP: IMGDBG2 contentlane probe on the now-stable tree —
+  xtint/dtint for the ActionMenuItemView icons specifically; if xtint
+  resolves 0x8a000000 yet the pixels render white, the defect is in
+  the tint_image application lane for menu drawables, not resolution.
+||||||| d9ab6359
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+
+cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
+||||||| 304a8b09
+
+cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
+- cont.1046b LANDED — menu item icon tint end-to-end: contentlane now
+  shows ActionMenuItemView xtint=Some(ff49454f) with correctly tinted
+  dark pixels (center=49454fff, kpcl3). Chain: menu inflate stamps
+  vm.menu_icon_tints keyed by icon res-id; drawables now record their
+  source res-id (P_DRAWABLE_RESID pseudo, stamped in the new
+  drawable_for_res_pkg wrapper); xml_image_tint's terminal lane chases
+  Ref-valued images through it. Before/after: kpfn24 (white glyphs) vs
+  kpfn26 (dark-tinted icons, though sparse). RESIDUAL: the white square
+  artifact at the title's left persists, and menu item population is
+  sparse in some captures — next targets: (a) white-square artifact
+  identity (now reproducible against a stable tree), (b) whether the
+  sparse menu items are harness timing or a menu-inflation gap.
+- cont.1047 white-square artifact IDENTIFIED by coordinate correlation:
+  the square sits at logical x 156-204 y 76-124 — exactly matching the
+  two overlapping AppCompatImageViews (h25331/h25351, same frame) inside
+  the CTL expanded-region FrameLayout from the kpraw treedbg. These are
+  the entry-icon image views: the artifact is the entry icon rendering
+  as a white box (or a white placeholder duplicate overlapping the real
+  icon). TWO identical-frame ImageViews is itself suspicious — one may
+  be a placeholder that should be hidden once the real icon loads, or
+  the entry icon bitmap never arrives (dex async icon factory). NEXT
+  EXACT STEP: IMGDBG2 contentlane on those exact handles — if src is
+  Ref-null/empty or the bitmap is a white raster, trace which dex lane
+  should have loaded the entry icon (IconFactory/drawable zip); if one
+  is a placeholder, its visibility is a dex-state defect.
+- cont.1048 white-square DECOMPOSED (kpicon probe): the CTL icon region
+  holds TWO overlapping imageviews by design — h-x src 2131230941 tinted
+  WHITE (xtint=ffffffff, the foreground glyph) and h-y src 2131230942
+  tinted amber/green with a GREEN bg color (0xff43a047) — production
+  renders a white glyph inside a green circle. The tint lanes are
+  CORRECT for both. The actual visual defect: the solid white square is
+  the green-circle BACKGROUND not rendering (treedbg bgd=- no bitmap;
+  the bg color fill lane either not painting or painting white), so the
+  white glyph floats on the pale CTL surface — and/or a solid white
+  backing view. NOTE the glyph opaq is sparse (27/576) — the solid
+  square canNOT be the glyph itself; it is a filled rect. NEXT EXACT
+  STEP: check how the CTL icon background drawable inflates — the green
+  bg is likely a shape drawable (rounded/circle) whose fill color lane
+  fails to paint host-side (the shape-fill family — same lens as the
+  96x96 silhouette); verify by dumping what bg drawable res the layout
+  assigns to the green-backed imageview and whether shape-fill colors
+  render at all in the host mirror (fossify shapes DO render — so the
+  defect is specific to this drawable's construction — circle shape or
+  inset/ripple wrapper).
+||||||| 3d4983b0
+
+cont.5488 legacy PreferenceActivity category UNLOCKED — activity-level addPreferencesFromResource was unresolved (the fragment-level capture existed but no activity wiring). Implemented: xml capture on the activity, immediate materialization through the same preference_fragment_view tree builder, plus findPreference answering keyed host Preference objects and listener/summary no-op arms. ethereumwidget verified: full settings screen renders (309 colors) — Refresh Interval/Exchange/Currency rows with switch states from defaults, zero exceptions. openwith.floss regression CONFIRMED REAL at 40s-class probe (3792->201 reproduces) — investigation pending.
+
+cont.5489 openwith.floss regression anatomy — CollapsingToolbarLayout.setTitle NPEs because the material-library CollapsingTextHelper field is null: the dex constructor that initializes it never ran for the inflated instance. Constructor-binding/inflation lane evidence (custom-view constructor execution). Crash is pre-existing in wave102 binary (predates the preference-activity fix); the 3792-best predates the regression introduction. Bisect deferred as cross-lane.
+
+cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources.NotFoundException 0xde000000 inside CollapsingTextHelper.<init> — 0xde000000 is OUR OWN textColorPrimary sentinel default (0x1c TYPE_INT_COLOR, view.rs 13706). The value leaks into a resource-id path: either TypedArray.getResourceId answers raw color data, or getColorStateList treats a color int as a res id. The constructor dies partway -> helper field null -> setTitle NPE. Fix direction: getResourceId must not pass through non-reference data as an id (or the sentinel should be a real color resource). NOTE: probe-collision discipline self-violated once during wave103 — treat wave103 regression flags with skepticism.
+
+cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
+
+cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+- cont.1050 pixel-level correction: the artifact is NOT pure white —
+  sampled (248,255,248) vs CTL surface (229,246,228) — a lighter-green
+  filled RECT, not a mask silhouette. This reframes again: the fill is
+  a real painted rect whose color is wrong (too pale) — candidates:
+  (a) the shape solid attr 2130968864 resolving to the wrong color
+  (surface tint instead of the saturated green 0xff43a047), (b) the
+  correct green fill overlaid by a light elevation/surface tint rect,
+  (c) color_attr failing TYPE_ATTRIBUTE resolution and falling back to
+  a light default. NOTE the mined view bg (treedbg) IS the correct
+  saturated green — so the rect is painted by a DIFFERENT lane than the
+  view bg mining. NEXT EXACT STEP: resolve attr 2130968864 statically
+  in the app theme chain (same probe pattern as colorControlNormal) —
+  if it resolves pale-green, the fill is CORRECT and the visual defect
+  is instead that the oval shape renders as a rectangle (shape=oval
+  geometry ignored host-side) — which would make production match
+  except for the circle shape; if it resolves saturated green, the fill
+  lane is losing the color.
+||||||| ce04a119
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+
+cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
+||||||| ec25d44c
+- cont.1051 colorPrimary resolves CORRECTLY end-to-end: attr 2130968864
+  = colorPrimary -> 0xff43a047 saturated green (static chain proven in
+  ctlbg_attr_resolution_probe). So the pale artifact rect is NOT the
+  icon bg fill using a wrong color — the green is available. Remaining
+  candidates narrowed to two: (a) shape=oval geometry ignored host-side
+  — production's green circle renders as a green RECT — but the
+  artifact is PALE not green, so this alone doesn't explain it;
+  (b) the pale rect is a DIFFERENT overlapping element — most likely
+  the CTL expanded-region surface/scrim showing through where the icon
+  should draw, i.e. the icon bg drawable never paints at all (ripple
+  rest-state flattening deliberately mines nothing — vector.rs
+  drawable_flat_color returns None for ripples — and no other lane
+  paints the content item). (b) is now the leading theory: the fix is
+  to paint the ripple's CONTENT item at rest (the oval shape with its
+  solid green) — the "never mine ripple" rule is correct for the flat-
+  color lane but the shape needs a real render lane. Verify first with
+  a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
+- cont.1052 ripple-content mining LANDED with refined semantics — the
+  unified correct rule pinned by structure probes: a ripple's content
+  item DOES paint at rest in production. Key structural facts: the
+  imageButtonStyle ripple (0x7f08007c) oval is TRANSPARENT white
+  (0x00ffffff — explains why production shows nothing there, and why
+  the original white-box bug was a resolution failure defaulting
+  opaque), while the CTL icon ripple (0x7f08007b) oval solid is
+  ?attr/colorPrimary = 0xff43a047 green. Regression test updated to
+  pin all three: no opaque-white regression, transparent mining, green
+  CTL mining (585+1 green). VISUAL VERIFICATION (kpfn27) MIXED:
+  toolbar back arrow now dark correct; CTL icon region paints a
+  saturated fill for the first time but ORANGE (f57c00 family) not
+  green and square not circle; bottom bar floods orange — UNRESOLVED
+  whether orange flood is wrong or actually closer to production
+  (KeePassDX's entry bottom bar IS amber in production; needs a
+  production reference screenshot to decide). OPEN questions for next
+  cycle: (a) why the CTL fill resolves amber instead of the green the
+  static chain proves — rv.theme in the mining context may not be the
+  app theme, or the item scan picks a different item; (b) shape=oval
+  geometry still renders as rect — the correct fix is a real shape
+  render lane; (c) bottom-bar comparison vs production.
+
+## cont.1053 — oval shape render lane + pseudo-slot collision repair
+
+**Landed**:
+1. `vector::drawable_shape_kind` — reads the shape kind of a drawable's
+   first shape element, descending into ripple content items (skipping
+   mask items). In the dex view info construction, a background whose
+   drawable chain resolves to shape=oval now yields corner_radius -1
+   (circle/stadium) instead of painting a box — direct attack on the
+   square-vs-circle artifact.
+2. Regression probe `ctlbg_shape_is_oval_probe` — proves the CTL icon bg
+   ripple 0x7f08007b content resolves shape kind 1 (oval).
+3. `colorprimary_census_probe` — permanent census of colorPrimary
+   definitions; amber f57c00 IS a legitimate resource (0x7f060411) and
+   multiple themes define distinct primaries, so the amber bottom bar /
+   CTL fill may be CORRECT production behavior (theme-dependent).
+   Verdict on the orange-vs-green question is therefore suspended as
+   likely-correct: KeePassDX's production entry screen bottom bar is
+   amber.
+4. Pseudo-slot collision repair: the other session's P_UA_STRING /
+   P_PREF_KEY (u32::MAX-943/944) collided with view.rs's
+   P_TRANSX/P_TRANSY — renumbered to 990/991. The uniqueness regression
+   test caught it immediately (working as designed).
+
+**Verification kpfn28**: bottom bar amber with white icons (production-
+consistent), row copy/reveal icons now orange-tinted outline glyphs,
+pencil FAB green correct. REMAINING artifact: the CTL icon region still
+shows a small orange SQUARE beside the title — the oval lane may not
+reach it because that icon's background may arrive through a different
+lane (programmatic or layout-attr chain), or its corner radius lane is
+gated on the info construction path. Also new observation: entry row
+icons are thin orange OUTLINES — correct per production.
+
+**Next**: (a) trace whether the CTL icon ImageView's bg goes through
+P_BGRES/attr lane the oval check reads — if it arrives via setBackground
+with a live drawable instance, extend drawable_res_id chase; (b) OTP
+ring draw lane; (c) title baseline metrics; (d) then the heuristic
+deletion sweep.
+||||||| 4b0b67ce
+
+cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
+
+## cont.1054 — generalized corner-radius render lane; CTL square persists
+
+**Landed**: the corner radius render lane was Btn-only — generalized:
+`View.bg_radius` plumbed for every view kind, `draw_view_background`
+uses round-rect/circle when set. ctlbg_shape_is_oval_probe proves the
+static resolution chain (ripple 0x7f08007b content item -> shape=oval).
+Tests: 587+1 dexrt, 29 framework, all green.
+
+**Verification kpfn29: the CTL orange square PERSISTS** — so the radius
+info is not reaching that view at runtime. Hypotheses, cheapest first:
+(a) the CTL icon view's background arrives through `setBackground`
+programmatically or the inflated attr is consumed into a live drawable
+instance whose res-id the chase cannot read — extend the chase or stamp
+P_DRAWABLE_RESID on bg drawable materialization; (b) the square is NOT
+the icon bg at all but the backgroundTint lane painting a separate
+rect — note the layout carries backgroundTint=attr 2130968865 (likely
+colorSecondary/amber) which production applies OVER the circle; our
+mining may be resolving the TINT instead of the ripple content. If (b),
+the orange color is correct-by-design and only the shape is wrong.
+
+**Next**: probe which lane paints the square — contentlane dump at the
+icon view coordinates (x~0-90,y~30-90 in toolbar space), check whether
+P_BGRES or attr background carries the resid on that handle.
+||||||| 22c4fb08
+
+## cont.5495 — SearchView actionView null + Address holder (2026-12-10)
+
+- **actionViewClass framework mint** — `android.widget.SearchView` in
+  menu XML `actionViewClass` failed try_construct_view (framework class
+  not in dex) → getActionView null → setOnQueryTextListener NPE in
+  onCreateOptionsMenu (autostarts, toload family). Host-mint fallback
+  mirroring make_view_named. VERIFIED: autostarts zero uncaught after.
+- **android.location.Address implemented** — full data-holder surface
+  (lat/lon with has-flags, locality/country/admin/feature/postal/
+  thoroughfare round-trips, indexed address lines, locale capture in
+  ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
+  workers. VERIFIED: zero Address stub hits after; app now reaches the
+  known fragment-lane leaf instead.
+
+## cont.1055 — re-frame: the orange square is probably the VECTOR GLYPH, not the bg
+
+Evidence from ctlicon_layout_probe: layout 0x7f0c0024 stacks TWO imageviews
+— (1) amber-icon imageview: background=ripple 2131230843, src=vector
+2131230942 (0x7f0800de), tint attr 2130968872; (2) white-glyph imageview:
+NO background, src=vector 2131230941. The vectors are simple key/line
+paths whose fillColor is WHITE (0xffffffff) — tinted amber by the tint
+attr at draw time.
+
+NEW THEORY: the orange square is the amber vector rendering as a SOLID
+FILLED BOX — either because the vector-path raster lane falls back to a
+bounding-box fill for this drawable, or because the tint lane paints the
+silhouette. This would also explain why the oval bg lane changes nothing
+visible: the bg circle may already render correctly UNDERNEATH the
+opaque square glyph. Test: compare row copy/reveal icons (thin orange
+OUTLINES — correct vector rendering) vs the CTL icon — if the same
+vector pipeline renders both, the difference is in HOW the CTL imageview
+materializes its src (live drawable instance vs bitmap lane).
+
+Verification lane for next cycle: contentlane pixel dump at the CTL icon
+coordinates — a solid amber box with alpha=ff everywhere confirms the
+silhouette-fill theory; then trace why THIS vector loses its path
+geometry (viewport 84x84 with group translate -12,-12 — the negative
+translation may push the path outside the computed bounds, and the lane
+may fall back to a box fill when no pixels land inside).
+
+**The group translateX=-12/translateY=-12 is the smoking gun candidate**:
+the vector's path coordinates are designed for an 84x84 viewport shifted
+by -12; if the rasterizer clips at the origin instead of translating the
+group, nothing renders inside and a fallback box appears.
+
+## cont.1056 — vector raster lane PROVEN INNOCENT; the box is the bg fill lane
+
+`ctl_amber_vector_raster_probe`: render_vector(0x7f0800de) produces a
+24x24 raster with only 4% opaque coverage — a correct sparse key-line
+glyph. The vector pipeline is NOT the source of the orange square.
+Regression assertion pins coverage <= 60%.
+
+Therefore the square IS the background fill lane after all: the bg
+mining resolves a solid amber fill and paints it as a rect because the
+corner-radius chain never fires for this view. Open question narrowed
+to exactly one: does the inflated view's attr map carry "background"
+(or P_BGRES / P_BACKGROUND_DRAWABLE-with-P_BGRES)? The AttributeSet is
+handed to the constructor — whether the constructor emulation copies
+entries into the view HostState::Map decides whether attr_find hits.
+ALSO the shape-kind chase should consult P_BACKGROUND_DRAWABLE's
+P_BGRES stamp (the getBackground materialization path stamps the resid
+on the drawable, not the view).
+
+Also fixed this cycle: the other session's merge left a `|||||||`
+conflict marker + duplicate consts in android.rs (compile-breaking);
+removed, and re-applied the 990/991 renumber since 945-955 are now the
+Address slots. NOTE for the other session's pattern: P_UA_STRING etc.
+keep getting reintroduced at colliding slots by merge resolution — if
+it recurs, the concat-both-sides merge of investigating.md is fine but
+code files need real conflict resolution.
+
+**Next concrete step**: extend the oval lane's bg res chase with the
+P_BACKGROUND_DRAWABLE -> P_BGRES hop, and verify at runtime with a
+contentlane dump whether the radius reaches the CTL icon view.
+
+## cont.1057 — bg-drawable chase extended; white box emerges beside amber square
+
+Landed: the oval lane's bg res chase now consults P_BACKGROUND_DRAWABLE
+-> P_BGRES (the getBackground materialization path). 588+1 green.
+
+Verification kpfn30 MIXED: amber square persists AND a new WHITE
+rectangle is now visible adjacent to it in the toolbar (was invisible
+or absent before). Reading: the white-glyph imageview (no background,
+src=white vector) now paints a white box — meaning the radius/render
+changes altered what shows, or the second imageview's tint lane broke.
+The amber+white pair side by side matches the layout's two stacked
+imageviews: the amber one with ripple bg and the white one without.
+
+Hardening read of the whole thread: the CTL icon area defects are a
+COMPOUND of (a) bg ripple mining painting a box instead of circle, (b)
+vector glyphs rendering as solid boxes in the image-view bitmap lane
+despite the standalone raster lane being proven correct — the image
+view content pipeline must differ from render_vector (scale/bounds
+handling). The next decisive probe: contentlane pixel dump at the icon
+coordinates measuring alpha coverage INSIDE the amber box — if uniform
+ff, the bitmap lane fell back to a silhouette fill; compare with the
+row icons which render sparse.
+
+Cost note: each probe cycle is ~2min; this thread has consumed many.
+Consider prioritizing OTP ring / title baseline / URI degeneracy items
+which may yield faster, then returning here with the contentlane probe.
+
+## cont.1058 — content rasters PROVEN correct at runtime; boxes come from elsewhere
+
+IMGDBG2 runtime census (kpfn31): every deepscan/direct hit for the icon
+pipeline is a correct sparse-size raster — 24x24 dominates (h24 direct
+at depth1/2/7/8 thousands of hits), one stale 96x96 deepscan on
+h16817973 (the known cached-bounds artifact, already documented). NO
+large solid raster is being supplied by the content lane.
+
+Conclusion: the amber square + white box are NOT image content. They
+must be (a) the bg ripple fill mining (amber, painting box despite the
+radius lane — the radius chase may still not reach because the bg on
+these views is set via the XML attr consumed at inflation into a live
+drawable that never went through getBackground materialization), and
+(b) the white box is WIDE-and-short in kpfn30 — not icon-shaped at all
+— candidate: the title textview or a search widget painting a white
+background lane.
+
+NEXT concrete step: TREEDBG the toolbar region in kpfn31-style probe
+and correlate the box rectangles with actual view frames — the white
+box's aspect ratio should identify the owning view immediately. This is
+cheaper than further pixel-lane archaeology.
+||||||| fc9de3b2
+## cont.1035 — ctor_style_ids tint chain REGRESSED toolbar icons (2026-12-11)
+
+- kpfn15: toolbar back/pencil icons became white squares again (kpfn12
+  had them correctly dark) — the ctor_style_ids-based rewrite regressed
+  the previously-working style fallback. Row icons unchanged (white).
+- Suspect: ordering/coverage — ctor_style_ids yields xml_style first
+  but ALSO defStyleAttr-resolved styles (imageButtonStyle family) which
+  may carry tint=white (material icon tint) and now win over the
+  correct 0x7f120141 resolution, or xml_style_id resolves the style
+  attr differently than the old direct path did (old: attr_find("style")
+  raw I32 used as style id directly; new: xml_style_id treats it as
+  attr-ref when type is attr — for 2131886402 type IS style so same —
+  hmm — more likely: style_attr_color overlay_aware path picks the
+  WRONG theme overlay for the multiplied chain).
+- NEXT EXACT STEP: tintfb logging is still in place — run one IMGDBG2
+  probe and diff the tintfb lines for the toolbar handles (h11xxx)
+  against the kpfn10-era correct resolution (3c423aff) to see which
+  style in the chain produces the white. If defStyleAttr-styles poison
+  the chain, restrict tint lookup to the xml style + theme fallback
+  (drop defStyleAttr for tint specifically — real Android only applies
+  defStyle tint inside the constructor's TintTypedArray read, which is
+  narrower than the generic chain).
+||||||| da646ecb
+
+cont.5470: wave80 truth batch — cointrend renders correct dark theme + error-state Retry card: the app runs its network path and handles failure gracefully, but the fetch itself fails (CoinGecko) — network-layer suspect queued for probe (TLS/DNS). alwayson onboarding renders coherently (permission screen with icon/buttons, wide vertical spacing suspect but plausibly correct).
+
+cont.5471: queryIntentActivities implementation design (deferred — large): infrastructure exists (IntentFilterEntry parsed per activity, P_ACTION pseudo on intents, mmap-fast apk inspection). Correct architecture = install-time filter extraction into store metadata (like real packages.xml), not runtime scanning — even mmap-parse costs 5.5s/2155 packages on first boot scan. Runtime path should read small filter files and lazily backfill missing ones. Payoff mainly launcher/share-sheet category; deferred behind smaller evidence-driven fixes.
+- cont.1035 tintfb DECISIVE DATA: toolbar icons resolve xtint=ff3c423a
+  AND their content pixels ARE dark (center=3c423aff) — yet kpfn15
+  shows white squares at those positions. CONCLUSION: the white squares
+  are NOT the content glyphs at all — they are a background/overlay
+  lane artifact painted behind/around the (correctly dark) glyph. The
+  content-tint investigation lane is CLOSED for the toolbar.
+- Row buttons (h16821583/16819948) resolve tint=0xffffffff WHITE from
+  styles 0x7f12013a/0x7f120137 — wrong resolution source: real Android
+  cannot be tinting white-on-light (invisible). Either wrong style in
+  chain or wrong overlay in style_attr_color. NEXT EXACT STEP: dump
+  styles 0x7f120137/13a/13c/141/143/146 names+parents+tint entries
+  (extend copy_button_style_probe into a style-family census), identify
+  which one the row buttons SHOULD use (KeepassDXStyle.ImageButton.
+  Simple=2131886402=0x7f120142 carrying tint=secondary_selector), and
+  trace why the chain picks 137/13a instead — then check whether
+  0x7f120142 is even in their ctor_style_ids output.
+- cont.1035 style census: 137=Fab / 13a=Fab.Special (no own tint, inherit
+  white from material FAB parents — the white-tint tintfb hits were the
+  FABs themselves, CORRECT behavior: white pencil on green). 141=
+  ImageButton.OnSurface tint=?attr (dark — toolbar correct). 142=
+  ImageButton.Simple tint=secondary_selector. 13c=Icon.Entry
+  tint=ref(2131100999) resolving 0xff49454f dark — some row icons DO
+  resolve dark correctly (h16824879/90).
+- REMAINING QUESTION for next cycle: which handles are the on-screen
+  row copy/visibility buttons — correlate treedbg frame positions
+  (x~300-380, y~150-260) with contentlane/tintfb handles. If those
+  handles are absent from tintfb entirely they resolve through the
+  first branch (attr present) — but keys=[] contradicts — or their
+  xml_image_tint never runs because content uses a different lane
+  (compound drawables path — the buttons may be MaterialButtons with
+  compound icons, tinted via a separate lane that xml_image_tint does
+  not cover).
+- imagebutton_style_census pinned as permanent probe test.
+
+## cont.1036 — BREAKTHROUGH: setImageTintList lane implemented, row icons correctly orange (2026-12-11)
+
+- ROOT CAUSE CONFIRMED: the row copy/visibility buttons are tinted
+  programmatically via ImageViewCompat.setImageTintList — a lane ovelo
+  never implemented (calls fell into the stub void). contentlane showed
+  xtint=None dtint=None on the exact on-screen handles (correlated via
+  treedbg frames), proving no other lane existed for them.
+- FIX: setImageTintList/setImageTintMode implemented — resting-state
+  color stored in P_IMAGE_TINT (new slot 0xFFFD_FF5B) and consulted
+  first in tint_image.
+- VISUAL VERIFICATION (docs/evidence/keepassdx-entry-imagetintlist-
+  imagetintlist-kpfn16.png): row copy+visibility icons now render in
+  amber secondary 0xfff57c00 — matching production KeePassDX. Toolbar
+  also changed (circular icon now visible) — the tint application is
+  live everywhere; residual: verify the toolbar pencil/back presence
+  across probe variance.
+- The tint-application half of the kicker directive is now LANDED.
+  Remaining artifact lane: the white-square BACKGROUND overlay at
+  toolbar positions (content proven dark yet squares persist — the
+  overlay lane hunt is the next item).
+- cont.1036 postscript: kpfn16 shows NO white squares at the toolbar
+  either — the "white square overlay lane" theory collapses: the
+  squares were the untinted white glyphs themselves all along (the copy
+  glyph IS a rounded-square shape). The icon-artifact thread is CLOSED
+  pending visual regression checks. Remaining tint gap visible in
+  kpfn16: bottom-bar list/clock icons still white-on-light — likely the
+  same lane applied to bottom navigation ImageViews or a tint chain
+  gap; CheckableImageButton lane (the visibility toggles inside text
+  fields, frame degenerate at 12x96) is the other open piece — their
+  frames measure 12px wide in treedbg (measure degeneracy family).
+- cont.1036 lead for bottom-bar icons: they are MENU items — the menu
+  XML carries iconTint=TYPE_ATTRIBUTE ref 2130968838 (an ?attr reference
+  requiring theme resolution). The menu-item icon lane likely neither
+  resolves the attr-ref tint nor applies it. NEXT EXACT STEP: find where
+  menu items materialize icons (grep setMenuItemIcon/menu item icon lane
+  in guest.rs/menu.rs), implement iconTint resolution via
+  theme_color(vm, 2130968838) per the menu XML attr, verify bottom-bar
+  icons tint dark. Note kpcor.log contentlane is PRE-fix — do not use it
+  for post-fix judgments.
+
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+- cont.1037 analysis: drawable_for_res_pkg creates FRESH host drawables
+  per call (no caching). The bottom-nav disconnect depends on which
+  lane materializes item icons: if dex NavigationBarItemView code runs
+  (getIcon->setImageDrawable) the instance IS shared and tint should
+  apply — since icons stay white, more likely ovelo host-materializes
+  bottom-nav items directly from the menu item's P_IMAGE pseudo (the
+  raw res-id), resolving fresh rasters with no tint. NEXT EXACT STEP:
+  grep how NavigationBar/bottom item views get their P_IMAGE in
+  guest.rs/view materialization; if host-side, the correct fix is to
+  stamp the resolved menu iconTint into a vm-level map keyed by res-id
+  at menu inflation and consult it in xml_image_tint as a final lane
+  (menu icons are the only drawables tinted per-res-id in practice).
+||||||| f6796c00
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
+||||||| 9b635595
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+## cont.1038 — "missing toolbar icons" reframed: ActionMenuView laid out OFF-SCREEN (2026-12-11)
+
+- DECISIVE treedbg fact: ActionMenuView frame varies across dumps —
+  (360,4,720,68) = entirely OFF-SCREEN right of the 360px window vs
+  (175,4,360,60) partially visible. The toolbar-icon "variance" across
+  probes is NOT tint and NOT missing content — it is a LAYOUT
+  degeneracy placing the menu view outside the visible area, with
+  run-to-run nondeterminism in the measure pass. This is the same
+  CL-solver/measure-degeneracy family as the URI wrap and the 12px
+  ratchet — the highest-value shared root.
+- All previous "toolbar icons missing/dark/circle" observations must be
+  re-read through this lens: glyphs render correctly when the layout
+  happens to place them on-screen.
+- NEXT EXACT STEP: trace the ActionMenuView measure: Toolbar
+  measureChildMargins chain — check whether the menu view's measured
+  width collapses (intrinsic icon sizes absent at first measure then
+  memoized) or the CollapsingToolbarLayout positions it by a stale
+  width. TREEDBG frames are parent-relative — verify by comparing the
+  ActionMenuView frame against its MaterialToolbar parent width 360.
+  The fix likely belongs in the same measure-pass scheduling lane as
+  the ratchet fix (cont.1006-1008 family).
+- Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
+  drawable instances (untested visually — queued behind variance work).
+||||||| b40e10cf
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
+||||||| 52ddd50e
+
+cont.5474 host_supers audit — systematic scan of all 173 host-minted descriptors against the host_supers table found 37 unregistered. Most are leaf types never cast to parents; socket streams were the critical exception (cont.5472). Added android.icu/util/TimeZone -> java.util.TimeZone interop chain. Data-driven rule: add entries only where evidence shows a parent cast. Wave85/86 zero-flags (hacs, arabic languagepack) both verified false positives in isolation (4970 colors each) — timing/contention noise family; probe-collision rule reinforced after hacs probe overlapped wave86 start. gmdice canary exact 1158 post socket-stream fix.
+- cont.1038 measurement note: treedbg frames include entries exceeding
+  the 360 logical width (right=656/720) — coordinate spaces may be
+  mixed (parent-relative vs window) or 2x-scale windows exist. Before
+  root-causing measure non-determinism, the frame semantics must be
+  pinned: add a treedbg log of each view's frame in BOTH raw and
+  window-composed coordinates for one probe, or verify whether the
+  window logical width is 360 or 720 in these runs. kprep1 visual:
+  bottom-bar list/clock icons now greyish-visible (getIcon re-stamp
+  plausibly working); toolbar icons absent despite correct-content
+  glyphs — consistent with off-screen layout, not tint.
+||||||| 788749f3
+
+cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction: real apk is ef10a05a…, classes.dex+classes2.dex). Chain anatomy: network bytes arrive fine; Lor.b (coroutine resume) invokes Luk.R = the retrofit/kotlinx converter suspend call; result cast to CoinGeckoSearchTrendingDto passes; Lmr.c iterates getCoins() and per-element check-cast to CoinGeckoSearchTrendingDto$CoinDto fails because elements are Ls71 = a java.util.AbstractMap subclass = the obfuscated kotlinx JsonObject. Diagnosis: the LIST ELEMENT serializer resolves to the JsonElement/JsonObject fallback instead of the generated CoinDto$$serializer — consistent with the serializer(KType) resolution depending on kotlin-reflect machinery that is partially broken (ReflectionFactoryImpl CNFE in clinit, though the catch survives). Root suspect: type-token/serializer resolution path, not the network or the generated bytecode. Next step when picked up: METHDBG probe on the resolution path or testdex repro of kotlinx serializer(Type) fallback behavior. Affects the retrofit+kotlinx compose app family catalog-wide if confirmed.
+- cont.1038 frame semantics pinned: treedbg frames are dex mLeft/mTop/
+  mRight/mBottom + translation — PARENT-relative by Android semantics.
+  Entries exceeding the 360 parent width (menu at left=360, rows at
+  right=656/720) are genuinely degenerate. STRONG HYPOTHESIS: the root
+  measure spec oscillates between 360 logical and 720 physical pixels
+  (the mac window is 720 physical at 2x = 360 logical) — an early
+  measure pass using physical width lays children out for a 720-wide
+  parent, pushing right-aligned content exactly one screen right;
+  later passes correct it, producing the within-probe frame variance.
+  NEXT EXACT STEP: grep where the root/decor measure spec width is
+  derived (surface pixel width vs logical) — MEASDBG-log the spec width
+  for the decor root across one boot; if it changes 720->360 mid-boot
+  the fix is a single consistent logical conversion plus forcing a
+  full re-layout when the width correction lands.
+- cont.1038 follow-up: the logical-vs-physical root measure lane is
+  ALREADY FIXED in main.rs (~3436: w.logical_size() with a comment
+  describing exactly the 2x oscillation). Residual variance therefore
+  comes from elsewhere: (a) early boot passes may run before the window
+  settles at its final size with memoized dex measured-dims lingering;
+  (b) the input script races the async settle — screenshots catch
+  mid-settle states (harness variance, not product bug); (c) a second
+  measure entry point may still feed physical units — audit ALL
+  drive_dex_layout_pass callers plus vm.set_window_size consumers for
+  unit consistency. NEXT: MEASDBG-log win_w at every pass in one boot —
+  if it is constant 360 the variance is downstream of the root spec
+  entirely (dex-side measure memoization or the feedback-loop rate cap
+  freezing mid-settle states — note the 30/s rate limiter can starve
+  late correction passes: probes ending mid-correction would show
+  exactly the observed mixed frames).
+- cont.1038 MEASDBG decisive negative: root measure spec is CONSTANT
+  logical 360x780 across the whole boot (winsize never varies) — the
+  physical/logical oscillation theory is dead. 94 layout passes in one
+  boot. NEW FACT: passes run for THREE different activity contexts
+  (16821830/24321/248 — multiple windows incl. non-current) — variance
+  may be cross-window frame confusion or, more likely, the
+  CollapsingToolbarLayout collapse-state differing with input timing:
+  the menu position in a collapsing header legitimately depends on
+  scroll offset, so input-script timing variance lands different
+  collapse states — harness-side, not product-side. Test next probe:
+  pin scroll state by adding a fling-to-top input step before capture,
+  or compare treedbg MaterialToolbar/CTL frames across probes — if the
+  menu x correlates with CTL height/scroll, variance is explained and
+  the correct fix is harness stabilization (fixed waitidle+settle time),
+  not layout. Rate-limiter starvation (30/s cap) remains a secondary
+  suspect for frozen mid-settle states — measurable by counting passes
+  after the last input event.
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+## cont.1039 — bottom-nav lane verdict: host-side, but menu tint lanes now broadly live (2026-12-11)
+
+- geticon-hit count ZERO — the dex getIcon lane never fires; bottom-nav
+  icons are host-materialized. The getIcon re-stamp is dead code in
+  practice (harmless; keep for correctness).
+- HOWEVER contentlane post-fix shows the res-id keyed menu_icon_tints
+  lane IS applying broadly: multiple ImageViews resolve xtint=
+  ff49454f/ff3c423a dark greys. One bottom candidate (src
+  I32(2131231029)) has xtint=None — that item's menu entry may lack
+  iconTint (per-item attr, not bar-wide). Verify in the menu XML:
+  dump all items of the bottom nav menu res with their iconTint attrs
+  (extend menu probe) — if some items genuinely lack iconTint, their
+  correct color comes from the BottomNavigationView's own
+  itemIconTintList XML attr (a view-level tint lane not yet consulted).
+  NEXT EXACT STEP: probe the bottom navigation view XML for
+  itemIconTintList/itemIconTint attrs and implement view-level lane.
+- Toolbar variance reframe stands: collapse-state/input timing.
+||||||| f462ea7c
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
+||||||| a7b2a050
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+- cont.1039 VISUAL VERIFICATION (kpfn21): bottom-bar list icon now
+  renders DARK grey (style lane works end-to-end: xml-inflated
+  ToolbarAction child views DO carry their attrs — keys=[] does not
+  apply to them). Clock icon (plain ImageView, no style/tint anywhere
+  in XML) still white — its production tint must be applied by dex code
+  in ToolbarAction bind; xtint=None only reflects xml_image_tint, not
+  the P_IMAGE_TINT lane — verify by logging whether setImageTintList
+  fires for that view (add a hit log to the lane) OR whether
+  setColorFilter on its drawable fires — if neither fires, production
+  tint source is the ToolbarAction constructor reading custom attrs
+  (tintColor etc.) — probe the ToolbarAction layout root attrs next.
+  Everything else stable: rows amber, FABs correct, bottom list dark.
+||||||| f7a64e46
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+
+cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
+||||||| 15df59c8
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+- cont.1040 measure-degeneracy breakthrough evidence (kpraw.log):
+  translations are ZERO everywhere — the off-screen menu positions are
+  genuine layout positions, not animation offsets. Temporal pattern:
+  menus start CORRECT (x right-aligned at 360) for the first ~4000
+  treedbg lines, then transition to DEGENERATE (right-aligned at 720)
+  mid-probe and stick. Degenerate-state tree anatomy (line 10196+):
+  MaterialToolbar frame correct (0,0,360,64) yet children positioned in
+  a 720-wide coordinate space: title MaterialTextView (143,19,455,45),
+  spacer View at x=455, ActionMenuView (360,32,720,96). Simultaneously
+  the content ConstraintLayout degenerates narrow: MaterialCardView
+  width 124 instead of ~328. Both symptoms = width-space confusion in
+  the SAME pass family (the 2x physical/logical unit leak signature),
+  but MEASDBG previously proved root specs constant logical 360x780 —
+  so the 720-unit leak enters INSIDE the guest measure chain, not at
+  the root. Probeable candidates: (a) a child measure spec constructed
+  guest-side from DisplayMetrics widthPixels (which lane? widthPixels
+  serves vm.window_size logical — but the 411x891 FALLBACK lane at
+  view.rs:29191-29202 could fire if window_size not yet set, and 411
+  dp x 2x density... no — 720 literally); (b) fitsSystemWindows/inset
+  math in the decor chain; (c) NestedScrollView/CL child measure spec
+  construction degeneracy (same family as the URI overlap). NEXT EXACT
+  STEP: grep how MeasureSpec.getSize/makeMeasureSpec are implemented
+  host-side — a broken getSize bit-mask (e.g. failing to mask mode
+  bits, or sign extension) would corrupt EVERY child spec in exactly
+  this intermittent way — verify the bit math first, it is the cheapest
+  common-root candidate and testable in a unit test without a probe.
+||||||| 1bbe38a7
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+
+cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
+||||||| 3b554361
+
+cont.5479 wave90-91 logscan harvest triage — per-app exception signatures now yield one leaf per wave cycle. Queue by catalog impact: (1) ethereumwidget PreferenceActivity.addPreferencesFromResource unresolved — the ACTIVITY-level variant missing while the fragment-level capture exists (preference_fragment_view); wiring needs activity-path materialization, deferred as medium-cost; (2) teapod ktor ByteBufferChannel.writeAsMuchAsPossible require failure — java.nio ByteBuffer invariant leaf affecting ktor client apps, needs ktor source pin; (3) conceal Boolean.booleanValue null receiver — unboxing-null family; (4) mightyalarmclock Context.getDataDir null receiver inside DeskClockApplication.a — upstream context provisioning; (5) viewcarousel Fragment.performCreate receives ExternalSyntheticLambda as Bundle — argument/register mapping suspect, fragment-lane adjacent; (6) IonLauncher org.json structure mismatch via ObjectInputStream; (7) debitum NavHostFragment null — fragment lane; (8) moredays XmlBlock class.missing — survivable, app catches.
+
+cont.5480 ca.leradar.app flagship evidence (wave92, 51877 colors) — full complex compose/material news app rendering with network-loaded real data: photo header, radio player card, weather chips, 1244-article feed, filter chips, article cards with images, bottom nav. The socket-stream + gson + TLS chain fixes compound: network-to-render pipeline works end-to-end for real data apps. jsonlist verification: uncaught NoSuchMethodException eliminated post-hierarchy-fix (renders 133 = file-picker-depth leaf remains, lane work).
+
+cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unconditionally, so apps bundling java-style zip-entry resources (properties/config in the apk root paths) NPE'd on url.openStream (androbd EcuConversions). Implemented the real lookup: same relative-to-class resolution as getResourceAsStream, zip-entry existence check, and a jar:file:<apk>!<entry> URL minted as java.net.URL — with jar:file support added to url_input_stream. qqnotifyevo verification: createDeviceProtectedStorageContext crash eliminated (105 colors render — minimal but alive).
+- cont.1041 cmsdbg NEGATIVE result: zero getChildMeasureSpec expansion
+  anomalies across a full probe — the host child-spec packing is
+  innocent at runtime too (already unit-pinned). The unconstrained
+  title measure (135 -> 312 wide transition) therefore originates in
+  GUEST-side measure math: Toolbar.measureChildCollapseMargins reading
+  margin/padding/LP fields, or resolveSize/getDefaultSize folding.
+  Correct-vs-degenerate comparison pinned: same MaterialTextView
+  h25476 measures (143,19,278,45) correct vs (143,19,455,45)
+  degenerate — the title itself grows unconstrained; both states appear
+  within ONE probe, correct first then degenerate sticking. Open
+  question: whether correct-period samples belong to a different
+  activity/screen (handles recycle across activities) — if the ENTRY
+  screen toolbar is deterministically degenerate, this is not
+  nondeterminism at all but a deterministic CTL/Toolbar measure bug on
+  that screen, and the "variance" across probes was the input-timing
+  of which screen was captured. NEXT EXACT STEPS in order: (a) probe
+  with no input script at all and dump the unlock-screen menu position
+  — isolates screen provenance; (b) log resolveSize calls whose result
+  exceeds the spec size (same anomaly lens, one level down); (c) read
+  Toolbar measureChildCollapseMargins LP/margin extraction — the
+  lp_width lane for menu children added programmatically by androidx.
+||||||| fbaaab71
+
+cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
+- cont.1042 DETERMINISM evidence — 3 independent same-script probes
+  (kpraw, kpdet1, kpdet2) show IDENTICAL distribution shape: unlock
+  screen menu always correct (228,4,360,60); entry screen oscillates
+  with degenerate (360,32,720,96) dominant ~75% and correct
+  (159-183,4,360,60) interleaved — det2 even alternates correct/degen
+  in the final passes. So: NOT probe-to-probe randomness; a per-pass
+  fixpoint instability on the entry screen, reproducible in structure.
+  Separately proven: the (360,4,720,784) full-height degenerate menus
+  belong exclusively to the INVISIBLE ToolbarSpecial search toolbar
+  (pvis=0) — irrelevant to rendering, though itself a measure bug.
+  Anatomy of the two states: correct menu y=4 h=56-60 (collapsed
+  toolbar band 0-64); degenerate menu y=32 h=64 — positioned in the
+  EXPANDED CTL coordinate space. Degenerate menu width exactly 360 =
+  the AT_MOST bound — consistent with LinearLayout weight-expansion
+  filling the offer, i.e. the menu's children sometimes measure with
+  expanding LP (width=0+weight) instead of wrap. HYPOTHESIS (next to
+  falsify): the pass-to-pass flip is the CTL collapse-state machine
+  itself — expanded-state passes measure the toolbar/menu in expanded
+  coordinates, collapsed passes in pinned ones, and the collapse state
+  never converges because the content height feedback loop (NSV
+  content 350 vs frame 668) keeps flipping it. NEXT EXACT STEP: probe
+  with MSRDBG extended to CollapsingToolbarLayout+AppBarLayout drives
+  and correlate pass-level collapse state with menu positions; if
+  confirmed, the fix is in the CTL collapse convergence (same family
+  as the RV/NSV measure feedback loop the 30/s rate-limiter papered
+  over), not in the menu measure at all.
+||||||| c8e8f612
+
+cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+- cont.1044 LANDED — measure instability root cause found and fixed:
+  the interop-redrive lane fired for ANY zero-framed classic view
+  inside a dex parent, re-measuring it with EXACTLY full-extent specs
+  outside the parent's own measure pass and destabilizing the whole
+  tree fixpoint. Evidence: identical kplean probes — unscoped lane
+  ~25% correct menu positions (360,32,720,96 degenerate dominant),
+  OVELO_INTEROP_REDRIVE=0 85/86 correct, scoped lane 92/93 correct and
+  the 720-space positions entirely GONE (kpfix1). Fix: eligibility
+  scoped to genuine interop bridges (viewinterop/FragmentContainer)
+  per the lane's original intent; classic zero-framed containers never
+  redriven. Regression assertions added to
+  viewinterop_containers_are_interop_redrive_eligible. NOTE the
+  residual (360,4,360,60) zero-width menu frame: transient pass where
+  the menu has no items yet — benign, not the degeneracy. Toolbar
+  determinism item (1) of the queue is thereby CLOSED modulo the
+  3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
+  and screenshot verification.
+||||||| be7b0e35
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+
+cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
+||||||| b2ef4afe
+
+cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+- cont.1046 LANDED — framework-attr resolution fallback: appcompat's
+  colorControlNormal chains to framework attr android:textColorSecondary
+  (0x01010038) which is never in the app arsc; resolve_ref_color
+  dead-ended on the `?` in its style_item loop, so menu iconTint never
+  resolved. Fix: res::framework_attr_color table (mirrors the view.rs
+  fw_color lane) + resolve_ref_color falls back to it when the theme
+  walk misses. Regression test
+  controlnormal_resolves_through_framework_attr_fallback green (581+1
+  total). VERIFICATION STATUS: kpfn23/24 screenshots — the menu icons
+  still render whitish; menu positions all correct (kpfn24 histogram
+  clean, items present). So the white-glyph appearance is NOT (only)
+  the iconTint resolution — either the menu-item icons tint through a
+  different lane, or the correct dark tint is being applied but the
+  glyphs render as the white-vector raster beneath (the white-square
+  artifact family resurfacing now that positions are stable). NEXT
+  EXACT STEP: IMGDBG2 contentlane probe on the now-stable tree —
+  xtint/dtint for the ActionMenuItemView icons specifically; if xtint
+  resolves 0x8a000000 yet the pixels render white, the defect is in
+  the tint_image application lane for menu drawables, not resolution.
+||||||| d9ab6359
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+
+cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
+||||||| 304a8b09
+
+cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
+- cont.1046b LANDED — menu item icon tint end-to-end: contentlane now
+  shows ActionMenuItemView xtint=Some(ff49454f) with correctly tinted
+  dark pixels (center=49454fff, kpcl3). Chain: menu inflate stamps
+  vm.menu_icon_tints keyed by icon res-id; drawables now record their
+  source res-id (P_DRAWABLE_RESID pseudo, stamped in the new
+  drawable_for_res_pkg wrapper); xml_image_tint's terminal lane chases
+  Ref-valued images through it. Before/after: kpfn24 (white glyphs) vs
+  kpfn26 (dark-tinted icons, though sparse). RESIDUAL: the white square
+  artifact at the title's left persists, and menu item population is
+  sparse in some captures — next targets: (a) white-square artifact
+  identity (now reproducible against a stable tree), (b) whether the
+  sparse menu items are harness timing or a menu-inflation gap.
+- cont.1047 white-square artifact IDENTIFIED by coordinate correlation:
+  the square sits at logical x 156-204 y 76-124 — exactly matching the
+  two overlapping AppCompatImageViews (h25331/h25351, same frame) inside
+  the CTL expanded-region FrameLayout from the kpraw treedbg. These are
+  the entry-icon image views: the artifact is the entry icon rendering
+  as a white box (or a white placeholder duplicate overlapping the real
+  icon). TWO identical-frame ImageViews is itself suspicious — one may
+  be a placeholder that should be hidden once the real icon loads, or
+  the entry icon bitmap never arrives (dex async icon factory). NEXT
+  EXACT STEP: IMGDBG2 contentlane on those exact handles — if src is
+  Ref-null/empty or the bitmap is a white raster, trace which dex lane
+  should have loaded the entry icon (IconFactory/drawable zip); if one
+  is a placeholder, its visibility is a dex-state defect.
+- cont.1048 white-square DECOMPOSED (kpicon probe): the CTL icon region
+  holds TWO overlapping imageviews by design — h-x src 2131230941 tinted
+  WHITE (xtint=ffffffff, the foreground glyph) and h-y src 2131230942
+  tinted amber/green with a GREEN bg color (0xff43a047) — production
+  renders a white glyph inside a green circle. The tint lanes are
+  CORRECT for both. The actual visual defect: the solid white square is
+  the green-circle BACKGROUND not rendering (treedbg bgd=- no bitmap;
+  the bg color fill lane either not painting or painting white), so the
+  white glyph floats on the pale CTL surface — and/or a solid white
+  backing view. NOTE the glyph opaq is sparse (27/576) — the solid
+  square canNOT be the glyph itself; it is a filled rect. NEXT EXACT
+  STEP: check how the CTL icon background drawable inflates — the green
+  bg is likely a shape drawable (rounded/circle) whose fill color lane
+  fails to paint host-side (the shape-fill family — same lens as the
+  96x96 silhouette); verify by dumping what bg drawable res the layout
+  assigns to the green-backed imageview and whether shape-fill colors
+  render at all in the host mirror (fossify shapes DO render — so the
+  defect is specific to this drawable's construction — circle shape or
+  inset/ripple wrapper).
+||||||| 3d4983b0
+
+cont.5488 legacy PreferenceActivity category UNLOCKED — activity-level addPreferencesFromResource was unresolved (the fragment-level capture existed but no activity wiring). Implemented: xml capture on the activity, immediate materialization through the same preference_fragment_view tree builder, plus findPreference answering keyed host Preference objects and listener/summary no-op arms. ethereumwidget verified: full settings screen renders (309 colors) — Refresh Interval/Exchange/Currency rows with switch states from defaults, zero exceptions. openwith.floss regression CONFIRMED REAL at 40s-class probe (3792->201 reproduces) — investigation pending.
+
+cont.5489 openwith.floss regression anatomy — CollapsingToolbarLayout.setTitle NPEs because the material-library CollapsingTextHelper field is null: the dex constructor that initializes it never ran for the inflated instance. Constructor-binding/inflation lane evidence (custom-view constructor execution). Crash is pre-existing in wave102 binary (predates the preference-activity fix); the 3792-best predates the regression introduction. Bisect deferred as cross-lane.
+
+cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources.NotFoundException 0xde000000 inside CollapsingTextHelper.<init> — 0xde000000 is OUR OWN textColorPrimary sentinel default (0x1c TYPE_INT_COLOR, view.rs 13706). The value leaks into a resource-id path: either TypedArray.getResourceId answers raw color data, or getColorStateList treats a color int as a res id. The constructor dies partway -> helper field null -> setTitle NPE. Fix direction: getResourceId must not pass through non-reference data as an id (or the sentinel should be a real color resource). NOTE: probe-collision discipline self-violated once during wave103 — treat wave103 regression flags with skepticism.
+
+cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
+
+cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+- cont.1050 pixel-level correction: the artifact is NOT pure white —
+  sampled (248,255,248) vs CTL surface (229,246,228) — a lighter-green
+  filled RECT, not a mask silhouette. This reframes again: the fill is
+  a real painted rect whose color is wrong (too pale) — candidates:
+  (a) the shape solid attr 2130968864 resolving to the wrong color
+  (surface tint instead of the saturated green 0xff43a047), (b) the
+  correct green fill overlaid by a light elevation/surface tint rect,
+  (c) color_attr failing TYPE_ATTRIBUTE resolution and falling back to
+  a light default. NOTE the mined view bg (treedbg) IS the correct
+  saturated green — so the rect is painted by a DIFFERENT lane than the
+  view bg mining. NEXT EXACT STEP: resolve attr 2130968864 statically
+  in the app theme chain (same probe pattern as colorControlNormal) —
+  if it resolves pale-green, the fill is CORRECT and the visual defect
+  is instead that the oval shape renders as a rectangle (shape=oval
+  geometry ignored host-side) — which would make production match
+  except for the circle shape; if it resolves saturated green, the fill
+  lane is losing the color.
+||||||| ce04a119
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+
+cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
+||||||| ec25d44c
+- cont.1051 colorPrimary resolves CORRECTLY end-to-end: attr 2130968864
+  = colorPrimary -> 0xff43a047 saturated green (static chain proven in
+  ctlbg_attr_resolution_probe). So the pale artifact rect is NOT the
+  icon bg fill using a wrong color — the green is available. Remaining
+  candidates narrowed to two: (a) shape=oval geometry ignored host-side
+  — production's green circle renders as a green RECT — but the
+  artifact is PALE not green, so this alone doesn't explain it;
+  (b) the pale rect is a DIFFERENT overlapping element — most likely
+  the CTL expanded-region surface/scrim showing through where the icon
+  should draw, i.e. the icon bg drawable never paints at all (ripple
+  rest-state flattening deliberately mines nothing — vector.rs
+  drawable_flat_color returns None for ripples — and no other lane
+  paints the content item). (b) is now the leading theory: the fix is
+  to paint the ripple's CONTENT item at rest (the oval shape with its
+  solid green) — the "never mine ripple" rule is correct for the flat-
+  color lane but the shape needs a real render lane. Verify first with
+  a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
+- cont.1052 ripple-content mining LANDED with refined semantics — the
+  unified correct rule pinned by structure probes: a ripple's content
+  item DOES paint at rest in production. Key structural facts: the
+  imageButtonStyle ripple (0x7f08007c) oval is TRANSPARENT white
+  (0x00ffffff — explains why production shows nothing there, and why
+  the original white-box bug was a resolution failure defaulting
+  opaque), while the CTL icon ripple (0x7f08007b) oval solid is
+  ?attr/colorPrimary = 0xff43a047 green. Regression test updated to
+  pin all three: no opaque-white regression, transparent mining, green
+  CTL mining (585+1 green). VISUAL VERIFICATION (kpfn27) MIXED:
+  toolbar back arrow now dark correct; CTL icon region paints a
+  saturated fill for the first time but ORANGE (f57c00 family) not
+  green and square not circle; bottom bar floods orange — UNRESOLVED
+  whether orange flood is wrong or actually closer to production
+  (KeePassDX's entry bottom bar IS amber in production; needs a
+  production reference screenshot to decide). OPEN questions for next
+  cycle: (a) why the CTL fill resolves amber instead of the green the
+  static chain proves — rv.theme in the mining context may not be the
+  app theme, or the item scan picks a different item; (b) shape=oval
+  geometry still renders as rect — the correct fix is a real shape
+  render lane; (c) bottom-bar comparison vs production.
+
+## cont.1053 — oval shape render lane + pseudo-slot collision repair
+
+**Landed**:
+1. `vector::drawable_shape_kind` — reads the shape kind of a drawable's
+   first shape element, descending into ripple content items (skipping
+   mask items). In the dex view info construction, a background whose
+   drawable chain resolves to shape=oval now yields corner_radius -1
+   (circle/stadium) instead of painting a box — direct attack on the
+   square-vs-circle artifact.
+2. Regression probe `ctlbg_shape_is_oval_probe` — proves the CTL icon bg
+   ripple 0x7f08007b content resolves shape kind 1 (oval).
+3. `colorprimary_census_probe` — permanent census of colorPrimary
+   definitions; amber f57c00 IS a legitimate resource (0x7f060411) and
+   multiple themes define distinct primaries, so the amber bottom bar /
+   CTL fill may be CORRECT production behavior (theme-dependent).
+   Verdict on the orange-vs-green question is therefore suspended as
+   likely-correct: KeePassDX's production entry screen bottom bar is
+   amber.
+4. Pseudo-slot collision repair: the other session's P_UA_STRING /
+   P_PREF_KEY (u32::MAX-943/944) collided with view.rs's
+   P_TRANSX/P_TRANSY — renumbered to 990/991. The uniqueness regression
+   test caught it immediately (working as designed).
+
+**Verification kpfn28**: bottom bar amber with white icons (production-
+consistent), row copy/reveal icons now orange-tinted outline glyphs,
+pencil FAB green correct. REMAINING artifact: the CTL icon region still
+shows a small orange SQUARE beside the title — the oval lane may not
+reach it because that icon's background may arrive through a different
+lane (programmatic or layout-attr chain), or its corner radius lane is
+gated on the info construction path. Also new observation: entry row
+icons are thin orange OUTLINES — correct per production.
+
+**Next**: (a) trace whether the CTL icon ImageView's bg goes through
+P_BGRES/attr lane the oval check reads — if it arrives via setBackground
+with a live drawable instance, extend drawable_res_id chase; (b) OTP
+ring draw lane; (c) title baseline metrics; (d) then the heuristic
+deletion sweep.
+||||||| 4b0b67ce
+
+cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
+
+## cont.1054 — generalized corner-radius render lane; CTL square persists
+
+**Landed**: the corner radius render lane was Btn-only — generalized:
+`View.bg_radius` plumbed for every view kind, `draw_view_background`
+uses round-rect/circle when set. ctlbg_shape_is_oval_probe proves the
+static resolution chain (ripple 0x7f08007b content item -> shape=oval).
+Tests: 587+1 dexrt, 29 framework, all green.
+
+**Verification kpfn29: the CTL orange square PERSISTS** — so the radius
+info is not reaching that view at runtime. Hypotheses, cheapest first:
+(a) the CTL icon view's background arrives through `setBackground`
+programmatically or the inflated attr is consumed into a live drawable
+instance whose res-id the chase cannot read — extend the chase or stamp
+P_DRAWABLE_RESID on bg drawable materialization; (b) the square is NOT
+the icon bg at all but the backgroundTint lane painting a separate
+rect — note the layout carries backgroundTint=attr 2130968865 (likely
+colorSecondary/amber) which production applies OVER the circle; our
+mining may be resolving the TINT instead of the ripple content. If (b),
+the orange color is correct-by-design and only the shape is wrong.
+
+**Next**: probe which lane paints the square — contentlane dump at the
+icon view coordinates (x~0-90,y~30-90 in toolbar space), check whether
+P_BGRES or attr background carries the resid on that handle.
+||||||| 22c4fb08
+
+## cont.5495 — SearchView actionView null + Address holder (2026-12-10)
+
+- **actionViewClass framework mint** — `android.widget.SearchView` in
+  menu XML `actionViewClass` failed try_construct_view (framework class
+  not in dex) → getActionView null → setOnQueryTextListener NPE in
+  onCreateOptionsMenu (autostarts, toload family). Host-mint fallback
+  mirroring make_view_named. VERIFIED: autostarts zero uncaught after.
+- **android.location.Address implemented** — full data-holder surface
+  (lat/lon with has-flags, locality/country/admin/feature/postal/
+  thoroughfare round-trips, indexed address lines, locale capture in
+  ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
+  workers. VERIFIED: zero Address stub hits after; app now reaches the
+  known fragment-lane leaf instead.
+
+## cont.1055 — re-frame: the orange square is probably the VECTOR GLYPH, not the bg
+
+Evidence from ctlicon_layout_probe: layout 0x7f0c0024 stacks TWO imageviews
+— (1) amber-icon imageview: background=ripple 2131230843, src=vector
+2131230942 (0x7f0800de), tint attr 2130968872; (2) white-glyph imageview:
+NO background, src=vector 2131230941. The vectors are simple key/line
+paths whose fillColor is WHITE (0xffffffff) — tinted amber by the tint
+attr at draw time.
+
+NEW THEORY: the orange square is the amber vector rendering as a SOLID
+FILLED BOX — either because the vector-path raster lane falls back to a
+bounding-box fill for this drawable, or because the tint lane paints the
+silhouette. This would also explain why the oval bg lane changes nothing
+visible: the bg circle may already render correctly UNDERNEATH the
+opaque square glyph. Test: compare row copy/reveal icons (thin orange
+OUTLINES — correct vector rendering) vs the CTL icon — if the same
+vector pipeline renders both, the difference is in HOW the CTL imageview
+materializes its src (live drawable instance vs bitmap lane).
+
+Verification lane for next cycle: contentlane pixel dump at the CTL icon
+coordinates — a solid amber box with alpha=ff everywhere confirms the
+silhouette-fill theory; then trace why THIS vector loses its path
+geometry (viewport 84x84 with group translate -12,-12 — the negative
+translation may push the path outside the computed bounds, and the lane
+may fall back to a box fill when no pixels land inside).
+
+**The group translateX=-12/translateY=-12 is the smoking gun candidate**:
+the vector's path coordinates are designed for an 84x84 viewport shifted
+by -12; if the rasterizer clips at the origin instead of translating the
+group, nothing renders inside and a fallback box appears.
+
+## cont.1056 — vector raster lane PROVEN INNOCENT; the box is the bg fill lane
+
+`ctl_amber_vector_raster_probe`: render_vector(0x7f0800de) produces a
+24x24 raster with only 4% opaque coverage — a correct sparse key-line
+glyph. The vector pipeline is NOT the source of the orange square.
+Regression assertion pins coverage <= 60%.
+
+Therefore the square IS the background fill lane after all: the bg
+mining resolves a solid amber fill and paints it as a rect because the
+corner-radius chain never fires for this view. Open question narrowed
+to exactly one: does the inflated view's attr map carry "background"
+(or P_BGRES / P_BACKGROUND_DRAWABLE-with-P_BGRES)? The AttributeSet is
+handed to the constructor — whether the constructor emulation copies
+entries into the view HostState::Map decides whether attr_find hits.
+ALSO the shape-kind chase should consult P_BACKGROUND_DRAWABLE's
+P_BGRES stamp (the getBackground materialization path stamps the resid
+on the drawable, not the view).
+
+Also fixed this cycle: the other session's merge left a `|||||||`
+conflict marker + duplicate consts in android.rs (compile-breaking);
+removed, and re-applied the 990/991 renumber since 945-955 are now the
+Address slots. NOTE for the other session's pattern: P_UA_STRING etc.
+keep getting reintroduced at colliding slots by merge resolution — if
+it recurs, the concat-both-sides merge of investigating.md is fine but
+code files need real conflict resolution.
+
+**Next concrete step**: extend the oval lane's bg res chase with the
+P_BACKGROUND_DRAWABLE -> P_BGRES hop, and verify at runtime with a
+contentlane dump whether the radius reaches the CTL icon view.
+
+## cont.1057 — bg-drawable chase extended; white box emerges beside amber square
+
+Landed: the oval lane's bg res chase now consults P_BACKGROUND_DRAWABLE
+-> P_BGRES (the getBackground materialization path). 588+1 green.
+
+Verification kpfn30 MIXED: amber square persists AND a new WHITE
+rectangle is now visible adjacent to it in the toolbar (was invisible
+or absent before). Reading: the white-glyph imageview (no background,
+src=white vector) now paints a white box — meaning the radius/render
+changes altered what shows, or the second imageview's tint lane broke.
+The amber+white pair side by side matches the layout's two stacked
+imageviews: the amber one with ripple bg and the white one without.
+
+Hardening read of the whole thread: the CTL icon area defects are a
+COMPOUND of (a) bg ripple mining painting a box instead of circle, (b)
+vector glyphs rendering as solid boxes in the image-view bitmap lane
+despite the standalone raster lane being proven correct — the image
+view content pipeline must differ from render_vector (scale/bounds
+handling). The next decisive probe: contentlane pixel dump at the icon
+coordinates measuring alpha coverage INSIDE the amber box — if uniform
+ff, the bitmap lane fell back to a silhouette fill; compare with the
+row icons which render sparse.
+
+Cost note: each probe cycle is ~2min; this thread has consumed many.
+Consider prioritizing OTP ring / title baseline / URI degeneracy items
+which may yield faster, then returning here with the contentlane probe.
+- upgradeall 532→0 verdict: 40s re-probe renders 287 — network-heavy
+  slow-populating updater, timing-variant not a regression. Watchlist.
+- appshelf isolated re-probe: lifecycle completes (onCreate+onPostCreate)
+  with zero exceptions but NO WINDOW EVER APPEARS — composition-lane
+  surface-creation failure, evidence handed off. (Earlier no-capture
+  was my probe using the wrong package name — io.github.xtratter.appshelf.)
+- Font/FontFamily/CustomFallbackBuilder chain implemented — degenerate
+  object-graph plumbing feeding the existing default-typeface fallback
+  (3 apps/wave in stubmine). Weight/slant config dropped by design.
+- Merge-artifact incident: diff3-style ||||||| markers survived the old
+  stripper and broke main's compile; parallel-lane pushed uncompilable
+  view.rs once. mergestrip.py now diff3-aware; pseudo-slot keyspace is
+  SHARED across modules — P_ADDR renumbered to collision-free 1113-1123,
+  uniqueness test passes.
+
+## cont.1059 — DECISIVE: correct color is GREEN; runtime amber is a resolution bug
+
+TREEDBG kpfn32 settles ownership: the amber square IS the CTL icon
+AppCompatImageView's bg — treedbg shows `bg=-0xa8400` (=0xfff57c00
+amber) on exactly that view. The white wide box: MaterialToolbar itself
+carries `bg=0xffffff` — if that is 0x00ffffff transparent it is a
+no-op, but if the alpha is being dropped in the paint lane it explains
+the white slab (CHECK: print full u32 in treedbg, currently signed
+decimal-ish formatting hides the alpha byte).
+
+`bgtint_attr_resolution_probe`: backgroundTint attr = colorPrimaryContainer,
+chain resolves cleanly to **0xff43a047 GREEN** — the production design
+is a GREEN circle. The static mining of the ripple content also yields
+the same green (ripple_background_never_mines_flat_color asserts it).
+Yet the runtime view carries amber. Since both static lanes agree on
+green, the runtime divergence must be in the RUNTIME THEME used for
+resolution (rv.theme / vm.theme_id not being the app theme 0x7f120146)
+or in a different lane writing bg (backgroundTint applied as a flat
+replacement rather than a tint over the ripple).
+
+NEXT concrete steps, in order:
+1. treedbg bg field must print the full u32 hex including alpha —
+   fix the formatter so transparent-vs-opaque white is decidable.
+2. runtime probe: log the theme id used when the CTL icon bg resolves
+   (THEMEDBG or a one-off eprintln in the mining lane gated on the res
+   id 0x7f08007b) — compare with 0x7f120146.
+3. If theme correct and still amber: instrument which lane writes the
+   bg (bgwrite flag exists) for that view handle.
+
+## cont.1060 — contradiction isolated: green at construction, amber in treedbg
+
+Color decode table (treedbg/bgdbg signed ints):
+- bgdbg CTL icon h28104 bg_color = -12345273 = **0xff43a047 GREEN** — the
+  construction-time resolution is CORRECT (matches backgroundTint
+  colorPrimaryContainer chain).
+- treedbg same view family bg = -689152 = **0xfff57c00 AMBER**.
+- MaterialToolbar bg = -1706268 = 0xffe5f6e4 pale green (NOT white —
+  so the pale wash is by-design surface tint; the white slab remains
+  unattributed but is NOT the toolbar bg).
+
+CONCLUSION: the bg is resolved correctly at info-construction time but
+becomes amber by the time treedbg reads it — something REWRITES the bg
+at runtime after construction. Prime suspect: KeePassDX applies its
+theme programmatically (setBackgroundTintList / setColorFilter on the
+icon or a dex-side tint pass) and our MULTIPLY-tint lane
+(P_DRAW_CFILTER) or the backgroundTint lane then repaints — the amber
+is colorSecondary, exactly what a theme engine would apply. If so the
+amber may actually be CORRECT production behavior after all — the
+app's real entry screen in the default theme needs a production
+reference to settle. What remains certainly wrong regardless of color:
+the SHAPE (box not circle) since the radius lane provably resolves
+shape=oval statically yet the paint is square.
+
+Cheapest next verification: screenshot the REAL KeePassDX entry screen
+from the web/docs as a production reference (deferred earlier — the
+keepassdx.com screenshots 404'd; try the F-Droid listing or GitHub
+README assets instead). Then attack the shape lane with a contentlane
+dump of the exact icon view rect.
+
+## cont.1061 — production reference secured; unified silhouette-box theory
+
+Fetched the F-Droid production screenshots (committed under
+docs/evidence/production-keepassdx-*-fdroid.png). DECISIVE design truth
+from the unlock screen: the app icon inside the circle is a WHITE KEY
+plus an AMBER DIAGONAL SLASH — the amber 0xfff57c00 is a legitimate
+design color OF THE GLYPH, not a theme misresolution. The circle
+behind it is GREEN.
+
+UNIFIED THEORY fitting every observation: the CTL layout stacks the
+white-key vector (0x7f0800dd) and the amber-slash vector (0x7f0800de)
+in two imageviews; BOTH render as solid silhouette-filled boxes in
+production-ovelo — the amber square and the white box side by side in
+kpfn30 ARE those two glyphs. The green circle bg is correct but hidden
+under the boxes. The standalone raster lane is proven correct (4%
+sparse) — so the boxy rasterization happens in the lane that feeds the
+image view at runtime: the dex-side VectorDrawableCompat.draw() caching
+into a canvas-backed bitmap (the 96x96 deepscan artifact!). The vector
+draw path issues CanvasOp::Path — the drawPath recording exists in
+gfx.rs — so the bug is in how those path ops REPLAY into the cached
+bitmap host-side: likely the path fill rasterizes the bounds instead
+of the path geometry (or falls back to a bounds fill when fill_type /
+transform is unsupported). THE 96x96 SILHOUETTE AND THE CTL BOXES ARE
+THE SAME BUG.
+
+NEXT concrete step: find the host replay of CanvasOp::Path into
+bitmaps (framework canvas/bitmap composite lane) and check whether
+fill uses path geometry or the bounding rect; reproduce with a minimal
+unit rasterizer test (triangle path inside a canvas bitmap — assert
+corner pixels transparent).
+
+## cont.1062 — replay lane PROVEN INNOCENT by regression test
+
+`path_fill_uses_geometry_not_bounds` (framework): a triangle CanvasOp::Path
+replayed through the exact production lane fills inside and leaves the
+opposite corner transparent — PASSING on first run. The host replay of
+path geometry is correct, curves included (flatten_path handles
+QuadTo/CubicTo).
+
+Therefore the silhouette box does NOT come from path replay. Remaining
+suspects, re-ranked:
+1. The path never REACHES the replay — the dex-side vector draw emits
+   few drawPath calls (pathdbg: only 13 drawPath with cmds=7 vs
+   hundreds of moveTo/lineTo on path h=33611054 — the big path is
+   CONSTRUCTED but drawPath on it is rare). If the cached bitmap is
+   never drawn with real geometry, the content lane falls back to
+   something else — perhaps a silhouette-of-alpha fill or the tint lane
+   painting the full-bleed rect.
+2. The `addRect(0,0,0,0)` zero-rect paths (16 hits) — clips or
+   viewport rects — may degenerate canvas clips to empty, making real
+   glyph draws invisible, while the visible boxes come from the bg lane
+   after all (bg fill painting box because corner-radius info lost on
+   THAT view — needs the contentlane correlation pending since
+   cont.1057).
+3. VectorDrawableCompat's width/height intrinsics: if the drawable
+   reports zero intrinsic size, the cached bitmap is 0x0 and the image
+   view falls back to a scale-type fill of the tint color.
+
+NEXT cheapest decisive probe: contentlane/IMGDBG2 dump of the exact
+raster the CTL imageview receives (size + alpha coverage) — settles
+whether the box is content (silhouette) or bg. Instructions already in
+cont.1057; run it next cycle before any further lane archaeology.
+||||||| 213716d3
+
+## cont.5497 — verifications: LocalDateTime.format + ComponentCallbacks (2026-12-10)
+
+- dozenalclock VERIFIED: 226 colors, zero uncaught (was NumberFormatException
+  death in onCreate). java.time.format catalog usage: 41/400 sampled apks.
+- gauguin VERIFIED: ComponentCallbacks check-cast death resolved, 636 colors
+  rendering. Next leaf: ferriswheel library WheelViewConfig constructor
+  death (setBaseColor null receiver — config field null).
+- satstat: ColorStateList.getDefaultColor null receiver in support-design
+  TabLayout persists — TypedArray.getColorStateList implemented but the
+  lookup chain fails upstream (style resolution for library defaults).
+  Resources-chain leaf, needs typed-array trace.
+- MediaPlayer.create static factory implemented (uri variant wired to
+  media_uri_path; resId variant degrades silent).
+- PROBE-DISCIPLINE incident: gauguin first re-probe used a stale binary
+  (cargo test does not rebuild release) — verification invalid until
+  rebuild. Rule: always check target/release/ovelo timestamp vs commit.
+
+## cont.5498 — usagedirectplus regression verdict + canaries (2026-12-10)
+
+- usagedirectplus 451→148 regression REAL (stable at 38s re-probe). The
+  451 baseline predates the /tmp wipe; the drop is across many parallel
+  render-lane merges (oval shapes, corner-radius, pseudo-slot renumber)
+  — lane-assigned app (kicker item 5), evidence handed off here.
+- qz canary 393 EXACT after type-table/time/collection landings.
+- Character.isSurrogatePair/isHigh/isLow/charCount implemented (×179
+  stub frequency in text-processing loops); Instant.atZone/plus/minus/
+  compareTo/equals/hashCode implemented (×37); VarHandle storeStoreFence
+  assessed as harmless-void stub (no implementation value).
+
+## cont.1063 — CONTENT PROVEN CORRECT AT RUNTIME: the boxes ARE the background lane
+
+contentlane census (kpfn35): the CTL glyph imageviews receive correct
+sparse rasters — h28159 (amber slash 2131230942) 24x24 opaq=28/576
+center f57c00ff xtint fff57c00; h28179 (white key 2131230941) opaq
+27/576 xtint ffffffff. Sparse, correctly tinted, correct geometry.
+NO solid-box content exists anywhere in the census.
+
+FINAL CONCLUSION of the CTL thread: the amber square + white box are
+painted by the BACKGROUND lane, not the content lane. The two stacked
+imageviews sit at the same coordinates; the amber one carries the
+ripple bg. Evidence chain: (a) treedbg shows bg=0xfff57c00 amber on
+that view, (b) bgdbg construction resolves green 0xff43a047 — the
+correct-by-design color — so something rewrites or re-resolves the bg
+to amber between construction and paint, (c) the box shape means the
+radius lane still does not reach the painted surface.
+
+The white box next to it: the white glyph imageview has NO background
+in XML — yet a white box appears. Candidate: it inherits or shares the
+SAME amber imageview's bg region visually (they overlap), OR the white
+box is the green circle region appearing white-ish over pale surface —
+needs pixel-verification, but more likely the two imageviews are
+side-by-side in the collapsed toolbar (not stacked) and the white one
+picks up a white bg from somewhere (its xtint is white — the glyph
+itself renders near-invisible on pale green but the BOX suggests a bg).
+
+NEXT concrete step: trace what writes amber onto the view after
+construction — instrument P_BGCOLOR writes (bgwrite flag exists) for
+the CTL icon handle family; if a guest setBackgroundTintList call with
+amber lands there, then amber is CORRECT and only the shape is wrong —
+pivot fully to the shape lane: verify whether corner_radius reaches
+DexViewInfo for that view at runtime (add a one-off eprintln in the
+construction gated on res id 0x7f08007b printing corner_rad).
+||||||| 66bcdcd4
+
+## cont.5499 — activeTAN fidelity evidence package (2026-12-10)
+
+Quantified truth comparison (grid_diff 0.272, ref coverage 0.399 vs cap
+0.491) on the user's critical example. Structure renders (app bar,
+welcome heading, illustration, checklist, init card) but pixel fidelity
+fails on four lane-owned defects:
+1. illustration overflowed/cropped at the right edge — measure lane
+   width computation;
+2. green checkmark graphic missing entirely — vector/bitmap gfx lane;
+3. 2x2 checklist grid collapsed to one column with items missing
+   (einfach/sicher only) — measure lane multi-column flow;
+4. init card background styling absent — theme/decor.
+German rendering is correct locale behavior, not a defect.
+
+## cont.1064 — oval radius DOES resolve at runtime; the box is not the bg_color lane
+
+ovalchk probe (kpfn36): 326 hits of `res=0x7f08007b kind=Some(1)` —
+the shape-kind resolution fires and corner_rad is set to -1 for the
+CTL icon bg at runtime. The radius information IS computed correctly.
+
+Yet the paint is still a square (kpfn29/30). Therefore the painted
+amber box does NOT come through the bg_color → draw_view_background
+lane at all. The remaining candidate: the xml drawable background is
+materialized into a BITMAP (background_image lane) — the ripple drawn
+into a raster where shape geometry is inherently lost (a bitmap is a
+rect). If so the correct fix is in the ripple/shape rasterization
+itself: when a shape=oval drawable rasterizes, the pixels OUTSIDE the
+ellipse must be transparent — check the shape raster lane in
+vector.rs drawable_bitmap for whether shape elements rasterize with
+geometry or as full-bleed rects. THE SHAPE RASTERIZER is very likely
+the same lane behind every "solid box" artifact all along: if shape
+elements rasterize as full rects, the CTL circle bg bitmap is a solid
+green/amber box, and any oval/round shape anywhere paints as a box.
+
+NEXT concrete step: read the shape rasterization in vector.rs (the
+drawable_bitmap path for <shape> elements) — assert in a unit test
+that an oval shape raster has transparent corners; expect it to FAIL;
+fix by rasterizing the ellipse geometry.
+||||||| e246f729
+
+## cont.5500 — BitmapRegionDecoder verified + emulator assessment (2026-12-10)
+
+- worldmap probe: decodeRegion stubs 539→0, full lifecycle completes.
+  Colors stay 202 because tile-canvas rasterization is the gfx lane's
+  leaf — the decoder leaf itself is resolved.
+- Emulator baseline (tasks 17/18) assessed BLOCKED: disk physically
+  full (631Mi free of 123Gi) — a system image cannot even fit. Deferred
+  with exact requirement: ~4GB free disk. Truth-corpus comparisons
+  (358 pairs) remain the quantitative-fidelity instrument.
+
+## cont.1065 — frame correlation: the amber-bg imageview is NOT the CTL icon
+
+TREEDBG frame census (kpfn32): the CTL icon pair carries frame
+(156,76,204,124) — 48x48 parent-relative — with bg=-12345273 =
+**0xff43a047 GREEN, CORRECT** (62 occurrences, stable). The amber
+bg=Some(-689152)=0xfff57c00 belongs to a DIFFERENT imageview with
+frame (6,14,42,50) — 36x36 — matching the contentlane h16832610 src
+2131230981 xtint fff57c00 opaq 523/1296 (40%) — a DIFFERENT artifact
+family entirely (36x36 amber-tinted icon, high opacity — likely the
+correct-by-design amber elements like the lock).
+
+Yet the screen shows a 32x32 amber square at screen x220-251/y80-111
+AND no green circle anywhere. The green-bg 48x48 CTL icon view exists
+in the tree with correct bg — but its pixels never reach the screen.
+Either (a) the view is positioned off-screen / zero-clipped in the
+collapsed toolbar coordinate space (frame is parent-relative — the
+parent chain translation may push it out), or (b) the bg paints but is
+immediately overpainted. The amber square's screen position converted
+to logical (~x168-191, y61-85 at 1.31 scale) does NOT match the CTL
+icon frame — reinforcing that the visible amber square is the OTHER
+36x36 amber imageview artifact (whose 40%-opaque content may render as
+a near-solid small square at scale).
+
+NEXT: compute absolute positions by walking the parent chain in the
+treedbg dump (accumulate parent frames) for both the CTL icon h-family
+and the amber 36x36 imageview — one python pass over kpfn32 — and
+overlay against the screenshot box coordinates. That final correlation
+assigns ownership conclusively.
+||||||| 2b6280af
+
+## cont.5501 — wave116/117 regression verdicts (2026-12-10)
+
+- superfreeze.tool.android 134→0: FALSE — 40s re-probe 557 (slow
+  starter, appcompat inflation past the 15s census window).
+- xyz.stignarnia.shelfly 478→107: reproducible but zero stubs, zero
+  exceptions, full lifecycle — window opens with collapsed empty
+  content (one small box at bottom). Composition/measurement-lane
+  evidence; same family as poetassistant (cont.5486).
+- io.github.demshick.gmdice canary: 1158 exact at 15s post-fixes —
+  the 107 reading at 40s is capture-state variance, not a regression.
+- wave117 exceptions dominated by the fragment-lane family
+  (IllegalStateException "Can't access ViewModel"/"Activity object").
+
+## cont.1066 — bgwrite census: no programmatic bg write touches the CTL icon
+
+bgwrite probe (kpfn37): 101 writes catalogued. MaterialToolbar and
+AppBarLayout both end up with MaterialShapeDrawable backgrounds whose
+mining yields None — the shape-drawable mining lane has no answer for
+them (potential separate thread: the toolbar/appbar pale-green wash
+may be a fallback rather than the themed color). NO write touches the
+CTL icon imageviews — their bg is purely the XML-inflated ripple.
+
+Revised ownership read: since nothing rewrites the CTL icon bg at
+runtime, the treedbg-reported amber bg CANNOT belong to the CTL icon —
+the (6,14,42,50) amber-bg imageview must live elsewhere in the tree
+(entry rows or bottom bar — 36x36 amber-tinted). Therefore the amber
+32x32 screen square is most plausibly the CTL icon's CONTENT after
+all — BUT the content lane measured it sparse (28/576)... unless the
+draw path scales the sparse raster with NEAREST-neighbor and the
+silhouette-looking fill is actually the correct slash glyph rendered
+very small then scaled up: at 24x24 the slash is a thin diagonal —
+scaled to 32x32 it should still be thin. OR the glyph draws through a
+canvas op lane rather than the bitmap lane, degenerating.
+
+DECISIVE cheap experiment for next cycle: crop the exact 32x32 amber
+square from kpfn30 and ASCII-art its alpha structure — if it is a
+solid filled square it is a bg/fill; if it is a thick diagonal it is
+the glyph scaled wrong. 10 lines of python on the already-decoded
+pixels.
+||||||| 7b5db17c
+
+## cont.5502 — wave118/119 verdicts + WifiInfo verification (2026-12-10)
+
+- mkg20001.net.samremote: was dying in onCreate calling
+  WifiInfo.getIpAddress on a null receiver. After the
+  getConnectionInfo/WifiInfo surface implementation: zero uncaught,
+  verified 2026-12-10.
+- wave118/119: no regressions (38-39 consecutive). ever-rendered 1872.
+- wave118 NPE exceptions: fragment lane (momkin), NavHostFragment cast
+  (maltaisn.notes.sync — NavController leaf, lane-owned), nlweer
+  getMenu null — constructor-death family in material NavigationView
+  (menu field never initialized), lane evidence.
+- TypedArray.getFraction assessed and SKIPPED: the attr pipeline
+  pre-decodes fractions to F32 via typed_px, losing the %/%p unit bit
+  the AOSP contract scales by. Faithful implementation needs raw-value
+  threading — deep change for a x7/1-app leaf. Documented not done.
+
+## cont.5503 — menu actionLayout root cause + fix (2026-12-10)
+
+- squeezeclient NPE anatomy: `findItem(id).actionView` — the item WAS
+  in the dex NavigationMenu (menu inflation into the dex MenuBuilder
+  works correctly — verified with targeted traces: all adds ok), but
+  the item's action view was null because menu inflation handled
+  `app:actionViewClass` but never `app:actionLayout` — the standard
+  drawer-switch pattern. onCreate died at the getClass check.
+- Fix: inflate actionLayout through inflate_res and set through the
+  dex MenuItemImpl mutator like the platform inflater. Verified:
+  onCreate completes; server-setup screen renders 600 colors.
+  Catalog-wide for navigation-drawer apps with menu action layouts.
+- Residual: setup-screen text overlap, stretched input — measurement
+  lane.
+
+## cont.1067 — DEFINITIVE: the amber square is a 100% solid fill, zero structure
+
+ASCII-art of the exact artifact region (kpfn30, x218-254/y78-114):
+every pixel amber, 32x32 perfect solid square — no diagonal, no
+glyph structure, no transparency gradient. This rules out EVERY
+content-lane theory definitively (a scaled sparse glyph would show
+structure at any scale). The fill is painted by something that fills
+the full view bounds with a single opaque color.
+
+Candidate lanes that paint a full-bounds solid rect:
+1. bg_color flat fill via draw_view_background — but the bg resolves
+   GREEN at construction and nothing rewrites it (bgwrite census) —
+   UNLESS the bg lane resolves the ripple mining to amber at PAINT
+   time with a different theme context than the construction-time
+   probe. NOTE: the construction probe used the STATIC unit-test
+   theme 0x7f120146 — the runtime rv.theme inside the VM may differ
+   (theme wrapper chain). If the runtime theme is wrong/absent, the
+   colorPrimary resolution could fall to a default amber — check what
+   theme view_theme() yields for the CTL icon at runtime (one eprintln
+   gated on res id, one probe cycle).
+2. A drawable materialized bitmap background_image — but the shape
+   rasterizer is oval-aware and would at worst paint a green ellipse.
+3. The tint-silhouette lane: some legacy lane paints P_IMAGE_TINT as a
+   full-bounds silhouette fill when the content raster is missing —
+   but content is present and sparse.
+
+The next probe is exactly one: log the theme id + the resolved flat
+color in the bg mining lane for res 0x7f08007b at runtime, compare
+against 0x7f120146/green. This is the single remaining unknown in the
+whole thread.
+
+## cont.1068 — ripple effect color resolved: WHITE not amber; bisect matrix
+
+`ctl_ripple_effect_color_probe`: ripple 0x7f08007b structure is
+color=ref 2131101003 (resolves to **0xffffffff WHITE**), content item =
+shape oval + solid ?attr/colorPrimary. Two implications: (a) the amber
+box is NOT the ripple effect overlay (it's white), (b) if the ripple
+overlay ever paints at rest it would be a solid WHITE box — candidate
+for the white slab artifact family, though the slab's 120x18 aspect
+doesn't match the icon.
+
+BISECT MATRIX so far (all innocent — none explains the amber box):
+vector raster lane (sparse correct), path replay lane (regression
+test), runtime content raster (sparse), shape rasterizer (oval-aware),
+oval resolution (fires at runtime), mining theme (correct 0x7f120146),
+alpha compositing (premul correct), canvas ops (no amber ops exist),
+ripple overlay (white not amber), programmatic rewrite (no bgwrite
+touches the view).
+
+Per kicker guidance the CTL lane is PARKED here with the full matrix;
+the remaining untested lanes are: (1) background_image bitmap lane for
+the imageview pair (the bg materialized as bitmap — different from the
+flat-color lane; if the ripple rasterizes with the wrong clip state or
+mask inverted it could produce a solid box of the mask color — NOTE
+the ripple MASK item color mining might resolve amber through the
+secondary chain), (2) an overlay view outside the CTL hierarchy
+absolutely positioned at the same rect. Next cycle resumes at (1)
+with a direct probe of what background_image the icon view carries.
+||||||| 7d7f8411
+
+## cont.5504 — sticky-battery null-receiver fix verified (2026-12-10)
+
+- reservator anatomy: `registerReceiver(null, filter(BATTERY_CHANGED))`
+  is the documented sticky-read idiom; ovelo answered null because the
+  sticky lookup was gated behind a non-null receiver. The app then
+  NPEd reading the intent's extras in onCreate.
+- Fix: sticky query runs regardless of receiver, and BATTERY_CHANGED
+  is synthesized on first query (the system stickies it independent of
+  any app) with plugged-in charging state. Verified: zero uncaught,
+  onCreate completes.
+
+## cont.5505 — android.* stub shadowing at dex indexing (2026-12-10)
+
+- esupnfctagdroid SplashActivity died before dispatch: the dex bundles
+  D8-generated android.* stub defs (minSdk gating) whose methods throw
+  RuntimeException("Stub!"); def_loc_of shadowed them but the direct/
+  signature tables did not, so dex Context.<init> actually executed.
+- Fix: shadowed owners never enter defined/methods_by_sig at indexing.
+  Verified: esupnfctagdroid renders, canaries exact (gmdice 1158,
+  qz 393). Resolution-layer catalog-wide fix — every APK carries these
+  stubs for post-release platform APIs.
+
+## cont.1069 — drawArc sweep geometry implemented; first arc renders on screen
+
+Landed: drawArc no longer substitutes a full oval — partial sweeps
+flatten into segmented paths with correct start/sweep/useCenter
+semantics. Verification kpfn40: a ring now renders in the toolbar icon
+region (previously invisible) — the arc lane works end to end. OPEN:
+the ring renders BLACK and as a full circle rather than a partial
+colored sweep — either the paint color resolution for the custom view
+falls to black, or this particular arc's sweep is full-circle at
+capture time (OTP ring at rest may indeed draw a full track ring in a
+track color — black suggests color resolution failure since the track
+should be a translucent theme color). ALSO the ring position overlaps
+the CTL icon area — the OTP ring belongs to the bottom-bar clock —
+this ring may be a different arc (perhaps the CTL icon's own circular
+progress or the collapsing toolbar element). Needs paint-color
+verification next.
+
+## cont.1070 — drawArc regression test; setBackgroundDrawable alias coverage confirmed
+
+Landed: draw_arc_partial_sweep_records_path_not_oval — partial sweeps
+must record segmented Paths reaching the true arc endpoints (asserts
+the 90-degree endpoint at the circle bottom), full-turn sweeps keep
+the cheap Oval op. Existing coverage confirmed for the queue's
+background-dispatch items: set_background_drawable_aliases_set_background
+and getbackground_materializes_inflation_background_attr already pin
+the alias + materialization chain (cont.953 vintage) — no duplicate
+tests added. 591 unit tests green.
+
+## cont.1071 — queue item closure: ?attr gaps from cont.957 already CLOSED
+
+The cont.957 entry itself resolved both color=None cases as legitimate
+behavior (actionBarItemBackground is a ripple drawable, not a color;
+background_item_selection is an XML selector without flat fill) and
+struck the hypothesis family. The kicker queue's "confirm/close the
+?attr gaps" item is therefore already answered by the existing record —
+no further work needed, CLOSED here for the ledger.
+
+## cont.1072 — title-duplicate state measured: stale KeePassDX zero-width, single visible title
+
+Fresh TREEDBG probe kpfn41 (first with hex bg formatter):
+- stale "KeePassDX" AppCompatTextView h32210 frame (48,22,48,42) —
+  ZERO WIDTH: invisible, present in tree but paints nothing.
+- "NestedEntry" appears three times in tree: h16819368 at (196,22,285,42)
+  — the collapsed-toolbar title that visibly paints; h33605567 at
+  parent-relative (0,0,89,20) — CTL expanded-title lane; h16817978
+  frame=None never measured.
+- Screenshot evidence keepassdx-entry-titlestate-kpfn41.png: exactly ONE
+  visible title — no user-visible duplication at capture time.
+- The queue's title-duplicate item is therefore largely a stale ledger
+  entry: the duplicate zero-width stale view is a faithful mirror of
+  real Android behavior (the CTL keeps the pre-expansion title view in
+  tree). REMAINING sub-item: baseline sharing between the CTL expanded
+  title (0,0,89,20) and the collapsed one — only matters while
+  expanded; the CTL never expands in current runtime because the
+  collapsing-scroll lane is partial. Recorded, deprioritized.
+- bg hex formatter confirmed working: bg=Some("0xff835500") style now
+  shows full alpha hex in dumps.
+
+## cont.1073 — CTL bisect DECISIVE: artifact is a plain bg color fill, not a bitmap
+
+Disable-matrix results (pixel census, same probe script):
+- baseline kpfn41: amber 10400 white 10988
+- NOBGIMG kpfn42: amber 10476 white 10261 — background_image bitmap
+  lane INNOCENT (unchanged)
+- NOBGFILL kpfn43: amber 3914 white 280873 — disabling plain bg color
+  fills removes 62% of amber (the residual ~3900 is the bottom bar,
+  whose amber is legitimate per production) — THE 32x32 AMBER BOX IS A
+  VIEW BACKGROUND FILL painted amber.
+
+Mechanism hypothesis (strong, matches cont.1065): the 36x36 amber-glyph
+imageview carries background=ripple 2131230843. Ripple flattening mines
+SOME content/mask color as the flat bg — for this ripple that color is
+amber — painting a solid amber box behind the glyph. In real Android a
+ripple is transparent until touched, so the bg lane must NOT flatten a
+ripple to its content color. NEXT CONCRETE STEP: probe what flat color
+ripple 2131230843 mines to (extend ctl_ripple_effect_color_probe
+pattern), then exclude ripple drawables from flat-color bg mining or
+restrict the flatten to non-touch states. The white slab likely shares
+this mechanism family (white ripple flatten — the CTL bg ripple
+0x7f08007b resolved WHITE per cont.1067 probe).
+
+## cont.1074 — ripple census: ONE shared ripple, mining correct — contamination is runtime
+
+KEY FACT: 2131230843 decimal == 0x7f08007b — the "two ripples" are ONE
+resource shared by both CTL imageviews. Probe ripple_flat_color_census:
+- structure: ripple color=csl-ref, content item = shape oval with solid
+  color=attr 2130968864 (colorPrimary)
+- flat_color mines 0xff43a047 GREEN — CORRECT for both views.
+
+Therefore the amber bg in treedbg cannot come from static mining — the
+contamination happens at RUNTIME on the materialized drawable instance
+(P_DRAW_COLOR stamped at vector.rs:836 / view.rs:9321/31717/31746 /
+android.rs:20518/20559) or on the view itself. Leading mechanism
+hypothesis: the memoized/shared drawable or view state is mutated by
+the amber glyph tint lane (setImageTintList / ColorFilter application)
+leaking into the background color readback. bgdbg probe kpfn44 running
+to attribute the exact arm that yields amber for the CTL views.
+
+## cont.1075 — bgdbg probe kpfn44: wrong screen state, but hex formatter pays off
+
+kpfn44 captured the UNLOCK screen (input script navigation incomplete),
+not the entry view — CTL attribution deferred again. Still, first
+hex-formatted treedbg yields facts:
+- amber 0xfff57c00 bg belongs to an AppCompatTextView ("Access to the
+  fi...") on the unlock screen — amber IS used as a textview bg in this
+  app family, not only as icon tint. The entry-view amber box owner
+  remains unattributed but a textview-bg amber lane is now a live
+  candidate consistent with the cont.1065 36x36 frame evidence being a
+  COINCIDENTAL overlap.
+- MaterialButton bg correctly mines 0xff43a047 green end-to-end —
+  static mining chain verified in production runtime for buttons.
+- bgdbg negative result caveat: no arm prints amber for CTL handles,
+  but the probe never reached the entry view, so this is meaningless
+  negative evidence (stdout buffering caveat per AGENTS.md does not
+  apply — eprintln survived).
+NEXT concrete step: extend kplean.txt input script dwell time so the
+entry view is reached before capture, then rerun the bgdbg probe and
+correlate amber hits with CTL handles.
+
+## cont.1076 — amber owners ATTRIBUTED on the entry screen (kpfn45 treedbg)
+
+kpfn45 reached the entry view. Amber 0xfff57c00 bg owners:
+- h50391555 FloatingActionButton frame (-6,0,62,74) — offscreen-x
+  speed-dial FAB, bgd=InsetDrawable carrying bmp24x24 opaque273/576
+  WHITE bitmap
+- h50390859 AppCompatImageView frame (6,14,42,50) — CHILD of that FAB
+  (the cont.1065 36x36 amber view is a speed-dial FAB icon, NOT the
+  CTL toolbar icon!)
+- h16826843 RelativeLayout frame (8,8,352,56) — a large amber block
+  (bottom action bar family)
+
+MAJOR REINTERPRETATION: the cont.1063-1068 investigation chased the
+amber box at the CTL icon position as if it belonged to the CTL
+imageview pair. The real amber-bg views are the speed-dial FAB chain
+and a RelativeLayout — the CTL icon overlap was positional coincidence.
+OPEN questions: (a) is amber the CORRECT color for these speed-dial
+FABs in production KeePassDX (material theming often colors secondary
+FABs with the secondary/tertiary palette — amber may be legitimate)?
+(b) if correct, the CTL artifact may partly be CORRECT rendering of
+mis-positioned FAB chain views (the negative-x FAB at (-6,0) suggests
+the speed-dial positioning/animation state is wrong — views that
+should be hidden or parked offscreen may be painting inside the
+toolbar area). This repositions the defect from "wrong color" to
+"wrong position/visibility of the speed-dial FAB chain" — a much more
+tractable lane consistent with the green count never changing in the
+bisect (the green circle may indeed paint, hidden UNDER the
+mis-positioned amber FAB views).
+||||||| eee095e5
+cont.5470: wave80 truth batch — cointrend renders correct dark theme + error-state Retry card: the app runs its network path and handles failure gracefully, but the fetch itself fails (CoinGecko) — network-layer suspect queued for probe (TLS/DNS). alwayson onboarding renders coherently (permission screen with icon/buttons, wide vertical spacing suspect but plausibly correct).
+
+cont.5471: queryIntentActivities implementation design (deferred — large): infrastructure exists (IntentFilterEntry parsed per activity, P_ACTION pseudo on intents, mmap-fast apk inspection). Correct architecture = install-time filter extraction into store metadata (like real packages.xml), not runtime scanning — even mmap-parse costs 5.5s/2155 packages on first boot scan. Runtime path should read small filter files and lazily backfill missing ones. Payoff mainly launcher/share-sheet category; deferred behind smaller evidence-driven fixes.
+- cont.1035 tintfb DECISIVE DATA: toolbar icons resolve xtint=ff3c423a
+  AND their content pixels ARE dark (center=3c423aff) — yet kpfn15
+  shows white squares at those positions. CONCLUSION: the white squares
+  are NOT the content glyphs at all — they are a background/overlay
+  lane artifact painted behind/around the (correctly dark) glyph. The
+  content-tint investigation lane is CLOSED for the toolbar.
+- Row buttons (h16821583/16819948) resolve tint=0xffffffff WHITE from
+  styles 0x7f12013a/0x7f120137 — wrong resolution source: real Android
+  cannot be tinting white-on-light (invisible). Either wrong style in
+  chain or wrong overlay in style_attr_color. NEXT EXACT STEP: dump
+  styles 0x7f120137/13a/13c/141/143/146 names+parents+tint entries
+  (extend copy_button_style_probe into a style-family census), identify
+  which one the row buttons SHOULD use (KeepassDXStyle.ImageButton.
+  Simple=2131886402=0x7f120142 carrying tint=secondary_selector), and
+  trace why the chain picks 137/13a instead — then check whether
+  0x7f120142 is even in their ctor_style_ids output.
+- cont.1035 style census: 137=Fab / 13a=Fab.Special (no own tint, inherit
+  white from material FAB parents — the white-tint tintfb hits were the
+  FABs themselves, CORRECT behavior: white pencil on green). 141=
+  ImageButton.OnSurface tint=?attr (dark — toolbar correct). 142=
+  ImageButton.Simple tint=secondary_selector. 13c=Icon.Entry
+  tint=ref(2131100999) resolving 0xff49454f dark — some row icons DO
+  resolve dark correctly (h16824879/90).
+- REMAINING QUESTION for next cycle: which handles are the on-screen
+  row copy/visibility buttons — correlate treedbg frame positions
+  (x~300-380, y~150-260) with contentlane/tintfb handles. If those
+  handles are absent from tintfb entirely they resolve through the
+  first branch (attr present) — but keys=[] contradicts — or their
+  xml_image_tint never runs because content uses a different lane
+  (compound drawables path — the buttons may be MaterialButtons with
+  compound icons, tinted via a separate lane that xml_image_tint does
+  not cover).
+- imagebutton_style_census pinned as permanent probe test.
+
+## cont.1036 — BREAKTHROUGH: setImageTintList lane implemented, row icons correctly orange (2026-12-11)
+
+- ROOT CAUSE CONFIRMED: the row copy/visibility buttons are tinted
+  programmatically via ImageViewCompat.setImageTintList — a lane ovelo
+  never implemented (calls fell into the stub void). contentlane showed
+  xtint=None dtint=None on the exact on-screen handles (correlated via
+  treedbg frames), proving no other lane existed for them.
+- FIX: setImageTintList/setImageTintMode implemented — resting-state
+  color stored in P_IMAGE_TINT (new slot 0xFFFD_FF5B) and consulted
+  first in tint_image.
+- VISUAL VERIFICATION (docs/evidence/keepassdx-entry-imagetintlist-
+  imagetintlist-kpfn16.png): row copy+visibility icons now render in
+  amber secondary 0xfff57c00 — matching production KeePassDX. Toolbar
+  also changed (circular icon now visible) — the tint application is
+  live everywhere; residual: verify the toolbar pencil/back presence
+  across probe variance.
+- The tint-application half of the kicker directive is now LANDED.
+  Remaining artifact lane: the white-square BACKGROUND overlay at
+  toolbar positions (content proven dark yet squares persist — the
+  overlay lane hunt is the next item).
+- cont.1036 postscript: kpfn16 shows NO white squares at the toolbar
+  either — the "white square overlay lane" theory collapses: the
+  squares were the untinted white glyphs themselves all along (the copy
+  glyph IS a rounded-square shape). The icon-artifact thread is CLOSED
+  pending visual regression checks. Remaining tint gap visible in
+  kpfn16: bottom-bar list/clock icons still white-on-light — likely the
+  same lane applied to bottom navigation ImageViews or a tint chain
+  gap; CheckableImageButton lane (the visibility toggles inside text
+  fields, frame degenerate at 12x96) is the other open piece — their
+  frames measure 12px wide in treedbg (measure degeneracy family).
+- cont.1036 lead for bottom-bar icons: they are MENU items — the menu
+  XML carries iconTint=TYPE_ATTRIBUTE ref 2130968838 (an ?attr reference
+  requiring theme resolution). The menu-item icon lane likely neither
+  resolves the attr-ref tint nor applies it. NEXT EXACT STEP: find where
+  menu items materialize icons (grep setMenuItemIcon/menu item icon lane
+  in guest.rs/menu.rs), implement iconTint resolution via
+  theme_color(vm, 2130968838) per the menu XML attr, verify bottom-bar
+  icons tint dark. Note kpcor.log contentlane is PRE-fix — do not use it
+  for post-fix judgments.
+
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+- cont.1037 analysis: drawable_for_res_pkg creates FRESH host drawables
+  per call (no caching). The bottom-nav disconnect depends on which
+  lane materializes item icons: if dex NavigationBarItemView code runs
+  (getIcon->setImageDrawable) the instance IS shared and tint should
+  apply — since icons stay white, more likely ovelo host-materializes
+  bottom-nav items directly from the menu item's P_IMAGE pseudo (the
+  raw res-id), resolving fresh rasters with no tint. NEXT EXACT STEP:
+  grep how NavigationBar/bottom item views get their P_IMAGE in
+  guest.rs/view materialization; if host-side, the correct fix is to
+  stamp the resolved menu iconTint into a vm-level map keyed by res-id
+  at menu inflation and consult it in xml_image_tint as a final lane
+  (menu icons are the only drawables tinted per-res-id in practice).
+||||||| f6796c00
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
+||||||| 9b635595
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+## cont.1038 — "missing toolbar icons" reframed: ActionMenuView laid out OFF-SCREEN (2026-12-11)
+
+- DECISIVE treedbg fact: ActionMenuView frame varies across dumps —
+  (360,4,720,68) = entirely OFF-SCREEN right of the 360px window vs
+  (175,4,360,60) partially visible. The toolbar-icon "variance" across
+  probes is NOT tint and NOT missing content — it is a LAYOUT
+  degeneracy placing the menu view outside the visible area, with
+  run-to-run nondeterminism in the measure pass. This is the same
+  CL-solver/measure-degeneracy family as the URI wrap and the 12px
+  ratchet — the highest-value shared root.
+- All previous "toolbar icons missing/dark/circle" observations must be
+  re-read through this lens: glyphs render correctly when the layout
+  happens to place them on-screen.
+- NEXT EXACT STEP: trace the ActionMenuView measure: Toolbar
+  measureChildMargins chain — check whether the menu view's measured
+  width collapses (intrinsic icon sizes absent at first measure then
+  memoized) or the CollapsingToolbarLayout positions it by a stale
+  width. TREEDBG frames are parent-relative — verify by comparing the
+  ActionMenuView frame against its MaterialToolbar parent width 360.
+  The fix likely belongs in the same measure-pass scheduling lane as
+  the ratchet fix (cont.1006-1008 family).
+- Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
+  drawable instances (untested visually — queued behind variance work).
+||||||| b40e10cf
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
+||||||| 52ddd50e
+
+cont.5474 host_supers audit — systematic scan of all 173 host-minted descriptors against the host_supers table found 37 unregistered. Most are leaf types never cast to parents; socket streams were the critical exception (cont.5472). Added android.icu/util/TimeZone -> java.util.TimeZone interop chain. Data-driven rule: add entries only where evidence shows a parent cast. Wave85/86 zero-flags (hacs, arabic languagepack) both verified false positives in isolation (4970 colors each) — timing/contention noise family; probe-collision rule reinforced after hacs probe overlapped wave86 start. gmdice canary exact 1158 post socket-stream fix.
+- cont.1038 measurement note: treedbg frames include entries exceeding
+  the 360 logical width (right=656/720) — coordinate spaces may be
+  mixed (parent-relative vs window) or 2x-scale windows exist. Before
+  root-causing measure non-determinism, the frame semantics must be
+  pinned: add a treedbg log of each view's frame in BOTH raw and
+  window-composed coordinates for one probe, or verify whether the
+  window logical width is 360 or 720 in these runs. kprep1 visual:
+  bottom-bar list/clock icons now greyish-visible (getIcon re-stamp
+  plausibly working); toolbar icons absent despite correct-content
+  glyphs — consistent with off-screen layout, not tint.
+||||||| 788749f3
+
+cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction: real apk is ef10a05a…, classes.dex+classes2.dex). Chain anatomy: network bytes arrive fine; Lor.b (coroutine resume) invokes Luk.R = the retrofit/kotlinx converter suspend call; result cast to CoinGeckoSearchTrendingDto passes; Lmr.c iterates getCoins() and per-element check-cast to CoinGeckoSearchTrendingDto$CoinDto fails because elements are Ls71 = a java.util.AbstractMap subclass = the obfuscated kotlinx JsonObject. Diagnosis: the LIST ELEMENT serializer resolves to the JsonElement/JsonObject fallback instead of the generated CoinDto$$serializer — consistent with the serializer(KType) resolution depending on kotlin-reflect machinery that is partially broken (ReflectionFactoryImpl CNFE in clinit, though the catch survives). Root suspect: type-token/serializer resolution path, not the network or the generated bytecode. Next step when picked up: METHDBG probe on the resolution path or testdex repro of kotlinx serializer(Type) fallback behavior. Affects the retrofit+kotlinx compose app family catalog-wide if confirmed.
+- cont.1038 frame semantics pinned: treedbg frames are dex mLeft/mTop/
+  mRight/mBottom + translation — PARENT-relative by Android semantics.
+  Entries exceeding the 360 parent width (menu at left=360, rows at
+  right=656/720) are genuinely degenerate. STRONG HYPOTHESIS: the root
+  measure spec oscillates between 360 logical and 720 physical pixels
+  (the mac window is 720 physical at 2x = 360 logical) — an early
+  measure pass using physical width lays children out for a 720-wide
+  parent, pushing right-aligned content exactly one screen right;
+  later passes correct it, producing the within-probe frame variance.
+  NEXT EXACT STEP: grep where the root/decor measure spec width is
+  derived (surface pixel width vs logical) — MEASDBG-log the spec width
+  for the decor root across one boot; if it changes 720->360 mid-boot
+  the fix is a single consistent logical conversion plus forcing a
+  full re-layout when the width correction lands.
+- cont.1038 follow-up: the logical-vs-physical root measure lane is
+  ALREADY FIXED in main.rs (~3436: w.logical_size() with a comment
+  describing exactly the 2x oscillation). Residual variance therefore
+  comes from elsewhere: (a) early boot passes may run before the window
+  settles at its final size with memoized dex measured-dims lingering;
+  (b) the input script races the async settle — screenshots catch
+  mid-settle states (harness variance, not product bug); (c) a second
+  measure entry point may still feed physical units — audit ALL
+  drive_dex_layout_pass callers plus vm.set_window_size consumers for
+  unit consistency. NEXT: MEASDBG-log win_w at every pass in one boot —
+  if it is constant 360 the variance is downstream of the root spec
+  entirely (dex-side measure memoization or the feedback-loop rate cap
+  freezing mid-settle states — note the 30/s rate limiter can starve
+  late correction passes: probes ending mid-correction would show
+  exactly the observed mixed frames).
+- cont.1038 MEASDBG decisive negative: root measure spec is CONSTANT
+  logical 360x780 across the whole boot (winsize never varies) — the
+  physical/logical oscillation theory is dead. 94 layout passes in one
+  boot. NEW FACT: passes run for THREE different activity contexts
+  (16821830/24321/248 — multiple windows incl. non-current) — variance
+  may be cross-window frame confusion or, more likely, the
+  CollapsingToolbarLayout collapse-state differing with input timing:
+  the menu position in a collapsing header legitimately depends on
+  scroll offset, so input-script timing variance lands different
+  collapse states — harness-side, not product-side. Test next probe:
+  pin scroll state by adding a fling-to-top input step before capture,
+  or compare treedbg MaterialToolbar/CTL frames across probes — if the
+  menu x correlates with CTL height/scroll, variance is explained and
+  the correct fix is harness stabilization (fixed waitidle+settle time),
+  not layout. Rate-limiter starvation (30/s cap) remains a secondary
+  suspect for frozen mid-settle states — measurable by counting passes
+  after the last input event.
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+## cont.1039 — bottom-nav lane verdict: host-side, but menu tint lanes now broadly live (2026-12-11)
+
+- geticon-hit count ZERO — the dex getIcon lane never fires; bottom-nav
+  icons are host-materialized. The getIcon re-stamp is dead code in
+  practice (harmless; keep for correctness).
+- HOWEVER contentlane post-fix shows the res-id keyed menu_icon_tints
+  lane IS applying broadly: multiple ImageViews resolve xtint=
+  ff49454f/ff3c423a dark greys. One bottom candidate (src
+  I32(2131231029)) has xtint=None — that item's menu entry may lack
+  iconTint (per-item attr, not bar-wide). Verify in the menu XML:
+  dump all items of the bottom nav menu res with their iconTint attrs
+  (extend menu probe) — if some items genuinely lack iconTint, their
+  correct color comes from the BottomNavigationView's own
+  itemIconTintList XML attr (a view-level tint lane not yet consulted).
+  NEXT EXACT STEP: probe the bottom navigation view XML for
+  itemIconTintList/itemIconTint attrs and implement view-level lane.
+- Toolbar variance reframe stands: collapse-state/input timing.
+||||||| f462ea7c
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
+||||||| a7b2a050
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+- cont.1039 VISUAL VERIFICATION (kpfn21): bottom-bar list icon now
+  renders DARK grey (style lane works end-to-end: xml-inflated
+  ToolbarAction child views DO carry their attrs — keys=[] does not
+  apply to them). Clock icon (plain ImageView, no style/tint anywhere
+  in XML) still white — its production tint must be applied by dex code
+  in ToolbarAction bind; xtint=None only reflects xml_image_tint, not
+  the P_IMAGE_TINT lane — verify by logging whether setImageTintList
+  fires for that view (add a hit log to the lane) OR whether
+  setColorFilter on its drawable fires — if neither fires, production
+  tint source is the ToolbarAction constructor reading custom attrs
+  (tintColor etc.) — probe the ToolbarAction layout root attrs next.
+  Everything else stable: rows amber, FABs correct, bottom list dark.
+||||||| f7a64e46
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+
+cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
+||||||| 15df59c8
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+- cont.1040 measure-degeneracy breakthrough evidence (kpraw.log):
+  translations are ZERO everywhere — the off-screen menu positions are
+  genuine layout positions, not animation offsets. Temporal pattern:
+  menus start CORRECT (x right-aligned at 360) for the first ~4000
+  treedbg lines, then transition to DEGENERATE (right-aligned at 720)
+  mid-probe and stick. Degenerate-state tree anatomy (line 10196+):
+  MaterialToolbar frame correct (0,0,360,64) yet children positioned in
+  a 720-wide coordinate space: title MaterialTextView (143,19,455,45),
+  spacer View at x=455, ActionMenuView (360,32,720,96). Simultaneously
+  the content ConstraintLayout degenerates narrow: MaterialCardView
+  width 124 instead of ~328. Both symptoms = width-space confusion in
+  the SAME pass family (the 2x physical/logical unit leak signature),
+  but MEASDBG previously proved root specs constant logical 360x780 —
+  so the 720-unit leak enters INSIDE the guest measure chain, not at
+  the root. Probeable candidates: (a) a child measure spec constructed
+  guest-side from DisplayMetrics widthPixels (which lane? widthPixels
+  serves vm.window_size logical — but the 411x891 FALLBACK lane at
+  view.rs:29191-29202 could fire if window_size not yet set, and 411
+  dp x 2x density... no — 720 literally); (b) fitsSystemWindows/inset
+  math in the decor chain; (c) NestedScrollView/CL child measure spec
+  construction degeneracy (same family as the URI overlap). NEXT EXACT
+  STEP: grep how MeasureSpec.getSize/makeMeasureSpec are implemented
+  host-side — a broken getSize bit-mask (e.g. failing to mask mode
+  bits, or sign extension) would corrupt EVERY child spec in exactly
+  this intermittent way — verify the bit math first, it is the cheapest
+  common-root candidate and testable in a unit test without a probe.
+||||||| 1bbe38a7
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+
+cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
+||||||| 3b554361
+
+cont.5479 wave90-91 logscan harvest triage — per-app exception signatures now yield one leaf per wave cycle. Queue by catalog impact: (1) ethereumwidget PreferenceActivity.addPreferencesFromResource unresolved — the ACTIVITY-level variant missing while the fragment-level capture exists (preference_fragment_view); wiring needs activity-path materialization, deferred as medium-cost; (2) teapod ktor ByteBufferChannel.writeAsMuchAsPossible require failure — java.nio ByteBuffer invariant leaf affecting ktor client apps, needs ktor source pin; (3) conceal Boolean.booleanValue null receiver — unboxing-null family; (4) mightyalarmclock Context.getDataDir null receiver inside DeskClockApplication.a — upstream context provisioning; (5) viewcarousel Fragment.performCreate receives ExternalSyntheticLambda as Bundle — argument/register mapping suspect, fragment-lane adjacent; (6) IonLauncher org.json structure mismatch via ObjectInputStream; (7) debitum NavHostFragment null — fragment lane; (8) moredays XmlBlock class.missing — survivable, app catches.
+
+cont.5480 ca.leradar.app flagship evidence (wave92, 51877 colors) — full complex compose/material news app rendering with network-loaded real data: photo header, radio player card, weather chips, 1244-article feed, filter chips, article cards with images, bottom nav. The socket-stream + gson + TLS chain fixes compound: network-to-render pipeline works end-to-end for real data apps. jsonlist verification: uncaught NoSuchMethodException eliminated post-hierarchy-fix (renders 133 = file-picker-depth leaf remains, lane work).
+
+cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unconditionally, so apps bundling java-style zip-entry resources (properties/config in the apk root paths) NPE'd on url.openStream (androbd EcuConversions). Implemented the real lookup: same relative-to-class resolution as getResourceAsStream, zip-entry existence check, and a jar:file:<apk>!<entry> URL minted as java.net.URL — with jar:file support added to url_input_stream. qqnotifyevo verification: createDeviceProtectedStorageContext crash eliminated (105 colors render — minimal but alive).
+- cont.1041 cmsdbg NEGATIVE result: zero getChildMeasureSpec expansion
+  anomalies across a full probe — the host child-spec packing is
+  innocent at runtime too (already unit-pinned). The unconstrained
+  title measure (135 -> 312 wide transition) therefore originates in
+  GUEST-side measure math: Toolbar.measureChildCollapseMargins reading
+  margin/padding/LP fields, or resolveSize/getDefaultSize folding.
+  Correct-vs-degenerate comparison pinned: same MaterialTextView
+  h25476 measures (143,19,278,45) correct vs (143,19,455,45)
+  degenerate — the title itself grows unconstrained; both states appear
+  within ONE probe, correct first then degenerate sticking. Open
+  question: whether correct-period samples belong to a different
+  activity/screen (handles recycle across activities) — if the ENTRY
+  screen toolbar is deterministically degenerate, this is not
+  nondeterminism at all but a deterministic CTL/Toolbar measure bug on
+  that screen, and the "variance" across probes was the input-timing
+  of which screen was captured. NEXT EXACT STEPS in order: (a) probe
+  with no input script at all and dump the unlock-screen menu position
+  — isolates screen provenance; (b) log resolveSize calls whose result
+  exceeds the spec size (same anomaly lens, one level down); (c) read
+  Toolbar measureChildCollapseMargins LP/margin extraction — the
+  lp_width lane for menu children added programmatically by androidx.
+||||||| fbaaab71
+
+cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
+- cont.1042 DETERMINISM evidence — 3 independent same-script probes
+  (kpraw, kpdet1, kpdet2) show IDENTICAL distribution shape: unlock
+  screen menu always correct (228,4,360,60); entry screen oscillates
+  with degenerate (360,32,720,96) dominant ~75% and correct
+  (159-183,4,360,60) interleaved — det2 even alternates correct/degen
+  in the final passes. So: NOT probe-to-probe randomness; a per-pass
+  fixpoint instability on the entry screen, reproducible in structure.
+  Separately proven: the (360,4,720,784) full-height degenerate menus
+  belong exclusively to the INVISIBLE ToolbarSpecial search toolbar
+  (pvis=0) — irrelevant to rendering, though itself a measure bug.
+  Anatomy of the two states: correct menu y=4 h=56-60 (collapsed
+  toolbar band 0-64); degenerate menu y=32 h=64 — positioned in the
+  EXPANDED CTL coordinate space. Degenerate menu width exactly 360 =
+  the AT_MOST bound — consistent with LinearLayout weight-expansion
+  filling the offer, i.e. the menu's children sometimes measure with
+  expanding LP (width=0+weight) instead of wrap. HYPOTHESIS (next to
+  falsify): the pass-to-pass flip is the CTL collapse-state machine
+  itself — expanded-state passes measure the toolbar/menu in expanded
+  coordinates, collapsed passes in pinned ones, and the collapse state
+  never converges because the content height feedback loop (NSV
+  content 350 vs frame 668) keeps flipping it. NEXT EXACT STEP: probe
+  with MSRDBG extended to CollapsingToolbarLayout+AppBarLayout drives
+  and correlate pass-level collapse state with menu positions; if
+  confirmed, the fix is in the CTL collapse convergence (same family
+  as the RV/NSV measure feedback loop the 30/s rate-limiter papered
+  over), not in the menu measure at all.
+||||||| c8e8f612
+
+cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+- cont.1044 LANDED — measure instability root cause found and fixed:
+  the interop-redrive lane fired for ANY zero-framed classic view
+  inside a dex parent, re-measuring it with EXACTLY full-extent specs
+  outside the parent's own measure pass and destabilizing the whole
+  tree fixpoint. Evidence: identical kplean probes — unscoped lane
+  ~25% correct menu positions (360,32,720,96 degenerate dominant),
+  OVELO_INTEROP_REDRIVE=0 85/86 correct, scoped lane 92/93 correct and
+  the 720-space positions entirely GONE (kpfix1). Fix: eligibility
+  scoped to genuine interop bridges (viewinterop/FragmentContainer)
+  per the lane's original intent; classic zero-framed containers never
+  redriven. Regression assertions added to
+  viewinterop_containers_are_interop_redrive_eligible. NOTE the
+  residual (360,4,360,60) zero-width menu frame: transient pass where
+  the menu has no items yet — benign, not the degeneracy. Toolbar
+  determinism item (1) of the queue is thereby CLOSED modulo the
+  3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
+  and screenshot verification.
+||||||| be7b0e35
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+
+cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
+||||||| b2ef4afe
+
+cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+- cont.1046 LANDED — framework-attr resolution fallback: appcompat's
+  colorControlNormal chains to framework attr android:textColorSecondary
+  (0x01010038) which is never in the app arsc; resolve_ref_color
+  dead-ended on the `?` in its style_item loop, so menu iconTint never
+  resolved. Fix: res::framework_attr_color table (mirrors the view.rs
+  fw_color lane) + resolve_ref_color falls back to it when the theme
+  walk misses. Regression test
+  controlnormal_resolves_through_framework_attr_fallback green (581+1
+  total). VERIFICATION STATUS: kpfn23/24 screenshots — the menu icons
+  still render whitish; menu positions all correct (kpfn24 histogram
+  clean, items present). So the white-glyph appearance is NOT (only)
+  the iconTint resolution — either the menu-item icons tint through a
+  different lane, or the correct dark tint is being applied but the
+  glyphs render as the white-vector raster beneath (the white-square
+  artifact family resurfacing now that positions are stable). NEXT
+  EXACT STEP: IMGDBG2 contentlane probe on the now-stable tree —
+  xtint/dtint for the ActionMenuItemView icons specifically; if xtint
+  resolves 0x8a000000 yet the pixels render white, the defect is in
+  the tint_image application lane for menu drawables, not resolution.
+||||||| d9ab6359
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+
+cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
+||||||| 304a8b09
+
+cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
+- cont.1046b LANDED — menu item icon tint end-to-end: contentlane now
+  shows ActionMenuItemView xtint=Some(ff49454f) with correctly tinted
+  dark pixels (center=49454fff, kpcl3). Chain: menu inflate stamps
+  vm.menu_icon_tints keyed by icon res-id; drawables now record their
+  source res-id (P_DRAWABLE_RESID pseudo, stamped in the new
+  drawable_for_res_pkg wrapper); xml_image_tint's terminal lane chases
+  Ref-valued images through it. Before/after: kpfn24 (white glyphs) vs
+  kpfn26 (dark-tinted icons, though sparse). RESIDUAL: the white square
+  artifact at the title's left persists, and menu item population is
+  sparse in some captures — next targets: (a) white-square artifact
+  identity (now reproducible against a stable tree), (b) whether the
+  sparse menu items are harness timing or a menu-inflation gap.
+- cont.1047 white-square artifact IDENTIFIED by coordinate correlation:
+  the square sits at logical x 156-204 y 76-124 — exactly matching the
+  two overlapping AppCompatImageViews (h25331/h25351, same frame) inside
+  the CTL expanded-region FrameLayout from the kpraw treedbg. These are
+  the entry-icon image views: the artifact is the entry icon rendering
+  as a white box (or a white placeholder duplicate overlapping the real
+  icon). TWO identical-frame ImageViews is itself suspicious — one may
+  be a placeholder that should be hidden once the real icon loads, or
+  the entry icon bitmap never arrives (dex async icon factory). NEXT
+  EXACT STEP: IMGDBG2 contentlane on those exact handles — if src is
+  Ref-null/empty or the bitmap is a white raster, trace which dex lane
+  should have loaded the entry icon (IconFactory/drawable zip); if one
+  is a placeholder, its visibility is a dex-state defect.
+- cont.1048 white-square DECOMPOSED (kpicon probe): the CTL icon region
+  holds TWO overlapping imageviews by design — h-x src 2131230941 tinted
+  WHITE (xtint=ffffffff, the foreground glyph) and h-y src 2131230942
+  tinted amber/green with a GREEN bg color (0xff43a047) — production
+  renders a white glyph inside a green circle. The tint lanes are
+  CORRECT for both. The actual visual defect: the solid white square is
+  the green-circle BACKGROUND not rendering (treedbg bgd=- no bitmap;
+  the bg color fill lane either not painting or painting white), so the
+  white glyph floats on the pale CTL surface — and/or a solid white
+  backing view. NOTE the glyph opaq is sparse (27/576) — the solid
+  square canNOT be the glyph itself; it is a filled rect. NEXT EXACT
+  STEP: check how the CTL icon background drawable inflates — the green
+  bg is likely a shape drawable (rounded/circle) whose fill color lane
+  fails to paint host-side (the shape-fill family — same lens as the
+  96x96 silhouette); verify by dumping what bg drawable res the layout
+  assigns to the green-backed imageview and whether shape-fill colors
+  render at all in the host mirror (fossify shapes DO render — so the
+  defect is specific to this drawable's construction — circle shape or
+  inset/ripple wrapper).
+||||||| 3d4983b0
+
+cont.5488 legacy PreferenceActivity category UNLOCKED — activity-level addPreferencesFromResource was unresolved (the fragment-level capture existed but no activity wiring). Implemented: xml capture on the activity, immediate materialization through the same preference_fragment_view tree builder, plus findPreference answering keyed host Preference objects and listener/summary no-op arms. ethereumwidget verified: full settings screen renders (309 colors) — Refresh Interval/Exchange/Currency rows with switch states from defaults, zero exceptions. openwith.floss regression CONFIRMED REAL at 40s-class probe (3792->201 reproduces) — investigation pending.
+
+cont.5489 openwith.floss regression anatomy — CollapsingToolbarLayout.setTitle NPEs because the material-library CollapsingTextHelper field is null: the dex constructor that initializes it never ran for the inflated instance. Constructor-binding/inflation lane evidence (custom-view constructor execution). Crash is pre-existing in wave102 binary (predates the preference-activity fix); the 3792-best predates the regression introduction. Bisect deferred as cross-lane.
+
+cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources.NotFoundException 0xde000000 inside CollapsingTextHelper.<init> — 0xde000000 is OUR OWN textColorPrimary sentinel default (0x1c TYPE_INT_COLOR, view.rs 13706). The value leaks into a resource-id path: either TypedArray.getResourceId answers raw color data, or getColorStateList treats a color int as a res id. The constructor dies partway -> helper field null -> setTitle NPE. Fix direction: getResourceId must not pass through non-reference data as an id (or the sentinel should be a real color resource). NOTE: probe-collision discipline self-violated once during wave103 — treat wave103 regression flags with skepticism.
+
+cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
+
+cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+- cont.1050 pixel-level correction: the artifact is NOT pure white —
+  sampled (248,255,248) vs CTL surface (229,246,228) — a lighter-green
+  filled RECT, not a mask silhouette. This reframes again: the fill is
+  a real painted rect whose color is wrong (too pale) — candidates:
+  (a) the shape solid attr 2130968864 resolving to the wrong color
+  (surface tint instead of the saturated green 0xff43a047), (b) the
+  correct green fill overlaid by a light elevation/surface tint rect,
+  (c) color_attr failing TYPE_ATTRIBUTE resolution and falling back to
+  a light default. NOTE the mined view bg (treedbg) IS the correct
+  saturated green — so the rect is painted by a DIFFERENT lane than the
+  view bg mining. NEXT EXACT STEP: resolve attr 2130968864 statically
+  in the app theme chain (same probe pattern as colorControlNormal) —
+  if it resolves pale-green, the fill is CORRECT and the visual defect
+  is instead that the oval shape renders as a rectangle (shape=oval
+  geometry ignored host-side) — which would make production match
+  except for the circle shape; if it resolves saturated green, the fill
+  lane is losing the color.
+||||||| ce04a119
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+
+cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
+||||||| ec25d44c
+- cont.1051 colorPrimary resolves CORRECTLY end-to-end: attr 2130968864
+  = colorPrimary -> 0xff43a047 saturated green (static chain proven in
+  ctlbg_attr_resolution_probe). So the pale artifact rect is NOT the
+  icon bg fill using a wrong color — the green is available. Remaining
+  candidates narrowed to two: (a) shape=oval geometry ignored host-side
+  — production's green circle renders as a green RECT — but the
+  artifact is PALE not green, so this alone doesn't explain it;
+  (b) the pale rect is a DIFFERENT overlapping element — most likely
+  the CTL expanded-region surface/scrim showing through where the icon
+  should draw, i.e. the icon bg drawable never paints at all (ripple
+  rest-state flattening deliberately mines nothing — vector.rs
+  drawable_flat_color returns None for ripples — and no other lane
+  paints the content item). (b) is now the leading theory: the fix is
+  to paint the ripple's CONTENT item at rest (the oval shape with its
+  solid green) — the "never mine ripple" rule is correct for the flat-
+  color lane but the shape needs a real render lane. Verify first with
+  a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
+- cont.1052 ripple-content mining LANDED with refined semantics — the
+  unified correct rule pinned by structure probes: a ripple's content
+  item DOES paint at rest in production. Key structural facts: the
+  imageButtonStyle ripple (0x7f08007c) oval is TRANSPARENT white
+  (0x00ffffff — explains why production shows nothing there, and why
+  the original white-box bug was a resolution failure defaulting
+  opaque), while the CTL icon ripple (0x7f08007b) oval solid is
+  ?attr/colorPrimary = 0xff43a047 green. Regression test updated to
+  pin all three: no opaque-white regression, transparent mining, green
+  CTL mining (585+1 green). VISUAL VERIFICATION (kpfn27) MIXED:
+  toolbar back arrow now dark correct; CTL icon region paints a
+  saturated fill for the first time but ORANGE (f57c00 family) not
+  green and square not circle; bottom bar floods orange — UNRESOLVED
+  whether orange flood is wrong or actually closer to production
+  (KeePassDX's entry bottom bar IS amber in production; needs a
+  production reference screenshot to decide). OPEN questions for next
+  cycle: (a) why the CTL fill resolves amber instead of the green the
+  static chain proves — rv.theme in the mining context may not be the
+  app theme, or the item scan picks a different item; (b) shape=oval
+  geometry still renders as rect — the correct fix is a real shape
+  render lane; (c) bottom-bar comparison vs production.
+
+## cont.1053 — oval shape render lane + pseudo-slot collision repair
+
+**Landed**:
+1. `vector::drawable_shape_kind` — reads the shape kind of a drawable's
+   first shape element, descending into ripple content items (skipping
+   mask items). In the dex view info construction, a background whose
+   drawable chain resolves to shape=oval now yields corner_radius -1
+   (circle/stadium) instead of painting a box — direct attack on the
+   square-vs-circle artifact.
+2. Regression probe `ctlbg_shape_is_oval_probe` — proves the CTL icon bg
+   ripple 0x7f08007b content resolves shape kind 1 (oval).
+3. `colorprimary_census_probe` — permanent census of colorPrimary
+   definitions; amber f57c00 IS a legitimate resource (0x7f060411) and
+   multiple themes define distinct primaries, so the amber bottom bar /
+   CTL fill may be CORRECT production behavior (theme-dependent).
+   Verdict on the orange-vs-green question is therefore suspended as
+   likely-correct: KeePassDX's production entry screen bottom bar is
+   amber.
+4. Pseudo-slot collision repair: the other session's P_UA_STRING /
+   P_PREF_KEY (u32::MAX-943/944) collided with view.rs's
+   P_TRANSX/P_TRANSY — renumbered to 990/991. The uniqueness regression
+   test caught it immediately (working as designed).
+
+**Verification kpfn28**: bottom bar amber with white icons (production-
+consistent), row copy/reveal icons now orange-tinted outline glyphs,
+pencil FAB green correct. REMAINING artifact: the CTL icon region still
+shows a small orange SQUARE beside the title — the oval lane may not
+reach it because that icon's background may arrive through a different
+lane (programmatic or layout-attr chain), or its corner radius lane is
+gated on the info construction path. Also new observation: entry row
+icons are thin orange OUTLINES — correct per production.
+
+**Next**: (a) trace whether the CTL icon ImageView's bg goes through
+P_BGRES/attr lane the oval check reads — if it arrives via setBackground
+with a live drawable instance, extend drawable_res_id chase; (b) OTP
+ring draw lane; (c) title baseline metrics; (d) then the heuristic
+deletion sweep.
+||||||| 4b0b67ce
+
+cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
+
+## cont.1054 — generalized corner-radius render lane; CTL square persists
+
+**Landed**: the corner radius render lane was Btn-only — generalized:
+`View.bg_radius` plumbed for every view kind, `draw_view_background`
+uses round-rect/circle when set. ctlbg_shape_is_oval_probe proves the
+static resolution chain (ripple 0x7f08007b content item -> shape=oval).
+Tests: 587+1 dexrt, 29 framework, all green.
+
+**Verification kpfn29: the CTL orange square PERSISTS** — so the radius
+info is not reaching that view at runtime. Hypotheses, cheapest first:
+(a) the CTL icon view's background arrives through `setBackground`
+programmatically or the inflated attr is consumed into a live drawable
+instance whose res-id the chase cannot read — extend the chase or stamp
+P_DRAWABLE_RESID on bg drawable materialization; (b) the square is NOT
+the icon bg at all but the backgroundTint lane painting a separate
+rect — note the layout carries backgroundTint=attr 2130968865 (likely
+colorSecondary/amber) which production applies OVER the circle; our
+mining may be resolving the TINT instead of the ripple content. If (b),
+the orange color is correct-by-design and only the shape is wrong.
+
+**Next**: probe which lane paints the square — contentlane dump at the
+icon view coordinates (x~0-90,y~30-90 in toolbar space), check whether
+P_BGRES or attr background carries the resid on that handle.
+||||||| 22c4fb08
+
+## cont.5495 — SearchView actionView null + Address holder (2026-12-10)
+
+- **actionViewClass framework mint** — `android.widget.SearchView` in
+  menu XML `actionViewClass` failed try_construct_view (framework class
+  not in dex) → getActionView null → setOnQueryTextListener NPE in
+  onCreateOptionsMenu (autostarts, toload family). Host-mint fallback
+  mirroring make_view_named. VERIFIED: autostarts zero uncaught after.
+- **android.location.Address implemented** — full data-holder surface
+  (lat/lon with has-flags, locality/country/admin/feature/postal/
+  thoroughfare round-trips, indexed address lines, locale capture in
+  ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
+  workers. VERIFIED: zero Address stub hits after; app now reaches the
+  known fragment-lane leaf instead.
+
+## cont.1055 — re-frame: the orange square is probably the VECTOR GLYPH, not the bg
+
+Evidence from ctlicon_layout_probe: layout 0x7f0c0024 stacks TWO imageviews
+— (1) amber-icon imageview: background=ripple 2131230843, src=vector
+2131230942 (0x7f0800de), tint attr 2130968872; (2) white-glyph imageview:
+NO background, src=vector 2131230941. The vectors are simple key/line
+paths whose fillColor is WHITE (0xffffffff) — tinted amber by the tint
+attr at draw time.
+
+NEW THEORY: the orange square is the amber vector rendering as a SOLID
+FILLED BOX — either because the vector-path raster lane falls back to a
+bounding-box fill for this drawable, or because the tint lane paints the
+silhouette. This would also explain why the oval bg lane changes nothing
+visible: the bg circle may already render correctly UNDERNEATH the
+opaque square glyph. Test: compare row copy/reveal icons (thin orange
+OUTLINES — correct vector rendering) vs the CTL icon — if the same
+vector pipeline renders both, the difference is in HOW the CTL imageview
+materializes its src (live drawable instance vs bitmap lane).
+
+Verification lane for next cycle: contentlane pixel dump at the CTL icon
+coordinates — a solid amber box with alpha=ff everywhere confirms the
+silhouette-fill theory; then trace why THIS vector loses its path
+geometry (viewport 84x84 with group translate -12,-12 — the negative
+translation may push the path outside the computed bounds, and the lane
+may fall back to a box fill when no pixels land inside).
+
+**The group translateX=-12/translateY=-12 is the smoking gun candidate**:
+the vector's path coordinates are designed for an 84x84 viewport shifted
+by -12; if the rasterizer clips at the origin instead of translating the
+group, nothing renders inside and a fallback box appears.
+
+## cont.1056 — vector raster lane PROVEN INNOCENT; the box is the bg fill lane
+
+`ctl_amber_vector_raster_probe`: render_vector(0x7f0800de) produces a
+24x24 raster with only 4% opaque coverage — a correct sparse key-line
+glyph. The vector pipeline is NOT the source of the orange square.
+Regression assertion pins coverage <= 60%.
+
+Therefore the square IS the background fill lane after all: the bg
+mining resolves a solid amber fill and paints it as a rect because the
+corner-radius chain never fires for this view. Open question narrowed
+to exactly one: does the inflated view's attr map carry "background"
+(or P_BGRES / P_BACKGROUND_DRAWABLE-with-P_BGRES)? The AttributeSet is
+handed to the constructor — whether the constructor emulation copies
+entries into the view HostState::Map decides whether attr_find hits.
+ALSO the shape-kind chase should consult P_BACKGROUND_DRAWABLE's
+P_BGRES stamp (the getBackground materialization path stamps the resid
+on the drawable, not the view).
+
+Also fixed this cycle: the other session's merge left a `|||||||`
+conflict marker + duplicate consts in android.rs (compile-breaking);
+removed, and re-applied the 990/991 renumber since 945-955 are now the
+Address slots. NOTE for the other session's pattern: P_UA_STRING etc.
+keep getting reintroduced at colliding slots by merge resolution — if
+it recurs, the concat-both-sides merge of investigating.md is fine but
+code files need real conflict resolution.
+
+**Next concrete step**: extend the oval lane's bg res chase with the
+P_BACKGROUND_DRAWABLE -> P_BGRES hop, and verify at runtime with a
+contentlane dump whether the radius reaches the CTL icon view.
+
+## cont.1057 — bg-drawable chase extended; white box emerges beside amber square
+
+Landed: the oval lane's bg res chase now consults P_BACKGROUND_DRAWABLE
+-> P_BGRES (the getBackground materialization path). 588+1 green.
+
+Verification kpfn30 MIXED: amber square persists AND a new WHITE
+rectangle is now visible adjacent to it in the toolbar (was invisible
+or absent before). Reading: the white-glyph imageview (no background,
+src=white vector) now paints a white box — meaning the radius/render
+changes altered what shows, or the second imageview's tint lane broke.
+The amber+white pair side by side matches the layout's two stacked
+imageviews: the amber one with ripple bg and the white one without.
+
+Hardening read of the whole thread: the CTL icon area defects are a
+COMPOUND of (a) bg ripple mining painting a box instead of circle, (b)
+vector glyphs rendering as solid boxes in the image-view bitmap lane
+despite the standalone raster lane being proven correct — the image
+view content pipeline must differ from render_vector (scale/bounds
+handling). The next decisive probe: contentlane pixel dump at the icon
+coordinates measuring alpha coverage INSIDE the amber box — if uniform
+ff, the bitmap lane fell back to a silhouette fill; compare with the
+row icons which render sparse.
+
+Cost note: each probe cycle is ~2min; this thread has consumed many.
+Consider prioritizing OTP ring / title baseline / URI degeneracy items
+which may yield faster, then returning here with the contentlane probe.
+
+## cont.1058 — content rasters PROVEN correct at runtime; boxes come from elsewhere
+
+IMGDBG2 runtime census (kpfn31): every deepscan/direct hit for the icon
+pipeline is a correct sparse-size raster — 24x24 dominates (h24 direct
+at depth1/2/7/8 thousands of hits), one stale 96x96 deepscan on
+h16817973 (the known cached-bounds artifact, already documented). NO
+large solid raster is being supplied by the content lane.
+
+Conclusion: the amber square + white box are NOT image content. They
+must be (a) the bg ripple fill mining (amber, painting box despite the
+radius lane — the radius chase may still not reach because the bg on
+these views is set via the XML attr consumed at inflation into a live
+drawable that never went through getBackground materialization), and
+(b) the white box is WIDE-and-short in kpfn30 — not icon-shaped at all
+— candidate: the title textview or a search widget painting a white
+background lane.
+
+NEXT concrete step: TREEDBG the toolbar region in kpfn31-style probe
+and correlate the box rectangles with actual view frames — the white
+box's aspect ratio should identify the owning view immediately. This is
+cheaper than further pixel-lane archaeology.
+||||||| fc9de3b2
+## cont.1035 — ctor_style_ids tint chain REGRESSED toolbar icons (2026-12-11)
+
+- kpfn15: toolbar back/pencil icons became white squares again (kpfn12
+  had them correctly dark) — the ctor_style_ids-based rewrite regressed
+  the previously-working style fallback. Row icons unchanged (white).
+- Suspect: ordering/coverage — ctor_style_ids yields xml_style first
+  but ALSO defStyleAttr-resolved styles (imageButtonStyle family) which
+  may carry tint=white (material icon tint) and now win over the
+  correct 0x7f120141 resolution, or xml_style_id resolves the style
+  attr differently than the old direct path did (old: attr_find("style")
+  raw I32 used as style id directly; new: xml_style_id treats it as
+  attr-ref when type is attr — for 2131886402 type IS style so same —
+  hmm — more likely: style_attr_color overlay_aware path picks the
+  WRONG theme overlay for the multiplied chain).
+- NEXT EXACT STEP: tintfb logging is still in place — run one IMGDBG2
+  probe and diff the tintfb lines for the toolbar handles (h11xxx)
+  against the kpfn10-era correct resolution (3c423aff) to see which
+  style in the chain produces the white. If defStyleAttr-styles poison
+  the chain, restrict tint lookup to the xml style + theme fallback
+  (drop defStyleAttr for tint specifically — real Android only applies
+  defStyle tint inside the constructor's TintTypedArray read, which is
+  narrower than the generic chain).
+||||||| da646ecb
+
+cont.5470: wave80 truth batch — cointrend renders correct dark theme + error-state Retry card: the app runs its network path and handles failure gracefully, but the fetch itself fails (CoinGecko) — network-layer suspect queued for probe (TLS/DNS). alwayson onboarding renders coherently (permission screen with icon/buttons, wide vertical spacing suspect but plausibly correct).
+
+cont.5471: queryIntentActivities implementation design (deferred — large): infrastructure exists (IntentFilterEntry parsed per activity, P_ACTION pseudo on intents, mmap-fast apk inspection). Correct architecture = install-time filter extraction into store metadata (like real packages.xml), not runtime scanning — even mmap-parse costs 5.5s/2155 packages on first boot scan. Runtime path should read small filter files and lazily backfill missing ones. Payoff mainly launcher/share-sheet category; deferred behind smaller evidence-driven fixes.
+- cont.1035 tintfb DECISIVE DATA: toolbar icons resolve xtint=ff3c423a
+  AND their content pixels ARE dark (center=3c423aff) — yet kpfn15
+  shows white squares at those positions. CONCLUSION: the white squares
+  are NOT the content glyphs at all — they are a background/overlay
+  lane artifact painted behind/around the (correctly dark) glyph. The
+  content-tint investigation lane is CLOSED for the toolbar.
+- Row buttons (h16821583/16819948) resolve tint=0xffffffff WHITE from
+  styles 0x7f12013a/0x7f120137 — wrong resolution source: real Android
+  cannot be tinting white-on-light (invisible). Either wrong style in
+  chain or wrong overlay in style_attr_color. NEXT EXACT STEP: dump
+  styles 0x7f120137/13a/13c/141/143/146 names+parents+tint entries
+  (extend copy_button_style_probe into a style-family census), identify
+  which one the row buttons SHOULD use (KeepassDXStyle.ImageButton.
+  Simple=2131886402=0x7f120142 carrying tint=secondary_selector), and
+  trace why the chain picks 137/13a instead — then check whether
+  0x7f120142 is even in their ctor_style_ids output.
+- cont.1035 style census: 137=Fab / 13a=Fab.Special (no own tint, inherit
+  white from material FAB parents — the white-tint tintfb hits were the
+  FABs themselves, CORRECT behavior: white pencil on green). 141=
+  ImageButton.OnSurface tint=?attr (dark — toolbar correct). 142=
+  ImageButton.Simple tint=secondary_selector. 13c=Icon.Entry
+  tint=ref(2131100999) resolving 0xff49454f dark — some row icons DO
+  resolve dark correctly (h16824879/90).
+- REMAINING QUESTION for next cycle: which handles are the on-screen
+  row copy/visibility buttons — correlate treedbg frame positions
+  (x~300-380, y~150-260) with contentlane/tintfb handles. If those
+  handles are absent from tintfb entirely they resolve through the
+  first branch (attr present) — but keys=[] contradicts — or their
+  xml_image_tint never runs because content uses a different lane
+  (compound drawables path — the buttons may be MaterialButtons with
+  compound icons, tinted via a separate lane that xml_image_tint does
+  not cover).
+- imagebutton_style_census pinned as permanent probe test.
+
+## cont.1036 — BREAKTHROUGH: setImageTintList lane implemented, row icons correctly orange (2026-12-11)
+
+- ROOT CAUSE CONFIRMED: the row copy/visibility buttons are tinted
+  programmatically via ImageViewCompat.setImageTintList — a lane ovelo
+  never implemented (calls fell into the stub void). contentlane showed
+  xtint=None dtint=None on the exact on-screen handles (correlated via
+  treedbg frames), proving no other lane existed for them.
+- FIX: setImageTintList/setImageTintMode implemented — resting-state
+  color stored in P_IMAGE_TINT (new slot 0xFFFD_FF5B) and consulted
+  first in tint_image.
+- VISUAL VERIFICATION (docs/evidence/keepassdx-entry-imagetintlist-
+  imagetintlist-kpfn16.png): row copy+visibility icons now render in
+  amber secondary 0xfff57c00 — matching production KeePassDX. Toolbar
+  also changed (circular icon now visible) — the tint application is
+  live everywhere; residual: verify the toolbar pencil/back presence
+  across probe variance.
+- The tint-application half of the kicker directive is now LANDED.
+  Remaining artifact lane: the white-square BACKGROUND overlay at
+  toolbar positions (content proven dark yet squares persist — the
+  overlay lane hunt is the next item).
+- cont.1036 postscript: kpfn16 shows NO white squares at the toolbar
+  either — the "white square overlay lane" theory collapses: the
+  squares were the untinted white glyphs themselves all along (the copy
+  glyph IS a rounded-square shape). The icon-artifact thread is CLOSED
+  pending visual regression checks. Remaining tint gap visible in
+  kpfn16: bottom-bar list/clock icons still white-on-light — likely the
+  same lane applied to bottom navigation ImageViews or a tint chain
+  gap; CheckableImageButton lane (the visibility toggles inside text
+  fields, frame degenerate at 12x96) is the other open piece — their
+  frames measure 12px wide in treedbg (measure degeneracy family).
+- cont.1036 lead for bottom-bar icons: they are MENU items — the menu
+  XML carries iconTint=TYPE_ATTRIBUTE ref 2130968838 (an ?attr reference
+  requiring theme resolution). The menu-item icon lane likely neither
+  resolves the attr-ref tint nor applies it. NEXT EXACT STEP: find where
+  menu items materialize icons (grep setMenuItemIcon/menu item icon lane
+  in guest.rs/menu.rs), implement iconTint resolution via
+  theme_color(vm, 2130968838) per the menu XML attr, verify bottom-bar
+  icons tint dark. Note kpcor.log contentlane is PRE-fix — do not use it
+  for post-fix judgments.
+
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+- cont.1037 analysis: drawable_for_res_pkg creates FRESH host drawables
+  per call (no caching). The bottom-nav disconnect depends on which
+  lane materializes item icons: if dex NavigationBarItemView code runs
+  (getIcon->setImageDrawable) the instance IS shared and tint should
+  apply — since icons stay white, more likely ovelo host-materializes
+  bottom-nav items directly from the menu item's P_IMAGE pseudo (the
+  raw res-id), resolving fresh rasters with no tint. NEXT EXACT STEP:
+  grep how NavigationBar/bottom item views get their P_IMAGE in
+  guest.rs/view materialization; if host-side, the correct fix is to
+  stamp the resolved menu iconTint into a vm-level map keyed by res-id
+  at menu inflation and consult it in xml_image_tint as a final lane
+  (menu icons are the only drawables tinted per-res-id in practice).
+||||||| f6796c00
+## cont.1037 — menu iconTint lane implemented; bottom-bar still white (2026-12-11)
+
+- FIX: menu inflation now resolves item iconTint (TYPE_ATTRIBUTE through
+  theme_color, TYPE_REFERENCE through resolve_ref_color) and stamps
+  P_TINT_COLOR on the drawable instance — connects to the existing
+  drawable-tint lane when NavigationBarItemView re-uses the instance.
+- kpfn17 verification: row copy/visibility icons remain correctly amber
+  (the setImageTintList fix is stable across probes). Bottom-bar
+  list/clock icons still white — either the bottom nav inflates through
+  a different lane than menu_inflate_level (investigate NavigationBar
+  menu construction), or theme_color(2130968838) fails to resolve
+  (unit-probe that attr: what is 2130968838=0x7f040106? and does it
+  resolve in KeepassDXStyle.Light).
+- OPEN inconsistency: toolbar icons present in some probes (kpfn16
+  circle) and absent in others (kpfn17) — cold-boot variance or a real
+  invalidation race; needs a repeatability pass (3 probes, same script).
+- Regression test debt for the tint lanes: setImageTintList + menu
+  iconTint need unit tests; the lanes are bitmap-level so a Vm fixture
+  exercising tint_image directly is the shape.
+- cont.1037 verification kpfn18: row copy/visibility icons stable amber
+  across three consecutive probes — the setImageTintList fix is solid.
+  Bottom-bar list/clock icons still white despite the menu iconTint lane
+  with proven resolution (colorControlNormal->0xff38352f standalone) —
+  either the bottom nav does not inflate through menu_inflate_level or
+  the drawable instance is not shared (vector::drawable_for_res_pkg may
+  hand out fresh instances per call site). NEXT EXACT STEP: unit-probe
+  whether drawable_for_res_pkg caches per (res,theme) — if it creates
+  fresh instances, the tint stamp on the inflater's instance never
+  reaches the instance the item view uses; the correct general fix is
+  then to resolve menu iconTint at the point the item VIEW materializes
+  its icon (store the tint on the menu item pseudo and copy it in the
+  setImageDrawable lane or in NavigationBarItemView's icon extraction).
+  ALSO note bottom bar may simply be missing its own background tint —
+  compare real KeePassDX bottom bar surface color before investing.
+cont.5472 cointrend root cause SOLVED — host throwable IOException "canceled due to java.lang.ClassCastException: check-cast Ljava/io/SocketOutputStream; -> Ljava/io/OutputStream" via OVELO_TRACE_THROW probe. The SocketInputStream/SocketOutputStream descriptors minted by Socket.getInputStream/getOutputStream had NO entries in the host_supers table, so every check-cast to OutputStream/InputStream failed — killing every okhttp/retrofit request over upgraded TLS sockets catalog-wide. Fixed by registering the libcore chain (Socket streams extend File streams extend base streams). Secondary evidence: okhttp ALPN configuration hits unimplemented stubs (SSLSockets.isSupportedSocket, getSSLParameters/setApplicationProtocols/getApplicationProtocol) — survivable (http/1.1 fallback) but worth implementing. TLS handshakes to api.coingecko.com succeed post nonblocking-fix; read/write errors absent from the failure chain.
+||||||| 9b635595
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+## cont.1038 — "missing toolbar icons" reframed: ActionMenuView laid out OFF-SCREEN (2026-12-11)
+
+- DECISIVE treedbg fact: ActionMenuView frame varies across dumps —
+  (360,4,720,68) = entirely OFF-SCREEN right of the 360px window vs
+  (175,4,360,60) partially visible. The toolbar-icon "variance" across
+  probes is NOT tint and NOT missing content — it is a LAYOUT
+  degeneracy placing the menu view outside the visible area, with
+  run-to-run nondeterminism in the measure pass. This is the same
+  CL-solver/measure-degeneracy family as the URI wrap and the 12px
+  ratchet — the highest-value shared root.
+- All previous "toolbar icons missing/dark/circle" observations must be
+  re-read through this lens: glyphs render correctly when the layout
+  happens to place them on-screen.
+- NEXT EXACT STEP: trace the ActionMenuView measure: Toolbar
+  measureChildMargins chain — check whether the menu view's measured
+  width collapses (intrinsic icon sizes absent at first measure then
+  memoized) or the CollapsingToolbarLayout positions it by a stale
+  width. TREEDBG frames are parent-relative — verify by comparing the
+  ActionMenuView frame against its MaterialToolbar parent width 360.
+  The fix likely belongs in the same measure-pass scheduling lane as
+  the ratchet fix (cont.1006-1008 family).
+- Also landed this cycle: getIcon re-stamps menu_icon_tints onto fresh
+  drawable instances (untested visually — queued behind variance work).
+||||||| b40e10cf
+- cont.1037 final: menu_icon_tints vm-map keyed by res-id implemented +
+  xml_image_tint terminal lane. kpfn19: rows stable amber; bottom-bar
+  icons ambiguous (probe variance — toolbar icons missing entirely this
+  run, a recurring cold-boot flake). HARNESS-VARIANCE is now the top
+  blocker for visual verification: toolbar contents differ across
+  identical probe runs (kpfn16 circle, kpfn17 blank, kpfn18 partial,
+  kpfn19 blank) — before further tint work, run the repeatability pass
+  (3 identical probes, diff treedbg toolbar subtrees) and root-cause
+  whether the variance is boot ordering, input timing, or invalidation.
+
+cont.5473 cointrend network chain FIXED — post socket-stream-hierarchy fix, zero IOExceptions, TLS handshake + request + response flow, compose UI renders Trending Coins chrome (title, search, settings, star) plus 8 skeleton shimmer cards at 408 colors. REMAINING LEAF (new family): deserialization check-cast failure `Ls71; -> CoinGeckoSearchTrendingDto$CoinDto` — obfuscated serialization intermediary object can't cast to the DTO type. Response bytes arrive; the JSON-to-DTO binding (kotlinx.serialization or gson reflective) produces mistyped intermediates. Serialization-layer leaf, distinct from the network family.
+||||||| 52ddd50e
+
+cont.5474 host_supers audit — systematic scan of all 173 host-minted descriptors against the host_supers table found 37 unregistered. Most are leaf types never cast to parents; socket streams were the critical exception (cont.5472). Added android.icu/util/TimeZone -> java.util.TimeZone interop chain. Data-driven rule: add entries only where evidence shows a parent cast. Wave85/86 zero-flags (hacs, arabic languagepack) both verified false positives in isolation (4970 colors each) — timing/contention noise family; probe-collision rule reinforced after hacs probe overlapped wave86 start. gmdice canary exact 1158 post socket-stream fix.
+- cont.1038 measurement note: treedbg frames include entries exceeding
+  the 360 logical width (right=656/720) — coordinate spaces may be
+  mixed (parent-relative vs window) or 2x-scale windows exist. Before
+  root-causing measure non-determinism, the frame semantics must be
+  pinned: add a treedbg log of each view's frame in BOTH raw and
+  window-composed coordinates for one probe, or verify whether the
+  window logical width is 360 or 720 in these runs. kprep1 visual:
+  bottom-bar list/clock icons now greyish-visible (getIcon re-stamp
+  plausibly working); toolbar icons absent despite correct-content
+  glyphs — consistent with off-screen layout, not tint.
+||||||| 788749f3
+
+cont.5475 cointrend deserialization leaf — deep anatomy (multi-dex correction: real apk is ef10a05a…, classes.dex+classes2.dex). Chain anatomy: network bytes arrive fine; Lor.b (coroutine resume) invokes Luk.R = the retrofit/kotlinx converter suspend call; result cast to CoinGeckoSearchTrendingDto passes; Lmr.c iterates getCoins() and per-element check-cast to CoinGeckoSearchTrendingDto$CoinDto fails because elements are Ls71 = a java.util.AbstractMap subclass = the obfuscated kotlinx JsonObject. Diagnosis: the LIST ELEMENT serializer resolves to the JsonElement/JsonObject fallback instead of the generated CoinDto$$serializer — consistent with the serializer(KType) resolution depending on kotlin-reflect machinery that is partially broken (ReflectionFactoryImpl CNFE in clinit, though the catch survives). Root suspect: type-token/serializer resolution path, not the network or the generated bytecode. Next step when picked up: METHDBG probe on the resolution path or testdex repro of kotlinx serializer(Type) fallback behavior. Affects the retrofit+kotlinx compose app family catalog-wide if confirmed.
+- cont.1038 frame semantics pinned: treedbg frames are dex mLeft/mTop/
+  mRight/mBottom + translation — PARENT-relative by Android semantics.
+  Entries exceeding the 360 parent width (menu at left=360, rows at
+  right=656/720) are genuinely degenerate. STRONG HYPOTHESIS: the root
+  measure spec oscillates between 360 logical and 720 physical pixels
+  (the mac window is 720 physical at 2x = 360 logical) — an early
+  measure pass using physical width lays children out for a 720-wide
+  parent, pushing right-aligned content exactly one screen right;
+  later passes correct it, producing the within-probe frame variance.
+  NEXT EXACT STEP: grep where the root/decor measure spec width is
+  derived (surface pixel width vs logical) — MEASDBG-log the spec width
+  for the decor root across one boot; if it changes 720->360 mid-boot
+  the fix is a single consistent logical conversion plus forcing a
+  full re-layout when the width correction lands.
+- cont.1038 follow-up: the logical-vs-physical root measure lane is
+  ALREADY FIXED in main.rs (~3436: w.logical_size() with a comment
+  describing exactly the 2x oscillation). Residual variance therefore
+  comes from elsewhere: (a) early boot passes may run before the window
+  settles at its final size with memoized dex measured-dims lingering;
+  (b) the input script races the async settle — screenshots catch
+  mid-settle states (harness variance, not product bug); (c) a second
+  measure entry point may still feed physical units — audit ALL
+  drive_dex_layout_pass callers plus vm.set_window_size consumers for
+  unit consistency. NEXT: MEASDBG-log win_w at every pass in one boot —
+  if it is constant 360 the variance is downstream of the root spec
+  entirely (dex-side measure memoization or the feedback-loop rate cap
+  freezing mid-settle states — note the 30/s rate limiter can starve
+  late correction passes: probes ending mid-correction would show
+  exactly the observed mixed frames).
+- cont.1038 MEASDBG decisive negative: root measure spec is CONSTANT
+  logical 360x780 across the whole boot (winsize never varies) — the
+  physical/logical oscillation theory is dead. 94 layout passes in one
+  boot. NEW FACT: passes run for THREE different activity contexts
+  (16821830/24321/248 — multiple windows incl. non-current) — variance
+  may be cross-window frame confusion or, more likely, the
+  CollapsingToolbarLayout collapse-state differing with input timing:
+  the menu position in a collapsing header legitimately depends on
+  scroll offset, so input-script timing variance lands different
+  collapse states — harness-side, not product-side. Test next probe:
+  pin scroll state by adding a fling-to-top input step before capture,
+  or compare treedbg MaterialToolbar/CTL frames across probes — if the
+  menu x correlates with CTL height/scroll, variance is explained and
+  the correct fix is harness stabilization (fixed waitidle+settle time),
+  not layout. Rate-limiter starvation (30/s cap) remains a secondary
+  suspect for frozen mid-settle states — measurable by counting passes
+  after the last input event.
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+## cont.1039 — bottom-nav lane verdict: host-side, but menu tint lanes now broadly live (2026-12-11)
+
+- geticon-hit count ZERO — the dex getIcon lane never fires; bottom-nav
+  icons are host-materialized. The getIcon re-stamp is dead code in
+  practice (harmless; keep for correctness).
+- HOWEVER contentlane post-fix shows the res-id keyed menu_icon_tints
+  lane IS applying broadly: multiple ImageViews resolve xtint=
+  ff49454f/ff3c423a dark greys. One bottom candidate (src
+  I32(2131231029)) has xtint=None — that item's menu entry may lack
+  iconTint (per-item attr, not bar-wide). Verify in the menu XML:
+  dump all items of the bottom nav menu res with their iconTint attrs
+  (extend menu probe) — if some items genuinely lack iconTint, their
+  correct color comes from the BottomNavigationView's own
+  itemIconTintList XML attr (a view-level tint lane not yet consulted).
+  NEXT EXACT STEP: probe the bottom navigation view XML for
+  itemIconTintList/itemIconTint attrs and implement view-level lane.
+- Toolbar variance reframe stands: collapse-state/input timing.
+||||||| f462ea7c
+- cont.1038 kpfn20 (getIcon re-stamp binary): rows orange stable;
+  bottom-bar list/clock still light — lane still not reaching. Remaining
+  hypotheses: (a) bottom-nav item icons are host-materialized from menu
+  P_IMAGE (raw res-id) never touching dex getIcon — verify by
+  METHDBG/logging getIcon hit count in one probe (if zero, host lane
+  confirmed); (b) they ARE tinted colorControlNormal but the light-grey
+  result is correct-on-light and the real defect is the bottom BAR
+  surface missing its own background color. Decide by checking what
+  color colorControlNormal actually resolves to (0xff38352f-ish dark —
+  if so the icons should be clearly dark, hence (a) more likely).
+  NOTE the toolbar was empty again this run — consistent with the
+  collapse-state/input-timing variance theory (cont.1038) since root
+  spec proven constant.
+
+cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instruction-budget-exceeded inside ContextUtils.getContext() reflective fallback chain (Class.forName android.app.ActivityThread -> currentApplication). ActivityThread reflection surface IS implemented; budget hits 20M meaning real pathology. 10x budget (200M) probe: no budget exception in 25s but also no window and only 3 log lines — either extremely long finite init or true infinite loop in the reflective chain. getThreadSession NoSuchMethodException in cointrend trace confirmed INTENTIONAL (Room probes hidden API and falls back by design — lang.rs:4482) — not a bug. kotlin-reflect ReflectionFactoryImpl absent from cointrend dex strings (full R8 obfuscation renames even library classes, static analysis degraded).
+||||||| a7b2a050
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+- cont.1039 VISUAL VERIFICATION (kpfn21): bottom-bar list icon now
+  renders DARK grey (style lane works end-to-end: xml-inflated
+  ToolbarAction child views DO carry their attrs — keys=[] does not
+  apply to them). Clock icon (plain ImageView, no style/tint anywhere
+  in XML) still white — its production tint must be applied by dex code
+  in ToolbarAction bind; xtint=None only reflects xml_image_tint, not
+  the P_IMAGE_TINT lane — verify by logging whether setImageTintList
+  fires for that view (add a hit log to the lane) OR whether
+  setColorFilter on its drawable fires — if neither fires, production
+  tint source is the ToolbarAction constructor reading custom attrs
+  (tintColor etc.) — probe the ToolbarAction layout root attrs next.
+  Everything else stable: rows amber, FABs correct, bottom list dark.
+||||||| f7a64e46
+- cont.1039 decomposition of the bottom bar: NO BottomNavigationView/
+  NavigationBarView exists in any layout — KeePassDX's bottom bar is
+  custom (com.kunzisoft.keepass.view.ToolbarAction views, seen in
+  treedbg). Menu items all carry iconTint=?attr/colorControlNormal
+  including the entry-menu icons (0x7f0e0006: 2131230953/029/026).
+  The white bottom icons are therefore NOT menu-materialized — they are
+  ImageViews inside the custom ToolbarAction layouts. NEXT EXACT STEP:
+  probe ToolbarAction layout XMLs (grep layout docs for elements whose
+  name/desc mentions ToolbarAction or the layouts referencing
+  ic_action_* drawables 2131230953/2131231029) — dump their attrs; the
+  tint there likely comes from the layout's own app:tint or the custom
+  view's style attrs — whichever lane it is, implement that. Also note:
+  contentlane already shows several ImageViews correctly dark via
+  menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
+
+cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
+||||||| 15df59c8
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+- cont.1040 measure-degeneracy breakthrough evidence (kpraw.log):
+  translations are ZERO everywhere — the off-screen menu positions are
+  genuine layout positions, not animation offsets. Temporal pattern:
+  menus start CORRECT (x right-aligned at 360) for the first ~4000
+  treedbg lines, then transition to DEGENERATE (right-aligned at 720)
+  mid-probe and stick. Degenerate-state tree anatomy (line 10196+):
+  MaterialToolbar frame correct (0,0,360,64) yet children positioned in
+  a 720-wide coordinate space: title MaterialTextView (143,19,455,45),
+  spacer View at x=455, ActionMenuView (360,32,720,96). Simultaneously
+  the content ConstraintLayout degenerates narrow: MaterialCardView
+  width 124 instead of ~328. Both symptoms = width-space confusion in
+  the SAME pass family (the 2x physical/logical unit leak signature),
+  but MEASDBG previously proved root specs constant logical 360x780 —
+  so the 720-unit leak enters INSIDE the guest measure chain, not at
+  the root. Probeable candidates: (a) a child measure spec constructed
+  guest-side from DisplayMetrics widthPixels (which lane? widthPixels
+  serves vm.window_size logical — but the 411x891 FALLBACK lane at
+  view.rs:29191-29202 could fire if window_size not yet set, and 411
+  dp x 2x density... no — 720 literally); (b) fitsSystemWindows/inset
+  math in the decor chain; (c) NestedScrollView/CL child measure spec
+  construction degeneracy (same family as the URI overlap). NEXT EXACT
+  STEP: grep how MeasureSpec.getSize/makeMeasureSpec are implemented
+  host-side — a broken getSize bit-mask (e.g. failing to mask mode
+  bits, or sign extension) would corrupt EVERY child spec in exactly
+  this intermittent way — verify the bit math first, it is the cheapest
+  common-root candidate and testable in a unit test without a probe.
+||||||| 1bbe38a7
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+
+cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
+||||||| 3b554361
+
+cont.5479 wave90-91 logscan harvest triage — per-app exception signatures now yield one leaf per wave cycle. Queue by catalog impact: (1) ethereumwidget PreferenceActivity.addPreferencesFromResource unresolved — the ACTIVITY-level variant missing while the fragment-level capture exists (preference_fragment_view); wiring needs activity-path materialization, deferred as medium-cost; (2) teapod ktor ByteBufferChannel.writeAsMuchAsPossible require failure — java.nio ByteBuffer invariant leaf affecting ktor client apps, needs ktor source pin; (3) conceal Boolean.booleanValue null receiver — unboxing-null family; (4) mightyalarmclock Context.getDataDir null receiver inside DeskClockApplication.a — upstream context provisioning; (5) viewcarousel Fragment.performCreate receives ExternalSyntheticLambda as Bundle — argument/register mapping suspect, fragment-lane adjacent; (6) IonLauncher org.json structure mismatch via ObjectInputStream; (7) debitum NavHostFragment null — fragment lane; (8) moredays XmlBlock class.missing — survivable, app catches.
+
+cont.5480 ca.leradar.app flagship evidence (wave92, 51877 colors) — full complex compose/material news app rendering with network-loaded real data: photo header, radio player card, weather chips, 1244-article feed, filter chips, article cards with images, bottom nav. The socket-stream + gson + TLS chain fixes compound: network-to-render pipeline works end-to-end for real data apps. jsonlist verification: uncaught NoSuchMethodException eliminated post-hierarchy-fix (renders 133 = file-picker-depth leaf remains, lane work).
+
+cont.5481 classpath resource leaf SOLVED — Class.getResource answered null unconditionally, so apps bundling java-style zip-entry resources (properties/config in the apk root paths) NPE'd on url.openStream (androbd EcuConversions). Implemented the real lookup: same relative-to-class resolution as getResourceAsStream, zip-entry existence check, and a jar:file:<apk>!<entry> URL minted as java.net.URL — with jar:file support added to url_input_stream. qqnotifyevo verification: createDeviceProtectedStorageContext crash eliminated (105 colors render — minimal but alive).
+- cont.1041 cmsdbg NEGATIVE result: zero getChildMeasureSpec expansion
+  anomalies across a full probe — the host child-spec packing is
+  innocent at runtime too (already unit-pinned). The unconstrained
+  title measure (135 -> 312 wide transition) therefore originates in
+  GUEST-side measure math: Toolbar.measureChildCollapseMargins reading
+  margin/padding/LP fields, or resolveSize/getDefaultSize folding.
+  Correct-vs-degenerate comparison pinned: same MaterialTextView
+  h25476 measures (143,19,278,45) correct vs (143,19,455,45)
+  degenerate — the title itself grows unconstrained; both states appear
+  within ONE probe, correct first then degenerate sticking. Open
+  question: whether correct-period samples belong to a different
+  activity/screen (handles recycle across activities) — if the ENTRY
+  screen toolbar is deterministically degenerate, this is not
+  nondeterminism at all but a deterministic CTL/Toolbar measure bug on
+  that screen, and the "variance" across probes was the input-timing
+  of which screen was captured. NEXT EXACT STEPS in order: (a) probe
+  with no input script at all and dump the unlock-screen menu position
+  — isolates screen provenance; (b) log resolveSize calls whose result
+  exceeds the spec size (same anomaly lens, one level down); (c) read
+  Toolbar measureChildCollapseMargins LP/margin extraction — the
+  lp_width lane for menu children added programmatically by androidx.
+||||||| fbaaab71
+
+cont.5482 wave94 harvest — androbd VERIFIED: 714 colors, zero openStream NPEs after the getResource jar:file implementation. ubuntucountdownwidget zero is correct self-exit (widget app, "root activity finishing" — same family as dejavu). FragmentManagerViewModel.setIsStateSaved null receiver in TWO wave94 apps (cc.calliope.mini, de.deftk.openww.android): FragmentManager.mViewModel is null — ViewModelProvider.getInstance returned null without throwing (older androidx provisioning chain — fragment-lifecycle lane evidence, intersects cont.5468). retromusic: Object.getClass() on I32(0). bikesharinghub: Drawable.setColorFilter null receiver.
+- cont.1042 DETERMINISM evidence — 3 independent same-script probes
+  (kpraw, kpdet1, kpdet2) show IDENTICAL distribution shape: unlock
+  screen menu always correct (228,4,360,60); entry screen oscillates
+  with degenerate (360,32,720,96) dominant ~75% and correct
+  (159-183,4,360,60) interleaved — det2 even alternates correct/degen
+  in the final passes. So: NOT probe-to-probe randomness; a per-pass
+  fixpoint instability on the entry screen, reproducible in structure.
+  Separately proven: the (360,4,720,784) full-height degenerate menus
+  belong exclusively to the INVISIBLE ToolbarSpecial search toolbar
+  (pvis=0) — irrelevant to rendering, though itself a measure bug.
+  Anatomy of the two states: correct menu y=4 h=56-60 (collapsed
+  toolbar band 0-64); degenerate menu y=32 h=64 — positioned in the
+  EXPANDED CTL coordinate space. Degenerate menu width exactly 360 =
+  the AT_MOST bound — consistent with LinearLayout weight-expansion
+  filling the offer, i.e. the menu's children sometimes measure with
+  expanding LP (width=0+weight) instead of wrap. HYPOTHESIS (next to
+  falsify): the pass-to-pass flip is the CTL collapse-state machine
+  itself — expanded-state passes measure the toolbar/menu in expanded
+  coordinates, collapsed passes in pinned ones, and the collapse state
+  never converges because the content height feedback loop (NSV
+  content 350 vs frame 668) keeps flipping it. NEXT EXACT STEP: probe
+  with MSRDBG extended to CollapsingToolbarLayout+AppBarLayout drives
+  and correlate pass-level collapse state with menu positions; if
+  confirmed, the fix is in the CTL collapse convergence (same family
+  as the RV/NSV measure feedback loop the 30/s rate-limiter papered
+  over), not in the menu measure at all.
+||||||| c8e8f612
+
+cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-returning framework methods lumped into V::I32(0) arms (the createDeviceProtectedStorageContext family). Exactly one real violation: getOutgoingPersistedUriPermissions (List<UriPermission>) now returns an empty List host object. All other hits verified correct int returns (Context.getDeviceId DEVICE_ID_DEFAULT, AudioAttributes int getters, ClipData pseudo paths).
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+- cont.1044 LANDED — measure instability root cause found and fixed:
+  the interop-redrive lane fired for ANY zero-framed classic view
+  inside a dex parent, re-measuring it with EXACTLY full-extent specs
+  outside the parent's own measure pass and destabilizing the whole
+  tree fixpoint. Evidence: identical kplean probes — unscoped lane
+  ~25% correct menu positions (360,32,720,96 degenerate dominant),
+  OVELO_INTEROP_REDRIVE=0 85/86 correct, scoped lane 92/93 correct and
+  the 720-space positions entirely GONE (kpfix1). Fix: eligibility
+  scoped to genuine interop bridges (viewinterop/FragmentContainer)
+  per the lane's original intent; classic zero-framed containers never
+  redriven. Regression assertions added to
+  viewinterop_containers_are_interop_redrive_eligible. NOTE the
+  residual (360,4,360,60) zero-width menu frame: transient pass where
+  the menu has no items yet — benign, not the degeneracy. Toolbar
+  determinism item (1) of the queue is thereby CLOSED modulo the
+  3x consecutive-probe evidence (kpfix1 is run 1; runs 2/3 pending)
+  and screenshot verification.
+||||||| be7b0e35
+- cont.1043 queue status check: item (4) regression tests ALREADY EXIST
+  — set_background_drawable_aliases_set_background,
+  getbackground_materializes_inflation_background_attr,
+  ripple_background_never_mines_flat_color all in-tree and green
+  (577+1 total). Remaining of (4): pencil-slab/title-duplicate
+  before/after evidence — pencil FAB verified correct in kpfn21
+  already. TITLE-DUPLICATE anatomy pinned from kpraw treedbg: the
+  entry toolbar contains TWO simultaneous title textviews —
+  MaterialTextView h25476 centered (143,19,...) AND AppCompatTextView
+  h29332 left (52,22,...) with DIFFERENT text content — matching the
+  kpfn21 visual of a centered title where production has a left title.
+  One of them is the CTL collapsing-title proxy leaking into the
+  collapsed toolbar. This is item (5)'s concrete target: the CTL
+  collapsing title should not render as a separate textview inside the
+  pinned toolbar when collapsed; verify which handle is dex-real vs
+  host-materialized and suppress the duplicate.
+
+cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
+||||||| b2ef4afe
+
+cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+- cont.1046 LANDED — framework-attr resolution fallback: appcompat's
+  colorControlNormal chains to framework attr android:textColorSecondary
+  (0x01010038) which is never in the app arsc; resolve_ref_color
+  dead-ended on the `?` in its style_item loop, so menu iconTint never
+  resolved. Fix: res::framework_attr_color table (mirrors the view.rs
+  fw_color lane) + resolve_ref_color falls back to it when the theme
+  walk misses. Regression test
+  controlnormal_resolves_through_framework_attr_fallback green (581+1
+  total). VERIFICATION STATUS: kpfn23/24 screenshots — the menu icons
+  still render whitish; menu positions all correct (kpfn24 histogram
+  clean, items present). So the white-glyph appearance is NOT (only)
+  the iconTint resolution — either the menu-item icons tint through a
+  different lane, or the correct dark tint is being applied but the
+  glyphs render as the white-vector raster beneath (the white-square
+  artifact family resurfacing now that positions are stable). NEXT
+  EXACT STEP: IMGDBG2 contentlane probe on the now-stable tree —
+  xtint/dtint for the ActionMenuItemView icons specifically; if xtint
+  resolves 0x8a000000 yet the pixels render white, the defect is in
+  the tint_image application lane for menu drawables, not resolution.
+||||||| d9ab6359
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+
+cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
+||||||| 304a8b09
+
+cont.5487 silent-blank negative evidence — me.velc.devqs and com.rascarlo.aurdroid (full lifecycle, zero exceptions, 105-color blank windows) produce ZERO [stub] hits under OVELO_STUBDBG: the missing content is not blocked on unimplemented framework surface at all. Points further at measurement/composition lanes. devqs is additionally a Shizuku-client app whose empty state without the Shizuku service may be partially correct behavior. Census now runs with STUBDBG permanently (wave101+) — stubmine.py aggregates frequency.
+- cont.1046b LANDED — menu item icon tint end-to-end: contentlane now
+  shows ActionMenuItemView xtint=Some(ff49454f) with correctly tinted
+  dark pixels (center=49454fff, kpcl3). Chain: menu inflate stamps
+  vm.menu_icon_tints keyed by icon res-id; drawables now record their
+  source res-id (P_DRAWABLE_RESID pseudo, stamped in the new
+  drawable_for_res_pkg wrapper); xml_image_tint's terminal lane chases
+  Ref-valued images through it. Before/after: kpfn24 (white glyphs) vs
+  kpfn26 (dark-tinted icons, though sparse). RESIDUAL: the white square
+  artifact at the title's left persists, and menu item population is
+  sparse in some captures — next targets: (a) white-square artifact
+  identity (now reproducible against a stable tree), (b) whether the
+  sparse menu items are harness timing or a menu-inflation gap.
+- cont.1047 white-square artifact IDENTIFIED by coordinate correlation:
+  the square sits at logical x 156-204 y 76-124 — exactly matching the
+  two overlapping AppCompatImageViews (h25331/h25351, same frame) inside
+  the CTL expanded-region FrameLayout from the kpraw treedbg. These are
+  the entry-icon image views: the artifact is the entry icon rendering
+  as a white box (or a white placeholder duplicate overlapping the real
+  icon). TWO identical-frame ImageViews is itself suspicious — one may
+  be a placeholder that should be hidden once the real icon loads, or
+  the entry icon bitmap never arrives (dex async icon factory). NEXT
+  EXACT STEP: IMGDBG2 contentlane on those exact handles — if src is
+  Ref-null/empty or the bitmap is a white raster, trace which dex lane
+  should have loaded the entry icon (IconFactory/drawable zip); if one
+  is a placeholder, its visibility is a dex-state defect.
+- cont.1048 white-square DECOMPOSED (kpicon probe): the CTL icon region
+  holds TWO overlapping imageviews by design — h-x src 2131230941 tinted
+  WHITE (xtint=ffffffff, the foreground glyph) and h-y src 2131230942
+  tinted amber/green with a GREEN bg color (0xff43a047) — production
+  renders a white glyph inside a green circle. The tint lanes are
+  CORRECT for both. The actual visual defect: the solid white square is
+  the green-circle BACKGROUND not rendering (treedbg bgd=- no bitmap;
+  the bg color fill lane either not painting or painting white), so the
+  white glyph floats on the pale CTL surface — and/or a solid white
+  backing view. NOTE the glyph opaq is sparse (27/576) — the solid
+  square canNOT be the glyph itself; it is a filled rect. NEXT EXACT
+  STEP: check how the CTL icon background drawable inflates — the green
+  bg is likely a shape drawable (rounded/circle) whose fill color lane
+  fails to paint host-side (the shape-fill family — same lens as the
+  96x96 silhouette); verify by dumping what bg drawable res the layout
+  assigns to the green-backed imageview and whether shape-fill colors
+  render at all in the host mirror (fossify shapes DO render — so the
+  defect is specific to this drawable's construction — circle shape or
+  inset/ripple wrapper).
+||||||| 3d4983b0
+
+cont.5488 legacy PreferenceActivity category UNLOCKED — activity-level addPreferencesFromResource was unresolved (the fragment-level capture existed but no activity wiring). Implemented: xml capture on the activity, immediate materialization through the same preference_fragment_view tree builder, plus findPreference answering keyed host Preference objects and listener/summary no-op arms. ethereumwidget verified: full settings screen renders (309 colors) — Refresh Interval/Exchange/Currency rows with switch states from defaults, zero exceptions. openwith.floss regression CONFIRMED REAL at 40s-class probe (3792->201 reproduces) — investigation pending.
+
+cont.5489 openwith.floss regression anatomy — CollapsingToolbarLayout.setTitle NPEs because the material-library CollapsingTextHelper field is null: the dex constructor that initializes it never ran for the inflated instance. Constructor-binding/inflation lane evidence (custom-view constructor execution). Crash is pre-existing in wave102 binary (predates the preference-activity fix); the 3792-best predates the regression introduction. Bisect deferred as cross-lane.
+
+cont.5490 openwith root-caused one level deeper via OVELO_TRACE_THROW: Resources.NotFoundException 0xde000000 inside CollapsingTextHelper.<init> — 0xde000000 is OUR OWN textColorPrimary sentinel default (0x1c TYPE_INT_COLOR, view.rs 13706). The value leaks into a resource-id path: either TypedArray.getResourceId answers raw color data, or getColorStateList treats a color int as a res id. The constructor dies partway -> helper field null -> setTitle NPE. Fix direction: getResourceId must not pass through non-reference data as an id (or the sentinel should be a real color resource). NOTE: probe-collision discipline self-violated once during wave103 — treat wave103 regression flags with skepticism.
+
+cont.5491 stubmine wave102 — Canvas.drawPoint x80 unimplemented (mintime custom clock face, fireflyiii) — gfx-pipeline lane evidence; trivially implementable as a recorded op but lane-owned. TextPaint.getTextPath x6, Path.offset x6 same lane. java.nio Selector.open x42 + ServerSocketChannel x21 in wave101 (aard2 embedded server) — async-nio lane, high catalog value but deep.
+
+cont.5492 getResourceId contract fix VERIFIED — TypedArray.getResourceId now answers defValue for non-reference raw values (colors/dimensions are data, not ids). openwith.floss: NotFoundException 0xde000000 eliminated, CollapsingTextHelper constructs, zero crashes, full lifecycle completes, 201->240 colors. gmdice canary 1158 exact post-change. Catalog-wide: material-library apps gating resolution on resId != 0 were dying in constructor chains.
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+- cont.1050 pixel-level correction: the artifact is NOT pure white —
+  sampled (248,255,248) vs CTL surface (229,246,228) — a lighter-green
+  filled RECT, not a mask silhouette. This reframes again: the fill is
+  a real painted rect whose color is wrong (too pale) — candidates:
+  (a) the shape solid attr 2130968864 resolving to the wrong color
+  (surface tint instead of the saturated green 0xff43a047), (b) the
+  correct green fill overlaid by a light elevation/surface tint rect,
+  (c) color_attr failing TYPE_ATTRIBUTE resolution and falling back to
+  a light default. NOTE the mined view bg (treedbg) IS the correct
+  saturated green — so the rect is painted by a DIFFERENT lane than the
+  view bg mining. NEXT EXACT STEP: resolve attr 2130968864 statically
+  in the app theme chain (same probe pattern as colorControlNormal) —
+  if it resolves pale-green, the fill is CORRECT and the visual defect
+  is instead that the oval shape renders as a rectangle (shape=oval
+  geometry ignored host-side) — which would make production match
+  except for the circle shape; if it resolves saturated green, the fill
+  lane is losing the color.
+||||||| ce04a119
+- cont.1049 white-square FINAL decomposition: the CTL icon background is
+  a RIPPLE (res/aJ.xml obfuscated) wrapping shape=oval with solid
+  color=?attr(2130968864). The attr chain mines GREEN correctly
+  (treedbg bg=0xff43a047) — resolution innocent. The white square is
+  therefore the ripple's MASK/background raster leaking into the visible
+  channel: ripple masks rasterize white BY DESIGN (they are alpha
+  masks), which is exactly the long-standing "96x96 white silhouette"
+  artifact family — the CTL icon bg is the first pinned concrete
+  instance. The correct render: oval shape filled with the mined green,
+  ripple mask used only as a mask. NEXT EXACT STEP: trace where dex
+  RippleDrawable draw replays — the mask bitmap must never enter the
+  visible op stream; check P_RIPPLE_MASK handling in the canvas replay
+  and whether the shape fill emits a visible fill op with the mined
+  color. When fixed, audit the compensating heuristics (uniform-
+  silhouette background rejection, bitmap-family adoption limits) —
+  the ones guarding exactly this leak become the dead filters to
+  delete per the queue.
+
+cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact baseline post all recent fixes; qqnotifyevo zero crashes (createDeviceProtectedStorageContext fix holds, 105 colors is minimal-but-alive for a notification-centric app). unresolved-invoke census sweep: addPreferencesFromResource was the catalog-dominant unresolved (ethereumwidget + litecoinwidget + wifiremoteplay all confirmed in logs) — the PreferenceActivity fix covers all three.
+||||||| ec25d44c
+- cont.1051 colorPrimary resolves CORRECTLY end-to-end: attr 2130968864
+  = colorPrimary -> 0xff43a047 saturated green (static chain proven in
+  ctlbg_attr_resolution_probe). So the pale artifact rect is NOT the
+  icon bg fill using a wrong color — the green is available. Remaining
+  candidates narrowed to two: (a) shape=oval geometry ignored host-side
+  — production's green circle renders as a green RECT — but the
+  artifact is PALE not green, so this alone doesn't explain it;
+  (b) the pale rect is a DIFFERENT overlapping element — most likely
+  the CTL expanded-region surface/scrim showing through where the icon
+  should draw, i.e. the icon bg drawable never paints at all (ripple
+  rest-state flattening deliberately mines nothing — vector.rs
+  drawable_flat_color returns None for ripples — and no other lane
+  paints the content item). (b) is now the leading theory: the fix is
+  to paint the ripple's CONTENT item at rest (the oval shape with its
+  solid green) — the "never mine ripple" rule is correct for the flat-
+  color lane but the shape needs a real render lane. Verify first with
+  a bmpscan/ops probe whether ANY green fill op reaches the CTL region.
+- cont.1052 ripple-content mining LANDED with refined semantics — the
+  unified correct rule pinned by structure probes: a ripple's content
+  item DOES paint at rest in production. Key structural facts: the
+  imageButtonStyle ripple (0x7f08007c) oval is TRANSPARENT white
+  (0x00ffffff — explains why production shows nothing there, and why
+  the original white-box bug was a resolution failure defaulting
+  opaque), while the CTL icon ripple (0x7f08007b) oval solid is
+  ?attr/colorPrimary = 0xff43a047 green. Regression test updated to
+  pin all three: no opaque-white regression, transparent mining, green
+  CTL mining (585+1 green). VISUAL VERIFICATION (kpfn27) MIXED:
+  toolbar back arrow now dark correct; CTL icon region paints a
+  saturated fill for the first time but ORANGE (f57c00 family) not
+  green and square not circle; bottom bar floods orange — UNRESOLVED
+  whether orange flood is wrong or actually closer to production
+  (KeePassDX's entry bottom bar IS amber in production; needs a
+  production reference screenshot to decide). OPEN questions for next
+  cycle: (a) why the CTL fill resolves amber instead of the green the
+  static chain proves — rv.theme in the mining context may not be the
+  app theme, or the item scan picks a different item; (b) shape=oval
+  geometry still renders as rect — the correct fix is a real shape
+  render lane; (c) bottom-bar comparison vs production.
+
+## cont.1053 — oval shape render lane + pseudo-slot collision repair
+
+**Landed**:
+1. `vector::drawable_shape_kind` — reads the shape kind of a drawable's
+   first shape element, descending into ripple content items (skipping
+   mask items). In the dex view info construction, a background whose
+   drawable chain resolves to shape=oval now yields corner_radius -1
+   (circle/stadium) instead of painting a box — direct attack on the
+   square-vs-circle artifact.
+2. Regression probe `ctlbg_shape_is_oval_probe` — proves the CTL icon bg
+   ripple 0x7f08007b content resolves shape kind 1 (oval).
+3. `colorprimary_census_probe` — permanent census of colorPrimary
+   definitions; amber f57c00 IS a legitimate resource (0x7f060411) and
+   multiple themes define distinct primaries, so the amber bottom bar /
+   CTL fill may be CORRECT production behavior (theme-dependent).
+   Verdict on the orange-vs-green question is therefore suspended as
+   likely-correct: KeePassDX's production entry screen bottom bar is
+   amber.
+4. Pseudo-slot collision repair: the other session's P_UA_STRING /
+   P_PREF_KEY (u32::MAX-943/944) collided with view.rs's
+   P_TRANSX/P_TRANSY — renumbered to 990/991. The uniqueness regression
+   test caught it immediately (working as designed).
+
+**Verification kpfn28**: bottom bar amber with white icons (production-
+consistent), row copy/reveal icons now orange-tinted outline glyphs,
+pencil FAB green correct. REMAINING artifact: the CTL icon region still
+shows a small orange SQUARE beside the title — the oval lane may not
+reach it because that icon's background may arrive through a different
+lane (programmatic or layout-attr chain), or its corner radius lane is
+gated on the info construction path. Also new observation: entry row
+icons are thin orange OUTLINES — correct per production.
+
+**Next**: (a) trace whether the CTL icon ImageView's bg goes through
+P_BGRES/attr lane the oval check reads — if it arrives via setBackground
+with a live drawable instance, extend drawable_res_id chase; (b) OTP
+ring draw lane; (c) title baseline metrics; (d) then the heuristic
+deletion sweep.
+||||||| 4b0b67ce
+
+cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
+
+## cont.1054 — generalized corner-radius render lane; CTL square persists
+
+**Landed**: the corner radius render lane was Btn-only — generalized:
+`View.bg_radius` plumbed for every view kind, `draw_view_background`
+uses round-rect/circle when set. ctlbg_shape_is_oval_probe proves the
+static resolution chain (ripple 0x7f08007b content item -> shape=oval).
+Tests: 587+1 dexrt, 29 framework, all green.
+
+**Verification kpfn29: the CTL orange square PERSISTS** — so the radius
+info is not reaching that view at runtime. Hypotheses, cheapest first:
+(a) the CTL icon view's background arrives through `setBackground`
+programmatically or the inflated attr is consumed into a live drawable
+instance whose res-id the chase cannot read — extend the chase or stamp
+P_DRAWABLE_RESID on bg drawable materialization; (b) the square is NOT
+the icon bg at all but the backgroundTint lane painting a separate
+rect — note the layout carries backgroundTint=attr 2130968865 (likely
+colorSecondary/amber) which production applies OVER the circle; our
+mining may be resolving the TINT instead of the ripple content. If (b),
+the orange color is correct-by-design and only the shape is wrong.
+
+**Next**: probe which lane paints the square — contentlane dump at the
+icon view coordinates (x~0-90,y~30-90 in toolbar space), check whether
+P_BGRES or attr background carries the resid on that handle.
+||||||| 22c4fb08
+
+## cont.5495 — SearchView actionView null + Address holder (2026-12-10)
+
+- **actionViewClass framework mint** — `android.widget.SearchView` in
+  menu XML `actionViewClass` failed try_construct_view (framework class
+  not in dex) → getActionView null → setOnQueryTextListener NPE in
+  onCreateOptionsMenu (autostarts, toload family). Host-mint fallback
+  mirroring make_view_named. VERIFIED: autostarts zero uncaught after.
+- **android.location.Address implemented** — full data-holder surface
+  (lat/lon with has-flags, locality/country/admin/feature/postal/
+  thoroughfare round-trips, indexed address lines, locale capture in
+  ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
+  workers. VERIFIED: zero Address stub hits after; app now reaches the
+  known fragment-lane leaf instead.
+
+## cont.1055 — re-frame: the orange square is probably the VECTOR GLYPH, not the bg
+
+Evidence from ctlicon_layout_probe: layout 0x7f0c0024 stacks TWO imageviews
+— (1) amber-icon imageview: background=ripple 2131230843, src=vector
+2131230942 (0x7f0800de), tint attr 2130968872; (2) white-glyph imageview:
+NO background, src=vector 2131230941. The vectors are simple key/line
+paths whose fillColor is WHITE (0xffffffff) — tinted amber by the tint
+attr at draw time.
+
+NEW THEORY: the orange square is the amber vector rendering as a SOLID
+FILLED BOX — either because the vector-path raster lane falls back to a
+bounding-box fill for this drawable, or because the tint lane paints the
+silhouette. This would also explain why the oval bg lane changes nothing
+visible: the bg circle may already render correctly UNDERNEATH the
+opaque square glyph. Test: compare row copy/reveal icons (thin orange
+OUTLINES — correct vector rendering) vs the CTL icon — if the same
+vector pipeline renders both, the difference is in HOW the CTL imageview
+materializes its src (live drawable instance vs bitmap lane).
+
+Verification lane for next cycle: contentlane pixel dump at the CTL icon
+coordinates — a solid amber box with alpha=ff everywhere confirms the
+silhouette-fill theory; then trace why THIS vector loses its path
+geometry (viewport 84x84 with group translate -12,-12 — the negative
+translation may push the path outside the computed bounds, and the lane
+may fall back to a box fill when no pixels land inside).
+
+**The group translateX=-12/translateY=-12 is the smoking gun candidate**:
+the vector's path coordinates are designed for an 84x84 viewport shifted
+by -12; if the rasterizer clips at the origin instead of translating the
+group, nothing renders inside and a fallback box appears.
+
+## cont.1056 — vector raster lane PROVEN INNOCENT; the box is the bg fill lane
+
+`ctl_amber_vector_raster_probe`: render_vector(0x7f0800de) produces a
+24x24 raster with only 4% opaque coverage — a correct sparse key-line
+glyph. The vector pipeline is NOT the source of the orange square.
+Regression assertion pins coverage <= 60%.
+
+Therefore the square IS the background fill lane after all: the bg
+mining resolves a solid amber fill and paints it as a rect because the
+corner-radius chain never fires for this view. Open question narrowed
+to exactly one: does the inflated view's attr map carry "background"
+(or P_BGRES / P_BACKGROUND_DRAWABLE-with-P_BGRES)? The AttributeSet is
+handed to the constructor — whether the constructor emulation copies
+entries into the view HostState::Map decides whether attr_find hits.
+ALSO the shape-kind chase should consult P_BACKGROUND_DRAWABLE's
+P_BGRES stamp (the getBackground materialization path stamps the resid
+on the drawable, not the view).
+
+Also fixed this cycle: the other session's merge left a `|||||||`
+conflict marker + duplicate consts in android.rs (compile-breaking);
+removed, and re-applied the 990/991 renumber since 945-955 are now the
+Address slots. NOTE for the other session's pattern: P_UA_STRING etc.
+keep getting reintroduced at colliding slots by merge resolution — if
+it recurs, the concat-both-sides merge of investigating.md is fine but
+code files need real conflict resolution.
+
+**Next concrete step**: extend the oval lane's bg res chase with the
+P_BACKGROUND_DRAWABLE -> P_BGRES hop, and verify at runtime with a
+contentlane dump whether the radius reaches the CTL icon view.
+
+## cont.1057 — bg-drawable chase extended; white box emerges beside amber square
+
+Landed: the oval lane's bg res chase now consults P_BACKGROUND_DRAWABLE
+-> P_BGRES (the getBackground materialization path). 588+1 green.
+
+Verification kpfn30 MIXED: amber square persists AND a new WHITE
+rectangle is now visible adjacent to it in the toolbar (was invisible
+or absent before). Reading: the white-glyph imageview (no background,
+src=white vector) now paints a white box — meaning the radius/render
+changes altered what shows, or the second imageview's tint lane broke.
+The amber+white pair side by side matches the layout's two stacked
+imageviews: the amber one with ripple bg and the white one without.
+
+Hardening read of the whole thread: the CTL icon area defects are a
+COMPOUND of (a) bg ripple mining painting a box instead of circle, (b)
+vector glyphs rendering as solid boxes in the image-view bitmap lane
+despite the standalone raster lane being proven correct — the image
+view content pipeline must differ from render_vector (scale/bounds
+handling). The next decisive probe: contentlane pixel dump at the icon
+coordinates measuring alpha coverage INSIDE the amber box — if uniform
+ff, the bitmap lane fell back to a silhouette fill; compare with the
+row icons which render sparse.
+
+Cost note: each probe cycle is ~2min; this thread has consumed many.
+Consider prioritizing OTP ring / title baseline / URI degeneracy items
+which may yield faster, then returning here with the contentlane probe.
+- upgradeall 532→0 verdict: 40s re-probe renders 287 — network-heavy
+  slow-populating updater, timing-variant not a regression. Watchlist.
+- appshelf isolated re-probe: lifecycle completes (onCreate+onPostCreate)
+  with zero exceptions but NO WINDOW EVER APPEARS — composition-lane
+  surface-creation failure, evidence handed off. (Earlier no-capture
+  was my probe using the wrong package name — io.github.xtratter.appshelf.)
+- Font/FontFamily/CustomFallbackBuilder chain implemented — degenerate
+  object-graph plumbing feeding the existing default-typeface fallback
+  (3 apps/wave in stubmine). Weight/slant config dropped by design.
+- Merge-artifact incident: diff3-style ||||||| markers survived the old
+  stripper and broke main's compile; parallel-lane pushed uncompilable
+  view.rs once. mergestrip.py now diff3-aware; pseudo-slot keyspace is
+  SHARED across modules — P_ADDR renumbered to collision-free 1113-1123,
+  uniqueness test passes.
+
+## cont.1059 — DECISIVE: correct color is GREEN; runtime amber is a resolution bug
+
+TREEDBG kpfn32 settles ownership: the amber square IS the CTL icon
+AppCompatImageView's bg — treedbg shows `bg=-0xa8400` (=0xfff57c00
+amber) on exactly that view. The white wide box: MaterialToolbar itself
+carries `bg=0xffffff` — if that is 0x00ffffff transparent it is a
+no-op, but if the alpha is being dropped in the paint lane it explains
+the white slab (CHECK: print full u32 in treedbg, currently signed
+decimal-ish formatting hides the alpha byte).
+
+`bgtint_attr_resolution_probe`: backgroundTint attr = colorPrimaryContainer,
+chain resolves cleanly to **0xff43a047 GREEN** — the production design
+is a GREEN circle. The static mining of the ripple content also yields
+the same green (ripple_background_never_mines_flat_color asserts it).
+Yet the runtime view carries amber. Since both static lanes agree on
+green, the runtime divergence must be in the RUNTIME THEME used for
+resolution (rv.theme / vm.theme_id not being the app theme 0x7f120146)
+or in a different lane writing bg (backgroundTint applied as a flat
+replacement rather than a tint over the ripple).
+
+NEXT concrete steps, in order:
+1. treedbg bg field must print the full u32 hex including alpha —
+   fix the formatter so transparent-vs-opaque white is decidable.
+2. runtime probe: log the theme id used when the CTL icon bg resolves
+   (THEMEDBG or a one-off eprintln in the mining lane gated on the res
+   id 0x7f08007b) — compare with 0x7f120146.
+3. If theme correct and still amber: instrument which lane writes the
+   bg (bgwrite flag exists) for that view handle.
+
+## cont.1060 — contradiction isolated: green at construction, amber in treedbg
+
+Color decode table (treedbg/bgdbg signed ints):
+- bgdbg CTL icon h28104 bg_color = -12345273 = **0xff43a047 GREEN** — the
+  construction-time resolution is CORRECT (matches backgroundTint
+  colorPrimaryContainer chain).
+- treedbg same view family bg = -689152 = **0xfff57c00 AMBER**.
+- MaterialToolbar bg = -1706268 = 0xffe5f6e4 pale green (NOT white —
+  so the pale wash is by-design surface tint; the white slab remains
+  unattributed but is NOT the toolbar bg).
+
+CONCLUSION: the bg is resolved correctly at info-construction time but
+becomes amber by the time treedbg reads it — something REWRITES the bg
+at runtime after construction. Prime suspect: KeePassDX applies its
+theme programmatically (setBackgroundTintList / setColorFilter on the
+icon or a dex-side tint pass) and our MULTIPLY-tint lane
+(P_DRAW_CFILTER) or the backgroundTint lane then repaints — the amber
+is colorSecondary, exactly what a theme engine would apply. If so the
+amber may actually be CORRECT production behavior after all — the
+app's real entry screen in the default theme needs a production
+reference to settle. What remains certainly wrong regardless of color:
+the SHAPE (box not circle) since the radius lane provably resolves
+shape=oval statically yet the paint is square.
+
+Cheapest next verification: screenshot the REAL KeePassDX entry screen
+from the web/docs as a production reference (deferred earlier — the
+keepassdx.com screenshots 404'd; try the F-Droid listing or GitHub
+README assets instead). Then attack the shape lane with a contentlane
+dump of the exact icon view rect.
+
+## cont.1061 — production reference secured; unified silhouette-box theory
+
+Fetched the F-Droid production screenshots (committed under
+docs/evidence/production-keepassdx-*-fdroid.png). DECISIVE design truth
+from the unlock screen: the app icon inside the circle is a WHITE KEY
+plus an AMBER DIAGONAL SLASH — the amber 0xfff57c00 is a legitimate
+design color OF THE GLYPH, not a theme misresolution. The circle
+behind it is GREEN.
+
+UNIFIED THEORY fitting every observation: the CTL layout stacks the
+white-key vector (0x7f0800dd) and the amber-slash vector (0x7f0800de)
+in two imageviews; BOTH render as solid silhouette-filled boxes in
+production-ovelo — the amber square and the white box side by side in
+kpfn30 ARE those two glyphs. The green circle bg is correct but hidden
+under the boxes. The standalone raster lane is proven correct (4%
+sparse) — so the boxy rasterization happens in the lane that feeds the
+image view at runtime: the dex-side VectorDrawableCompat.draw() caching
+into a canvas-backed bitmap (the 96x96 deepscan artifact!). The vector
+draw path issues CanvasOp::Path — the drawPath recording exists in
+gfx.rs — so the bug is in how those path ops REPLAY into the cached
+bitmap host-side: likely the path fill rasterizes the bounds instead
+of the path geometry (or falls back to a bounds fill when fill_type /
+transform is unsupported). THE 96x96 SILHOUETTE AND THE CTL BOXES ARE
+THE SAME BUG.
+
+NEXT concrete step: find the host replay of CanvasOp::Path into
+bitmaps (framework canvas/bitmap composite lane) and check whether
+fill uses path geometry or the bounding rect; reproduce with a minimal
+unit rasterizer test (triangle path inside a canvas bitmap — assert
+corner pixels transparent).
+
+## cont.1062 — replay lane PROVEN INNOCENT by regression test
+
+`path_fill_uses_geometry_not_bounds` (framework): a triangle CanvasOp::Path
+replayed through the exact production lane fills inside and leaves the
+opposite corner transparent — PASSING on first run. The host replay of
+path geometry is correct, curves included (flatten_path handles
+QuadTo/CubicTo).
+
+Therefore the silhouette box does NOT come from path replay. Remaining
+suspects, re-ranked:
+1. The path never REACHES the replay — the dex-side vector draw emits
+   few drawPath calls (pathdbg: only 13 drawPath with cmds=7 vs
+   hundreds of moveTo/lineTo on path h=33611054 — the big path is
+   CONSTRUCTED but drawPath on it is rare). If the cached bitmap is
+   never drawn with real geometry, the content lane falls back to
+   something else — perhaps a silhouette-of-alpha fill or the tint lane
+   painting the full-bleed rect.
+2. The `addRect(0,0,0,0)` zero-rect paths (16 hits) — clips or
+   viewport rects — may degenerate canvas clips to empty, making real
+   glyph draws invisible, while the visible boxes come from the bg lane
+   after all (bg fill painting box because corner-radius info lost on
+   THAT view — needs the contentlane correlation pending since
+   cont.1057).
+3. VectorDrawableCompat's width/height intrinsics: if the drawable
+   reports zero intrinsic size, the cached bitmap is 0x0 and the image
+   view falls back to a scale-type fill of the tint color.
+
+NEXT cheapest decisive probe: contentlane/IMGDBG2 dump of the exact
+raster the CTL imageview receives (size + alpha coverage) — settles
+whether the box is content (silhouette) or bg. Instructions already in
+cont.1057; run it next cycle before any further lane archaeology.
+||||||| 213716d3
+
+## cont.5497 — verifications: LocalDateTime.format + ComponentCallbacks (2026-12-10)
+
+- dozenalclock VERIFIED: 226 colors, zero uncaught (was NumberFormatException
+  death in onCreate). java.time.format catalog usage: 41/400 sampled apks.
+- gauguin VERIFIED: ComponentCallbacks check-cast death resolved, 636 colors
+  rendering. Next leaf: ferriswheel library WheelViewConfig constructor
+  death (setBaseColor null receiver — config field null).
+- satstat: ColorStateList.getDefaultColor null receiver in support-design
+  TabLayout persists — TypedArray.getColorStateList implemented but the
+  lookup chain fails upstream (style resolution for library defaults).
+  Resources-chain leaf, needs typed-array trace.
+- MediaPlayer.create static factory implemented (uri variant wired to
+  media_uri_path; resId variant degrades silent).
+- PROBE-DISCIPLINE incident: gauguin first re-probe used a stale binary
+  (cargo test does not rebuild release) — verification invalid until
+  rebuild. Rule: always check target/release/ovelo timestamp vs commit.
+
+## cont.5498 — usagedirectplus regression verdict + canaries (2026-12-10)
+
+- usagedirectplus 451→148 regression REAL (stable at 38s re-probe). The
+  451 baseline predates the /tmp wipe; the drop is across many parallel
+  render-lane merges (oval shapes, corner-radius, pseudo-slot renumber)
+  — lane-assigned app (kicker item 5), evidence handed off here.
+- qz canary 393 EXACT after type-table/time/collection landings.
+- Character.isSurrogatePair/isHigh/isLow/charCount implemented (×179
+  stub frequency in text-processing loops); Instant.atZone/plus/minus/
+  compareTo/equals/hashCode implemented (×37); VarHandle storeStoreFence
+  assessed as harmless-void stub (no implementation value).
+
+## cont.1063 — CONTENT PROVEN CORRECT AT RUNTIME: the boxes ARE the background lane
+
+contentlane census (kpfn35): the CTL glyph imageviews receive correct
+sparse rasters — h28159 (amber slash 2131230942) 24x24 opaq=28/576
+center f57c00ff xtint fff57c00; h28179 (white key 2131230941) opaq
+27/576 xtint ffffffff. Sparse, correctly tinted, correct geometry.
+NO solid-box content exists anywhere in the census.
+
+FINAL CONCLUSION of the CTL thread: the amber square + white box are
+painted by the BACKGROUND lane, not the content lane. The two stacked
+imageviews sit at the same coordinates; the amber one carries the
+ripple bg. Evidence chain: (a) treedbg shows bg=0xfff57c00 amber on
+that view, (b) bgdbg construction resolves green 0xff43a047 — the
+correct-by-design color — so something rewrites or re-resolves the bg
+to amber between construction and paint, (c) the box shape means the
+radius lane still does not reach the painted surface.
+
+The white box next to it: the white glyph imageview has NO background
+in XML — yet a white box appears. Candidate: it inherits or shares the
+SAME amber imageview's bg region visually (they overlap), OR the white
+box is the green circle region appearing white-ish over pale surface —
+needs pixel-verification, but more likely the two imageviews are
+side-by-side in the collapsed toolbar (not stacked) and the white one
+picks up a white bg from somewhere (its xtint is white — the glyph
+itself renders near-invisible on pale green but the BOX suggests a bg).
+
+NEXT concrete step: trace what writes amber onto the view after
+construction — instrument P_BGCOLOR writes (bgwrite flag exists) for
+the CTL icon handle family; if a guest setBackgroundTintList call with
+amber lands there, then amber is CORRECT and only the shape is wrong —
+pivot fully to the shape lane: verify whether corner_radius reaches
+DexViewInfo for that view at runtime (add a one-off eprintln in the
+construction gated on res id 0x7f08007b printing corner_rad).
+||||||| 66bcdcd4
+
+## cont.5499 — activeTAN fidelity evidence package (2026-12-10)
+
+Quantified truth comparison (grid_diff 0.272, ref coverage 0.399 vs cap
+0.491) on the user's critical example. Structure renders (app bar,
+welcome heading, illustration, checklist, init card) but pixel fidelity
+fails on four lane-owned defects:
+1. illustration overflowed/cropped at the right edge — measure lane
+   width computation;
+2. green checkmark graphic missing entirely — vector/bitmap gfx lane;
+3. 2x2 checklist grid collapsed to one column with items missing
+   (einfach/sicher only) — measure lane multi-column flow;
+4. init card background styling absent — theme/decor.
+German rendering is correct locale behavior, not a defect.
+
+## cont.1064 — oval radius DOES resolve at runtime; the box is not the bg_color lane
+
+ovalchk probe (kpfn36): 326 hits of `res=0x7f08007b kind=Some(1)` —
+the shape-kind resolution fires and corner_rad is set to -1 for the
+CTL icon bg at runtime. The radius information IS computed correctly.
+
+Yet the paint is still a square (kpfn29/30). Therefore the painted
+amber box does NOT come through the bg_color → draw_view_background
+lane at all. The remaining candidate: the xml drawable background is
+materialized into a BITMAP (background_image lane) — the ripple drawn
+into a raster where shape geometry is inherently lost (a bitmap is a
+rect). If so the correct fix is in the ripple/shape rasterization
+itself: when a shape=oval drawable rasterizes, the pixels OUTSIDE the
+ellipse must be transparent — check the shape raster lane in
+vector.rs drawable_bitmap for whether shape elements rasterize with
+geometry or as full-bleed rects. THE SHAPE RASTERIZER is very likely
+the same lane behind every "solid box" artifact all along: if shape
+elements rasterize as full rects, the CTL circle bg bitmap is a solid
+green/amber box, and any oval/round shape anywhere paints as a box.
+
+NEXT concrete step: read the shape rasterization in vector.rs (the
+drawable_bitmap path for <shape> elements) — assert in a unit test
+that an oval shape raster has transparent corners; expect it to FAIL;
+fix by rasterizing the ellipse geometry.
+||||||| e246f729
+
+## cont.5500 — BitmapRegionDecoder verified + emulator assessment (2026-12-10)
+
+- worldmap probe: decodeRegion stubs 539→0, full lifecycle completes.
+  Colors stay 202 because tile-canvas rasterization is the gfx lane's
+  leaf — the decoder leaf itself is resolved.
+- Emulator baseline (tasks 17/18) assessed BLOCKED: disk physically
+  full (631Mi free of 123Gi) — a system image cannot even fit. Deferred
+  with exact requirement: ~4GB free disk. Truth-corpus comparisons
+  (358 pairs) remain the quantitative-fidelity instrument.
+
+## cont.1065 — frame correlation: the amber-bg imageview is NOT the CTL icon
+
+TREEDBG frame census (kpfn32): the CTL icon pair carries frame
+(156,76,204,124) — 48x48 parent-relative — with bg=-12345273 =
+**0xff43a047 GREEN, CORRECT** (62 occurrences, stable). The amber
+bg=Some(-689152)=0xfff57c00 belongs to a DIFFERENT imageview with
+frame (6,14,42,50) — 36x36 — matching the contentlane h16832610 src
+2131230981 xtint fff57c00 opaq 523/1296 (40%) — a DIFFERENT artifact
+family entirely (36x36 amber-tinted icon, high opacity — likely the
+correct-by-design amber elements like the lock).
+
+Yet the screen shows a 32x32 amber square at screen x220-251/y80-111
+AND no green circle anywhere. The green-bg 48x48 CTL icon view exists
+in the tree with correct bg — but its pixels never reach the screen.
+Either (a) the view is positioned off-screen / zero-clipped in the
+collapsed toolbar coordinate space (frame is parent-relative — the
+parent chain translation may push it out), or (b) the bg paints but is
+immediately overpainted. The amber square's screen position converted
+to logical (~x168-191, y61-85 at 1.31 scale) does NOT match the CTL
+icon frame — reinforcing that the visible amber square is the OTHER
+36x36 amber imageview artifact (whose 40%-opaque content may render as
+a near-solid small square at scale).
+
+NEXT: compute absolute positions by walking the parent chain in the
+treedbg dump (accumulate parent frames) for both the CTL icon h-family
+and the amber 36x36 imageview — one python pass over kpfn32 — and
+overlay against the screenshot box coordinates. That final correlation
+assigns ownership conclusively.
+||||||| 2b6280af
+
+## cont.5501 — wave116/117 regression verdicts (2026-12-10)
+
+- superfreeze.tool.android 134→0: FALSE — 40s re-probe 557 (slow
+  starter, appcompat inflation past the 15s census window).
+- xyz.stignarnia.shelfly 478→107: reproducible but zero stubs, zero
+  exceptions, full lifecycle — window opens with collapsed empty
+  content (one small box at bottom). Composition/measurement-lane
+  evidence; same family as poetassistant (cont.5486).
+- io.github.demshick.gmdice canary: 1158 exact at 15s post-fixes —
+  the 107 reading at 40s is capture-state variance, not a regression.
+- wave117 exceptions dominated by the fragment-lane family
+  (IllegalStateException "Can't access ViewModel"/"Activity object").
+
+## cont.1066 — bgwrite census: no programmatic bg write touches the CTL icon
+
+bgwrite probe (kpfn37): 101 writes catalogued. MaterialToolbar and
+AppBarLayout both end up with MaterialShapeDrawable backgrounds whose
+mining yields None — the shape-drawable mining lane has no answer for
+them (potential separate thread: the toolbar/appbar pale-green wash
+may be a fallback rather than the themed color). NO write touches the
+CTL icon imageviews — their bg is purely the XML-inflated ripple.
+
+Revised ownership read: since nothing rewrites the CTL icon bg at
+runtime, the treedbg-reported amber bg CANNOT belong to the CTL icon —
+the (6,14,42,50) amber-bg imageview must live elsewhere in the tree
+(entry rows or bottom bar — 36x36 amber-tinted). Therefore the amber
+32x32 screen square is most plausibly the CTL icon's CONTENT after
+all — BUT the content lane measured it sparse (28/576)... unless the
+draw path scales the sparse raster with NEAREST-neighbor and the
+silhouette-looking fill is actually the correct slash glyph rendered
+very small then scaled up: at 24x24 the slash is a thin diagonal —
+scaled to 32x32 it should still be thin. OR the glyph draws through a
+canvas op lane rather than the bitmap lane, degenerating.
+
+DECISIVE cheap experiment for next cycle: crop the exact 32x32 amber
+square from kpfn30 and ASCII-art its alpha structure — if it is a
+solid filled square it is a bg/fill; if it is a thick diagonal it is
+the glyph scaled wrong. 10 lines of python on the already-decoded
+pixels.
+||||||| 7b5db17c
+
+## cont.5502 — wave118/119 verdicts + WifiInfo verification (2026-12-10)
+
+- mkg20001.net.samremote: was dying in onCreate calling
+  WifiInfo.getIpAddress on a null receiver. After the
+  getConnectionInfo/WifiInfo surface implementation: zero uncaught,
+  verified 2026-12-10.
+- wave118/119: no regressions (38-39 consecutive). ever-rendered 1872.
+- wave118 NPE exceptions: fragment lane (momkin), NavHostFragment cast
+  (maltaisn.notes.sync — NavController leaf, lane-owned), nlweer
+  getMenu null — constructor-death family in material NavigationView
+  (menu field never initialized), lane evidence.
+- TypedArray.getFraction assessed and SKIPPED: the attr pipeline
+  pre-decodes fractions to F32 via typed_px, losing the %/%p unit bit
+  the AOSP contract scales by. Faithful implementation needs raw-value
+  threading — deep change for a x7/1-app leaf. Documented not done.
+
+## cont.5503 — menu actionLayout root cause + fix (2026-12-10)
+
+- squeezeclient NPE anatomy: `findItem(id).actionView` — the item WAS
+  in the dex NavigationMenu (menu inflation into the dex MenuBuilder
+  works correctly — verified with targeted traces: all adds ok), but
+  the item's action view was null because menu inflation handled
+  `app:actionViewClass` but never `app:actionLayout` — the standard
+  drawer-switch pattern. onCreate died at the getClass check.
+- Fix: inflate actionLayout through inflate_res and set through the
+  dex MenuItemImpl mutator like the platform inflater. Verified:
+  onCreate completes; server-setup screen renders 600 colors.
+  Catalog-wide for navigation-drawer apps with menu action layouts.
+- Residual: setup-screen text overlap, stretched input — measurement
+  lane.
+
+## cont.1067 — DEFINITIVE: the amber square is a 100% solid fill, zero structure
+
+ASCII-art of the exact artifact region (kpfn30, x218-254/y78-114):
+every pixel amber, 32x32 perfect solid square — no diagonal, no
+glyph structure, no transparency gradient. This rules out EVERY
+content-lane theory definitively (a scaled sparse glyph would show
+structure at any scale). The fill is painted by something that fills
+the full view bounds with a single opaque color.
+
+Candidate lanes that paint a full-bounds solid rect:
+1. bg_color flat fill via draw_view_background — but the bg resolves
+   GREEN at construction and nothing rewrites it (bgwrite census) —
+   UNLESS the bg lane resolves the ripple mining to amber at PAINT
+   time with a different theme context than the construction-time
+   probe. NOTE: the construction probe used the STATIC unit-test
+   theme 0x7f120146 — the runtime rv.theme inside the VM may differ
+   (theme wrapper chain). If the runtime theme is wrong/absent, the
+   colorPrimary resolution could fall to a default amber — check what
+   theme view_theme() yields for the CTL icon at runtime (one eprintln
+   gated on res id, one probe cycle).
+2. A drawable materialized bitmap background_image — but the shape
+   rasterizer is oval-aware and would at worst paint a green ellipse.
+3. The tint-silhouette lane: some legacy lane paints P_IMAGE_TINT as a
+   full-bounds silhouette fill when the content raster is missing —
+   but content is present and sparse.
+
+The next probe is exactly one: log the theme id + the resolved flat
+color in the bg mining lane for res 0x7f08007b at runtime, compare
+against 0x7f120146/green. This is the single remaining unknown in the
+whole thread.
+
+## cont.1068 — ripple effect color resolved: WHITE not amber; bisect matrix
+
+`ctl_ripple_effect_color_probe`: ripple 0x7f08007b structure is
+color=ref 2131101003 (resolves to **0xffffffff WHITE**), content item =
+shape oval + solid ?attr/colorPrimary. Two implications: (a) the amber
+box is NOT the ripple effect overlay (it's white), (b) if the ripple
+overlay ever paints at rest it would be a solid WHITE box — candidate
+for the white slab artifact family, though the slab's 120x18 aspect
+doesn't match the icon.
+
+BISECT MATRIX so far (all innocent — none explains the amber box):
+vector raster lane (sparse correct), path replay lane (regression
+test), runtime content raster (sparse), shape rasterizer (oval-aware),
+oval resolution (fires at runtime), mining theme (correct 0x7f120146),
+alpha compositing (premul correct), canvas ops (no amber ops exist),
+ripple overlay (white not amber), programmatic rewrite (no bgwrite
+touches the view).
+
+Per kicker guidance the CTL lane is PARKED here with the full matrix;
+the remaining untested lanes are: (1) background_image bitmap lane for
+the imageview pair (the bg materialized as bitmap — different from the
+flat-color lane; if the ripple rasterizes with the wrong clip state or
+mask inverted it could produce a solid box of the mask color — NOTE
+the ripple MASK item color mining might resolve amber through the
+secondary chain), (2) an overlay view outside the CTL hierarchy
+absolutely positioned at the same rect. Next cycle resumes at (1)
+with a direct probe of what background_image the icon view carries.
+||||||| 7d7f8411
+
+## cont.5504 — sticky-battery null-receiver fix verified (2026-12-10)
+
+- reservator anatomy: `registerReceiver(null, filter(BATTERY_CHANGED))`
+  is the documented sticky-read idiom; ovelo answered null because the
+  sticky lookup was gated behind a non-null receiver. The app then
+  NPEd reading the intent's extras in onCreate.
+- Fix: sticky query runs regardless of receiver, and BATTERY_CHANGED
+  is synthesized on first query (the system stickies it independent of
+  any app) with plugged-in charging state. Verified: zero uncaught,
+  onCreate completes.
+
+## cont.5505 — android.* stub shadowing at dex indexing (2026-12-10)
+
+- esupnfctagdroid SplashActivity died before dispatch: the dex bundles
+  D8-generated android.* stub defs (minSdk gating) whose methods throw
+  RuntimeException("Stub!"); def_loc_of shadowed them but the direct/
+  signature tables did not, so dex Context.<init> actually executed.
+- Fix: shadowed owners never enter defined/methods_by_sig at indexing.
+  Verified: esupnfctagdroid renders, canaries exact (gmdice 1158,
+  qz 393). Resolution-layer catalog-wide fix — every APK carries these
+  stubs for post-release platform APIs.
+
+## cont.1069 — drawArc sweep geometry implemented; first arc renders on screen
+
+Landed: drawArc no longer substitutes a full oval — partial sweeps
+flatten into segmented paths with correct start/sweep/useCenter
+semantics. Verification kpfn40: a ring now renders in the toolbar icon
+region (previously invisible) — the arc lane works end to end. OPEN:
+the ring renders BLACK and as a full circle rather than a partial
+colored sweep — either the paint color resolution for the custom view
+falls to black, or this particular arc's sweep is full-circle at
+capture time (OTP ring at rest may indeed draw a full track ring in a
+track color — black suggests color resolution failure since the track
+should be a translucent theme color). ALSO the ring position overlaps
+the CTL icon area — the OTP ring belongs to the bottom-bar clock —
+this ring may be a different arc (perhaps the CTL icon's own circular
+progress or the collapsing toolbar element). Needs paint-color
+verification next.
+
+## cont.1070 — drawArc regression test; setBackgroundDrawable alias coverage confirmed
+
+Landed: draw_arc_partial_sweep_records_path_not_oval — partial sweeps
+must record segmented Paths reaching the true arc endpoints (asserts
+the 90-degree endpoint at the circle bottom), full-turn sweeps keep
+the cheap Oval op. Existing coverage confirmed for the queue's
+background-dispatch items: set_background_drawable_aliases_set_background
+and getbackground_materializes_inflation_background_attr already pin
+the alias + materialization chain (cont.953 vintage) — no duplicate
+tests added. 591 unit tests green.
+
+## cont.1071 — queue item closure: ?attr gaps from cont.957 already CLOSED
+
+The cont.957 entry itself resolved both color=None cases as legitimate
+behavior (actionBarItemBackground is a ripple drawable, not a color;
+background_item_selection is an XML selector without flat fill) and
+struck the hypothesis family. The kicker queue's "confirm/close the
+?attr gaps" item is therefore already answered by the existing record —
+no further work needed, CLOSED here for the ledger.
+
+## cont.1072 — title-duplicate state measured: stale KeePassDX zero-width, single visible title
+
+Fresh TREEDBG probe kpfn41 (first with hex bg formatter):
+- stale "KeePassDX" AppCompatTextView h32210 frame (48,22,48,42) —
+  ZERO WIDTH: invisible, present in tree but paints nothing.
+- "NestedEntry" appears three times in tree: h16819368 at (196,22,285,42)
+  — the collapsed-toolbar title that visibly paints; h33605567 at
+  parent-relative (0,0,89,20) — CTL expanded-title lane; h16817978
+  frame=None never measured.
+- Screenshot evidence keepassdx-entry-titlestate-kpfn41.png: exactly ONE
+  visible title — no user-visible duplication at capture time.
+- The queue's title-duplicate item is therefore largely a stale ledger
+  entry: the duplicate zero-width stale view is a faithful mirror of
+  real Android behavior (the CTL keeps the pre-expansion title view in
+  tree). REMAINING sub-item: baseline sharing between the CTL expanded
+  title (0,0,89,20) and the collapsed one — only matters while
+  expanded; the CTL never expands in current runtime because the
+  collapsing-scroll lane is partial. Recorded, deprioritized.
+- bg hex formatter confirmed working: bg=Some("0xff835500") style now
+  shows full alpha hex in dumps.
+
+## cont.1073 — CTL bisect DECISIVE: artifact is a plain bg color fill, not a bitmap
+
+Disable-matrix results (pixel census, same probe script):
+- baseline kpfn41: amber 10400 white 10988
+- NOBGIMG kpfn42: amber 10476 white 10261 — background_image bitmap
+  lane INNOCENT (unchanged)
+- NOBGFILL kpfn43: amber 3914 white 280873 — disabling plain bg color
+  fills removes 62% of amber (the residual ~3900 is the bottom bar,
+  whose amber is legitimate per production) — THE 32x32 AMBER BOX IS A
+  VIEW BACKGROUND FILL painted amber.
+
+Mechanism hypothesis (strong, matches cont.1065): the 36x36 amber-glyph
+imageview carries background=ripple 2131230843. Ripple flattening mines
+SOME content/mask color as the flat bg — for this ripple that color is
+amber — painting a solid amber box behind the glyph. In real Android a
+ripple is transparent until touched, so the bg lane must NOT flatten a
+ripple to its content color. NEXT CONCRETE STEP: probe what flat color
+ripple 2131230843 mines to (extend ctl_ripple_effect_color_probe
+pattern), then exclude ripple drawables from flat-color bg mining or
+restrict the flatten to non-touch states. The white slab likely shares
+this mechanism family (white ripple flatten — the CTL bg ripple
+0x7f08007b resolved WHITE per cont.1067 probe).
+
+## cont.1074 — ripple census: ONE shared ripple, mining correct — contamination is runtime
+
+KEY FACT: 2131230843 decimal == 0x7f08007b — the "two ripples" are ONE
+resource shared by both CTL imageviews. Probe ripple_flat_color_census:
+- structure: ripple color=csl-ref, content item = shape oval with solid
+  color=attr 2130968864 (colorPrimary)
+- flat_color mines 0xff43a047 GREEN — CORRECT for both views.
+
+Therefore the amber bg in treedbg cannot come from static mining — the
+contamination happens at RUNTIME on the materialized drawable instance
+(P_DRAW_COLOR stamped at vector.rs:836 / view.rs:9321/31717/31746 /
+android.rs:20518/20559) or on the view itself. Leading mechanism
+hypothesis: the memoized/shared drawable or view state is mutated by
+the amber glyph tint lane (setImageTintList / ColorFilter application)
+leaking into the background color readback. bgdbg probe kpfn44 running
+to attribute the exact arm that yields amber for the CTL views.
+
+## cont.1075 — bgdbg probe kpfn44: wrong screen state, but hex formatter pays off
+
+kpfn44 captured the UNLOCK screen (input script navigation incomplete),
+not the entry view — CTL attribution deferred again. Still, first
+hex-formatted treedbg yields facts:
+- amber 0xfff57c00 bg belongs to an AppCompatTextView ("Access to the
+  fi...") on the unlock screen — amber IS used as a textview bg in this
+  app family, not only as icon tint. The entry-view amber box owner
+  remains unattributed but a textview-bg amber lane is now a live
+  candidate consistent with the cont.1065 36x36 frame evidence being a
+  COINCIDENTAL overlap.
+- MaterialButton bg correctly mines 0xff43a047 green end-to-end —
+  static mining chain verified in production runtime for buttons.
+- bgdbg negative result caveat: no arm prints amber for CTL handles,
+  but the probe never reached the entry view, so this is meaningless
+  negative evidence (stdout buffering caveat per AGENTS.md does not
+  apply — eprintln survived).
+NEXT concrete step: extend kplean.txt input script dwell time so the
+entry view is reached before capture, then rerun the bgdbg probe and
+correlate amber hits with CTL handles.
+cont.5506: launchh regression verdict — NOT the semaphore fix. The app
+hangs at OnboardingActivity dispatch (log ends "dexes verified", no
+uncaught, no window at 40s, reproducible across probes). Zero
+java.util.concurrent.Semaphore references in its dex — the counting-
+semaphore fix cannot be causal. The 297 baseline predates several
+lanes; the hang is in dex execution of onboarding startup, evidence
+for the scheduler/composition lanes. WifiInfo funnel + formatIpAddress
+verified on mpvremote (wifi stubs -> 0; remaining onCreate death is a
+null-context obtainStyledAttributes construction artifact). android.arch
+shadow-collateral fix verified: swpieview ReportFragment stubs -> 0,
+gmdice canary 1158 exact after the VM-core change.
+
+## cont.1077 — scale-zero collapse fix landed; CTL attribution negative
+
+Landed (independently correct faithfulness fix): scaleX/scaleY now
+propagate dexrt → framework; a zero-scaled axis neither paints nor
+takes touches (speed-dial FAB chains park collapsed items at scale 0 —
+previously they rendered full-size). Evidence kpfn46: the CTL-region
+artifacts (ring, white slab, amber box) PERSIST — the speed-dial
+scale-collapse lane is NOT the CTL artifact owner. Honest negative
+result, recorded per the bisect discipline. Remaining attribution
+candidates: (a) the artifacts belong to views whose frames genuinely
+sit in the toolbar area (not the negative-x FAB chain) — correlate the
+kpfn45 treedbg frames absolutely next cycle; (b) the amber box is the
+legitimately-amber speed-dial content mis-positioned through a
+translation/animation lane rather than scale. Scale-nonzero rendering
+still unimplemented (documented as such) — only the zero case, which
+is the common collapse idiom.
+
+## cont.1078 — absolute frame correlation: ZOMBIE HIERARCHIES are the artifact family
+
+First absolute-position correlation of kpfn45 treedbg (indent-aware
+parent-chain walk) reveals the toolbar region is crowded with views
+from MULTIPLE STALE hierarchies coexisting in the tree:
+- TWO alert dialogs (h33616467 / h33614573 chains, AlertDialogLayout)
+  with TextViews at abs(52,68)-(308,88) — geometrically matching the
+  120x18 white slab family
+- FOUR+ overlapping FitWindowsLinearLayout roots (h1734, h27583,
+  h50390622, h16824365) — successive screens (unlock → list → entry)
+  never removed from the tree
+- h67166912 AppCompatImageView abs(137,72)-(169,104) 32x32 — EXACTLY
+  the amber artifact's 32x32 geometry, inside a MaterialCardView chip
+  chain of the MAIN SCREEN's recycler header (a hierarchy that should
+  be invisible behind the entry screen)
+
+ROOT-CAUSE FAMILY IDENTIFIED: the artifacts are ZOMBIE VIEWS — stale
+window/activity hierarchies that should have been removed or occluded
+when navigation moved on, but remain mounted and painting. This
+explains everything the lane-by-lane bisect could not: the artifacts
+were never the CTL icon at all, and no amount of CTL-lane correctness
+would remove them. Also explains green-absence: the entry screen's
+correct green circle paints but is OVERPAINTED by later zombie layers
+(z-order inversion — stale roots mounted after the current one).
+
+NEXT concrete step: probe the window/fragment removal lane — why do
+successive activity/fragment hierarchies accumulate instead of
+replacing? Check the host-side root management on navigation
+(setContentView / fragment replace should drop the previous tree or at
+least z-order it below). The fix lane is window hierarchy management,
+not rendering.
+
+## cont.1079 — fragment hide/show implemented (zombie lane, first real fix)
+
+FOUND + FIXED: FragmentTransaction.hide()/show() were swallowed in the
+no-op group alongside addToBackStack — hidden fragments kept painting
+forever. Back-stack navigation hides rather than removes, so every
+navigated-away screen accumulated as a zombie. Now real ops (kinds 6/7)
+toggling the fragment view's visibility at commit time.
+
+Verification kpfn47: the toolbar ring artifact is GONE vs kpfn46
+(first visible zombie reduction); the amber square + white slab
+PERSIST — either KeePassDX's collapse path for those particular views
+isn't fragment-hide (dialog lane candidate — the two AlertDialogLayout
+chains from cont.1078 never got dismissed because DialogFragment
+dismissal in the probe flow may route differently) or they belong to
+the CURRENT screen after all. Honest partial result, recorded.
+
+## cont.1080 — CORRECTION + decisive attribution: the artifacts belong to the LIVE tree
+
+Self-correction: the cont.1078 "zombie hierarchy" reading was partly a
+parse artifact — treedbg fires ~108 times per probe and mixing dumps
+manufactured coexistence. Clean final-dump analysis (last contiguous
+dump only): exactly ONE root, NO alert-dialog zombies. The fragment
+hide/show fix of cont.1079 stands on its own merits (real AOSP
+semantics) but the zombie theory of the artifacts is RETRACTED.
+
+FINAL-DUMP ATTRIBUTION (kpfn45):
+- h16824000 AppCompatImageView abs(164,10)-(196,42) **32x32 bg=AMBER
+  0xfff57c00** — inside the CTL's LinearLayout. THIS is the amber box
+  owner: a live view of the current screen, position matching the
+  artifact once window-chrome offset is accounted.
+- h16823883 AppCompatImageButton abs(0,4)-(96,60) 96x56 — nav button
+  grotesquely wide (production ~48x56)
+- h16823870 AppCompatImageView abs(96,0)-(175,64) 79x64 — oversized,
+  overlapping the title zone (white slab candidate family)
+- ActionMenuItemView h81701 abs(175,18)-(264,46) overlapping the title
+  text view (196,22)-(285,42)
+- THE CTL IS ONLY 64px TALL (0,0,360,64) — collapsed height. The entry
+  screen CTL should be EXPANDED (~136-192px) with the green-circle
+  icon centered large. The icon instead crams into the collapsed band
+  where everything overlaps.
+
+RESHAPED DEFECT FAMILY: the CTL expansion state never engages — the
+collapsing-scroll lane is partial — so all the header content compresses
+into a 64px strip and the overlaps/artifacts are layout-compression
+fallout. The amber bg color question for h16824000 remains open (same
+mining-contamination candidates as before) but is now SECONDARY to the
+expansion lane: with the CTL expanded the icon would sit centered in a
+large band as in production, and most overlap artifacts dissolve.
+NEXT concrete step: measure why the CTL stays at collapsed height —
+AppBarLayout/CTL measure+scroll lane (the measure-degeneracy lens
+applies here too).
+
+## cont.1081 — CTL expansion XML facts + measure-lane state (probe test in-tree)
+
+ctl_expansion_height_probe (activity_main_credential 0x7f0c0024):
+- AppBarLayout height = wrap_content (-2)
+- CollapsingToolbarLayout height = **match_parent (-1)** with
+  scrollFlags 19 — the expanded height is supposed to come from the
+  match-parent re-measure inside the wrap parent
+- both icon imageviews carry FIXED dimension width/height (type-5
+  complex dimen, mantissa 48 — 48dp) + fixed margin, layout_gravity
+  center — the expanded band's natural height is driven by these
+- the generic match-parent re-measure machinery EXISTS
+  (measureMatchParentChildren port, view.rs:16219+) — so the 64px
+  collapse means either the first-pass CTL natural measure yields ~0
+  (the icon fixed-dimen contributions not entering the FrameLayout
+  wrap chain) or the AppBar's own resolved height starves the
+  re-measure delta to zero. NEXT probe: MEASDBG filtered to
+  CollapsingToolbarLayout + the icon FrameLayout — extract P_MEAS_H
+  RESULTS (per the cont.648 lesson: results, not just spec inputs).
+  Cost note: this item is a faithful-layout implementation measured in
+  hours; banked here so the queue can rotate to cheaper items first
+  per the don't-stall guidance.
+
+## cont.1082 — 96x96 silhouette attributed to the dex-side bitmap-bound canvas lane
+
+opsdbg kpfn48 smoking gun: `B dst(78,21,24x3) src96x96 nz8832/9216
+opaq8832 white8832` — the cached VectorDrawableCompat bitmap is
+generated SOLID WHITE (96% opaque, every opaque pixel white — no glyph
+geometry at all) and then drawn into tiny 24x3/24x24 destinations.
+
+Key inference: the earlier "vector raster innocent" proofs covered the
+HOST-side lanes (contentlane probe bitmaps + host replay regression
+test). But rec() has a SECOND, dex-side compositing path: "a canvas
+bound to a Bitmap composites pixel ops into the bitmap itself" —
+VectorDrawableCompat.draw() onto a bitmap-bound canvas runs THAT lane,
+never the host replay. The dex-side compositor must be filling path
+bounds instead of flattening path geometry — the single common root
+for both the 96x96 silhouette AND any solid-glyph-box artifacts that
+survive. NEXT concrete step: read the bitmap-bound composite path in
+rec() for CanvasOp::Path handling — expect a bounds-fill or missing
+flatten; the fix is to share the host flatten_path/fill_polys
+geometry logic. This unifies with the OTP-ring black paint question:
+the ring draws arcs onto its own backing bitmap through the same lane.
+
+## cont.1083 — inverse-fill ruled out; matrix-scale hypothesis for the white silhouette
+
+rasterinv count ZERO in kpfn48 — the inverse-fill lane never fires,
+so the solid white 96x96 is not an inverse fill. The scanline
+rasterizer itself is geometric (flatten + winding/evenodd scanline) —
+innocent by construction. Remaining hypothesis family: the PATH DATA
+or MATRIX recorded for the bitmap-bound draw is wrong — prime suspect
+is the viewport→bitmap scale matrix being double-applied or misread
+(vector viewport 24x24 onto 96x96 bitmap: correct scale 4x; a wrong
+matrix would explode the glyph past the bounds and fill everything,
+or misplace it entirely). NEXT concrete step: instrument the matrix m
+at raster_path_to_bitmap for bitmaps ≥64px (matrixdbg print) and
+compare against the vector's expected viewport scale — one probe
+answers it. This is now the single sharpest lead for both the 96x96
+silhouette and the residual solid-box family.
+
+## cont.1084 — matdbg negative: paths never reach the big-bitmap rasterizer
+
+matdbg count ZERO in kpfn49 — no CanvasOp::Path ever rasterizes into a
+>=64px bitmap, yet the 96x96 bitmaps exist solid-white. Therefore the
+white content does NOT come from path rasterization at all. RESHAPED
+MECHANISM (high confidence): the vector-tinting idiom floods the
+backing bitmap with the tint color and relies on a SRC_IN/porter-duff
+masking step to cut the flood down to the glyph shape. PaintState
+blend_mode implements ONLY the CLEAR mode — SRC_IN/SRC_ATOP are
+unimplemented in the dex-side bitmap composite lane, so the initial
+solid flood survives intact: white floods yield the white 96x96
+silhouettes, amber floods yield the amber boxes. This SINGLE root
+unifies both artifact families. NEXT concrete step: implement the
+porter-duff SRC_IN family in the dex-side composite lane
+(blend_paint_px + the rect/bitmap composite paths) — the mask
+multiplies destination alpha by source coverage; failing-first
+regression: fill bitmap white, draw small glyph path with SRC_IN
+paint, assert outside-glyph pixels return to transparent.
+
+## cont.1085 — SRC_IN implemented: white slab ELIMINATED on screen
+
+Landed the unified fix: PorterDuffXfermode captures its mode enum at
+construction (it was silently dropped before — the xfermode object
+carried no mode at all), paint_state resolves SRC_IN through both the
+BlendMode and legacy xfermode lanes, and the bitmap composite lane
+implements porter-duff SRC_IN (source scaled by destination alpha,
+coverage-aware variant included). Regression test
+src_in_masks_tint_flood_to_glyph_geometry pins the glyph-flood
+semantics. 594 unit tests green.
+
+Verification kpfn50 vs kpfn47: THE 120x18 WHITE SLAB IS GONE — the
+white silhouette family is fixed on screen. The 32x32 amber box
+persists in shrunken/altered form — residual candidates: (a) the
+amber flood lane running through a path that doesn't hit the fixed
+composite (host-side replay of recorded ops onto bitmaps, or the
+rect/oval flood lanes which don't pass through blend_paint_px), (b)
+the xfermode set AFTER the flood op in a way the recording order
+loses. NEXT: check whether drawColor/drawPaint flood ops honor
+blend_mode in the bitmap composite lane — the rect flood path.
+## cont.5507 — snotz true regression (1127→241, verified 40s)
+- com.sunilpaulmathew.snotz: wave133 flag 1127→241; 40s re-probe still 241 = TRUE regression, not timing.
+- Lifecycle completes cleanly (onCreate→onResume→dispatch done, window opens), zero exceptions — same silent content-collapse family as shelfly/poetassistant/mobilizon.
+- Historical variance in baseline (693 at batch67, 1127 best) = population timing sensitivity, but 40s floor of 241 means content never materializes now.
+- Evidence handed to measurement/composition lane.

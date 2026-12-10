@@ -1178,6 +1178,7 @@ pub(crate) fn call(
         matcher_call(vm, name, args)?
     } else if desc_is_a(class, "Ljava/text/SimpleDateFormat;")
         || desc_is_a(class, "Ljava/text/DateFormat;")
+        || class.starts_with("Landroid/icu/text/")
         || class == "Ljava/text/Format;"
         || class == "Ljava/text/NumberFormat;"
         || class == "Ljava/text/DecimalFormat;"

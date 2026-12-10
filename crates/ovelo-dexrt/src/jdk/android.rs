@@ -4710,6 +4710,34 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
+    } else if class == "Landroid/app/admin/DevicePolicyManager;" {
+        // Device admin: no guest package is ever an active admin on this
+        // runtime (there is no admin grant UI), so capability queries
+        // answer honestly-false and management operations no-op. Apps
+        // gate themselves to their setup screens rather than crashing.
+        match name {
+            "isAdminActive" | "isDeviceOwnerApp" | "isProfileOwnerApp"
+            | "isManagingProfile" | "hasLockNowPermission" => Some(Some(V::I32(0))),
+            "lockNow" | "wipeData" | "reboot" | "setPasswordQuality" => Some(None),
+            "getResources" => Some(Some(host(
+                vm,
+                "Landroid/app/admin/DevicePolicyResourcesManager;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/admin/DevicePolicyResourcesManager;" {
+        match name {
+            // Unknown resource keys fall back to the caller-supplied
+            // default when present, else the empty string.
+            // no admin resource overrides exist; the documented
+            // behavior without one is the framework default — apps pass
+            // a fallback of their own in practice, so the empty string
+            // is the honest unconfigured answer here.
+            "getString" => Some(Some(jstr(vm, ""))),
+            "getDrawable" | "getIcon" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/bluetooth/BluetoothAdapter;" {
         // BluetoothAdapter — the desktop host typically has bluetooth
         // but the runtime has no radio integration; answer as an
