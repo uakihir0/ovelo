@@ -250,3 +250,6 @@ bisected instead of rediscovered.
 | `com.debojit.wallapp` | 2026-12-09 | `101e4152` | dense 31211 colors (assets/com.debojit.wallapp-wave107-101e4152.png) |
 | `org.sufficientlysecure.keychain` | 2026-12-09 | `101e4152` | dense 1330 colors (assets/org.sufficientlysecure.keychain-wave107-101e4152.png) |
 | `com.anysoftkeyboard.languagepack.rusyn` | 2026-12-09 | `101e4152` | dense 1094 colors (assets/com.anysoftkeyboard.languagepack.rusyn-wave107-101e4152.png) |
+| `org.secuso.privacyfriendlytapemeasure` | 2026-12-09 | `792854ab` | dense 6982 colors (assets/org.secuso.privacyfriendlytapemeasure-wave108-792854ab.png) |
+| `ro.bucharest.transit` | 2026-12-09 | `792854ab` | dense 2156 colors (assets/ro.bucharest.transit-wave108-792854ab.png) |
+| `com.anysoftkeyboard.languagepack.persian` | 2026-12-09 | `792854ab` | dense 1159 colors (assets/com.anysoftkeyboard.languagepack.persian-wave108-792854ab.png) |

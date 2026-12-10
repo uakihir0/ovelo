@@ -15240,3 +15240,17 @@ cont.5493 canary verifications — qz (com.vonglasow.michael.qz) 393 exact basel
   render lane; (c) bottom-bar comparison vs production.
 
 cont.5494 regression-suspect verdicts — com.enjoyingfoss.om FALSE POSITIVE (224 baseline exact on clean re-probe; wave106 zero was probe-collision measurement contamination). io.github.xtratter.appshelf uncertain: no-capture twice in probes (window may not open) — isolated re-probe queued. litecoinwidget VERIFIES the PreferenceActivity family fix: 224 colors zero exceptions (was onCreate-unresolved death). aard2 investigation negative-result: even with ServerSocketChannel implemented the app needs WebView rendering for its hybrid architecture — deprioritized the nio channel work on this evidence.
+
+## cont.5495 — SearchView actionView null + Address holder (2026-12-10)
+
+- **actionViewClass framework mint** — `android.widget.SearchView` in
+  menu XML `actionViewClass` failed try_construct_view (framework class
+  not in dex) → getActionView null → setOnQueryTextListener NPE in
+  onCreateOptionsMenu (autostarts, toload family). Host-mint fallback
+  mirroring make_view_named. VERIFIED: autostarts zero uncaught after.
+- **android.location.Address implemented** — full data-holder surface
+  (lat/lon with has-flags, locality/country/admin/feature/postal/
+  thoroughfare round-trips, indexed address lines, locale capture in
+  ctor). net.sf.times hammered 4500+ stub calls/wave through geocoder
+  workers. VERIFIED: zero Address stub hits after; app now reaches the
+  known fragment-lane leaf instead.
