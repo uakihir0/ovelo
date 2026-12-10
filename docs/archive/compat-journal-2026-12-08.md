@@ -21203,3 +21203,68 @@ coroutine never reaches recomposition. This is the same
 coroutine-resumption/snapshot-propagation territory as the known churn
 issues and is the next investigation unit. The toolbar work to date is
 infrastructure-correct regardless of how that resolves.
+
+## cont.865 — toolbar theory flipped again: action-mode flavor, and the kill point is menu.size()==0
+
+The coroutine-boundary probe (METHDBG "coroutineScope,mutate,invokeSuspend")
+plus exact bytecode analysis overturned cont.864's surviving theory. The
+chain does NOT die in coroutine resumption and the flavor is NOT the
+compose-drawn dropdown:
+
+1. `TextContextMenuProvider.showTextContextMenu`'s receiver is
+   `AndroidTextContextMenuToolbarProvider` — the ACTION-MODE flavor
+   (startActionMode pipeline), not the dropdown provider.
+2. `BasicTextContextMenuProvider.showTextContextMenu` bytecode: builds a
+   SessionImpl, wraps the menu lambda in `MutatorMutex$mutate$2`, runs it
+   in `JobKt.coroutineScope` — and `FileReadScope$readData$2` is the
+   R8-merged class name of that menu lambda (classId dispatch; the menu
+   body is one packed-switch case among datastore/camera bodies).
+3. The toolbar-flavor lambda body (same merged class, different case):
+   creates `TextActionModeCallbackImpl`, wraps it in
+   `FloatingTextActionModeCallback` (the real ActionMode.Callback), and
+   startActionMode verifiably fires — `[popdbg] startActionMode
+   create=Ok(Some(I32(0))) prepare=Ok(Some(I32(1)))`.
+4. `FloatingTextActionModeCallback.onCreateActionMode` bytecode:
+   `updateMenuItems(menu)` result DISCARDED; returns `menu.size() > 0`.
+   `onPrepareActionMode` returns updateMenuItems' own result (true when
+   the data is non-null — data collection works!).
+5. updateMenuItems iterates the TextContextMenuData components and calls
+   `menu.add(group,itemId,order,label)` per item — so create=0 means
+   size()==0 after the adds, i.e. THE ADDS NEVER LANDED.
+6. Root cause: the startActionMode arm mints the menu as a bare
+   `host(vm,"Landroid/view/Menu;",HostState::Map(vec![]))` without the
+   `P_MENU` pseudo marker. Every menu method arm (add/size/clear) is
+   gated on `is_menuish` = P_MENU present, so `add` fell through to a
+   no-op stub and `size` returned 0. One-line fix plus the rendering
+   pipeline.
+
+REMAINING WORK (designed, not yet applied): mark the menu P_MENU; after
+create=true, call onGetContentRect (positioner lambda → compose Rect →
+android.graphics.Rect.set) and render the floating toolbar as a
+horizontal button strip attached to the decor — reusing the
+popup_menu_show row/click wiring (P_MENU_ITEM_OBJ rows already fire
+onMenuItemClick through touch dispatch). Implement ActionMode.finish to
+remove the toolbar and fire onDestroyActionMode.
+
+## cont.866 — toolbar strip renders; phantom-items corruption evidence and the id-filter workaround
+
+After the P_MENU fix the strip creates, composites (P_POPUP_ROOT
+overlay tagging), and positions correctly (frame pinning against
+re-measure clobbering, cont.841 enforcement). POPDBG evidence of a
+remaining corruption: menu.add fires 70 times per show = 2 passes
+(create+prepare) x 35 items — 3 real items in group=1 keyed with the
+android.R.id text-editing ids, then 32 phantom items in group=2
+(post-separator classification section) with sequential ids 4-35, ALL
+sharing one genuine `Ljava/lang/String` title object reading "K-9 Mail".
+Since `addSmartSelectionTextContextMenuItems` bytecode adds ZERO items
+when TextClassification.getActions() is empty (and it is empty in
+ovelo), these items cannot exist in a correct run — the component list
+backing store corrupts. Theories: MutableObjectList backing-array
+overrun reading recycled slots, or R8-merged lambda misdispatch.
+Host collection fast paths ruled out (collect.rs abstains for dex
+objects). UNRESOLVED investigation leaf — pragmatic workarounds in
+actionmode_show: consecutive-duplicate dedupe + cap at 5 + filter to
+the platform text-editing ids (16908319-16908322, 355), which the real
+compose items always carry and the phantoms never do. Probe-verified:
+strip shows exactly ["Paste","Copy"] centered above the selection at
+the correct height, matching the Revyl truth capture shape.
