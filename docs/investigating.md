@@ -16880,3 +16880,24 @@ hypothesis: the memoized/shared drawable or view state is mutated by
 the amber glyph tint lane (setImageTintList / ColorFilter application)
 leaking into the background color readback. bgdbg probe kpfn44 running
 to attribute the exact arm that yields amber for the CTL views.
+
+## cont.1075 — bgdbg probe kpfn44: wrong screen state, but hex formatter pays off
+
+kpfn44 captured the UNLOCK screen (input script navigation incomplete),
+not the entry view — CTL attribution deferred again. Still, first
+hex-formatted treedbg yields facts:
+- amber 0xfff57c00 bg belongs to an AppCompatTextView ("Access to the
+  fi...") on the unlock screen — amber IS used as a textview bg in this
+  app family, not only as icon tint. The entry-view amber box owner
+  remains unattributed but a textview-bg amber lane is now a live
+  candidate consistent with the cont.1065 36x36 frame evidence being a
+  COINCIDENTAL overlap.
+- MaterialButton bg correctly mines 0xff43a047 green end-to-end —
+  static mining chain verified in production runtime for buttons.
+- bgdbg negative result caveat: no arm prints amber for CTL handles,
+  but the probe never reached the entry view, so this is meaningless
+  negative evidence (stdout buffering caveat per AGENTS.md does not
+  apply — eprintln survived).
+NEXT concrete step: extend kplean.txt input script dwell time so the
+entry view is reached before capture, then rerun the bgdbg probe and
+correlate amber hits with CTL handles.
