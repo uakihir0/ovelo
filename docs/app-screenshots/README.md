@@ -101,3 +101,6 @@ bisected instead of rediscovered.
 | `dk.dustytales.sixshooter` | 2026-12-09 | `46ba179d` | dense 18585 colors (assets/dk.dustytales.sixshooter-wave60-46ba179d.png) |
 | `com.santiagorodriguez.countaway` | 2026-12-09 | `46ba179d` | dense 5725 colors (assets/com.santiagorodriguez.countaway-wave60-46ba179d.png) |
 | `app.tally.expenses` | 2026-12-09 | `46ba179d` | dense 2281 colors (assets/app.tally.expenses-wave60-46ba179d.png) |
+| `io.github.patrickric.connectfourstudio` | 2026-12-09 | `2057cb91` | dense 2094 colors (assets/io.github.patrickric.connectfourstudio-wave61-2057cb91.png) |
+| `dev.alcini.cprbeat` | 2026-12-09 | `2057cb91` | dense 1221 colors (assets/dev.alcini.cprbeat-wave61-2057cb91.png) |
+| `org.fossify.voicerecorder` | 2026-12-09 | `2057cb91` | dense 769 colors (assets/org.fossify.voicerecorder-wave61-2057cb91.png) |
