@@ -15071,3 +15071,20 @@ cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers ann
   xtint/dtint for the ActionMenuItemView icons specifically; if xtint
   resolves 0x8a000000 yet the pixels render white, the defect is in
   the tint_image application lane for menu drawables, not resolution.
+||||||| d9ab6359
+- cont.1045 QUEUE ITEM (1) CLOSED — 3 consecutive same-script probes
+  with the scoped interop redrive: correct-position menu frames
+  92/93 + 94/95 + 93/94, degenerate 720-space positions ZERO in all
+  three (pre-fix dominant at ~75%). Distributions nearly identical
+  across runs (228:30/30/30, 183:50/51/53). Determinism evidence:
+  kpfix1-3 logs + menuhist histograms; screenshot kpfn22 committed —
+  the toolbar now renders its icons ON-SCREEN for the first time
+  (previously faint dashes). Residual visual: toolbar icons render
+  whitish against the light-green expanded CTL — either correct for
+  the expanded state or the remaining tint lane question — verify
+  against production expansion state next (queue item 2). The one
+  (360,4,360,60) zero-width frame per run is the transient empty-menu
+  pass, benign.
+
+cont.5486 poetassistant regression CONFIRMED REAL (904 batch11 -> 107 wave98, reproduces at 13s AND 40s — not slow-population): full lifecycle completes, zero exceptions, window opens with tinted root background but no content. Only stub surface: TextToSpeech.setOnUtteranceProgressListener (survivable). No db/thread activity in log after window open — the data-load pipeline silently idle. Composition-frame/measurement lane evidence: window background draws, content never lays out. qz canary package correction: com.vonglasow.michael.qz.
+||||||| 304a8b09
