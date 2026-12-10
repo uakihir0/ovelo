@@ -15608,3 +15608,16 @@ ahead of the color question. Discriminators for next cycle:
   blend/tint resolves destructively (SRC_IN over transparent dest =
   nothing — the PorterDuff family again); (c) draw order: bg drawn
   after/over the src.
+
+## cont.1175 — uniform_rounded_silhouette filter located; contentlane probe exists
+
+- The image-adoption lane has a `uniform_rounded_silhouette` filter
+  (cont.1019/1020 artifact heuristic): uniform-color bitmaps are
+  suppressed as view content. The 96x96 white flood IS uniform — filtered
+  (correctly, since the content is wrong anyway); the 32x32 black glyph
+  is NOT uniform — passes. So the filter explains neither disappearance
+  by itself; for the 32x32 the remaining lanes are destructive tint
+  (amber-on-amber / transparent) or the blit never running.
+- Existing diagnostic: OVELO_IMGDBG2 prints [contentlane] per ImageView
+  with src/tint/opaque census — the next probe cycle should run kplean
+  with OVELO_IMGDBG2=1 and read the two icon views' lines.
