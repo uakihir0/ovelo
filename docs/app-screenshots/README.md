@@ -110,3 +110,6 @@ bisected instead of rediscovered.
 | `me.lecaro.breakout` | 2026-12-09 | `49b17d39` | dense 3084 colors (assets/me.lecaro.breakout-wave63-49b17d39.png) |
 | `app.rapidsplit` | 2026-12-09 | `49b17d39` | dense 2816 colors (assets/app.rapidsplit-wave63-49b17d39.png) |
 | `com.beemdevelopment.aegis` | 2026-12-09 | `49b17d39` | dense 1525 colors (assets/com.beemdevelopment.aegis-wave63-49b17d39.png) |
+| `io.github.jens_3.socialdeductiongame` | 2026-12-09 | `f7d618a8` | dense 42844 colors (assets/io.github.jens_3.socialdeductiongame-wave64-f7d618a8.png) |
+| `eu.veldsoft.house.of.cards` | 2026-12-09 | `f7d618a8` | dense 5909 colors (assets/eu.veldsoft.house.of.cards-wave64-f7d618a8.png) |
+| `eu.veldsoft.hungarian.rings` | 2026-12-09 | `f7d618a8` | dense 5347 colors (assets/eu.veldsoft.hungarian.rings-wave64-f7d618a8.png) |

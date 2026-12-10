@@ -13828,3 +13828,67 @@ never written by the inspection script; caught on re-probe.)
 **Canary variance correction**: gmdice color count is NOT exact — observed
 range across waves 1140/1154/1205 (settle-timing noise). Treat 1158 as center
 of a band, not an exact canary; 1205 == the most recent wave measurement.
+
+## (cont.5449) truth batch9 — wave60-63 captures vs references (2026-12-10)
+
+45 automated comparisons (waves 60-63 x F-Droid references). Notable:
+
+- **gurgle grid_diff 0.143 / content 0.199** — app bar fully correct (title,
+  subtitle, hamburger, refresh, share, overflow), 5x6 letter grid renders at
+  correct positions, keyboard letters present. TWO concrete fidelity defects:
+  (1) empty tiles render as unfilled dark squares — reference shows purple
+  filled tile backgrounds even when empty (tile background fill missing);
+  (2) the keyboard collapses into plain text rows (QWERTYUIOP as one text
+  line) instead of discrete bordered key buttons — key-view measure/render
+  collapse. Played-state letters untestable (reference is mid-game).
+- **chordreader2 grid_diff 0.155 is METRIC-FALSE** — cap is near-blank
+  (257 colors): guitar photo background missing, all three main buttons
+  missing, only the title bar renders. grid_diff looked close only because
+  both images are mostly dark. Dark-background trap confirmed again —
+  coverage metrics are the tell (ref 0.428 vs cap 0.369 but the cap content
+  is just the bar). Defects: bitmap background decode/draw + button render.
+- gmdice grid 0.085 / content 0.169 — closest quantitative match yet,
+  consistent with the known-good canary app.
+
+### batch9 visual review specifics
+
+- **gmdice close-up defects** (structure otherwise correct — dark theme,
+  green bar, gear+overflow, colored dice buttons all present):
+  (1) app-bar title "GameMaster Dice" carries a magenta/pink highlight box —
+  text background artifact, reference is plain white-on-green;
+  (2) overflow icon sits inside a visible dark rounded box — icon-button
+  background should be transparent/ripple-only;
+  (3) dice-button labels are small and TOP-LEFT aligned inside the colored
+  buttons — reference centers them; text gravity/centering in buttons is
+  wrong;
+  (4) buttons are flat edge-to-edge rectangles — reference has rounded
+  corners with margins.
+- **minesweeper onboarding** renders near-faithfully (blue bg, Welcome,
+  instruction paragraph, pager dots) — residual: Skip/Next buttons are flat
+  gray boxes with low-contrast text (button styling gap). Reference is
+  mid-game — state difference, not comparable beyond chrome.
+
+## (cont.5450) qz boot2 user-auth narrowed via HSQLDB 2.3.3 source (2026-12-10)
+
+Source-level analysis (maven hsqldb-2.3.3-sources) eliminates most theories:
+- Script replay (Log.processScript -> ScriptReaderText.readAll) MUST have
+  completed: any statement failure rethrows (recoveryMode==0) and kills the
+  whole database open — yet connect() reaches user auth, so no statement
+  errored. TRACE_THROW confirms: zero non-auth throws in boot2.
+- The .script CANNOT be empty: the pre-fix trace showed DataFileCache.open in
+  the logger chain, which only happens when CREATE CACHED TABLE statements
+  (line 36+) replay — and CREATE USER is line 32, BEFORE them.
+- Therefore CREATE USER SA executes without error yet `userList.get("SA")`
+  misses at auth time. Remaining candidates, in order:
+  (1) executeCompiledStatement silently no-ops for the CREATE USER statement
+      type (execution-layer divergence in a runtime primitive),
+  (2) the HsqlName key differs from the lookup key (quoting/case/identity
+      semantics in the SQL parser's identifier handling),
+  (3) HashMappedList/HashMap behavioral divergence (HSQLDB uses its own
+      org.hsqldb.lib.HashMap, not java.util).
+- Also corrected a false lead: FileInputStream in ovelo reads EAGERLY into
+  HostState::Bytes at construction — zero RAF/fis read instrumentation hits
+  in boot2 are expected and mean nothing.
+- Next experiment when budget allows: METHDBG tracing of
+  UserManager.createUser/userList.add during boot2 — needs stderr-based
+  tracing since METHDBG stdout is block-buffered and lost on kill.

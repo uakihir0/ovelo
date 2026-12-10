@@ -3080,6 +3080,10 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }) => f.read(&mut buf).unwrap_or(0),
                     _ => 0,
                 };
+                if crate::dbg_flag("OVELO_FILEDBG") {
+                    let hex: String = buf.iter().take(n.min(16)).map(|b| format!("{b:02x}")).collect();
+                    eprintln!("[filedbg] fis-read n={n} want={want} hex={hex}");
+                }
                 if n == 0 && want != 0 {
                     return Ok(Some(Some(V::I32(-1))));
                 }
