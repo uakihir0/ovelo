@@ -2093,8 +2093,29 @@ impl GuestUi {
                     Some(V::I32(a)) => format!(" a={a}"),
                     _ => String::new(),
                 };
+                // cont.1256: also dump what the TRANSFER lane yields —
+                // the census above reads dbg_bitmap_pixels directly, the
+                // screen paints view_content_image output; divergence
+                // between the two explains correct-census/wrong-paint.
+                let xfer = if img.contains("bmp") || img.contains("nobmp") {
+                    ovelo_dexrt::dbg_xfer_probe(vm, h).map(|(bw, bh, px)| {
+                        let mut art = String::new();
+                        if bw <= 48 && bh <= 48 && bw > 0 {
+                            for y in 0..bh as usize {
+                                art.push_str(" }");
+                                for x in 0..bw as usize {
+                                    let a = px[(y * bw as usize + x) * 4 + 3];
+                                    art.push(if a > 200 { '#' } else if a > 80 { '+' } else if a > 20 { '.' } else { ' ' });
+                                }
+                            }
+                        }
+                        format!(" xfer{bw}x{bh}{art}")
+                    }).unwrap_or_else(|| " xfer-none".to_string())
+                } else {
+                    String::new()
+                };
                 eprintln!(
-                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}{img}{alpha}",
+                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}{img}{xfer}{alpha}",
                     " ".repeat(depth.min(40)),
                     info.desc,
                     info.visible as u8,

@@ -1955,6 +1955,11 @@ fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32>
     themed_color_resource(res, vm.theme_id, Some(overlay), color_res, 0)
 }
 
+/// treedbg diagnostic access to the transfer-lane output (cont.1256).
+pub fn xfer_probe(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    view_content_image(vm, h, true)
+}
+
 pub(crate) fn view_content_image(
     vm: &Vm,
     h: u32,
