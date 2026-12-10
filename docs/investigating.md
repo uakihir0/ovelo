@@ -19475,3 +19475,62 @@ large band as in production, and most overlap artifacts dissolve.
 NEXT concrete step: measure why the CTL stays at collapsed height —
 AppBarLayout/CTL measure+scroll lane (the measure-degeneracy lens
 applies here too).
+
+## cont.1081 — CTL expansion XML facts + measure-lane state (probe test in-tree)
+
+ctl_expansion_height_probe (activity_main_credential 0x7f0c0024):
+- AppBarLayout height = wrap_content (-2)
+- CollapsingToolbarLayout height = **match_parent (-1)** with
+  scrollFlags 19 — the expanded height is supposed to come from the
+  match-parent re-measure inside the wrap parent
+- both icon imageviews carry FIXED dimension width/height (type-5
+  complex dimen, mantissa 48 — 48dp) + fixed margin, layout_gravity
+  center — the expanded band's natural height is driven by these
+- the generic match-parent re-measure machinery EXISTS
+  (measureMatchParentChildren port, view.rs:16219+) — so the 64px
+  collapse means either the first-pass CTL natural measure yields ~0
+  (the icon fixed-dimen contributions not entering the FrameLayout
+  wrap chain) or the AppBar's own resolved height starves the
+  re-measure delta to zero. NEXT probe: MEASDBG filtered to
+  CollapsingToolbarLayout + the icon FrameLayout — extract P_MEAS_H
+  RESULTS (per the cont.648 lesson: results, not just spec inputs).
+  Cost note: this item is a faithful-layout implementation measured in
+  hours; banked here so the queue can rotate to cheaper items first
+  per the don't-stall guidance.
+
+## cont.1082 — 96x96 silhouette attributed to the dex-side bitmap-bound canvas lane
+
+opsdbg kpfn48 smoking gun: `B dst(78,21,24x3) src96x96 nz8832/9216
+opaq8832 white8832` — the cached VectorDrawableCompat bitmap is
+generated SOLID WHITE (96% opaque, every opaque pixel white — no glyph
+geometry at all) and then drawn into tiny 24x3/24x24 destinations.
+
+Key inference: the earlier "vector raster innocent" proofs covered the
+HOST-side lanes (contentlane probe bitmaps + host replay regression
+test). But rec() has a SECOND, dex-side compositing path: "a canvas
+bound to a Bitmap composites pixel ops into the bitmap itself" —
+VectorDrawableCompat.draw() onto a bitmap-bound canvas runs THAT lane,
+never the host replay. The dex-side compositor must be filling path
+bounds instead of flattening path geometry — the single common root
+for both the 96x96 silhouette AND any solid-glyph-box artifacts that
+survive. NEXT concrete step: read the bitmap-bound composite path in
+rec() for CanvasOp::Path handling — expect a bounds-fill or missing
+flatten; the fix is to share the host flatten_path/fill_polys
+geometry logic. This unifies with the OTP-ring black paint question:
+the ring draws arcs onto its own backing bitmap through the same lane.
+
+## cont.1083 — inverse-fill ruled out; matrix-scale hypothesis for the white silhouette
+
+rasterinv count ZERO in kpfn48 — the inverse-fill lane never fires,
+so the solid white 96x96 is not an inverse fill. The scanline
+rasterizer itself is geometric (flatten + winding/evenodd scanline) —
+innocent by construction. Remaining hypothesis family: the PATH DATA
+or MATRIX recorded for the bitmap-bound draw is wrong — prime suspect
+is the viewport→bitmap scale matrix being double-applied or misread
+(vector viewport 24x24 onto 96x96 bitmap: correct scale 4x; a wrong
+matrix would explode the glyph past the bounds and fill everything,
+or misplace it entirely). NEXT concrete step: instrument the matrix m
+at raster_path_to_bitmap for bitmaps ≥64px (matrixdbg print) and
+compare against the vector's expected viewport scale — one probe
+answers it. This is now the single sharpest lead for both the 96x96
+silhouette and the residual solid-box family.

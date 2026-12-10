@@ -25577,6 +25577,67 @@ mod host_field_tests {
     // so a tab listener's detach/attach swap round-trips through the
     // fragment manager instead of vanishing.
     #[test]
+    // Regression test for the zombie-screen fix (cont.1079):
+    // FragmentTransaction.hide must park the fragment view at GONE
+    // without unregistering the fragment; show must restore VISIBLE.
+    // Swallowing hide painted every back-stacked screen forever.
+    #[test]
+    fn fragment_hide_show_toggle_view_visibility() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let fm = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+        pseudo_set(&mut vm, fm, P_FRAG_ACTIVITY, V::Ref(activity));
+        let frag = vm.alloc_host("Landroid/app/Fragment;", HostState::Empty);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, frag, P_FRAG_VIEW, V::Ref(view));
+        pseudo_set(&mut vm, view, view::P_VIS, V::I32(0));
+        // hide op (kind 6): view goes GONE, fragment stays registered.
+        let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(6));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx);
+        assert_eq!(
+            pseudo_get(&vm, view, view::P_VIS),
+            Some(V::I32(8)),
+            "hide must park the fragment view at GONE"
+        );
+        // show op (kind 7): back to VISIBLE.
+        let tx2 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx2, P_FRAG_TX_FM, V::Ref(fm));
+        let op2 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op2, P_FRAG_OP, V::I32(7));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx2)
+        {
+            l.push(V::Ref(op2));
+        }
+        fragment_tx_commit(&mut vm, tx2);
+        assert_eq!(
+            pseudo_get(&vm, view, view::P_VIS),
+            Some(V::I32(0)),
+            "show must restore the fragment view to VISIBLE"
+        );
+    }
+
     fn fragment_detach_attach_ops_round_trip() {
         let (bytes, _ix) = build(&[C {
             ext: false,

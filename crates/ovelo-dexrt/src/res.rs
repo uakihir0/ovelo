@@ -2726,6 +2726,36 @@ mod chain_probe {
         }
     }
 
+    #[test]
+    fn ctl_expansion_height_probe() {
+        // cont.1081: what height do the entry-screen AppBarLayout/CTL carry
+        // in XML — fixed dp, wrap_content, match_parent? And does the icon
+        // include layout contribute height? Decides whether the collapsed
+        // 64px measure is an XML-faithful result or a measure-lane defect.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in 0x7f0c0000u32..0x7f0c0200u32 {
+            let Some(doc) = res.document(id) else { continue };
+            let doc: &[ovelo_apk::Element] = &doc;
+            let has_ctl = doc.iter().any(|e| e.name.contains("CollapsingToolbarLayout"));
+            if !has_ctl { continue }
+            let nm = res.entry_name(id).unwrap_or("?");
+            eprintln!("LAYOUT {id:#x} {nm}:");
+            for el in doc.iter().filter(|e| {
+                e.name.contains("AppBarLayout") || e.name.contains("CollapsingToolbarLayout")
+                    || e.name.contains("CoordinatorLayout") || e.name.contains("ImageView")
+                    || e.name.contains("include")
+            }) {
+                let attrs: Vec<String> = el.attrs.iter()
+                    .filter(|a| a.name.contains("height") || a.name.contains("width") || a.name.contains("layout") || a.name.contains("minHeight") || a.name.contains("expandedTitleMargin") || a.name=="src" || a.name=="id")
+                    .map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  d{} {} [{}]", el.depth, el.name, attrs.join(" "));
+            }
+        }
+    }
+
     #[allow(dead_code)]
     fn vector_intrinsic_setting_probe() {
         let home = std::env::var("HOME").unwrap();
