@@ -14049,13 +14049,20 @@ fn context_call(
         }
         "getApplicationContext" | "getApplication" => Some(Some(app_object(vm))),
         "getBaseContext" => {
+            // The unwrap idiom `while (c instanceof ContextWrapper)
+            // c = c.getBaseContext()` terminates only because the base is
+            // never a ContextWrapper (ContextImpl extends Context
+            // directly). Returning the receiver itself — the previous
+            // fallback — spins that loop forever (etb.filemanager
+            // attachBaseContext death, cont.5477).
             let r = args
                 .first()
                 .and_then(|a| match a {
                     V::Ref(h) => pseudo_get(vm, *h, view::P_CONTEXT),
                     _ => None,
                 })
-                .unwrap_or(args[0]);
+                .filter(|r| r != args.first().unwrap_or(&V::I32(0)))
+                .unwrap_or_else(|| fw_singleton(vm, "Landroid/app/ContextImpl;"));
             if crate::dbg_flag("OVELO_BASEDBG") {
                 let tc = class_of(vm, args[0]);
                 let rc = class_of(vm, r);
