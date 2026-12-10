@@ -566,7 +566,7 @@ pub(crate) const P_PAD_T: u32 = 0xFFFD_FFD6;
 pub(crate) const P_PAD_R: u32 = 0xFFFD_FFD5;
 pub(crate) const P_PAD_B: u32 = 0xFFFD_FFD4;
 /// TextView compound drawables in start/top/end/bottom order.
-const P_COMPOUND_DRAWABLES: u32 = 0xFFFD_FFDA;
+pub const P_COMPOUND_DRAWABLES: u32 = 0xFFFD_FFDA;
 /// Live `setTextColor` ARGB — written by the guest bridge's
 /// fallthrough for dex-inflated views.
 pub const P_TCOLOR: u32 = 0xFFFD_FFE3;
@@ -2002,6 +2002,30 @@ pub(crate) fn view_content_image(
         compound
             .iter()
             .find_map(|v| image_pixels(vm, *v))
+            .or_else(|| {
+                // appcompat ActionMenuItemView keeps its icon in the
+                // `mIcon` dex instance field — AppCompatTextView
+                // overrides setCompoundDrawables in dex, so the host
+                // P_COMPOUND_DRAWABLES pseudo never populates for the
+                // whole appcompat TextView family and the compound lane
+                // above reads empty forever (cont.1349: zero hook fires
+                // across every menu item while dex setIcon provably runs).
+                if !class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
+                    return None;
+                }
+                let ci = match vm.heap.get(h) {
+                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                    _ => return None,
+                };
+                let fid = vm.find_field_by_name(ci, "mIcon", false, None)?;
+                let v = match vm.heap.get(h) {
+                    Some(Obj::Instance { fields, .. }) => {
+                        fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                    }
+                    _ => return None,
+                };
+                image_pixels(vm, v)
+            })
             .or_else(|| attr_find(vm, h, "icon").and_then(|v| image_pixels(vm, v)))
     })
 }
@@ -11363,6 +11387,10 @@ pub(crate) fn call(
                 .collect();
             let a = arr(vm, "Landroid/graphics/drawable/Drawable;", vals);
             pseudo_set(vm, this, P_COMPOUND_DRAWABLES, a);
+            if crate::dbg_flag("OVELO_CDDBG") {
+                let nz = (1..=4).filter(|i| matches!(args.get(*i), Some(V::Ref(r)) if *r != 0)).count();
+                eprintln!("[cddbg] setCompound h{this} {} nz={nz}", class_of(vm, V::Ref(this)));
+            }
             // AOSP TextView.setCompoundDrawables resolves intrinsic
             // bounds and calls requestLayout+invalidate — the view's
             // measured size must be recomputed once icon content

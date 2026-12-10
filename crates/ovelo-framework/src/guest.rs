@@ -2736,6 +2736,10 @@ impl GuestUi {
                 info.image.as_ref().map(|(w,h,_)| (w,h)),
                 info.alpha,
             );
+            if info.desc.contains("ActionMenuItemView") {
+                let cd = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_COMPOUND_DRAWABLES);
+                eprintln!("[viewdbg]   amiv h{h} parent={} compound={:?}", info.parent, cd.map(|v| format!("{v:?}")));
+            }
         }
         // Attachment is dispatched when the materialized root is mounted,
         // not merely when a detached XML row is materialized. ViewRootImpl
