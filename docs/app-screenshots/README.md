@@ -343,3 +343,6 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.theme.ics` | 2026-12-10 | `a9452d61` | dense 1261 colors (assets/com.anysoftkeyboard.theme.ics-wave141-a9452d61.png) |
 | `com.daemon.ssh` | 2026-12-10 | `a9452d61` | dense 1009 colors (assets/com.daemon.ssh-wave141-a9452d61.png) |
 | `org.og8.a1tox` | 2026-12-10 | `a9452d61` | dense 948 colors (assets/org.og8.a1tox-wave141-a9452d61.png) |
+| `com.rabbitcompany.passky` | 2026-12-10 | `01283189` | dense 1461 colors (assets/com.rabbitcompany.passky-wave142-01283189.png) |
+| `au.id.colby.nfcquicksettings` | 2026-12-10 | `01283189` | dense 633 colors (assets/au.id.colby.nfcquicksettings-wave142-01283189.png) |
+| `org.sw24softwares.starkeverben` | 2026-12-10 | `01283189` | dense 537 colors (assets/org.sw24softwares.starkeverben-wave142-01283189.png) |
