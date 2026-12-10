@@ -1089,6 +1089,29 @@ strbuf_write(vm, this, next);
 strbuf_write(vm, this, next);
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
+        "replace" => {
+            // replace(start, end, tb[, tbstart, tbend]) — UTF-16 indexed
+            // splice, same indexing contract as delete.
+            let cur = cs_text(vm, this);
+            let (st, en) = match (args.get(1), args.get(2)) {
+                (Some(V::I32(a)), Some(V::I32(b))) => (*a as usize, *b as usize),
+                _ => (0, 0),
+            };
+            let tb = cs_arg(vm, args.get(3).copied().unwrap_or(V::Ref(0)));
+            let mut u16s: Vec<u16> = cur.encode_utf16().collect();
+            let tb16: Vec<u16> = tb.encode_utf16().collect();
+            let (tbs, tbe) = match (args.get(4), args.get(5)) {
+                (Some(V::I32(a)), Some(V::I32(b))) => ((*a as usize).min(tb16.len()), (*b as usize).min(tb16.len())),
+                _ => (0, tb16.len()),
+            };
+            let en = en.min(u16s.len());
+            let st = st.min(en);
+            let piece: Vec<u16> = if tbs < tbe { tb16[tbs..tbe].to_vec() } else { Vec::new() };
+            u16s.splice(st..en, piece);
+            let next = String::from_utf16_lossy(&u16s);
+            strbuf_write(vm, this, next);
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
         "delete" => {
             let cur = cs_text(vm, this);
             let (st, en) = match (args.get(1), args.get(2)) {

@@ -2641,6 +2641,12 @@ pub(crate) fn call(
             "getResolution" => Some(Some(V::F32(0.01))),
             "getPower" => Some(Some(V::F32(0.1))),
             "getMinDelay" => Some(Some(V::I32(20_000))),
+            // REPORTING_MODE_CONTINUOUS (0) — the emulated motion
+            // sensors stream continuously, which is what real
+            // accel/gyro hardware answers.
+            "getReportingMode" => Some(Some(V::I32(0))),
+            "getFifoMaxEventCount" | "getFifoReservedEventCount" => Some(Some(V::I32(0))),
+            "isWakeUpSensor" | "isDynamicSensor" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/hardware/SensorEvent;" {
@@ -2815,6 +2821,12 @@ pub(crate) fn call(
             // the contract answer and callers branch on it.
             "getBestProvider" => Some(Some(V::Ref(0))),
             "addGpsStatusListener" | "addNmeaListener" => Some(Some(V::I32(0))),
+            // No GNSS hardware exists on this host — null is the
+            // contract answer for devices without a GNSS chipset.
+            // No GNSS hardware exists on this host — null/0 are the
+            // contract answers for devices without a GNSS chipset.
+            "getGnssHardwareModelName" => Some(Some(V::Ref(0))),
+            "getGnssYearOfHardware" => Some(Some(V::I32(0))),
             "getLastKnownLocation" | "getCurrentLocation" | "getLastLocation" => Some(Some(V::Ref(0))),
             "requestLocationUpdates" | "removeUpdates" | "remove"
             | "registerGnssStatusCallback" | "unregisterGnssStatusCallback" => Some(None),
@@ -3561,7 +3573,32 @@ pub(crate) fn call(
                 Some(Some(V::I32(v)))
             }
             "isCharging" => Some(Some(V::I32(1))),
+            // Same property ids as getIntProperty but 64-bit — capacity
+            // dominates reads here too.
+            "getLongProperty" => {
+                let prop = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let v: i64 = match prop {
+                    1 => 87,
+                    2 => 4000000,
+                    5 => 30000000,
+                    _ => 0,
+                };
+                Some(Some(V::I64(v)))
+            }
+            // AOSP answers -1 when the device cannot estimate — honest
+            // for a host with no real charge-rate telemetry.
+            "computeChargeTimeRemaining" => Some(Some(V::I64(-1))),
             _ => return Ok(None),
+        }
+    } else if class == "Landroid/app/PictureInPictureParams$Builder;" {
+        match name {
+            // Fluent builder — every setter returns the receiver; build
+            // mints a params object. PiP never engages on this host, so
+            // the params content is inert either way.
+            "<init>" => Some(None),
+            "build" => Some(Some(host(vm, "Landroid/app/PictureInPictureParams;", HostState::Empty))),
+            _ if name.starts_with("set") => Some(Some(args[0])),
+            _ => None,
         }
     } else if class == "Landroid/os/VibratorManager;" {
         match name {
@@ -14586,8 +14623,8 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// JobInfo uses content-triggered scheduling. Unlike latency/expedited
 /// jobs, these must not fire merely because they were scheduled.
 const P_JOB_CONTENT_TRIGGER: u32 = u32::MAX - 602;
-const P_JOB_PERIODIC: u32 = u32::MAX - 603;
-const P_JOB_FLEX: u32 = u32::MAX - 604;
+const P_JOB_PERIODIC: u32 = u32::MAX - 998;
+const P_JOB_FLEX: u32 = u32::MAX - 999;
 
 fn copy_job_fields(vm: &mut Vm, from: u32, to: u32) {
     for k in [
@@ -21601,6 +21638,26 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 1.0
             };
             Some(Some(V::F32((value * scale * base) as f32)))
+        }
+        ("Landroid/util/TypedValue;", "deriveDimension") => {
+            // API-34 deriveDimension is the INVERSE of applyDimension:
+            // pixels -> the requested unit (px/value-per-inch math runs
+            // backwards — 160px is 1in/72pt/25.4mm under the modeled
+            // xdpi=160, not 160x that). Density/scaledDensity are 1.0 in
+            // the model so dip/sp coincide with px either way; nonlinear
+            // font scaling is irrelevant at fontScale 1.0. OsmAnd calls
+            // this 150+ times per boot (stub census), so the
+            // unimplemented zero collapse was its entire dimension
+            // derivation lane.
+            let unit = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let value = f64v(args.get(1).copied().unwrap_or(V::F32(0.0)));
+            let out = match unit {
+                3 => value * 72.0 / 160.0,
+                4 => value / 160.0,
+                5 => value * 25.4 / 160.0,
+                _ => value,
+            };
+            Some(Some(V::F32(out as f32)))
         }
         ("Landroid/content/res/ColorStateList;", "<init>") => {
             // ColorStateList(int[][] states, int[] colors): the default
@@ -29031,6 +29088,49 @@ mod host_field_tests {
             matches!(out, Ok(Some(Some(v))) if v == mime),
             "typed provider override must be invoked before untyped fallbacks"
         );
+    }
+
+    #[test]
+    fn typed_value_derive_dimension_converts_pixels_to_units() {
+        // OsmAnd boot calls the API-34 `deriveDimension` overload 150+
+        // times (stub census); unimplemented it zeroes the app's entire
+        // dimension derivation. It is the INVERSE of applyDimension —
+        // pixels in, unit amounts out: at the modeled xdpi=160, 160px
+        // is exactly 1in / 72pt / 25.4mm (multiply-direction math would
+        // answer 25600in — caught in review).
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let metrics = host(&mut vm, "Landroid/util/DisplayMetrics;", HostState::Empty);
+        for (unit, value, want) in [
+            (0, 7.0f32, 7.0f32),   // px passthrough
+            (1, 7.0, 7.0),         // dip at density 1.0
+            (2, 7.0, 7.0),         // sp at scaledDensity 1.0
+            (3, 160.0, 72.0),      // 160px = 72pt
+            (4, 160.0, 1.0),       // 160px = 1in
+            (5, 160.0, 25.4),      // 160px = 25.4mm
+        ] {
+            let got = crate::jdk::call(
+                &mut vm,
+                "Landroid/util/TypedValue;",
+                "deriveDimension",
+                "(IFLandroid/util/DisplayMetrics;)F",
+                &[V::I32(unit), V::F32(value), metrics],
+            );
+            match got {
+                Ok(Some(Some(V::F32(f)))) => {
+                    assert!((f - want).abs() < 0.01, "unit {unit}: got {f} want {want}");
+                }
+                _ => panic!("deriveDimension unit {unit} unresolved"),
+            }
+        }
     }
 
     #[test]
