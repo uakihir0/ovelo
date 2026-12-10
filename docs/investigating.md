@@ -16647,3 +16647,10 @@ cont.1324 (2026-12-11): resolveAttribute dead-end repair landed (android.rs — 
 ||||||| 82217648
 
 cont.1325 (2026-12-11): resolve_color_id attr-chain fix landed (the 0x02 arm now resolves chained attrs properly through theme_attr_entry + framework_attr_color instead of reading next.data raw — a real pass-through bug fixed regardless). Visual kpfn224: toolbar top-left simplified to a single clean white lock glyph (the stacked-double-icon artifact gone), entry rows/bottom bar unchanged and correct, expanded icon unchanged (orange circle + black key). BUT cfnew census UNCHANGED (0106000d x9, one 7f04 leak, zero x87) — the poisoned colors do NOT flow through resolveAttribute NOR resolve_color_id. REMAINING LANES to census (in order of likelihood): (1) obtainStyledAttributes TypedValue fills — dex reads .data directly for color attrs; (2) ColorStateList inflation carrying attr refs into state rows (the csl lane) — 0106000d may be a framework color STATE reference resolved raw; (3) dex-side theme_attr_entry direct consumers. NOTE: 0x0106000d decodes as framework package 0x01 type 0x06 — in arsc type ordering that is likely the color type or dimen — could be a legit framework COLOR resource id passed where its VALUE was needed — i.e. someone read resourceId instead of data, or a getColor() result used as an id re-resolved wrongly. RESUME: instrument TypedValue-fill lanes (obtainStyledAttributes arm) with coldbg-style logging of raw-vs-resolved for color-typed attrs; also consider that zero-filter x87 may partly be LEGIT Color.TRANSPARENT uses — don't chase all 87 blindly. Suite 633 green, all pushed+synced. Evidence kpfn224 captured at /tmp (not yet committed — commit next window if the lane proves out).
+||||||| 95269e75
+
+
+
+
+
+
