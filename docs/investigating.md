@@ -95427,3 +95427,23 @@ cont.1096: dex measure computes 64px from UNSPECIFIED/AT_MOST-141);
 attaches (bg=None) — separate lane per cont.1110 hypotheses.
 Everything else in the kicker's CTL spec reduces to the CTL
 expansion/measure root fix plus the bg-attach lane.
+
+## cont.1113 — kpfn68 visual: content correct, glyph lanes working; icon frame still amber square
+
+Fresh capture committed: docs/evidence/keepassdx-entry-detail-kpfn68.png.
+Compared against production-keepassdx-screen4-fdroid-v2.png:
+- WORKING NOW: entry detail content (title, username, password rows),
+  copy/eye vector glyphs render as proper amber outline glyphs, the
+  green FAB with white pencil glyph renders correctly (matches
+  production green-FAB-with-white-plus family), bottom bar present.
+- PRODUCTION IS DARK THEMED; ours renders light-green washed — the
+  dark theme is not applying (separate theme-family defect, possibly
+  the biggest visual divergence remaining).
+- The icon frame next to "NestedEntry" is still a SOLID AMBER SQUARE.
+  h28219 (the XML slash imageview) now resolves bg GREEN + oval kind
+  correctly (ovalchk fires, corner=-1), so the visible amber square is
+  either (a) a DIFFERENT view instance — the style-0x7f12013b family
+  whose bg flat-mines amber (cont.1112) — occupying the icon frame,
+  or (b) the slash vector's unmasked flood covering the green circle.
+  NEXT: treedbg-correlate the exact view at the icon frame rect in the
+  final dump and read its handle + style + bg resolution.
