@@ -16489,3 +16489,20 @@ predates it.
 ## wave182 verdict: stendhalgame false positive (cont.1305)
 Re-probe: 1680 colors, zero uncaught — healthy render; wave capture
 raced a loading frame. Not a regression.
+
+## openhub greenDAO chain FIXED — reference-aware overload resolution (cont.1306)
+ROOT CAUSE: `find_method_on_chain`/`find_method_by_name` overload picks
+were reference-type-blind — first shape-fit won. greenDAO's
+DatabaseOpenHelper hierarchy declares `onCreate(SQLiteDatabase)` in the
+parent and `onCreate(Database)` in the child; the child shape-fit
+shadowed the correct parent overload, so the RAW SQLiteDatabase flowed
+into the wrapper overload. Every interface call (greenDAO
+`Database.execSQL`) then hit call_builtin with the interface's owner
+(`Lg/a/a/i/a;` — unknown guest interface) and died silently: migration
+"completed" (user_version stamped) with zero tables created. FIX: exact
+reference-type matches anywhere on the superclass chain now beat legacy
+first-shape-fits (two-phase chain walk); cache key extended with runtime
+class idx. VERIFIED: 10 CREATE TABLEs execute, AUTH_USER/etc exist,
+uncaught 0, login screen renders (was hard crash in onCreate). Generic
+VM semantics — every dex hierarchy with same-name reference overloads
+across levels was mis-resolving (greenDAO/Room-adjacent patterns).
