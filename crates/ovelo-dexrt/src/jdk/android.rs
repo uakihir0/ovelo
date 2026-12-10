@@ -4710,6 +4710,19 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
+    } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
+        // text classification is a no-op surface on this runtime — the
+        // setters are pure configuration, the classifier object itself
+        // only answers default/empty results.
+        match name {
+            "setTextClassifier" => Some(None),
+            "getTextClassifier" => Some(Some(args.first().copied().map(|_| host(
+                vm,
+                "Landroid/view/textclassifier/TextClassifier;",
+                HostState::Empty,
+            )).unwrap_or(V::Ref(0)))),
+            _ => None,
+        }
     } else if class == "Landroid/app/job/JobInfo;" {
         // JobInfo bean getters — the builder-written values; jobs never
         // run on this runtime but the info object round-trips state.
@@ -8145,6 +8158,8 @@ pub(crate) fn call(
         || class == "Landroid/animation/TimeAnimator;"
         || class == "Landroid/animation/ArgbEvaluator;"
         || class == "Landroid/animation/LayoutTransition;"
+        || class == "Landroid/animation/Keyframe;"
+        || class == "Landroid/animation/PropertyValuesHolder;"
     {
         // Minimal animator lifecycle: factories must return a live object
         // (null crashes every material animation path), fluent setters
@@ -8168,6 +8183,20 @@ pub(crate) fn call(
             "isTransitionTypeEnabled" if class == "Landroid/animation/LayoutTransition;" => {
                 Some(Some(V::I32(0)))
             }
+            // Keyframe factory — animation keyframes are pure value
+            // holders; minting a live object keeps the graph plumbing
+            // alive even though wall-clock frames don't run here.
+            "ofFloat" | "ofInt" | "ofObject" if class == "Landroid/animation/Keyframe;" => {
+                Some(Some(host(vm, "Landroid/animation/Keyframe;", HostState::Empty)))
+            }
+            "<init>" | "setFraction" | "setValue" | "setInterpolator" | "clone"
+                if class == "Landroid/animation/Keyframe;" =>
+            {
+                Some(None)
+            }
+            "getFraction" if class == "Landroid/animation/Keyframe;" => Some(Some(V::F32(0.0))),
+            "getValue" if class == "Landroid/animation/Keyframe;" => Some(Some(V::Ref(0))),
+            "hasValue" if class == "Landroid/animation/Keyframe;" => Some(Some(V::I32(1))),
             // ArgbEvaluator.evaluate(fraction, startValue, endValue) —
             // real per-channel linear interpolation on packed ARGB;
             // material color transitions compute through this.

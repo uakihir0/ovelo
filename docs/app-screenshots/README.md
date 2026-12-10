@@ -340,3 +340,6 @@ bisected instead of rediscovered.
 | `v4lpt.vpt.f023.MYC` | 2026-12-10 | `8704ec19` | dense 1143 colors (assets/v4lpt.vpt.f023.MYC-wave140-8704ec19.png) |
 | `com.keithvassallo.ncmediaprovider` | 2026-12-10 | `8704ec19` | dense 870 colors (assets/com.keithvassallo.ncmediaprovider-wave140-8704ec19.png) |
 | `site.aroy.phosphor` | 2026-12-10 | `8704ec19` | dense 811 colors (assets/site.aroy.phosphor-wave140-8704ec19.png) |
+| `com.anysoftkeyboard.theme.ics` | 2026-12-10 | `a9452d61` | dense 1261 colors (assets/com.anysoftkeyboard.theme.ics-wave141-a9452d61.png) |
+| `com.daemon.ssh` | 2026-12-10 | `a9452d61` | dense 1009 colors (assets/com.daemon.ssh-wave141-a9452d61.png) |
+| `org.og8.a1tox` | 2026-12-10 | `a9452d61` | dense 948 colors (assets/org.og8.a1tox-wave141-a9452d61.png) |
