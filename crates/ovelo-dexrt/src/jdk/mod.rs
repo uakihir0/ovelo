@@ -287,6 +287,8 @@ pub(crate) const P_RIPPLE_MASK: u64 = 0xFFFD_FF32;
 pub(crate) const P_RENDER_TARGET: u64 = 0xFFFD_FF33;
 /// Tint color applied to a drawable via setTint/setTintList (ARGB).
 pub(crate) const P_TINT_COLOR: u64 = 0xFFFD_FF5A;
+/// ImageView-level tint list color (setImageTintList) resting-state ARGB.
+pub(crate) const P_IMAGE_TINT: u64 = 0xFFFD_FF5B;
 /// XML-declared intrinsic width/height override (shape <size>) in px.
 pub(crate) const P_INTRINSIC_W: u64 = 0xFFFD_FF34;
 pub(crate) const P_INTRINSIC_H: u64 = 0xFFFD_FF35;
