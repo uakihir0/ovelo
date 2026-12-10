@@ -13728,17 +13728,76 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             pseudo_set(vm, h, P_PACKAGE, args[1]);
             Some(Some(args[0]))
         }
-        "addCategory" | "removeCategory" | "setSelector" | "setClipData" | "setSourceBounds"
+        "addCategory" => {
+            // Category set is load-bearing: launchers query
+            // hasCategory(LAUNCHER) / leanback filters read it back.
+            let cat = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let (V::Ref(hh), V::Ref(cv)) = (args[0], cat) {
+                if hh != 0 && cv != 0 {
+                    let mut list = match pseudo_get(vm, hh, u32::MAX - 5117) {
+                        Some(V::Ref(l)) if l != 0 => l,
+                        _ => 0,
+                    };
+                    if list == 0 {
+                        if let V::Ref(lh) = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![])) {
+                            pseudo_set(vm, hh, u32::MAX - 5117, V::Ref(lh));
+                            list = lh;
+                        }
+                    }
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(list)
+                    {
+                        if !items.contains(&cat) {
+                            items.push(cat);
+                        }
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "hasCategory" => {
+            let probe = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let hit = match args[0] {
+                V::Ref(hh) => match pseudo_get(vm, hh, u32::MAX - 5117) {
+                    Some(V::Ref(l)) => match vm.heap.get(l) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => items.iter().any(|c| sv(vm, *c).as_deref() == probe.as_deref()),
+                        _ => false,
+                    },
+                    _ => false,
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(hit as i32)))
+        }
+        "removeCategory" | "setSelector" | "setClipData" | "setSourceBounds"
         | "setIdentifier" => Some(Some(args[0])),
         "getPackage" | "getCategories" | "getFlags" | "getSelector" | "getClipData"
         | "getSourceBounds" | "getIdentifier" => Some(Some(match name {
             "getPackage" => pseudo_get(vm, h, P_PACKAGE).unwrap_or(V::Ref(0)),
             "getFlags" => pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0)),
             "getCategories" => {
+                let items = match args[0] {
+                    V::Ref(hh) => match pseudo_get(vm, hh, u32::MAX - 5117) {
+                        Some(V::Ref(l)) => match vm.heap.get(l) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items.clone(),
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
                 return Ok(Some(Some(host(
                     vm,
                     "Ljava/util/Set;",
-                    HostState::List(vec![]),
+                    HostState::List(items),
                 ))))
             }
             _ => V::Ref(0),
