@@ -2821,6 +2821,26 @@ fn seekbar_progress(vm: &Vm, h: u32, max: i32) -> i32 {
 /// synchronization runs for every materialized view on every tick; using
 /// the full rendering snapshot there re-resolves text, images, children
 /// and method overrides when only four pseudo fields are needed.
+/// Raw layout frame + translations for diagnostics: (l,t,r,b,transx,transy).
+pub fn dex_view_frame_parts(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32, i32, i32)> {
+    if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
+        return None;
+    }
+    let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+    let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
+    match (
+        pseudo_get(vm, h, P_LEFT),
+        pseudo_get(vm, h, P_TOP),
+        pseudo_get(vm, h, P_RIGHT),
+        pseudo_get(vm, h, P_BOTTOM),
+    ) {
+        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => {
+            Some((l, t, r, b, tx, ty))
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn dex_view_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
     if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
         return None;

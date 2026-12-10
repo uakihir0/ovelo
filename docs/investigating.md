@@ -14885,3 +14885,29 @@ cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `whil
   New thread opened: OtpProgressView/progress-ring tint — check how
   custom view progress colors resolve (theme attr colorControlActivated
   or progressTint family).
+- cont.1040 measure-degeneracy breakthrough evidence (kpraw.log):
+  translations are ZERO everywhere — the off-screen menu positions are
+  genuine layout positions, not animation offsets. Temporal pattern:
+  menus start CORRECT (x right-aligned at 360) for the first ~4000
+  treedbg lines, then transition to DEGENERATE (right-aligned at 720)
+  mid-probe and stick. Degenerate-state tree anatomy (line 10196+):
+  MaterialToolbar frame correct (0,0,360,64) yet children positioned in
+  a 720-wide coordinate space: title MaterialTextView (143,19,455,45),
+  spacer View at x=455, ActionMenuView (360,32,720,96). Simultaneously
+  the content ConstraintLayout degenerates narrow: MaterialCardView
+  width 124 instead of ~328. Both symptoms = width-space confusion in
+  the SAME pass family (the 2x physical/logical unit leak signature),
+  but MEASDBG previously proved root specs constant logical 360x780 —
+  so the 720-unit leak enters INSIDE the guest measure chain, not at
+  the root. Probeable candidates: (a) a child measure spec constructed
+  guest-side from DisplayMetrics widthPixels (which lane? widthPixels
+  serves vm.window_size logical — but the 411x891 FALLBACK lane at
+  view.rs:29191-29202 could fire if window_size not yet set, and 411
+  dp x 2x density... no — 720 literally); (b) fitsSystemWindows/inset
+  math in the decor chain; (c) NestedScrollView/CL child measure spec
+  construction degeneracy (same family as the URI overlap). NEXT EXACT
+  STEP: grep how MeasureSpec.getSize/makeMeasureSpec are implemented
+  host-side — a broken getSize bit-mask (e.g. failing to mask mode
+  bits, or sign extension) would corrupt EVERY child spec in exactly
+  this intermittent way — verify the bit math first, it is the cheapest
+  common-root candidate and testable in a unit test without a probe.
