@@ -114,6 +114,10 @@ const P_ACTIONMODE_MENU: u32 = u32::MAX - 5091;
 /// down (cont.871: longpress/cursor taps at the field were dismissing
 /// the paste strip before the paste tap could land).
 const P_ACTIONMODE_STRIP: u32 = u32::MAX - 5092;
+/// Explicit corner-radius override consulted before the style-driven
+/// computation — host-composed chrome (the floating toolbar strip) has
+/// no style chain but must still render stadium-shaped like truth.
+const P_CORNER_RADIUS: u32 = u32::MAX - 5093;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
@@ -3475,7 +3479,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         text
     };
-    let mut corner_rad = view_corner_radius(vm, h, &desc);
+    let mut corner_rad = match pseudo_get(vm, h, P_CORNER_RADIUS) {
+        Some(V::I32(v)) => v,
+        _ => view_corner_radius(vm, h, &desc),
+    };
     // Oval shape backgrounds render as circles whatever the widget
     // class: the CTL entry-icon ripple content is shape=oval and must
     // not paint as a box (cont.1052).
@@ -23694,7 +23701,10 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
         pseudo_set(vm, row, P_TEXT_DISPLAY, text);
         pseudo_set(vm, row, P_TCOLOR, V::I32(0xff1c_1b1fu32 as i32));
         pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
-        pseudo_set(vm, row, P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+        // Transparent row background: the strip root paints the stadium
+        // pill — an absent bg falls back to the default dark button face
+        // and square fills would square off the rounded caps at the ends.
+        pseudo_set(vm, row, P_BGCOLOR, V::I32(0x0000_0000));
         frame_set(vm, row, x, 0, x + w, row_h);
         attach(vm, root, V::Ref(row));
         x += w;
@@ -23735,6 +23745,10 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
     pseudo_set(vm, root, P_POPUP_RS, V::I64(packed_rs));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, root, P_ACTIONMODE_STRIP, V::I32(1));
+    // Truth renders the floating toolbar as a stadium-shaped white pill
+    // floating above the selection — negative radius encodes stadium in
+    // the rendering pipeline (half the short edge).
+    pseudo_set(vm, root, P_CORNER_RADIUS, V::I32(-1));
     pseudo_set(vm, menu_h, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, mode_h, P_ACTIONMODE_ROOT, V::Ref(root));
     if crate::dbg_flag("OVELO_POPDBG") {
