@@ -95493,3 +95493,16 @@ Immediate queue positions when this is read:
    transparent-at-rest ripples. Closing this may remove residual fills.
 4. Theme divergence: production is dark-themed, we render light —
    check whether the dark theme should apply (uiMode/night resolution).
+
+cont.5511 — visual-fidelity leaf catalog from truthv batch (waves 141-143):
+  (a) material button labels must render ALL-CAPS when textAllCaps is in
+      effect (default for MaterialButton) — ovelo shows the raw
+      mixed-case string (smsreply: "Start Service" vs ref "START
+      SERVICE"); the transformation affects measurement AND rendering —
+      measure/decor lane target. (b) license-gate screens are TEXT-DENSE
+      (timelimit 422 colors) and escaped the 400-color wizard ceiling —
+      census ceiling raised to 1200 + script extended (I agree /
+      Continue / Got it / Accept and continue); canary re-verification
+      owed before trusting. (c) smsreply ovelo capture shows an extra
+      checkbox the reference crops — a reminder that coverage-cap >
+      coverage-ref can be CORRECT rendering, not noise.
