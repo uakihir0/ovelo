@@ -2736,7 +2736,11 @@ pub(crate) fn call(
                 HostState::List(Vec::new()),
             ))),
             "isProviderEnabled" => Some(Some(V::I32(0))),
-            "getLastKnownLocation" | "getCurrentLocation" => Some(Some(V::Ref(0))),
+            // No providers exist, so there is no "best" one — null is
+            // the contract answer and callers branch on it.
+            "getBestProvider" => Some(Some(V::Ref(0))),
+            "addGpsStatusListener" | "addNmeaListener" => Some(Some(V::I32(0))),
+            "getLastKnownLocation" | "getCurrentLocation" | "getLastLocation" => Some(Some(V::Ref(0))),
             "requestLocationUpdates" | "removeUpdates" | "remove"
             | "registerGnssStatusCallback" | "unregisterGnssStatusCallback" => Some(None),
             _ => None,
@@ -3491,17 +3495,9 @@ pub(crate) fn call(
             "cancel" => Some(None),
             _ => return Ok(None),
         }
-    } else if class == "Landroid/location/LocationManager;" {
-        match name {
-            // One passive network-backed provider exists conceptually;
-            // gps is the honest best-provider name apps branch on, and
-            // status listeners simply never fire without hardware.
-            "getBestProvider" => Some(Some(jstr(vm, "gps"))),
-            "addGpsStatusListener" | "addNmeaListener" => Some(Some(V::I32(0))),
-            "isProviderEnabled" => Some(Some(V::I32(0))),
-            "getLastKnownLocation" | "getLastLocation" => Some(Some(V::Ref(0))),
-            _ => None,
-        }
+    } else if class == "Landroid/content/pm/PackageManager;" && name == "isAutoRevokeWhitelisted" {
+        // No auto-revoke policy runs on this runtime — honest false.
+        Some(Some(V::I32(0)))
     } else if class == "Landroid/telephony/SubscriptionManager;" {
         // NOTE: TelephonyManager is deliberately NOT in this gate — it
         // has a full implementation further down the chain and adding
@@ -14443,6 +14439,8 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// JobInfo uses content-triggered scheduling. Unlike latency/expedited
 /// jobs, these must not fire merely because they were scheduled.
 const P_JOB_CONTENT_TRIGGER: u32 = u32::MAX - 602;
+const P_JOB_PERIODIC: u32 = u32::MAX - 603;
+const P_JOB_FLEX: u32 = u32::MAX - 604;
 
 fn copy_job_fields(vm: &mut Vm, from: u32, to: u32) {
     for k in [
@@ -14451,6 +14449,8 @@ fn copy_job_fields(vm: &mut Vm, from: u32, to: u32) {
         P_FLAGS,
         P_META as u32,
         P_JOB_CONTENT_TRIGGER,
+        P_JOB_PERIODIC,
+        P_JOB_FLEX,
     ] {
         if let Some(v) = pseudo_get(vm, from, k) {
             pseudo_set(vm, to, k, v);
@@ -14509,6 +14509,14 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             pseudo_set(vm, this, P_JOB_CONTENT_TRIGGER, V::I32(1));
             Some(Some(args[0]))
         }
+        ("Landroid/app/job/JobInfo$Builder;", "setPeriodic") => {
+            // (intervalMillis [, flexMillis]) — both round-trip through
+            // the JobInfo getters; WorkManager's periodic-work chains
+            // read them back when merging constraints.
+            pseudo_set(vm, this, P_JOB_PERIODIC, args.get(1).copied().unwrap_or(V::I64(0)));
+            pseudo_set(vm, this, P_JOB_FLEX, args.get(2).copied().unwrap_or_else(|| args.get(1).copied().unwrap_or(V::I64(0))));
+            Some(Some(args[0]))
+        }
         ("Landroid/app/job/JobInfo$Builder;", n) if n.starts_with("set") => {
             // Constraint details decide *when* AOSP runs the job; the
             // runtime's scheduler is best-effort and currently only needs
@@ -14524,6 +14532,15 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         }
         ("Landroid/app/job/JobInfo;", "getService") => {
             Some(Some(pseudo_get(vm, this, P_COMPONENT).unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getMinPeriodMillis") => {
+            Some(Some(pseudo_get(vm, this, P_JOB_PERIODIC).unwrap_or(V::I64(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getMinFlexMillis") => {
+            Some(Some(pseudo_get(vm, this, P_JOB_FLEX).unwrap_or(V::I64(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getMinLatencyMillis") => {
+            Some(Some(pseudo_get(vm, this, P_META).unwrap_or(V::I64(0))))
         }
         ("Landroid/app/job/JobParameters;", "getExtras") => {
             Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))

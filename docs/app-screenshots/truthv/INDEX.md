@@ -100,3 +100,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.tasomaniac.openwith.floss wave175: diff=0.471 ref_cov=0.424 cap_cov=0.452
 - eu.veldsoft.colors.overflow wave175: diff=0.472 ref_cov=0.234 cap_cov=0.480
 - org.herrlado.ask.languagepack.czech wave176: diff=0.367 ref_cov=0.648 cap_cov=0.617
+- one.scarecrow.games.OPMT wave177: diff=0.287 ref_cov=0.612 cap_cov=0.379
+- org.billthefarmer.buses wave177: diff=0.592 ref_cov=0.513 cap_cov=0.484

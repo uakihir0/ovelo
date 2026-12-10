@@ -455,3 +455,6 @@ bisected instead of rediscovered.
 | `org.herrlado.ask.languagepack.czech` | 2026-12-10 | `37e70876b` | dense 4968 colors (assets/org.herrlado.ask.languagepack.czech-wave176-37e70876b.png) |
 | `com.alaskalinuxuser.rilcontrol` | 2026-12-10 | `37e70876b` | dense 1839 colors (assets/com.alaskalinuxuser.rilcontrol-wave176-37e70876b.png) |
 | `com.jmstudios.chibe` | 2026-12-10 | `37e70876b` | REGRESSION SUSPECT: best 2211 -> 332 (assets/com.jmstudios.chibe-wave176-37e70876b-regressed.png) |
+| `com.tengu.sharetoclipboard` | 2026-12-10 | `6c38237d8` | dense 1818 colors (assets/com.tengu.sharetoclipboard-wave177-6c38237d8.png) |
+| `org.billthefarmer.buses` | 2026-12-10 | `6c38237d8` | dense 1494 colors (assets/org.billthefarmer.buses-wave177-6c38237d8.png) |
+| `one.scarecrow.games.OPMT` | 2026-12-10 | `6c38237d8` | dense 1014 colors (assets/one.scarecrow.games.OPMT-wave177-6c38237d8.png) |

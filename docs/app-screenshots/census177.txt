@@ -1,0 +1,24 @@
+jp.takke.datastats 203 wizard-unlocked
+org.eagsoftware.rowmate 343
+cx.vmx.sdcontacts 452
+foss.cnugteren.nlweer 381 wizard-unlocked
+one.scarecrow.games.OPMT 1014
+com.mua.unmukto 706
+com.autismprime.krassesSpiel 655
+me.murks.feedwatcher 394 wizard-unlocked
+de.binary_kitchen.doorlock_app 394
+com.chesire.pushie 391 wizard-unlocked
+com.gorden.dayexam 481 wizard-unlocked
+org.billthefarmer.buses 1494
+org.duckassist.app 205
+io.github.jqssun.displayextend 247
+com.tengu.sharetoclipboard 1818
+de.thefeiter.xournalviewer 243
+com.caniwebview.android 271 wizard-unlocked
+nl.tjoeke.android 264
+ch.blinkenlights.android.vanilla 510
+eu.nemui.ailin.uclock 261
+com.github.vatbub.scoreboard 458 wizard-unlocked
+net.stargw.fat 345
+com.anysoftkeyboard.languagepack.oldnortharabian 389
+com.brentpanther.ethereumwidget 349 wizard-unlocked
