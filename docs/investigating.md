@@ -14193,7 +14193,6 @@ Four fresh reference comparisons in docs/app-screenshots/truth10/:
   runtime — print resolved tint ARGB. If white/missing: follow the
   appcompat tint chain (app:tint vs android:tint attrs, the
   colorControlNormal theme lookup).
-||||||| 1a499824
 - Final verdict on the cont.957 attr-resolution gap thread:
   - colorSurface / colorOnSurface family: RESOLVE CORRECTLY at runtime
     (verified multiple windows — colorSurface light 0xffe5f6e4).
@@ -14294,7 +14293,6 @@ incomplete, layout overlaps; fragment "No activity" timing throws
   white-ish the mining extracts white for these borderless buttons
   (which on real Android is transparent) — that would re-implicate the
   fill mining for the selector/ripple class of backgrounds.
-||||||| 04bf0cc8
 
 ## (cont.5458) TextDirectionHeuristics absent — compose text NPE storm (2026-12-10)
 
@@ -14360,7 +14358,6 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   buttons before/after; if center becomes f57c00-family the fix is verified.
 - Probes pinned as permanent tests: entry_copy_button_attr_probe,
   copy_button_style_probe, tint_color_res_probe (570+1 green).
-||||||| 6d7dfe75
 
 cont.5460: wave74 truth batch — noice renders title-only blank (compose-depth, sound library rows absent); concealmobile renders dark background only (content never materializes — suspect compose or network-gated dashboard, needs 40s probe). gpstest.osmdroid shows correct first-run "Measure accuracy" dialog structure (state difference vs reference, not a defect).
 
@@ -14396,23 +14393,6 @@ cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vec
   is the selector (Ref) whose resting-state white raster needs
   state-list-aware resolution.
 
-## cont.1033 — row-icon tint: zero setTintList calls in dex (2026-12-11)
+cont.5465: package-scan perf leaf — measured 2155 installed APKs = 12.7GB; full fs::read per inspect_apk cost ~18s wall, so scan-apps (fdroidclassic, autodnd, launchers) never finish inside the startup window. mmap read-through fix landed (strict improvement, parses untouched pages never fault in), but scan still exceeds window — residual cost is per-package host-guest round trips and guest-side interpreted loops, not I/O. Deprioritized as interpreter-perf lane; documented. learndigits regression suspect (296→105) reproduces: "Can't access ViewModels from detached fragment" in NavHostFragment.onViewCreated — fragment attachment ordering leaf, scheduler/fragment lane handoff. weechat dies in complete silence before any lifecycle callback (no exception logged) — recorded. chromalauncher/learndigits EmojiCompat BackgroundDefaultLoader throw is probably benign noise (no system font provider, loader catches).
 
-- OPSDBG probe: tintset count 0 — the dex NEVER tints the row drawables
-  programmatically, so the visible tint on real devices must come from
-  the style lane after all: the XML-inflated buttons (layout
-  0x7f0c0044/45, style=2131886402 carrying tint=secondary_selector).
-- Deduction chain for next step: the row buttons store src as
-  Ref(selector-instance) not the raw I32 — consistent with ovelo
-  inflating @drawable refs into instances. The style fallback therefore
-  SHOULD reach them via xml_image_tint — so verify in order:
-  (1) does the inflater preserve `style` as a findable attr? grep
-      attr_find/inflate for how style=Reference is stored — if dropped,
-      THAT is the bug: preserve it and the whole fallback chain works;
-  (2) if preserved, does style_attr_color(2131886402, 0x7f0404df)
-      resolve at RUNTIME (works standalone — tint_color_res_probe)?
-      possible runtime failure: vm.apk_res not bound at tint time or
-      overlay_aware_style_color needing theme context the probe lacks.
-  Exact probe: IMGDBG2 tintdbg lines filtered for one row-copy handle —
-  the tintdbg log line fires only in the first branch; add a fallback-
-  path log line recording style/attr/outcome, then read it directly.
+cont.5466: waves77-78 truth batch — privacyfriendlyshoppinglist: correct teal app bar but list content+FAB absent (RecyclerView-depth lane). fastdraw launcher pure black — confirms launcher-scan leaf (queryIntentActivities returns empty by design + scan cost); real intent-filter resolution is a large in-lane project candidate (manifest parser already extracts intent filters; ResolveInfo minting surface is the bulk of work).
