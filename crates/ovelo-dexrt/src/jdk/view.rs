@@ -3629,10 +3629,11 @@ fn uniform_rounded_silhouette(iw: u32, ih: u32, px: &[u8]) -> bool {
     }
     let w = iw as usize;
     let h = ih as usize;
-    let corner = px[3] == 0;
-    if !corner {
-        return false;
-    }
+    // Corner transparency is NOT required: rectangular ripple masks are
+    // the same artifact family (cont.1020 toolbar rectangles). A uniform
+    // bitmap scaled across a view is visually identical to a solid color
+    // — which the mined bg channel already carries correctly — so the
+    // adoption is never the right paint source.
     let mut opaque_color: Option<(u8, u8, u8)> = None;
     let mut opaque = 0usize;
     let total = w * h;
