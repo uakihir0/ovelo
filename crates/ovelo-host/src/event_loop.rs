@@ -230,15 +230,18 @@ impl HostWindow {
         frame_surface: Option<(i32, i32, i32, i32)>,
     ) {
         if let Some(window) = &self.window {
-            // Android frames use surface pixels with a top-left origin.
-            // AppKit positions subviews in logical points from bottom-left.
+            // The dex layout pass runs in logical units, so the frame is
+            // ALREADY logical points — dividing by the scale factor again
+            // placed the overlay at half position/size on retina. AppKit
+            // positions subviews in logical points from bottom-left, so
+            // only the y axis flips.
             let scale = window.scale_factor();
             let logical_h = window.inner_size().height as f64 / scale;
             let frame = frame_surface.map(|(l, t, r, b)| {
-                let x = l as f64 / scale;
-                let width = (r - l) as f64 / scale;
-                let height = (b - t) as f64 / scale;
-                let y = logical_h - (b as f64 / scale);
+                let x = l as f64;
+                let width = (r - l) as f64;
+                let height = (b - t) as f64;
+                let y = logical_h - b as f64;
                 (x, y, width, height)
             });
             self.webview.sync(window, visible, requests, frame);

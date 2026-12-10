@@ -9452,6 +9452,17 @@ pub(crate) fn call(
                 .unwrap_or(i32::MAX);
             Some(Some(V::I32(n)))
         }
+        "getMinLines" => {
+            // Symmetric with getMaxLines: AOSP's default when neither
+            // setMinLines nor the attr applied is 1 (mMinLines inits
+            // to 1 in TextView's constructor).
+            let n = pseudo_get(vm, this, P_MIN_LINES)
+                .map(i32v)
+                .filter(|n| *n > 0)
+                .or_else(|| attr_positive_int(vm, this, "minLines"))
+                .unwrap_or(1);
+            Some(Some(V::I32(n)))
+        }
         "getLayout" => {
             let layout = view_text_layout(vm, this);
             Some(Some(layout))
