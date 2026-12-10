@@ -24689,9 +24689,15 @@ pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
     }
     let Some(V::I32(id)) = res_v else { return };
     // Android clears a menu before re-inflation; ovelo does not model the
-    // clear, so fragment lifecycle replays otherwise duplicate every
-    // action item (babybook's action bar showed the same icons 3x).
-    if !vm.menu_inflated.insert((menu_h, id as u32)) {
+    // clear for HOST menus, so fragment lifecycle replays otherwise
+    // duplicate every action item (babybook's action bar showed the same
+    // icons 3x). DEX menus are different: their clear() runs in guest
+    // bytecode and really empties the item list, so skipping a repeat
+    // inflation after a dex-side clear leaves the menu permanently
+    // empty — dex findItem then returns null and the guest crashes on
+    // `findItem(...)!!` (cont.1301: KeePassDX MainCredentialActivity).
+    let is_dex_menu = matches!(vm.heap.get(menu_h), Some(Obj::Instance { .. }));
+    if !is_dex_menu && !vm.menu_inflated.insert((menu_h, id as u32)) {
         if trace {
             eprintln!("[menu_inflate] res {id:#x} already in menu {menu_h} — skipping repeat");
         }
