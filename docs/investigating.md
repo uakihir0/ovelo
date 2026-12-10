@@ -19423,3 +19423,19 @@ replacing? Check the host-side root management on navigation
 (setContentView / fragment replace should drop the previous tree or at
 least z-order it below). The fix lane is window hierarchy management,
 not rendering.
+
+## cont.1079 — fragment hide/show implemented (zombie lane, first real fix)
+
+FOUND + FIXED: FragmentTransaction.hide()/show() were swallowed in the
+no-op group alongside addToBackStack — hidden fragments kept painting
+forever. Back-stack navigation hides rather than removes, so every
+navigated-away screen accumulated as a zombie. Now real ops (kinds 6/7)
+toggling the fragment view's visibility at commit time.
+
+Verification kpfn47: the toolbar ring artifact is GONE vs kpfn46
+(first visible zombie reduction); the amber square + white slab
+PERSIST — either KeePassDX's collapse path for those particular views
+isn't fragment-hide (dialog lane candidate — the two AlertDialogLayout
+chains from cont.1078 never got dismissed because DialogFragment
+dismissal in the probe flow may route differently) or they belong to
+the CURRENT screen after all. Honest partial result, recorded.

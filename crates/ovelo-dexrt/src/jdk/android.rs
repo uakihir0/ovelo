@@ -23918,6 +23918,17 @@ fn fragment_tx_commit(vm: &mut Vm, tx: u32) {
                 fragment_attach(vm, fm, frag, container, tag);
             }
             3 | 5 => fragment_detach(vm, fm, frag),
+            6 | 7 => {
+                // hide/show: toggle the fragment view's visibility without
+                // tearing down registration (AOSP setMenuVisibility +
+                // hidden-state semantics reduced to the paint-relevant bit).
+                if let Some(V::Ref(v)) = crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW) {
+                    if v != 0 {
+                        let vis = if kind == 6 { 8 } else { 0 };
+                        let _ = vm.call_virtual(v, "setVisibility", &[V::I32(vis)]);
+                    }
+                }
+            }
             4 => {
                 // AOSP attach re-creates the view of a still-registered
                 // fragment. This runtime's detach unregisters, so attach
@@ -24173,8 +24184,37 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         // Fluent configuration calls all hand the transaction back.
         "addToBackStack" | "disallowAddToBackStack" | "setTransition" | "setTransitionStyle"
         | "setCustomAnimations" | "setBreadCrumbTitle" | "setBreadCrumbShortTitle"
-        | "setBreadCrumbText" | "hide" | "show" | "setPrimaryNavigationFragment"
+        | "setBreadCrumbText" | "setPrimaryNavigationFragment"
         | "setReorderingAllowed" => Some(Some(args[0])),
+        // hide/show are REAL ops with visual consequence — AOSP marks the
+        // fragment view GONE/VISIBLE while keeping the fragment registered
+        // (back-stack navigation hides rather than removes, so swallowing
+        // hide painted every back-stacked screen forever — the zombie
+        // hierarchies of cont.1078).
+        "hide" | "show" => {
+            let kind = if name == "hide" { 6 } else { 7 };
+            let frag = args[1..]
+                .iter()
+                .filter_map(|a| match a {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .next()
+                .unwrap_or(0);
+            if frag != 0 {
+                let op =
+                    vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+                crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(kind));
+                if let Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) = vm.heap.get_mut(tx)
+                {
+                    l.push(V::Ref(op));
+                }
+            }
+            Some(Some(args[0]))
+        }
         "isEmpty" => Some(Some(V::I32(0))),
         _ => None,
     }
