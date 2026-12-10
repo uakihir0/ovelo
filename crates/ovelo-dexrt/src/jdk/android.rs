@@ -6983,7 +6983,12 @@ pub(crate) fn call(
                 vm.clipboard_clip = None;
                 Some(None)
             }
-            "getPrimaryClip" => Some(Some(V::Ref(vm.clipboard_clip.unwrap_or(0)))),
+            "getPrimaryClip" => {
+                if crate::dbg_flag("OVELO_POPDBG") {
+                    eprintln!("[popdbg] getPrimaryClip empty={}", vm.clipboard_clip.is_none());
+                }
+                Some(Some(V::Ref(vm.clipboard_clip.unwrap_or(0))))
+            }
             "getText" => {
                 if class == "Landroid/content/ClipData$Item;" {
                     let this = match args.first().copied() {
@@ -7019,7 +7024,12 @@ pub(crate) fn call(
                 let desc = vm.clipboard_clip.map(|clip| clip_description(vm, clip));
                 Some(Some(desc.unwrap_or(V::Ref(0))))
             }
-            "hasPrimaryClip" => Some(Some(V::I32(vm.clipboard_clip.is_some() as i32))),
+            "hasPrimaryClip" => {
+                if crate::dbg_flag("OVELO_POPDBG") {
+                    eprintln!("[popdbg] hasPrimaryClip");
+                }
+                Some(Some(V::I32(vm.clipboard_clip.is_some() as i32)))
+            }
             "hasText" => {
                 let has = vm
                     .clipboard_clip
