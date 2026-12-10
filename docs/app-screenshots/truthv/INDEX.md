@@ -89,3 +89,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - eu.roggstar.luigithehunter.dsaassistent wave168: diff=0.462 ref_cov=0.550 cap_cov=0.468
 - com.k2040.escaagnellis wave169: diff=0.576 ref_cov=0.125 cap_cov=0.502
 - org.xbmc.kore wave169: diff=0.331 ref_cov=0.461 cap_cov=0.646
+- app.agneldev.kochitransitgo wave170: diff=0.285 ref_cov=0.183 cap_cov=0.362
+- com.fmsys.snapdrop wave170: diff=0.376 ref_cov=0.584 cap_cov=0.412
