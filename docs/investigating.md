@@ -16390,3 +16390,33 @@ NEXT concrete steps, in order:
    id 0x7f08007b) — compare with 0x7f120146.
 3. If theme correct and still amber: instrument which lane writes the
    bg (bgwrite flag exists) for that view handle.
+
+## cont.1060 — contradiction isolated: green at construction, amber in treedbg
+
+Color decode table (treedbg/bgdbg signed ints):
+- bgdbg CTL icon h28104 bg_color = -12345273 = **0xff43a047 GREEN** — the
+  construction-time resolution is CORRECT (matches backgroundTint
+  colorPrimaryContainer chain).
+- treedbg same view family bg = -689152 = **0xfff57c00 AMBER**.
+- MaterialToolbar bg = -1706268 = 0xffe5f6e4 pale green (NOT white —
+  so the pale wash is by-design surface tint; the white slab remains
+  unattributed but is NOT the toolbar bg).
+
+CONCLUSION: the bg is resolved correctly at info-construction time but
+becomes amber by the time treedbg reads it — something REWRITES the bg
+at runtime after construction. Prime suspect: KeePassDX applies its
+theme programmatically (setBackgroundTintList / setColorFilter on the
+icon or a dex-side tint pass) and our MULTIPLY-tint lane
+(P_DRAW_CFILTER) or the backgroundTint lane then repaints — the amber
+is colorSecondary, exactly what a theme engine would apply. If so the
+amber may actually be CORRECT production behavior after all — the
+app's real entry screen in the default theme needs a production
+reference to settle. What remains certainly wrong regardless of color:
+the SHAPE (box not circle) since the radius lane provably resolves
+shape=oval statically yet the paint is square.
+
+Cheapest next verification: screenshot the REAL KeePassDX entry screen
+from the web/docs as a production reference (deferred earlier — the
+keepassdx.com screenshots 404'd; try the F-Droid listing or GitHub
+README assets instead). Then attack the shape lane with a contentlane
+dump of the exact icon view rect.
