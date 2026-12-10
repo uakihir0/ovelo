@@ -15537,3 +15537,12 @@ kpfn103 after the nested-group transform fix (evidence committed):
   white tile or an eraseColor/creation-time fill).
 - toolbar top-left glyphs changed shape (small key-like glyph now
   visible) — the broad icon family improvement is visible live.
+
+## cont.1170 — resource lane verified correct by color census
+
+white_key_dominant_color_probe: ic_password_white_24dp renders with
+dominant opaque color (255,255,255) — the white key IS correct in the
+resource vector lane post-fix; material_00_32dp renders black as designed
+(tinted at point of use). The remaining runtime-bitmap color question is
+therefore in the dex composition lane (how the app draws/tints the vector
+into the generated bitmap), not the resource rasterizer.
