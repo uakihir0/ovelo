@@ -21665,6 +21665,23 @@ fn graphics_call(
                         _ => 0,
                     };
                     rect_write(vm, rh, l, t, r, b);
+                    // AOSP: a wrapper's bounds propagate to the wrapped
+                    // drawable (inset-adjusted for InsetDrawable — the
+                    // amounts are not yet modeled, so the unadjusted
+                    // bounds forward; the material-button inset is small
+                    // and symmetric, far closer than the zero bounds the
+                    // inner shape used to keep — the small displaced pill
+                    // under a correctly-centered label, aegis welcome).
+                    if let Some(V::Ref(wrapped)) = pseudo_get(vm, h, P_WRAPPED_DRAWABLE) {
+                        if wrapped != 0 && wrapped != h {
+                            let _ = vm.call_virtual_sig(
+                                wrapped,
+                                "setBounds",
+                                &["I", "I", "I", "I"],
+                                &[V::I32(l), V::I32(t), V::I32(r), V::I32(b)],
+                            );
+                        }
+                    }
                     Some(None)
                 }
                 "mutate" => Some(Some(V::Ref(h))),

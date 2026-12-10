@@ -15304,3 +15304,23 @@ arrow FAB all correct. Two clean artifact isolations:
 
 3. Pager dot active indicator is a small dark SQUARE — should be round;
    minor shape-kind lane.
+
+## cont.1158 — setBounds wrapper forwarding landed (AOSP semantics); aegis pill NOT fixed — rasterization-size lane next
+
+Landed: wrapper setBounds now propagates to the wrapped drawable
+(previously only the outer cached rect updated; the inner shape kept
+zero/stale bounds — independently correct-by-design regardless of the
+pill question). 601+1 green.
+
+Negative result (kpfn90-era aegis4 vs aegis2 pixel-identical): the
+forwarding does NOT move the aegis import-button pill. Exonerated: the
+host InsetDrawable/DrawableWrapper setBounds lane. Remaining pill
+hypotheses, ordered: (1) the pill is a pre-rasterized ripple-content
+bitmap whose raster size was fixed at first draw with degenerate
+bounds and never re-rasterized — the render_ripple lane's sizing is
+the next instrument; (2) the dex material layer chain (RippleDrawable
+subclass) swallows setBounds before the host forward can run; (3) the
+background bitmap cache keys don't include bounds so a stale-size
+bitmap persists. Note the draw lane DOES re-issue setBounds before
+every draw (gfx.rs), so (1) requires the rasterization to be cached
+across draws independent of the repeated setBounds.
