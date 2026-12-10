@@ -1037,6 +1037,12 @@ pub(crate) fn framework_drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Opti
     if let (V::Ref(dh), Some(bmp)) = (d, bitmap) {
         pseudo_set(vm, dh, P_BITMAP_SLOT, bmp);
     }
+    // Propagate the source res-id — the platform wrapper is what view
+    // imagery resolution actually sees, and dropping the id severs every
+    // res-keyed diagnostic/tint lane downstream (cont.1207).
+    if let V::Ref(dh) = d {
+        pseudo_set(vm, dh, crate::jdk::P_DRAWABLE_RESID, V::I32(res_id as i32));
+    }
     d
 }
 
