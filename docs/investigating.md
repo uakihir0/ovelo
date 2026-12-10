@@ -15184,3 +15184,19 @@ content is icon+text measure shorter than the line-height sum. Worth
 one focused investigation: pick the simplest reproduction (orgzly
 status row), extract the row view measure/frame from treedbg, compare
 against text line height + icon height sum.
+
+cont.5516 — password.monitor regression refined + EDL root cause:
+  dxdis of MainActivity.onCreate: 0016 invoke-virtual this (zero-arg,
+  idx6365) -> move-result-object v1; 001a Object.getClass on v1 crashes
+  with arg=I32(0) — SCALAR in the reference slot. Two candidate leaves:
+  (a) unresolved invoke-virtual falling back to I32(0) instead of
+  throwing NoSuchMethodError, or (b) a resolved host method contract-
+  violating with an int in a reference return. Then getClass().field
+  read -> SharedPreferences.getBoolean("material_you") chain. Real
+  device passes, so (a)/(b) is a runtime-side type-confusion bug.
+  Separately: net.xtlive.EDL.Dashboard TRUE regression (273 at 36s
+  repro) root-caused to check-cast of dex Gauge$animatorListener$1 ->
+  Animator$AnimatorListener failing — missing type-table interface
+  edges; FIXED by adding the Animator listener interface family to
+  host_supers (same family as the gesture listener fix). Verification
+  probe queued for next wave gap.
