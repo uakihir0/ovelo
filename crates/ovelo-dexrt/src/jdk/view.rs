@@ -27528,6 +27528,38 @@ mod tests {
         assert_eq!(f3, (5, 7, 134, 153));
     }
 
+    // Regression for cont.1133: a host-measured container carrying
+    // android:minHeight must floor its desired extent at that minimum
+    // even when its content measures small — the KeePassDX entry-detail
+    // header LinearLayout (minHeight 180dp) is the expansion driver of
+    // the collapsing toolbar; without the floor the CTL collapsed to
+    // the bare 64px toolbar band.
+    #[test]
+    fn container_measure_floors_at_min_height() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        let child = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, child, P_IS_GROUP, V::I32(1));
+        // minHeight 180px supplied via the XML attr lane.
+        crate::jdk::pseudo_set(&mut vm, child, P_MINH, V::I32(180));
+        crate::jdk::pseudo_set(&mut vm, child, P_MINH_SET, V::I32(1));
+        let lp = vm.alloc_host("Landroid/widget/FrameLayout$LayoutParams;", HostState::Empty);
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_WIDTH, V::I32(-1));
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_HEIGHT, V::I32(-1));
+        crate::jdk::pseudo_set(&mut vm, child, P_LP, V::Ref(lp));
+        attach(&mut vm, parent, V::Ref(child));
+        // UNSPECIFIED height offer — the AppBarLayout wrap first pass.
+        measure_child(&mut vm, parent, child, (1 << 30) | 360, 0, 0, 0, true);
+        let mh = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
+        assert_eq!(
+            mh, 180,
+            "empty container with minHeight 180 must measure 180 under UNSPECIFIED, got {mh}"
+        );
+    }
+
     #[test]
     fn empty_wrap_relative_layout_measures_small_not_spec_width() {
         let mut vm = test_vm();

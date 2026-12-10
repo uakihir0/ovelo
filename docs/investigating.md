@@ -15239,3 +15239,14 @@ regression pin lands: static pins exist (minHeight decode 46081=180dp,
 attr chain terminals); the behavioral pin should assert host container
 measure floors at minHeight — implementable as a unit test on the
 measure path if a harness exists, else documented as probe-verified.
+
+## cont.1134 — regression pin landed: container_measure_floors_at_min_height (600 tests)
+
+Unit test pins the minHeight floor: an empty LinearLayout with
+minHeight 180 under UNSPECIFIED must measure exactly 180. Green with
+the fix; would have measured ~0 before it. Suite at 600+1.
+Kicker CTL item status: expansion fix landed+verified (kpfn76),
+regression pin landed, bisect flags removed (OVELO_NO_OVERLAY), the
+oscillation damper documented as load-bearing-not-dead-code
+(cont.1128). Remaining CTL-family divergence: the entry-icon letter
+positioning (letter should be inside the circle) — next lane.
