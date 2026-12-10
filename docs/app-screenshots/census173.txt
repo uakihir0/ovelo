@@ -1,0 +1,24 @@
+live.fourthepeople.keeply 234
+org.sorz.lab.tinykeepass 608
+org.savapage.android.print 384
+app.fedilab.nitterizemelite 297
+com.akexorcist.ruammij 998
+com.dozingcatsoftware.dodge 486
+com.gyorog.polycal 268
+com.anysoftkeyboard.languagepack.portuguese 628
+de.mwarning.memento 617
+dev.obfusk.jiten_webview 208
+theakki.synctool 272
+cityfreqs.com.pilfershushjammer 217
+org.transdroid.lite 206
+com.vladrip.drgassistant 266
+code.name.monkey.retromusic 239
+org.y20k.escapepod 237 wizard-unlocked
+de.mw136.tonuino 640
+com.opencamera_sensors.app 211
+com.orpheusdroid.screenrecorder 266
+com.pocket_plan.j7_003 265
+peterfajdiga.fastdraw 229
+com.binaryunit.aodled 1681
+io.rosenpin.screenshotsharer 236
+hu.kadatsoft.smsreply 512

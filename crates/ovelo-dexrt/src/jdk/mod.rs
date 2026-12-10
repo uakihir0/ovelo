@@ -3284,6 +3284,51 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
+    // junit Assert — some release apps accidentally bundle junit
+    // (asserts in shared utility code). The contract is real: throw
+    // AssertionError on failure, pass silently otherwise.
+    if class == "Ljunit/framework/Assert;"
+        && matches!(
+            name,
+            "assertNotNull" | "assertNull" | "assertTrue" | "assertFalse" | "fail" | "assertSame" | "assertNotSame"
+        )
+    {
+        let msg = args
+            .first()
+            .and_then(|v| sv(vm, *v))
+            .unwrap_or_default();
+        let failed = match name {
+            // Both overloads exist: (Object) and (String, Object). With
+            // one arg the object under test is args[0]; with two, args[1].
+            "assertNotNull" => {
+                let obj = if args.len() == 1 { args.first() } else { args.get(1) };
+                matches!(obj, Some(V::Ref(0)))
+            }
+            "assertNull" => {
+                let obj = if args.len() == 1 { args.first() } else { args.get(1) };
+                matches!(obj, Some(V::Ref(h)) if *h != 0)
+            }
+            "assertTrue" | "assertFalse" => {
+                let idx = if args.len() == 1 { 0 } else { 1 };
+                let cond = args.get(idx).map(|v| i32v(*v)).unwrap_or(0) != 0;
+                (name == "assertTrue") != cond
+            }
+            "fail" => true,
+            "assertSame" | "assertNotSame" => {
+                let same = match (args.get(1), args.get(2)) {
+                    (Some(V::Ref(a)), Some(V::Ref(b))) => a == b,
+                    _ => false,
+                };
+                (name == "assertSame") != same
+            }
+            _ => false,
+        };
+        return if failed {
+            Err(vm.throw_builtin("Ljava/lang/AssertionError;", &msg))
+        } else {
+            Ok(Some(None))
+        };
+    }
     // Annotation mirrors are minted as host objects typed by the
     // annotation interface, their Map state carrying the declared
     // element name→value pairs. A member read (`subscribe.priority()`)

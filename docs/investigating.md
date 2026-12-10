@@ -16201,6 +16201,51 @@ cont.1252 (2026-12-11): ABSOLUTE-coord reconstruction (frames are parent-relativ
 
 cont.1253 (2026-12-11): zoomed kpfn167 top-left (6x): the two glyphs are a crisp white PENCIL (edit icon, capture x59-76 ≈ logical x3-20, overlapping the nav-button frame) and a dashed-circle-with-document (capture x82-101 ≈ logical x22-39 = exactly h16822138's frame). CRITICAL tree-vs-paint mismatch: the ActionMenuView IS correctly right-positioned in the tree at abs (183,4,360,60) with ActionMenuItemView h82091 at (183,18,272,46) and OverflowMenuButton at (272,4,360,52) — yet the pencil+circle paint at the LEFT x3-39 where NO menu views exist in the tree. CONCLUSION: the tree positions are correct but menu CONTENT paints at wrong coordinates — the paint/capture lane drops or miscomputes the view offset for these menu items (painting near stream/parent origin instead of x183+). Also: h16822138 (the dashed-circle) paints despite census nobmp — its content reaches the screen through the non-bitmap lane. And the nav button's correct arrow bitmap either doesn't paint or is overpainted — no arrow visible in the zoom. UNIFIED HYPOTHESIS: for menu-item views (and possibly all dex-capture-lane content), the capture stream ops carry coordinates relative to the wrong origin — ops recorded inside a capture canvas started at the view position get re-emitted without the outer translation, or double-counted translations cancel. NEXT: audit the capture-stream op coordinates — enable OPSDBG and log positions of Bitmap/vector ops landing in the y<70 x<48 region, trace which view emitted them, compare with the tree position of that view. This also re-explains the ORIGINAL "double arrow" readings across kpfn163/165/167: all were these same mis-offset menu icons.
 
+### foxydroid leaf sharpened (cont.1250)
+STREAMDBG shows zero stream delegation across the whole boot. METHDBG
+(read,write filter, cap not hit — 4957 lines total) shows exactly one
+`java/io/InputStream;.read` invoke with recv=ProgressInputStream at the
+very end of activity and NO nested read invokes of any kind afterwards
+(neither the dex override body nor base-class byte loops). Interpretation:
+the host stream intercept (`class.ends_with("InputStream;")` gate →
+stream_call) is suspect for shadowing the guest virtual dispatch: the
+override exists in dex yet its body never runs, and stream_call's
+fallthrough for a non-host-backed guest Instance yields the collapsed
+default (-1/void). Next step: confirm dispatch order in invoke_inner for
+invokevirtual whose static target is a framework class but receiver is a
+dex Instance with an override — if host-first, the fix is resolving the
+dex override before host fallback for Obj::Instance receivers (the same
+pattern stream_call already uses for Writer.write). Affects EVERY dex
+custom InputStream/OutputStream/Reader/Writer subclass catalog-wide —
+this is plausibly a very large leaf.
+
+### foxydroid leaf — final narrowing (cont.1251)
+MTRACE=ProgressInputStream evidence: the dex override DOES run — count
+accessors fire in sequence (getCount, setCount, getCallback, then getCount
+again) proving at least one full copyTo iteration completed and a second
+began. FILEDBG fos-open evidence: FileOutputStream constructs and the host
+open SUCCEEDS on the real temp path. Yet zero file-write calls ever fire.
+Combined reading: the first delegated bulk read never returns a positive
+count — either it returns 0 forever (copyTo writes len-0, loops) or the
+second read never returns. Not a missing-file or missing-stream problem.
+The chain is execution-fidelity inside the okio anonymous InputStream bulk
+read path ( Buffer.read(sink,off,len) segment math or arg handling in the
+multi-level delegation). Instruction-level stepping (dxdis) is the next
+move; every dex custom-stream app in the catalog potentially shares this.
+
+### foxydroid stream-copy leaf resolved (PR #765)
+Root cause pinned and fixed: this was neither broad dex-override shadowing
+nor okio segment math. Kotlin `copyTo` invokes the concrete JDK
+`InputStream.read(byte[])` default; the foxydroid/okio chain relies on that
+default virtually delegating to `read(byte[],off,len)`. ovelo's host stream
+fallback instead answered EOF for pure dex streams. Implementing both JDK
+default tiers (array-read virtual delegation and the single-byte loop) made
+the copy chain complete. Runtime validation on the fixed binary: the first
+repository temporary file reached exactly 18,658,235 bytes with PK zip
+magic, and a longer boot populated the database to repository=4,
+product=5103, category=8292 (previously product/category stayed empty).
+Remaining foxydroid work is downstream UI/performance, not this copy leaf.
+
 cont.1254 (2026-12-11): production toolbar ground truth (production-keepassdx-entry-detail-fdroid.png top strip): back arrow LEFT, pencil + dashed-circle-document + overflow RIGHT — so the pencil+circle SHOULD paint at right. kpfn167 reality: pencil+circle paint at LEFT x3-39, only circle at right, no back arrow visible. Yet the DEX tree positions the ActionMenuView correctly at abs x183-360 (cont.1253). CONCLUDED: the paint lane positions menu content differently from the dex tree — capture ops are view-relative and composited at the view's HOST frame, so the prime suspect is now the HOST-SIDE layout position of the ActionMenuView/ActionMenuItemView differing from the dex frame (host tree walk positions them at left), OR the capture compositing dropping the translation. NEXT DECISIVE STEP: dump the HOST frames of the toolbar subtree (the treedbg currently prints dex frames via dex_view_frame — add host measured/layout frame print or a host-tree dump lane) and compare against dex frames for h16818655 (ActionMenuView), h82091 (ActionMenuItemView), h16822151 (nav button). If host frames put the menu at x0-ish, the bug is host layout of menu views; if host frames match dex, the bug is capture compositing translation. Files: capture pump at crates/ovelo-framework/src/guest.rs:2532-2620 (guest_draw_ops_raw per-view capture), compositing walk in same file further down.
 
 cont.1255 (2026-12-11): OPSDBG probe kpfn169 — ZERO capture ops for ActionMenu/Toolbar views: menu items do NOT paint through the capture lane at all. Therefore the pencil+circle at x3-39 must come through the HOST TRANSFER lane (view_content_image), positioned by the compositor at the view frame. Position analysis: pencil x3-20 sits INSIDE the nav button frame (0,4,24,60); circle x22-39 matches h16822138 (24,20,48,44) exactly. REVISED THEORY — correct frames, WRONG CONTENT: both views paint at their correct positions but show wrong bitmaps — the nav button shows a pencil instead of its arrow (treedbg ascii shows its P_IMAGE bitmap IS an arrow — contradiction) and h16822138 shows the dashed-circle-doc despite nobmp. Two sub-hypotheses: (a) TIMING — treedbg dumps at tree-gen change; the screenshot is later — the images may be REPLACED after the dump (menu setup completes late and something reassigns the images); (b) the transfer lane's bitmap extraction (view_content_image path) yields different pixels than dbg_bitmap_pixels — e.g. adoption/deepscan crossing into shared menu state picks the menu-item bitmaps (pencil=edit, circle-doc=another action) for these views — a residual shared-cache/adoption contamination in the spirit of cont.1235 but through a path the blocklist doesn't cover. NEXT DECISIVE: capture a treedbg dump AT THE SAME MOMENT as the screenshot (touch /tmp/ovelo-dump-now right before screencapture — the dump-now trigger exists, guest.rs:1993) and compare the nav button bitmap ascii then. If it shows pencil — adoption/timing; if arrow — the transfer lane itself misextracts. ALSO check: does view_content_image for h16822151/138 log anything under IMGDBG2 — the transfer path prints census lines with the same ptr — compare ptrs between transfer and treedbg.
