@@ -14277,3 +14277,20 @@ incomplete, layout overlaps; fragment "No activity" timing throws
   Note the FAB pencil SHOULD stay white-on-green: verify what tint the
   FAB resolves vs row icons — if both resolve the same dark tint yet
   the pencil renders white, tint_image is not running at all for these.
+
+## cont.1029 — XML-drawable bg adoption blocked; toolbar-end square gone (2026-12-11)
+
+- FIX (view.rs): bg_image res-id adoption now restricted to real bitmap
+  files (png/webp/jpg/gif) — XML ripple/shape/vector drawables belong
+  to the mined-color channel, and their host rasters double-painted as
+  artifact silhouettes.
+- VISUAL (docs/evidence/keepassdx-entry-xmlbgfilter-kpfn9.png):
+  toolbar-end white square eliminated, pencil/back glyphs correct,
+  FABs correct. Remaining: row copy/visibility small white squares —
+  NOT bg adoptions anymore (all bg paths blocked) so they are either
+  the content raster itself or the mined solid white — a copy button's
+  shape background mining white. Next probe: treedbg bg/bgd of one row
+  copy button specifically (frames ~x310-360,y150-260) — if bg=Some
+  white-ish the mining extracts white for these borderless buttons
+  (which on real Android is transparent) — that would re-implicate the
+  fill mining for the selector/ripple class of backgrounds.

@@ -3632,7 +3632,26 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
 /// never a scavenged bitmap.
 fn bg_image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     match v {
-        V::I32(_) => image_pixels(vm, v),
+        // Res-id backgrounds: only real bitmap FILES (png/webp/9-patch).
+        // XML drawables (ripple/shape/vector) rasterize through the host
+        // shape pipeline whose fill colors belong to the mined-color
+        // channel — adopting them as bitmaps double-paints the artifact
+        // silhouettes (cont.1028: white squares behind row icons).
+        V::I32(res) if res > 0 => {
+            let is_bitmap_file = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.file_path(res as u32))
+                .is_some_and(|p| {
+                    let q = p.to_ascii_lowercase();
+                    q.ends_with(".png") || q.ends_with(".webp") || q.ends_with(".jpg") || q.ends_with(".jpeg") || q.ends_with(".gif")
+                });
+            if is_bitmap_file {
+                image_pixels(vm, v)
+            } else {
+                None
+            }
+        }
         V::Ref(h) if h != 0 => {
             let bitmap_family = matches!(
                 vm.heap.get(h),
