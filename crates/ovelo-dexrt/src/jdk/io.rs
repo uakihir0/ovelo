@@ -1789,6 +1789,8 @@ pub(crate) fn call(
 }
 
 const P_DATA2: u32 = u32::MAX - 1009;
+const P_SOCK_IN_SHUT: u32 = u32::MAX - 5092;
+const P_SOCK_OUT_SHUT: u32 = u32::MAX - 5093;
 const P_LINE_NO: u32 = u32::MAX - 1019;
 const P_DATA3: u32 = u32::MAX - 1008;
 const P_URLCONN_DONE: u32 = u32::MAX - 1500;
@@ -15411,7 +15413,35 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             Some(Some(V::I32(port)))
         }
         "getLocalPort" | "getSoTimeout" => Some(Some(V::I32(0))),
-        "shutdownInput" | "shutdownOutput" => Some(None),
+        "shutdownInput" | "shutdownOutput" => {
+            // Half-close state is observable through isInputShutdown /
+            // isOutputShutdown — track it in pseudo slots keyed by side.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                let key = if name == "shutdownInput" {
+                    P_SOCK_IN_SHUT
+                } else {
+                    P_SOCK_OUT_SHUT
+                };
+                pseudo_set(vm, h, key, V::I32(1));
+            }
+            Some(None)
+        }
+        "isInputShutdown" | "isOutputShutdown" => {
+            let key = if name == "isInputShutdown" {
+                P_SOCK_IN_SHUT
+            } else {
+                P_SOCK_OUT_SHUT
+            };
+            let v = args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, key),
+                    _ => None,
+                })
+                .map(|v| matches!(v, V::I32(1)))
+                .unwrap_or(false);
+            Some(Some(V::I32(v as i32)))
+        },
         _ => None,
     })
 }

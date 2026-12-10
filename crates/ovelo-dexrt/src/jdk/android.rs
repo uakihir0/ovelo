@@ -9794,6 +9794,37 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/security/NetworkSecurityPolicy;" {
+        // No cleartext restrictions are configured on this host, and the
+        // policy is a process-wide singleton.
+        return Ok(match name {
+            "getInstance" => Some(Some(host(
+                vm,
+                "Landroid/security/NetworkSecurityPolicy;",
+                HostState::Empty,
+            ))),
+            "isCleartextTrafficPermitted" | "isCleartextNetworkPolicySecurityEnabled" => {
+                Some(Some(V::I32(1)))
+            }
+            _ => Some(Some(V::I32(0))),
+        });
+    }
+    if class == "Landroid/net/ssl/SSLSockets;" {
+        // Conscrypt-era capability probe: our tls sockets genuinely are
+        // ssl sockets, so the honest answer mirrors the object's class.
+        return Ok(match name {
+            "isSupportedSocket" => {
+                let yes = args
+                    .first()
+                    .map(|v| {
+                        class_of(vm, *v).contains("SSLSocket")
+                    })
+                    .unwrap_or(false);
+                Some(Some(V::I32(yes as i32)))
+            }
+            _ => Some(None),
+        });
+    }
     if class == "Landroid/os/ParcelUuid;" {
         // Thin parcelable wrapper over java.util.UUID — bluetooth gatt
         // descriptors enumerate services through it.
