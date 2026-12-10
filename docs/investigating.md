@@ -15397,3 +15397,21 @@ the exact class family the fix targeted. Both fixed; regression tests
 landed. Suite 603+1. The aegis pixel-identical negative from cont.1158
 is explained: the code path was dead, so nothing could change. Re-probe
 pending (aegis3).
+
+## cont.1163 — queue-item coverage audit + aegis pill second negative
+
+- background-dispatch/mining chain + setBackgroundDrawable alias regression
+  tests: ALREADY LANDED (view.rs `set_background_drawable_aliases_set_background`,
+  `set_background_drawable_clears_stale_color_and_resource_state`,
+  `getbackground_materializes_inflation_background_attr`) — kicker item closed.
+- pencil-slab before/after evidence: docs/evidence/keepassdx-entry-fabfix-before-kpfn2.png
+  + keepassdx-entry-fabfixed-kpfn4.png already committed — closed.
+- title-duplicate before/after: keepassdx-entry-titlestate-kpfn41.png committed — closed.
+- aegis welcome pill: pixel-identical negative AGAIN after the cont.1162
+  forwarding fix went live (aegis2 vs aegis3, 0 diff in sampled pixels).
+  The host wrapper lane is doubly exonerated. The artifact shape (label
+  ABOVE the pill instead of inside it) is a text-vs-background vertical
+  positioning lane inside the material button — inset amounts are not yet
+  modeled (the cont.1158 fix comment already noted this), so the real lane
+  is likely inset modeling or content-padding in the button measure, not
+  bounds propagation.
