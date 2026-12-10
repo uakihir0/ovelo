@@ -1934,6 +1934,44 @@ mod chain_probe {
     }
 
     #[test]
+    fn m3_container_attr_probe() {
+        // Do the Material3 container attrs exist in the app theme at all?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // scan attr-table entries for the container family names
+        for id in 0x7f040000u32..0x7f050000 {
+            let Some(nm) = res.entry_name(id) else { continue };
+            if nm.contains("colorSecondaryContainer") || nm.contains("colorPrimaryContainer")
+                || nm == "colorSecondary" || nm.contains("elevationOverlayAccentColor")
+            {
+                let ev = res.style_item(0x7f120146, id);
+                eprintln!("attr {id:#x} {nm}: theme-item={:?}", ev.map(|e| (e.data_type, e.data)));
+            }
+        }
+    }
+
+    #[test]
+    fn secondary_container_color_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [2131099922u32, 2131099919, 2131099921] {
+            eprintln!("color {id:#x} name={:?}", res.entry_name(id));
+            if let Some(ev) = res.entry_value(id) {
+                eprintln!("  entry dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            }
+            let rv = crate::jdk::vector::rctx_standalone(res, 0x7f120146);
+            let c = crate::jdk::vector::resolve_ref_color(rv, id);
+            eprintln!("  resolve_ref_color -> {:?}", c.map(|x| format!("{x:08x}")));
+        }
+    }
+
+    #[test]
     fn arrow_drop_right_path_dump() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

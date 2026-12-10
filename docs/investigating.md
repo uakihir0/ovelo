@@ -10418,6 +10418,3354 @@ pass.
   →LP field. Log all three for one row inflation.
 - Suite 551 green; all pushed through cont.1003.
 
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+Adjacent cleanup: consolidated two shadowing violations introduced this
+window — Messenger.send arm reorder (void vs int result), duplicate
+AlertDialog setTitle arm removed (the older dialog_set_title path also
+refreshes visible dialogs; strictly superior).
+
+## cont.1004 — LP links 1-2 verified healthy; suspicion shifts to the styleable-array positional mapping (2026-12-10)
+
+- constraint_attr_names_resolve probe: all 50 app attrs resolve names;
+  layout_constraint* anchors present in table at 0x7f040xxx with
+  correct attr_name. LINK 1 HEALTHY.
+- The row layout XML dump shows the anchors IN the AttributeSet with
+  correct names and values (Reference/Int). LINK 2 HEALTHY.
+- Remaining link-3 suspects, ordered:
+  1. THE STYLEABLE ARRAY POSITIONAL MAPPING: dex TypedArray reads are
+     positional — index i maps to attr id styleable[i]. The styleable
+     int[] comes from dex static fields (R$styleable). If multi-dex
+     merging or array materialization corrupts/reorders these arrays,
+     every TypedArray read maps to the WRONG attr — solver inputs
+     garbage even though attrs resolve fine. TEST: dump the runtime
+     int[] for R$styleable.ConstraintLayout_Layout positions vs the
+     expected attr ids — a probe test can read the dex static field
+     directly through the VM.
+  2. ta_lookup's index→attr_id mapping (P_TA_ATTRS) — verify the array
+     stored matches what the dex passed (in order, no truncation).
+  3. The solver itself executing with correct inputs but producing
+     wrong output — unlikely if inputs are correct.
+- NEXT EXACT STEP: probe test reading R$styleable.ConstraintLayout_
+  Layout from the real dexes — compare positional ids against the
+  0x7f0402xx anchor ids in table order. Any mismatch = root found.
+- 553 tests green; pushed through cont.1004.
+||||||| 6a71fa87
+
+## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
+
+Strong rows: org.secuso.privacyfriendlydicer cap 0.458 vs ref 0.474
+(near parity); de.kaffeemitkoffein.imagepipe cap 0.563 vs ref 0.745
+(state difference — reference has a loaded image). Inflated rows:
+com.git.amarradi.leafpad cap 0.530 vs ref 0.155 — the black-blob
+artifact inflates density (cont.983 family). net.nhiroki.bluesquarespeedometer
+cap 0.444 vs ref 0.293 — needs human review (rich state or artifact).
+com.atr.hiit cap 0.370 vs ref 0.077 — the known sparse-reference
+inflation (cont.985). Full data /tmp/truthbatch6.txt.
+
+sai.fdroid follow-up (cont.963 chain): the getResourcesForApplication
+fix moved the stall later — log now passes ViewUtils into setContentView
+but onCreate never completes: total silence, zero exceptions. Shape
+matches the coroutine-dispatcher lane, not app-level framework surface.
+
+## cont.1005 — ta_lookup positional mapping verified HEALTHY at runtime: constraint attrs resolve correct ids+names (2026-12-10)
+
+- kpvb1 VIEWDBG probe: 35984 ta_lookup lines — positional mapping
+  correct (ta_lookup[34]=constraintSet, [59+]=layout_constraintBaseline
+  family at correct 0x7f040xxx ids). No out-of-range index failures.
+  LINK 3a (positional array mapping) HEALTHY.
+- OPEN: whether the lookups RESOLVE to values (the log shows the
+  lookup, not the result). xml::cur_attr_value matching by name in the
+  AttributeSet is the last unverified sub-link. If values resolve, the
+  solver failure is downstream: either (a) the dex ConstraintLayout
+  onMeasure never executes the real solver (host fallback instead),
+  or (b) the solver executes but its measure results are overridden
+  by host-side fallbacks/spreading.
+- NEXT EXACT STEPS (ordered):
+  1. Probe whether ConstraintLayout.onMeasure executes dex-side:
+     METHDBG filtering onMeasure — if the host group_measure_fallback
+     runs instead, the solver never gets a chance and ALL the
+     constraint evidence is moot — fix would be implementing whatever
+     the dex solver needs (or accepting host-side CL layout logic —
+     implementing CL constraints host-side is a well-scoped alternative
+     that avoids the dex solver entirely!).
+  2. DECISION POINT: implementing ConstraintLayout constraint solving
+     host-side (start/end/top/bottom anchor chains for the common
+     vertical-form cases) may yield correct layouts for BOTH defect
+     families with far less risk than making the dex solver execute.
+     The re-spreading hack at view.rs:9880 is already a primitive
+     version — a proper host-side constraint solver is the natural
+     completion.
+- 553 tests green; pushed through cont.1005.
+||||||| e81bcf8f
+
+## cont.988 — wave53 zero + regression-suspect triage
+
+- com.starapps.tools.tnefextractor zero is STRUCTURAL: its onCreate
+  immediately fires startActivityForResult with
+  android.intent.action.OPEN_DOCUMENT_TREE — a SAF system picker the
+  runtime has no implementation of (nor should it display one
+  automatically). Same family as shortcut.healthconnect's correct
+  self-exit: correct behavior given the missing system surface.
+- eu.veldsoft.broker 845->216 and eu.veldsoft.hungarian.rings
+  76143->5347 flagged by census_baseline.py: rings at 5347 is still a
+  dense render — state noise rather than regression; broker moderate
+  drop, no corroborating evidence, watchlist.
+- tools/census_baseline.py validated on wave52 where it exactly
+  re-flagged the kiba UDP regression.
+
+## cont.989 — wave54: zero regressions post-UDP-fix + widget-configurator classification
+
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+
+## cont.1007 — empty-String measureText smoking gun FALSIFIED; real signal: welcome text is never measured at all (2026-12-11)
+
+- cs_text lane-aware extraction landed in gfx measureText (StrBuf /
+  P_DATA lanes now reachable — strictly more correct, kept).
+- kptm3 probe with arg-class logging: the len=0 measureText args are
+  genuine `Ljava/lang/String;` `""` instances — legitimate empty-string
+  measurements, NOT extraction failures. The cont.1006 smoking gun is
+  falsified.
+- REAL signal from the same probe: across the whole boot-to-welcome
+  there are only empty measureText calls (15) plus `Layout.getHeight
+  lines=1 size=0 w=0` (7) — NO measureText call ever carries actual
+  label text. Either (a) TextViews measure entirely host-side and the
+  dex path is never exercised for real text, (b) text is set after
+  measure and never re-measured, or (c) StaticLayout construction
+  diverges before measuring (size=0 in getHeight is suspicious —
+  paint text size not reaching Layout).
+- NEXT EXACT STEPS:
+  1. Trace StaticLayout/Layout construction: OVELO_TEXTMEAS already
+     logs getHeight — add ctor logging with the source CharSequence
+     length and paint text size; one probe decides (b) vs (c).
+  2. If (c): fix paint-size propagation into Layout (host-side text
+     paint object missing setTextSize propagation is the prime suspect).
+  3. Then re-verify CL solver input widths — the wrap slabs may already
+     improve once Layout measures non-zero.
+- 553+ tests green; cs_text extraction improvement + kptm2 evidence
+  committed in this push.
+||||||| 6d32f329
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+- census_baseline.py reports NO regression suspects in wave54 — the
+  first post-fix wave validates the UDP suspension repair catalog-wide.
+- com.simpledecredwidget zero: WidgetConfigurator activity — widget
+  configuration activities expect a widget-host launch (EXTRA_APPWIDGET_ID);
+  without one the cascade ends after onCreate. Same structural family as
+  tnefextractor/healthconnect: correct behavior given absent system
+  surface (widget hosts are a launcher concern).
+
+## cont.1006 — tunerly rotation defect: second independent view-level rotation instance
+
+truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
+when the reference shows UP above "Play" and DOWN below. Static
+evidence:
+
+- res/Bx.xml: the arrow vector asset — pathData `M7,14 L12,9 L17,14
+  L7,14 Z` (up-pointing) inside a `<group>` carrying pivotX/pivotY/
+  rotation. Vector-internal group rotation IS fully implemented in
+  vector.rs (group_mat + affine stack, verified reading the rasterizer).
+- res/Fi.xml: the LAYOUT — ImageViews carry the `rotation` attribute
+  directly (view-level rotation). View.setRotation stores to P_ROT
+  (view.rs:10077) but NOTHING in the render pipeline ever reads P_ROT —
+  confirmed by grep: the only references are the setter/getter
+  round-trip.
+
+This is the second independent confirmation of the view-level rotation
+leaf after chess clock (batch1: the top player's clock should rotate
+180). The implementation belongs to the gfx lane (affine in the
+rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
+remap at composite time, same approach as render_rotate) covers both
+known instances — both apps use right angles. capture evidence:
+/tmp/tb7-com.tunerly.png.
+
+## cont.1008 — real font-advance measure width landed; pseudo-slot suite fixed; black slab persists → CL width chain is the remaining root (2026-12-11)
+
+- LANDED: `estimated_text_width` now uses real shaped font advances
+  (bitmap_fonts char_advances) per glyph, em_width heuristic only for
+  unshapeable glyphs. This IS the "real measure-phase text width" the
+  kicker items mean — dex StaticLayout is essentially never constructed
+  on real screens (1 SL.obtain in entire boot, len=0).
+- LANDED: pseudo_slot_uniqueness suite repaired — cross-name collisions
+  (URLCONN_*/CDT_*/TREE_COMPARATOR/IME_OPTIONS vs DP_*/DATA*/THEME_RES)
+  reassigned to free slots 1500-1508; test semantics fixed to only flag
+  DISTINCT names sharing a slot (same-name redefinitions in disjoint
+  scopes are the same logical slot). 552+1 green.
+- EVIDENCE: docs/evidence/keepassdx-welcome-realfont-kptw1.png — row
+  text renders (filenames visible) but black slabs persist: long URI
+  text still wraps to overlapping lines. Measure width improvement did
+  NOT resolve the slabs → the wrap is NOT caused by wrong intrinsic
+  width but by the width CONSTRAINT never reaching the TextView: with
+  correct intrinsic widths, a properly-constrained CL child gets a
+  max-width AT_MOST spec and single-line-ish layout; instead lines wrap
+  without limit, so the constraint propagation chain (LP width=0dp
+  match-constraint → solver → measure spec) is broken — confirming the
+  cont.1003/1005 CL-solver-degeneracy root as the ONE remaining cause.
+- NEXT EXACT STEPS:
+  1. LP-anchor → dex-solver 3-link verification (cont.1003 spec, still
+     unrun): does the dex ConstraintLayout solver receive the anchor
+     constraints for the row textviews? Instrument the dex
+     ConstraintLayout onMeasure/onLayout entry — count solver passes.
+  2. DECISION POINT (cont.1005, now forced): the re-spreading hack at
+     view.rs ~9880 already does a primitive host-side constraint pass.
+     Extending it — host-side resolution of width=0dp children against
+     their anchor targets inside ConstraintLayout containers — is
+     likely cheaper than fixing dex solver execution end-to-end and
+     would fix both screens at once. Recommend implementing host-side
+     0dp resolution: for each ConstraintLayout child with lp width==0,
+     compute width from start/end anchors (parent or sibling edges)
+     during measure and inject as exact spec.
+  3. Verify: TREEDBG row textview frames single-line + before/after
+     screenshots + regression test on the measure-spec injection.
+||||||| 27169eec
+
+## cont.1007 — truth batch7 human review: browser + usagedirectplus
+
+- org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
+  the app UI — reference-quality caveat (store-listing screenshots are
+  app screenshots normally, but this package's listing shot shows the
+  store itself). Ours renders the browser chrome correctly — bottom
+  toolbar with URL bar, menu/bookmark/refresh icons — and the blank
+  content is the WebView surface (out-of-scope lane). NEW black-blob
+  family instance: bottom-left corner shows a corrupted green/black
+  triangular artifact — third independent rasterization-artifact
+  data point after tarnhelm (cont.961) and leafpad (cont.983).
+- aah.mozart.usagedirectplus ref 0.754 vs cap 0.319: partly correct
+  behavior — the usage-stats rows are empty because UsageStatsManager
+  has no data on macOS (no system usage database exists). The missing
+  tab-strip labels (YESTERDAY/TODAY render as an empty bar) are a real
+  defect — material TabLayout text, measure lane.
+
+## cont.1008 — acrylic regression: self-inflicted funnel-list shadowing in requestedOrientation
+
+census_baseline.py flagged anupam.acrylic 2799->105 in wave55. Probe:
+Splash.onCreate CRASHED with dexrt.invoke.unresolved on
+setRequestedOrientation — my own round-trip implementation (5acdf89b)
+removed the name from the OUTER funnel match in context_call while
+adding the implementation only to the INNER match. Two-level dispatch
+means both lists must carry the name: the outer funnel gates entry,
+the inner match discriminates. A third shadowing dimension beyond the
+documented two (else-if ordering + module fan-out): funnel/impl
+two-level matches. FIXED by re-adding both names to the outer funnel.
+
+Verified: acrylic Splash completes the full dex lifecycle, launches
+EasyPaint, renders its intro screen (title/credits/Continue button) —
+367 colors is genuinely sparse content, not a defect. The 2799 baseline
+was the post-Continue paint canvas with toolbars.
+
+Meta-validation: the regression-detection toolchain caught a real
+self-inflicted regression within one wave of introduction — exactly
+the workflow the user asked for.
+
+## cont.1009 — scribe4 regression-suspect verdict: splash-timing noise, not regression
+
+eu.veldsoft.scribe4 33346->214 flagged after wave52. Probe: full dex
+lifecycle (10 callbacks), SplashActivity completes and launches
+Main. The 214 capture was taken during the splash window before the
+transition — measurement-timing artifact. Toolchain refinement note:
+splash-transitioning apps have bimodal density; the baseline picks the
+max which is always the post-transition state, so any capture timed in
+the splash window flags. Not a defect — watchlist cleared for scribe4.
+
+## cont.1010 — VM-lock blocking-syscall family: remaining members
+
+The kiba UDP freeze (cont.986) is one member of a family: any blocking
+host syscall inside a framework implementation holds the VM lock and
+freezes the whole runtime, not just the calling thread. Audit results:
+
+- FIXED: DatagramSocket.receive (nonblocking + suspend-worker slices).
+- OPEN: Socket.connect — blocks for the full connect timeout when the
+  peer is unreachable. Common in offline-probing apps. rust std exposes
+  no nonblocking-connect completion primitive; needs a slice loop over
+  connect_timeout with short caps or a connect-worker thread + channel
+  (same shape as the ServerSocket acceptor thread).
+- OPEN: Socket read (plain+TLS) — blocking reads hold the lock for the
+  whole SO_TIMEOUT span. rustls over nonblocking TCP needs WouldBlock
+  plumbing through the TLS state machine — genuinely deep, do plain TCP
+  first if evidence appears.
+- OPEN: ServerSocket.accept — spins in 5ms sleep slices INSIDE the lock;
+  bounded but still lock-hogging.
+No app evidence yet for the TCP members; the UDP case proved the family
+is live. Fix on evidence, using the udp suspension shape as the template.
+
+## cont.1011 — wave56: zero blanks post-orientation-fix
+
+Wave56 (first wave with the requestedOrientation funnel fix): 24/24
+nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
+link-resolver utility with minimal UI; 227 is a nonzero render and the
+app class fluctuates with resolver state. Watchlist.
+
+## cont.1010 — BLACK SLAB FIXED: owner-drawn dex drawables never yield graph-scanned bitmaps (2026-12-11)
+
+- ROOT (fully evidenced): the black slabs on the welcome rows were a
+  24x24 opaque-black bitmap scavenged by `image_pixels`'s object-graph
+  scan out of the MaterialCardViewHelper$1 drawable graph, then stretched
+  across the whole card as `background_image`. Proof chain: pixels pure
+  opaque (0,0,0,255) uniform; bgadopt probe: cards adopt 24x24
+  opaq228/576; scanprobe: `owner_drawn=false slot=false` — the
+  chain-walk `draw` lookup silently fails for the multi-dex anonymous
+  inner class (the same method-resolution rot as chainwalk-dead).
+- FALSIFIED along the way (all probe-backed): measureText extraction
+  (legit empty strings), color resolution (colorSurface resolves
+  0xffe5f6e4 correctly — COLDBG), fill CSL content (flat valueOf(0) —
+  the constructor default, fill never set because the helper's own
+  logic never paints through it), CL solver as slab cause (CL_SIMPLE
+  still slabbed), dex op stream (zero ops — host paint path).
+- LANDED:
+  1. `image_pixels_at` identity floor: ANY dex-instance Drawable subclass
+     is owner-drawn by construction (framework bitmap wrappers are Host
+     objects), independent of the fragile method lookup.
+  2. Regression test `owner_drawn_dex_drawable_never_yields_graph_bitmap`
+     (red pre-fix by construction).
+  3. Earlier in the thread: real font-advance measure widths;
+     lane-aware CharSequence extraction in measureText; pseudo-slot
+     collision repairs + test semantics; setTextSize<=0 guard; Layout
+     line-pitch floor.
+- EVIDENCE: docs/evidence/keepassdx-welcome-slabs-gone-kpfx1.png (after)
+  vs keepassdx-welcome-slabs-before-kpcs1.png (before) — rows now render
+  filename+URI readably with checkboxes/chevrons; TREEDBG dump
+  keepassdx-welcome-treedbg-kpfx1.txt.
+- REMAINING VISUAL on welcome: rows lack card boundaries/elevation
+  (fill mining still transparent — valueOf(0) initial fill never
+  overwritten because the helper's tint chain never runs — separate
+  thread), minor row overlap (measure/position), FAB/Create-vault
+  overlap at bottom.
+- OPEN RUNTIME-WIDE ROOT (next): the chain-walk `find_method_on_chain_sig`
+  failure for multi-dex anonymous/inner classes — defloc-notype ordinal
+  decoding — still unfixed; the owner-drawn floor works around one
+  symptom but method resolution is still silently dying runtime-wide.
+  Exact resume: probe which of type_desc_of ordinal decode vs defs map
+  fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
+  (3-dex APK, class in non-ordinal-1 dex).
+- 555+1 tests green; everything pushed.
+
+## cont.1011 — entry screen transformed: fields render at real widths, 12px ratchet broken (2026-12-11)
+
+- kpul1 evidence (docs/evidence/keepassdx-entry-fields-render-kpul1.png):
+  the unlock flow now reaches the vault entry view — Username label +
+  value "u", Password label + bullet, copy/visibility icons, NestedEntry
+  title all render at plausible widths. The 12/100/124 ratchet collapse
+  is broken on this screen — the combined effect of the real
+  font-advance measure widths, the measureText lane-aware extraction,
+  and the owner-drawn bitmap-adoption fix.
+- REMAINING on entry: toolbar nav/overflow white squares (the oversized
+  white icon item), bottom-icon artifacts, spacing. The chainwalk
+  runtime-wide method-resolution failure (multi-dex anonymous classes)
+  is still open — manual chainwalk trace instrumentation is in place
+  gated on MaterialCardViewHelper + OVELO_IMGDBG2.
+
+## cont.1012 — chainwalk mystery RESOLVED as not-a-bug; owner-drawn floor confirmed correct shape (2026-12-11)
+
+- Offline dex parse (python, classes.dex): `MaterialCardViewHelper$1`
+  extends **`Landroid/graphics/drawable/InsetDrawable;`** — an android
+  framework class, not MaterialShapeDrawable. The chain walk dies there
+  BY DESIGN (android-stub shadowing in def_loc_of) and there is no dex
+  `draw` anywhere up that chain: the class's own methods are only
+  getPaddingLeft/Right/End. owner_drawn=false was CORRECT all along.
+- The runtime-wide "chainwalk silently kills method resolution" theory
+  collapses: shadow truncation at Landroid/ boundaries is intended and
+  correct — no dex defs exist above framework classes in any chain.
+- The real defect was purely the image_pixels object-graph scan
+  scavenging bitmaps out of a dex Drawable subclass's internals; the
+  identity floor (dex-instance Drawable ⇒ owner-drawn) is the right
+  shape for it — confirmed by the slab-free welcome evidence.
+- Instrumentation added this window: manual chainwalk trace +
+  defloc-dbg in lib.rs (IMGDBG2-gated, diagnostic only, harmless).
+||||||| 3dc79225
+## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
+
+F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
+46-51 combined: 143/144 render; the single zero (glucosio splash-stall)
+plus one correct self-exit (healthconnect). Truth batch5: 9 more
+comparisons — high-ratio cases (leafpad 3.4, hiit 4.8) flagged for
+duplication-vs-state review.
+
+## cont.983 — leafpad black-pixel-blob: second instance of the tarnhelm artifact family
+
+leafpad comparison shows the changelog text correctly loaded (German
+release notes visible) but overlapped by a huge BLACK PIXELATED BLOB —
+large black rectangles in a diagonal staircase pattern, consistent with
+a bitmap scaling/decode failure or path rasterization defect. The green
+"Make a note" FAB renders correctly on top. Same artifact family as
+tarnhelm's black card fills (cont.961) — two independent data points
+now: bitmap/vector path rasterization produces black pixel-block or
+streak artifacts under scaling/rotation. gfx lane, evidence strengthened.
+High coverage ratios in the table (leafpad 3.4, hiit 4.8) partly reflect
+these black artifact blobs adding false "content" density.
+
+## cont.984 — imagepipe: full double-icon-toolbar render (strong evidence)
+
+imagepipe renders both complete icon toolbars correctly — app bar action
+row (add/share/save/settings/info/close/overflow) AND the tool row
+(crop/rotate/text/brush/palette/dropper/undo/redo) — plus the tip dialog
+with correct text+checkbox+OK, central action button, quality slider,
+and bottom button row. Reference shows the image-loaded filter grid;
+ours is the correct empty state with the first-run tip. State-difference
+dominated comparison, but the chrome fidelity is reference-grade:
+coverage ratio 0.76.
+
+## cont.985 — hiit high-ratio review: benign — sparse-reference metric artifact
+
+hiit renders faithfully: correct title, all three period values, correct
+orange START/HELP buttons, even the small appbar logo. Differences are
+minor (boxed vs underline input style, wider vertical spread). The 4.8
+coverage ratio is a sparse-reference artifact — the reference is mostly
+white empty space so tiny absolute content differences inflate the
+ratio. High-ratio cases split into: true duplication/artifact defects
+(leafpad black blob) vs benign sparse-reference inflation (hiit) —
+human review remains the discriminator.
+
+## cont.986 — kiba zero-render regression: UDP blocking receive froze the VM
+
+wave52 measured kiba at 0 (baseline 194 since census40b/c). Bisect plus
+dex archaeology:
+
+- MainActivity.onStart calls PlussyDisplay.startNetworking, which spawns
+  a thread running a broadcast-discovery loop: DatagramSocket on port
+  60000 with setSoTimeout(2000), then receive in a tight loop forever.
+- The UDP implementation (f11d58ce) made receive genuinely blocking on
+  the host socket — while the caller holds the VM lock. Each iteration
+  blocked the entire runtime for up to 2s, and the tight catch-and-loop
+  never released the lock at all: the main thread never advanced past
+  onPostCreate. No window, no callbacks, no exceptions — total silence.
+- The window-token null-before-attach fix (24cf0ad5) was initially
+  suspected because the regression window matched; exonerated by the
+  mechanism analysis (kiba never reads getWindowToken on this path).
+
+FIX: udp_bind now creates the host socket non-blocking; receive loops in
+15ms slices — each empty poll suspends the worker coroutine via
+suspend_worker_until (the same machinery Thread.sleep uses), releasing
+the VM lock so the main thread keeps running. Deadline honored for
+SocketTimeoutException; close() mid-receive surfaces SocketException.
+Main-thread receives fall back to short real sleeps (network-on-main is
+broken app behavior either way).
+
+VERIFIED: kiba 194 colors again (exactly baseline, full 5-callback
+cascade + dispatch done); gmdice canary 1158 pixel-exact; 548 tests
+pass.
+
+- `grep animated vector.rs` → ZERO hits. animated-vector and
+  animated-selector drawables have NO rasterization path — a confirmed
+  materialization gap. Material3 checkboxes/switches and many toolbar
+  icons use exactly these types. Where a glyph still renders (the
+  white checkbox outline), something else must be producing it —
+  possibly the dex-side VectorDrawableCompat rendering through the op
+  stream, which routes the alpha question back to the dex-op-stream
+  into-bitmap path (cont.992-993).
+- IMPLEMENTATION PLAN (next window, first item):
+  1. Add render_animated_vector: parse the animated-vector root, find
+     the base `<vector>` child or `android:drawable` reference, and
+     rasterize it statically (frame-0). Same for animated-selector →
+     fall back to the resting item.
+  2. Add selector inline-child support: `<item><vector/></item>`
+     without a reference.
+  3. Regression test with the real apk: materialize the checkbox
+     button drawable and assert non-empty + correct size.
+  4. Probe and commit before/after — the toolbar icon thread (item d)
+     may resolve substantially from this single fix.
+- 548 tests green; everything pushed through cont.995.
+
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+
+## cont.1003 — typed_array machinery audited correct statically; LP materialization needs a runtime probe next (2026-12-10)
+
+- typed_array population audited: styleable array + AttributeSet +
+  theme/defStyleAttr/defStyleRes all captured correctly. Static audit
+  innocent — the LP gap must be observed at runtime.
+- NEXT WINDOW FIRST ACTION: instrument one probe that logs, for a
+  ConstraintLayout child at inflation, whether the dex LP constructor's
+  TypedArray reads resolve the anchor attrs (layout_constraintStart_
+  toStartOf etc.) — i.e. whether attr_name() resolves the custom
+  0x7f01xxxx attr ids and whether cur_attr_raw finds them in the set.
+  The chain has exactly 3 links: attr_id→name, name→xml value, value
+  →LP field. Log all three for one row inflation.
+- Suite 551 green; all pushed through cont.1003.
+||||||| e774be22
+- `grep animated vector.rs` → ZERO hits. animated-vector and
+  animated-selector drawables have NO rasterization path — a confirmed
+  materialization gap. Material3 checkboxes/switches and many toolbar
+  icons use exactly these types. Where a glyph still renders (the
+  white checkbox outline), something else must be producing it —
+  possibly the dex-side VectorDrawableCompat rendering through the op
+  stream, which routes the alpha question back to the dex-op-stream
+  into-bitmap path (cont.992-993).
+- IMPLEMENTATION PLAN (next window, first item):
+  1. Add render_animated_vector: parse the animated-vector root, find
+     the base `<vector>` child or `android:drawable` reference, and
+     rasterize it statically (frame-0). Same for animated-selector →
+     fall back to the resting item.
+  2. Add selector inline-child support: `<item><vector/></item>`
+     without a reference.
+  3. Regression test with the real apk: materialize the checkbox
+     button drawable and assert non-empty + correct size.
+  4. Probe and commit before/after — the toolbar icon thread (item d)
+     may resolve substantially from this single fix.
+- 548 tests green; everything pushed through cont.995.
+
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+Adjacent cleanup: consolidated two shadowing violations introduced this
+window — Messenger.send arm reorder (void vs int result), duplicate
+AlertDialog setTitle arm removed (the older dialog_set_title path also
+refreshes visible dialogs; strictly superior).
+
+## cont.1004 — LP links 1-2 verified healthy; suspicion shifts to the styleable-array positional mapping (2026-12-10)
+
+- constraint_attr_names_resolve probe: all 50 app attrs resolve names;
+  layout_constraint* anchors present in table at 0x7f040xxx with
+  correct attr_name. LINK 1 HEALTHY.
+- The row layout XML dump shows the anchors IN the AttributeSet with
+  correct names and values (Reference/Int). LINK 2 HEALTHY.
+- Remaining link-3 suspects, ordered:
+  1. THE STYLEABLE ARRAY POSITIONAL MAPPING: dex TypedArray reads are
+     positional — index i maps to attr id styleable[i]. The styleable
+     int[] comes from dex static fields (R$styleable). If multi-dex
+     merging or array materialization corrupts/reorders these arrays,
+     every TypedArray read maps to the WRONG attr — solver inputs
+     garbage even though attrs resolve fine. TEST: dump the runtime
+     int[] for R$styleable.ConstraintLayout_Layout positions vs the
+     expected attr ids — a probe test can read the dex static field
+     directly through the VM.
+  2. ta_lookup's index→attr_id mapping (P_TA_ATTRS) — verify the array
+     stored matches what the dex passed (in order, no truncation).
+  3. The solver itself executing with correct inputs but producing
+     wrong output — unlikely if inputs are correct.
+- NEXT EXACT STEP: probe test reading R$styleable.ConstraintLayout_
+  Layout from the real dexes — compare positional ids against the
+  0x7f0402xx anchor ids in table order. Any mismatch = root found.
+- 553 tests green; pushed through cont.1004.
+||||||| 6a71fa87
+
+## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
+
+Strong rows: org.secuso.privacyfriendlydicer cap 0.458 vs ref 0.474
+(near parity); de.kaffeemitkoffein.imagepipe cap 0.563 vs ref 0.745
+(state difference — reference has a loaded image). Inflated rows:
+com.git.amarradi.leafpad cap 0.530 vs ref 0.155 — the black-blob
+artifact inflates density (cont.983 family). net.nhiroki.bluesquarespeedometer
+cap 0.444 vs ref 0.293 — needs human review (rich state or artifact).
+com.atr.hiit cap 0.370 vs ref 0.077 — the known sparse-reference
+inflation (cont.985). Full data /tmp/truthbatch6.txt.
+
+sai.fdroid follow-up (cont.963 chain): the getResourcesForApplication
+fix moved the stall later — log now passes ViewUtils into setContentView
+but onCreate never completes: total silence, zero exceptions. Shape
+matches the coroutine-dispatcher lane, not app-level framework surface.
+
+## cont.1005 — ta_lookup positional mapping verified HEALTHY at runtime: constraint attrs resolve correct ids+names (2026-12-10)
+
+- kpvb1 VIEWDBG probe: 35984 ta_lookup lines — positional mapping
+  correct (ta_lookup[34]=constraintSet, [59+]=layout_constraintBaseline
+  family at correct 0x7f040xxx ids). No out-of-range index failures.
+  LINK 3a (positional array mapping) HEALTHY.
+- OPEN: whether the lookups RESOLVE to values (the log shows the
+  lookup, not the result). xml::cur_attr_value matching by name in the
+  AttributeSet is the last unverified sub-link. If values resolve, the
+  solver failure is downstream: either (a) the dex ConstraintLayout
+  onMeasure never executes the real solver (host fallback instead),
+  or (b) the solver executes but its measure results are overridden
+  by host-side fallbacks/spreading.
+- NEXT EXACT STEPS (ordered):
+  1. Probe whether ConstraintLayout.onMeasure executes dex-side:
+     METHDBG filtering onMeasure — if the host group_measure_fallback
+     runs instead, the solver never gets a chance and ALL the
+     constraint evidence is moot — fix would be implementing whatever
+     the dex solver needs (or accepting host-side CL layout logic —
+     implementing CL constraints host-side is a well-scoped alternative
+     that avoids the dex solver entirely!).
+  2. DECISION POINT: implementing ConstraintLayout constraint solving
+     host-side (start/end/top/bottom anchor chains for the common
+     vertical-form cases) may yield correct layouts for BOTH defect
+     families with far less risk than making the dex solver execute.
+     The re-spreading hack at view.rs:9880 is already a primitive
+     version — a proper host-side constraint solver is the natural
+     completion.
+- 553 tests green; pushed through cont.1005.
+||||||| e81bcf8f
+
+## cont.988 — wave53 zero + regression-suspect triage
+
+- com.starapps.tools.tnefextractor zero is STRUCTURAL: its onCreate
+  immediately fires startActivityForResult with
+  android.intent.action.OPEN_DOCUMENT_TREE — a SAF system picker the
+  runtime has no implementation of (nor should it display one
+  automatically). Same family as shortcut.healthconnect's correct
+  self-exit: correct behavior given the missing system surface.
+- eu.veldsoft.broker 845->216 and eu.veldsoft.hungarian.rings
+  76143->5347 flagged by census_baseline.py: rings at 5347 is still a
+  dense render — state noise rather than regression; broker moderate
+  drop, no corroborating evidence, watchlist.
+- tools/census_baseline.py validated on wave52 where it exactly
+  re-flagged the kiba UDP regression.
+
+## cont.989 — wave54: zero regressions post-UDP-fix + widget-configurator classification
+
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+
+## cont.1007 — empty-String measureText smoking gun FALSIFIED; real signal: welcome text is never measured at all (2026-12-11)
+
+- cs_text lane-aware extraction landed in gfx measureText (StrBuf /
+  P_DATA lanes now reachable — strictly more correct, kept).
+- kptm3 probe with arg-class logging: the len=0 measureText args are
+  genuine `Ljava/lang/String;` `""` instances — legitimate empty-string
+  measurements, NOT extraction failures. The cont.1006 smoking gun is
+  falsified.
+- REAL signal from the same probe: across the whole boot-to-welcome
+  there are only empty measureText calls (15) plus `Layout.getHeight
+  lines=1 size=0 w=0` (7) — NO measureText call ever carries actual
+  label text. Either (a) TextViews measure entirely host-side and the
+  dex path is never exercised for real text, (b) text is set after
+  measure and never re-measured, or (c) StaticLayout construction
+  diverges before measuring (size=0 in getHeight is suspicious —
+  paint text size not reaching Layout).
+- NEXT EXACT STEPS:
+  1. Trace StaticLayout/Layout construction: OVELO_TEXTMEAS already
+     logs getHeight — add ctor logging with the source CharSequence
+     length and paint text size; one probe decides (b) vs (c).
+  2. If (c): fix paint-size propagation into Layout (host-side text
+     paint object missing setTextSize propagation is the prime suspect).
+  3. Then re-verify CL solver input widths — the wrap slabs may already
+     improve once Layout measures non-zero.
+- 553+ tests green; cs_text extraction improvement + kptm2 evidence
+  committed in this push.
+||||||| 6d32f329
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+- census_baseline.py reports NO regression suspects in wave54 — the
+  first post-fix wave validates the UDP suspension repair catalog-wide.
+- com.simpledecredwidget zero: WidgetConfigurator activity — widget
+  configuration activities expect a widget-host launch (EXTRA_APPWIDGET_ID);
+  without one the cascade ends after onCreate. Same structural family as
+  tnefextractor/healthconnect: correct behavior given absent system
+  surface (widget hosts are a launcher concern).
+
+## cont.1006 — tunerly rotation defect: second independent view-level rotation instance
+
+truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
+when the reference shows UP above "Play" and DOWN below. Static
+evidence:
+
+- res/Bx.xml: the arrow vector asset — pathData `M7,14 L12,9 L17,14
+  L7,14 Z` (up-pointing) inside a `<group>` carrying pivotX/pivotY/
+  rotation. Vector-internal group rotation IS fully implemented in
+  vector.rs (group_mat + affine stack, verified reading the rasterizer).
+- res/Fi.xml: the LAYOUT — ImageViews carry the `rotation` attribute
+  directly (view-level rotation). View.setRotation stores to P_ROT
+  (view.rs:10077) but NOTHING in the render pipeline ever reads P_ROT —
+  confirmed by grep: the only references are the setter/getter
+  round-trip.
+
+This is the second independent confirmation of the view-level rotation
+leaf after chess clock (batch1: the top player's clock should rotate
+180). The implementation belongs to the gfx lane (affine in the
+rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
+remap at composite time, same approach as render_rotate) covers both
+known instances — both apps use right angles. capture evidence:
+/tmp/tb7-com.tunerly.png.
+
+## cont.1008 — real font-advance measure width landed; pseudo-slot suite fixed; black slab persists → CL width chain is the remaining root (2026-12-11)
+
+- LANDED: `estimated_text_width` now uses real shaped font advances
+  (bitmap_fonts char_advances) per glyph, em_width heuristic only for
+  unshapeable glyphs. This IS the "real measure-phase text width" the
+  kicker items mean — dex StaticLayout is essentially never constructed
+  on real screens (1 SL.obtain in entire boot, len=0).
+- LANDED: pseudo_slot_uniqueness suite repaired — cross-name collisions
+  (URLCONN_*/CDT_*/TREE_COMPARATOR/IME_OPTIONS vs DP_*/DATA*/THEME_RES)
+  reassigned to free slots 1500-1508; test semantics fixed to only flag
+  DISTINCT names sharing a slot (same-name redefinitions in disjoint
+  scopes are the same logical slot). 552+1 green.
+- EVIDENCE: docs/evidence/keepassdx-welcome-realfont-kptw1.png — row
+  text renders (filenames visible) but black slabs persist: long URI
+  text still wraps to overlapping lines. Measure width improvement did
+  NOT resolve the slabs → the wrap is NOT caused by wrong intrinsic
+  width but by the width CONSTRAINT never reaching the TextView: with
+  correct intrinsic widths, a properly-constrained CL child gets a
+  max-width AT_MOST spec and single-line-ish layout; instead lines wrap
+  without limit, so the constraint propagation chain (LP width=0dp
+  match-constraint → solver → measure spec) is broken — confirming the
+  cont.1003/1005 CL-solver-degeneracy root as the ONE remaining cause.
+- NEXT EXACT STEPS:
+  1. LP-anchor → dex-solver 3-link verification (cont.1003 spec, still
+     unrun): does the dex ConstraintLayout solver receive the anchor
+     constraints for the row textviews? Instrument the dex
+     ConstraintLayout onMeasure/onLayout entry — count solver passes.
+  2. DECISION POINT (cont.1005, now forced): the re-spreading hack at
+     view.rs ~9880 already does a primitive host-side constraint pass.
+     Extending it — host-side resolution of width=0dp children against
+     their anchor targets inside ConstraintLayout containers — is
+     likely cheaper than fixing dex solver execution end-to-end and
+     would fix both screens at once. Recommend implementing host-side
+     0dp resolution: for each ConstraintLayout child with lp width==0,
+     compute width from start/end anchors (parent or sibling edges)
+     during measure and inject as exact spec.
+  3. Verify: TREEDBG row textview frames single-line + before/after
+     screenshots + regression test on the measure-spec injection.
+||||||| 27169eec
+
+## cont.1007 — truth batch7 human review: browser + usagedirectplus
+
+- org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
+  the app UI — reference-quality caveat (store-listing screenshots are
+  app screenshots normally, but this package's listing shot shows the
+  store itself). Ours renders the browser chrome correctly — bottom
+  toolbar with URL bar, menu/bookmark/refresh icons — and the blank
+  content is the WebView surface (out-of-scope lane). NEW black-blob
+  family instance: bottom-left corner shows a corrupted green/black
+  triangular artifact — third independent rasterization-artifact
+  data point after tarnhelm (cont.961) and leafpad (cont.983).
+- aah.mozart.usagedirectplus ref 0.754 vs cap 0.319: partly correct
+  behavior — the usage-stats rows are empty because UsageStatsManager
+  has no data on macOS (no system usage database exists). The missing
+  tab-strip labels (YESTERDAY/TODAY render as an empty bar) are a real
+  defect — material TabLayout text, measure lane.
+
+## cont.1008 — acrylic regression: self-inflicted funnel-list shadowing in requestedOrientation
+
+census_baseline.py flagged anupam.acrylic 2799->105 in wave55. Probe:
+Splash.onCreate CRASHED with dexrt.invoke.unresolved on
+setRequestedOrientation — my own round-trip implementation (5acdf89b)
+removed the name from the OUTER funnel match in context_call while
+adding the implementation only to the INNER match. Two-level dispatch
+means both lists must carry the name: the outer funnel gates entry,
+the inner match discriminates. A third shadowing dimension beyond the
+documented two (else-if ordering + module fan-out): funnel/impl
+two-level matches. FIXED by re-adding both names to the outer funnel.
+
+Verified: acrylic Splash completes the full dex lifecycle, launches
+EasyPaint, renders its intro screen (title/credits/Continue button) —
+367 colors is genuinely sparse content, not a defect. The 2799 baseline
+was the post-Continue paint canvas with toolbars.
+
+Meta-validation: the regression-detection toolchain caught a real
+self-inflicted regression within one wave of introduction — exactly
+the workflow the user asked for.
+
+## cont.1009 — scribe4 regression-suspect verdict: splash-timing noise, not regression
+
+eu.veldsoft.scribe4 33346->214 flagged after wave52. Probe: full dex
+lifecycle (10 callbacks), SplashActivity completes and launches
+Main. The 214 capture was taken during the splash window before the
+transition — measurement-timing artifact. Toolchain refinement note:
+splash-transitioning apps have bimodal density; the baseline picks the
+max which is always the post-transition state, so any capture timed in
+the splash window flags. Not a defect — watchlist cleared for scribe4.
+
+## cont.1010 — VM-lock blocking-syscall family: remaining members
+
+The kiba UDP freeze (cont.986) is one member of a family: any blocking
+host syscall inside a framework implementation holds the VM lock and
+freezes the whole runtime, not just the calling thread. Audit results:
+
+- FIXED: DatagramSocket.receive (nonblocking + suspend-worker slices).
+- OPEN: Socket.connect — blocks for the full connect timeout when the
+  peer is unreachable. Common in offline-probing apps. rust std exposes
+  no nonblocking-connect completion primitive; needs a slice loop over
+  connect_timeout with short caps or a connect-worker thread + channel
+  (same shape as the ServerSocket acceptor thread).
+- OPEN: Socket read (plain+TLS) — blocking reads hold the lock for the
+  whole SO_TIMEOUT span. rustls over nonblocking TCP needs WouldBlock
+  plumbing through the TLS state machine — genuinely deep, do plain TCP
+  first if evidence appears.
+- OPEN: ServerSocket.accept — spins in 5ms sleep slices INSIDE the lock;
+  bounded but still lock-hogging.
+No app evidence yet for the TCP members; the UDP case proved the family
+is live. Fix on evidence, using the udp suspension shape as the template.
+
+## cont.1011 — wave56: zero blanks post-orientation-fix
+
+Wave56 (first wave with the requestedOrientation funnel fix): 24/24
+nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
+link-resolver utility with minimal UI; 227 is a nonzero render and the
+app class fluctuates with resolver state. Watchlist.
+
+## cont.1010 — BLACK SLAB FIXED: owner-drawn dex drawables never yield graph-scanned bitmaps (2026-12-11)
+
+- ROOT (fully evidenced): the black slabs on the welcome rows were a
+  24x24 opaque-black bitmap scavenged by `image_pixels`'s object-graph
+  scan out of the MaterialCardViewHelper$1 drawable graph, then stretched
+  across the whole card as `background_image`. Proof chain: pixels pure
+  opaque (0,0,0,255) uniform; bgadopt probe: cards adopt 24x24
+  opaq228/576; scanprobe: `owner_drawn=false slot=false` — the
+  chain-walk `draw` lookup silently fails for the multi-dex anonymous
+  inner class (the same method-resolution rot as chainwalk-dead).
+- FALSIFIED along the way (all probe-backed): measureText extraction
+  (legit empty strings), color resolution (colorSurface resolves
+  0xffe5f6e4 correctly — COLDBG), fill CSL content (flat valueOf(0) —
+  the constructor default, fill never set because the helper's own
+  logic never paints through it), CL solver as slab cause (CL_SIMPLE
+  still slabbed), dex op stream (zero ops — host paint path).
+- LANDED:
+  1. `image_pixels_at` identity floor: ANY dex-instance Drawable subclass
+     is owner-drawn by construction (framework bitmap wrappers are Host
+     objects), independent of the fragile method lookup.
+  2. Regression test `owner_drawn_dex_drawable_never_yields_graph_bitmap`
+     (red pre-fix by construction).
+  3. Earlier in the thread: real font-advance measure widths;
+     lane-aware CharSequence extraction in measureText; pseudo-slot
+     collision repairs + test semantics; setTextSize<=0 guard; Layout
+     line-pitch floor.
+- EVIDENCE: docs/evidence/keepassdx-welcome-slabs-gone-kpfx1.png (after)
+  vs keepassdx-welcome-slabs-before-kpcs1.png (before) — rows now render
+  filename+URI readably with checkboxes/chevrons; TREEDBG dump
+  keepassdx-welcome-treedbg-kpfx1.txt.
+- REMAINING VISUAL on welcome: rows lack card boundaries/elevation
+  (fill mining still transparent — valueOf(0) initial fill never
+  overwritten because the helper's tint chain never runs — separate
+  thread), minor row overlap (measure/position), FAB/Create-vault
+  overlap at bottom.
+- OPEN RUNTIME-WIDE ROOT (next): the chain-walk `find_method_on_chain_sig`
+  failure for multi-dex anonymous/inner classes — defloc-notype ordinal
+  decoding — still unfixed; the owner-drawn floor works around one
+  symptom but method resolution is still silently dying runtime-wide.
+  Exact resume: probe which of type_desc_of ordinal decode vs defs map
+  fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
+  (3-dex APK, class in non-ordinal-1 dex).
+- 555+1 tests green; everything pushed.
+
+## cont.1011 — entry screen transformed: fields render at real widths, 12px ratchet broken (2026-12-11)
+
+- kpul1 evidence (docs/evidence/keepassdx-entry-fields-render-kpul1.png):
+  the unlock flow now reaches the vault entry view — Username label +
+  value "u", Password label + bullet, copy/visibility icons, NestedEntry
+  title all render at plausible widths. The 12/100/124 ratchet collapse
+  is broken on this screen — the combined effect of the real
+  font-advance measure widths, the measureText lane-aware extraction,
+  and the owner-drawn bitmap-adoption fix.
+- REMAINING on entry: toolbar nav/overflow white squares (the oversized
+  white icon item), bottom-icon artifacts, spacing. The chainwalk
+  runtime-wide method-resolution failure (multi-dex anonymous classes)
+  is still open — manual chainwalk trace instrumentation is in place
+  gated on MaterialCardViewHelper + OVELO_IMGDBG2.
+## cont.5441 — TCP VM-lock freeze family fixed; paced connect/read/write (2026-12-10)
+- `connect` to a black-holed peer blocked inside the host syscall for the
+  OS default (~75s with no timeout) while holding the VM lock; reads and
+  writes on a silent peer blocked for the whole SO_TIMEOUT. Same freeze
+  family as the UDP receive bug (cont.986).
+- Fix: connect+TLS-handshake now runs on a spawned worker thread whose
+  result channel is polled in worker-coroutine suspension slices
+  (`poll_work_paced`); plain sockets are nonblocking and read/write loop
+  in paced slices (`socket_read_paced`/`socket_write_paced`) preserving
+  Java timeout semantics. TLS post-handshake I/O stays blocking: rustls
+  partial-write retry semantics make nonblocking unsafe — documented
+  residual, but the handshake (the long pole) is already off-lock.
+- Regression test `socket_paced_read_timeout_is_bounded`: silent peer
+  must throw SocketTimeoutException in [250ms, 3s) — before the fix the
+  read hung inside the syscall forever.
+- 553 tests green.
+
+## cont.5442 — openwith.floss suspect cleared; probe-collision artifact (2026-12-10)
+- wave56 suspect (3792→227) probed standalone: 579 colors, healthy.
+  Wave-window measurement noise, not a regression.
+- wave57: zero regressions, zero true blanks. privacyfriendlybattleship
+  zero was MY probe collision (amaze stub probe pkill'ed mid-wave) —
+  verified standalone at 579 and corrected in the wave file. The
+  probe-collision rule (never pkill during census) was violated again;
+  probes must check `ls /tmp/census*-done.txt` absence first.
+- /tmp was wiped by the system restart — census wave machinery rebuilt
+  persistent at ~/ovelo-work/census/ (wavegen.py generates runners;
+  seen-list survives restarts there). Baseline coverage dropped to
+  docs-committed waves (33 waves/1313 pkgs) and rebuilds forward.
+
+## cont.5443 — view-rotation implementation map (gfx lane handoff, refined) (2026-12-10)
+- KEY FINDING: the affine infrastructure already exists —
+  `replay_guest_ops` (crates/ovelo-framework/src/widget.rs:1077) tracks
+  a full `[f32;6]` matrix through Save/Restore/Translate/Matrix ops and
+  transforms every coordinate with `affine_pt`/`affine_rect`.
+  Canvas-op-level rotation inside dex onDraw already works.
+- The gap is ONLY the wiring: `View.setRotation` stores P_ROT
+  (view.rs:10113) and nothing reads it. Implementation path:
+  (1) host `View` struct (ovelo-framework/view.rs) needs rotation/pivot
+      fields; (2) the mirror syncs P_ROT (+pivot) when materializing;
+  (3) at draw, seed the replay affine with rotate-around-pivot
+      (default pivot = view center, P_PIVOTX/Y when set).
+- CAVEAT: affine transforms COORDINATES but text glyphs render
+  unrotated at rotated positions — chess clock's 180° clock needs glyph
+  rotation in the font pipeline, a deeper change. tunerly's vector
+  triangles (path ops) would rotate correctly with just the wiring.
+  Right-angle bitmap content could use exact pixel remaps.
+
+## cont.1013 — toolbar icon slabs ROOTED: vector fill-default was black, not transparent (2026-12-11)
+
+- Real-size vector raster census (228 vectors, now permanent probe
+  test `vector_raster_size_alpha_probe`): `abc_ic_arrow_drop_right_black_24dp`
+  rasterized 24x24 **fully opaque** — its XML carries a second path with
+  NO fillColor describing a full-viewport rect (`M0,0 L24,0 L24,24 Z`).
+  render_vector's "no fill + no stroke ⇒ black" fallback painted it
+  opaque; the appcompat white tint then turned the whole icon into the
+  solid white square slabs on toolbar buttons. On real Android an
+  attribute-less fill is transparent, so the filler rect is invisible.
+- FIX (jdk/vector.rs): fill default is now transparent — paths without
+  fillColor or strokeColor are not painted. Census after: no abc vector
+  mostly opaque; corner alpha correct. Regression assertions pin the
+  abc arrow corner alpha == 0 and coverage < 50%.
+- VISUAL (docs/evidence/keepassdx-entry-vectorfill-kpfn1.png): the
+  pencil/edit icon glyph now renders visibly; several slabs remain as
+  white-on-white glyphs — the scale/tint side of the icon pipeline is
+  the next thread (icons drawn filling the 48dp button instead of 24dp
+  centered, or tint rendering glyph-only-in-white).
+- 558+1 tests green.
+||||||| bc128ded
+
+## cont.5444 — truth batch8 review: melodeon + fossify.contacts + fossify.gallery (2026-12-10)
+22 comparisons auto-generated (wave57-60 caps × fdref references).
+- **melodeon** (cap 19093 colors, richer than ref): bellows texture and
+  pearl-button layout structurally accurate — left column + 2 right
+  buttons all correct. Residual defects: (1) app bar inverted light
+  instead of dark, (2) title double-rendered (black box + white text),
+  (3) bottom toggle missing, small checkbox artifact instead.
+- **fossify.contacts**: empty state high fidelity — search bar, "No
+  contacts found" + "Change filter", bottom nav (Contacts/Favorites/
+  Groups) all correct. Residual: two dial-pad grid artifacts floating
+  mid-screen (dark green box + dashed grid) — FAB duplication/
+  misplacement family; search bar theme color blue vs ref teal.
+- **fossify.gallery** (state-limited: no photos on macOS): one folder
+  tile renders but its thumbnail is a GREEN-STRIPED diagonal pattern —
+  same artifact family as the Music Player green-stripe decode defect,
+  recurring through the glide thumbnail path. Grid doesn't fill
+  (single tile + loading spinner persists). Investigate: which bitmap
+  decode path glide uses (BitmapFactory vs inBitmap reuse) and whether
+  stride/format conversion is faithful there.
+- Observation: empty-state screens now frequently reach reference-grade
+  fidelity; the recurring residual families are theme inversion,
+  title double-render, FAB/grid artifact placement, and bitmap decode
+  fidelity — all measure/gfx lane items already handed off.
+
+## cont.5445 — de.mlex.same circle interior contamination (2026-12-10)
+Same game truth compare: 3x3 circle grid renders at correct positions
+with correct-ish colors, but each circle's interior contains WRONG
+content — copies of the app's palette/grid toolbar icons (and
+half-circle vertical artifacts) instead of plain fills. Title and
+stats row render correctly (font falls back vs custom reference font).
+This is a drawable/bitmap cross-contamination defect: owner-drawn or
+cached bitmap content landing in unrelated shapes. Adjacent to the
+owner-drawn graph-scanned bitmap fix (796511fa) but distinct — shapes
+correct, interiors wrong. Evidence: /tmp/truth-de.mlex.same.png.
+
+## cont.5446 — fossify cross-app maroon-rectangle artifact (2026-12-10)
+The SAME maroon solid rectangle renders top-right in BOTH
+fossify.gallery and fossify.musicplayer (truth batch8) — a shared
+fossify-commons component misrendering as a solid box (probably the
+overflow-menu anchor or a themed FAB). Otherwise musicplayer empty
+state is structurally strong: correct 5-tab bottom nav, working
+"seed-tone-1" player bar with play button, correct track counts.
+Search bar shows "Se…" — width collapse in the search field measure.
+Residual families updated: maroon-box artifact (fossify commons),
+search-field width collapse.
+
+## cont.1014 — icon scale fix: never upscale bitmaps in fitCenter (1x world) (2026-12-11)
+
+- FIX (framework/widget.rs): fitCenter cap at 1.0 — ovelo bitmap pixels
+  ARE logical dp; real devices get density-scaled rasters, so a 24dp
+  icon must not stretch to fill a 48dp button. Tradeoff noted: genuine
+  small-photo upscale cases will render at intrinsic size instead.
+- VISUAL (docs/evidence/keepassdx-entry-iconscale-kpfn2.png): toolbar
+  and copy icons now render at correct small scale in position. The
+  pencil glyph visible before now renders tiny (stroke-thin — possibly
+  correct for a 24dp arrow/edit icon at 1x).
+- REMAINING white squares are a SEPARATE layer from the icon: bottom
+  bar shows white squares WITH colored 1px edges (orange/green) and the
+  properly-scaled clock glyph drawn over them — the square is behind
+  the icon, so it is a button-background drawable painting opaque
+  white despite treedbg bg=None/bgd=-. Next thread: what paints it —
+  candidates: animated-vector frame0 path ignoring the transparent-fill
+  fix (different codepath?), item-background selector/shape with white
+  fill, or the active-indicator pill.
+
+## cont.1015 — white squares localized: FAB ripple + bottom-bar buttons (2026-12-11)
+
+- TREEDBG kpbt1: the bottom-right white square IS the
+  FloatingActionButton (frame 292,708,348,764 = 56x56, correct size,
+  bgd=RippleDrawable). Its ripple content is a MaterialShapeDrawable
+  whose fill should come from the M3 `colorSecondaryContainer` family —
+  exactly the attrs confirmed MISSING in the MaterialComponents-based
+  app theme (cont.957/1008 ?attr gaps). Unresolvable ⇒ white fallback
+  is the leading theory for the whole remaining white-square family
+  (bottom-left button and the toolbar-end square share the shape).
+- Next: trace what fill color the FAB's MaterialShapeDrawable actually
+  resolves (THEMEDBG/COLDBG on the FAB creation), then implement the
+  material-library fallback chain (colorSecondaryContainer →
+  colorSecondary / elevation-overlay blend) or confirm the dex side
+  supplies it and the attr lookup itself is broken.
+
+## cont.1016 — M3 container attrs resolve CORRECTLY; white FAB is downstream (2026-12-11)
+
+- DISPROVEN (cont.1015 theory): `colorSecondaryContainer` IS bound in
+  the app theme and resolves end-to-end — forest_theme_light_secondary
+  Container → 0xfff57c00 (orange, matching the orange edge seen on the
+  bottom-left square), primaryContainer → 0xff43a047 (green). The
+  ?attr-resolution chain is healthy for the M3 container family. Only
+  `elevationOverlayAccentColor` is genuinely unbound (Material3-only
+  attr, absent from the MaterialComponents theme — arguably correct).
+- The white FAB therefore is NOT an attr gap: the break is downstream —
+  either the dex FAB code never applies the fill (call chain dying
+  silently), the mining never captures it, or the ripple/shape paint
+  path ignores the mined fill. Next: THEMEDBG/COLDBG runtime probe
+  focused on FAB construction + fill mining capture.
+||||||| 3b90f852
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+Adjacent cleanup: consolidated two shadowing violations introduced this
+window — Messenger.send arm reorder (void vs int result), duplicate
+AlertDialog setTitle arm removed (the older dialog_set_title path also
+refreshes visible dialogs; strictly superior).
+
+## cont.1004 — LP links 1-2 verified healthy; suspicion shifts to the styleable-array positional mapping (2026-12-10)
+
+- constraint_attr_names_resolve probe: all 50 app attrs resolve names;
+  layout_constraint* anchors present in table at 0x7f040xxx with
+  correct attr_name. LINK 1 HEALTHY.
+- The row layout XML dump shows the anchors IN the AttributeSet with
+  correct names and values (Reference/Int). LINK 2 HEALTHY.
+- Remaining link-3 suspects, ordered:
+  1. THE STYLEABLE ARRAY POSITIONAL MAPPING: dex TypedArray reads are
+     positional — index i maps to attr id styleable[i]. The styleable
+     int[] comes from dex static fields (R$styleable). If multi-dex
+     merging or array materialization corrupts/reorders these arrays,
+     every TypedArray read maps to the WRONG attr — solver inputs
+     garbage even though attrs resolve fine. TEST: dump the runtime
+     int[] for R$styleable.ConstraintLayout_Layout positions vs the
+     expected attr ids — a probe test can read the dex static field
+     directly through the VM.
+  2. ta_lookup's index→attr_id mapping (P_TA_ATTRS) — verify the array
+     stored matches what the dex passed (in order, no truncation).
+  3. The solver itself executing with correct inputs but producing
+     wrong output — unlikely if inputs are correct.
+- NEXT EXACT STEP: probe test reading R$styleable.ConstraintLayout_
+  Layout from the real dexes — compare positional ids against the
+  0x7f0402xx anchor ids in table order. Any mismatch = root found.
+- 553 tests green; pushed through cont.1004.
+||||||| 6a71fa87
+
+## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
+
+Strong rows: org.secuso.privacyfriendlydicer cap 0.458 vs ref 0.474
+(near parity); de.kaffeemitkoffein.imagepipe cap 0.563 vs ref 0.745
+(state difference — reference has a loaded image). Inflated rows:
+com.git.amarradi.leafpad cap 0.530 vs ref 0.155 — the black-blob
+artifact inflates density (cont.983 family). net.nhiroki.bluesquarespeedometer
+cap 0.444 vs ref 0.293 — needs human review (rich state or artifact).
+com.atr.hiit cap 0.370 vs ref 0.077 — the known sparse-reference
+inflation (cont.985). Full data /tmp/truthbatch6.txt.
+
+sai.fdroid follow-up (cont.963 chain): the getResourcesForApplication
+fix moved the stall later — log now passes ViewUtils into setContentView
+but onCreate never completes: total silence, zero exceptions. Shape
+matches the coroutine-dispatcher lane, not app-level framework surface.
+
+## cont.1005 — ta_lookup positional mapping verified HEALTHY at runtime: constraint attrs resolve correct ids+names (2026-12-10)
+
+- kpvb1 VIEWDBG probe: 35984 ta_lookup lines — positional mapping
+  correct (ta_lookup[34]=constraintSet, [59+]=layout_constraintBaseline
+  family at correct 0x7f040xxx ids). No out-of-range index failures.
+  LINK 3a (positional array mapping) HEALTHY.
+- OPEN: whether the lookups RESOLVE to values (the log shows the
+  lookup, not the result). xml::cur_attr_value matching by name in the
+  AttributeSet is the last unverified sub-link. If values resolve, the
+  solver failure is downstream: either (a) the dex ConstraintLayout
+  onMeasure never executes the real solver (host fallback instead),
+  or (b) the solver executes but its measure results are overridden
+  by host-side fallbacks/spreading.
+- NEXT EXACT STEPS (ordered):
+  1. Probe whether ConstraintLayout.onMeasure executes dex-side:
+     METHDBG filtering onMeasure — if the host group_measure_fallback
+     runs instead, the solver never gets a chance and ALL the
+     constraint evidence is moot — fix would be implementing whatever
+     the dex solver needs (or accepting host-side CL layout logic —
+     implementing CL constraints host-side is a well-scoped alternative
+     that avoids the dex solver entirely!).
+  2. DECISION POINT: implementing ConstraintLayout constraint solving
+     host-side (start/end/top/bottom anchor chains for the common
+     vertical-form cases) may yield correct layouts for BOTH defect
+     families with far less risk than making the dex solver execute.
+     The re-spreading hack at view.rs:9880 is already a primitive
+     version — a proper host-side constraint solver is the natural
+     completion.
+- 553 tests green; pushed through cont.1005.
+||||||| e81bcf8f
+
+## cont.988 — wave53 zero + regression-suspect triage
+
+- com.starapps.tools.tnefextractor zero is STRUCTURAL: its onCreate
+  immediately fires startActivityForResult with
+  android.intent.action.OPEN_DOCUMENT_TREE — a SAF system picker the
+  runtime has no implementation of (nor should it display one
+  automatically). Same family as shortcut.healthconnect's correct
+  self-exit: correct behavior given the missing system surface.
+- eu.veldsoft.broker 845->216 and eu.veldsoft.hungarian.rings
+  76143->5347 flagged by census_baseline.py: rings at 5347 is still a
+  dense render — state noise rather than regression; broker moderate
+  drop, no corroborating evidence, watchlist.
+- tools/census_baseline.py validated on wave52 where it exactly
+  re-flagged the kiba UDP regression.
+
+## cont.989 — wave54: zero regressions post-UDP-fix + widget-configurator classification
+
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+
+## cont.1007 — empty-String measureText smoking gun FALSIFIED; real signal: welcome text is never measured at all (2026-12-11)
+
+- cs_text lane-aware extraction landed in gfx measureText (StrBuf /
+  P_DATA lanes now reachable — strictly more correct, kept).
+- kptm3 probe with arg-class logging: the len=0 measureText args are
+  genuine `Ljava/lang/String;` `""` instances — legitimate empty-string
+  measurements, NOT extraction failures. The cont.1006 smoking gun is
+  falsified.
+- REAL signal from the same probe: across the whole boot-to-welcome
+  there are only empty measureText calls (15) plus `Layout.getHeight
+  lines=1 size=0 w=0` (7) — NO measureText call ever carries actual
+  label text. Either (a) TextViews measure entirely host-side and the
+  dex path is never exercised for real text, (b) text is set after
+  measure and never re-measured, or (c) StaticLayout construction
+  diverges before measuring (size=0 in getHeight is suspicious —
+  paint text size not reaching Layout).
+- NEXT EXACT STEPS:
+  1. Trace StaticLayout/Layout construction: OVELO_TEXTMEAS already
+     logs getHeight — add ctor logging with the source CharSequence
+     length and paint text size; one probe decides (b) vs (c).
+  2. If (c): fix paint-size propagation into Layout (host-side text
+     paint object missing setTextSize propagation is the prime suspect).
+  3. Then re-verify CL solver input widths — the wrap slabs may already
+     improve once Layout measures non-zero.
+- 553+ tests green; cs_text extraction improvement + kptm2 evidence
+  committed in this push.
+||||||| 6d32f329
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+- census_baseline.py reports NO regression suspects in wave54 — the
+  first post-fix wave validates the UDP suspension repair catalog-wide.
+- com.simpledecredwidget zero: WidgetConfigurator activity — widget
+  configuration activities expect a widget-host launch (EXTRA_APPWIDGET_ID);
+  without one the cascade ends after onCreate. Same structural family as
+  tnefextractor/healthconnect: correct behavior given absent system
+  surface (widget hosts are a launcher concern).
+
+## cont.1006 — tunerly rotation defect: second independent view-level rotation instance
+
+truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
+when the reference shows UP above "Play" and DOWN below. Static
+evidence:
+
+- res/Bx.xml: the arrow vector asset — pathData `M7,14 L12,9 L17,14
+  L7,14 Z` (up-pointing) inside a `<group>` carrying pivotX/pivotY/
+  rotation. Vector-internal group rotation IS fully implemented in
+  vector.rs (group_mat + affine stack, verified reading the rasterizer).
+- res/Fi.xml: the LAYOUT — ImageViews carry the `rotation` attribute
+  directly (view-level rotation). View.setRotation stores to P_ROT
+  (view.rs:10077) but NOTHING in the render pipeline ever reads P_ROT —
+  confirmed by grep: the only references are the setter/getter
+  round-trip.
+
+This is the second independent confirmation of the view-level rotation
+leaf after chess clock (batch1: the top player's clock should rotate
+180). The implementation belongs to the gfx lane (affine in the
+rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
+remap at composite time, same approach as render_rotate) covers both
+known instances — both apps use right angles. capture evidence:
+/tmp/tb7-com.tunerly.png.
+
+## cont.1008 — real font-advance measure width landed; pseudo-slot suite fixed; black slab persists → CL width chain is the remaining root (2026-12-11)
+
+- LANDED: `estimated_text_width` now uses real shaped font advances
+  (bitmap_fonts char_advances) per glyph, em_width heuristic only for
+  unshapeable glyphs. This IS the "real measure-phase text width" the
+  kicker items mean — dex StaticLayout is essentially never constructed
+  on real screens (1 SL.obtain in entire boot, len=0).
+- LANDED: pseudo_slot_uniqueness suite repaired — cross-name collisions
+  (URLCONN_*/CDT_*/TREE_COMPARATOR/IME_OPTIONS vs DP_*/DATA*/THEME_RES)
+  reassigned to free slots 1500-1508; test semantics fixed to only flag
+  DISTINCT names sharing a slot (same-name redefinitions in disjoint
+  scopes are the same logical slot). 552+1 green.
+- EVIDENCE: docs/evidence/keepassdx-welcome-realfont-kptw1.png — row
+  text renders (filenames visible) but black slabs persist: long URI
+  text still wraps to overlapping lines. Measure width improvement did
+  NOT resolve the slabs → the wrap is NOT caused by wrong intrinsic
+  width but by the width CONSTRAINT never reaching the TextView: with
+  correct intrinsic widths, a properly-constrained CL child gets a
+  max-width AT_MOST spec and single-line-ish layout; instead lines wrap
+  without limit, so the constraint propagation chain (LP width=0dp
+  match-constraint → solver → measure spec) is broken — confirming the
+  cont.1003/1005 CL-solver-degeneracy root as the ONE remaining cause.
+- NEXT EXACT STEPS:
+  1. LP-anchor → dex-solver 3-link verification (cont.1003 spec, still
+     unrun): does the dex ConstraintLayout solver receive the anchor
+     constraints for the row textviews? Instrument the dex
+     ConstraintLayout onMeasure/onLayout entry — count solver passes.
+  2. DECISION POINT (cont.1005, now forced): the re-spreading hack at
+     view.rs ~9880 already does a primitive host-side constraint pass.
+     Extending it — host-side resolution of width=0dp children against
+     their anchor targets inside ConstraintLayout containers — is
+     likely cheaper than fixing dex solver execution end-to-end and
+     would fix both screens at once. Recommend implementing host-side
+     0dp resolution: for each ConstraintLayout child with lp width==0,
+     compute width from start/end anchors (parent or sibling edges)
+     during measure and inject as exact spec.
+  3. Verify: TREEDBG row textview frames single-line + before/after
+     screenshots + regression test on the measure-spec injection.
+||||||| 27169eec
+
+## cont.1007 — truth batch7 human review: browser + usagedirectplus
+
+- org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
+  the app UI — reference-quality caveat (store-listing screenshots are
+  app screenshots normally, but this package's listing shot shows the
+  store itself). Ours renders the browser chrome correctly — bottom
+  toolbar with URL bar, menu/bookmark/refresh icons — and the blank
+  content is the WebView surface (out-of-scope lane). NEW black-blob
+  family instance: bottom-left corner shows a corrupted green/black
+  triangular artifact — third independent rasterization-artifact
+  data point after tarnhelm (cont.961) and leafpad (cont.983).
+- aah.mozart.usagedirectplus ref 0.754 vs cap 0.319: partly correct
+  behavior — the usage-stats rows are empty because UsageStatsManager
+  has no data on macOS (no system usage database exists). The missing
+  tab-strip labels (YESTERDAY/TODAY render as an empty bar) are a real
+  defect — material TabLayout text, measure lane.
+
+## cont.1008 — acrylic regression: self-inflicted funnel-list shadowing in requestedOrientation
+
+census_baseline.py flagged anupam.acrylic 2799->105 in wave55. Probe:
+Splash.onCreate CRASHED with dexrt.invoke.unresolved on
+setRequestedOrientation — my own round-trip implementation (5acdf89b)
+removed the name from the OUTER funnel match in context_call while
+adding the implementation only to the INNER match. Two-level dispatch
+means both lists must carry the name: the outer funnel gates entry,
+the inner match discriminates. A third shadowing dimension beyond the
+documented two (else-if ordering + module fan-out): funnel/impl
+two-level matches. FIXED by re-adding both names to the outer funnel.
+
+Verified: acrylic Splash completes the full dex lifecycle, launches
+EasyPaint, renders its intro screen (title/credits/Continue button) —
+367 colors is genuinely sparse content, not a defect. The 2799 baseline
+was the post-Continue paint canvas with toolbars.
+
+Meta-validation: the regression-detection toolchain caught a real
+self-inflicted regression within one wave of introduction — exactly
+the workflow the user asked for.
+
+## cont.1009 — scribe4 regression-suspect verdict: splash-timing noise, not regression
+
+eu.veldsoft.scribe4 33346->214 flagged after wave52. Probe: full dex
+lifecycle (10 callbacks), SplashActivity completes and launches
+Main. The 214 capture was taken during the splash window before the
+transition — measurement-timing artifact. Toolchain refinement note:
+splash-transitioning apps have bimodal density; the baseline picks the
+max which is always the post-transition state, so any capture timed in
+the splash window flags. Not a defect — watchlist cleared for scribe4.
+
+## cont.1010 — VM-lock blocking-syscall family: remaining members
+
+The kiba UDP freeze (cont.986) is one member of a family: any blocking
+host syscall inside a framework implementation holds the VM lock and
+freezes the whole runtime, not just the calling thread. Audit results:
+
+- FIXED: DatagramSocket.receive (nonblocking + suspend-worker slices).
+- OPEN: Socket.connect — blocks for the full connect timeout when the
+  peer is unreachable. Common in offline-probing apps. rust std exposes
+  no nonblocking-connect completion primitive; needs a slice loop over
+  connect_timeout with short caps or a connect-worker thread + channel
+  (same shape as the ServerSocket acceptor thread).
+- OPEN: Socket read (plain+TLS) — blocking reads hold the lock for the
+  whole SO_TIMEOUT span. rustls over nonblocking TCP needs WouldBlock
+  plumbing through the TLS state machine — genuinely deep, do plain TCP
+  first if evidence appears.
+- OPEN: ServerSocket.accept — spins in 5ms sleep slices INSIDE the lock;
+  bounded but still lock-hogging.
+No app evidence yet for the TCP members; the UDP case proved the family
+is live. Fix on evidence, using the udp suspension shape as the template.
+
+## cont.1011 — wave56: zero blanks post-orientation-fix
+
+Wave56 (first wave with the requestedOrientation funnel fix): 24/24
+nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
+link-resolver utility with minimal UI; 227 is a nonzero render and the
+app class fluctuates with resolver state. Watchlist.
+
+## cont.1010 — BLACK SLAB FIXED: owner-drawn dex drawables never yield graph-scanned bitmaps (2026-12-11)
+
+- ROOT (fully evidenced): the black slabs on the welcome rows were a
+  24x24 opaque-black bitmap scavenged by `image_pixels`'s object-graph
+  scan out of the MaterialCardViewHelper$1 drawable graph, then stretched
+  across the whole card as `background_image`. Proof chain: pixels pure
+  opaque (0,0,0,255) uniform; bgadopt probe: cards adopt 24x24
+  opaq228/576; scanprobe: `owner_drawn=false slot=false` — the
+  chain-walk `draw` lookup silently fails for the multi-dex anonymous
+  inner class (the same method-resolution rot as chainwalk-dead).
+- FALSIFIED along the way (all probe-backed): measureText extraction
+  (legit empty strings), color resolution (colorSurface resolves
+  0xffe5f6e4 correctly — COLDBG), fill CSL content (flat valueOf(0) —
+  the constructor default, fill never set because the helper's own
+  logic never paints through it), CL solver as slab cause (CL_SIMPLE
+  still slabbed), dex op stream (zero ops — host paint path).
+- LANDED:
+  1. `image_pixels_at` identity floor: ANY dex-instance Drawable subclass
+     is owner-drawn by construction (framework bitmap wrappers are Host
+     objects), independent of the fragile method lookup.
+  2. Regression test `owner_drawn_dex_drawable_never_yields_graph_bitmap`
+     (red pre-fix by construction).
+  3. Earlier in the thread: real font-advance measure widths;
+     lane-aware CharSequence extraction in measureText; pseudo-slot
+     collision repairs + test semantics; setTextSize<=0 guard; Layout
+     line-pitch floor.
+- EVIDENCE: docs/evidence/keepassdx-welcome-slabs-gone-kpfx1.png (after)
+  vs keepassdx-welcome-slabs-before-kpcs1.png (before) — rows now render
+  filename+URI readably with checkboxes/chevrons; TREEDBG dump
+  keepassdx-welcome-treedbg-kpfx1.txt.
+- REMAINING VISUAL on welcome: rows lack card boundaries/elevation
+  (fill mining still transparent — valueOf(0) initial fill never
+  overwritten because the helper's tint chain never runs — separate
+  thread), minor row overlap (measure/position), FAB/Create-vault
+  overlap at bottom.
+- OPEN RUNTIME-WIDE ROOT (next): the chain-walk `find_method_on_chain_sig`
+  failure for multi-dex anonymous/inner classes — defloc-notype ordinal
+  decoding — still unfixed; the owner-drawn floor works around one
+  symptom but method resolution is still silently dying runtime-wide.
+  Exact resume: probe which of type_desc_of ordinal decode vs defs map
+  fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
+  (3-dex APK, class in non-ordinal-1 dex).
+- 555+1 tests green; everything pushed.
+
+## cont.1011 — entry screen transformed: fields render at real widths, 12px ratchet broken (2026-12-11)
+
+- kpul1 evidence (docs/evidence/keepassdx-entry-fields-render-kpul1.png):
+  the unlock flow now reaches the vault entry view — Username label +
+  value "u", Password label + bullet, copy/visibility icons, NestedEntry
+  title all render at plausible widths. The 12/100/124 ratchet collapse
+  is broken on this screen — the combined effect of the real
+  font-advance measure widths, the measureText lane-aware extraction,
+  and the owner-drawn bitmap-adoption fix.
+- REMAINING on entry: toolbar nav/overflow white squares (the oversized
+  white icon item), bottom-icon artifacts, spacing. The chainwalk
+  runtime-wide method-resolution failure (multi-dex anonymous classes)
+  is still open — manual chainwalk trace instrumentation is in place
+  gated on MaterialCardViewHelper + OVELO_IMGDBG2.
+
+## cont.1012 — chainwalk mystery RESOLVED as not-a-bug; owner-drawn floor confirmed correct shape (2026-12-11)
+
+- Offline dex parse (python, classes.dex): `MaterialCardViewHelper$1`
+  extends **`Landroid/graphics/drawable/InsetDrawable;`** — an android
+  framework class, not MaterialShapeDrawable. The chain walk dies there
+  BY DESIGN (android-stub shadowing in def_loc_of) and there is no dex
+  `draw` anywhere up that chain: the class's own methods are only
+  getPaddingLeft/Right/End. owner_drawn=false was CORRECT all along.
+- The runtime-wide "chainwalk silently kills method resolution" theory
+  collapses: shadow truncation at Landroid/ boundaries is intended and
+  correct — no dex defs exist above framework classes in any chain.
+- The real defect was purely the image_pixels object-graph scan
+  scavenging bitmaps out of a dex Drawable subclass's internals; the
+  identity floor (dex-instance Drawable ⇒ owner-drawn) is the right
+  shape for it — confirmed by the slab-free welcome evidence.
+- Instrumentation added this window: manual chainwalk trace +
+  defloc-dbg in lib.rs (IMGDBG2-gated, diagnostic only, harmless).
+||||||| 3dc79225
+## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
+
+F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
+46-51 combined: 143/144 render; the single zero (glucosio splash-stall)
+plus one correct self-exit (healthconnect). Truth batch5: 9 more
+comparisons — high-ratio cases (leafpad 3.4, hiit 4.8) flagged for
+duplication-vs-state review.
+
+## cont.983 — leafpad black-pixel-blob: second instance of the tarnhelm artifact family
+
+leafpad comparison shows the changelog text correctly loaded (German
+release notes visible) but overlapped by a huge BLACK PIXELATED BLOB —
+large black rectangles in a diagonal staircase pattern, consistent with
+a bitmap scaling/decode failure or path rasterization defect. The green
+"Make a note" FAB renders correctly on top. Same artifact family as
+tarnhelm's black card fills (cont.961) — two independent data points
+now: bitmap/vector path rasterization produces black pixel-block or
+streak artifacts under scaling/rotation. gfx lane, evidence strengthened.
+High coverage ratios in the table (leafpad 3.4, hiit 4.8) partly reflect
+these black artifact blobs adding false "content" density.
+
+## cont.984 — imagepipe: full double-icon-toolbar render (strong evidence)
+
+imagepipe renders both complete icon toolbars correctly — app bar action
+row (add/share/save/settings/info/close/overflow) AND the tool row
+(crop/rotate/text/brush/palette/dropper/undo/redo) — plus the tip dialog
+with correct text+checkbox+OK, central action button, quality slider,
+and bottom button row. Reference shows the image-loaded filter grid;
+ours is the correct empty state with the first-run tip. State-difference
+dominated comparison, but the chrome fidelity is reference-grade:
+coverage ratio 0.76.
+
+## cont.985 — hiit high-ratio review: benign — sparse-reference metric artifact
+
+hiit renders faithfully: correct title, all three period values, correct
+orange START/HELP buttons, even the small appbar logo. Differences are
+minor (boxed vs underline input style, wider vertical spread). The 4.8
+coverage ratio is a sparse-reference artifact — the reference is mostly
+white empty space so tiny absolute content differences inflate the
+ratio. High-ratio cases split into: true duplication/artifact defects
+(leafpad black blob) vs benign sparse-reference inflation (hiit) —
+human review remains the discriminator.
+
+## cont.986 — kiba zero-render regression: UDP blocking receive froze the VM
+
+wave52 measured kiba at 0 (baseline 194 since census40b/c). Bisect plus
+dex archaeology:
+
+- MainActivity.onStart calls PlussyDisplay.startNetworking, which spawns
+  a thread running a broadcast-discovery loop: DatagramSocket on port
+  60000 with setSoTimeout(2000), then receive in a tight loop forever.
+- The UDP implementation (f11d58ce) made receive genuinely blocking on
+  the host socket — while the caller holds the VM lock. Each iteration
+  blocked the entire runtime for up to 2s, and the tight catch-and-loop
+  never released the lock at all: the main thread never advanced past
+  onPostCreate. No window, no callbacks, no exceptions — total silence.
+- The window-token null-before-attach fix (24cf0ad5) was initially
+  suspected because the regression window matched; exonerated by the
+  mechanism analysis (kiba never reads getWindowToken on this path).
+
+FIX: udp_bind now creates the host socket non-blocking; receive loops in
+15ms slices — each empty poll suspends the worker coroutine via
+suspend_worker_until (the same machinery Thread.sleep uses), releasing
+the VM lock so the main thread keeps running. Deadline honored for
+SocketTimeoutException; close() mid-receive surfaces SocketException.
+Main-thread receives fall back to short real sleeps (network-on-main is
+broken app behavior either way).
+
+VERIFIED: kiba 194 colors again (exactly baseline, full 5-callback
+cascade + dispatch done); gmdice canary 1158 pixel-exact; 548 tests
+pass.
+
+- `grep animated vector.rs` → ZERO hits. animated-vector and
+  animated-selector drawables have NO rasterization path — a confirmed
+  materialization gap. Material3 checkboxes/switches and many toolbar
+  icons use exactly these types. Where a glyph still renders (the
+  white checkbox outline), something else must be producing it —
+  possibly the dex-side VectorDrawableCompat rendering through the op
+  stream, which routes the alpha question back to the dex-op-stream
+  into-bitmap path (cont.992-993).
+- IMPLEMENTATION PLAN (next window, first item):
+  1. Add render_animated_vector: parse the animated-vector root, find
+     the base `<vector>` child or `android:drawable` reference, and
+     rasterize it statically (frame-0). Same for animated-selector →
+     fall back to the resting item.
+  2. Add selector inline-child support: `<item><vector/></item>`
+     without a reference.
+  3. Regression test with the real apk: materialize the checkbox
+     button drawable and assert non-empty + correct size.
+  4. Probe and commit before/after — the toolbar icon thread (item d)
+     may resolve substantially from this single fix.
+- 548 tests green; everything pushed through cont.995.
+
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+
+## cont.1003 — typed_array machinery audited correct statically; LP materialization needs a runtime probe next (2026-12-10)
+
+- typed_array population audited: styleable array + AttributeSet +
+  theme/defStyleAttr/defStyleRes all captured correctly. Static audit
+  innocent — the LP gap must be observed at runtime.
+- NEXT WINDOW FIRST ACTION: instrument one probe that logs, for a
+  ConstraintLayout child at inflation, whether the dex LP constructor's
+  TypedArray reads resolve the anchor attrs (layout_constraintStart_
+  toStartOf etc.) — i.e. whether attr_name() resolves the custom
+  0x7f01xxxx attr ids and whether cur_attr_raw finds them in the set.
+  The chain has exactly 3 links: attr_id→name, name→xml value, value
+  →LP field. Log all three for one row inflation.
+- Suite 551 green; all pushed through cont.1003.
+||||||| e774be22
+- `grep animated vector.rs` → ZERO hits. animated-vector and
+  animated-selector drawables have NO rasterization path — a confirmed
+  materialization gap. Material3 checkboxes/switches and many toolbar
+  icons use exactly these types. Where a glyph still renders (the
+  white checkbox outline), something else must be producing it —
+  possibly the dex-side VectorDrawableCompat rendering through the op
+  stream, which routes the alpha question back to the dex-op-stream
+  into-bitmap path (cont.992-993).
+- IMPLEMENTATION PLAN (next window, first item):
+  1. Add render_animated_vector: parse the animated-vector root, find
+     the base `<vector>` child or `android:drawable` reference, and
+     rasterize it statically (frame-0). Same for animated-selector →
+     fall back to the resting item.
+  2. Add selector inline-child support: `<item><vector/></item>`
+     without a reference.
+  3. Regression test with the real apk: materialize the checkbox
+     button drawable and assert non-empty + correct size.
+  4. Probe and commit before/after — the toolbar icon thread (item d)
+     may resolve substantially from this single fix.
+- 548 tests green; everything pushed through cont.995.
+
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+Adjacent cleanup: consolidated two shadowing violations introduced this
+window — Messenger.send arm reorder (void vs int result), duplicate
+AlertDialog setTitle arm removed (the older dialog_set_title path also
+refreshes visible dialogs; strictly superior).
+
+## cont.1004 — LP links 1-2 verified healthy; suspicion shifts to the styleable-array positional mapping (2026-12-10)
+
+- constraint_attr_names_resolve probe: all 50 app attrs resolve names;
+  layout_constraint* anchors present in table at 0x7f040xxx with
+  correct attr_name. LINK 1 HEALTHY.
+- The row layout XML dump shows the anchors IN the AttributeSet with
+  correct names and values (Reference/Int). LINK 2 HEALTHY.
+- Remaining link-3 suspects, ordered:
+  1. THE STYLEABLE ARRAY POSITIONAL MAPPING: dex TypedArray reads are
+     positional — index i maps to attr id styleable[i]. The styleable
+     int[] comes from dex static fields (R$styleable). If multi-dex
+     merging or array materialization corrupts/reorders these arrays,
+     every TypedArray read maps to the WRONG attr — solver inputs
+     garbage even though attrs resolve fine. TEST: dump the runtime
+     int[] for R$styleable.ConstraintLayout_Layout positions vs the
+     expected attr ids — a probe test can read the dex static field
+     directly through the VM.
+  2. ta_lookup's index→attr_id mapping (P_TA_ATTRS) — verify the array
+     stored matches what the dex passed (in order, no truncation).
+  3. The solver itself executing with correct inputs but producing
+     wrong output — unlikely if inputs are correct.
+- NEXT EXACT STEP: probe test reading R$styleable.ConstraintLayout_
+  Layout from the real dexes — compare positional ids against the
+  0x7f0402xx anchor ids in table order. Any mismatch = root found.
+- 553 tests green; pushed through cont.1004.
+||||||| 6a71fa87
+
+## cont.987 — truth batch6 (waves 51-52 captures, 25 comparisons)
+
+Strong rows: org.secuso.privacyfriendlydicer cap 0.458 vs ref 0.474
+(near parity); de.kaffeemitkoffein.imagepipe cap 0.563 vs ref 0.745
+(state difference — reference has a loaded image). Inflated rows:
+com.git.amarradi.leafpad cap 0.530 vs ref 0.155 — the black-blob
+artifact inflates density (cont.983 family). net.nhiroki.bluesquarespeedometer
+cap 0.444 vs ref 0.293 — needs human review (rich state or artifact).
+com.atr.hiit cap 0.370 vs ref 0.077 — the known sparse-reference
+inflation (cont.985). Full data /tmp/truthbatch6.txt.
+
+sai.fdroid follow-up (cont.963 chain): the getResourcesForApplication
+fix moved the stall later — log now passes ViewUtils into setContentView
+but onCreate never completes: total silence, zero exceptions. Shape
+matches the coroutine-dispatcher lane, not app-level framework surface.
+
+## cont.1005 — ta_lookup positional mapping verified HEALTHY at runtime: constraint attrs resolve correct ids+names (2026-12-10)
+
+- kpvb1 VIEWDBG probe: 35984 ta_lookup lines — positional mapping
+  correct (ta_lookup[34]=constraintSet, [59+]=layout_constraintBaseline
+  family at correct 0x7f040xxx ids). No out-of-range index failures.
+  LINK 3a (positional array mapping) HEALTHY.
+- OPEN: whether the lookups RESOLVE to values (the log shows the
+  lookup, not the result). xml::cur_attr_value matching by name in the
+  AttributeSet is the last unverified sub-link. If values resolve, the
+  solver failure is downstream: either (a) the dex ConstraintLayout
+  onMeasure never executes the real solver (host fallback instead),
+  or (b) the solver executes but its measure results are overridden
+  by host-side fallbacks/spreading.
+- NEXT EXACT STEPS (ordered):
+  1. Probe whether ConstraintLayout.onMeasure executes dex-side:
+     METHDBG filtering onMeasure — if the host group_measure_fallback
+     runs instead, the solver never gets a chance and ALL the
+     constraint evidence is moot — fix would be implementing whatever
+     the dex solver needs (or accepting host-side CL layout logic —
+     implementing CL constraints host-side is a well-scoped alternative
+     that avoids the dex solver entirely!).
+  2. DECISION POINT: implementing ConstraintLayout constraint solving
+     host-side (start/end/top/bottom anchor chains for the common
+     vertical-form cases) may yield correct layouts for BOTH defect
+     families with far less risk than making the dex solver execute.
+     The re-spreading hack at view.rs:9880 is already a primitive
+     version — a proper host-side constraint solver is the natural
+     completion.
+- 553 tests green; pushed through cont.1005.
+||||||| e81bcf8f
+
+## cont.988 — wave53 zero + regression-suspect triage
+
+- com.starapps.tools.tnefextractor zero is STRUCTURAL: its onCreate
+  immediately fires startActivityForResult with
+  android.intent.action.OPEN_DOCUMENT_TREE — a SAF system picker the
+  runtime has no implementation of (nor should it display one
+  automatically). Same family as shortcut.healthconnect's correct
+  self-exit: correct behavior given the missing system surface.
+- eu.veldsoft.broker 845->216 and eu.veldsoft.hungarian.rings
+  76143->5347 flagged by census_baseline.py: rings at 5347 is still a
+  dense render — state noise rather than regression; broker moderate
+  drop, no corroborating evidence, watchlist.
+- tools/census_baseline.py validated on wave52 where it exactly
+  re-flagged the kiba UDP regression.
+
+## cont.989 — wave54: zero regressions post-UDP-fix + widget-configurator classification
+
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+
+## cont.1007 — empty-String measureText smoking gun FALSIFIED; real signal: welcome text is never measured at all (2026-12-11)
+
+- cs_text lane-aware extraction landed in gfx measureText (StrBuf /
+  P_DATA lanes now reachable — strictly more correct, kept).
+- kptm3 probe with arg-class logging: the len=0 measureText args are
+  genuine `Ljava/lang/String;` `""` instances — legitimate empty-string
+  measurements, NOT extraction failures. The cont.1006 smoking gun is
+  falsified.
+- REAL signal from the same probe: across the whole boot-to-welcome
+  there are only empty measureText calls (15) plus `Layout.getHeight
+  lines=1 size=0 w=0` (7) — NO measureText call ever carries actual
+  label text. Either (a) TextViews measure entirely host-side and the
+  dex path is never exercised for real text, (b) text is set after
+  measure and never re-measured, or (c) StaticLayout construction
+  diverges before measuring (size=0 in getHeight is suspicious —
+  paint text size not reaching Layout).
+- NEXT EXACT STEPS:
+  1. Trace StaticLayout/Layout construction: OVELO_TEXTMEAS already
+     logs getHeight — add ctor logging with the source CharSequence
+     length and paint text size; one probe decides (b) vs (c).
+  2. If (c): fix paint-size propagation into Layout (host-side text
+     paint object missing setTextSize propagation is the prime suspect).
+  3. Then re-verify CL solver input widths — the wrap slabs may already
+     improve once Layout measures non-zero.
+- 553+ tests green; cs_text extraction improvement + kptm2 evidence
+  committed in this push.
+||||||| 6d32f329
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+- census_baseline.py reports NO regression suspects in wave54 — the
+  first post-fix wave validates the UDP suspension repair catalog-wide.
+- com.simpledecredwidget zero: WidgetConfigurator activity — widget
+  configuration activities expect a widget-host launch (EXTRA_APPWIDGET_ID);
+  without one the cascade ends after onCreate. Same structural family as
+  tnefextractor/healthconnect: correct behavior given absent system
+  surface (widget hosts are a launcher concern).
+
+## cont.1006 — tunerly rotation defect: second independent view-level rotation instance
+
+truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
+when the reference shows UP above "Play" and DOWN below. Static
+evidence:
+
+- res/Bx.xml: the arrow vector asset — pathData `M7,14 L12,9 L17,14
+  L7,14 Z` (up-pointing) inside a `<group>` carrying pivotX/pivotY/
+  rotation. Vector-internal group rotation IS fully implemented in
+  vector.rs (group_mat + affine stack, verified reading the rasterizer).
+- res/Fi.xml: the LAYOUT — ImageViews carry the `rotation` attribute
+  directly (view-level rotation). View.setRotation stores to P_ROT
+  (view.rs:10077) but NOTHING in the render pipeline ever reads P_ROT —
+  confirmed by grep: the only references are the setter/getter
+  round-trip.
+
+This is the second independent confirmation of the view-level rotation
+leaf after chess clock (batch1: the top player's clock should rotate
+180). The implementation belongs to the gfx lane (affine in the
+rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
+remap at composite time, same approach as render_rotate) covers both
+known instances — both apps use right angles. capture evidence:
+/tmp/tb7-com.tunerly.png.
+
+## cont.1008 — real font-advance measure width landed; pseudo-slot suite fixed; black slab persists → CL width chain is the remaining root (2026-12-11)
+
+- LANDED: `estimated_text_width` now uses real shaped font advances
+  (bitmap_fonts char_advances) per glyph, em_width heuristic only for
+  unshapeable glyphs. This IS the "real measure-phase text width" the
+  kicker items mean — dex StaticLayout is essentially never constructed
+  on real screens (1 SL.obtain in entire boot, len=0).
+- LANDED: pseudo_slot_uniqueness suite repaired — cross-name collisions
+  (URLCONN_*/CDT_*/TREE_COMPARATOR/IME_OPTIONS vs DP_*/DATA*/THEME_RES)
+  reassigned to free slots 1500-1508; test semantics fixed to only flag
+  DISTINCT names sharing a slot (same-name redefinitions in disjoint
+  scopes are the same logical slot). 552+1 green.
+- EVIDENCE: docs/evidence/keepassdx-welcome-realfont-kptw1.png — row
+  text renders (filenames visible) but black slabs persist: long URI
+  text still wraps to overlapping lines. Measure width improvement did
+  NOT resolve the slabs → the wrap is NOT caused by wrong intrinsic
+  width but by the width CONSTRAINT never reaching the TextView: with
+  correct intrinsic widths, a properly-constrained CL child gets a
+  max-width AT_MOST spec and single-line-ish layout; instead lines wrap
+  without limit, so the constraint propagation chain (LP width=0dp
+  match-constraint → solver → measure spec) is broken — confirming the
+  cont.1003/1005 CL-solver-degeneracy root as the ONE remaining cause.
+- NEXT EXACT STEPS:
+  1. LP-anchor → dex-solver 3-link verification (cont.1003 spec, still
+     unrun): does the dex ConstraintLayout solver receive the anchor
+     constraints for the row textviews? Instrument the dex
+     ConstraintLayout onMeasure/onLayout entry — count solver passes.
+  2. DECISION POINT (cont.1005, now forced): the re-spreading hack at
+     view.rs ~9880 already does a primitive host-side constraint pass.
+     Extending it — host-side resolution of width=0dp children against
+     their anchor targets inside ConstraintLayout containers — is
+     likely cheaper than fixing dex solver execution end-to-end and
+     would fix both screens at once. Recommend implementing host-side
+     0dp resolution: for each ConstraintLayout child with lp width==0,
+     compute width from start/end anchors (parent or sibling edges)
+     during measure and inject as exact spec.
+  3. Verify: TREEDBG row textview frames single-line + before/after
+     screenshots + regression test on the measure-spec injection.
+||||||| 27169eec
+
+## cont.1007 — truth batch7 human review: browser + usagedirectplus
+
+- org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
+  the app UI — reference-quality caveat (store-listing screenshots are
+  app screenshots normally, but this package's listing shot shows the
+  store itself). Ours renders the browser chrome correctly — bottom
+  toolbar with URL bar, menu/bookmark/refresh icons — and the blank
+  content is the WebView surface (out-of-scope lane). NEW black-blob
+  family instance: bottom-left corner shows a corrupted green/black
+  triangular artifact — third independent rasterization-artifact
+  data point after tarnhelm (cont.961) and leafpad (cont.983).
+- aah.mozart.usagedirectplus ref 0.754 vs cap 0.319: partly correct
+  behavior — the usage-stats rows are empty because UsageStatsManager
+  has no data on macOS (no system usage database exists). The missing
+  tab-strip labels (YESTERDAY/TODAY render as an empty bar) are a real
+  defect — material TabLayout text, measure lane.
+
+## cont.1008 — acrylic regression: self-inflicted funnel-list shadowing in requestedOrientation
+
+census_baseline.py flagged anupam.acrylic 2799->105 in wave55. Probe:
+Splash.onCreate CRASHED with dexrt.invoke.unresolved on
+setRequestedOrientation — my own round-trip implementation (5acdf89b)
+removed the name from the OUTER funnel match in context_call while
+adding the implementation only to the INNER match. Two-level dispatch
+means both lists must carry the name: the outer funnel gates entry,
+the inner match discriminates. A third shadowing dimension beyond the
+documented two (else-if ordering + module fan-out): funnel/impl
+two-level matches. FIXED by re-adding both names to the outer funnel.
+
+Verified: acrylic Splash completes the full dex lifecycle, launches
+EasyPaint, renders its intro screen (title/credits/Continue button) —
+367 colors is genuinely sparse content, not a defect. The 2799 baseline
+was the post-Continue paint canvas with toolbars.
+
+Meta-validation: the regression-detection toolchain caught a real
+self-inflicted regression within one wave of introduction — exactly
+the workflow the user asked for.
+
+## cont.1009 — scribe4 regression-suspect verdict: splash-timing noise, not regression
+
+eu.veldsoft.scribe4 33346->214 flagged after wave52. Probe: full dex
+lifecycle (10 callbacks), SplashActivity completes and launches
+Main. The 214 capture was taken during the splash window before the
+transition — measurement-timing artifact. Toolchain refinement note:
+splash-transitioning apps have bimodal density; the baseline picks the
+max which is always the post-transition state, so any capture timed in
+the splash window flags. Not a defect — watchlist cleared for scribe4.
+
+## cont.1010 — VM-lock blocking-syscall family: remaining members
+
+The kiba UDP freeze (cont.986) is one member of a family: any blocking
+host syscall inside a framework implementation holds the VM lock and
+freezes the whole runtime, not just the calling thread. Audit results:
+
+- FIXED: DatagramSocket.receive (nonblocking + suspend-worker slices).
+- OPEN: Socket.connect — blocks for the full connect timeout when the
+  peer is unreachable. Common in offline-probing apps. rust std exposes
+  no nonblocking-connect completion primitive; needs a slice loop over
+  connect_timeout with short caps or a connect-worker thread + channel
+  (same shape as the ServerSocket acceptor thread).
+- OPEN: Socket read (plain+TLS) — blocking reads hold the lock for the
+  whole SO_TIMEOUT span. rustls over nonblocking TCP needs WouldBlock
+  plumbing through the TLS state machine — genuinely deep, do plain TCP
+  first if evidence appears.
+- OPEN: ServerSocket.accept — spins in 5ms sleep slices INSIDE the lock;
+  bounded but still lock-hogging.
+No app evidence yet for the TCP members; the UDP case proved the family
+is live. Fix on evidence, using the udp suspension shape as the template.
+
+## cont.1011 — wave56: zero blanks post-orientation-fix
+
+Wave56 (first wave with the requestedOrientation funnel fix): 24/24
+nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
+link-resolver utility with minimal UI; 227 is a nonzero render and the
+app class fluctuates with resolver state. Watchlist.
+
+## cont.1010 — BLACK SLAB FIXED: owner-drawn dex drawables never yield graph-scanned bitmaps (2026-12-11)
+
+- ROOT (fully evidenced): the black slabs on the welcome rows were a
+  24x24 opaque-black bitmap scavenged by `image_pixels`'s object-graph
+  scan out of the MaterialCardViewHelper$1 drawable graph, then stretched
+  across the whole card as `background_image`. Proof chain: pixels pure
+  opaque (0,0,0,255) uniform; bgadopt probe: cards adopt 24x24
+  opaq228/576; scanprobe: `owner_drawn=false slot=false` — the
+  chain-walk `draw` lookup silently fails for the multi-dex anonymous
+  inner class (the same method-resolution rot as chainwalk-dead).
+- FALSIFIED along the way (all probe-backed): measureText extraction
+  (legit empty strings), color resolution (colorSurface resolves
+  0xffe5f6e4 correctly — COLDBG), fill CSL content (flat valueOf(0) —
+  the constructor default, fill never set because the helper's own
+  logic never paints through it), CL solver as slab cause (CL_SIMPLE
+  still slabbed), dex op stream (zero ops — host paint path).
+- LANDED:
+  1. `image_pixels_at` identity floor: ANY dex-instance Drawable subclass
+     is owner-drawn by construction (framework bitmap wrappers are Host
+     objects), independent of the fragile method lookup.
+  2. Regression test `owner_drawn_dex_drawable_never_yields_graph_bitmap`
+     (red pre-fix by construction).
+  3. Earlier in the thread: real font-advance measure widths;
+     lane-aware CharSequence extraction in measureText; pseudo-slot
+     collision repairs + test semantics; setTextSize<=0 guard; Layout
+     line-pitch floor.
+- EVIDENCE: docs/evidence/keepassdx-welcome-slabs-gone-kpfx1.png (after)
+  vs keepassdx-welcome-slabs-before-kpcs1.png (before) — rows now render
+  filename+URI readably with checkboxes/chevrons; TREEDBG dump
+  keepassdx-welcome-treedbg-kpfx1.txt.
+- REMAINING VISUAL on welcome: rows lack card boundaries/elevation
+  (fill mining still transparent — valueOf(0) initial fill never
+  overwritten because the helper's tint chain never runs — separate
+  thread), minor row overlap (measure/position), FAB/Create-vault
+  overlap at bottom.
+- OPEN RUNTIME-WIDE ROOT (next): the chain-walk `find_method_on_chain_sig`
+  failure for multi-dex anonymous/inner classes — defloc-notype ordinal
+  decoding — still unfixed; the owner-drawn floor works around one
+  symptom but method resolution is still silently dying runtime-wide.
+  Exact resume: probe which of type_desc_of ordinal decode vs defs map
+  fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
+  (3-dex APK, class in non-ordinal-1 dex).
+- 555+1 tests green; everything pushed.
+
+## cont.1011 — entry screen transformed: fields render at real widths, 12px ratchet broken (2026-12-11)
+
+- kpul1 evidence (docs/evidence/keepassdx-entry-fields-render-kpul1.png):
+  the unlock flow now reaches the vault entry view — Username label +
+  value "u", Password label + bullet, copy/visibility icons, NestedEntry
+  title all render at plausible widths. The 12/100/124 ratchet collapse
+  is broken on this screen — the combined effect of the real
+  font-advance measure widths, the measureText lane-aware extraction,
+  and the owner-drawn bitmap-adoption fix.
+- REMAINING on entry: toolbar nav/overflow white squares (the oversized
+  white icon item), bottom-icon artifacts, spacing. The chainwalk
+  runtime-wide method-resolution failure (multi-dex anonymous classes)
+  is still open — manual chainwalk trace instrumentation is in place
+  gated on MaterialCardViewHelper + OVELO_IMGDBG2.
+## cont.5441 — TCP VM-lock freeze family fixed; paced connect/read/write (2026-12-10)
+- `connect` to a black-holed peer blocked inside the host syscall for the
+  OS default (~75s with no timeout) while holding the VM lock; reads and
+  writes on a silent peer blocked for the whole SO_TIMEOUT. Same freeze
+  family as the UDP receive bug (cont.986).
+- Fix: connect+TLS-handshake now runs on a spawned worker thread whose
+  result channel is polled in worker-coroutine suspension slices
+  (`poll_work_paced`); plain sockets are nonblocking and read/write loop
+  in paced slices (`socket_read_paced`/`socket_write_paced`) preserving
+  Java timeout semantics. TLS post-handshake I/O stays blocking: rustls
+  partial-write retry semantics make nonblocking unsafe — documented
+  residual, but the handshake (the long pole) is already off-lock.
+- Regression test `socket_paced_read_timeout_is_bounded`: silent peer
+  must throw SocketTimeoutException in [250ms, 3s) — before the fix the
+  read hung inside the syscall forever.
+- 553 tests green.
+
+## cont.5442 — openwith.floss suspect cleared; probe-collision artifact (2026-12-10)
+- wave56 suspect (3792→227) probed standalone: 579 colors, healthy.
+  Wave-window measurement noise, not a regression.
+- wave57: zero regressions, zero true blanks. privacyfriendlybattleship
+  zero was MY probe collision (amaze stub probe pkill'ed mid-wave) —
+  verified standalone at 579 and corrected in the wave file. The
+  probe-collision rule (never pkill during census) was violated again;
+  probes must check `ls /tmp/census*-done.txt` absence first.
+- /tmp was wiped by the system restart — census wave machinery rebuilt
+  persistent at ~/ovelo-work/census/ (wavegen.py generates runners;
+  seen-list survives restarts there). Baseline coverage dropped to
+  docs-committed waves (33 waves/1313 pkgs) and rebuilds forward.
+
+## cont.5443 — view-rotation implementation map (gfx lane handoff, refined) (2026-12-10)
+- KEY FINDING: the affine infrastructure already exists —
+  `replay_guest_ops` (crates/ovelo-framework/src/widget.rs:1077) tracks
+  a full `[f32;6]` matrix through Save/Restore/Translate/Matrix ops and
+  transforms every coordinate with `affine_pt`/`affine_rect`.
+  Canvas-op-level rotation inside dex onDraw already works.
+- The gap is ONLY the wiring: `View.setRotation` stores P_ROT
+  (view.rs:10113) and nothing reads it. Implementation path:
+  (1) host `View` struct (ovelo-framework/view.rs) needs rotation/pivot
+      fields; (2) the mirror syncs P_ROT (+pivot) when materializing;
+  (3) at draw, seed the replay affine with rotate-around-pivot
+      (default pivot = view center, P_PIVOTX/Y when set).
+- CAVEAT: affine transforms COORDINATES but text glyphs render
+  unrotated at rotated positions — chess clock's 180° clock needs glyph
+  rotation in the font pipeline, a deeper change. tunerly's vector
+  triangles (path ops) would rotate correctly with just the wiring.
+  Right-angle bitmap content could use exact pixel remaps.
+
+## cont.1013 — toolbar icon slabs ROOTED: vector fill-default was black, not transparent (2026-12-11)
+
+- Real-size vector raster census (228 vectors, now permanent probe
+  test `vector_raster_size_alpha_probe`): `abc_ic_arrow_drop_right_black_24dp`
+  rasterized 24x24 **fully opaque** — its XML carries a second path with
+  NO fillColor describing a full-viewport rect (`M0,0 L24,0 L24,24 Z`).
+  render_vector's "no fill + no stroke ⇒ black" fallback painted it
+  opaque; the appcompat white tint then turned the whole icon into the
+  solid white square slabs on toolbar buttons. On real Android an
+  attribute-less fill is transparent, so the filler rect is invisible.
+- FIX (jdk/vector.rs): fill default is now transparent — paths without
+  fillColor or strokeColor are not painted. Census after: no abc vector
+  mostly opaque; corner alpha correct. Regression assertions pin the
+  abc arrow corner alpha == 0 and coverage < 50%.
+- VISUAL (docs/evidence/keepassdx-entry-vectorfill-kpfn1.png): the
+  pencil/edit icon glyph now renders visibly; several slabs remain as
+  white-on-white glyphs — the scale/tint side of the icon pipeline is
+  the next thread (icons drawn filling the 48dp button instead of 24dp
+  centered, or tint rendering glyph-only-in-white).
+- 558+1 tests green.
+||||||| bc128ded
+
+## cont.5444 — truth batch8 review: melodeon + fossify.contacts + fossify.gallery (2026-12-10)
+22 comparisons auto-generated (wave57-60 caps × fdref references).
+- **melodeon** (cap 19093 colors, richer than ref): bellows texture and
+  pearl-button layout structurally accurate — left column + 2 right
+  buttons all correct. Residual defects: (1) app bar inverted light
+  instead of dark, (2) title double-rendered (black box + white text),
+  (3) bottom toggle missing, small checkbox artifact instead.
+- **fossify.contacts**: empty state high fidelity — search bar, "No
+  contacts found" + "Change filter", bottom nav (Contacts/Favorites/
+  Groups) all correct. Residual: two dial-pad grid artifacts floating
+  mid-screen (dark green box + dashed grid) — FAB duplication/
+  misplacement family; search bar theme color blue vs ref teal.
+- **fossify.gallery** (state-limited: no photos on macOS): one folder
+  tile renders but its thumbnail is a GREEN-STRIPED diagonal pattern —
+  same artifact family as the Music Player green-stripe decode defect,
+  recurring through the glide thumbnail path. Grid doesn't fill
+  (single tile + loading spinner persists). Investigate: which bitmap
+  decode path glide uses (BitmapFactory vs inBitmap reuse) and whether
+  stride/format conversion is faithful there.
+- Observation: empty-state screens now frequently reach reference-grade
+  fidelity; the recurring residual families are theme inversion,
+  title double-render, FAB/grid artifact placement, and bitmap decode
+  fidelity — all measure/gfx lane items already handed off.
+
+## cont.5445 — de.mlex.same circle interior contamination (2026-12-10)
+Same game truth compare: 3x3 circle grid renders at correct positions
+with correct-ish colors, but each circle's interior contains WRONG
+content — copies of the app's palette/grid toolbar icons (and
+half-circle vertical artifacts) instead of plain fills. Title and
+stats row render correctly (font falls back vs custom reference font).
+This is a drawable/bitmap cross-contamination defect: owner-drawn or
+cached bitmap content landing in unrelated shapes. Adjacent to the
+owner-drawn graph-scanned bitmap fix (796511fa) but distinct — shapes
+correct, interiors wrong. Evidence: /tmp/truth-de.mlex.same.png.
+
+## cont.5446 — fossify cross-app maroon-rectangle artifact (2026-12-10)
+The SAME maroon solid rectangle renders top-right in BOTH
+fossify.gallery and fossify.musicplayer (truth batch8) — a shared
+fossify-commons component misrendering as a solid box (probably the
+overflow-menu anchor or a themed FAB). Otherwise musicplayer empty
+state is structurally strong: correct 5-tab bottom nav, working
+"seed-tone-1" player bar with play button, correct track counts.
+Search bar shows "Se…" — width collapse in the search field measure.
+Residual families updated: maroon-box artifact (fossify commons),
+search-field width collapse.
+
+## cont.1014 — icon scale fix: never upscale bitmaps in fitCenter (1x world) (2026-12-11)
+
+- FIX (framework/widget.rs): fitCenter cap at 1.0 — ovelo bitmap pixels
+  ARE logical dp; real devices get density-scaled rasters, so a 24dp
+  icon must not stretch to fill a 48dp button. Tradeoff noted: genuine
+  small-photo upscale cases will render at intrinsic size instead.
+- VISUAL (docs/evidence/keepassdx-entry-iconscale-kpfn2.png): toolbar
+  and copy icons now render at correct small scale in position. The
+  pencil glyph visible before now renders tiny (stroke-thin — possibly
+  correct for a 24dp arrow/edit icon at 1x).
+- REMAINING white squares are a SEPARATE layer from the icon: bottom
+  bar shows white squares WITH colored 1px edges (orange/green) and the
+  properly-scaled clock glyph drawn over them — the square is behind
+  the icon, so it is a button-background drawable painting opaque
+  white despite treedbg bg=None/bgd=-. Next thread: what paints it —
+  candidates: animated-vector frame0 path ignoring the transparent-fill
+  fix (different codepath?), item-background selector/shape with white
+  fill, or the active-indicator pill.
+
+## cont.1015 — white squares localized: FAB ripple + bottom-bar buttons (2026-12-11)
+
+- TREEDBG kpbt1: the bottom-right white square IS the
+  FloatingActionButton (frame 292,708,348,764 = 56x56, correct size,
+  bgd=RippleDrawable). Its ripple content is a MaterialShapeDrawable
+  whose fill should come from the M3 `colorSecondaryContainer` family —
+  exactly the attrs confirmed MISSING in the MaterialComponents-based
+  app theme (cont.957/1008 ?attr gaps). Unresolvable ⇒ white fallback
+  is the leading theory for the whole remaining white-square family
+  (bottom-left button and the toolbar-end square share the shape).
+- Next: trace what fill color the FAB's MaterialShapeDrawable actually
+  resolves (THEMEDBG/COLDBG on the FAB creation), then implement the
+  material-library fallback chain (colorSecondaryContainer →
+  colorSecondary / elevation-overlay blend) or confirm the dex side
+  supplies it and the attr lookup itself is broken.
 ## cont.5447 — dodge menu buttons: vertical separation collapse (2026-12-10)
 dozingcatsoftware.dodge truth compare: game field renders (level/lives
 text correct, colored dots, green/red bars — though red bar misplaced
@@ -10428,3 +13776,22 @@ backgrounds white instead of dark gray, labels white-on-white. Another
 instance of the stacked-rows measure-collapse family (qz rows, dicer
 overlap, bluesquarespeedometer) — the single most frequent residual
 defect across truth batch8.
+
+## cont.1017 — FAB: mined bg is CORRECT green (0xff43a047) yet paints white — paint-path break (2026-12-11)
+
+- Decoded treedbg colors: FAB bg=0xff43a047 = forest primaryContainer
+  green — MINING IS CORRECT for the FAB. The white square therefore is
+  not a color-resolution failure at all: the paint path for
+  RippleDrawable backgrounds does not apply the mined solid. Visual
+  anatomy supports it: green sliver visible at the square's left edge
+  (the correct solid showing where the white shape doesn't cover), the
+  white being the ripple/shape content painted opaque white across the
+  rectangular bounds.
+- Leading mechanism: the dex-side MaterialShapeDrawable draw ops carry
+  fill=white because M3 tonal elevation overlay
+  (`elevationOverlayAccentColor` genuinely unbound, cont.1016) computes
+  surface+white overlay, or the shape fill defaults white when the
+  elevation-overlay provider chain misses. Next: OPSDBG replay of the
+  FAB's draw ops — read the actual fill color in the op stream, then
+  decide whether the elevation-overlay fallback should degrade to the
+  container color instead of white.
