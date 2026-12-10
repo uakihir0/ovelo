@@ -2694,6 +2694,26 @@ mod intrinsic_tests {
     }
 
     #[test]
+    #[test]
+    fn keepass_menu_doc_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for mid in [0x7f0e000fu32, 0x7f0e0000] {
+            eprintln!("[menudoc] {mid:#x} name={:?}", res.resource_name(mid));
+            if let Some(els) = res.document(mid) {
+                eprintln!("[menudoc] {mid:#x} elements={}", els.len());
+                for e in els.iter() {
+                    let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("[menudoc]   d{} {} {}", e.depth, e.name, attrs.join(" ").chars().take(200).collect::<String>());
+                }
+            } else {
+                eprintln!("[menudoc] {mid:#x} NO DOCUMENT");
+            }
+        }
+    }
+
     fn keepass_named_res_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
