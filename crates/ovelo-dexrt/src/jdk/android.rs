@@ -15620,21 +15620,53 @@ fn context_call(
                     }
                     _ => vec![],
                 };
+                // Sticky contract: a registration whose filter matches
+                // a retained sticky broadcast answers that intent (not
+                // null). The query applies with a NULL receiver too —
+                // `registerReceiver(null, filter)` is the documented
+                // idiom for reading the sticky battery intent
+                // (reservator died reading its extras in onCreate).
                 let mut sticky_hit = V::Ref(0);
-
-
+                for a in &actions {
+                    if let Some(si) = vm.sticky_broadcasts.get(a).copied() {
+                        sticky_hit = si;
+                        break;
+                    }
+                    // The system itself sticky-broadcasts BATTERY_CHANGED
+                    // independent of any app — synthesize the plausible
+                    // plugged-in-and-charging state of a desktop host.
+                    if a == "android.intent.action.BATTERY_CHANGED" {
+                        let bi = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                        if let V::Ref(bh) = bi {
+                            let act = jstr(vm, "android.intent.action.BATTERY_CHANGED");
+                            pseudo_set(vm, bh, P_ACTION, act);
+                            for (k, v) in [
+                                ("status", 2),   // BATTERY_STATUS_CHARGING
+                                ("plugged", 1),  // BATTERY_PLUGGED_AC
+                                ("level", 100),
+                                ("scale", 100),
+                                ("health", 2),   // BATTERY_HEALTH_GOOD
+                                ("voltage", 5000),
+                                ("temperature", 300),
+                                ("present", 1),
+                            ] {
+                                let key = jstr(vm, k);
+                                intent_map_put(vm, bh, key, V::I32(v));
+                            }
+                            let tech = jstr(vm, "Li-ion");
+                            let key = jstr(vm, "technology");
+                            intent_map_put(vm, bh, key, tech);
+                        }
+                        vm.sticky_broadcasts.insert(a.clone(), bi);
+                        sticky_hit = bi;
+                        break;
+                    }
+                }
                 if let (Some(V::Ref(ctx)), Some(r)) = (args.first().copied(), receiver) {
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                     vm.broadcast_receivers.push((r, ctx, actions.clone()));
-                    // Sticky contract: a registration whose filter matches
-                    // a retained sticky broadcast answers that intent (not
-                    // null) and the receiver fires immediately with it.
-                    for a in &actions {
-                        if let Some(si) = vm.sticky_broadcasts.get(a).copied() {
-                            sticky_hit = si;
-                            let _ = vm.call_virtual(r, "onReceive", &[V::Ref(ctx), si]);
-                            break;
-                        }
+                    if sticky_hit != V::Ref(0) {
+                        let _ = vm.call_virtual(r, "onReceive", &[V::Ref(ctx), sticky_hit]);
                     }
                 }
                 Some(Some(sticky_hit))
