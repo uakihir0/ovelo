@@ -5630,6 +5630,26 @@ pub(crate) fn call(
             }).unwrap_or(V::I64(0)))),
             _ => None,
         }
+    } else if class == "Landroid/net/nsd/NsdManager;" {
+        // mDNS discovery — the listener contract is honest about the
+        // empty case: discovery legitimately yields nothing when no
+        // services of the type answer, and this runtime performs no
+        // multicast scan. Listeners are registered, never fired.
+        match name {
+            "discoverServices" | "stopServiceDiscovery" | "registerService"
+            | "unregisterService" | "resolveService" => Some(None),
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/net/nsd/NsdServiceInfo;" {
+        match name {
+            "<init>" => Some(None),
+            n if n.starts_with("set") => Some(None),
+            "getServiceName" | "getServiceType" => Some(Some(jstr(vm, ""))),
+            "getPort" => Some(Some(V::I32(0))),
+            "getHost" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/PackageManager$ComponentInfoFlags;"
         || class == "Landroid/content/pm/PackageManager$ApplicationInfoFlags;"
     {

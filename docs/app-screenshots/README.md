@@ -398,3 +398,6 @@ bisected instead of rediscovered.
 | `org.wikipedia` | 2026-12-10 | `7069811c` | dense 38240 colors (assets/org.wikipedia-wave158-7069811c.png) |
 | `io.gitlab.listentogether` | 2026-12-10 | `7069811c` | dense 1572 colors (assets/io.gitlab.listentogether-wave158-7069811c.png) |
 | `com.oF2pks.jquarks` | 2026-12-10 | `7069811c` | dense 1538 colors (assets/com.oF2pks.jquarks-wave158-7069811c.png) |
+| `xyz.cmcdaniel.localcrop` | 2026-12-10 | `cdf9c08f` | dense 1477 colors (assets/xyz.cmcdaniel.localcrop-wave159-cdf9c08f.png) |
+| `com.yeapguy.volumescroll` | 2026-12-10 | `cdf9c08f` | dense 1435 colors (assets/com.yeapguy.volumescroll-wave159-cdf9c08f.png) |
+| `com.dede.android_eggs` | 2026-12-10 | `cdf9c08f` | dense 1094 colors (assets/com.dede.android_eggs-wave159-cdf9c08f.png) |

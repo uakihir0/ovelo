@@ -1,0 +1,24 @@
+com.heimdall.app 722
+net.nitratine.priceperunit 603
+xyz.cmcdaniel.localcrop 1477
+cz.mendelu.xmarik.train_manager 592 wizard-unlocked
+de.drmaxnix.birthdaycountdown 750
+com.dede.android_eggs 1094
+com.yeapguy.volumescroll 1435
+com.lithium.leona.openstud 579
+com.gpgapp 565
+com.gtp.showapicturetoyourfriend 298
+com.nic.roam 292
+org.libreoffice.impressremote 467
+com.app.dailylog 440
+de.sudoq 268
+org.jpi59.ethicnotes 972
+fr.pierre.randogpx 201
+info.aario.mywifipasswords 417
+org.freedombox.freedombox 699 wizard-unlocked
+com.jeffliu.balancetheball 262
+it.trenirt 503
+org.strawberryforum.pollywog 758
+uk.co.busydoingnothing.prevo 262
+com.secuso.torchlight2 755
+it.danieleverducci.lunatracker 514
