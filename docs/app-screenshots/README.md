@@ -146,3 +146,9 @@ bisected instead of rediscovered.
 | `x653.bullseye` | 2026-12-09 | `dbc160a8` | dense 9490 colors (assets/x653.bullseye-wave74-dbc160a8.png) |
 | `com.kingalexgilbert.kingpost` | 2026-12-09 | `dbc160a8` | dense 4087 colors (assets/com.kingalexgilbert.kingpost-wave74-dbc160a8.png) |
 | `com.quaap.dodatheexploda` | 2026-12-09 | `dbc160a8` | dense 4034 colors (assets/com.quaap.dodatheexploda-wave74-dbc160a8.png) |
+| `com.qralarm.app` | 2026-12-09 | `92ea79d7` | dense 734 colors (assets/com.qralarm.app-wave75-92ea79d7.png) |
+| `org.sensors2.osc` | 2026-12-09 | `92ea79d7` | dense 684 colors (assets/org.sensors2.osc-wave75-92ea79d7.png) |
+| `org.asafonov.spass` | 2026-12-09 | `92ea79d7` | dense 642 colors (assets/org.asafonov.spass-wave75-92ea79d7.png) |
+| `com.anysoftkeyboard.languagepack.indonesian` | 2026-12-09 | `832e2d8d` | dense 3935 colors (assets/com.anysoftkeyboard.languagepack.indonesian-wave76-832e2d8d.png) |
+| `com.cityzen.cityzen` | 2026-12-09 | `832e2d8d` | dense 3477 colors (assets/com.cityzen.cityzen-wave76-832e2d8d.png) |
+| `io.github.kennethchoinfosec.haven` | 2026-12-09 | `832e2d8d` | dense 1404 colors (assets/io.github.kennethchoinfosec.haven-wave76-832e2d8d.png) |

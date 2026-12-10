@@ -14360,3 +14360,14 @@ TextDirectionHeuristics fix — FIRSTSTRONG NPEs 143 -> 0, colors 107 -> 232.
   buttons before/after; if center becomes f57c00-family the fix is verified.
 - Probes pinned as permanent tests: entry_copy_button_attr_probe,
   copy_button_style_probe, tint_color_res_probe (570+1 green).
+||||||| 6d7dfe75
+
+cont.5460: wave74 truth batch — noice renders title-only blank (compose-depth, sound library rows absent); concealmobile renders dark background only (content never materializes — suspect compose or network-gated dashboard, needs 40s probe). gpstest.osmdroid shows correct first-run "Measure accuracy" dialog structure (state difference vs reference, not a defect).
+
+cont.5461: wave74 low-density static triage — guessthatpokemon (107) and paperknifeplus (107) are heavy compose (compose-depth lane); wagebit/chromalauncher/concealmobile are classic-view pure-dex (compose strings=0) rendering near-blank: IN-LANE suspects queued for post-wave probes. bullseye renders rich functional dart-scoring UI (keypad, HOME/AWAY panels, dartboard bitmap).
+
+cont.5462: waves70-73 truth batch — vectorcamera renders all camera-control chrome accurately (black preview = no camera hardware on mac, correct); opentracks stuck on splash tagline at 15s (splash-progression timing suspect, needs 40s probe); chess clock confirms P_ROT leaf still open (top clock upright vs reference 180°-rotated, control icons in center bar mostly missing — only one faint icon).
+
+cont.5463: wave75 zero/blank verification — okcagent loads native ARM64 libs (libbugsnag-ndk.so, 1746 exports) and dies in JNI native execution (out-of-scope native lane). autodnd: no crash — main thread likely stuck scanning 2155 installed packages in onCreate (performance leaf). concealmobile is a WebView app (5 WebView refs, dark blank = webview content, deep area). chromalauncher: EmojiCompat font-provider RuntimeException recorded. ReflectionFactoryImpl CNFE is CORRECT behavior (class genuinely absent from dex — real Android throws too; kotlin clinit catches it). wagebit root-caused: guest.setTextColor.not_text hard error killed onCreate — setText already repairs constructor-binding artifacts; setTextColor/setTextSize now degrade to pseudo-authoritative sync instead of erroring (fixed, verification pending).
+
+cont.5464: waves75-76 truth batch — spass near-reference empty state (maze vector logo, dark navy theme, row positions all correct; reference differs only by user-data items). qralarm: correct theme/typography but empty-state text overlaps the title area (vertical positioning leaf — measurement lane), FAB missing, "Full-screen display is not allowed" system-notice banner is an environment artifact.
