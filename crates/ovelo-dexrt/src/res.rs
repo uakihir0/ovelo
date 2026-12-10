@@ -1989,6 +1989,28 @@ mod chain_probe {
     }
 
     #[test]
+    fn toolbaraction_layout_probe() {
+        // cont.1039: which layouts reference the bottom-bar icon drawables
+        // and what tint attrs do those ImageViews carry?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let targets = ["2131230953", "2131231029", "2131231026"];
+        for id in 0x7f0c0000u32..0x7f0e0000 {
+            let Some(els) = res.document(id) else { continue };
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                let joined = attrs.join(" ");
+                if targets.iter().any(|t| joined.contains(t)) {
+                    eprintln!("== {id:#x} <{}>: {}", e.name, joined);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn bottomnav_xml_probe() {
         // cont.1039: does the bottom navigation view carry itemIconTint(List)?
         let home = std::env::var("HOME").unwrap();

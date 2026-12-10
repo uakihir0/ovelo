@@ -14819,3 +14819,16 @@ cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instructi
   view's style attrs — whichever lane it is, implement that. Also note:
   contentlane already shows several ImageViews correctly dark via
   menu_icon_tints — the lane works where menus actually drive icons.
+- cont.1039 ToolbarAction icon provenance: list icon 2131230953 inflated
+  in layout 0x7f0c0064 AppCompatImageView with style=KeepassDXStyle.
+  Icon.Entry (0x7f12013c, tint=dark ref) — should already resolve via
+  the ctor/xml-style lane. Clock icon 2131231029 in layout 0x7f0c00db
+  plain ImageView with NO style/tint — its real tint must come from dex
+  code (setImageTintList — lane now implemented — or setColorFilter on
+  the drawable). NEXT EXACT STEP: IMGDBG2 probe correlating the exact
+  bottom-bar handles post-kpfn20: check xtint values for src I32(
+  2131230953/2131231029) — if the first resolves dark but renders light,
+  the defect is downstream of tint resolution entirely (scale/alpha);
+  if None, the xml-style lane misses because these ToolbarAction child
+  views are created through the custom-view inflation path that drops
+  attrs (same keys=[] family as the row buttons).
