@@ -14875,6 +14875,53 @@ cont.5476 etb.filemanager leaf — attachBaseContext/onCreate die with instructi
 
 cont.5477 etb.filemanager root cause SOLVED — getContextImpl unwrap loop `while (c instanceof ContextWrapper) c = c.getBaseContext()` span forever because the host getBaseContext fallback returned the RECEIVER ITSELF when no P_CONTEXT pseudo was set (fw_singleton Application objects are minted bare). Real semantics: the unwrap terminates because ContextImpl extends Context directly, never ContextWrapper. Two-part fix: (1) host_supers registers Landroid/app/ContextImpl -> Landroid/content/Context only; (2) getBaseContext never returns self — falls back to the ContextImpl singleton. Regression test context_impl_is_not_a_context_wrapper locks the invariant. This pattern (context unwrap loop) is a standard java/kotlin idiom — every app using it was exposed to the spin: catalog-wide fix.
 ||||||| 15df59c8
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
+- cont.1040 measure-degeneracy breakthrough evidence (kpraw.log):
+  translations are ZERO everywhere — the off-screen menu positions are
+  genuine layout positions, not animation offsets. Temporal pattern:
+  menus start CORRECT (x right-aligned at 360) for the first ~4000
+  treedbg lines, then transition to DEGENERATE (right-aligned at 720)
+  mid-probe and stick. Degenerate-state tree anatomy (line 10196+):
+  MaterialToolbar frame correct (0,0,360,64) yet children positioned in
+  a 720-wide coordinate space: title MaterialTextView (143,19,455,45),
+  spacer View at x=455, ActionMenuView (360,32,720,96). Simultaneously
+  the content ConstraintLayout degenerates narrow: MaterialCardView
+  width 124 instead of ~328. Both symptoms = width-space confusion in
+  the SAME pass family (the 2x physical/logical unit leak signature),
+  but MEASDBG previously proved root specs constant logical 360x780 —
+  so the 720-unit leak enters INSIDE the guest measure chain, not at
+  the root. Probeable candidates: (a) a child measure spec constructed
+  guest-side from DisplayMetrics widthPixels (which lane? widthPixels
+  serves vm.window_size logical — but the 411x891 FALLBACK lane at
+  view.rs:29191-29202 could fire if window_size not yet set, and 411
+  dp x 2x density... no — 720 literally); (b) fitsSystemWindows/inset
+  math in the decor chain; (c) NestedScrollView/CL child measure spec
+  construction degeneracy (same family as the URI overlap). NEXT EXACT
+  STEP: grep how MeasureSpec.getSize/makeMeasureSpec are implemented
+  host-side — a broken getSize bit-mask (e.g. failing to mask mode
+  bits, or sign extension) would corrupt EVERY child spec in exactly
+  this intermittent way — verify the bit math first, it is the cheapest
+  common-root candidate and testable in a unit test without a probe.
+||||||| 1bbe38a7
+- cont.1039 CLOSURE on bottom-bar icons: the white clock is CORRECT-BY-
+  DESIGN — layout 0x7f0c00db shows the clock ImageView centered inside
+  an OtpProgressView circular progress ring, where white is the correct
+  production color. The actual defect there is the OTP progress RING
+  rendering nearly invisible (custom dex-drawn view color/tint lane —
+  separate family). Bottom-bar icon tint thread is therefore CLOSED:
+  list icon verified dark (kpfn21), clock correct as-is.
+  New thread opened: OtpProgressView/progress-ring tint — check how
+  custom view progress colors resolve (theme attr colorControlActivated
+  or progressTint family).
 
 cont.5478 gson record-probe leaf SOLVED — builtin_supers flattened reflection exceptions directly under Exception, skipping ReflectiveOperationException. gson's RecordSupportedHelper clinit probe catches ReflectiveOperationException, so the intentional NoSuchMethodException propagated UNCAUGHT and killed the gson clinit — breaking gson reflection catalog-wide (jsonlist wave90 evidence). Restructured to the real Java chain; regression test in lib.rs. Also wave90 logscan first harvest: 8/24 apps with exception signatures — the new census logging pipeline works. Other leaves recorded: XmlBlock class.missing in icon-pack loaders (survivable, app catches), IonLauncher org.json serialized-object structure mismatch (deep), mightyalarmclock Context.getDataDir null receiver, debitum NavHostFragment (fragment lane).
 ||||||| 3b554361

@@ -1992,6 +1992,7 @@ impl GuestUi {
                 *n += 1;
                 let Some(info) = vm.dex_view(h) else { return };
                 let fr = vm.dex_view_frame(h);
+                let raw = ovelo_dexrt::dbg_view_frame_parts(vm, h);
                 let bgd = match ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
                     Some(V::Ref(dh)) if dh != 0 => {
                         let dcls = ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh));
@@ -2009,11 +2010,12 @@ impl GuestUi {
                     _ => "-".to_string(),
                 };
                 eprintln!(
-                    "[treedbg]{}h{h} {} vis={} frame={:?} text={:?} bg={:?} bgd={}",
+                    "[treedbg]{}h{h} {} vis={} frame={:?} raw={:?} text={:?} bg={:?} bgd={}",
                     " ".repeat(depth.min(40)),
                     info.desc,
                     info.visible as u8,
                     fr,
+                    raw,
                     info.text.as_ref().map(|t| t.chars().take(16).collect::<String>()),
                     info.bg_color,
                     bgd,
