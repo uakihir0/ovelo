@@ -14987,3 +14987,5 @@ cont.5483 object-zero-lump audit COMPLETE — swept all jdk modules for object-r
 
 cont.5484 AppWidgetHost family SOLVED — launcher/widget-host apps subclassing AppWidgetHost (LaunchAppWidgetHost) called inherited startListening/stopListening through subclass-typed receivers; the invoke was unresolved because no host arms existed for the framework class. Added no-op arms + allocateAppWidgetId. Verified empirically: launchtime application onCreate now proceeds to database open (was: instant death). Next leaf in that chain: Style.readPrefs null receiver.
 ||||||| b2ef4afe
+
+cont.5485 WebSettings.getUserAgentString null leaf SOLVED — kotlin callers annotate it non-null (`getUserAgentString(...) must not be null` platform-type check, datranslator wave96). Now answers the desktop UA string with set/get round-tripping through pseudo state. nextcloudservices ClassCastException documented: check-cast to LifecycleOwner in EmojiCompatInitializer — androidx-lifecycle lane evidence.

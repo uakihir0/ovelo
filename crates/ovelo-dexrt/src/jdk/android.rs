@@ -2615,6 +2615,31 @@ pub(crate) fn call(
                 vm,
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.193 Safari/537.36",
             ))),
+            // Instance getter — kotlin callers annotate it non-null and
+            // crash on the platform type when null answers (datranslator
+            // wave96). Real WebSettings always carry a UA string.
+            "getUserAgentString" => Some(Some(
+                match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, P_UA_STRING),
+                    _ => None,
+                }
+                .unwrap_or_else(|| {
+                        jstr(
+                            vm,
+                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.193 Safari/537.36",
+                        )
+                    }),
+            )),
+            "setUserAgentString" => {
+                if let (Some(V::Ref(this)), Some(ua)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if matches!(ua, V::Ref(h) if h != 0) {
+                        pseudo_set(vm, this, P_UA_STRING, ua);
+                    }
+                }
+                Some(None)
+            }
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/webkit/CookieManager;" {
@@ -22707,6 +22732,7 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 5053;
 pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
+const P_UA_STRING: u32 = u32::MAX - 943;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     if activity == 0 {
