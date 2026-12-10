@@ -502,3 +502,6 @@ bisected instead of rediscovered.
 | `com.example.booklistingapk` | 2026-12-10 | `23bfd8287` | dense 56456 colors (assets/com.example.booklistingapk-wave190-23bfd8287.png) |
 | `com.sbv.linkdroid` | 2026-12-10 | `23bfd8287` | dense 2575 colors (assets/com.sbv.linkdroid-wave190-23bfd8287.png) |
 | `de.pritcloud.appstow` | 2026-12-10 | `23bfd8287` | dense 1451 colors (assets/de.pritcloud.appstow-wave190-23bfd8287.png) |
+| `io.github.double77x.radioscout` | 2026-12-10 | `4ac83c7db` | dense 2965 colors (assets/io.github.double77x.radioscout-wave191-4ac83c7db.png) |
+| `app.xcy7e.contextium` | 2026-12-10 | `4ac83c7db` | dense 1835 colors (assets/app.xcy7e.contextium-wave191-4ac83c7db.png) |
+| `com.al.countforme` | 2026-12-10 | `4ac83c7db` | dense 1282 colors (assets/com.al.countforme-wave191-4ac83c7db.png) |

@@ -1906,6 +1906,22 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             );
             Some(None)
         }
+        "drawPoint" => {
+            // (x, y, Paint): a dot the stroke width wide — same shape the
+            // plural array path emits per point.
+            let p = ps(vm, args);
+            rec(
+                vm,
+                this,
+                CanvasOp::Circle {
+                    cx: flt(arg(args, 1)),
+                    cy: flt(arg(args, 2)),
+                    r: (p.stroke_w / 2.0).max(0.5),
+                    paint: p,
+                },
+            );
+            Some(None)
+        }
         "drawLine" => {
             let p = ps(vm, args);
             rec(

@@ -4079,7 +4079,11 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
                 "os.arch" => "aarch64",
                 "os.version" => "ovelo",
                 "user.home" | "user.dir" => "/data/local/ovelo",
-                "user.name" | "http.agent" => "ovelo",
+                "user.name" => "ovelo",
+                // AOSP shape — apps parse the parenthesized platform
+                // comment out of the agent string (mosmetro's Randomizer
+                // crashed substringing our shapeless value).
+                "http.agent" => "Dalvik/2.1.0 (Linux; U; Android 15; ovelo Build/UP1A.231005.007)",
                 "java.vendor" => "The Android Project",
                 "java.version" => "17",
                 // Android identity — gdx's SharedLibraryLoader picks the
