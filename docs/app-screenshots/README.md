@@ -493,3 +493,6 @@ bisected instead of rediscovered.
 | `ar.kevinroberts.nicotind` | 2026-12-10 | `f456bcd8b` | dense 17639 colors (assets/ar.kevinroberts.nicotind-wave187-f456bcd8b.png) |
 | `de.cyberit.wasgeht` | 2026-12-10 | `f456bcd8b` | dense 2470 colors (assets/de.cyberit.wasgeht-wave187-f456bcd8b.png) |
 | `io.jozo.prayerbook` | 2026-12-10 | `f456bcd8b` | dense 1970 colors (assets/io.jozo.prayerbook-wave187-f456bcd8b.png) |
+| `io.github.kennethchoinfosec.haven` | 2026-12-10 | `43773460d` | dense 1515 colors (assets/io.github.kennethchoinfosec.haven-wave188-43773460d.png) |
+| `com.tripperdee.salmontracker` | 2026-12-10 | `43773460d` | dense 1479 colors (assets/com.tripperdee.salmontracker-wave188-43773460d.png) |
+| `uscartools.USTravelConverter` | 2026-12-10 | `43773460d` | dense 1318 colors (assets/uscartools.USTravelConverter-wave188-43773460d.png) |
