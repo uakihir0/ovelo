@@ -426,3 +426,6 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.languagepack.arabic` | 2026-12-10 | `bfee369f` | dense 4992 colors (assets/com.anysoftkeyboard.languagepack.arabic-wave167-bfee369f.png) |
 | `com.anysoftkeyboard.languagepack.indonesian` | 2026-12-10 | `bfee369f` | dense 3767 colors (assets/com.anysoftkeyboard.languagepack.indonesian-wave167-bfee369f.png) |
 | `art.tessell.editor` | 2026-12-10 | `bfee369f` | dense 1605 colors (assets/art.tessell.editor-wave167-bfee369f.png) |
+| `eu.roggstar.luigithehunter.dsaassistent` | 2026-12-10 | `fc156c6d` | dense 840 colors (assets/eu.roggstar.luigithehunter.dsaassistent-wave168-fc156c6d.png) |
+| `net.sourceforge.dibdib.android.dib2qm` | 2026-12-10 | `fc156c6d` | dense 691 colors (assets/net.sourceforge.dibdib.android.dib2qm-wave168-fc156c6d.png) |
+| `org.secuso.privacyfriendlysketching` | 2026-12-10 | `fc156c6d` | dense 643 colors (assets/org.secuso.privacyfriendlysketching-wave168-fc156c6d.png) |

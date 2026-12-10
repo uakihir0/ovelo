@@ -1,0 +1,24 @@
+com.bytesforge.linkasanote 211
+me.hackerchick.sharetoinputstick 642 wizard-unlocked
+de.schliweb.bluesharpbendingapp 245
+app.scratchpad.launcher 228
+eu.roggstar.luigithehunter.dsaassistent 840
+com.owncloud.android 542
+com.smouldering_durtles.wk 283 wizard-unlocked
+de.koelle.christian.trickytripper 537
+net.bitplane.android.microphone 592
+com.github.samotari.paynoway 215
+org.secuso.privacyfriendlysketching 643
+io.gitlab.danielrparks.vibrato 466
+net.sourceforge.dibdib.android.dib2qm 691
+de.bahnvorhersage.app 1295 wizard-unlocked
+com.jim.sharetocomputer 391 wizard-unlocked
+org.woheller69.omweather 373
+com.notecryptpro 271
+de.live.gdev.cherrymusic 212
+app.simple.felicity 209
+com.nima.mymood 193
+nl.hansdezwart.bgclock 401
+com.github.dfa.diaspora_android 221
+org.proninyaroslav.opencomicvine 240
+com.gt610.lunadial 493
