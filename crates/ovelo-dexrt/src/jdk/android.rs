@@ -5021,6 +5021,17 @@ pub(crate) fn call(
             "getDrawable" | "getIcon" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/bluetooth/BluetoothManager;" {
+        // The system-service wrapper — its adapter is the same enabled
+        // idle adapter the static factory path mints.
+        match name {
+            "getAdapter" => Some(Some(host(
+                vm,
+                "Landroid/bluetooth/BluetoothAdapter;",
+                HostState::Empty,
+            ))),
+            _ => Some(None),
+        }
     } else if class == "Landroid/bluetooth/BluetoothAdapter;" {
         // BluetoothAdapter — the desktop host typically has bluetooth
         // but the runtime has no radio integration; answer as an
@@ -18549,7 +18560,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "canRequestPackageInstalls"
             | "hasSigningCertificate"
             | "isSafeMode"
+            | "isAutoRevokeWhitelisted"
             | "getSyntheticAppDetailsActivityEnabled" => Some(Some(V::I32(0))),
+            // Settings-ui label for the background-permission prompt —
+            // the exact string is cosmetic; apps display it verbatim.
+            "getBackgroundPermissionOptionLabel" => Some(Some(jstr(vm, "Allow all the time"))),
             "getComponentEnabledSetting" | "getApplicationEnabledSetting" => Some(Some(V::I32(1))),
             "getPreferredActivities" | "getInstallReason" => Some(Some(V::I32(0))),
             _ => Some(None),
