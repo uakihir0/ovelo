@@ -21623,3 +21623,10 @@ hashing — the correct semantic for a representation-equality test).
   store package (com.pcinpact.*) around the post-delivery window, or diff
   coroutine-resumption counts before/after delivery.
 
+## cont.1602 — network lane fully exonerated (byte-identical)
+
+- Offline curl with the app's exact UA returns the identical 595392-byte
+  HTML page — the runtime's fetch is byte-faithful. The HTML parse (jsoup or
+  similar), store write, or loader-notify lane inside dex-land is definitively
+  where articles die. All network hypotheses closed for pcinpact.
+
