@@ -19230,3 +19230,26 @@ steady-state performance defect for compose apps — every compose app
 paying a permanent ~1-core tax leaves no interpreter capacity for
 actual work (k9 never idles = canonical sweep timeouts; compose apps
 feel glacial even with the fairness quantum).
+
+## cont.1534 — GROUND TRUTH: real libra FAB is a BLACK filled circle — R-fill confirmed
+
+production-libra-issues-light-fdroid.png (f-droid screenshot, committed):
+the real FAB paints a solid BLACK/near-black circle with white +. ovelo's
+faint ghost is a genuine defect. Resolution math: colorSecondary is
+unbound in the appcompat-only theme chain (cont.1533) — yet the real
+device paints black. Deduction: material components' runtime resolves the
+missing attr through a fallback — most plausibly the selector's DEFAULT
+item (colorOnSurface @ full-opacity black in light themes) or the material
+library default color; the exact AOSP/lib mechanism: material
+ThemeEnforcement/ResourceInterference fallback — needs one read of the
+material lib source for certainty, but the observable target state is
+unambiguous: near-black fill. FIX DESIGN (general): in the color-selector
+resolution lane, when the positive-state item's attr color fails to
+resolve, fall through to the stateless default item and resolve ITS color
+(with attr hop + framework-attr fallback chain) — colorOnSurface in
+appcompat-missing case must land on the material default black. Implement
++ verify: pixel should go (245,245,245) → near-black at FAB center; then
+regression-pin offline (libra selector chain resolves to a dark color).
+All infrastructure already landed: FAB style shadow, themed-style tint arm,
+selector xml resolution, ripple content descent. 661 green. Banked;
+pushed; context critical.
