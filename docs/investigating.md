@@ -18712,3 +18712,13 @@ Implemented the AOSP adapter contract: a Callable whose call() runs the
 runnable and answers the fixed result — the host object carries both
 halves and "call" dispatches through virtual invocation. trellowidget:
 stubs →0, uncaught 0, dispatch completes.
+
+## cont.1419 TaskStackBuilder chain
+
+create/addNextIntent(WithParentStack)/getPendingIntent were stubbed
+(fallasleep). Implemented the back-stack contract adapted to the
+runtime's single-window model: the builder keeps the last-added intent
+(the back-stack top the user lands on), getPendingIntent mints a proper
+activity-kind PendingIntent through the existing machinery so send()
+fires it, and startActivities fires through the same delivery path.
+fallasleep: stubs →0, uncaught 0, dispatch completes.
