@@ -21486,3 +21486,11 @@ Regression suspect cleared: reprobe renders 2559 content colors (above
 the historical best), zero uncaught, dispatch done. The wave-zero was a
 cold-boot timing artifact — the app is heavy and the 15s window is
 marginal for it. No code regression.
+
+## cont.1479 SurfaceHolder.getSurfaceFrame null — paintroid conversion
+
+paintroid's DrawingSurface.surfaceChanged kotlin-null-checks the frame
+rect and died in the surface callback chain. AOSP never returns null;
+implemented as the owner view's frame-sized rect (same derivation
+lockCanvas uses). Verified: zero uncaught, full drawing UI — canvas,
+brush seekbar, color swatch, bottom toolbar — renders.

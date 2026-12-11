@@ -8753,7 +8753,27 @@ pub(crate) fn call(
             } else if name == "isCreating" {
                 Some(Some(V::I32(0)))
             } else if name == "getSurfaceFrame" {
-                Some(Some(V::Ref(0)))
+                // AOSP hands out the surface's rect — null is never legal
+                // (kotlin callers intrinsically null-check it and die, e.g.
+                // paintroid's DrawingSurface.surfaceChanged). Sized to the
+                // owner view's frame, same derivation lockCanvas uses.
+                let owner = match pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => 0,
+                };
+                let (mut sw, mut sh) = if owner != 0 {
+                    frame_size(vm, owner)
+                } else {
+                    (0, 0)
+                };
+                if sw <= 0 || sh <= 0 {
+                    (sw, sh) = (360, 640);
+                }
+                let rect = host(vm, "Landroid/graphics/Rect;", HostState::Empty);
+                if let V::Ref(rh) = rect {
+                    crate::jdk::android::rect_write(vm, rh, 0, 0, sw, sh);
+                }
+                Some(Some(rect))
             } else {
                 Some(None)
             }
