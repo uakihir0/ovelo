@@ -6708,6 +6708,32 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/widget/Checkable;",
             "Landroid/widget/Button;",
             "Landroid/widget/TextView;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        // AOSP: ToggleButton extends CompoundButton; StackView extends
+        // AdapterViewAnimator; androidx NestedScrollView extends
+        // FrameLayout — systematic edge audit after the ViewAnimator
+        // family whack-a-mole (cont.1389).
+        "Landroid/widget/ToggleButton;" => &[
+            "Landroid/widget/CompoundButton;",
+            "Landroid/widget/Checkable;",
+            "Landroid/widget/Button;",
+            "Landroid/widget/TextView;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/StackView;" => &[
+            "Landroid/widget/AdapterViewAnimator;",
+            "Landroid/widget/AdapterView;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroidx/core/widget/NestedScrollView;" => &[
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
             OBJ,
         ],
         "Landroid/widget/ProgressBar;" => &["Landroid/view/View;", OBJ],
@@ -6723,24 +6749,28 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroid/widget/AbsListView;" => &[
             "Landroid/widget/AdapterView;",
             "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
             OBJ,
         ],
         "Landroid/widget/ListView;" | "Landroid/widget/GridView;" => &[
             "Landroid/widget/AbsListView;",
             "Landroid/widget/AdapterView;",
             "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
             OBJ,
         ],
         "Landroid/widget/AdapterView;" => &["Landroid/view/ViewGroup;", "Landroid/view/View;", OBJ],
         "Landroid/widget/Spinner;" | "Landroid/widget/AbsSpinner;" => &[
             "Landroid/widget/AdapterView;",
             "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
             OBJ,
         ],
         "Landroid/widget/Gallery;" => &[
             "Landroid/widget/AbsSpinner;",
             "Landroid/widget/AdapterView;",
             "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
             OBJ,
         ],
         // Interface inheritance: ListAdapter/SpinnerAdapter extend Adapter —
