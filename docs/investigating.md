@@ -21354,3 +21354,19 @@ tests green.
 - Suite green 667 after fixing concurrent-session breakage (key_hash test
   call sites + stale typeface-null test updated to the never-null contract).
 
+## cont.1589 — popup marker persists AFTER in-tree attach (ordering inversion)
+
+- Re-probe after the clearing fix: h39 STILL skipped in h57's groupLayout with
+  P_POPUP_ROOT set — the marker is (re)applied AFTER the in-tree attach clears
+  it, so the ordering is inverted: the view is attached into h57 FIRST and the
+  window-popup marking lands later (or is re-applied every pass).
+- Open question for next session: does the dex really wm.addView the copyright
+  panel (making the in-tree attach the foreign/ovelo-invented one — possibly a
+  bridged host addView lane mirroring the window root into the content tree),
+  or does the app genuinely dual-attach? Probe: OVELO_VTDBG + OVELO_VIEWDBG
+  joint run, diff the ordering of `wm.addView h39` vs `attach_at h39 <- h57`.
+  If the wm.addView is real and the in-tree attach is foreign, the fix inverts:
+  the in-tree attach must be REFUSED for window-rooted views (or the window
+  root must win and detach it), NOT the popup marker cleared.
+- All work pushed; suite 667 green.
+
