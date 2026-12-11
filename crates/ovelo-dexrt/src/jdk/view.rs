@@ -10609,7 +10609,8 @@ pub(crate) fn call(
                 let r = r?;
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
-                        "[viewdbg] builtin measure h{this} onMeasure={:?} meas={}x{} spec={ws_raw:x}/{hs_raw:x}",
+                        "[viewdbg] builtin measure h{this} {} onMeasure={:?} meas={}x{} spec={ws_raw:x}/{hs_raw:x}",
+                        crate::jdk::class_of(vm, V::Ref(this)),
                         r.is_some(),
                         pint(vm, this, P_MEAS_W) & 0x00FF_FFFF,
                         pint(vm, this, P_MEAS_H) & 0x00FF_FFFF,
