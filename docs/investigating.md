@@ -20358,3 +20358,31 @@ first: currently it does not). Evidence artifacts: /tmp/libimg5.log
 ordering dump (key lines banked here). All probe instrumentation is
 in-tree compile-gated. 664 green; pushed; context critical — the next
 session can implement directly from this entry without any re-probing.
+
+## cont.1562 — final synthesis: ordering contradiction localized to one question
+
+Facts established beyond doubt this session: (1) the FAB paints
+correctly (teal, right rect, alpha 1) and the write reaches the surface;
+(2) every frame ends with h1105's 245 cover painting AFTER the FAB —
+the FAB is invisible purely due to intra-frame ordering; (3) h1105 is
+the ONLY dex view with that bg (treedbg); (4) group draw order is
+bg→ops→children, children in insertion order, insertion follows
+info.children dex order. The contradiction: if the FAB were a later
+sibling of h1105 in the CoordinatorLayout (dex-typical order), it would
+paint after the cover and be visible. Therefore one of these must hold:
+(a) the FAB is NOT materialized into the Coordinator's host children at
+its dex position — it attaches somewhere earlier (its dex parent h1507
+RelativeLayout may not materialize as a GuestView::Group, forcing the
+FAB into a wrong branch — CHECK FIRST: does h1507 materialize as a
+group? one viewdbg grep); (b) h1105 paints a SECOND time after children
+via an ancestor's custom_ops replay (the Coordinator's capture contains
+a full 245 cover + the "+" at scaled dex coords — this also explains the
+"+" position mismatch exactly). For (b) the fix is capture content
+correctness: a group capture must not re-record children that are
+host-rendered, or must record them in z-order with proper clipping —
+complex. For (a) the fix is the positional insertion from cont.1561 —
+moderate. DISCRIMINATOR (one probe): OVELO_PAINTDBG=1 — the group draw
+ops print shows origin+size of every op-replaying group; if a big group
+replays ops containing RECT(0,0,360,724-ish) AFTER the FAB branch, it's
+(b); if no such replay exists, it's (a). All instrumentation committed;
+664 green; pushed; context exhausted — resume directly at this probe.
