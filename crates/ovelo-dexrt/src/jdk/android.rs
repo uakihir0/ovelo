@@ -25131,7 +25131,20 @@ fn graphics_call(
             Some(bitmap_decode(vm, &bytes))
         }
         ("Landroid/media/ThumbnailUtils;", "createAudioThumbnail" | "createVideoThumbnail") => {
-            let path = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            // API30 added the File-based overload — resolve either input
+            // shape to the filesystem path (string paths directly, File
+            // objects through their Path state).
+            let first = args.first().copied().unwrap_or(V::Ref(0));
+            let path = sv(vm, first).unwrap_or_else(|| match first {
+                V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Path(p),
+                        ..
+                    }) => p.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            });
             let bytes = std::fs::read(io::fspath(vm, &path)).unwrap_or_default();
             Some(match audio_embedded_image(&bytes) {
                 Some(img) => bitmap_decode(vm, &img),
