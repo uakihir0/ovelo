@@ -11600,6 +11600,20 @@ fn ringtone_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 HostState::StrBuf(format!("content://settings/system/{kind}")),
             )))
         }
+        // AOSP: with nothing user-configured, the ACTUAL default is the
+        // system default sound uri — same resolution as getDefaultUri.
+        "getActualDefaultRingtoneUri" => {
+            let kind = match args.get(1).copied() {
+                Some(V::I32(2)) => "notification_sound",
+                Some(V::I32(4)) => "alarm_alert",
+                _ => "ringtone",
+            };
+            Some(Some(host(
+                vm,
+                "Landroid/net/Uri;",
+                HostState::StrBuf(format!("content://settings/system/{kind}")),
+            )))
+        }
         "getRingtone" => Some(Some(host(vm, "Landroid/media/Ringtone;", HostState::Empty))),
         "play" | "stop" if class == "Landroid/media/Ringtone;" => Some(None),
         "isPlaying" if class == "Landroid/media/Ringtone;" => Some(Some(V::I32(0))),
