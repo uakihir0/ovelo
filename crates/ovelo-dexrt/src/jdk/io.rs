@@ -10864,7 +10864,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     None
 }
 
-fn replace_host_state(vm: &mut Vm, this: V, class: &str, state: HostState) {
+pub(crate) fn replace_host_state(vm: &mut Vm, this: V, class: &str, state: HostState) {
     let V::Ref(this) = this else { return };
     let (ci, d, fs) = match vm.heap.get(this) {
         Some(Obj::Host {

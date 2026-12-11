@@ -21215,3 +21215,16 @@ check whether h57/h39 LinearLayouts are dex-laid-out (P_LAYOUT_DONE)
 or host-fallback; the stacking math lives in whichever owns them.
 This is a fresh thread independent of the width fix. Banked; 667
 green; pushed; context exhausted.
+
+## cont.1463 openFileInput/openFileOutput honest file backing — arity fixed
+
+Context.openFileInput minted an empty stream unconditionally — AOSP
+throws FileNotFoundException for absent files, and versioned-cache apps
+depend on catching exactly that to regenerate. An empty stream instead
+EOF'd the first primitive read and crashed arity's onCreate. Both paths
+now open real backing files under the app-private store (MODE_APPEND
+honored). Verified: arity boots past cache regeneration, compiles its
+example expressions, renders the full calculator UI (expression display,
+example list with ln(e^100)/e^(i*pi)/sqrt(pi)/complex forms, numeric
+keypad). Residual: onPrepareOptionsMenu findItem miss (menu inflation
+adjacency) and result-column layout questions remain open.

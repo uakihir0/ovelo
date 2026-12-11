@@ -17869,16 +17869,65 @@ fn context_call(
             Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
         }
         "fileList" | "databaseList" => Some(Some(arr(vm, STRING, vec![]))),
-        "openFileInput" => Some(Some(host(
-            vm,
-            "Ljava/io/FileInputStream;",
-            HostState::Empty,
-        ))),
-        "openFileOutput" => Some(Some(host(
-            vm,
-            "Ljava/io/FileOutputStream;",
-            HostState::Empty,
-        ))),
+        "openFileInput" => {
+            // AOSP contract: the app-private file either opens for real
+            // or FileNotFoundException — never an empty stream. Guests
+            // catch the absence and regenerate versioned caches; an empty
+            // stream instead EOFs their first primitive read and crashes
+            // onCreate (arity's compiled-function cache chain).
+            let name = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let logical = format!("/data/local/ovelo/files/{name}");
+            let path = io::fspath(vm, &logical);
+            match std::fs::File::open(&path) {
+                Ok(f) => {
+                    let fs = host(vm, "Ljava/io/FileInputStream;", HostState::Empty);
+                    if let V::Ref(fh) = fs {
+                        io::replace_host_state(vm, V::Ref(fh), "Ljava/io/FileInputStream;", HostState::File(f));
+                    }
+                    Some(Some(fs))
+                }
+                Err(_) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        &format!("{logical}: open failed"),
+                    ));
+                }
+            }
+        }
+        "openFileOutput" => {
+            // Real backing file — writes must be visible to a later
+            // openFileInput in the same app-private store. MODE_APPEND
+            // (0x8000) appends; every other mode truncates (AOSP).
+            let name = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let mode = args.get(2).copied().map(i32v).unwrap_or(0);
+            let logical = format!("/data/local/ovelo/files/{name}");
+            let path = io::fspath(vm, &logical);
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let append = mode & 0x8000 != 0;
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(!append)
+                .append(append)
+                .open(&path)
+            {
+                Ok(f) => {
+                    let fs = host(vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+                    if let V::Ref(fh) = fs {
+                        io::replace_host_state(vm, V::Ref(fh), "Ljava/io/FileOutputStream;", HostState::File(f));
+                    }
+                    Some(Some(fs))
+                }
+                Err(_) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        &format!("{logical}: open for write failed"),
+                    ));
+                }
+            }
+        }
         "openOrCreateDatabase" => {
             let n = args
                 .iter()
