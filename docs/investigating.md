@@ -18837,3 +18837,19 @@ pcinpact activity layout for the emptyView structure (activity_liste*
 layouts) and check for a white-bg empty placeholder element; verify by
 VIEWDBG what node covers the y56-146 band. Banked; 653 green; pushed;
 context critical.
+
+## cont.1521 — emptyView lane inert for pcinpact; white band still unrooted
+
+activity_liste_articles layout census: SwipeRefreshLayout > LinearLayout >
+(sync-bar TextView style=?attr/2130969963, ListView style=?attr/2130969968)
+— NO emptyView exists in the layout, so update_adapter_empty_state
+(view.rs:5423) is inert. The white band y76-146 sits INSIDE the ListView
+frame (window y76-780) — the list bg paints dark from y146 down but not in
+the top strip. Remaining candidates exhausted cheap static analysis;
+the decisive next probe is a BGDBG/DRAWDBG trace of what paints in that
+band during host compositing — likely the CircleImageView refresh spinner
+backdrop or a host fallback rect. LOWER PRIORITY REASSESSMENT: this is a
+70px white strip in one app's empty state — cosmetic-minor compared with
+the determinism epoch lane and the nav-slot race which affect ALL apps.
+RECOMMENDATION: deprioritize in favor of kicker items (3)/(4). Banked;
+653 green; pushed; context critical.

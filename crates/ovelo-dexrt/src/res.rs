@@ -2448,6 +2448,37 @@ mod chain_probe {
     }
 
     #[test]
+    fn pcinpact_empty_region_probe() {
+        // cont.1521: what covers the empty-list region? dump the main
+        // activity layout hierarchy with bg attrs at every depth.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[pem] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // find the main list activity layout candidates
+        for (id, nm) in res.entry_names.iter() {
+            let l = nm.to_ascii_lowercase();
+            if l.contains("liste") && !l.contains("item") && !l.contains("commentaire") {
+                if let Some(elems) = res.layout_elements(*id) {
+                    if elems.is_empty() { continue; }
+                    eprintln!("[pem] layout {id:#x} {nm} elems={}", elems.len());
+                    for el in elems.iter().take(25) {
+                        let mut bgstr = String::new();
+                        for at in &el.attrs {
+                            if at.name.contains("background") || at.name == "style" {
+                                bgstr.push_str(&format!(" {}={:?}", at.name, at.value));
+                            }
+                        }
+                        eprintln!("[pem]   d{} <{}>{} id?{}", el.depth, el.name, bgstr,
+                            el.attrs.iter().find(|a| a.name=="id").map(|a| format!("{:?}",a.value)).unwrap_or_default());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn pcinpact_row_drawable_probe() {
         // cont.1517: resolve drawable 0x7f0800af (row child TextView bg)
         // offline — is it a white card shape or a theme-referencing drawable?
