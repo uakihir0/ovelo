@@ -16922,6 +16922,8 @@ Re-probed twice (uncaught 0, lifecycle completes): current capture is a black ca
 
 86 hits/wave of `setTextClassifier` stubs: two separate `class == TextClassificationManager` gates existed in the android.rs else-if chain — the early one (getTextClassifier/createTextClassificationSession only) shadowed the later one holding setTextClassifier, which was dead code. Merged into the early gate. Another instance of the three-dimensional shadowing trap.
 
+cont.1362 (2026-12-11): cull attempt falsified + reverted — skipping degenerate-frame ActionMenuItemView children in materialize_dex does NOT remove the (0,20) ghost (kpfn271: orphan tvblit unchanged), proving the orphan is NOT materialized as a child in the regular tree walk — it must enter through a non-child path (root materialization of an overlay/popup root, or direct bridge instantiation). kpfn271 also showed a worse top-left pile (overlapping circle+list glyphs, back arrow missing) — either cold-boot variance or the scan-lane content shift; needs determinism re-verification. KEPT: the drawable-ref guard on the scan lane (prevents cross-item contamination; correct regardless). NEXT on the orphan: it is now certain the painter is outside the dex child-walk — audit the popup/overlay root materialization entries (guest.rs overlay pass — materialize_dex called directly on overlay roots) for menu-view-family roots; the presenter measure-scrap menuview likely registers as a popup root at some point and composites unconditionally. Everything else per cont.1361 plan.
+
 ## cont.1322 File.toURI/toURL null stub FIXED — local-html WebView apps
 
 sanskritbasics crash: NPE `URI.toString` null receiver in onCreate — chain was `File.toURI()` (explicitly answered null) → `.toString()` → `WebView.loadUrl`. Implemented AOSP's RFC2396 percent-encoding `file:///<abspath>` spec (slashes preserved, non-legal chars %-encoded). Verification: uncaught 1→0, lifecycle completes through onPostResume. Remaining gap is the WebView family itself (excluded lane) — the app's whole UI is a local-html WebView, so visual completeness waits on that lane. Catalog-wide for every local-file WebView/loadUrl caller and any consumer of File.toURI.
@@ -16934,3 +16936,4 @@ sanskritbasics crash: NPE `URI.toString` null receiver in onCreate — chain was
 ## cont.1324 URLConnection indexed header accessors implemented
 
 `getHeaderFieldKey(int)`/indexed `getHeaderField(int)` were unresolved (the name-keyed arm only served the String overload). Implemented order-indexed lookup over the stored response header map — out-of-range answers null per the exhausted-enumeration contract.
+

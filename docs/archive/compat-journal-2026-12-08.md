@@ -21967,3 +21967,24 @@ minidns itself now times out cleanly on UDP (the paced-receive path
 is slow but correct) and falls back to TCP — a performance refinement,
 not a correctness block: the app's parallel autoconfig strategies no
 longer depend on it.
+
+## cont.899 — inet_addr_of blocking-DNS hazard removed; gate-suite false alarm (2026-12-11)
+
+The cont.898 UDP fix carried a speculative "last resort" in
+`inet_addr_of`: a synchronous `to_socket_addrs` resolution for
+hostname-typed InetAddress objects. That is a blocking DNS lookup
+executing on the interpreter thread — if it ever fires with a slow or
+unresolvable name the whole VM freezes solid. Removed; numeric-literal
+parsing (the actual UDP fix for minidns's hardcoded 8.8.8.8) is
+retained, and hostname objects resolve through the async TCP connect
+path as before.
+
+Process note: a gate suite observed mid-run with a log that had not
+grown for two minutes plus zero `keydbg] input` lines was misdiagnosed
+as a 12-hour hang (misread file timestamps across the JST midnight
+boundary) and killed — canonical-sweep boots each app with no input at
+all, so zero input lines in its log is expected, and the suite was in
+fact healthy. The suite was restarted with the inet_addr_of fix
+included. Lesson: check wall-clock deltas against the actual current
+time before declaring a hang, and check what the gate script actually
+does before treating missing log lines as evidence.
