@@ -15229,6 +15229,16 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
                 data: 0xde000000,
                 string: None,
             }),
+            // colorBackground: AOSP light-theme default is white
+            // (@android:color/background_light). Without this the raw
+            // attr id flows into Glide/resource loads as a resource id
+            // and aborts startup (tusky MainActivity.onPostCreate,
+            // sweep evidence).
+            0x01010031 => Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xffffffff,
+                string: None,
+            }),
             // homeAsUpIndicator: appcompat binds the abc back arrow in
             // its base themes, but chains that miss it (entry-detail
             // toolbar lane, cont.1210) must still resolve the attr —
