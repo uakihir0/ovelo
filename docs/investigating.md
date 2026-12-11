@@ -17739,3 +17739,18 @@ cont.1432 (2026-12-11): two more eliminations banked. (1) kpdet 3-consecutive de
 cont.1433 (2026-12-11): kpfn315 offline nesting census — ZERO menuview-inside-menuview instances (129 ActionMenuView node mentions across generations but no nesting): the doubly-nested duplicate structure healed with the fragment cascade fix, killing the duplicate-overlap tint theory too. REVISED VARIANCE THEORY (strongest remaining): the pencil bitmap CONTENT itself differs across runs — vector fillColor references (?attr/colorControlNormal family) resolve AT RASTER TIME against whatever theme layer is active; the raster cache key (resid,theme,pkg) is correct-per-key but different generations rasterize under different theme states — some runs bind the dark-resolved raster, some the white — real Android pins themes per-inflation-context, so the variance is ovelo's theme-layer timing at rasterization. NEXT CONCRETE: instrument render_vector fill resolution for the pencil/key resids with an env-gated print of (resid, theme_id, resolved_fill) — two probes, diff the resolved fill values and theme ids across runs — decides whether fill resolution varies and which theme state is wrong. All banked, pushed, 647+31 green.
 
 cont.1434 (2026-12-11): determinism precision-measured. (1) rasterdbg probe (kpfn322): all 177 rasterizations happen under ONE theme (0x7f120153) — theme state does not fragment at raster time within a run; the raster-theme-variance theory weakens. (2) Full-screenshot pixel diff across the kpdet 3-run determinism series: rendering is 99%+ deterministic — diffs are 1250-1710 px (0%) tightly bounded to bbox x59-268 y86-227 — the toolbar-icon + header-icon zone ONLY. The nondeterminism is confined to icon glyph rendering in the toolbar/header, not a global ordering problem. This also means the earlier pencil-pixel census was partly measuring position/content of WHICH glyph, not pure tint. NEXT CONCRETE: crop-compare the diff zone across the three runs side by side — identify exactly which glyph slot varies (pencil/nav/back/key) and whether the variance is glyph-identity (which generation's icon survives) or color-of-same-glyph — the fix diverges completely: glyph-identity variance = generation selection ordering; color variance = the raster fill resolution chain. The crops answer it in one look. All banked, pushed, 647+31 green.
+
+## cont.1369 BIG FISH — custom font pipeline missing entirely (quantified)
+jiofibatterynotifier truthv (same-state rows/layout match structurally): the reference renders
+the app's bundled fonts (res/font/janda_manatee_bubble.ttf — hollow outline, lemon_juice.otf —
+handwriting) while ovelo renders the default face everywhere. Repo-wide grep: ZERO handling of
+res/font, fontFamily attrs, ttf/otf resources — android:fontFamily in xml is silently dropped.
+ovelo-ui has real ttf parsing + rustybuzz shaping + FontSet fallback chain, but (a) no apk font
+loading, (b) no family-name selection — FontSet.font_for picks by char coverage only. Honest
+implementation needs family-keyed face selection in the shaping pipeline plus inflation-time
+fontFamily resolution: multi-hour framework-lane-sized feature, recorded here as the largest
+known catalog-wide visual-fidelity gap. Secondary divergences in the same comparison: spinner
+rows render as filled purple chips instead of transparent+underline+dropdown-arrow (chip is
+theme colorControlActivated-ish — same fallback family as nxbookmarks buttons), outlined
+stroke-style buttons render filled gray, dashed-border drawables (shape xml with dashWidth)
+not rendered.
