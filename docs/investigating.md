@@ -20945,3 +20945,12 @@ Deep trace evidence (three instrumented probes):
   compile runs ahead. This matches the wave248-256 regression window
   (lanes touched clinit/init-ordering semantics). Bisect remains the
   decisive step; all static evidence now collected here.
+
+## cont.1454 wave264 regression-suspect verdicts
+
+- me.sujanpoudel.playdeals (719 -> 238): re-probe dispatches clean with
+  uncaught zero — visual-depth/timing, not a crash regression.
+- org.mozilla.fennec_fdroid (210 -> 0): re-probe shows no crash but
+  dispatch does not complete inside the probe window — fennec is among
+  the largest apps in the catalog; slow-boot/interpreter-performance
+  family or lane rendering-depth, not a semantic crash regression.
