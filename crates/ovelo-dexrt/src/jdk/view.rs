@@ -941,6 +941,13 @@ pub struct DexViewInfo {
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
+    /// The view's background is explicitly owned — a drawable object,
+    /// a resource reference, an XML attribute or a style item — even
+    /// when it resolves to no plain color (ripples, selectors, themed
+    /// attr references). The host must not paint legacy default chrome
+    /// over explicitly-owned backgrounds: a borderless-ripple button is
+    /// transparent at rest by contract (calculator pad, cont.5502).
+    pub bg_specified: bool,
     /// Button corner radius px; `-1` means half-height (stadium), the M3
     /// shapeAppearance cornerSize fraction encoding.
     pub corner_radius: i32,
@@ -3764,6 +3771,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             }
         }
     }
+    let bg_specified = bg_color.is_some()
+        || pseudo_get(vm, h, P_BACKGROUND_DRAWABLE).is_some()
+        || pseudo_get(vm, h, P_BGRES).is_some()
+        || attr_find(vm, h, "background").is_some()
+        || attr_find(vm, h, "backgroundTint").is_some()
+        || match attr_find(vm, h, "style") {
+            Some(V::I32(style)) if style > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
+                .is_some(),
+            _ => false,
+        };
     Some(DexViewInfo {
         desc,
         is_group,
@@ -3772,6 +3792,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         bg_color,
+        bg_specified,
         corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
         bg_image: {

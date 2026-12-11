@@ -1048,15 +1048,16 @@ impl Drawable for Button {
                 self.bg
             }
         });
-        if std::env::var_os("OVELO_BTNDRAW").is_some() {
-            static NBD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-            if NBD.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
-                eprintln!(
-                    "[btndraw] text={:?} viewbg={:?} face={:?}",
-                    self.tv.text, self.tv.view.background, face
-                );
-            }
-        }
+        let face = if self.tv.view.bg_specified {
+            // The dex side owns this background — a ripple, selector or
+            // themed reference — even when it resolves to no host color.
+            // Such faces are transparent at rest by contract; painting
+            // the legacy gray chrome over them inverts the themed ink
+            // contrast (calculator pad, cont.5502).
+            Color::from_srgb8(0, 0, 0, 0)
+        } else {
+            face
+        };
         c.draw_round_rect(
             Rect::new(self.tv.view.left, self.tv.view.top, s.w, s.h),
             self.radius,
@@ -1797,3 +1798,8 @@ mod stroke_probe_tests {
         assert!(count > 100, "ring should paint hundreds of pixels, got {count}");
     }
 }
+        if std::env::var_os("OVELO_BTNDRAW").is_some() {
+            static NBD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if NBD.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
+                    "[btndraw] text={:?} viewbg={:?} face={:?}",
+                    self.tv.text, self.tv.view.background, face
