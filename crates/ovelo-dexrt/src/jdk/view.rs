@@ -19392,8 +19392,16 @@ fn expand_includes(vm: &Vm, elems: &[Element]) -> Vec<Element> {
                         c.depth += el.depth;
                         next.push(c);
                     }
-                    if let Some(id) = el_id(vm, el) {
-                        set_id_attr(&mut next[root_at], id);
+                    // AOSP LayoutInflater.parseInclude: the include's id
+                    // applies only when the included root has NO id of its
+                    // own — the root's explicit id always wins. Stamping
+                    // unconditionally erased the root id databinding's
+                    // generated lookups search for (scrumchatter's toolbar
+                    // binding null, cont.1385).
+                    if el_id(vm, &next[root_at]).is_none() {
+                        if let Some(id) = el_id(vm, el) {
+                            set_id_attr(&mut next[root_at], id);
+                        }
                     }
                     // AOSP LayoutInflater: the <include> tag's other
                     // attrs (layout_*, constraint anchors, visibility…)
