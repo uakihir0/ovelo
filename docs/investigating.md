@@ -18799,3 +18799,20 @@ adapter_row host materialization lane end-to-end (guest.rs:2847 region +
 widget.rs row creation) and find where unbg-ed rows acquire white; the fix
 should make unbg-ed rows transparent so the dark list bg composites
 through. Banked; 653 green; pushed; context critical.
+
+## cont.1519 — correction: rows ARE dex-materialized (TREEDBG blind spot)
+
+guest.rs:2840 materialize_dex handles info.adapter_row explicitly — rows
+ARE dex views materialized through the standard lane; they are absent from
+TREEDBG only because the dump walks the content-resolve root tree and
+adapter rows are not linked in the dex children arrays it traverses
+(host-side attachment). So the white source is back to the row's own
+materialization: row root bg=None (no xml bg) should composite transparent
+over the dark list. The white therefore arises in the HOST compositing of
+the row region — prime suspect: host fallback layout row container or the
+row host view painting opaque-white despite bg=None. NEXT EXACT STEP:
+VIEWDBG probe on pcinpact filtered to adapter rows — print row handles,
+their bg= and alpha — if bg=None yet pixels white, the defect is in host
+draw compositing (painter order / opaque container), if bg=Some(white-ish)
+the defect is dex-side bg mining for rows after all. Banked; context
+critical; 653 green; pushed.
