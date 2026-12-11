@@ -23067,3 +23067,25 @@ findViewById needs the SearchView's INTERNAL child hierarchy
 not carry. Real devices inflate the framework search layout with its
 children. Healing needs framework-widget internal inflation — lane-
 adjacent view-inflation depth. Parked.
+
+## cont.1655 — pie check-cast cascade: class hierarchy facts (offline dex parse)
+
+- Dex class-def facts (single classes.dex): `o0` extends `r0`;
+  `u1` extends Object; `w1` extends java/util/ArrayList;
+  `h0` extends java/util/HashMap; x0/j0/l0/g0/p0 extend Object.
+  w1/h0 are the app's type-specialized collections (the menus list /
+  AppSnapshot). The failing casts are app-internal: objects retrieved
+  from those collections are the wrong runtime class in ovelo's heap —
+  in BOTH directions — so either object CREATION mints the wrong class
+  somewhere (cloning/copy-constructor/reflection lanes are prime
+  suspects: AppSnapshot copy, cache restore, MenuStorage round-trip) or
+  check-cast mis-evaluates. NEXT probes: (a) METHDBG the constructors of
+  o0/u1/r0 during indexing to see which objects are actually minted;
+  (b) inspect how ovelo runs `new`+`<init>` for collection subclass
+  instances — esp. whether host ArrayList/HashMap state for dex
+  subclasses corrupts element identity; (c) if those are clean, add a
+  check-cast DEBUG print of object handle + actual class + target +
+  the assignable() verdict path. Note the interface-list parse in the
+  offline script was garbage (type_list misalignment) — only superclass
+  facts above are trustworthy.
+
