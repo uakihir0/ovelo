@@ -453,7 +453,7 @@ pub(crate) const P_RIGHT: u32 = 0xFFFD_FFE7;
 pub(crate) const P_BOTTOM: u32 = 0xFFFD_FFE6;
 /// Set by the real `layout()` builtin — host size pushes must not
 /// overwrite frames the dex layout pass computed.
-const P_LAYOUT_DONE: u32 = u32::MAX - 5026;
+pub(crate) const P_LAYOUT_DONE: u32 = u32::MAX - 5026;
 /// A host-computed frame was published for a bridged view. Dex
 /// `layout()` ownership stays in P_LAYOUT_DONE, while View.post only
 /// needs to know that some layout pass has completed.

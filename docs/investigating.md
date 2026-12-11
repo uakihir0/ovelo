@@ -20930,3 +20930,25 @@ verify with OVELO_FRAMETRACE=86 — success is a later write of w=40 or
 w=360 replacing the 8. The dex_views gate change is kept (correct in
 itself for non-layout-owned frames). Banked; 667 green; pushed;
 context exhausted.
+
+## cont.1579 — republish loop ACTIVE but publishes stale 8: instance/ordering question is the last inch
+
+After the view_set_frame change-detection fix + provisional gate: the
+publish lane now fires REPEATEDLY for h86 (gate successfully reopened)
+— but every write is still width 8 even though hmeas proves a measure
+with textlen=4 desired=40 happens. Remaining explanations, final two:
+(a) INSTANCE SPLIT — the host view the hmeas probe prints for (the one
+in the compositor tree, measuring 40) is not the same Rc instance the
+publish lane reads from self.views/dex_views (bridge/materialize
+duplication — same class of issue as the libra z-order hunt); (b)
+measure-write ordering — the publish lane reads v.measured before the
+remeasure lands each pass, and something resets measured between passes.
+NEXT EXACT PROBE: print Rc::as_ptr/instance address in BOTH the hmeas
+print and the publish lane for the target handle — one run decides.
+If instance split: the fix is instance unification at materialize time
+(already partially handled by the self.views reuse lane — check why it
+misses this view). All instrumentation committed; the fixes this
+session (positive-only bg sync — libra FAB FIXED and verified, frame
+change-detection, provisional republish gates) are independent general
+wins regardless. Banked; pushed; context exhausted — resume at the
+instance probe.

@@ -2563,7 +2563,7 @@ impl GuestUi {
             // against the content frame's real extent.
             let legacy_content_root = vm.activity_content(activity) == Some(h)
                 && legacy_decor;
-            if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) && !legacy_content_root {
+            if s.w > 0 && s.h > 0 && (!vm.view_dex_layout_done(h) || vm.view_layout_published(h)) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
