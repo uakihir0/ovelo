@@ -511,3 +511,6 @@ bisected instead of rediscovered.
 | `com.santiagorodriguez.countaway` | 2026-12-10 | `0ca101dc5` | dense 6897 colors (assets/com.santiagorodriguez.countaway-wave193-0ca101dc5.png) |
 | `com.gianlu.dnshero` | 2026-12-10 | `0ca101dc5` | dense 913 colors (assets/com.gianlu.dnshero-wave193-0ca101dc5.png) |
 | `com.opensetlist.app` | 2026-12-10 | `0ca101dc5` | dense 820 colors (assets/com.opensetlist.app-wave193-0ca101dc5.png) |
+| `be.knars.netflixtoimdb` | 2026-12-10 | `fba7ea4d9` | dense 20148 colors (assets/be.knars.netflixtoimdb-wave194-fba7ea4d9.png) |
+| `org.billthefarmer.print` | 2026-12-10 | `fba7ea4d9` | dense 752 colors (assets/org.billthefarmer.print-wave194-fba7ea4d9.png) |
+| `org.openhab.habdroid` | 2026-12-10 | `fba7ea4d9` | dense 696 colors (assets/org.openhab.habdroid-wave194-fba7ea4d9.png) |
