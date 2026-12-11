@@ -22139,3 +22139,30 @@ human-deferred.
   interpreter-slow suspension slices make the full iterative resolution
   take minutes. Correct but slow — a real-time-scheduling refinement,
   not a correctness defect.
+
+## cont.903 — canonical-sweep notes FAIL root-caused: parallel-lane rendering change, mixed progress/regression (2026-12-11)
+
+The 21:42 gate run went 11/12 with canonical-sweep FAIL on fossify
+notes: stable `d055c6e8` vs pinned `42a6615e`. Investigation evidence:
+the current render is deterministic (manual capture reproduces the
+same hash), so this is no flake. Visual comparison against the pin:
+
+- Pin: white unthemed app bar, periwinkle content background — the
+  pre-theme-resolution look.
+- Current: GREEN themed app bar (theme resolution improved — the
+  framework attr color work is visible) but the action items render
+  as overlapping corrupted text ("SSearch" over "Search", "GCreate
+  a+new note" over itself) — the icon-only action items (magnifier,
+  plus) are drawing as broken overlapping text glyphs instead of
+  icons.
+
+The change arrived with the parallel lane's `8758b912d` ImageView ctor
+host binding (constructor chains reaching checkAppCompatTheme): the
+theme colors improving is plausibly its benefit, but the action-item
+glyph corruption is a new rendering defect in the same area — the
+icons now draw, but as corrupted text rather than vector content.
+Deferred with evidence (docs/evidence/notes-appbar-overlap-cont903.png)
+for the parallel lane's appbar/ImageView owners — the pin must NOT be
+updated to the corrupt render; the correct resolution is fixing the
+action-item glyph generation, after which the pin needs a deliberate
+themed-vs-unthemed decision.
