@@ -21791,9 +21791,27 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getIdentifier" => {
             // (name, defType, defPackage): look the entry up by name —
             // needed for getIdentifier("drawer_layout", "id", pkg).
-            let name_s = args.get(1).and_then(|a| sv(vm, *a)).unwrap_or_default();
-            let def_type = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_default();
-            let def_pkg = args.get(3).and_then(|a| sv(vm, *a)).unwrap_or_default();
+            let mut name_s = args.get(1).and_then(|a| sv(vm, *a)).unwrap_or_default();
+            let mut def_type = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_default();
+            let mut def_pkg = args.get(3).and_then(|a| sv(vm, *a)).unwrap_or_default();
+            // AOSP parses the qualified forms out of the name itself when
+            // defType/defPackage are null: "package:type/name" and
+            // "type/name" — guests passing "android:id/search_button"
+            // with null qualifiers otherwise never resolve framework ids
+            // (boilr's SearchView button rebind chain).
+            if def_type.is_empty() && def_pkg.is_empty() && name_s.contains(':') {
+                let (pkg_part, rest) = name_s.split_once(':').unwrap();
+                if let Some((ty, nm)) = rest.split_once('/') {
+                    def_pkg = pkg_part.to_string();
+                    def_type = ty.to_string();
+                    name_s = nm.to_string();
+                }
+            } else if def_type.is_empty() && def_pkg.is_empty() {
+                if let Some((ty, nm)) = name_s.split_once('/') {
+                    def_type = ty.to_string();
+                    name_s = nm.to_string();
+                }
+            }
             let hit = if def_pkg == "android" && def_type == "id" && name_s == "action_bar" {
                 0x0102_0052
             } else {

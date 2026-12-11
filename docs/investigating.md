@@ -23023,3 +23023,16 @@ with anki: k9 navigates fine because it uses single-activity
 compose navigation, not the fragment-result machinery anki dies on.
 Next unexplored: the Next button hits server-settings lookup —
 the NIO networking lane boundary.
+
+cont.1482 — boilr SearchView child-hierarchy depth (parked, lane-adjacent):
+mobi.boilr.boilr crashes in onCreateOptionsMenu — null receiver
+ImageView.setImageResource. Chain decoded: menu item actionViewClass
+inflates fine (host-minted shell), then the app does
+getIdentifier("android:id/search_button", null, null) — the qualified-name
+parsing leaf WAS missing and is now fixed (AOSP parses package:type/name
+out of the first arg when the qualifiers are null) — but the downstream
+findViewById needs the SearchView's INTERNAL child hierarchy
+(search_button/search_plate/...), which a host-minted empty shell does
+not carry. Real devices inflate the framework search layout with its
+children. Healing needs framework-widget internal inflation — lane-
+adjacent view-inflation depth. Parked.
