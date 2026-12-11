@@ -559,6 +559,22 @@ pub(crate) fn call(
         objects_static(vm, name, args)?
     } else if class.starts_with("Ljava/util/Optional") {
         optional_call(vm, class, name, args)
+    } else if (class == "Ljava/util/Set;" || class == "Ljava/util/List;") && name == "of" {
+        // Java 9 immutable factories — static interface methods, so the
+        // elements ARE the argument list (no receiver). The host List
+        // state serves both: read-only semantics hold because guests
+        // reach mutation through the instance arms, and an immutable
+        // distinction has not been needed by any consumer so far.
+        Some(Some(host(vm, class, HostState::List(args.to_vec()))))
+    } else if class == "Ljava/util/Map;" && name == "of" {
+        // Map.of(k1, v1, k2, v2, …) — alternating key/value arguments.
+        let mut pairs = Vec::new();
+        let mut i = 0;
+        while i + 1 < args.len() {
+            pairs.push((args[i], args[i + 1]));
+            i += 2;
+        }
+        Some(Some(host(vm, class, HostState::Map(pairs))))
     } else if class == "Ljava/security/SecureRandom;" {
         if name == "generateSeed" {
             // Self-seeding entropy read straight from the OS source — same
