@@ -22599,3 +22599,22 @@ collection storage backend, rust core bindings).
   the FAB (which chain link misses: style resolution / shapeAppearance
   item / cornerSize type) with a targeted WDIST-style eprintln.
 
+## cont.1643 — libra FAB renders TEAL but SQUARE — circle-shape residual confirmed
+
+- Fresh probe (docs/evidence/libra-fab-square-cont1643.png): the app renders
+  correctly overall (Decisions title, gear, empty state) and the FAB is now
+  solid teal with correct + icon — color resolution fully working. Shape
+  residual confirmed: rectangular with tiny rounding, not the material
+  circle. The corner_radius chain misses — either themed_widget_style_in
+  does not resolve the FAB style through the material fallback, or the
+  material FAB style's shapeAppearance item lookup fails (material FABs
+  use shapeAppearanceOverlay en square circle theming — in the material
+  library the FAB style references shapeAppearanceSmallComponent or an
+  overlay with cornerSize 50%). NEXT: trace the extraction inputs for the
+  FAB class — print style id resolution + shapeAppearance/cornerSize item
+  lookups; then either extend the style resolution or mine the
+  cornerSize from the overlay style. NOTE the extraction only reads
+  shapeAppearance, not shapeAppearanceOverlay — material FAB actually
+  encodes the circle in the OVERLAY in newer material versions — check
+  the libra arsc offline for which one carries cornerSize.
+
