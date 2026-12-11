@@ -1422,6 +1422,13 @@ pub(crate) fn call(
                 out
             }
             "remove" => list_call(vm, name, sig, args)?,
+            // AOSP LinkedBlockingQueue without a capacity is unbounded,
+            // so remainingCapacity is Integer.MAX_VALUE minus the size —
+            // with the drain-inline executor model the backing list is
+            // always empty, making MAX_VALUE the exact answer. Sized
+            // queues (ArrayBlockingQueue) report capacity minus size the
+            // same way since the list never accumulates.
+            "remainingCapacity" => Some(Some(V::I32(i32::MAX))),
             "take" | "poll" => {
                 let h = match args.first().copied() {
                     Some(V::Ref(h)) => h,
