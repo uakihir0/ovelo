@@ -6724,7 +6724,7 @@ pub(crate) fn call(
             // `build` mints the ShortcutInfo carrying what was set.
             "<init>" | "setIcon" | "setIntent" | "setIntents" | "setShortLabel" | "setLongLabel"
             | "setDisabledMessage" | "setCategories" | "setActivity" | "setPerson"
-            | "setLongLived" | "setRank" | "setExtras" | "setLocusId"
+            | "setLongLived" | "setRank" | "setExtras" | "setLocusId" | "setId"
             | "setExcludedFromSurfaces" | "setSliceUri" | "setIsConversation" => {
                 if let Some(V::Ref(bh)) = args.first().copied() {
                     if name == "setIntent" || name == "setIntents" {
@@ -6735,6 +6735,14 @@ pub(crate) fn call(
                         if let Some(label) = args.get(1).copied() {
                             pseudo_set(vm, bh, view::P_NOTIF_TITLE, label);
                         }
+                    } else if name == "setRank" {
+                        if let Some(rank) = args.get(1).copied() {
+                            pseudo_set(vm, bh, crate::jdk::P_FLAGS, rank);
+                        }
+                    } else if name == "setId" {
+                        if let Some(id) = args.get(1).copied() {
+                            pseudo_set(vm, bh, crate::jdk::P_DATA2, id);
+                        }
                     }
                 }
                 if name == "<init>" {
@@ -6743,12 +6751,46 @@ pub(crate) fn call(
                     Some(Some(args[0]))
                 }
             }
-            "build" => Some(Some(host(
-                vm,
-                "Landroid/content/pm/ShortcutInfo;",
-                HostState::Empty,
-            ))),
+            "build" => {
+                // The shortcut carries across everything the builder
+                // recorded — AOSP copies builder state verbatim.
+                let info = host(vm, "Landroid/content/pm/ShortcutInfo;", HostState::Empty);
+                if let (Some(V::Ref(bh)), V::Ref(ih)) = (args.first().copied(), info) {
+                    for key in [crate::jdk::P_DATA, crate::jdk::P_DATA2, view::P_NOTIF_TITLE, crate::jdk::P_FLAGS] {
+                        if let Some(v) = pseudo_get(vm, bh, key) {
+                            pseudo_set(vm, ih, key, v);
+                        }
+                    }
+                }
+                Some(Some(info))
+            }
             _ => None,
+        }
+    } else if class == "Landroid/content/pm/ShortcutInfo;" {
+        match name {
+            "getId" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, crate::jdk::P_DATA2).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getShortLabel" | "getLongLabel" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, view::P_NOTIF_TITLE).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getIntent" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, crate::jdk::P_DATA).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getRank" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, crate::jdk::P_FLAGS).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            // Static-info contract: immutable once built — enabled,
+            // not immutable-flagged, no dynamic state.
+            "isEnabled" => Some(Some(V::I32(1))),
+            "isDynamic" | "isPinned" | "isImmutable" | "isDeclaredInManifest" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => return Ok(None),
         }
     } else if class == "Landroid/content/pm/SigningInfo;" {
         // Single-guest runtime: exactly one (synthetic) signer, never
