@@ -22260,3 +22260,37 @@ tasks.org dex contains the machinery. R8 has inlined most of it directly into `W
 CRITICAL METHODOLOGY CORRECTION: METHDBG only traced invokes after entering the virtual/interface receiver-resolution branch. Static and direct invokes were invisible. Therefore the cont.917/tk-r9 claim that `advanceGlobalSnapshot` “never fires even at boot” was an instrumentation artifact, not runtime evidence; the same applies to every negative static-method count (`notifyWrite`, `sendApplyNotifications`, `registerGlobalWriteObserver`). Boot evidence had already contradicted the inference indirectly: composition depends on snapshot application.
 
 dexrt METHDBG is now extended to cover static/direct invokes and full-class filter tokens while preserving plain method-name matching. First corrected boot probe (`/tmp/tk-gsm-static.log`, 105s): `Wrapper_androidKt.setContent` 3×, `SnapshotKt.advanceGlobalSnapshot` 117×, `SnapshotKt.notifyWrite` 117×. The global snapshot write/apply machinery is therefore active at boot. The tasks.org leaf must be re-measured post-tap with the corrected tracer; only the virtual positives/negatives (`performRecompose`, `recordWriteOf`, `invalidate$runtime`) from the earlier rounds remain potentially meaningful, and even those need revalidation in the same corrected chain trace.
+
+## cont.919 — tasks.org detail navigation WORKS on current main; full write→apply→recompose→effect chain traced in one run (2026-12-11)
+
+Corrected-chain probe `/tmp/tk-gsm-tap.log` (tapview `Write report` at 120s, current main including the parallel-lane runtime fixes) closes the long-running detail-navigation leaf empirically. The captured post-tap screen is `docs/evidence/tasks-detail-navigation-2026-12-11.png`: the task detail UI is open with title `Write report`, date rows, priority selectors, list/tags/subtask/reminder rows, and description field.
+
+Single-run chain evidence immediately after the semantic tap:
+
+```
+MainActivityViewModel.setTask
+  → ProduceStateScopeImpl.setValue (new MainActivityViewModel$State)
+  → SnapshotKt.notifyWrite on the GLOBAL snapshot
+  → SendChannel.trySend on the GlobalSnapshotManager channel
+    (receiver h23822, the exact channel captured in the manager's
+    write-observer constructor h23843/classId 4)
+  → SnapshotKt.advanceGlobalSnapshot
+  → Recomposer.performRecompose
+  → composition writes inside controlled snapshots
+  → CompositionImpl.recordWriteOf
+  → a second CompositionImpl performs recomposition
+  → LaunchedEffectImpl.onRemembered
+  → TaskEditViewState produceState writes
+```
+
+Pre/post counts at the tap boundary: `setTask` 0→1, global-manager channel `trySend` 17→17 (continuing write traffic), `performRecompose` 21→20, `recordWriteOf` 88→88, `onRemembered` 200→151. The post-tap ordering, not the raw counts, is the decisive evidence: the write, manager-channel send, global advance, recomposition, effect launch, and detail-state production occur in sequence within a few hundred log lines.
+
+Instrument limitations refined once more: exact implementation-class filters still missed interface-dispatched lambda bodies because the invoke site method reference is the interface (`kotlin/jvm/functions/Function1.invoke`), not the receiver class. METHDBG now also matches full-class filter tokens against the runtime receiver class for virtual/interface invokes. The write observer's own `invoke` therefore still reads zero in this particular log, but the private manager channel receiving Unit sends is stronger evidence that it fired — nothing else owns that channel.
+
+Causality note: this probe was the first tasks.org navigation probe run after the parallel lane's `90864e14f` (instruction budget 20M→100M, explicitly motivated partly by compose gapbuffer SlotWriter cost) and `09bcaca8b` (atomic clinit under quantum preemption). The budget increase is the leading causal candidate for the behavior change — recomposition of this screen is expensive enough that the old cap plausibly killed main-thread activations — but no controlled old-budget negative has been run yet, so this remains inference rather than provenance. Either way, the leaf is no longer reproducible on current main: detail navigation is verified working end-to-end.
+
+## cont.920 — old-budget control FALSIFIES the budget causality hypothesis (2026-12-11)
+
+Controlled rerun of the same tasks.org detail probe with `OVELO_BUDGET=20000000` (the pre-`90864e14f` default) still navigates into the detail editor. The capture `/tmp/tasks-budget20.png` is byte-identical to the positive current-main capture (`fc1e0b5b770cee8871112013194da542`), and OCR passes the detail-marker detector. Therefore the 20M instruction budget is **not** the cause of the behavior change; the cont.919 “leading causal candidate” is rejected. Remaining plausible causes are the other parallel-lane runtime fixes (atomic clinit under quantum preemption is the next candidate) or an earlier misunderstanding of the leaf caused by the instrumentation blind spots. No further causality claim is made without bisection.
+
+A reusable manual regression probe now exists: `tools/tasks-detail-verify.sh` boots tasks.org, semantic-taps the `Write report` row, captures after input completion, and OCR-requires detail-editor markers (`Priority` plus a date/description row). It is intentionally not part of the canonical suite because tasks.org's store is data-dependent.
