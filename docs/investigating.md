@@ -19674,3 +19674,17 @@ two candidate directions; the FAB is ONE cosmetic defect in one app and
 all infrastructure landed en route is independently valuable (7 general
 lanes). Deprioritizing in favor of cross-app queue items; the exact
 state is banked in cont.1536-1542. Switching to RPN measure chain now.
+
+## cont.1543 — wavelines triage: dark canvas is app-faithful, not a defect
+
+wavelines capture: dominant fill (34,34,34) across the whole content
+area = the app's own dark canvas — matches compat.md's existing note.
+The "canvas-black" sweep item is NOT a rendering defect: the wave lines
+themselves are audio-reactive (mic input absent in the probe harness —
+same deferral class as camera previews). No action; removed from the
+sweep-defect list mentally. RPN display measure chain remains the top
+measure-class item (mcdbg probe infrastructure confirmed live: the
+display TextView is measured by a ScrollView parent — mcdbg prints fire;
+next step is extending the print with the actual spec mode/size pairs at
+view.rs:16708 and diffing the chain for the 8px collapse). Banked; all
+pushed; 661 green.
