@@ -23211,3 +23211,75 @@ chain, excluded territory. 414 colors render regardless.
   probes can finish before the indexing chain — always cross-check
   throw counts against whether the chain even ran.
 
+## cont.1660 — pie w1.d() partial disassembly: the method CONSTRUCTS u1 objects while iterating
+
+- Offline dex method scan (script in-place, offsets verified): `w1.d()`
+  iterates the list and constructs NEW `u1` instances inside the method
+  (new-instance Lu1 visible near method start) — it is a converter/copy
+  lane, not a simple filter. The cast failure is on the iterated INPUT
+  items. So both types are created by design and the type separation
+  upstream depends on correct instanceof. NOTE the decode table is
+  approximate — instruction alignment drifts; use only the broad shape.
+  NEXT decisive probe (cheap, high-value): instrument the host
+  check-cast throw site with the OBJECT HANDLE; then in the same run
+  METHDBG-trace `Lu1;`/`Lo0;` constructors and correlate which handles
+  land in the menu list — one probe answers whether the input list
+  wrongly holds u1 (construction mix-up) or rightly holds o0 and the
+  cast direction read is inverted. Disassembly alternative: fix the
+  opcode length table properly (0x35/0x38 if-family, 0x6x invoke
+  counts) — mechanical but an hour.
+
+## cont.1656 — four-app boot sweep: antennapod/binaryeye/owncloud render; phyphox first-run dialog button exists-but-invisible
+
+Boot-smoke sweep of four previously unprobed apps. antennapod: near-
+production rendering (bottom nav five tabs, welcome empty state,
+search chrome). binaryeye: camera black is host-expected; UI chrome
+correct; green splash remnant artifact top-left. owncloud: tab layout
+renders but labels concatenate (measurement-lane adjacent) and content
+empty. phyphox: boots into the first-run warning dialog — but the OK
+button NEVER RENDERS while verifiably existing in the view tree:
+tapview resolves a MaterialButton at frame=220,408,308,456 (nonzero
+measure inside appcompat ButtonBarLayout), taps dispatch, yet nothing
+draws at the position and no dismiss occurs. clickview resolves the
+ButtonBarLayout container instead of the button with hit=false.
+Hypotheses banked: (a) borderless-button accent text color resolves
+transparent/black on the dark dialog surface — theming-lane adjacent;
+(b) draw-pass skip (visibility/alpha/clip) — no per-view draw tracing
+exists yet, which the investigation needs. Secondary findings: phyphox
+invalidates frames continuously with a static dialog up — waitidle's
+generous cap (quiet*10+5000 = 40s for q=3500) starves input scripts on
+churny apps; probes of such apps must drop waitidle or budget 45s+.
+appcompat reflection miss benign: ViewUtils makeOptionalFitsSystemWindows
+does not exist (dex catches gracefully — "Oh well"). Tooling note:
+inputdbg tapview lines only print when the script event actually fires —
+zero output means harness starvation, not resolution failure.
+
+## cont.1657 — fragment double-ownership FIXED: deferral+dex-ownership yield — antennapod bottom-nav navigation works by default
+
+The fragment lane's central defect fell to a decisive experiment.
+antennapod bottom-navigation taps dispatched correctly and even ran
+loadFragment(Queue), yet nothing navigated. FRAGDBG+TOUCHDBG surfaced
+two exception families, both double-ownership symptoms: (1) host
+throwable IllegalStateException "Already attached" inside
+Fragment.performAttach — the host dynamic-scan drive and the dex
+androidx state machine both attached the same fragment, and (2)
+EventBusException "already registered" — double-delivered lifecycle
+re-registered subscribers. The OVELO_NO_DYNDRIVE experiment eliminated
+BOTH and navigation rendered perfectly (Subscriptions page, empty
+state, FAB) — the dex androidx machinery does the whole job when not
+raced. Default-behavior fix, two parts: (a) DEFERRAL — the scan only
+host-drives a fragment still stranded after three scan windows (~90
+frames, P_FRAG_SCAN_DEFER); live dex machinery attaches within a frame
+or two of commit, so host driving never fires for healthy apps, while
+genuinely dex-dormant fragments (Material Files family) still earn the
+backstop; (b) RACE-FREE OWNERSHIP — a dex-side non-null mHost/
+mFragmentManager marks the fragment dex-owned regardless of what
+mState/mView/P_PARENT read (late/host-bookkeeping signals that
+misclassified mid-attachment fragments and re-ran the host drive into
+the dex attach); ownership still runs the idempotent view-lifecycle
+insurance keepassdx's CREATED-stall fragments need (kp494). Validation
+matrix: antennapod navigation works by default with zero exceptions
+and zero host drives; aegis still boots clean post-#878; fossify
+contacts list→detail regression passes; 668+1 tests green (the
+pseudo-slot uniqueness test caught a P_DIALOG_PANEL collision during
+development — exactly what it exists for).
