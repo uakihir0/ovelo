@@ -18107,3 +18107,12 @@ network operation (subsonic REST API calls visible). Every legacy support-v7 app
 Follow-up for the gfx lane: deep into dsub the process panics at gfx.rs:405 — index/len both
 1870270180 (garbage magnitude — probably a corrupt dimension feeding a buffer index). The
 runtime should clamp rather than panic even on corrupt input; recorded as evidence.
+
+## cont.1384 wave229 regression suspect — anecdote, pending bisect
+anecdote 226->0: reproducible lifecycle stall after onPostCreate (dex) — onStart never fires,
+no crash, no spin evidence. Two complications for attribution: (1) lanes are mid-campaign
+fixing hash-order-dependent scan nondeterminism (cont.1448-1449 in their numbering), which
+produces exactly this kind of intermittent boot failure; (2) the stall is at fragment
+injection (changeFragment posted, no delivery) — fragment-lifecycle lane territory. The app's
+own chain (legacy appcompat + fragments) overlaps three lanes' active areas. Recorded for
+re-verification once the scan-order fixes settle.
