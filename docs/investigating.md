@@ -17683,6 +17683,30 @@ handle at construction; trace which theme step yields 0xEEEEEE;
 audit how button backgrounds resolve from XML (the xml layout may not
 even set one — framework default button background comes from the
 STYLE/theme, attr android:background vs buttonStyle chain).
+
+## cont.5500 — the resolution gap located: style 0x7f110176 background attr
+
+themedbg+bgdbg census:
+- app theme resolves correctly: AppTheme.Orange_700 (0x7f110084)
+- digit buttons = androidx/appcompat/widget/f (obfuscated), each carrying
+  xml style attr 0x7f110176 — the resolution REACHES the xmlstyle arm
+  but style_attr_color(style, background-attr) yields None — almost
+  certainly because the style's background is a DRAWABLE reference
+  (ripple/inset/shape), not a color — the color-only lookup has no
+  drawable-resolution fallback
+- separately: h373 ViewGroup P_BGCOLOR 0xff424242 — a dark container bg
+- themedbg also shows MISS attr 0x10102eb/0x101030b against the app
+  theme — attr resolution gaps exist in the theme chain too
+NEXT concrete steps:
+1. decode style 0x7f110176 + theme 0x7f110084 contents — need an arsc
+   dump utility (check tools/ or write one against ovelo's own parser)
+2. the general fix shape: style_attr_color should fall through drawable
+   refs into drawable-shape color extraction (the vector::drawable_shape
+   machinery already exists for strokes) — ripple drawables' base color,
+   shape solid fills, inset wraps
+3. alternatively resolve colorButtonNormal/colorControlHighlight from
+   the theme as button-face fallback — closer to AOSP truth than the
+   hardcoded 0xDD chrome
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
