@@ -17331,3 +17331,32 @@ kinds + text/bitmap positions) — one boot answers whether the group
 ops duplicate the item contents. File: widget.rs:377 paintdbg already
 prints count; extend to detail.
 
+## cont.5490 — compound measure+draw completed; calculator regression flagged
+
+### Banked (PR #820)
+Compound-icon measure width + draw text offset: host fallback measure
+now follows the AOSP compound contract (icon+padding+text), text start
+offsets by fitted icon width. notes action items render
+single-generation with correct ordering; the overflow affordance
+appeared.
+
+### REGRESSION FLAG — calculator digit pad missing (stable, 2/2 boots)
+com.simplemobiletools.calculator post-#819/#820: digit pad does not
+render (only a bottom sliver + the 0 display), plus heavy stable
+stride-tearing across the toolbar title area. Two boots byte-similar —
+NOT flake. Suspects in order:
+(a) NOT the compound-measure change — digit buttons carry no image,
+    the measure path is unchanged for them;
+(b) #819 composition rule — if digit labels relied on dex-op replay
+    while host lanes carried an empty-but-present text or an image,
+    the ops are now suppressed and nothing paints. CHECK FIRST: probe
+    a digit button's host state (text/image/ops emptiness) — if
+    host_has_content true while the actual glyphs came from ops, the
+    inverse-priority rule mis-fires for this family — refine the gate
+    (e.g. only suppress ops when the host text lane will actually
+    paint non-empty glyphs at the right position);
+(c) pre-existing from #817 fragment-dedup or earlier — calculator was
+    'essentially perfect' many PRs ago; needs A/B against pre-#819.
+The toolbar tearing persisting stable in calculator (vs fixed in
+notes) also says the memo fix is not the whole story for the tearing
+family — the oscillation/frame-consistency endgame remains open.
