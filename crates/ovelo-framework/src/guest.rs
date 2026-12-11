@@ -459,6 +459,7 @@ pub struct GuestUi {
     /// refresh. Materialize must reuse that recording even when onDraw
     /// self-invalidated, or it replaces the frame before it is shown.
     pump_captured: HashSet<u32>,
+    bg_extract_tried: HashSet<u32>,
     /// View constructor bindings deferred because guest code created the
     /// view while this bridge was already borrowed. The queue itself is
     /// outside the GuestUi borrow so the constructor callback can always
@@ -871,6 +872,7 @@ impl GuestUi {
             gl_probe_gen: u64::MAX,
             gl_active: false,
             pump_captured: HashSet::new(),
+            bg_extract_tried: HashSet::new(),
             ctor_pending: Rc::new(RefCell::new(VecDeque::new())),
             lp_pending: Rc::new(RefCell::new(Vec::new())),
         }))
@@ -2550,6 +2552,23 @@ impl GuestUi {
                     }
                     _ => None,
                 };
+                // Obfuscated material shapes never mine (renamed getters);
+                // fall back to the resource-driven extraction chain once
+                // per handle — same reasoning as the dex_views sync below
+                // (libra FAB, cont.1538-1539: bridge-bound widgets live in
+                // this map, not dex_views).
+                let color = color.or_else(|| {
+                    if self.bg_extract_tried.contains(&h) {
+                        return None;
+                    }
+                    self.bg_extract_tried.insert(h);
+                    vm.dex_view(h).and_then(|i| i.bg_color).map(argb)
+                });
+                if std::env::var_os("OVELO_BGSYNC").is_some() && color.is_some() {
+                    let g0 = rc.borrow();
+                    let v0 = g0.view();
+                    eprintln!("[bgsync] bridged h{h} color={color:?} measured={}x{} lefttop=({},{} ) vis={}", v0.measured.w, v0.measured.h, v0.left, v0.top, v0.visibility);
+                }
                 let mut g = rc.borrow_mut();
                 let v = g.view_mut();
                 if v.background != color {
@@ -2570,6 +2589,37 @@ impl GuestUi {
                 if v.visibility != vis {
                     v.visibility = vis;
                     v.invalidate();
+                }
+            }
+            // Geometry rescue for bridged views inside custom dex layouts
+            // (CoordinatorLayout family): the host measure pass never
+            // sizes them — the dex layout pass positions them instead —
+            // leaving the host view at 0x0@(0,0) so backgrounds/borders
+            // paint nothing even when extraction resolved them (libra
+            // FAB, cont.1539: teal bg synced but invisible). Mirror the
+            // positive dex frame into host geometry when the host pass
+            // produced nothing. Dex frames are parent-relative; the
+            // absolute origin accumulates ancestors.
+            {
+                let zero = {
+                    let g = rc.borrow();
+                    let v = g.view();
+                    v.measured.w <= 0 || v.measured.h <= 0
+                };
+                if zero {
+                    if let Some((l, t, r, b)) = vm.dex_view_frame(h) {
+                        if r - l > 0 && b - t > 0 {
+                            let parent = vm.dex_parent(h);
+                            let (pl, pt) = abs_origin(vm, &self.views, parent);
+                            let mut g = rc.borrow_mut();
+                            let v = g.view_mut();
+                            v.left = pl + l;
+                            v.top = pt + t;
+                            v.measured.w = r - l;
+                            v.measured.h = b - t;
+                            v.invalidate();
+                        }
+                    }
                 }
             }
         }
@@ -2599,9 +2649,27 @@ impl GuestUi {
                     }
                     _ => None,
                 };
+                // Mining is structurally blind for obfuscated material
+                // shape drawables (renamed fill getters — libra FAB,
+                // cont.1538): when P_DRAW_COLOR never lands, fall back to
+                // the full extraction chain (attrs/styles/xml), which is
+                // obfuscation-proof because it is resource-driven. The
+                // attempt is memoized per handle so the per-frame pump
+                // stays cheap; a successful mine or later setBackground
+                // still wins through the P_DRAW_COLOR lane above.
+                let color = color.or_else(|| {
+                    if self.bg_extract_tried.contains(&h) {
+                        return None;
+                    }
+                    self.bg_extract_tried.insert(h);
+                    vm.dex_view(h).and_then(|i| i.bg_color).map(argb)
+                });
                 if color.is_some() {
                     let mut g = rc.borrow_mut();
                     let v = g.view_mut();
+                    if std::env::var_os("OVELO_BGSYNC").is_some() {
+                        eprintln!("[bgsync] dex h{h} color={color:?} measured={}x{}", v.measured.w, v.measured.h);
+                    }
                     if v.background != color {
                         v.background = color;
                         v.invalidate();

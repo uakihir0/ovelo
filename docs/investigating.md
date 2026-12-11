@@ -19348,3 +19348,26 @@ entirely (check how the "+" image renders — that path is the key).
 Also note: real-device FAB is BLACK but dex-faithful chain yields teal
 0xff03dac6 — possibly the correct item is the stateless colorOnSurface
 default or libra overrides in code — verify AFTER paint works.
+
+## cont.1539 — FAB bridged-view gap fully diagnosed; two infra lanes landed
+
+Chain of findings (all verified by probe): (1) FAB is BRIDGE-BOUND — lives
+in self.views, not dex_views — so the pre-existing pump bg sync never
+reached it; (2) mining is blind for obfuscated material shapes, so
+P_DRAW_COLOR never lands — added extraction-chain fallback (resource-
+driven, obfuscation-proof, memoized per handle) to BOTH pump loops;
+bgsync now fires: bridged h1544 color=Some(teal) — the host view
+background IS being set; (3) BUT the host view has measured=0x0 at
+(0,0): inside a custom dex layout (CoordinatorLayout family) the host
+measure pass never sizes bridged views — added a geometry-rescue lane
+mirroring positive dex frames into host geometry when host measure
+produced zero. STILL no teal in capture after both lanes — residual
+suspects: (a) the "+" icon paints through the dex canvas-capture lane,
+meaning the host view itself may be composited nowhere (bridge view not
+attached in host layout tree — rescue of left/top/measured insufficient
+if the compositor walks layout children, not loose views); (b) z-order
+or parent clip. NEXT EXACT STEP: verify whether the FAB host view is in
+the compositor's walk at all — check how self.views entries get attached
+to the host layout tree vs dex_views; if bridged views need explicit
+attachment, that is the missing inch. Both landed lanes are strictly
+positive general infra regardless. Banked; tests green; pushing.
