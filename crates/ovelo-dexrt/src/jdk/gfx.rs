@@ -3615,6 +3615,27 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                     V::I64(x) if x as u64 & 0xffff_ffff == 0 => ((x as u64) >> 32) as u32 as i32,
                     v => i32v(v),
                 };
+                // A theme attr id passed as the color (dex faithfully
+                // forwards whatever resolution produced) must resolve
+                // through the theme — as a raw ARGB it reads as a
+                // near-black half-alpha flood and SRC_IN-bakes glyph
+                // bitmaps black (cont.1398: 0x7f040103 passed raw to
+                // PorterDuffColorFilter — the black key glyph).
+                let u = c as u32;
+                let is_attr = (0x0101_0000..0x0102_0000).contains(&u)
+                    || vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.type_name(u).map(|t| t == "attr"))
+                        .unwrap_or(false);
+                let c = if is_attr {
+                    match crate::theme_color(vm, u) {
+                        Some(rc) => rc as i32,
+                        None => c,
+                    }
+                } else {
+                    c
+                };
                 pseudo_set(vm, h, PK_CFCOLOR, V::I32(c));
                 if crate::dbg_flag("OVELO_IMGDBG2") {
                     eprintln!("[cfnew] h{h} argb={c:08x} raw={:?}", arg(args, 1));
