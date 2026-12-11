@@ -27309,6 +27309,7 @@ pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
 /// Preference XML resource id captured by addPreferencesFromResource.
 pub(crate) const P_FRAG_PREF_XML: u32 = u32::MAX - 1034;
+const P_LOADER_MAP: u32 = u32::MAX - 5222;
 const P_LOADER_MANAGER: u32 = u32::MAX - 1035;
 const P_LOADER_CALLBACK: u32 = u32::MAX - 1036;
 const P_LOADER_STARTED: u32 = u32::MAX - 1037;
@@ -28351,6 +28352,25 @@ fn loader_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             }
             if let V::Ref(h) = loader {
                 if h != 0 {
+                    // Index by id on the manager — getLoader(id) reads
+                    // this same map; AOSP keeps exactly one loader per id.
+                    if let Some(V::Ref(mgr)) = args.first().copied() {
+                        let key = jstr(vm, &format!("{}", i32v(id)));
+                        let map = match pseudo_get(vm, mgr, P_LOADER_MAP) {
+                            Some(V::Ref(mh)) if mh != 0 => V::Ref(mh),
+                            _ => {
+                                let m = host(vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+                                pseudo_set(vm, mgr, P_LOADER_MAP, m);
+                                m
+                            }
+                        };
+                        if let V::Ref(mh) = map {
+                            if let Some(Obj::Host { state: HostState::Map(me), .. }) = vm.heap.get_mut(mh) {
+                                me.retain(|(k, _)| *k != key);
+                                me.push((key, loader));
+                            }
+                        }
+                    }
                     pseudo_set(vm, h, P_LOADER_CALLBACK, cb);
                     pseudo_set(vm, h, P_LOADER_STARTED, V::I32(1));
                     if pseudo_get(vm, h, P_LOADER_CONTEXT).is_none() {
@@ -28369,6 +28389,25 @@ fn loader_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             Some(Some(loader))
         }
         "destroyLoader" => Some(None),
+        "getLoader" => {
+            let want = format!("{}", i32v(args.get(1).copied().unwrap_or(V::I32(0))));
+            let mgr = args.first().copied().unwrap_or(V::Ref(0));
+            let found = match mgr {
+                V::Ref(mh) => match pseudo_get(vm, mh, P_LOADER_MAP) {
+                    Some(V::Ref(m)) => match vm.heap.get(m) {
+                        Some(Obj::Host { state: HostState::Map(me), .. }) => me
+                            .iter()
+                            .find(|(k, _)| sv(vm, *k).as_deref() == Some(want.as_str()))
+                            .map(|(_, v)| *v)
+                            .unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                },
+                _ => V::Ref(0),
+            };
+            Some(Some(found))
+        }
         _ => None,
     })
 }
