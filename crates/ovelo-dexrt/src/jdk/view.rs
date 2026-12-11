@@ -466,6 +466,10 @@ const P_MINH: u32 = 0xFFFD_FFDE;
 /// materialization also writes P_MIN*, but only the explicit setter may
 /// clear an XML-inflated minimum back to zero.
 const P_MINW_SET: u32 = u32::MAX - 5055;
+/// TextView-specific min bounds — NOT the View minimum (AOSP keeps
+/// both; the text layout pass uses the TextView ones).
+const P_TV_MINW: u32 = u32::MAX - 5139;
+const P_TV_MINH: u32 = u32::MAX - 5140;
 const P_MINH_SET: u32 = u32::MAX - 5056;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
 const P_MAXW: u32 = 0xFFFD_FFCC;
@@ -11243,6 +11247,21 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MAXH, V::I32(vint(args.get(1))));
             Some(None)
         }
+        // TextView's own min/max bounds (distinct from View.minimum*):
+        // AOSP defaults unset=-1 and the layout pass reads them through
+        // the same pseudo slots measurement already honors.
+        "setMinWidth" => {
+            pseudo_set(vm, this, P_TV_MINW, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setMinHeight" => {
+            pseudo_set(vm, this, P_TV_MINH, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "getMinWidth" => Some(Some(pseudo_get(vm, this, P_TV_MINW).unwrap_or(V::I32(-1)))),
+        "getMinHeight" => Some(Some(pseudo_get(vm, this, P_TV_MINH).unwrap_or(V::I32(-1)))),
+        "getMaxWidth" => Some(Some(pseudo_get(vm, this, P_MAXW).unwrap_or(V::I32(-1)))),
+        "getMaxHeight" => Some(Some(pseudo_get(vm, this, P_MAXH).unwrap_or(V::I32(-1)))),
         "setOrientation" => {
             pseudo_set(vm, this, P_ORIENTATION, V::I32(vint(args.get(1))));
             Some(None)
@@ -11740,8 +11759,6 @@ pub(crate) fn call(
         | "setFilters"
         | "setEnabled_true"
         | "setCheckMarkDrawable"
-        | "setMinWidth"
-        | "setMinHeight"
         | "setIndeterminateDrawableTiled"
         | "setMin"
         | "setInterpolator"
