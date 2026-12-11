@@ -15201,6 +15201,17 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/appwidget/AppWidgetManager;", "isRequestPinAppWidgetSupported") => {
             Some(Some(V::I32(0)))
         }
+        // No widget providers exist on a host with no widget surface —
+        // the empty list is the exact answer, where a null return NPEs
+        // every caller iterating it.
+        ("Landroid/appwidget/AppWidgetManager;", "getInstalledProviders")
+        | ("Landroid/appwidget/AppWidgetManager;", "getInstalledProvidersForPackage") => {
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            )))
+        }
         ("Landroid/appwidget/AppWidgetManager;", "notifyAppWidgetViewDataChanged")
         | ("Landroid/appwidget/AppWidgetManager;", "updateAppWidget")
         | ("Landroid/appwidget/AppWidgetManager;", "partiallyUpdateAppWidget") => Some(None),
