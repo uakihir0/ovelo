@@ -191,3 +191,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.bri1.soundbored2 wave248: diff=0.524 ref_cov=0.360 cap_cov=0.467
 - com.anysoftkeyboard.languagepack.dutch_oss wave249: diff=0.272 ref_cov=0.593 cap_cov=0.564
 - at.tomtasche.reader wave251: diff=0.591 ref_cov=0.321 cap_cov=0.483
+- com.anysoftkeyboard.languagepack.arabic wave253: diff=0.358 ref_cov=0.574 cap_cov=0.675
+- org.herrlado.ask.languagepack.czech wave253: diff=0.367 ref_cov=0.648 cap_cov=0.618

@@ -702,3 +702,6 @@ bisected instead of rediscovered.
 | `org.moire.opensudoku` | 2026-12-11 | `9fed6b1bd` | dense 8792 colors (assets/org.moire.opensudoku-wave252-9fed6b1bd.png) |
 | `net.stargw.applist` | 2026-12-11 | `9fed6b1bd` | dense 3017 colors (assets/net.stargw.applist-wave252-9fed6b1bd.png) |
 | `com.app.missednotificationsreminder` | 2026-12-11 | `9fed6b1bd` | dense 1020 colors (assets/com.app.missednotificationsreminder-wave252-9fed6b1bd.png) |
+| `com.anysoftkeyboard.languagepack.arabic` | 2026-12-11 | `455080db3` | dense 4992 colors (assets/com.anysoftkeyboard.languagepack.arabic-wave253-455080db3.png) |
+| `org.herrlado.ask.languagepack.czech` | 2026-12-11 | `455080db3` | dense 4971 colors (assets/org.herrlado.ask.languagepack.czech-wave253-455080db3.png) |
+| `net.ebt.muzei.miyazaki` | 2026-12-11 | `455080db3` | dense 1806 colors (assets/net.ebt.muzei.miyazaki-wave253-455080db3.png) |

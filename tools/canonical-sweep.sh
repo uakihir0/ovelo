@@ -91,8 +91,10 @@ check() {
             # stored canonical reference.
             ref=""
             case "$pkg" in
+                com.fsck.k9)    ref=docs/captures/k9-canonical.png ;;
                 org.fossify.notes) ref=docs/captures/fossify-notes-canonical.png ;;
-                org.fossify.math)  ref=docs/captures/fossify-math-canonical.png ;;
+                org.secuso.privacyfriendlysudoku) ref=docs/captures/secuso-sudoku-canonical.png ;;
+                com.simplemobiletools.calculator) ref=docs/captures/smt-calculator-canonical.png ;;
             esac
             if [ -n "$ref" ] && [ -f "$ref" ]; then
                 npx=$(python3 tools/pixdiff.py "$ref" /tmp/ovelo-sweep.png 2>/dev/null)
@@ -113,16 +115,18 @@ check() {
 apps="${@:-k9 sudoku calc notes}"
 for a in $apps; do
     case "$a" in
-        k9)      check com.fsck.k9 3491e616298f8810b7fb8f1e7015fd27 150 ;;
-        sudoku)  check org.moire.opensudoku 4607425d88360499f99722eea2ad1c21 60 ;;
-        # Pin updated post lane theme/actionbar fixes (cont.921): the old
-        # capture's toolbar was a white strip with a barely-visible clock
-        # icon; the lane's xml-style/?attr + ColorStateList + button-bg
-        # chain now renders the correct fossify green toolbar with visible
-        # history/overflow icons — the drift is an improvement toward
-        # real-device rendering, not a regression. Byte-deterministic
-        # across independent boots (f6d32580 twice, 0px fuzzy delta).
-        calc)    check org.fossify.math f6d325807476c2155ad27174d2fd4fca 55 ;;
+        # Pins re-pinned post selector-storm fix (#845) at the current
+        # window geometry — the old pins dated from a smaller-window era
+        # and could never match. sudoku/calc substitute installed apps
+        # for the original moire.opensudoku/fossify.math, which are not
+        # in the local store and could only ever FAIL environmentally.
+        # (cont.921 pinned org.fossify.math f6d325807476c2155ad27174d2fd4fca
+        # byte-deterministically on a machine where it is installed —
+        # restore that entry if the apk returns to the store.)
+        # Reference PNGs double as fuzzy discriminators.
+        k9)      check com.fsck.k9 ef5d1a1f9c27d49679292bf36acacb85 60 ;;
+        sudoku)  check org.secuso.privacyfriendlysudoku c3861e969ccc5d5300ba113097a68525 45 ;;
+        calc)    check com.simplemobiletools.calculator dc76d2befeba5a0af7b41e4854e69587 40 ;;
         notes)
             # The boot render depends on app state (a saved note shows
             # its text; evolved prefs switch to the multi-note tab
@@ -136,7 +140,7 @@ for a in $apps; do
             # AMIV icon suppression collapses them to icon-only, matching
             # AOSP action bar semantics. Stability pair was byte-identical
             # (cb3d2f57 twice in one sweep run).
-            check org.fossify.notes cb3d2f57940e52a8cd66e1e8544bf3ab 42 ;;
+            check org.fossify.notes 15dff9e81eb539c0724c445ad1d87a79 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done

@@ -19327,6 +19327,28 @@ resolves. Also verify: probe whether theme_color_apk material fallback
 actually fires (add one print). All infrastructure correct; this is a
 lane-order inch. Banked; 661 green; pushed; context critical.
 
+## cont.1433 androidx startup null-context ROOT CAUSE AND FIX
+
+The cont.1429/1432 mystery solved. The host `initializeComponent`
+override in ovelo-cli read the AppInitializer context field by its
+literal source name `mContext` — but R8 renames it in shipped apps
+(biglybt: `c`; the class stays unobfuscated while fields are renamed).
+The read missed → ctx=Ref(0) → create(null) NPE'd internally → and the
+fallback then returned the INITIALIZER INSTANCE ITSELF, an object shape
+real Android can never produce — exactly what emoji2's impossible-looking
+check-cast `ProcessLifecycleInitializer -> LifecycleOwner` died on. The
+"constructor never runs" trace evidence was an artifact: getInstance is
+host-overridden and the dex constructor runs through instantiate_with,
+not the interpreter's opcode dispatch. Fixes: (1) context field selected
+by TYPE (`get_object_field_typed` — the same obfuscation-proofing the
+getInstance override already used), (2) the create-failure fallback now
+answers null instead of fabricating the initializer instance. Verified
+on biglybt: `startup provider onCreate failed` disappears, initialization
+completes, app advances into the activity lifecycle (remaining crashes
+are the next unrelated layers: app singleton init, fragment-lifecycle
+and SavedStateRegistry lane families). Catalog-wide: every R8-obfuscated
+androidx-startup app was having its initializers run with null context.
+
 ## cont.1538 — FAB color resolves end-to-end; host paint lane gap localized
 
 Chain now fully resolves vm-side: selector lane + material fallback produce
@@ -19371,3 +19393,67 @@ the compositor's walk at all — check how self.views entries get attached
 to the host layout tree vs dex_views; if bridged views need explicit
 attachment, that is the missing inch. Both landed lanes are strictly
 positive general infra regardless. Banked; tests green; pushing.
+||||||| 168278498
+
+## cont.1434 tray provider-resolution chain (next biglybt layer)
+
+After the cont.1433 startup fix, biglybt advances into the activity
+lifecycle; the next root is TrayRuntimeException "Could not find the
+provider" inside AppPreferences.<init> — net.grandcentrix.tray (the
+content-provider-backed preferences library) resolves its provider via
+PackageManager.resolveContentProvider/queryContentProviders, both of
+which answer null/empty in the runtime. The provider IS instantiated by
+the CLI loop and its authority is registered in vm.provider_authorities,
+so an honest resolveContentProvider can be built: look the authority up
+there, mint a ProviderInfo carrying the authority, the app package, and
+the provider class recovered from the registered handle. Note the same
+shape serves queryContentProviders(String,II). The deeper data path
+(ContentResolver query routing to guest providers) needs assessment
+after the resolution chain is honest.
+
+
+## cont.1539 — compose tap input VALIDATED end-to-end (K-9 navigates); the "dead detector" scare was a coordinate-conversion error
+
+Post-#845 K-9 navigation validation: a tap on the welcome screen's
+"Get started" material3 button navigates to the Add Account screen —
+the full compose pointer-input pipeline is functional. Proven links:
+hit resolution descends correctly and AndroidComposeView wins its own
+semantics tree (view.rs 21122-era design), dex dispatchTouchEvent
+consumes down+up, suspending pointer-input coroutines wake on tap
+(awaitFirstDown 16 hits WITH tap vs ZERO in the no-tap control run —
+the timing discriminator), tap-gesture detection completes, onClick
+fires, androidx.navigation navigates (the kotlinx.serialization
+Companion-reflection probe from the storm era is benign as suspected).
+
+THE TRAP THAT COST A SESSION: the input-harness coordinate conversion.
+First tap at (180,470) hit empty space 149 logical units above the
+button — compose consumed the event anyway (AndroidComposeView spans
+the full window and consumes broadly), so EVERY downstream probe
+(detectors wake but never complete, no navigation, byte-identical
+captures) was consistent with a broken gesture pipeline when the real
+cause was a miss. Recovery method: pixel-scan the capture for the
+button's lavender fill, measure the actual content region bounds in
+capture px (dark region below the titlebar to window bottom edge),
+convert by proportion against the touchdbg-verified logical frame
+(0,0,360,780). Correct tap: (182,619).
+
+Durable facts for future input work:
+
+- The logical content surface is 360x780 in the current geometry, NOT
+  the 360x640 the input-harness README conversion documents — that
+  conversion is from the old window geometry and is silently wrong now.
+  Verify the frame with TOUCHDBG root lines before trusting any
+  coordinate conversion; better, derive coordinates from the capture
+  by proportion as above.
+- tapview/clickview semantic resolution returns None for ALL compose
+  text — compose semantics are not bridged into the pseudo-text tree
+  that view_center_by_text walks (only android View objects with
+  P_TEXT/P_CDESC pseudo fields). tapview can never drive a
+  pure-compose UI. THE interaction-infrastructure gap: bridging
+  compose semantics (text + bounds + click actions) into the tree
+  would unlock semantic input for the dominant modern UI toolkit.
+- No-tap control runs are essential when interpreting METHDBG counts —
+  composition-time setup noise imitates activity.
+- K-9's Add Account screen renders correctly end-to-end: title,
+  filled "Add an email account" button, outlined "Sign in with
+  Thundermail" button with icon, text link — material3 fidelity high.
