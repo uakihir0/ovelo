@@ -22718,3 +22718,25 @@ logic when the main queue is otherwise empty (the drain pass that would
 fire it never runs because nothing else wakes the loop — but passes DO
 continue per the pass# counter); (b) removeFrameCallback cancelling the
 pending post during scope/lifecycle confusion.
+
+## cont.945 — chain-death kill sequence identified in compose's AndroidUiDispatcher interlock
+
+Reading the real androidx `AndroidUiDispatcher` source against the drain
+trace pinpoints the kill. The dispatcher's `dispatchCallback` object is both
+a `Runnable` and a `FrameCallback`; the invariant relies on precise ordering:
+`doFrame` first calls `handler.removeCallbacks(this)` so the handler copy
+never runs after the frame fires; when the handler copy DOES run (`run()`),
+it trampolines the pending continuations — which re-register frame waiters —
+before checking `toRunOnFrame.isEmpty()` and calling
+`choreographer.removeFrameCallback(this)` only when truly nothing is pending.
+
+The death sequence in the trace (lines 1830-1845 of tasks-drain2.log):
+`doFrame` fires → continuations resume → re-post lands as BOTH an enqueued
+main runnable and a framecb push → **the runnable copy then executes while
+the animation continuation has not yet re-registered** → `run()` sees
+`toRunOnFrame` empty → `removeFrameCallback` silently deletes the pending
+framecb → `fcb=0` forever. ovelo's drain structure fires due frame callbacks
+BEFORE the runnable queue within the same pass, so the copy drained later in
+the same pass hits the kill window that real Android closes by execution
+ordering. Decisive probe prepared: /tmp/tasks-killchain-probe.sh traces
+removeCallbacks/removeFrameCallback/withFrameNanos invocations post-tap.
