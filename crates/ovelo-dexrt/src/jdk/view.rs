@@ -4198,6 +4198,14 @@ fn image_pixels_at(
             if !seen.insert(h) {
                 return None;
             }
+            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+                let cd = class_of(vm, V::Ref(h));
+                if cd.contains("VectorDrawable") {
+                    eprintln!("[vres] h{h} resid={:?} slot={:?}",
+                        pseudo_get(vm, h, crate::jdk::P_DRAWABLE_RESID),
+                        pseudo_get(vm, h, crate::jdk::P_BITMAP_SLOT).map(|v| matches!(v, V::Ref(r) if r != 0)));
+                }
+            }
             // Owner-drawn drawable subclasses (Lottie, animated vector
             // drawables, custom app drawables) are not bitmap wrappers unless
             // resource loading explicitly rasterized them into P_BITMAP_SLOT.
