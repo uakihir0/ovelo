@@ -1630,16 +1630,32 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_DP_OFF, V::I32(off));
                     pseudo_set(vm, this, P_DP_LEN, V::I32(len));
                     // (buf, len, addr, port) style: trailing address object
+                    // Versioned literals type as Inet4Address/Inet6Address —
+                    // neither contains the substring "InetAddress" (the digit
+                    // breaks it), so a plain contains() check drops the packet
+                    // address and UDP sends die with os error 39 (the K-9
+                    // autodiscovery MX-lookup send failure, cont.900).
                     for a in args.iter().skip(3) {
                         if let V::Ref(h) = a {
-                            if *h != 0 && class_of(vm, *a).contains("InetAddress") {
-                                pseudo_set(vm, this, P_DP_ADDR, *a);
+                            if *h != 0 {
+                                let cn = class_of(vm, *a);
+                                if cn.contains("Inet4Address")
+                                    || cn.contains("Inet6Address")
+                                    || cn.contains("InetAddress")
+                                {
+                                    pseudo_set(vm, this, P_DP_ADDR, *a);
+                                }
                             }
                         }
                     }
+                    // Port is the trailing int in both addressed forms:
+                    // (buf,len,addr,port) and (buf,off,len,addr,port).
                     if args.len() >= 5 {
-                        if let Some(&V::I32(port)) = args.get(4) {
-                            pseudo_set(vm, this, P_DP_PORT, V::I32(port));
+                        for a in args.iter().skip(3).rev() {
+                            if let V::I32(port) = a {
+                                pseudo_set(vm, this, P_DP_PORT, V::I32(*port));
+                                break;
+                            }
                         }
                     }
                 }
@@ -15700,10 +15716,18 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                         .map(|ip| std::net::SocketAddr::new(ip, port as u16));
                     let st = s.borrow();
                     if let Some(sock) = st.sock.as_ref() {
-                        if let Some(d) = dest {
-                            let _ = sock.send_to(&bytes, d);
+                        let r = if let Some(d) = dest {
+                            sock.send_to(&bytes, d).map_err(|e| e.to_string())
+                                .map(|n| (n, format!("send_to {d}")))
                         } else {
-                            let _ = sock.send(&bytes);
+                            sock.send(&bytes).map_err(|e| e.to_string())
+                                .map(|n| (n, "send-connected".to_string()))
+                        };
+                        if crate::dbg_flag("OVELO_NETDBG") {
+                            match &r {
+                                Ok((n, how)) => eprintln!("[udp] {how} len={} sent={n}", bytes.len()),
+                                Err(e) => eprintln!("[udp] send error len={} err={e}", bytes.len()),
+                            }
                         }
                     }
                 }
@@ -15721,6 +15745,9 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
             if let (Some(&V::Ref(this)), Some(&V::Ref(pkt))) = (args.first(), args.get(1)) {
                 if let Some(s) = udp_state(vm, this) {
                     let timeout_ms = s.borrow().read_timeout_ms;
+                    if crate::dbg_flag("OVELO_NETDBG") {
+                        eprintln!("[udp] recv start timeout_ms={timeout_ms}");
+                    }
                     let deadline = if timeout_ms > 0 {
                         Some(now_ms().saturating_add(timeout_ms as i64))
                     } else {
@@ -15757,6 +15784,9 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                         };
                         match res {
                             Recv::Data(n, from) => {
+                                if crate::dbg_flag("OVELO_NETDBG") {
+                                    eprintln!("[udp] recv data n={n} from={from}");
+                                }
                                 if let Some(V::Ref(bh)) = buf_h {
                                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
                                         for (i, b) in tmp.iter().take(n).enumerate() {
@@ -15797,6 +15827,9 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                                 }
                                 if let Some(d) = deadline {
                                     if now_ms() >= d {
+                                        if crate::dbg_flag("OVELO_NETDBG") {
+                                            eprintln!("[udp] recv timeout after {timeout_ms}ms");
+                                        }
                                         let e = vm.throw_builtin(
                                             "Ljava/net/SocketTimeoutException;",
                                             "Receive timed out",
