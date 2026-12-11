@@ -22599,3 +22599,32 @@ POST-GATES PROBE: METHDBG on the fragment constructor + addFragment +
 performAttach with handle capture — does `SetupCollectionFragment;.<init>`
 run and complete, does addFragment fire, and are the receivers of
 performAttach/onViewCreated/getBinding the same handle.
+
+## cont.940 — K-9 blank-window regression bisected to the Writer-base routing + fixed (2026-12-11)
+
+MORNING GATE COLLAPSE ROOT-CAUSED. Symptoms: every gate grinding —
+canonical-sweep resize never landing, typing "keys not dispatched
+(focused_edit=None)". Environment comfounders found and eliminated:
+(1) disk at 100% (cargo "No space left"; probe/capture writes silently
+failing — target/incremental deleted, stray iOS Simulator devices under
+~/Library/Developer removed, 8G freed); (2) polluting residue windows
+(Chrome/Safari/iOS Simulator) stealing focus — closed. After cleanup a
+REAL regression remained: k9's window opened pure white with the dex
+lifecycle completing cleanly then the process idling in the event loop.
+notes/tasks.org rendered fine on the same binary — not a publish-pipeline
+regression. DECISIVE LOG SIGNAL: healthy boots show a second activity
+(`com.fsck.k9.activity.UpgradeDatabaseActivity (started)`) after the
+trampoline MainActivity; bad boots never start it — the blank window is
+the empty trampoline. Bisect over the 09:29→10:58 window (6 build/boot
+cycles, controlled with fresh app data each time): culprit isolated to
+`5dc295fb5` "base Writer class routing to print_call sink machinery" —
+reverting exactly its 8 lines on the same base restores the activity
+start. MECHANISM: the arm routes Writer-declared invocations to
+print_call, whose push_strbuf only followed the P_DATA wrapper chain —
+a bare StringWriter wraps nothing, so writes vanished to stderr and dex
+string assembly silently produced empty strings, killing the boot logic
+before startActivity. FIX: push_strbuf falls back to the object itself
+(same `unwrap_or(this)` pattern as the dispatch-site writer arm);
+verified — UpgradeDatabaseActivity starts again on current main, dexrt
+667/667+1 green. LESSON BANKED: gate evidence under a full disk is
+garbage — check `df -h` first when the environment degrades.
