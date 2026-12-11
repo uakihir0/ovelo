@@ -23137,3 +23137,17 @@ a one-command check.
 - Separately confirmed: the file-picker row overlap + bottom-button
   mangle are damper-independent defects worth their own probe.
 
+## cont.1657 — Anki intro renders substantially; two specific defects isolated
+
+- Fresh capture (docs/evidence/anki-intro-cont1657.png): headline, body
+  copy and both material-blue buttons (GET STARTED / SYNC FROM ANKIWEB)
+  render. Defects: (1) intro ILLUSTRATION missing — the upper 60% is
+  empty white where Anki's intro graphic belongs (image/vector lane —
+  check what drawable the intro layout references and whether it is a
+  webp/vector lane gap); (2) body text TRUNCATED mid-sentence with stray
+  ellipsis dots left-aligned ("preserving your ." visible) — a measure/
+  height lane clip on the description TextView; (3) cosmetic: headline
+  underline artifact under "Study less" (probably an underline-styled
+  span rendered at wrong width). NEXT probes: xmlscan the intro layout
+  for the image view + measuredbg the description TextView chain.
+
