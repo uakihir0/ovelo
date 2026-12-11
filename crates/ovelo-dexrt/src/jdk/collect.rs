@@ -2373,6 +2373,15 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
+        "comparator" => {
+            // SortedSet.comparator() on a natural-ordering set is null by
+            // contract; a custom comparator lives in the same pseudo slot
+            // the TreeMap path uses. Interface-typed invokes reach
+            // list_call (sets are collection-routed), not map_call.
+            Some(Some(
+                pseudo_get(vm, h, P_TREE_COMPARATOR).unwrap_or(V::Ref(0)),
+            ))
+        }
         "element" | "getFirst" | "getLast" | "first" | "last" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);

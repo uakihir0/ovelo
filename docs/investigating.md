@@ -21389,3 +21389,12 @@ correct — ln(e^100)=100, e^(i×pi)=-1 (complex arithmetic exact),
 sqrt(pi)÷0.5!=2; live-typed `10/4` renders `2.5`. Catalog-wide: every
 `StringBuilder.insert(int, char)` in every app inserted decimal digits
 instead of the character.
+
+## cont.1472 com.atr.hiit depth loss (534 -> 189/24) — no crash, no stubs
+
+wave271 regression suspect verified by re-probe: lifecycle completes
+(onCreate through onPostResume, dispatch done), zero uncaught, zero
+stubs in the run log. The color-depth loss is pure rendering depth —
+no guest-visible failure in the host layer. Lane-adjacent
+composition/measurement territory; recorded here so the binary-search
+budget isn't spent on a host-layer cause that doesn't exist.

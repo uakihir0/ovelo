@@ -4459,6 +4459,14 @@ pub(crate) fn call(
         task_description_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/provider/Settings$") {
         settings_call(vm, class, name, args)?
+    } else if class == "Landroid/util/TimingLogger;" {
+        // Debug-only timing instrumentation: the timings have no
+        // guest-visible effect, so splits absorb and the dump is a no-op.
+        // The constructor must resolve or users die in <init> chains.
+        match name {
+            "<init>" | "reset" | "addSplit" | "dumpToLog" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/speech/SpeechRecognizer;" {
         match name {
             // No speech recognition service exists on the host — the exact
