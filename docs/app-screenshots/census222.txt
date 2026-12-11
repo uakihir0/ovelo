@@ -1,0 +1,24 @@
+com.neyhard.hamstudy 105
+com.anysoftkeyboard.languagepack.italian 246
+ch.bubendorf.locusaddon.gsakdatabase 207
+org.fossify.paint 367
+org.microg.nlp.backend.nominatim 224
+com.tunefriend.app 2734
+dev.konraditurbe.osmosis 802
+de.baswil.gctools 244 wizard-unlocked
+de.markusfisch.android.pielauncher 141
+com.rcmz.chromalauncher 164
+com.example.dozencalc 225
+foehnix.widget 228
+com.noahjutz.gymroutines 105
+net.ebt.muzei.miyazaki 1715
+com.remotephone 937
+de.wellenvogel.bonjourbrowser 229
+eu.woshicado.circletoshare 743
+com.katsuyamaki.DroidOSFOSSKeyboardTrackpad 256
+com.aptasystems.dicewarepasswordgenerator 675
+com.arsvechkarev.vault 145
+de.varengold.activeTAN 1222
+rasel.lunar.launcher 185
+com.fabienli.dokuwiki 228
+com.beatbridge 105

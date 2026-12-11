@@ -152,3 +152,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - starcom.snd wave219: diff=0.436 ref_cov=0.263 cap_cov=0.386
 - com.oriondev.moneywallet wave221: diff=0.298 ref_cov=0.521 cap_cov=0.518
 - io.github.patrickric.connectfourstudio wave221: diff=0.414 ref_cov=0.557 cap_cov=0.819
+- com.tunefriend.app wave222: diff=0.245 ref_cov=0.379 cap_cov=0.208
+- de.varengold.activeTAN wave222: diff=0.435 ref_cov=0.399 cap_cov=0.417

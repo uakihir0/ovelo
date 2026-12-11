@@ -602,3 +602,7 @@ bisected instead of rediscovered.
 | `nl.devluuk.sleepywifi` | 2026-12-10 | `2408f1fbf` | dense 3139 colors (assets/nl.devluuk.sleepywifi-wave221-2408f1fbf.png) |
 | `io.github.patrickric.connectfourstudio` | 2026-12-10 | `2408f1fbf` | dense 2059 colors (assets/io.github.patrickric.connectfourstudio-wave221-2408f1fbf.png) |
 | `com.oriondev.moneywallet` | 2026-12-10 | `2408f1fbf` | dense 1435 colors (assets/com.oriondev.moneywallet-wave221-2408f1fbf.png) |
+| `com.tunefriend.app` | 2026-12-10 | `985814dc6` | dense 2734 colors (assets/com.tunefriend.app-wave222-985814dc6.png) |
+| `net.ebt.muzei.miyazaki` | 2026-12-10 | `985814dc6` | dense 1715 colors (assets/net.ebt.muzei.miyazaki-wave222-985814dc6.png) |
+| `de.varengold.activeTAN` | 2026-12-10 | `985814dc6` | dense 1222 colors (assets/de.varengold.activeTAN-wave222-985814dc6.png) |
+| `com.katsuyamaki.DroidOSFOSSKeyboardTrackpad` | 2026-12-10 | `985814dc6` | REGRESSION SUSPECT: best 1030 -> 256 (assets/com.katsuyamaki.DroidOSFOSSKeyboardTrackpad-wave222-985814dc6-regressed.png) |
