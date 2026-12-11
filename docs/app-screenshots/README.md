@@ -523,3 +523,6 @@ bisected instead of rediscovered.
 | `com.otpextractor.secureotp` | 2026-12-10 | `57638225f` | dense 1868 colors (assets/com.otpextractor.secureotp-wave197-57638225f.png) |
 | `com.reteget` | 2026-12-10 | `57638225f` | dense 1118 colors (assets/com.reteget-wave197-57638225f.png) |
 | `com.anysoftkeyboard.languagepack.luxembourgish` | 2026-12-10 | `57638225f` | dense 1096 colors (assets/com.anysoftkeyboard.languagepack.luxembourgish-wave197-57638225f.png) |
+| `net.osmtracker` | 2026-12-10 | `c236d6cdd` | dense 4364 colors (assets/net.osmtracker-wave198-c236d6cdd.png) |
+| `org.asafonov.blockbuster` | 2026-12-10 | `c236d6cdd` | dense 2887 colors (assets/org.asafonov.blockbuster-wave198-c236d6cdd.png) |
+| `de.duenndns.gmdice` | 2026-12-10 | `c236d6cdd` | dense 1153 colors (assets/de.duenndns.gmdice-wave198-c236d6cdd.png) |

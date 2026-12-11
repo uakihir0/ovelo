@@ -2007,9 +2007,18 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 ensure_urlconn_response(vm, this);
-                Some(Some(
-                    pseudo_get(vm, this, P_URLCONN_HEADERS).unwrap_or(V::Ref(0)),
-                ))
+                // Post-connection the headers map exists even when the
+                // response carried none — a null return NPEs every
+                // `entrySet` iteration over it (giggity's Fetcher).
+                let existing = pseudo_get(vm, this, P_URLCONN_HEADERS);
+                match existing {
+                    Some(v @ V::Ref(_)) => Some(Some(v)),
+                    _ => {
+                        let map = host(vm, "Ljava/util/LinkedHashMap;", HostState::Map(vec![]));
+                        pseudo_set(vm, this, P_URLCONN_HEADERS, map);
+                        Some(Some(map))
+                    }
+                }
             }
             _ => None,
         }

@@ -128,3 +128,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - v4lpt.vpt.f036.esw wave196: diff=0.216 ref_cov=0.614 cap_cov=0.655
 - com.otpextractor.secureotp wave197: diff=0.413 ref_cov=0.268 cap_cov=0.405
 - com.reteget wave197: diff=0.412 ref_cov=0.315 cap_cov=0.426
+- de.duenndns.gmdice wave198: diff=0.226 ref_cov=0.288 cap_cov=0.334
+- net.osmtracker wave198: diff=0.247 ref_cov=0.076 cap_cov=0.376
+- org.asafonov.blockbuster wave198: diff=0.245 ref_cov=0.218 cap_cov=0.417
