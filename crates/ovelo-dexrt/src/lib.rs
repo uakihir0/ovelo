@@ -3455,6 +3455,12 @@ impl Vm {
         jdk::view::view_center_by_text(self, needle)
     }
 
+    /// Center resolution plus match classification (aggregate matches
+    /// center on dead space in spread-out containers — cont.1605).
+    pub fn view_center_by_text_kind(&mut self, needle: &str) -> Option<(i32, i32, bool)> {
+        jdk::view::view_center_by_text_kind(self, needle)
+    }
+
     /// Invoke the click path of the best-matching clickable view for
     /// `needle` directly, bypassing hit-testing (cont.338 harness).
     pub fn view_click_by_text(&mut self, needle: &str) -> Result<bool> {

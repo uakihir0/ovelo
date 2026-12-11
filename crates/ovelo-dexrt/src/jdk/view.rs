@@ -22579,7 +22579,17 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
 // over-measured CollapsingToolbarLayout) makes fixed script coordinates
 // useless — the tap must target the view wherever it actually landed.
 pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32)> {
-    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Vec<u32>) {
+    view_center_by_text_kind(vm, needle).map(|(x, y, _)| (x, y))
+}
+
+/// Center resolution plus match classification: `direct` is true when the
+/// winning view itself carries the needle (text/cdesc/hint), false when it
+/// merely aggregates a descendant's text. Button-bar containers aggregate
+/// the buttons' labels but their centers land in dead space BETWEEN the
+/// spread-out buttons (cont.1605) — callers use the classification to
+/// prefer raster-indexed text positions for aggregate-only matches.
+pub(crate) fn view_center_by_text_kind(vm: &mut Vm, needle: &str) -> Option<(i32, i32, bool)> {
+    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Vec<(u32, bool)>) {
         if depth > 40 {
             return;
         }
@@ -22600,12 +22610,12 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
-                out.push(h);
+                out.push((h, true));
             }
             if is_edit_text(vm, h) {
                 if let Some(hint) = raw_view_hint(vm, h) {
                     if !hint.is_empty() && hint.to_ascii_lowercase().contains(needle) {
-                        out.push(h);
+                        out.push((h, true));
                     }
                 }
             }
@@ -22616,7 +22626,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
             if !cd.is_empty() && cd.to_ascii_lowercase().contains(needle) {
-                out.push(h);
+                out.push((h, true));
             }
             // List-row containers are clickable but textless — the label
             // lives in child TextViews. Aggregate descendant text so a
@@ -22644,7 +22654,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
             let mut agg = String::new();
             deep_text(vm, h, 0, &mut agg);
             if agg.to_ascii_lowercase().contains(needle) {
-                out.push(h);
+                out.push((h, false));
             }
         }
         for c in children(vm, h) {
@@ -22656,7 +22666,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         }
     }
     let needle = needle.to_ascii_lowercase();
-    let mut matches: Vec<u32> = Vec::new();
+    let mut matches: Vec<(u32, bool)> = Vec::new();
     for r in key_scan_roots(vm).iter().rev().copied().collect::<Vec<_>>() {
         scan(vm, r, 0, &needle, &mut matches);
     }
@@ -22682,8 +22692,12 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         }
         (x, y)
     };
-    let mut best: Option<(u32, (i32, i32))> = None;
-    for m in matches.iter().copied() {
+    // Tiered preference: a view that itself carries the needle (direct)
+    // always beats one that merely aggregates it from descendants — the
+    // aggregate container's center is dead space whenever its interactive
+    // children are spread out (dialog button bars, cont.1605).
+    let mut best: Option<(u32, bool, (i32, i32))> = None;
+    for (m, direct) in matches.iter().copied() {
         let c = center_of(vm, m);
         // On-screen band uses the live logical window — the hardcoded
         // 640 predates the 780-tall geometry and deprioritized every
@@ -22694,15 +22708,17 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         let onscreen = in_band(c);
         let better = match best {
             None => true,
-            Some((_, bc)) => {
-                (onscreen && !in_band(bc)) || (onscreen == in_band(bc) && c.1 < bc.1)
+            Some((_, bd, bc)) => {
+                (direct && !bd)
+                    || (direct == bd && onscreen && !in_band(bc))
+                    || (direct == bd && onscreen == in_band(bc) && c.1 < bc.1)
             }
         };
         if better {
-            best = Some((m, c));
+            best = Some((m, direct, c));
         }
     }
-    let (target, _) = best?;
+    let (target, target_direct, _) = best?;
     if crate::dbg_flag("OVELO_INPUTDBG") {
         let c = center_of(vm, target);
         eprintln!(
@@ -22714,7 +22730,8 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
             pint(vm, target, P_BOTTOM),
         );
     }
-    Some(center_of(vm, target))
+    let (cx, cy) = center_of(vm, target);
+    Some((cx, cy, target_direct))
 }
 
 /// Resolve the best-matching clickable view for `needle` (same scan as

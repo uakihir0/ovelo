@@ -21277,7 +21277,6 @@ adjacency) and result-column layout questions remain open.
   over-consuming h39 sibling) AND the nested weight chain h72/h86 never resolves
   (meas=40x0 — width 40 is the rescued display width but height stays 0).
 
-||||||| c650cf6d5
 ## cont.1587 — fossify switch label ROOT CAUSE: custom compound widgets materialize Plain and lose all text rendering — kind-correction fix + host/dex text composition
 Multi-probe evidence chain for the missing "All-day" label next to the
 (finally tint-correct) material switch in fossify calendar's New Event
@@ -21446,7 +21445,6 @@ tests green.
   app-intended behavior, not a defect.
 - Suite 667 green throughout.
 
-||||||| 6fe833f28
 ## cont.1603 — semantic form-input validation: editable hint targeting + stale onscreen band
 
 Census lane advance — the first real-form text input validated
@@ -21730,3 +21728,49 @@ next untested link.
   investigate where that value comes from; a corrupted spec would explain the
   whole inner-chain collapse).
 
+## cont.1605 — aggregate-match dead space: tiered resolution + raster-text refinement; dialog buttons now tappable
+
+Census harness fix with immediate validation. Continuing the cont.1604
+save-flow chain after the cont.1593 severance fix made dialogs render:
+the ReminderWarningDialog ("Disclaimer" title — fossify source
+confirms ReminderWarningDialog uses R.string.disclaimer) appears on
+first save, but `tapview OK` resolved to (180,208) — dead space
+between the SETTINGS and OK buttons — and the dialog never dismissed.
+
+### Root cause
+
+`tapview-match h33618512 Landroidx/appcompat/widget/ButtonBarLayout;
+frame=0,0,360,76 center=(180, 208)` — the scan matched the BUTTON BAR
+CONTAINER through descendant-text aggregation, never the button. Two
+stacked causes: (a) the alert buttons carry no pseudo-state text
+(host-lane rendering keeps P_TEXT empty — the scan's direct match
+can't fire), so ONLY the aggregate match exists; (b) the selection
+treated aggregate and direct matches equally, and a container's
+center is dead space whenever its interactive children are spread
+out — exactly the button-bar geometry.
+
+### Fix
+
+- `view_center_by_text_kind` classifies matches direct vs aggregate;
+  direct now strictly outranks aggregate in selection (list rows keep
+  working — their text children aren't interactive, so no direct
+  match exists and the row's aggregate correctly wins).
+- CLI tapview resolution: for aggregate-only scan matches the raster
+  frame-text index position wins when present — the rendered label
+  position IS inside the intended button even when the container
+  center is not.
+
+### Validation
+
+Same save-flow probe: resolution moved from (180,208) dead space to
+(292,208) — the actual OK position — and the dialog DISMISSED
+(capture-verified: form visible clean, dialog gone). Dialog-button
+targeting now works census-wide. Follow-on chain evidence
+(MTRACE=putBoolean,dismiss): the dismiss flows through
+`Ly5.handleMessage` — the exact AOSP AlertController button-handler
+path (click → listener message → MSG_DISMISS_DIALOG) — the dex-side
+dialog machinery executes correctly end-to-end. Remaining unverified
+links for the save flow, in order: the fossify positive-button lambda
+body (config pref write — `was_alarm_warning_shown` absent from
+Prefs.xml so far, timing-inconclusive) and `ensureBackgroundThread`
+coroutine execution of saveEvent. events.db still empty.
