@@ -13918,11 +13918,33 @@ fn inflate_static_fragment(
         // the write is inert for them and decisive for legacy apps
         // (applicationsinfo MainListFragment built its Adapter with a
         // null Activity and the list stayed at "Loading …" forever).
-        if acth != 0 && crate::jdk::pseudo_get(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY).is_none() {
-            crate::jdk::pseudo_set(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY, V::Ref(acth));
+        if acth != 0 {
+            if crate::jdk::pseudo_get(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY).is_none() {
+                crate::jdk::pseudo_set(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY, V::Ref(acth));
+            }
         }
     }
-    let ra = vm.call_virtual(frag, "performAttach", &[]);
+    // performAttach is androidx-only: on a framework fragment it never
+    // resolves, and the resolution miss returns Ok(None) — a silent
+    // success — so an is_err fallback never fires and onAttach never
+    // runs at all (applicationsinfo: MainListFragment.onAttach is the
+    // ONLY writer of the app's own mActivity field, read directly in
+    // onViewCreated — the Adapter then NPEd on a null Activity and the
+    // list parked at "Loading …" forever, cont.5506). Gate the fallback
+    // on RESOLUTION, not error: androidx fragments attach through
+    // performAttach internally; framework fragments need the explicit
+    // legacy dispatch.
+    let perform_resolves = vm
+        .heap
+        .class_of(frag)
+        .and_then(|ci| vm.resolve_call_args(ci, "performAttach", &[]).ok())
+        .and_then(|(m, _)| m)
+        .is_some();
+    let ra = if perform_resolves {
+        vm.call_virtual(frag, "performAttach", &[])
+    } else {
+        vm.call_virtual(frag, "onAttach", &[ctx])
+    };
     if ra.is_err() {
         let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
     }
