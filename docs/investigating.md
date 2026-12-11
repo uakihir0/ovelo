@@ -22407,3 +22407,19 @@ bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
   defect is in the glyph raster lane for this run; if coordinates wrong,
   the cache/positioning lane.
 
+## cont.1635 — POSDBG decisive: the display text NEVER enters the paint loop
+
+- POSDBG probe: 194k lines, keypad labels + ENTER all print with correct
+  positions/colors, but ZERO lines for the display "\n0." — the print is
+  gated only on `!shown.is_empty()`, so either shown is empty or the
+  host textview never receives the text. The sync lane (guest.rs) is a
+  plain `if let Some(t) = &info.text` copy — so the break is upstream:
+  the dex-side info extraction feeding the host either produces
+  text=None or empty for h44 even though treedbg reads "\n0." from the
+  dex tree. THE NEXT PROBE (one print, no analysis needed beyond it):
+  log info.text at the extraction site for TextViews with a leading-newline
+  or large width — or grep the extraction lane for whitespace/newline
+  normalization that could empty the string. SUSPECT: a trim/normalize in
+  the extraction or set_text lane that treats a leading-newline string as
+  empty — check `set_text` in widget.rs first (cheapest: read it).
+
