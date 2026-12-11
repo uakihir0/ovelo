@@ -920,8 +920,12 @@ impl Heap {
                 _ => None,
             };
             if let Some(tag) = wd {
+                // Predict the handle (fresh-push path; boot-time heaps never
+                // reach the overflow reuse branch) so probe output can be
+                // correlated with downstream consumers of the object.
                 eprintln!(
-                    "[hostwatch] {tag} alloc\n{}",
+                    "[hostwatch] {tag} alloc h{}\n{}",
+                    self.objs.len() + 1,
                     std::backtrace::Backtrace::force_capture()
                 );
             }
