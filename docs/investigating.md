@@ -21861,3 +21861,21 @@ coroutine execution of saveEvent. events.db still empty.
 - probe hygiene: OVELO_WDIST exists now; memo hypothesis falsified via
   OVELO_NO_MEAS_MEMO (no behavioral change).
 
+## cont.1610 — VERTICAL STACKING FIXED END-TO-END (kicker item 1 RESOLVED)
+
+- Fresh VIEWDBG positions: `parent child(display container) meas=360x480 at 0,0`
+  + `child keypad meas=360x244 at 0,480` — dex layout positions CORRECT. Fresh
+  post-accept capture (docs/evidence/rpn-stacking-fixed-cont1610.png, before:
+  rpn-stacking-before-cont1610.png): keypad renders in the bottom band in a
+  correct grid, ENTER vertical correct, "+" artifacts gone, key columns clean.
+  Kicker item (1) root-caused and fixed through the cont.1587+1593 chain.
+- REMAINING RPN defect (rescoped): the display chain renders as a thin white
+  vertical strip at the LEFT EDGE (~40px wide) instead of filling the 360
+  width — this is the fillViewport width lane for HorizontalScrollView:
+  fillViewport=true IS set on h68 in the xml but the child LinearLayout
+  measures width-by-content (~40) instead of the viewport width. The
+  fillViewport remeasure lane exists (view.rs ~17960) — verify whether it
+  fires for the horizontal case and whether it uses the right axis.
+- ALSO minor: the display text "0.00" not visible (probably inside the
+  collapsed strip, clipped). Fixes to the width should restore it.
+
