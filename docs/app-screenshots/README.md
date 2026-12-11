@@ -689,3 +689,6 @@ bisected instead of rediscovered.
 | `com.bri1.soundbored2` | 2026-12-11 | `0bb330c9d` | dense 8860 colors (assets/com.bri1.soundbored2-wave248-0bb330c9d.png) |
 | `com.maze_squirrel` | 2026-12-11 | `0bb330c9d` | dense 6930 colors (assets/com.maze_squirrel-wave248-0bb330c9d.png) |
 | `ca.vaults.randomlydie` | 2026-12-11 | `0bb330c9d` | dense 1614 colors (assets/ca.vaults.randomlydie-wave248-0bb330c9d.png) |
+| `at.h4x.awhip` | 2026-12-11 | `4d163507d` | dense 3356 colors (assets/at.h4x.awhip-wave249-4d163507d.png) |
+| `com.alaskalinuxuser.rilcontrol` | 2026-12-11 | `4d163507d` | dense 1854 colors (assets/com.alaskalinuxuser.rilcontrol-wave249-4d163507d.png) |
+| `com.anysoftkeyboard.languagepack.dutch_oss` | 2026-12-11 | `4d163507d` | dense 1136 colors (assets/com.anysoftkeyboard.languagepack.dutch_oss-wave249-4d163507d.png) |

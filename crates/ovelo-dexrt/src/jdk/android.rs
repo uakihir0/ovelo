@@ -2870,6 +2870,20 @@ pub(crate) fn call(
             return Ok(Some(Some(V::I32(1))));
         }
         return Ok(None);
+    } else if class == "Landroid/util/Printer;" || class == "Landroid/util/LogPrinter;" {
+        // Printer is a sink interface — LogPrinter writes lines to the
+        // platform log. The runtime's log surface is stderr, matching
+        // how android.util.Log itself is surfaced here.
+        match name {
+            "println" => {
+                if let Some(line) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                    eprintln!("[logprinter] {line}");
+                }
+                Some(None)
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
     } else if class == "Landroid/window/OnBackInvokedDispatcher;" {

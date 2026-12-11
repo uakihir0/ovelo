@@ -19071,3 +19071,10 @@ info.bg_color extraction treats backgroundTint today; (3) for the
 ctor-coverage gap, enumerate RippleDrawable init sigs hit in the probe
 log (ctordbg) and cover the material-used form. Banked; 659 green; pushed;
 context critical.
+||||||| 7f7696653
+
+## cont.1427 LogPrinter println sink
+
+android.util.LogPrinter is the framework's Printer implementation —
+dumping a Looper/Handler writes through it. println now surfaces lines
+on the runtime log instead of stubbing (soundbored2 family).

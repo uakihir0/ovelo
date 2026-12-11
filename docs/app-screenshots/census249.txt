@@ -1,0 +1,24 @@
+com.vrem.wifianalyzer 270
+com.jordanadema.nebula 265
+in.blogspot.anselmbros.torchie 819
+biz.binarysolutions.weatherusa 507
+ch.gassenarbeit.bern.your.rights 214
+uk.org.boddie.android.weatherforecast 0
+fr.xgouchet.packageexplorer 554 wizard-unlocked
+org.secuso.privacyfriendlyruler 509 wizard-unlocked
+tn.creativeteam.newyoutubelistingapp 269
+com.leinardi.ubuntucountdownwidget 0
+at.h4x.awhip 3356
+de.moekadu.metronome 279 wizard-unlocked
+btools.routingapp 197
+com.biglybt.android.client 230
+com.series.anlight 223
+com.anysoftkeyboard.languagepack.dutch_oss 1136
+com.prhlt.aemus.Read4SpeechExperiments 520 wizard-unlocked
+ch.blinkenlights.android.vanilla 492
+saschpe.poker 263
+org.projectmaxs.transport.xmpp 383
+friimaind.piholedroid 203
+com.alaskalinuxuser.rilcontrol 1854
+com.anysoftkeyboard.languagepack.persian 1136
+digital.ventral.ips 205
