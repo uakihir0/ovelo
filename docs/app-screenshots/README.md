@@ -617,3 +617,6 @@ bisected instead of rediscovered.
 | `in.sunilpaulmathew.ashell` | 2026-12-10 | `4e95ded24` | dense 643 colors (assets/in.sunilpaulmathew.ashell-wave225-4e95ded24.png) |
 | `in.sunilpaulmathew.ashell` | 2026-12-10 | `4e95ded24` | REGRESSION SUSPECT: best 1842 -> 643 (assets/in.sunilpaulmathew.ashell-wave225-4e95ded24-regressed.png) |
 | `org.olgsoft.apipepanic` | 2026-12-10 | `4e95ded24` | REGRESSION SUSPECT: best 1020 -> 107 (assets/org.olgsoft.apipepanic-wave225-4e95ded24-regressed.png) |
+| `io.github.zk_haunt.twistcubee` | 2026-12-11 | `3664f70c4` | dense 1111 colors (assets/io.github.zk_haunt.twistcubee-wave226-3664f70c4.png) |
+| `com.example.notificationalerter` | 2026-12-11 | `3664f70c4` | dense 538 colors (assets/com.example.notificationalerter-wave226-3664f70c4.png) |
+| `fr.mobdev.blooddonation` | 2026-12-11 | `3664f70c4` | dense 439 colors (assets/fr.mobdev.blooddonation-wave226-3664f70c4.png) |
