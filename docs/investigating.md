@@ -20881,3 +20881,29 @@ its writers); the fix is likely a few lines in the publish condition.
 Regression: unit-testable once written — a published-then-remeasured
 view must converge to the later measure. Banked; 667 green; pushed;
 context exhausted — resume directly at the gate read.
+
+## cont.1577 — gate mechanics read: publish does NOT close the gate — host measure persistently 8
+
+The publish-back gate reads P_LAYOUT_DONE only, and a separate
+P_LAYOUT_PUBLISHED marker exists — so republishing stays open and the
+self-seeding-race theory in its simple form is dead: frametrace shows
+BOTH writes already at width 8, meaning the host measure itself is
+persistently 8 across passes — the text either never reaches the host
+view that gets measured or the host measure lane collapses it for
+another reason. Remaining candidates, final enumeration: (a) the
+measured host view is not text-bearing (materialized as a non-Text
+variant — text sync is gated on g.text_mut()); check make_dex_view's
+variant choice for a plain TextView inside a HorizontalScrollView —
+if scroll content inflates through a different path the variant may
+differ; (b) the host measure lane for scroll content uses a spec that
+collapses text width estimation (host-side measure spec construction —
+the compositor's own measure, not the dex one); (c) the text syncs
+AFTER the measure within each pump pass — ordering inside the pass,
+and the measure is never re-run after the sync (the invalidate in
+set_text should trigger remeasure — unless the scroll parent doesn't
+propagate). NEXT EXACT PROBE: print in the host TextView measure
+(widget.rs measure impl) with text length + spec + result for any
+view whose dbgh == target — one run decides all three. Banked; 667
+green; pushed; context exhausted — this thread has falsified five
+successive hypotheses with dedicated probes and is one probe from the
+end.
