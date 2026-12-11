@@ -18607,3 +18607,21 @@ The downstream leaf is now a JSON parse failure ("No value for version"
 in Db$Seed.<init>) — the real menu.json DOES carry a top-level version
 key, so the input string reaching JSONObject is suspect (possibly the
 cache write/read path losing the body); investigation continues.
+
+## cont.1416 READER BULK-COPY TRUNCATION — catalog-wide large-document leaf
+
+Root-caused giggity's JSON parse failure chain to a Reader contract
+violation: `read(char[])` (the two-argument form) transferred ALL
+remaining characters instead of capping at the destination buffer
+length. Bulk-copy loops (commons-io IOUtils.copy — used exactly this
+way by giggity's seed loader) trust the return count: the first read
+reported the entire document copied while every char past the 8192-char
+buffer silently dropped in the out-of-range array write, truncating
+every document larger than one buffer. On real Android the same loop
+copies correctly because read honors the buffer bound. Fixed: the cap
+is computed before the heap borrow and applied to both read forms.
+Verified end-to-end: giggity's bundled seed now arrives whole (47450
+chars, was 8192) and parses — "Fetched seed version 2026040100 from
+BUILT_IN" in the app's own logcat. Affects every app bulk-copying text
+documents over 8KB (config files, seeds, network bodies through
+readers).
