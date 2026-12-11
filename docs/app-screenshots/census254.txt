@@ -1,0 +1,24 @@
+de.fff.ccgt 758
+org.sirekanyan.outline 536 wizard-unlocked
+org.sge.haltestellenanzeige 411
+com.smartpack.packagemanager 940
+player.efis.pfd.ink 204
+com.rama.txori 240
+io.github.wandomium.viewcarousel 485
+com.smorgasbork.hotdeath 1974
+com.thirumalai.calllimiter 616 wizard-unlocked
+com.securescreen.app 1177
+de.schliweb.bluesharpbendingapp 408
+com.poupa.vinylmusicplayer 208
+com.kinetica.keyboard 395 wizard-unlocked
+systems.sieber.fsclock 449
+nodom.darkfm.inventoryguimobile 351
+io.gitlab.listentogether 1572
+com.mirfatif.noorulhuda 264
+art.pegasko.yeeemp 333
+dev.midnightbeam 204
+com.nunosempere.distributioncalculator 217
+com.johanpy.drivesoberly 391
+com.cookiegames.smartcookie 1838
+xdsopl.robot36 473
+org.billthefarmer.scope 259

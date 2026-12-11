@@ -19393,7 +19393,6 @@ the compositor's walk at all — check how self.views entries get attached
 to the host layout tree vs dex_views; if bridged views need explicit
 attachment, that is the missing inch. Both landed lanes are strictly
 positive general infra regardless. Banked; tests green; pushing.
-||||||| 168278498
 
 ## cont.1434 tray provider-resolution chain (next biglybt layer)
 
@@ -19481,3 +19480,105 @@ captures, which incidentally paints ALL view backgrounds dex-side and
 subsumes several compensating lanes. Verify with DRAWDBG whether
 RippleDrawable.draw fires at all during a libra run (grep drawdbg for
 Ripple). Both hypotheses are one probe apart. Banked; 661 green; pushing.
+||||||| 91cf4684e
+
+## cont.1435 resolveContentProvider honest authority resolution
+
+resolveContentProvider now resolves against the runtime's registered
+provider authorities: hit mints a ProviderInfo with the real package
+(vm.guest_package), the provider class recovered from the registered
+handle, and the authority written as a named field; miss answers null —
+AOSP's exact response for an uninstalled authority. biglybt's tray
+chain advanced from "provider not found" into TrayContract.getAuthority
+itself (the next link — tray's authority derivation convention).
+
+## cont.1540 — fossify calendar month grid: layout CORRECT, default text color resolves invisible (fffefbff)
+
+Settled-capture census found the month view showing only the Sat column
+header and today's "12" — suspected measure collapse, but PAINTDBG
+evidence is decisive in the other direction: every weekday header and
+day number IS drawn at its correct grid position ("Sun" (26,20), "Mon"
+(77,20), "10" (231,148), "11" (283,148)) — the layout lane is healthy.
+The invisible ones all paint in color fffefbff (near-white pinkish,
+indistinguishable from the pink-white surface); the visible exceptions
+are exactly the differently-themed texts: "Sat" ff7a90c8 (weekend blue)
+and "12" ffffffff inside its highlight circle (correct white-on-blue).
+Previous-month days paint 80fefbff (same wrong hue at half alpha).
+So: the default day/weekday text color chain resolves to a
+surface-colored value — a color-resolution leaf in the same family the
+FAB chain (cont.1533-1538) hunts, but for text rather than background.
+Reproduce: boot org.fossify.calendar, waitidle, OVELO_PAINTDBG textop
+lines. Positions are logical coords in the current 360x780 geometry.
+
+## cont.1436 queryContentProviders — biglybt reaches dispatch crash-free
+
+API26 process-name provider query implemented honestly: own-process
+rows from the registered authorities with class recovered per handle
+(tray derives its authority exactly this way — verified in its dex);
+foreign processes answer empty pending corpus plumbing (documented).
+biglybt verification: tray resolves the authority, TrayRuntimeException
+gone; remaining tray throws are ItemNotFoundException — the NORMAL
+first-run absent-key path apps catch; the app reaches dispatch with
+ZERO uncaught crashes. tray is a library family (grandcentrix) shared
+across apps.
+
+## cont.1541 — canonical-sweep false-positive anatomy: intermediate window geometry stabilization
+
+The re-pinned sweep (cont.846-era) still FAILed sudoku/calculator with
+deterministic double-identical hashes — but the captures render
+CORRECTLY at 812x1716 instead of the pinned 944x1848. The window passes
+through an intermediate boot geometry before reaching its final size;
+under load the resize lands after the stability pair, and a
+byte-identical pair at the intermediate size is stable-but-wrong — the
+stability discriminator cannot tell it apart from a settled screen.
+Evidence chain: calendar boot captured 812x1716 then settled to
+944x1848 in the same session; sudoku/calculator pins mismatch
+deterministically with correct content at the smaller size. Hardening:
+the stability loop now requires capture dimensions == canonical
+reference dimensions before accepting stability, and retries longer.
+Gate-infra lesson: byte-stability is necessary but not sufficient —
+geometry is part of the canonical state.
+
+## cont.1542 — fossify invisible-text INVERSION: text chain correct, background chain broken (night-mode dynamic theme)
+
+cont.1540 assumed the day-number color fffefbff was a mis-resolution.
+Static chain analysis against fossify commons master + AOSP android-12
+inverts this completely:
+
+1. `MonthView` line 72: `textColor = context.getProperTextColor()` —
+   weekends use `config.highlightWeekendsColor` (correctly blue).
+2. `getProperTextColor`: `isDynamicTheme()` ? material-you resource :
+   baseConfig.textColor. `isDynamicTheme() = isSPlus() &&
+   baseConfig.isSystemThemeEnabled`, and `isSystemThemeEnabled` prefs-
+   defaults to `isSPlus()` — TRUE on fresh install with ovelo's API 35.
+3. Therefore the chain is `resources.getColor(R.color.you_neutral_text_color,
+   theme)` — fossify commons values-v31: DAY variant references
+   `android:color/system_accent1_900` (dark navy), values-night-v31
+   references `system_accent1_10` (light).
+4. THIS HOST is macOS Dark Mode — `day_mode()` false — night buckets
+   match — the NIGHT variant resolves: `system_accent1_10` =
+   **fffefbff in ovelo's framework table — THE EXACT OBSERVED COLOR**.
+   The text resolution chain is CORRECT for night mode.
+5. The real defect: the BACKGROUND. Night chain:
+   `getProperBackgroundColor` → you_background_color night →
+   `system_neutral1_900` (dark #191C1E-ish). BaseSimpleActivity line 232:
+   `updateBackgroundColor(getProperBackgroundColor())` →
+   `window.decorView.setBackgroundColor(color)` — yet captures sample
+   #fdf7fe (light pink-white) across the whole month grid. Either the
+   decorView background never paints (the default light windowBackground
+   shows through) or the background resolution diverges from the text
+   resolution despite sharing the bucket machinery.
+6. Side observation: ovelo's system_* tonal values are close-but-inexact
+   vs AOSP android-12 baseline (neutral1_10: fefbff vs fcfcff;
+   accent1_900: 001945 vs 001e2c) — perceptually negligible, likely from
+   a dynamic-palette source rather than the baseline — NOT the defect.
+
+NEXT PROBES (in order): (a) PAINTDBG catch what paints the light rect —
+decorView background vs later overpaint; (b) METHDBG trace
+setBackgroundColor args on the decor view — confirms the resolution
+yielded dark but painting dropped it, vs resolution itself yielding
+light; (c) if decorView.setBackgroundColor painting is unimplemented,
+implement — every fossify app benefits (they ALL use
+updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
+mode the text should resolve dark-on-light and become visible even with
+the background defect — a clean discriminator for chain (b).
