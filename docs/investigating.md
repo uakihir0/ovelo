@@ -18142,7 +18142,6 @@ are actively reshaping (scan-order determinism campaign). No recent my-lane chan
 async dispatch; recorded with the network-200 evidence for lane pickup.
 cont.1456 (2026-12-12): segment checkpoint — imgdbg2 probe for the logo lane captured at /tmp/kplg1.log (75417 micon lines, no logo-specific prints — the logo AppCompatImageView does not emit imgdbg output, suggesting its extraction path bypasses the instrumented lanes entirely OR the attr/icon fallback never fires for it). NEXT SEGMENT START HERE: (1) grep kplg1 for the logo handle class 'AppCompatImageView' non-menu extraction evidence; (2) the measure-race fix is the top queue item per cont.1455 — invalidate_bitmap_users wiring; (3) then frame=None propagation, FAB tint, flag cleanup. All pushed; 647+31 green; tree clean.
 cont.1457 (2026-12-12): setNavigationIcon layout-invalidation fix LANDED+VERIFIED — 3x harness: best pair 0.044% full-frame (effectively deterministic), worst pair 0.33% confined to x62-214 y88-108 (nav+title strip). Residual sub-0.5% variance is suspected capture-timing/cold-boot noise in the racy pump (AGENTS.md warns cold-boot flakiness — repeat before trusting negatives) rather than a correctness defect: the dex-side final state was proven bit-identical at cont.1454. DEPRIORITIZING further variance-chasing; correctness items now lead the queue: (1) frame=None propagation for TextFieldView rows — copy/eye icons visible-in-pixels but frameless in tree (cont.1424 lane, affects hit-testing/scrolling correctness); (2) FAB pencil white-not-green tint final census + copy-icon accent tint; (3) URI vertical wrap/CL-solver degeneracy; (4) 96x96 white-flood generation site; (5) OTP ring paint; (6) obsolete-flag cleanup: backfill_manager_nonconfig (post field_keys_named fix — evaluate obsolescence), bisect flags audit, compensating heuristics review; (7) then broaden: run the compat sweep over other APKs to bank regressions from the lifecycle/orphan/scan-order fixes. Evidence determinism-navfix-run{1,2,3} committed. All pushed; 647+31 green.
-||||||| 36c16b26
 
 
 ## cont.1387 nxbookmarks button verdict — genuine disabled state, not a fidelity bug
@@ -18158,3 +18157,15 @@ verified correct (bg_color=0xff006fac resolves at inflation). (b) button width c
 right edge — measurement/composition lane. Residual minor: disabled-state text color contrast
 (white-on-light-gray) may warrant a CSL disabled-state check later.
 cont.1458 (2026-12-12): frame-propagation probe DECODE (kpfr1 FRAMEDBG=TextFieldView): frame_set DOES fire for Username/Password TextFieldViews — (312x44) -> (14,14,326,58)/(14,58,326,102) — and treedbg confirms those rows carry frames (h16815675 (14,14,326,58)). The frameless cluster is confined to the TITLE-row subtree: CardView h16822422 vis=0 frame=None whose whole subtree (TextFieldView h16815923, copy/eye icons h16815815/846, 'Title'/'NestedEntry' texts) is frameless. KEY QUESTION REFRAMED: the CardView is vis=0 — GONE/INVISIBLE — so the frameless state may be CORRECT (gone views are not laid out in Android either), and the real defect is that ITS CONTENT STILL PAINTS in some captures (the 'big centered NestedEntry' of earlier captures) despite invisibility — an invisibility-culling lane defect, not frame propagation. Verify next: (1) does the current entry screen still paint any pixels owned by the vis=0 CardView subtree? pixel-census the title-strip region in kpfin/kpnav captures — if clean, this item CLOSES as already-fixed-by-orphan-culling; (2) if painting persists, the visibility lane must cull paint for vis=0 subtrees — grep how host paint handles visibility propagation (dex vis vs host). ALSO banked for next segment: kpfr1 evidence, probe artifacts /tmp/kpfr1.log /tmp/kplg1.log. All pushed; 647+31 green; tree clean.
+||||||| 58ec4ae1
+
+
+
+## cont.1388 save-state listener fan-out bundle — androidx kotlin contract
+The activity lifecycle callback fan-out (dispatch_alc) passed a null bundle for
+onActivitySaveInstanceState even after the activity's own callback was fixed — androidx's
+EmptyActivityLifecycleCallbacks kotlin declarations mark outState non-null, crashing every
+registered listener (26 hits in wave231 cryptomator.lite among others). Minted the real Bundle
+for the save stem; create/restore stems keep the nullable contract. Verified 26->0, tests 647.
+
+
