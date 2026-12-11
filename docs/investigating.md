@@ -16895,3 +16895,7 @@ lookup passes through with a hit/miss print inside the View arm itself
 Crash: NPE `Map.entrySet` on null receiver in `Fetcher.<init>` — the dex reads response headers right after a successful connect.
 Leaf: `URLConnection.getHeaderFields()` returned null whenever the response carried no stored headers; post-connection the map exists even when empty. Fixed: mint and cache an empty LinkedHashMap fallback.
 Verification: uncaught 1→0, window renders app bar + title (docs/app-screenshots/net.gaast.giggity_1.png). Content area empty on first run — schedule fetch/parse chain is the next leaf (network-dependent).
+
+## cont.1318 lifecycle ordering — options menu prepared before onResume FIXED
+
+osmtracker crash: NPE `TrackListRVAdapter.getItemCount` null receiver in onPrepareOptionsMenu. Root cause was ordering, not the adapter: the CLI fired onCreateOptionsMenu/onPrepareOptionsMenu BEFORE dispatching onResume, but the app populates the adapter field inside onResume (setRecyclerView). In AOSP the options menu is created lazily when the window is first drawn — after onResume completes. Fixed in run_activity_cbs: menu create/prepare now runs after the onResume invocation. Verification: osmtracker uncaught 1→0; keepalive canary uncaught 0 and visually identical. Catalog-wide for apps reading onResume-state in menu callbacks.

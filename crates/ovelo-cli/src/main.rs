@@ -1738,19 +1738,6 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         if vm.is_finishing(this) {
             break;
         }
-        if cb == "onResume" {
-            let menu = vm.menu_for(this);
-            for menu_cb in ["onCreateOptionsMenu", "onPrepareOptionsMenu"] {
-                if menu_cb == "onCreateOptionsMenu" && !vm.activity_menu_created.insert(this) {
-                    continue;
-                }
-                vm.call_virtual(this, menu_cb, &[menu])
-                    .inspect_err(|e| println!("callback {menu_cb} crashed: {e}"))
-                    .ok();
-                vm.dispatch_legacy_options_menu(this, menu, menu_cb);
-            }
-            vm.sync_legacy_action_bar(this);
-        }
         if std::env::var("OVELO_CBDBG").is_ok() && cb == "onCreate" {
             eprintln!("[cbdbg] onCreate first-pass h{this}");
         }
@@ -1784,6 +1771,24 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             cb,
             if ran { "dex" } else { "framework" }
         );
+        // AOSP lazily creates the options menu when the window is first
+        // drawn — which happens after onResume completes, not before it.
+        // Apps that populate their adapter/state in onResume and read it
+        // from onPrepareOptionsMenu (osmtracker's TrackManager) NPE when
+        // the menu is prepared early.
+        if cb == "onResume" {
+            let menu = vm.menu_for(this);
+            for menu_cb in ["onCreateOptionsMenu", "onPrepareOptionsMenu"] {
+                if menu_cb == "onCreateOptionsMenu" && !vm.activity_menu_created.insert(this) {
+                    continue;
+                }
+                vm.call_virtual(this, menu_cb, &[menu])
+                    .inspect_err(|e| println!("callback {menu_cb} crashed: {e}"))
+                    .ok();
+                vm.dispatch_legacy_options_menu(this, menu, menu_cb);
+            }
+            vm.sync_legacy_action_bar(this);
+        }
         // AOSP ActivityThread calls onPostResume after onResume; androidx
         // FragmentActivity dispatches FragmentManager resume from there —
         // without it fragments stay capped at STARTED forever.
