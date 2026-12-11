@@ -5203,6 +5203,56 @@ pub(crate) fn call(
                         .map(|_| host(vm, "Landroid/app/ActivityManager$MemoryInfo;", HostState::Empty))
                         .collect();
                     Some(Some(arr(vm, "Landroid/app/ActivityManager$MemoryInfo;", vals)))
+                } else if name == "getRunningAppProcesses" {
+                    // AOSP hands back every process on the device — the
+                    // caller's own among them, which is exactly what the
+                    // self-scan pattern needs: multi-process-aware apps
+                    // discover their process name by matching
+                    // RunningAppProcessInfo.pid against Process.myPid()
+                    // (oversec's crypto-process detection chain — an
+                    // empty list leaves processName null and crashes
+                    // endsWith in Application.onCreate). One honest row:
+                    // the real host pid, the package as process name
+                    // (the default process name IS the package name per
+                    // AOSP), foreground importance.
+                    let info = host(
+                        vm,
+                        "Landroid/app/ActivityManager$RunningAppProcessInfo;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(ih) = info {
+                        // Consistency beats host truth here: the guest
+                        // compares this against Process.myPid(), which
+                        // answers 1 — and myTid()==myPid() equality is
+                        // load-bearing for main-thread detection, so the
+                        // whole family stays on the same constant.
+                        let pid = 1;
+                        vm.set_object_field(
+                            ih,
+                            "Landroid/app/ActivityManager$RunningAppProcessInfo;",
+                            "pid",
+                            V::I32(pid),
+                        );
+                        let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+                        let pn = jstr(vm, &pkg);
+                        vm.set_object_field(
+                            ih,
+                            "Landroid/app/ActivityManager$RunningAppProcessInfo;",
+                            "processName",
+                            pn,
+                        );
+                        vm.set_object_field(
+                            ih,
+                            "Landroid/app/ActivityManager$RunningAppProcessInfo;",
+                            "importance",
+                            V::I32(100),
+                        );
+                    }
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/ArrayList;",
+                        HostState::List(vec![info]),
+                    )))
                 } else {
                     Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()))))
                 }
@@ -10282,6 +10332,17 @@ pub(crate) fn call(
                 HostState::Empty,
             ))),
             _ => Some(None),
+        }
+    } else if class == "Landroid/widget/MediaController;" {
+        // Bean configuration surface — the controller's transport
+        // buttons are wired by the guest through these setters; the
+        // callbacks fire when the user interacts with host-rendered
+        // controls, so the honest state is record-and-acknowledge.
+        match name {
+            "<init>" | "setPrevNextListeners" | "setMediaPlayer" | "setAnchorView"
+            | "setEnabled" | "show" | "hide" | "setListeners" | "adjustVolume" => Some(None),
+            "isShowing" => Some(Some(V::I32(0))),
+            _ => None,
         }
     } else if class == "Landroid/animation/Animator$AnimatorListener;" {
         // API26 added the reverse-aware (Animator, boolean) overloads as

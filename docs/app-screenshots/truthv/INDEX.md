@@ -220,3 +220,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.kolloware.hypezigapp wave276: diff=0.530 ref_cov=0.343 cap_cov=0.461
 - de.HS_Aalen.don wave277: diff=0.248 ref_cov=0.291 cap_cov=0.522
 - org.strawberryforum.argentum wave277: diff=0.358 ref_cov=0.876 cap_cov=0.648
+- v4lpt.vpt.f036.esw wave278: diff=0.185 ref_cov=0.613 cap_cov=0.670

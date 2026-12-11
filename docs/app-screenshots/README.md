@@ -788,3 +788,8 @@ bisected instead of rediscovered.
 | `de.HS_Aalen.don` | 2026-12-11 | `fb4231be9` | dense 12305 colors (assets/de.HS_Aalen.don-wave277-fb4231be9.png) |
 | `org.strawberryforum.argentum` | 2026-12-11 | `fb4231be9` | dense 8710 colors (assets/org.strawberryforum.argentum-wave277-fb4231be9.png) |
 | `io.kuenzler.whatsappwebtogo` | 2026-12-11 | `fb4231be9` | dense 5331 colors (assets/io.kuenzler.whatsappwebtogo-wave277-fb4231be9.png) |
+| `dk.dustytales.sixshooter` | 2026-12-11 | `263e14ee6` | dense 18594 colors (assets/dk.dustytales.sixshooter-wave278-263e14ee6.png) |
+| `v4lpt.vpt.f036.esw` | 2026-12-11 | `263e14ee6` | dense 1186 colors (assets/v4lpt.vpt.f036.esw-wave278-263e14ee6.png) |
+| `io.oversec.one` | 2026-12-11 | `263e14ee6` | dense 935 colors (assets/io.oversec.one-wave278-263e14ee6.png) |
+| `org.olgsoft.apipepanic` | 2026-12-11 | `263e14ee6` | REGRESSION SUSPECT: best 1020 -> 204 (assets/org.olgsoft.apipepanic-wave278-263e14ee6-regressed.png) |
+| `org.secuso.privacyfriendlypausinghealthily` | 2026-12-11 | `263e14ee6` | REGRESSION SUSPECT: best 737 -> 268 (assets/org.secuso.privacyfriendlypausinghealthily-wave278-263e14ee6-regressed.png) |
