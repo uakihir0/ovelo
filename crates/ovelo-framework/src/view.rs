@@ -83,6 +83,11 @@ pub struct View {
     pub desired: Size,
     /// Result of `measure()`.
     pub measured: Size,
+    /// The measure-pass result before AbsView pins `measured` to the
+    /// dex frame — the only honest host measurement of frame-wrapped
+    /// views (cont.1581: publishing the pinned value echoes the frame
+    /// back and can never correct a premature narrow publish).
+    pub measured_unpinned: Size,
     /// Laid-out rect (left, top).
     pub left: i32,
     /// Laid-out rect (top).
@@ -155,6 +160,7 @@ impl View {
             lp_gravity: 0,
             desired,
             measured: Size::default(),
+            measured_unpinned: Size::default(),
             left: 0,
             top: 0,
             alpha: 1.0,

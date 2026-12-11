@@ -21002,3 +21002,28 @@ display widens on screen). Regression test: host-measure-changes-after-
 first-publish must converge the dex frame to the later measure.
 Banked; 667 green; pushed; context exhausted — implement directly
 from this entry.
+
+## cont.1582 — RPN display width FIXED: measured_unpinned breaks the vacuous cycle
+
+Fix landed end-to-end: View.measured_unpinned captures the pre-pin
+measure result in AbsView.measure; both publish lanes (bridged +
+dex_views) prefer it over the pinned measured. Verified: frametrace
+shows the first unavoidable premature w=8 write, then EVERY later
+write converges to w=40 stable — the display paints at correct width
+on screen with "0.00" visible (evidence
+docs/evidence/rpn-display-width-after-cont1582.png). The defect chain
+in full: text syncs after the first measure → padding-only 8px →
+published → AbsView pins measured to the frame → publish lane echoes
+the pin forever. Three cooperating fixes landed this session: frame
+change-detection clears P_LAYOUT_DONE on publish (lib.rs), provisional
+gates in both publish lanes, and the unpinned-measure capture.
+Remaining RPN items, re-triaged from the fixed capture: keypad row
+arrangement vertical ordering (display renders mid-screen below the
+keypad — should top-anchor — likely the same publish/frame feedback
+class in the parent column, or scroll-content positioning), corner-dot
+artifacts (the '+' marks at row edges — unchanged), ENTER vertical is
+app-authored (cont.1525, not a defect). This fix is cross-app: every
+wrap/match_text view inside a scroll container whose content syncs
+late hit the same freeze. Regression coverage: frametrace evidence
+banked; unit-test harness for the pump still absent (harness debt
+noted in cont.1567). 667 green; pushed.

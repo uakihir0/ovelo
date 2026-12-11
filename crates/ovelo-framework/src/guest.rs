@@ -259,7 +259,8 @@ impl AbsView {
 impl Drawable for AbsView {
     fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
         let s = self.frame_size();
-        let _ = self.inner.measure(w, h);
+        let r = self.inner.measure(w, h);
+        self.inner.0.borrow_mut().view_mut().measured_unpinned = r;
         // The dex rect wins — draw and hit tests read the inner
         // view's measured size, so it must agree with the frame.
         self.inner.0.borrow_mut().view_mut().measured = s;
@@ -2551,7 +2552,15 @@ impl GuestUi {
             let (l, t, s) = {
                 let g = rc.borrow();
                 let v = g.view();
-                (v.left, v.top, v.measured)
+                // Prefer the pre-pin measure like the dex_views lane —
+                // AbsView-wrapped bridged views otherwise echo the frame
+                // (cont.1581).
+                let m = if v.measured_unpinned.w > 0 && v.measured_unpinned.h > 0 {
+                    v.measured_unpinned
+                } else {
+                    v.measured
+                };
+                (v.left, v.top, m)
             };
             // A host-backed activity content view is mounted as the host
             // window's full-screen content even when the synthetic legacy
@@ -2718,7 +2727,16 @@ impl GuestUi {
             let (l, t, s) = {
                 let g = rc.borrow();
                 let v = g.view();
-                (v.left, v.top, v.measured)
+                // AbsView pins measured to the frame, so it can only
+                // echo the frame back — the pre-pin measure is the
+                // honest host size and the only value that can correct
+                // a premature narrow publish (rpn display, cont.1581).
+                let m = if v.measured_unpinned.w > 0 && v.measured_unpinned.h > 0 {
+                    v.measured_unpinned
+                } else {
+                    v.measured
+                };
+                (v.left, v.top, m)
             };
             if s.w <= 0 || s.h <= 0 {
                 continue;
