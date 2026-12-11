@@ -2814,6 +2814,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let ui2 = ui.clone();
     let mut dex_frame = 0u32;
     let mut wvdbg_last = std::time::Instant::now();
+    let mut memdbg_last = std::time::Instant::now();
     let mut last_layout_pass = std::time::Instant::now();
     let mut layout_gen_seen: u64 = 0;
     let mut layout_gen_last_move = std::time::Instant::now();
@@ -3383,8 +3384,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
+                // Same frame-pacing blindness as wvdbg — dex-bound apps
+                // advance single-digit frames per boot; pace on wall-clock.
+                let memdbg_due = memdbg_last.elapsed().as_secs() >= 4;
+                if memdbg_due { memdbg_last = std::time::Instant::now(); }
                 if cli_dbg_flag("OVELO_MEMDBG")
-                    && dex_frame.is_multiple_of(60) {
+                    && memdbg_due {
                         let c = vm.memdbg_counts();
                         let extra: String = vm
                             .memdbg_counts2()
