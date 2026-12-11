@@ -20977,3 +20977,28 @@ provisional frames. Success check: frametrace shows a write of w=40
 inch of a fully-traced defect — eight successive hypotheses falsified
 by dedicated probes, each layer documented. Banked; 667 green;
 pushed; context exhausted.
+
+## cont.1581 — THE CLOBBER LANE FOUND: AbsView.measure pins measured to the frame — publish is structurally vacuous
+
+Exact code: AbsView.measure (guest.rs:~265) runs inner.measure then
+overwrites `inner.measured = frame_size` — "the dex rect wins". Once
+the first 8px publish lands, the AbsView wrapper pins measured to 8
+forever, so the dex_views publish lane — reading v.measured — can only
+ever echo the existing frame back: structurally vacuous circular
+reinforcement. The transient correct measure (40) exists momentarily
+inside inner.measure but is overwritten before any consumer sees it.
+FIX OPTIONS, analysis complete: (a) publish the pre-pin measure result
+— capture the inner measure return value into a side field (e.g.
+v.measured_unpinned) inside AbsView.measure BEFORE pinning, and have
+the publish lane prefer it — clean, converges: publish 40 → re-wrap
+lane rebuilds AbsView at the wider rect (VERIFY the re-wrap lane fires
+on frame change — 'late-arriving frame must re-wrap' comment in the
+child loop) → pin at 40 → stable correct fixed point; (b) gate the pin
+on the frame being dex-layout-owned — AbsView has no vm access, would
+need the provisional flag threaded through construction — invasive.
+Option (a) is a ~15-line change with a clear convergence argument and
+a probe-verifiable success criterion (frametrace shows w=40 then the
+display widens on screen). Regression test: host-measure-changes-after-
+first-publish must converge the dex frame to the later measure.
+Banked; 667 green; pushed; context exhausted — implement directly
+from this entry.
