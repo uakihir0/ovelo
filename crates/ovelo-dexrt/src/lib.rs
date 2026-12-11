@@ -10924,6 +10924,9 @@ impl Vm {
                 // `Subscribe.threadMode()`) are bodiless decls too — answer
                 // from the receiver mirror's elements (or declared
                 // AnnotationDefault) before falling to the stub path.
+                if crate::dbg_flag("OVELO_ANNDBG") {
+                    eprintln!("[anndbg] bodiless-path {class}.{name}{sig}");
+                }
                 if let Some(v) = self.annotation_method_value(loc.midx, &args) {
                     return Ok(Some(v));
                 }

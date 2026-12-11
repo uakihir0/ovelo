@@ -4811,8 +4811,18 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 .collect();
             if crate::dbg_flag("OVELO_REFDBG") {
                 eprintln!(
-                    "[refdbg] getConstructors {owner} -> {} ctors",
-                    ctors.len()
+                    "[refdbg] getConstructors {owner} -> {} ctors recvkind={}",
+                    ctors.len(),
+                    match args.first() {
+                        Some(V::Ref(h)) => match vm.heap.get(*h) {
+                            Some(Obj::Class { .. }) => "objclass".to_string(),
+                            Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
+                            Some(Obj::Instance { .. }) => format!("instance:{}", class_of(vm, V::Ref(*h))),
+                            Some(_) => "other".to_string(),
+                            None => "dead".to_string(),
+                        },
+                        _ => "nonref".to_string(),
+                    },
                 );
             }
             let mut items = Vec::new();
@@ -5022,6 +5032,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
                 _ => Vec::new(),
             };
+            if crate::dbg_flag("OVELO_STUBDBG") && owner.contains("j256") {
+                eprintln!("[ctordbg] getConstructor owner={owner} params={params:?}");
+            }
             // Interfaces have no constructors — real Java answers
             // NoSuchMethodException for them unconditionally. Without
             // this, host interfaces (java.util.List!) fall through to a
@@ -5051,6 +5064,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 // classes (String, View, …) have no dex defs to match
                 // against, so fall through to a mirror without P_CTOR:
                 // newInstance then uses instantiate_with.
+                if crate::dbg_flag("OVELO_STUBDBG") {
+                    eprintln!("[ctordbg] miss owner={owner} params={params:?}");
+                }
                 let t = vm.throw_builtin(
                     "Ljava/lang/NoSuchMethodException;",
                     &format!("{owner}.<init>({})", params.join(",")),
@@ -5235,6 +5251,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 .class_gidx_of(&cdesc)
                 .map(|cg| vm.class_annotation(cg, &adesc))
                 .unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_REFDBG") && adesc.contains("DatabaseTable") {
+                eprintln!("[refdbg] getAnnotation cdesc={cdesc:?} adesc={adesc:?} -> {v:?}");
+            }
             Some(Some(v))
         }
         "getAnnotationsByType" | "getDeclaredAnnotationsByType" => {

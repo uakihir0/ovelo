@@ -1885,6 +1885,19 @@ pub(crate) fn class_obj(vm: &mut Vm, desc: String) -> V {
 pub(crate) fn class_desc_of(vm: &Vm, h: u32) -> Option<String> {
     match vm.heap.get(h) {
         Some(Obj::Class { type_idx }) => vm.type_desc_of(*type_idx).ok(),
+        // Host-minted class mirrors carry the descriptor in a StrBuf —
+        // Class.forName/parameter-type mirrors take this path, and
+        // reflection receivers minted through them resolved to an empty
+        // owner string, silently breaking getConstructors lookups
+        // (ormlite's DaoManager chain in manman, cont.1390). The desc
+        // guard matters: StrBuf is a generic string carrier (regex,
+        // paths, StringBuilder) — only `java.lang.Class` hosts are
+        // mirrors. Mirrors Vm::class_descriptor_of modulo that guard.
+        Some(Obj::Host {
+            desc,
+            state: HostState::StrBuf(d),
+            ..
+        }) if desc == "Ljava/lang/Class;" => Some(d.clone()),
         _ => s(vm, h),
     }
 }
