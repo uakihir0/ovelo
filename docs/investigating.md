@@ -21879,3 +21879,21 @@ coroutine execution of saveEvent. events.db still empty.
 - ALSO minor: the display text "0.00" not visible (probably inside the
   collapsed strip, clipped). Fixes to the width should restore it.
 
+## cont.1611 — fillViewport lane static audit (display width strip defect)
+
+- The lane (view.rs:17005-17030) looks correct for the horizontal case:
+  gates on attr fillViewport + ScrollView-in-name, computes viewport width,
+  remeasures the child EXACTLY when smaller. Suspects for why the display
+  still collapses to a ~40px strip, in order: (1) the remeasure fires but
+  the child h72 is a vertical LinearLayout whose width under EXACTLY-360ish
+  resolves fine — yet the FRAME published downstream still uses the pre-
+  remeasure width (the publish lane ordering — remeasure updates P_MEAS_W
+  but the dex frame was already written); (2) the lane never fires because
+  measure_child for the HSV child goes through a different entry (the
+  dex HSV measure override or the weight-deferral path bypasses the
+  fillViewport tail); (3) margins subtraction producing a negative viewport
+  ((pw & SIZE_MASK) — pw here is the PARENT's spec, not recomputed for the
+  child — verify that's the right input). NEXT probe: WDIST-style env print
+  inside the fillViewport block (fire/no-fire + spec/measured/viewport
+  values) — one run discriminates all three.
+
