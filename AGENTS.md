@@ -85,6 +85,12 @@ relative to the running script clock, with command-specific padding — see
   archived and aspirational, not current capability truth.
 - After pushing a branch update, GitHub needs ~20-30s to recompute
   mergeability — poll `gh pr view --json mergeable` before merging.
+- The journal append-war is continuous (main moves every few minutes
+  with docs-only entries). The permanent local fix: `echo
+  "docs/investigating.md merge=union" >> .git/info/attributes` — the
+  union driver auto-resolves the append-only conflict on every rebase,
+  no manual resolution needed. Then a tight loop (fetch, rebase, push,
+  poll, merge) catches a merge window within one or two rounds.
 
 ## Network: github.com DNS interception on this machine
 
