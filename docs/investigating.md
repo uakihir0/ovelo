@@ -19766,6 +19766,41 @@ or a match_parent height override lane forcing viewport height — check
 the ScrollView fillViewport handling exists at all. Banked; 661 green;
 pushed; context critical.
 
+## cont.1545 — RPN display: circular measure structure fully decoded from xml
+
+The layout xml probe settles the structure: display TextView (d4) sits in
+LinearLayout[wrap_width] inside a **HorizontalScrollView** — NOT a vertical
+ScrollView as the mcdbg class print suggested (h32 printed ScrollView —
+the HSV arm ws=0 fires correctly since HSV contains "ScrollView" as a
+substring BUT the ordering checks HorizontalScrollView first — verified
+correct). The circularity: HSV measures children width-UNSPECIFIED (ws=0,
+correct AOSP) → inner LinearLayout wrap-width sizes from content → the
+match_parent (lp_w=-1) TextView inside measures at content width → the
+content IS the text — self-referential 8px. Real Android escapes this
+exact circle two ways: (a) LinearLayout's second-pass remeasure of
+match_parent children at the parent's final size (the
+remeasure-with-largest-child / forceUniformWidth lane), and (b)
+frame_w in the leaf measure uses avail from the spec — with UNSPECIFIED
+spec, avail is garbage-huge so frame_w=real_w — same circular result —
+meaning (a) is the operative AOSP mechanism. FIX DIRECTION: implement
+LinearLayout's match_parent second-pass remeasure in the host fallback
+(AOSP LinearLayout.measureVertical: after the first pass, children with
+lp width=-1 are remeasured EXACTLY at the max content width when the
+parent is wrap — grep 'remeasure' or check group_measure_fallback's
+LinearLayout lane; the width itself must come from the WIDEST child —
+the keypad below is wide, but the keypad is OUTSIDE the HSV — hmm —
+actually on the real device the inner LinearLayout simply ends up
+text-width wide too? No — real device display is wide. The resolution
+may instead be layout_gravity=85 (right|center_vertical?) hmm — or
+fillViewport on the HSV making its content exactly viewport wide —
+CHECK the xml for fillViewport first — cheapest correct answer).
+Height 629: FrameLayout d1 has layout_weight=1.0 — weighted height
+distribution — plausibly correct-ish after all. NEXT EXACT STEP: probe
+the HSV xml attrs for fillViewport; if present, implement/verify the
+fillViewport measure lane (child measured EXACTLY viewport width when
+fillViewport+match_parent) — that single lane likely resolves the whole
+RPN display geometry. Banked; 661 green; pushed; context critical.
+
 ## cont.1439 leaf batch — Matrix.setRotateEulerM / dialog list beans / SQLiteQueryBuilder
 
 - Matrix.setRotateEulerM: exact AOSP ZYX Euler composition (angles in
@@ -19807,3 +19842,48 @@ through the DECLARED type, and the router only covered PrintWriter/
 PrintStream families. The sink machinery (print_call's write/append)
 already drives the general writer shapes — routed the base Writer class
 to it. Verified on town.robin.toadua: 46 -> 0, uncaught zero.
+
+## cont.1546 — fillViewport refuted for RPN; narrow-width may be app-faithful
+
+Checked: the HSV element declares NO fillViewport attr — hypothesis dead
+(the fillViewport lane itself already exists at view.rs:16962). Deeper
+analysis of the circular measure: real Android hits the SAME circle
+(match_parent TextView in wrap-width LinearLayout in HSV — the child
+self-measures to content width) — the narrow display may actually be
+dex-faithful for the initial "0" state, since the HSV exists precisely
+to scroll long numbers horizontally. The REAL defect is probably only
+the height: frame h=629 (full window) vs one text line — the height
+chain: TextView layout_height=dimen(type5,data=1≈0dp) weight=1.0 inside
+LinearLayout[height=-1] inside HSV[height=-2 wrap] — circular height
+resolution landing at viewport height instead of one line. NEXT EXACT
+STEP: verify against real-device ground truth — fetch the F-Droid
+com.ath0.rpn screenshot (f-droid.org/en/packages/com.ath0.rpn/) and
+compare the initial display geometry: if the real display is one line
+high and narrow/left, then ONLY the height lane is broken and the width
+was never a defect — the fix target becomes the weighted-height circular
+resolution inside HSV wrap-height. This reframing would close two of
+the three RPN items as non-defects. Banked; pushed; context critical.
+
+## cont.1547 — pcinpact white strip pinned to the exact failing inch
+
+DRAWDBG trace (this is the kicker item-5 close-out probe): the new
+capture-lane background drawing FIRES for the action bar —
+`bgdraw h728 bg=Landroidx/appcompat/widget/ActionBarBackgroundDrawable;
+err=false` — but the very next line shows `onDraw h728
+ActionBarContainer 360x56 -> 0 ops`: the ActionBarBackgroundDrawable's
+dex draw() executes without error yet records ZERO canvas ops. The draw
+lane is reached end-to-end; the dex drawable's paint simply never
+becomes canvas operations. Remaining hypotheses, now narrowly scoped:
+(a) the appcompat ActionBarBackgroundDrawable draw body paints through
+a canvas call family that rec() does not capture (drawPaint / color
+filter / xfermode lanes) — the inverse-tint family is exactly this
+class of paint; (b) its internal state (the container reference/tint)
+never initializes because the dex ctor chain partially no-ops, so the
+draw early-returns as designed. NEXT EXACT STEP: disassemble-class
+probe — offline dex scan of ActionBarBackgroundDrawable.draw in the
+pcinpact apk's appcompat copy (it is appcompat bytecode, not obfuscated
+— readable): list the canvas methods it invokes and the fields it
+reads, then check each against rec() coverage. That pinpoints (a) vs
+(b) in one offline probe with zero runtime flakiness. This closes the
+DRAWDBG-trace queue item: verdict = NOT deferred, exact failing inch
+identified, one offline probe from the fix. Banked; pushed; 661 green.
