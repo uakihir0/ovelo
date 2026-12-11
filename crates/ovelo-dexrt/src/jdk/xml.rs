@@ -1856,8 +1856,19 @@ pub(crate) fn pull_call(
                 args.last().copied().unwrap_or(V::F32(0.0))
             })))
         }
-        "getAttributeNameResource"
-        | "getAttributeListValue"
+        "getAttributeNameResource" => {
+            // AOSP: the resource id of the attribute NAME at the index,
+            // from the binary resource-map chunk (plumbed through
+            // Attribute.res_id); 0 when the attribute has no resource id.
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            let rid = cur(vm, h)
+                .and_then(|(els, e)| {
+                    cur_el(&els, e).and_then(|el| el.attrs.get(i)).map(|a| a.res_id)
+                })
+                .unwrap_or(0) as i32;
+            Some(Some(V::I32(rid)))
+        }
+        "getAttributeListValue"
         | "getIdAttributeResourceValue"
         | "getStyleAttribute" => Some(Some(args.last().copied().unwrap_or(V::I32(0)))),
         "isEmptyElementTag" => {

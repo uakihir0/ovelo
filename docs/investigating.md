@@ -17624,3 +17624,13 @@ state selection resolving the wrong state entry. (b) button clips at the window'
 measurement lane-adjacent. Next step when picked up: dump the xml enabled value and the tint
 state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
 
+
+## cont.1359 getAttributeNameResource honest resolution
+XmlPullParser.getAttributeNameResource returned the caller's default for every index —
+library introspection paths (and the hidden View.getAttributeSourceResourceMap family)
+saw zero resource ids. Fix: plumbed the binary XML resource-map chunk through
+ovelo-apk's Attribute struct (new res_id field, resolved as res_map[name_string_index]
+at parse time, exactly AOSP ResXMLTree::getAttributeNameResID semantics) and implemented
+the reader in xml.rs. Synthesized attrs carry their true ids where known
+(android.R.attr.id = 0x010100d0 for inflate-time id injection). trevin.todo probe:
+no uncaught, window opens. 647 tests pass.

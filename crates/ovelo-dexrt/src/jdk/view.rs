@@ -18996,6 +18996,7 @@ fn set_id_attr(el: &mut Element, id: i32) {
         name: "id".to_string(),
         ns: String::new(),
         value: Value::Reference(id as u32),
+        res_id: 0x010100d0, // android.R.attr.id
     });
 }
 
