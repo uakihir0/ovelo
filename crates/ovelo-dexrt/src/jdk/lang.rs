@@ -3474,6 +3474,19 @@ fn boxed_call(
                 std::char::from_digit(i32v(args[0]) as u32, i32v(args[1]) as u32).unwrap_or('\0');
             Some(Some(V::I32(c as i32)))
         }
+        "getNumericValue" => {
+            // Unicode numeric value: exact for the ASCII/latin digit and
+            // letter ranges (0-9 -> 0-9, a-z/A-Z -> 10-35) which is what
+            // number-parsing call sites exercise; non-latin numerics
+            // (script digits, numerals) would need the Unicode numeric
+            // tables — they answer -1 here rather than a wrong value,
+            // same fidelity bar the neighboring digit/isDigit arms use.
+            let cp = i32v(args[0]) as u32;
+            let c = char::from_u32(cp).unwrap_or('\0');
+            Some(Some(V::I32(
+                c.to_digit(36).map(|d| d as i32).unwrap_or(-1),
+            )))
+        }
         "digit" => {
             let c = match args[0] {
                 V::I32(i) => char::from_u32(i as u32).unwrap_or('\0'),
