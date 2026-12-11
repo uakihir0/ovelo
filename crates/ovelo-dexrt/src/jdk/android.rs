@@ -4957,6 +4957,10 @@ pub(crate) fn call(
             // caches (KISS app-list indexing).
             "getSerialNumberForUser" => Some(Some(V::I64(10))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
+            // The runtime's single owner-profile user carries no
+            // restrictions — exactly what an unrestricted owner device
+            // answers for every restriction key.
+            "hasUserRestriction" | "hasUserRestrictionForUser" => Some(Some(V::I32(0))),
             // No multi-user or work-profile quiet mode exists on the
             // desktop — always-enabled is the truthful answer.
             "isQuietModeEnabled" => Some(Some(V::I32(0))),
