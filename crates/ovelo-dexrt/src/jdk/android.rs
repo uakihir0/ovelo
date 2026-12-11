@@ -21117,15 +21117,15 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // callers probe candidate ids in retry loops that only
                 // terminate when the lookup throws (androidx appcompat's
                 // collision-free id allocation spins forever otherwise).
+                let qid = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                 match resources_for_args(vm, args)
-                    .and_then(|r| {
-                        r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
-                    }) {
+                    .and_then(|r| r.resource_name(qid))
+                {
                     Some(n) => Some(Some(jstr(vm, &n))),
                     None => {
                         return Err(vm.throw_builtin(
                             "Landroid/content/res/Resources$NotFoundException;",
-                            "resource id not found",
+                            &format!("resource id {qid:#x} not found"),
                         ))
                     }
                 }
@@ -21142,9 +21142,10 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 match n {
                     Some(n) => Some(Some(jstr(vm, &n))),
                     None => {
+                        let qid = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                         return Err(vm.throw_builtin(
                             "Landroid/content/res/Resources$NotFoundException;",
-                            "resource id not found",
+                            &format!("resource id {qid:#x} not found"),
                         ))
                     }
                 }
@@ -21158,9 +21159,10 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 match n {
                     Some(n) => Some(Some(jstr(vm, &n))),
                     None => {
+                        let qid = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                         return Err(vm.throw_builtin(
                             "Landroid/content/res/Resources$NotFoundException;",
-                            "resource id not found",
+                            &format!("resource id {qid:#x} not found"),
                         ))
                     }
                 }

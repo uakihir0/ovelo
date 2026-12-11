@@ -7168,10 +7168,40 @@ fn reflect_call(
                             }
                             v.unwrap_or_else(|| host(vm, OBJ, HostState::Empty))
                         }
-                        _ if name == "getLong" => V::I64(0),
-                        _ if name == "getFloat" => V::F32(0.0),
-                        _ if name == "getDouble" => V::F64(0.0),
-                        _ => V::I32(0),
+                        // Primitive static reads share the object path's
+                        // static-table resolution, coerced to the primitive
+                        // — reflection-driven R-class scans read every
+                        // resource id through `getInt(null)`, and zero
+                        // collapse poisoned the whole id space downstream
+                        // (coloring's ResourceImageDB chain).
+                        _ => {
+                            let raw = vm
+                                .probe_static_named(&owner, &member)
+                                .or_else(|| crate::jdk::sfield(vm, &owner, &member, OBJ))
+                                .unwrap_or(V::I32(0));
+                            match name {
+                                "getLong" => match raw {
+                                    V::I64(x) => V::I64(x),
+                                    V::I32(x) => V::I64(x as i64),
+                                    _ => V::I64(0),
+                                },
+                                "getFloat" => match raw {
+                                    V::F32(x) => V::F32(x),
+                                    V::I32(x) => V::F32(f32::from_bits(x as u32)),
+                                    _ => V::F32(0.0),
+                                },
+                                "getDouble" => match raw {
+                                    V::F64(x) => V::F64(x),
+                                    V::I64(x) => V::F64(f64::from_bits(x as u64)),
+                                    _ => V::F64(0.0),
+                                },
+                                _ => match raw {
+                                    V::I32(x) => V::I32(x),
+                                    V::I64(x) => V::I32(x as i32),
+                                    _ => V::I32(0),
+                                },
+                            }
+                        }
                     };
                     let v = if name == "get" {
                         box_reflected_field(vm, vm.field_type_desc(fid as crate::GIdx), v)
