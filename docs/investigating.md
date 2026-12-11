@@ -17376,3 +17376,41 @@ notes) also says the memo fix is not the whole story for the tearing
 family — the oscillation/frame-consistency endgame remains open.
 
 cont.1400 (2026-12-11): offline audit BREAKTHROUGH — colorContainer resolution machinery is HEALTHY: 17 ThemeOverlay.Material3 styles bind it, mostly as TYPE_ATTRIBUTE hops to colorPrimary/colorSurface/colorSecondaryContainer (resolvable). The 0x0106000d mystery SOLVED: ThemeOverlay.Material3.Button.IconButton (0x7f120318) binds colorContainer as TYPE_REFERENCE to framework color 0x0106000d — the dynamic system tonal palette family (system_accent*, API 31+). Resolution reaches the binding correctly then fails only at the final framework-color dereference — framework_color(0x0106000d) is missing. THE FIX (next window, ordered): (1) implement framework color entries for the system_accent/system_neutral family — verification sources since inventing is forbidden: (a) AOSP public.xml + colors — NOTE both googlesource and aosp-mirror fetches FAILED this window (network/rate-limit — retry next window), (b) ALTERNATIVE better: material3 library ships static fallback palette values in non-v31 resource variants INSIDE the apk — the correct resolution on real pre-dynamic devices uses those; check whether KeePassDX applies dynamic colors at all (it doesn't unless theme overlays applied — most likely the static fallbacks are what real Android would use here too); (2) simpler immediate correct step: for TYPE_REFERENCE targets in the 0x0106xxxx framework color range that we cannot verify, resolution should return UNRESOLVED (so dex fallbacks engage) rather than passing the raw id through as a color int — even that single semantic fix turns near-black glyphs into correct fallback colors — implement as: in the colorfilter/drawable color lanes, treat unresolved framework color refs as absent; then let the MaterialColors fallback path deliver its default. Cheapest probe-free verification: cfnew census re-run — 0106000d should vanish. All banked, pushed, 645+31 green.
+
+## cont.5491 — calculator "tearing" root-caused: stretched nav-arrow, not stride
+
+### Decisive evidence chain
+1. paintdbg op detail (new): the toolbar-group replay is exactly ONE op —
+   `BMP(0,0 dst 360x56 src 24x24)` — a 24x24 source stretched to the FULL
+   toolbar rect.
+2. OVELO_BMPDUMP source capture: the 24x24 raster is a CLEAN material
+   back-arrow (nav icon) — no baked-in corruption, incriminating the
+   destination rect rather than the blit.
+3. Re-examining the "shear" geometry: the parallelogram streaks are
+   exactly what a 24x24 arrow looks like upscaled nonuniformly
+   15x horizontally x 2.3x vertically — the diagonal arrow edges become
+   long horizontal streaks. THE BLIT IS CORRECT; there is no stride bug.
+
+### Reframe (supersedes part of cont.5487)
+The stable calculator "tearing" is NOT oscillation residue — it is a
+mis-positioned nav-icon draw: the arrow drawable is recorded with the
+toolbar's full bounds as its destination instead of a 24x24 cell at the
+content inset. Open mechanism question: WHY are the drawable bounds
+wrong — the dex Toolbar normally setBounds()s the nav drawable before
+drawing it; either (a) the dex bounds-setting never runs on this path,
+or (b) the host canvas recording ignores/overrides the bounds. The
+default bounds minting in the lightweight drawable path
+(gfx.rs ~5889: mints an empty Rect when P_BOUNDS absent) is a suspect —
+an empty rect read back as 0,0,0,0 would not produce 360x56, so
+something WRITES full-size bounds or the dest rect extraction picks a
+wrong rect object in the drawBitmap arm (rects.last() — perhaps a
+matrix/clip rect rather than the intended dest).
+NEXT PROBE: imgdbg matrix line (gfx.rs:2158) — logs src/target/local/
+canvas transforms per drawBitmap — boot calculator with OVELO_IMGDBG and
+inspect the nav-arrow draw's transform chain.
+
+### Note on notes-the-app
+notes' earlier streaks were flaky/oscillation-linked and post-#819 the
+app renders clean — plausibly a different mechanism than calculator's
+stable streaks (calculator title bar may host a nav/up affordance that
+notes' main screen lacks). Both lanes now have precise reproducers.
