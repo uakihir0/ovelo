@@ -18524,3 +18524,10 @@ rasterize; for FILL style with no path effect that path IS src, so the
 copy is exact. Stroke styles would need the skia stroker the runtime
 does not carry — documented in place. Verified with PAINTDBG: 986
 calls now execute through the implementation with zero stub lines.
+
+## cont.1412 GregorianCalendar.toZonedDateTime
+
+Java 8 bridge carrying the calendar instant into java.time — converts
+the UTC instant through the calendar's own zone offset into the host
+ZonedDateTime local-wall representation. periodical: stubs 2→0,
+uncaught 0, dispatch completes.

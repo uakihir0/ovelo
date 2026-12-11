@@ -464,6 +464,25 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             set_millis(vm, h, millis_of(vm, args[1]));
             Some(None)
         }
+        // java.util.GregorianCalendar.toZonedDateTime() — the Java 8
+        // bridge carrying the calendar's instant into the java.time
+        // world. The host ZonedDateTime representation stores LOCAL
+        // wall-clock millis (see zoneddatetime_call), so convert the
+        // UTC instant through the calendar's own zone offset.
+        "toZonedDateTime" => {
+            let off = tz_offset_for(vm, h, ms);
+            let zh = host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(ms + off),
+            );
+            if let V::Ref(zhh) = zh {
+                pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                Some(Some(V::Ref(zhh)))
+            } else {
+                Some(Some(zh))
+            }
+        }
         "get" => {
             // Fields are wall time in the calendar's zone, not UTC.
             let off = tz_offset_for(vm, h, ms);
