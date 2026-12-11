@@ -19798,3 +19798,12 @@ least as plausible. Proper bisection deferred — the failure is
 deterministic and reproduces in seconds, so bisection is cheap when
 bandwidth allows. NOTE the old log also shows the app is multidex
 (`[I/MultiDex] Installing application`).
+
+## cont.1441 Writer base-class receiver routing
+
+46 hits/wave for `Ljava/io/Writer;.append` — the canonical base-class
+receiver shape from AGENTS.md: guest bytecode invokes inherited methods
+through the DECLARED type, and the router only covered PrintWriter/
+PrintStream families. The sink machinery (print_call's write/append)
+already drives the general writer shapes — routed the base Writer class
+to it. Verified on town.robin.toadua: 46 -> 0, uncaught zero.

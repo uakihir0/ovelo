@@ -29,6 +29,14 @@ pub(crate) fn call(
     } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
     {
         print_call(vm, name, sig, args)
+    } else if class == "Ljava/io/Writer;" {
+        // Base-class receiver: guest bytecode invokes inherited writer
+        // methods through the DECLARED type (append/write/flush/close) —
+        // the object itself is a StringWriter/BufferedWriter/... whose
+        // sink machinery is exactly what print_call's write/append arms
+        // drive. Writer.append returns the writer (Appendable contract),
+        // matching the append arm's behavior.
+        print_call(vm, name, sig, args)
     } else if class == "Ljava/security/Provider;" {
         // Provider metadata — BouncyCastle-style registration probes read
         // the name back for logging/dedup.
