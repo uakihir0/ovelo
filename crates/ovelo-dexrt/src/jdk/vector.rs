@@ -134,6 +134,9 @@ fn drawable_bitmap_impl(
     if let Some(hit) = DRAW_CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return hit;
     }
+    if crate::dbg_flag("OVELO_RASTERDBG") {
+        eprintln!("[rasterdbg] rasterize res={res_id:#x} theme={:#x}", rv.theme);
+    }
     let out = render_vector(rv, res_id)
         .or_else(|| render_animated_vector(rv, res_id, exif_orientation))
         .or_else(|| render_adaptive(rv, res_id, exif_orientation))
