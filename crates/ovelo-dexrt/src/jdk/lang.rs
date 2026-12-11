@@ -4366,7 +4366,17 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // no dex def and no host shim is genuinely absent, and a real
             // ClassNotFoundException is what guests expect when probing
             // optional dependencies (GMS, generated lifecycle adapters).
-            let host_known = d.starts_with('[')
+            // org.apache.harmony.lang.annotation.* — Apache Harmony JVM
+            // annotation internals present only in ancient Dalvik. Modern
+            // Android retired them decades ago; ormlite's
+            // DatabaseTableConfigUtil probes exactly this family in its
+            // fast-path clinit expecting ClassNotFoundException so it can
+            // fall back to standard reflection — fabricating mirrors
+            // instead crashed the chain with null-receiver field reads
+            // (robozzle, cont.1396).
+            let harmony_retired = d.starts_with("Lorg/apache/harmony/lang/annotation/");
+            let host_known = !harmony_retired
+                && (d.starts_with('[')
                 || [
                     "Ljava/",
                     "Ljavax/",
@@ -4408,7 +4418,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     "Lcom/android/org/conscrypt/",
                 ]
                 .iter()
-                .any(|p| d.starts_with(p));
+                .any(|p| d.starts_with(p)));
             if !in_dex && !host_known {
                 return Err(vm.throw_builtin("Ljava/lang/ClassNotFoundException;", &d));
             }
