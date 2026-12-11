@@ -31977,7 +31977,6 @@ mod tests {
         // AOSP never-null contract (c9afe2745): an unset typeface reads back as
         // Typeface.DEFAULT, not null.
         assert!(matches!(unset, Ok(Some(Some(V::Ref(h)))) if h != 0), "default typeface is Typeface.DEFAULT");
-        assert!(matches!(unset, Ok(Some(Some(V::Ref(0))))), "default typeface is null");
         // Never-null contract (cont.1461): an unset typeface answers the
         // minted DEFAULT — guests calling getStyle() on the result crash
         // on a null receiver otherwise (solovyev chain), and framework/
