@@ -17727,3 +17727,10 @@ zero uncaught, zero stubs. The app gates its main UI behind system permissions t
 cannot grant; best-1030 was a different wizard-depth state. State divergence, not a code
 regression — wave222 measured pre-fix binary anyway (getThumb/setBackgroundResource landed
 after wave start).
+
+## cont.1368 WindowMetrics.getDensity + blur capability honesty
+Wave223 stubs: WindowMetrics.getDensity (4 hits) — answers the same 1.0/160dpi density the
+DisplayMetrics pipeline reports everywhere; isCrossWindowBlurEnabled/isBlurEnabled/
+isWideColorGamut (4 hits) answer false — honest for a host with no compositing blur backend
+and sRGB rendering, exactly what AOSP answers on incapable devices. Apps gate blur requests
+and wide-color surfaces on these. 647 tests pass, canary clean.
