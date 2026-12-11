@@ -14203,6 +14203,9 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     }
     if let Some(&a) = ints_after.first() {
         pseudo_set(vm, h, P_TA_DEF_ATTR, V::I32(a as i32));
+        if crate::dbg_flag("OVELO_VIEWDBG") {
+            eprintln!("[viewdbg] ta_create h{h} def_attr={a:#x} set={set_h} ints_after={ints_after:?}");
+        }
     }
     if let Some(&r) = ints_after.get(1) {
         pseudo_set(vm, h, P_TA_DEF_RES, V::I32(r as i32));
