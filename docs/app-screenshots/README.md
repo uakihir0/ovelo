@@ -517,3 +517,6 @@ bisected instead of rediscovered.
 | `com.debojit.wallapp` | 2026-12-10 | `9bd8aa56a` | dense 31211 colors (assets/com.debojit.wallapp-wave195-9bd8aa56a.png) |
 | `org.itishka.pointim` | 2026-12-10 | `9bd8aa56a` | dense 14630 colors (assets/org.itishka.pointim-wave195-9bd8aa56a.png) |
 | `eu.quelltext.memory` | 2026-12-10 | `9bd8aa56a` | dense 7742 colors (assets/eu.quelltext.memory-wave195-9bd8aa56a.png) |
+| `org.akvo.rsr.up` | 2026-12-10 | `834c7d8b5` | dense 1580 colors (assets/org.akvo.rsr.up-wave196-834c7d8b5.png) |
+| `v4lpt.vpt.f036.esw` | 2026-12-10 | `834c7d8b5` | dense 1080 colors (assets/v4lpt.vpt.f036.esw-wave196-834c7d8b5.png) |
+| `io.github.keco216.clockwork` | 2026-12-10 | `834c7d8b5` | dense 826 colors (assets/io.github.keco216.clockwork-wave196-834c7d8b5.png) |

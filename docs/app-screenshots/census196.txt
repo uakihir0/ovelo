@@ -1,0 +1,24 @@
+com.waist.line 133
+com.rama.mako 460
+br.com.jotdown 131
+com.ulicae.cinelog 276
+de.stefan_oltmann.kaesekaestchen 214
+io.github.v2compose 107
+io.github.z3r0c00l_2k.aquadroid 256
+com.dosse.speedtest 596 wizard-unlocked
+io.github.keco216.clockwork 826
+net.ktnx.mobileledger 531
+org.akvo.rsr.up 1580
+v4lpt.vpt.f036.esw 1080
+org.shirakumo.ocelot 223
+ua.bossly.tools.translit 107
+info.metadude.android.bitsundbaeume.schedule 376 wizard-unlocked
+android.jonas.fakestandby 105
+com.ath0.rpn 167
+ru.henridellal.patolli 299
+fr.shiningcat.simplehiit 598
+ca.littlesvr.everyonestimetable 224
+danielmeek32.compass 218
+uk.org.retallack.slimbook 148
+com.sleeptimer 420 wizard-unlocked
+org.hollowbamboo.chordreader2 212 wizard-unlocked

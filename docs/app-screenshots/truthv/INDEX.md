@@ -125,3 +125,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.santiagorodriguez.countaway wave193: diff=0.323 ref_cov=0.158 cap_cov=0.356
 - org.billthefarmer.print wave194: diff=0.421 ref_cov=0.341 cap_cov=0.531
 - com.debojit.wallapp wave195: diff=0.334 ref_cov=0.596 cap_cov=0.672
+- v4lpt.vpt.f036.esw wave196: diff=0.216 ref_cov=0.614 cap_cov=0.655
