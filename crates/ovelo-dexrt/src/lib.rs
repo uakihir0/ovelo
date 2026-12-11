@@ -2313,7 +2313,24 @@ impl Vm {
                 out.push((owner.clone(), self.canon_field(*g)));
             }
         }
+        if out.is_empty() {
+            // Host lanes historically keyed fragment fields by the
+            // concrete Impl type while the dex declares them against the
+            // abstract class (mFragmentManager/mHost on androidx
+            // Fragment/FragmentManager being the canonical case — the
+            // mismatched writes silently dropped, fragment performAttach
+            // then NPE'd reading the never-written mFragmentManager,
+            // cont.1422). Java never declares two same-named fields in
+            // one class, so a name-only fallback is unambiguous in
+            // practice and covers R8-renamed hierarchies too.
+            for ((owner, n, _t), g) in &self.fields_by_sig {
+                if n == name {
+                    out.push((owner.clone(), self.canon_field(*g)));
+                }
+            }
+        }
         out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        out.dedup();
         self.fields_named_cache
             .borrow_mut()
             .get_or_insert_with(HashMap::new)
@@ -16416,6 +16433,47 @@ mod tests {
         );
         let vis = crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_VIS);
         assert_eq!(vis, Some(V::I32(8)), "P_VIS must be 8 after setVisibility(8)");
+    }
+
+    // Failing-first regression for cont.1422: androidx declares
+    // Fragment.mFragmentManager/mHost and FragmentManager.mNonConfig
+    // against the ABSTRACT types (FragmentManager / FragmentHostCallback)
+    // while host wiring lanes keyed their writes by the concrete Impl
+    // types — field_keys_named exact-matched nothing, the writes silently
+    // dropped, and every child fragment's performAttach NPE'd reading the
+    // never-written mFragmentManager (12 noteStateNotSaved NPEs per probe
+    // run). The name-only fallback must resolve the abstractly-declared
+    // field when the queried concrete type matches nothing.
+    #[test]
+    fn field_keys_named_falls_back_to_name_when_type_misses() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroidx/fragment/app/Fragment;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[(
+                "Landroidx/fragment/app/FragmentManager;",
+                "mFragmentManager",
+            )],
+            methods: vec![],
+        }]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let exact = vm.field_keys_named(
+            "mFragmentManager",
+            "Landroidx/fragment/app/FragmentManager;",
+        );
+        assert_eq!(exact.len(), 1, "exact type must resolve the declared field");
+        let fallback = vm.field_keys_named(
+            "mFragmentManager",
+            "Landroidx/fragment/app/FragmentManagerImpl;",
+        );
+        assert_eq!(
+            fallback.len(),
+            1,
+            "concrete-type query must fall back to the name-only match"
+        );
+        assert_eq!(exact[0].1, fallback[0].1, "both must resolve the same field");
     }
 
     #[test]
