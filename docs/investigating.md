@@ -17241,3 +17241,46 @@ TextView-family views.
   events/boot on notes' h682 content root, all with meas=0x0 and
   literal layout(0,0,0,0) args — persisting post-memo-fix but now
   visually harmless (recovery writes land before paint).
+
+## cont.5489 — notes doubling: composition-layer census evidence
+
+### Established facts this iteration
+- The doubling is INSIDE the TextView-lane draw composition. Item views
+  materialize as GuestView::Text (not Plain): imgdraw shows `tvblit`
+  entries — the compound-icon blit lane at widget.rs:745 — so the Plain
+  leaf gate (tried, reverted as unproven) could never affect them.
+- TextView draw order: custom_ops replay FIRST (widget.rs:686), then the
+  host compound-icon blit, then the host text — host copies paint OVER
+  any dex-rendered copies at different positions = the doubling.
+- Item host state: img=Some(24x24) AND text="Search"/"Add a new note"
+  (text arrives post-materialize, node passes print text=None).
+- posdbg per-frame: each item's text draws ONCE host-side at x=728/795
+  with view origin x=720/787 — vs framedbg layout frames x=165/232
+  logical. The two position families differ wildly — coordinate-space
+  analysis inconclusive (device-px vs logical mixing suspected) but the
+  discrepancy itself is suspicious: either the host text lane draws at
+  wrong positions, or a second (dex-ops) copy lands at the correct
+  positions — either way two copies.
+- paintdbg: the Toolbar GROUP replays ops=1 per frame — the item views
+  are Text lanes whose ops replay has NO debug coverage (gap).
+- OVELO_OPSDBG produced ZERO output in two boots — either captures are
+  all empty (then all visible content is host-lane and doubling is
+  host-internal!) or the probe is broken. DECISIVE NEXT STEP: verify
+  whether custom_ops are non-empty for the item views at all — if
+  empty, the doubling is host-internal (two host mechanisms: tvblit
+  icon + ... no wait, that can't double either — hmm, UNLESS the
+  second copy is the GROUP-level ops=1 replay at toolbar scope —
+  toolbar dex onDraw may draw the menu items itself! appcompat
+  ActionMenuView is a dex LinearLayout whose draw DOES run — its
+  recorded ops would contain ALL item contents as one capture at the
+  group level, while each item ALSO host-draws itself — THE doubling
+  with exactly offset positions! CHECK: dump the toolbar group's ops=1
+  content — if it's a bitmap/text composite of the items, the fix is
+  skipping host item draws when an ANCESTOR's ops cover them, or
+  suppressing group-level ops that duplicate host-rendered children).
+
+### Sharpest next experiment
+Add a debug print of the toolbar group's replayed ops content (op
+kinds + text/bitmap positions) — one boot answers whether the group
+ops duplicate the item contents. File: widget.rs:377 paintdbg already
+prints count; extend to detail.
