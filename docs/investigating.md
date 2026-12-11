@@ -20488,3 +20488,14 @@ suspect lane). This defect class — duplicate host trees overpainting
 each other — is almost certainly cross-app, worth a general invariant
 test. All probes in-tree; 664 green; pushed; context exhausted — the
 next session implements directly from cont.1561-1564 without re-probing.
+
+## cont.1446 timetracker regression-suspect verdict — ButterKnife view-lookup chain
+
+de.live.gdev.timetracker 1352 -> 211 reproduces: ButterKnife.createBinding
+dies instantiating MainActivity_ViewBinding because `web_view` (id
+2131296463) is absent from the inflated content tree. The bind-time view
+lookup is inflation-depth territory (lane-adjacent) — the app is a
+gsantner webapp wrapper whose entire UI is one WebView. Whether the
+missing web_view is an inflation regression or a long-standing inflation
+gap newly surfaced needs lane cross-check; recorded, not attributed.
+net.xtlive.EDL.Dashboard (1459 -> 265) verification pending.
