@@ -9119,6 +9119,13 @@ impl Vm {
             }
             r if r.starts_with('L') => {
                 let desc = r.to_string();
+                if std::env::var_os("OVELO_HOSTWATCH").is_some() && desc == "Ljava/lang/Class;" {
+                    let recv = match args.first() {
+                        Some(V::Ref(h)) if *h != 0 => jdk::class_of(self, V::Ref(*h)),
+                        other => format!("{other:?}"),
+                    };
+                    eprintln!("[hostwatch] Class stub from {class}.{name} receiver={recv}");
+                }
                 let ci = self.type_index_of(&desc).unwrap_or(GX_NONE);
                 let h = self.heap.alloc(Obj::Host {
                     class_idx: ci,
