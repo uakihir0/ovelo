@@ -22866,3 +22866,47 @@ the historical best — cold-boot marginality, no code regression. The
   style carrying only the overlay must produce radius -1. Verify with the
   libra probe — the FAB should render as a circle.
 
+## cont.1646 — PROCESS LANDMINE: diff3 conflict markers broke the build on origin
+
+- The regex strip-merge for recurring conflicts only handles
+  `  `  duplicated base-version content. This shipped a broken build to
+  origin/main (typeface test duplication, `  Repaired and verified 668 green. UPDATED PROCEDURE: after any strip,
+  grep for `  (the strip concatenates both sides, producing contradictory duplicate
+  blocks even when it doesn't break compilation).
+
+## cont.1647 — pcinpact white card formally CLOSED as unreachable
+
+- Fresh capture (docs/evidence/pcinpact-empty-state-cont1647.png): the app
+  renders its correct dead-feed empty state — dark theme, "Jamais
+  synchronisé" teal banner, empty list. No white card anywhere. With the
+  cont.1622 dead-app verdict (selectors target pre-rebrand markup —
+  extraction is empty even on real devices), the article rows that host
+  the white-card defect can NEVER populate — the first-row white card is
+  unreachable in practice and formally closed with this evidence. The
+  0x7f0800af subscriber-badge question is moot for the same reason.
+  pcinpact residual scope is now only the About-dialog overlap cosmetic.
+
+## cont.1648 — Sleep Timer reclassified: tile-only app, no launcher activity exists
+
+- xmlscan of the full manifest: ZERO <activity> elements — the app ships
+  only a QuickSettings TileService, an audio service and receivers. The
+  empty activity resolution in ovelo is CORRECT real-world behavior: there
+  is no launcher activity to start. The app's real UI surface is the
+  quick-settings tile, outside ovelo's current launcher model. Verdict:
+  not an ovelo defect — reclassify in compat.md as a tile-only app
+  (deferred-class: requires a quick-settings-tile host surface, same
+  family as camera/microphone hardware deferrals). The "trivial label/
+  button content renders" earlier note was the fallback shell, not app UI.
+
+## cont.1649 — TripleCamel reclassified 🟢: the info page IS the correct behavior
+
+- Fresh capture (docs/evidence/triplecamel-correct-behavior-cont1649.png):
+  the app renders its information page perfectly — toolbar, full help text.
+  The app's own text states: "If you run this app from the app menu, you
+  will see this information page and nothing more will happen" — it is a
+  SHARE-TARGET-only utility. The "content area blank" compat note was
+  wrong: this is the complete correct behavior when launched directly.
+  Reclassified fully-working. Sweep heuristic: always check whether an app
+  is share-target/tile/launcher-only before treating blank content as an
+  ovelo defect — same class as Sleep Timer (cont.1648).
+
