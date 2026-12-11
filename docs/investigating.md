@@ -19085,3 +19085,26 @@ newInstance/getSurface succeed so camera capture pipelines set up
 cleanly; acquire* answer null — AOSP's exact response for an empty
 queue, which is the honest permanent state on a host with no camera
 producer. cofi: ImageReader stub storm 36→0.
+
+## cont.1429 androidx startup null-context chain (PARTIAL — evidence for pickup)
+
+biglybt wave249: InitializationProvider runs deep, then
+`ProcessLifecycleInitializer.create` NPEs — `null receiver calling
+Context.getApplicationContext()` inside ProcessLifecycleOwner.init/attach,
+i.e. the context argument threaded from AppInitializer.mContext is null.
+mContext is assigned `context.getApplicationContext()` in the
+AppInitializer constructor, and the provider's own getContext() is
+non-null (androidx null-checks it and the chain runs deep), so the null
+appears at the getApplicationContext boundary itself. Verified facts:
+CLI instantiates app_h before providers and set_provider_context passes
+it; instantiate() sets vm.app_h for Application-assignable types;
+getApplicationContext is implemented (app_object). Open hypotheses:
+(a) getApplicationContext resolution missing the host arm for some
+owner descriptor variant (Context vs ContextWrapper) and silently
+stubbing null; (b) exception propagation through the create() frames
+mis-resuming — the downstream evidence (initializeComponent returning
+the initializer INSTANCE to emoji2's check-cast, which is impossible in
+real androidx control flow) strongly suggests a throwing invoke
+resuming instead of unwinding in some path. Also in the same log:
+PackageManager.queryContentProviders(String,II) stubbed — androidx
+startup's discovery path itself.
