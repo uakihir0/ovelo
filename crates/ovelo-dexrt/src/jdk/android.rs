@@ -21940,7 +21940,32 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 Some(V::I32(res)) if res > 0 => {
                     let pkg =
                         ta_index(vm, args).and_then(|(h, _)| pseudo_package(vm, h));
-                    super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
+                    // `?attr/x` style items surface here as the raw attr id,
+                    // and color drawables arrive as a reference chain —
+                    // resolve to the terminal before rasterizing. When the
+                    // terminal is a plain COLOR, AOSP hands out a
+                    // ColorDrawable over the resolved value; without this
+                    // the attr id was fed to the drawable rasterizer, which
+                    // failed null and left every theme-colored surface
+                    // (appcompat actionbar background family, cont.1507)
+                    // painting in the window color.
+                    match view::resolve_ta_id(vm, res as u32) {
+                        Some((rid, ev)) if matches!(ev.data_type, 0x1c..=0x1f) => {
+                            let cd = host(
+                                vm,
+                                "Landroid/graphics/drawable/ColorDrawable;",
+                                HostState::Empty,
+                            );
+                            if let V::Ref(cdh) = cd {
+                                pseudo_set(vm, cdh, P_DRAW_COLOR, V::I32(ev.data as i32));
+                            }
+                            cd
+                        }
+                        Some((rid, _)) if rid != res as u32 => {
+                            super::vector::drawable_for_res_pkg(vm, rid, pkg.as_deref())
+                        }
+                        _ => super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref()),
+                    }
                 }
                 _ => {
                     // Framework drawable attrs (`selectableItemBackground`
