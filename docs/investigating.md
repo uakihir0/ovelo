@@ -17754,3 +17754,10 @@ rows render as filled purple chips instead of transparent+underline+dropdown-arr
 theme colorControlActivated-ish — same fallback family as nxbookmarks buttons), outlined
 stroke-style buttons render filled gray, dashed-border drawables (shape xml with dashWidth)
 not rendered.
+
+## cont.1370 adapter getContext for dex subclasses
+36 hits in one wave (devinettes RiddleAdapter): the getContext gate covered inflaters,
+windows and view-marked receivers only — dex ArrayAdapter subclasses never matched, so the
+inherited ArrayAdapter.getContext (AOSP: the constructor's context, never null) stub-shelled.
+New adapter-family arm answers P_ARRAYADAPTER_CONTEXT (constructor-recorded) with context/
+stub fallbacks. Probe: stubs 36->0, zero uncaught, 647 tests pass.
