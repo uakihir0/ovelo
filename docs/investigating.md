@@ -17608,10 +17608,24 @@ per-view (exact object returned). yacguide verifies clean. Skip-notes: MenuItem.
 and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hits).
 
 cont.1423 (2026-12-11): post-cascade re-verification (kpfn315, TREEDBG census): frameless visible-node count in the live tree is now **ZERO** — the frame-propagation defect healed itself once fragments complete their lifecycles, confirming the unified theory (fragments breaking → views never laid out → frameless nodes). Toolbar structure now healthy: ActionMenuView frame=(183,0,360,56), two ActionMenuItemViews measuring at 67/46px with the pencil icon rendering in-toolbar, back arrow correct. Remaining visible defects ranked: (1) collapsing-toolbar title duplication — "NestedEntry" shows both in the toolbar AND large in the expanded header; real KeePassDX hides the toolbar title while expanded — the OnOffsetChanged/scrim-title lane (kicker item); (2) "Save data" text item in the toolbar — menu item rendering as text, icon either unbound or text-only semantics wrong; (3) the key glyph inside the entry icon circle — circle now solid orange, glyph invisible (black-on-dark or unpainted — the cont.1396-1401 lanes still open); (4) overflow glyph paints but position audit pending. Evidence: docs/evidence/keepassdx-entry-postcascade-kpfn315.png. NOTE the navigation-drawer items ("Save a copy t...") in the treedbg dump are offscreen-drawer content, not defects. All banked, pushed, 647+1 green.
-||||||| 32d97316
 
 ## cont.1357 recorder.lite regression-suspect verdict — navigation lane, not this window
 The 538->134 degradation is a NavHostFragment null receiver in onCreate — androidx
 Navigation/fragment-lifecycle lane territory, uncontaminated by this window's leaf fixes.
 
 cont.1424 (2026-12-11): CORRECTION to cont.1423 — the frameless census grep pattern was wrong (`f=none` vs actual `frame=None`): the real kpfn315 census is **1335 vis=1 frame=None nodes** — dominated by DEAD-GENERATION low handles (h9xxx/h27xxx/h32xxx — entry-list/group screens from before navigation): ActionMenuItemView h32358, OverflowMenuButton h32258, ActionMenuView h32237, "Access to the fi…" h31034, "Search mode" h27228, "Modified" h9838 etc, each appearing ~30× (per-pass dump repetition). Kicker item 2 (dead-generation culling) is therefore confirmed as the top live structural lane: the children-rebuild invariant (cont.1404) does NOT remove these because the treedbg enumeration (and possibly the compositing lane) walks the maps/overlay roots, not only live-parent chains. OPEN QUESTIONS in order: (1) does treedbg enumerate the tree or the handle map — if the map, presence ≠ painting, and the culling question splits into paint-culling vs map-pruning; (2) the frame=None compositing path in ovelo-framework/src/guest.rs (overlay lane ~2185-2202: `match frame { Some…, None => Box::new(SharedView(rc)) }` — frameless overlay nodes get composited via SharedView at unmodified position — CANDIDATE for the residual artifacts); (3) whether the toolbar title duplication source is the frameless h16829048 AppCompatTextView (current-generation handle!) — note h16829048 is NOT dead-generation, so the title lane may be independent: next probe should correlation-print which generation each title node belongs to. guest.rs lives in crates/ovelo-framework/src/guest.rs (NOT dexrt). All banked, pushed, 647+1 green.
+||||||| b74c6a5f
+
+
+
+## cont.1358 nxbookmarks button fidelity — analysis state (unresolved)
+truthv compare (same welcome state both sides): star logo/welcome text/all-caps button text
+correct; TWO divergences: (a) button renders light-gray vs reference blue — BGDBG shows
+resolution producing 0xff006fac yet the drawn state is the material DISABLED gray; xml carries
+an explicit `enabled` attr; no setEnabled calls fire at runtime. Two live hypotheses: honest
+disabled state (SSO availability gating — the runtime lacks the sso backend) vs tint-list
+state selection resolving the wrong state entry. (b) button clips at the window's right edge —
+measurement lane-adjacent. Next step when picked up: dump the xml enabled value and the tint
+state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
+
+
