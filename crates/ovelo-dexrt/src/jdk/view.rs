@@ -4254,7 +4254,18 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
         }
         match vm.heap.get(h) {
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                for f in fields.values() {
+                // Deterministic scan order: hashbrown iteration order is
+                // randomly seeded per process, and first-hit-wins BFS
+                // therefore resolved a different tint field on every run —
+                // the toolbar glyph tint/content nondeterminism
+                // (cont.1449). Sort by field index so resolution is
+                // reproducible; precedence tuning can then be deliberate.
+                let mut ordered: Vec<&V> = fields.values().collect();
+                ordered.sort_by_key(|v| match v {
+                    V::Ref(h) => *h,
+                    _ => 0,
+                });
+                for f in ordered {
                     if let V::Ref(fh) = f {
                         if *fh != 0 {
                             queue.push_back((*f, depth + 1));
