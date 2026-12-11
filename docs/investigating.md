@@ -19433,3 +19433,21 @@ Durable facts for future input work:
 - K-9's Add Account screen renders correctly end-to-end: title,
   filled "Add an email account" button, outlined "Sign in with
   Thundermail" button with icon, text link — material3 fidelity high.
+
+## cont.1540 — fossify calendar month grid: layout CORRECT, default text color resolves invisible (fffefbff)
+
+Settled-capture census found the month view showing only the Sat column
+header and today's "12" — suspected measure collapse, but PAINTDBG
+evidence is decisive in the other direction: every weekday header and
+day number IS drawn at its correct grid position ("Sun" (26,20), "Mon"
+(77,20), "10" (231,148), "11" (283,148)) — the layout lane is healthy.
+The invisible ones all paint in color fffefbff (near-white pinkish,
+indistinguishable from the pink-white surface); the visible exceptions
+are exactly the differently-themed texts: "Sat" ff7a90c8 (weekend blue)
+and "12" ffffffff inside its highlight circle (correct white-on-blue).
+Previous-month days paint 80fefbff (same wrong hue at half alpha).
+So: the default day/weekday text color chain resolves to a
+surface-colored value — a color-resolution leaf in the same family the
+FAB chain (cont.1533-1538) hunts, but for text rather than background.
+Reproduce: boot org.fossify.calendar, waitidle, OVELO_PAINTDBG textop
+lines. Positions are logical coords in the current 360x780 geometry.
