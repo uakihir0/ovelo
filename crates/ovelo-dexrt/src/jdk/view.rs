@@ -3850,21 +3850,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
 /// `BitmapDrawable` that also carries them for the renderer's field walk.
 fn image_drawable(vm: &mut Vm, this: u32) -> V {
     let Some(raw) = pseudo_get(vm, this, P_IMAGE) else {
-        // No image was ever set (icon plumbing not wired). Android
-        // allows null here, but Kotlin `!!`/mutate() chains NPE on
-        // it — hand back a stable placeholder drawable instead. Keep it
-        // out of P_IMAGE: constructors that probe getDrawable() before
-        // inflation must not suppress the XML src/srcCompat default.
-        if let Some(d) = pseudo_get(vm, this, P_IMAGE_PLACEHOLDER) {
-            return d;
-        }
-        let d = host(
-            vm,
-            "Landroid/graphics/drawable/BitmapDrawable;",
-            HostState::Empty,
-        );
-        pseudo_set(vm, this, P_IMAGE_PLACEHOLDER, d);
-        return d;
+        // AOSP: no image means null — and the null is load-bearing:
+        // AppCompatImageHelper.loadFromAttributes resolves the styleable
+        // src/srcCompat ONLY when getDrawable() is null (cont.1384:
+        // bytecode `if-nez` skips the whole block otherwise). A
+        // placeholder here suppressed constructor-time src resolution
+        // for every appcompat image widget — overflow menu icons never
+        // materialized because of exactly this.
+        return V::Ref(0);
     };
     if is_null(raw) || raw == V::I32(0) {
         // setImage*(null)/setImageResource(0) cleared the image:
