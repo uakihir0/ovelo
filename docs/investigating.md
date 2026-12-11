@@ -20330,3 +20330,31 @@ hierarchy position (cont.1542-A) rather than in a separate early
 branch. (b) frame-drop/presentation — only if (a) is exonerated. All
 probe instrumentation is committed (imgdraw prints, compile-gated by
 env var, zero cost when off). Banked; 664 green; pushed.
+
+## cont.1561 — ROOT CAUSE CLOSED: intra-frame z-order violation, evidence decisive
+
+The cover probe is unambiguous. Every frame shows the same fatal
+ordering: big 245-gray content rect (0,56,360,780 — the dex-materialized
+content root background) paints, then the FAB's teal rect paints, then
+ANOTHER big 245 cover paints AFTER the teal — overwriting it within the
+same frame batch. Every TEAL print is immediately followed by a COVER245.
+The final presented frame ends with the cover on top, so the FAB —
+painted perfectly correctly — is invisible. Root cause, fully verified:
+the bridged FAB host view lives in a host-tree branch that paints BEFORE
+the dex-materialized content branch, violating the dex z-order (in the
+dex hierarchy the FAB is a late child of the CoordinatorLayout — above
+the scrolling content). THE FIX (now fully specified, cont.1542-A
+confirmed as the correct direction): attach bridged views inside the
+materialized host tree at their true dex sibling position — concretely,
+when the dex parent (h1507 RelativeLayout inside CoordinatorLayout) is
+materialized, its bridged children must be inserted as host children in
+dex child order rather than drawn from the separate self.views branch;
+alternatively hoist the self.views paint pass after the materialized
+content — but that breaks z-order the other way for background-decor
+views, so positional insertion is the correct general fix. Regression
+test plan: unit-test that a bridged leaf whose dex parent materializes
+as a group ends up in the group's host children in dex order (failing-
+first: currently it does not). Evidence artifacts: /tmp/libimg5.log
+ordering dump (key lines banked here). All probe instrumentation is
+in-tree compile-gated. 664 green; pushed; context critical — the next
+session can implement directly from this entry without any re-probing.

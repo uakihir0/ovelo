@@ -251,6 +251,12 @@ impl<'a> Canvas<'a> {
                 let rr = self.tr(r);
                 eprintln!("[imgdraw] TEAL rect paint translated=({},{},{},{}) alpha={} dxdy={},{}", rr.x, rr.y, rr.x1, rr.y1, self.alpha, self.dx, self.dy);
             }
+            if c.r == 245 && c.g == 245 && c.b == 245 {
+                let rr = self.tr(r);
+                if rr.x1 - rr.x > 100 && rr.y1 - rr.y > 100 {
+                    eprintln!("[imgdraw] COVER245 big rect translated=({},{},{},{})", rr.x, rr.y, rr.x1, rr.y1);
+                }
+            }
         }
         if p.clear {
             self.erase_with_mask(|mc| mc.draw_rect(r, Paint { clear: false, ..p }));
