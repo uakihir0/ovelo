@@ -17707,6 +17707,29 @@ NEXT concrete steps:
 3. alternatively resolve colorButtonNormal/colorControlHighlight from
    the theme as button-face fallback — closer to AOSP truth than the
    hardcoded 0xDD chrome
+
+## cont.5501 — MyButton background is selectableItemBackgroundBorderless — buttons are TRANSPARENT at rest
+
+Style resolution decoded: the digit buttons' style MyButton sets
+background to attr-ref 0x0101045c = **selectableItemBackgroundBorderless**
+— a ripple-only drawable, transparent at rest by contract. So the pad's
+uniform light surface is NOT the buttons — it is whatever container/
+window surface sits behind them, and the hardcoded 0xDD Button chrome in
+the host mirror may be painting a surface the real app never has (the
+buttons materialize as plain Text via fallback — Text widget bg
+semantics need auditing too). Consequently the correctness question
+flips again: either the pad surface should be dark (making 0xEEEEEE
+ink correct) or the ink should be dark (making 221 correct) — decided
+by what the real layout container resolves. Key evidence anchors:
+- h373 ViewGroup P_BGCOLOR 0xff424242 — a DARK container exists
+- the pad container in activity_main.xml — its background resolution
+  is the next evidence target
+NEXT probes: (1) bgdbg census of the pad-row LinearLayouts and their
+parents — which view resolves/paints 221; (2) host Text widget bg
+painting — does the mirror paint 0xDD anywhere for text widgets;
+(3) ink resolution — which theme step yields 0xEEEEEE for button text
+(textColorPrimary of a dark theme?) — if the app theme is dark overall,
+the correct fix is the pad surface, not the ink.
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on

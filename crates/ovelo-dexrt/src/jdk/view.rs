@@ -3324,6 +3324,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         Some(V::I32(style)) if style > 0 => {
                             if bgdbg {
                                 eprintln!("[bgdbg] h{h} {desc} xmlstyle arm style={style:#x}");
+                                if let Some(r) = vm.apk_res.as_ref() {
+                                    let ev = r.style_item(style as u32, 0x0101_00d4);
+                                    let evd = ev.map(|e| format!("type={:#x} data={:#x}", e.data_type, e.data));
+                                    let nm = r.resource_name(style as u32).unwrap_or("-".into());
+                                    let tgt = ev.and_then(|e| {
+                                        if e.data_type == 0x01 || e.data_type == 0x03 {
+                                            r.resource_name(e.data)
+                                        } else { None }
+                                    }).unwrap_or("-".into());
+                                    eprintln!("[bgdbg]   style {nm} bg-attr={evd:?} target={tgt}");
+                                }
                             }
                             style_attr_color(vm, style as u32, 0x0101_00d4)
                                 .or_else(|| {
