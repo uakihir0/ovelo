@@ -23294,3 +23294,13 @@ stubs in the log at all: this is either legitimate heavy computation
 (rule-database compilation at startup) or a coroutine wait-loop burning
 budget. Distinct from the executor getQueue family (already fixed);
 needs a hot-instruction histogram to discriminate spin vs real work.
+
+## cont.1486 — privacybreacher render-depth regression suspect
+
+io.nandandesai.privacybreacher: wave280 dropped best 1455 -> 261, and an
+independent re-probe confirms low (197 colors, uncaught=0 — not cold-boot
+flake). Content region mostly empty while the app dispatches cleanly.
+Permission-demo app; the missing depth is likely RecyclerView/adapter
+content. Needs bisect across the wave window where 1455 was recorded;
+suspect pool includes view-inflation lane merges. Recorded for the
+regression sweep lane.
