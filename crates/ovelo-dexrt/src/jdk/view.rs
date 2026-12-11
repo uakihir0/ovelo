@@ -11686,9 +11686,46 @@ pub(crate) fn call(
             Some(None)
         }
         "setBackgroundResource" => {
-            pseudo_set(vm, this, P_BGRES, args.get(1).cloned().unwrap_or(V::I32(0)));
-            pseudo_remove(vm, this, P_BACKGROUND_DRAWABLE);
+            let resid = args.get(1).cloned().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_BGRES, resid);
             pseudo_remove(vm, this, P_BGCOLOR);
+            // AOSP: setBackgroundResource resolves the resource and calls
+            // setBackground with the resulting Drawable — getBackground()
+            // right after answers that object, non-null whenever the
+            // resource resolves (jiofibatterynotifier's
+            // setBackgroundResource→getBackground→(AnimationDrawable)start
+            // chain, wave221). Resolve through the real drawable pipeline;
+            // a genuinely unresolvable id clears the background, matching
+            // AOSP's null answer there.
+            let resolved = match resid {
+                V::I32(id) if id > 0 => {
+                    let pkg = match pseudo_get(vm, this, P_CONTEXT) {
+                        Some(V::Ref(cx)) if cx != 0 => super::android::context_package(vm, cx),
+                        _ => None,
+                    };
+                    let d = vector::drawable_for_res_pkg(vm, id as u32, pkg.as_deref());
+                    if matches!(d, V::Ref(r) if r != 0) {
+                        d
+                    } else {
+                        // Resource exists but carries no decodable pixels
+                        // (xml shape/animation-list variants the decoder
+                        // materializes generically): the object identity
+                        // still matters to guest casts/mutations — mint the
+                        // stand-in tagged with its source id.
+                        let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+                        if let V::Ref(dh) = d {
+                            pseudo_set(vm, dh, P_BGRES, V::I32(id));
+                        }
+                        d
+                    }
+                }
+                _ => V::Ref(0),
+            };
+            if matches!(resolved, V::Ref(r) if r != 0) {
+                pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, resolved);
+            } else {
+                pseudo_remove(vm, this, P_BACKGROUND_DRAWABLE);
+            }
             Some(None)
         }
         // requestFocusFromTouch is the touch-mode entry into the same

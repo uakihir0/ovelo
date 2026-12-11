@@ -17688,7 +17688,6 @@ cont.1427 (2026-12-11): REINTERPRETATION — the frameless text=NestedEntry node
 cont.1428 (2026-12-11): framedbg probe (kpfn318) refined the Title-row picture: h16829094 (the TextFieldView row container) NEVER receives a frame (0 events), and h16829048 (the NestedEntry value) neither — yet sibling nodes h16829093/96/100 DO receive frames. Meanwhile h16829093 in kpfn318 is typed `Landroid/widget/TextView` — the rows partially layout. UNRESOLVED PARADOX: some children of a never-framed container receive frames — implies the dex layout pass measures/grants frames to children through a container path that itself never gets positioned (or the nodes belong to overlapping generations — handle ranges interleave). ALSO possibly legitimate product behavior: real KeePassDX may not show a Title row in the form at all (the title lives in the collapsing header) — in which case h16829048/h16829094 are vis=1-frame=None garbage-inflated nodes that real Android would never attach, and the defect is ATTACHMENT not layout. Next window entry points in order: (1) verify whether the entry form SHOULD have a Title row — disassemble the entry fragment's view-bind logic (res/layout inflation ids) — cheap offline; (2) the frame propagation lane: census which containers grant frames to children while never receiving their own — one awk pass over kpfn318 answers it; (3) the generation-overlap question for 16829xxx interleaves. All banked, pushed, 647+31 green.
 
 cont.1429 (2026-12-11): dead-generation host-widget pruning implemented (kicker item 1) — the pruning pass in guest.rs now collects the Rc of every pruned dex_views entry and sweeps all surviving host groups (dex_views + bridge views), retaining only non-pruned children; previously nodes leaving the dex tree through generation rollover (not explicit removeView) kept their host widgets parented and painting. Build clean, 647+31 green, kpfn319 no visual regression (zero panics). Note on the cache architecture discovered en route: materialize passes are generation-gated (dex_gen_seen == vm.view_gen skips), children are insert/push-managed per attach lanes rather than rebuilt wholesale — so the reconciliation gap was real, not covered by the rebuild invariant as cont.1404 had theorized. Verification limitation: the visible artifacts were already mostly healed by the fragment cascade fix, so this is insurance-depth correctness rather than a visible before/after — the determinism probes (next) are the real regression gate. All banked, pushed, 647+31 green.
-||||||| 0eb9dd5b
 
 
 ## cont.1364 Window feature bitmask roundtrip
@@ -17706,3 +17705,17 @@ inflation. getThumb now mints a plain host drawable when the pseudo was never wr
 opens. 647 tests pass.
 
 cont.1430 (2026-12-11): (1) Dead-generation host-widget pruning IMPLEMENTED+merged (kicker item 1) — guest.rs pruning pass now collects pruned dex_views rcs and sweeps surviving host groups (both dex_views and bridge views maps), retaining only non-pruned children; generation-rollover nodes can no longer keep painting inside live parents. 647+31 green, kpfn319 zero panics no regression. (2) TINTCENSUS decisive negative: the SRC_IN bake lane at gfx.rs:2296/2310 fired ZERO times in kpfn320 — the black key glyph is NOT produced by draw-time dex tint baking at all. Redirected suspects: (a) the HOST widget bitmap tint lane (widget.rs — the cont.1279 mirror lane) — tint applied at host paint time, resolution timing-dependent → explains nondeterminism; (b) the raster-time tint bake inside vector rendering (render_vector fills). Next: census tint application in the host bitmap lane — check widget.rs for where P_IMAGE tint_argb/tint list is consumed at paint and whether resolution happens per-frame (correct) or once at assignment (cache-timing-sensitive). All banked, pushed, 647+31 green.
+||||||| 0f452d8a
+
+## cont.1366 setBackgroundResource drawable materialization (catalog-wide)
+jiofibatterynotifier onCreate died 100%: `setBackgroundResource(R.drawable.x)` then
+`getBackground()` answered null → check-cast AnimationDrawable passes null → start() NPEs.
+Root: setBackgroundResource only recorded the res id and REMOVED the drawable object —
+AOSP resolves the resource and calls setBackground with a real Drawable. Fix: resolve
+through the real drawable pipeline at call time (which already mints correctly-typed hosts —
+AnimationDrawable for animation-list xml etc.), stand-in tagged with the source id when the
+payload is undecodable; unresolvable id clears, matching AOSP null. Probes: jiofibatterynotifier
+uncaught gone; trevin.todo canary clean. 647 tests pass. Every programmatic-background app
+that reads back or mutates getBackground() is in the blast radius — positive.
+
+
