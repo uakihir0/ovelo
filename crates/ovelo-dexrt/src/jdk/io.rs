@@ -5391,7 +5391,29 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             } else if name == "toPath" {
                 Some(host(vm, "Ljava/nio/file/Path;", HostState::Path(path)))
             } else if matches!(name, "toURI" | "toURL") {
-                Some(V::Ref(0))
+                // java.io.File.toURI: file:///<absolute path> with
+                // characters outside the RFC2396 legal set percent-encoded
+                // (slashes preserved). WebView.loadUrl consumes this exact
+                // string for local-html apps (sanskritbasics).
+                let mut spec = String::from("file://");
+                if !path.starts_with('/') {
+                    spec.push('/');
+                }
+                for c in path.chars() {
+                    match c {
+                        'a'..='z' | 'A'..='Z' | '0'..='9' | '/' | '-' | '_' | '.' | '~'
+                        | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';'
+                        | '=' | ':' | '@' => spec.push(c),
+                        _ => {
+                            let mut buf = [0u8; 4];
+                            for b in c.encode_utf8(&mut buf).as_bytes() {
+                                spec.push_str(&format!("%{:02X}", b));
+                            }
+                        }
+                    }
+                }
+                let cls = if name == "toURI" { "Ljava/net/URI;" } else { "Ljava/net/URL;" };
+                Some(host(vm, cls, HostState::StrBuf(spec)))
             } else if name == "compareTo" {
                 let other = args.get(1).copied().and_then(|v| match v {
                     V::Ref(h) if h != 0 => s(vm, h),
