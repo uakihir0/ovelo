@@ -1,0 +1,24 @@
+eu.roggstar.getmitokens 255
+com.minar.birday 718
+nl.eventinfra.wifisetup 272
+anupam.acrylic 406
+com.anysoftkeyboard.languagepack.kachin 480
+de.k3b.android.intentintercept 272
+com.alaskalinuxuser.hourglass 729
+de.jugendhacker.xmppadmin 261
+com.gt610.lunadial 493
+com.jellodog.chat 1328
+io.github.dorumrr.privacyflip 213
+ru.yanus171.feedexfork 301
+com.sunilpaulmathew.debloater 761
+com.darshancomputing.BatteryIndicator 588 wizard-unlocked
+com.absinthe.libchecker 0
+rocks.tbog.tblauncher 0
+com.emmanuelmess.simpleaccounting 459
+com.gianlu.dnshero 939
+eu.veldsoft.kechi 696
+io.github.dorumrr.de1984 4792
+net.sourceforge.wifiremoteplay 331
+eu.halaser.beamctrl 194
+com.redblaster.hsl.main 1333
+eu.domob.heliodos 222
