@@ -2511,7 +2511,24 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         // copy is exact, not an approximation. Stroke styles would need
         // the skia stroker, which the runtime does not carry; the copy
         // still preserves topology for hit-testing/bounds callers.
-        "getFillPath" => {
+        "hasGlyph" => {
+        // AOSP: true when the typeface can render the string. The
+        // runtime's default chain is the host font set — coverage is
+        // exact per-font cmap lookup, not an approximation. Only
+        // uniselector-free default lookup is modelled here (a custom
+        // typeface's coverage is a deeper question the font pipeline
+        // does not yet answer).
+        let text = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+        let covered = if text.is_empty() {
+            true
+        } else {
+            bitmap_fonts(|fonts| {
+                text.chars().all(|c| c == '\0' || fonts.font_for(c, 12.0).is_some())
+            })
+        };
+        Some(Some(V::I32(covered as i32)))
+    }
+    "getFillPath" => {
             if let (V::Ref(src), V::Ref(dst)) = (arg(args, 1), arg(args, 2)) {
                 if src != 0 && dst != 0 {
                     if let Some((cmds, _)) = path_clone(vm, src) {

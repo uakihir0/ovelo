@@ -692,3 +692,6 @@ bisected instead of rediscovered.
 | `at.h4x.awhip` | 2026-12-11 | `4d163507d` | dense 3356 colors (assets/at.h4x.awhip-wave249-4d163507d.png) |
 | `com.alaskalinuxuser.rilcontrol` | 2026-12-11 | `4d163507d` | dense 1854 colors (assets/com.alaskalinuxuser.rilcontrol-wave249-4d163507d.png) |
 | `com.anysoftkeyboard.languagepack.dutch_oss` | 2026-12-11 | `4d163507d` | dense 1136 colors (assets/com.anysoftkeyboard.languagepack.dutch_oss-wave249-4d163507d.png) |
+| `io.github.jens_3.socialdeductiongame` | 2026-12-11 | `bfdda1b63` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave250-bfdda1b63.png) |
+| `com.pierreduchemin.smsforward` | 2026-12-11 | `bfdda1b63` | dense 1336 colors (assets/com.pierreduchemin.smsforward-wave250-bfdda1b63.png) |
+| `com.thirtydegreesray.openhub` | 2026-12-11 | `bfdda1b63` | dense 1023 colors (assets/com.thirtydegreesray.openhub-wave250-bfdda1b63.png) |
