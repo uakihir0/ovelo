@@ -5011,6 +5011,7 @@ const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
 /// Window feature bitmask recorded by requestFeature (AOSP mFeatures).
 const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
+const P_HINT_COLORSL: u32 = u32::MAX - 842;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -10086,6 +10087,61 @@ pub(crate) fn call(
                 }
             };
             Some(Some(csl))
+        }
+        // AOSP TextView.getHintTextColors: the hint ColorStateList set by
+        // the app, else the theme's textColorHint (0x0101009a), else the
+        // view's own text colors — never null.
+        "getHintTextColors" => {
+            let csl = match pseudo_get(vm, this, P_HINT_COLORSL) {
+                Some(v @ V::Ref(_)) => v,
+                _ => {
+                    let hint_color = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|res| {
+                            themed_color_resource(res, vm.theme_id, None, 0x0101009a, 0)
+                        })
+                        .map(|c| c as i32);
+                    let c = match hint_color {
+                        Some(c) => host(
+                            vm,
+                            "Landroid/content/res/ColorStateList;",
+                            HostState::Slot(V::I32(c)),
+                        ),
+                        None => match pseudo_get(vm, this, P_TEXT_COLORSL) {
+                            Some(v @ V::Ref(_)) => v,
+                            _ => {
+                                let c = host(vm, "Landroid/content/res/ColorStateList;", HostState::Empty);
+                                pseudo_set(vm, this, P_TEXT_COLORSL, c);
+                                c
+                            }
+                        },
+                    };
+                    pseudo_set(vm, this, P_HINT_COLORSL, c);
+                    c
+                }
+            };
+            Some(Some(csl))
+        }
+        // setHintTextColor takes either a flat int or a ColorStateList —
+        // AOSP normalizes both into mHintTextColor as a ColorStateList.
+        "setHintTextColor" => {
+            let csl = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                V::I32(c) => host(
+                    vm,
+                    "Landroid/content/res/ColorStateList;",
+                    HostState::Slot(V::I32(c)),
+                ),
+                v @ V::Ref(_) => v,
+                _ => V::Ref(0),
+            };
+            if let V::Ref(r) = csl {
+                if r != 0 {
+                    pseudo_set(vm, this, P_HINT_COLORSL, csl);
+                    bump_invalid_seq(vm, this);
+                }
+            }
+            Some(None)
         }
         // AOSP TextView.getCurrentTextColor reads the effective color out
         // of the current text ColorStateList for the view state. Here the
