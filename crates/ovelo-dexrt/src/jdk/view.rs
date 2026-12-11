@@ -130,6 +130,10 @@ const P_POPUP_BACKGROUND: u32 = u32::MAX - 5141;
 const P_DESCENDANT_FOCUSABILITY: u32 = u32::MAX - 5142;
 const P_TOOLTIP_TEXT: u32 = u32::MAX - 5143;
 const P_VIEW_ANIMATION: u32 = u32::MAX - 5144;
+const P_SHADOW_RADIUS: u32 = u32::MAX - 5145;
+const P_SHADOW_DX: u32 = u32::MAX - 5146;
+const P_SHADOW_DY: u32 = u32::MAX - 5147;
+const P_SHADOW_COLOR: u32 = u32::MAX - 5148;
 /// Synthetic dialog button state: target dialog, button which, and marker.
 const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 5029;
 const P_DIALOG_BUTTON_WHICH: u32 = u32::MAX - 55;
@@ -11859,6 +11863,18 @@ pub(crate) fn call(
         "getTooltipText" => Some(Some(
             pseudo_get(vm, this, P_TOOLTIP_TEXT).unwrap_or(V::Ref(0)),
         )),
+        "setShadowLayer" => {
+            // (radius, dx, dy, color) — four independent slots, defaults 0.
+            pseudo_set(vm, this, P_SHADOW_RADIUS, args.get(1).copied().unwrap_or(V::F32(0.0)));
+            pseudo_set(vm, this, P_SHADOW_DX, args.get(2).copied().unwrap_or(V::F32(0.0)));
+            pseudo_set(vm, this, P_SHADOW_DY, args.get(3).copied().unwrap_or(V::F32(0.0)));
+            pseudo_set(vm, this, P_SHADOW_COLOR, args.get(4).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        "getShadowRadius" => Some(Some(pseudo_get(vm, this, P_SHADOW_RADIUS).unwrap_or(V::F32(0.0)))),
+        "getShadowDx" => Some(Some(pseudo_get(vm, this, P_SHADOW_DX).unwrap_or(V::F32(0.0)))),
+        "getShadowDy" => Some(Some(pseudo_get(vm, this, P_SHADOW_DY).unwrap_or(V::F32(0.0)))),
+        "getShadowColor" => Some(Some(pseudo_get(vm, this, P_SHADOW_COLOR).unwrap_or(V::I32(0)))),
         // The animation attachment is a property of the view even when the
         // animation engine does not run it — clearAnimation must detach.
         "setAnimation" | "startAnimation" => {
