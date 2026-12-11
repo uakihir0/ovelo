@@ -18329,6 +18329,19 @@ robozzle onCreate survives the probe loop and reaches dispatch; the
 remaining crash is a downstream null-receiver leaf in different family.
 647 tests pass.
 cont.1486 (2026-12-12): sweep extension 4 (post-rotation; /tmp binaries restored) — NEW defect families found: (1) flashlight garbled top-left overlapping icons/text with blank body (evidence flashlight-garbled-sweep1.png) — likely a total-layout collapse, needs log analysis; (2) rpn keypad renders grid structure correctly but button contents displaced: scattered '+' glyphs across cells, vertical 'ENTER', black display area (evidence rpn-keypad-artifacts-sweep1.png) — the '+' scatter pattern suggests text positioned at wrong coordinates within a manual-layout app, possibly gravity/measure of old-style button grid; (3) snake black — canvas game-loop family, static-probe rendering gap or genuine failure (evidence snake-black-sweep1.png). The classic-view apps render well; game/absolute-layout families expose the next defect tier. NEXT QUEUE PRIORITY: flashlight is the cheapest high-signal failure (simple app, total collapse) — read its log for crashes first. Then rpn '+' scatter (button text positioning). Games deprioritized. All committed; 647+32 green.
+
+## cont.1396 — Class.forName must not fabricate retired harmony annotation internals
+
+ormlite's `DatabaseTableConfigUtil` clinit probes
+`org.apache.harmony.lang.annotation.AnnotationFactory` — Apache Harmony
+JVM annotation internals present only in ancient Dalvik — EXPECTING
+ClassNotFoundException so it falls back to standard reflection. The
+`Lorg/apache/harmony/` host-known prefix fabricated mirrors instead,
+and the fast path died on null-receiver field reads. Excluded the
+`lang/annotation` subpackage: modern Android retired it decades ago.
+Verified on robozzle: the fallback drives the standard annotation chain
+(the cont.1391/1392 work) end-to-end — crash 0, dispatch reached.
+Second ormlite patient validated after manman. 647 tests pass.
 cont.1487 (2026-12-12): flashlight root-caused as COMPOSE — treedbg shows the entire tree is obfuscated Lt1/... nodes (jetpack-compose layout classes) with correct full-screen frames but garbled/blank content: classic-view fixes do not apply, compose rendering is a separate axis. Deprioritized as compose-family (rpn scatter remains the most valuable classic-view open defect). Updating compat.md with the sweep tally.
 cont.1488 (2026-12-12): sweep extension 5 — gpslocker renders well (ENABLE GPS button/green checkbox correct, evidence gpslocker-main-sweep1.png); wavelines chrome correct (title/grid icon) with black content — live-wallpaper canvas-animation family, expected in static probes (evidence wavelines-chrome-sweep1.png). Continuing final batches: tinymusicplayer retry + anysoftkeyboard/applicationsinfo/shadereditor/triplecamel/hayago.
 cont.1489 (2026-12-12): sweep extension 6 — shadereditor excellent (title/tab counter/icons/symbol bar all correct, black content is the editor surface awaiting input, evidence shadereditor-main-sweep1.png); applicationsinfo reasonable (loading state + action icons correct positions, black icon backgrounds — old-style inverse-tint minor, evidence applicationsinfo-main-sweep1.png). tinymusicplayer capture failed twice (window timing) — retry once in final batch. Final batch next: anysoftkeyboard/triplecamel/hayago/simpledecredwidget.
