@@ -536,3 +536,7 @@ bisected instead of rediscovered.
 | `com.alexcantini.blockstv` | 2026-12-10 | `6a37130d7` | dense 88102 colors (assets/com.alexcantini.blockstv-wave201-6a37130d7.png) |
 | `com.serwylo.babyphone` | 2026-12-10 | `6a37130d7` | dense 778 colors (assets/com.serwylo.babyphone-wave201-6a37130d7.png) |
 | `com.bobek.compass` | 2026-12-10 | `6a37130d7` | dense 606 colors (assets/com.bobek.compass-wave201-6a37130d7.png) |
+| `truewatcher.tower` | 2026-12-10 | `43a47bb9a` | dense 2115 colors (assets/truewatcher.tower-wave202-43a47bb9a.png) |
+| `com.k2040.geojoystick` | 2026-12-10 | `43a47bb9a` | dense 1647 colors (assets/com.k2040.geojoystick-wave202-43a47bb9a.png) |
+| `org.darknetcrawler.mobile` | 2026-12-10 | `43a47bb9a` | dense 1567 colors (assets/org.darknetcrawler.mobile-wave202-43a47bb9a.png) |
+| `com.iyps` | 2026-12-10 | `43a47bb9a` | REGRESSION SUSPECT: best 458 -> 133 (assets/com.iyps-wave202-43a47bb9a-regressed.png) |
