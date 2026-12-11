@@ -19265,3 +19265,26 @@ zero stubs and zero crashes, dispatch done, window opens — but content
 is a blank dark surface (117 colors after 75s wait, so not slowness).
 No dex error of any kind — the silent no-content shape belongs to the
 widget-tree/measurement lane family. Recorded for the lane.
+
+## cont.1432 androidx startup chain — constructor-never-runs evidence (refined)
+
+Decisive probe results on biglybt: (1) getApplicationContext works —
+11 hits, receiver real BiglyBTApp, app_h=2 non-null. (2)
+OVELO_TRACE_CALL=AppInitializer: getInstance and discoverAndInitialize
+invoke sites fire, but the `AppInitializer.<init>` invoke-direct —
+which getInstance's dex bytecode unconditionally contains in the
+new-instance path — NEVER fires, yet an AppInitializer instance (h19)
+is the receiver of discoverAndInitialize. The invoke trace covers all
+invoke opcodes including direct, keyed on the instruction's method ref
+so resolution success is irrelevant — the instruction itself never
+executes. getInstance is standard double-checked locking; the creation
+path is skipped only when sInstance reads non-null. Theories: (a)
+sget-object field resolution for the sInstance field index reads a
+wrong (non-null) static — multi-dex field globalization suspect;
+(b) branch semantics on if-nez inverted in some path; (c) the instance
+h19 materializes through a different path entirely. The dex constructor
+itself is verified present and correct (dxdis): three iputs including
+mContext. This is the deepest currently-known interpreter-semantics
+suspect — if (a) or (b) the blast radius is catalog-wide, yet most apps
+work, so the trigger condition is narrow. dxdis usage note: string/meth
+columns are garbage in R8 dexes but opcode/register flow is valid.
