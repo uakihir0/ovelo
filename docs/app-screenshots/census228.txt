@@ -1,0 +1,24 @@
+v4lpt.vpt.f012.ryp 738
+io.github.digitalvalut.logos 11731
+org.billthefarmer.gurgle 233
+de.markusfisch.android.wavelines 223
+biz.binarysolutions.mindfulnessmeditation 332
+ca.rmen.android.scrumchatter 107
+lu.fisch.canze 890 wizard-unlocked
+com.southerntemp.thermocouples 236
+me.lucky.sentry 137
+info.aario.killcamera 224
+com.example.wiprober 1064
+com.anysoftkeyboard.languagepack.georgian 237
+de.jl.notificationlog 434
+com.aefyr.sai.fdroid 258
+io.github.samcrow.jrbpsurvey 234 wizard-unlocked
+com.demizo.daily_you 107
+com.anysoftkeyboard.languagepack.afrikaans_oss 231 wizard-unlocked
+com.pep1lo.bakerspercentagecalculator 572
+org.gateshipone.odyssey 307
+org.woheller69.gptassist 164
+net.basov.lws.fdroid 619
+com.mdiqentw.lifedots 421
+org.schabi.terminightor 299
+de.georgsieber.ballbreak 226
