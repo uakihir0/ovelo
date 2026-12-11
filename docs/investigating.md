@@ -21280,3 +21280,18 @@ with param types; `add(IIII)` vs `add(IIILjava/lang/CharSequence;)`
 can't be arity-disambiguated). Same fix for the repeat-inflation size()
 probe. Verified: arity menu items inflate, dex add ok, uncaught zero.
 Catalog-wide: every obfuscated app using appcompat menus.
+
+## cont.1466 census slow-boot blindness — magnitude measured
+
+The systematic 45s-window sweep of the never-rendered list (50 probes):
+**43 apps render real content** (distinct-color count 100-6180 in the
+content region) and only 7 are genuinely blank (tasks, teapod,
+hamfisted, rocks.mucke, teclado, efis.pfd x2). The census 15s/20s probe
+window structurally could not see these — the never-rendered list was
+overwhelmingly slow-boot, not broken. Interpreter startup performance is
+the single largest conversion blocker in the catalog. Standout renders:
+planisphere (full star chart, 6180 colors), yourlocalweather, sosalerter,
+omweather, nxbookmarks, solovyev calculator wizard. Residual uncaught in
+6 probed apps are lane-owned chains (SavedStateRegistry x1, NavController
+x1, WebView x1) or small leaves (superfreeze listView inflation,
+meditationassistant, websdr).
