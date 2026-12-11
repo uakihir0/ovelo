@@ -172,3 +172,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - ua.com.radiokot.lnaddr2invoice wave230: diff=0.352 ref_cov=0.496 cap_cov=0.519
 - com.akylas.enforcedoze wave232: diff=0.421 ref_cov=0.178 cap_cov=0.356
 - org.fossify.gallery wave233: diff=0.452 ref_cov=0.722 cap_cov=0.412
+- io.github.hathibelagal.mykanji wave234: diff=0.560 ref_cov=0.140 cap_cov=0.374
