@@ -592,3 +592,6 @@ bisected instead of rediscovered.
 | `org.thosp.yourlocalweather` | 2026-12-10 | `cab96ffbd` | dense 1199 colors (assets/org.thosp.yourlocalweather-wave218-cab96ffbd.png) |
 | `eu.roggstar.luigithehunter.batterycalibrate` | 2026-12-10 | `cab96ffbd` | dense 566 colors (assets/eu.roggstar.luigithehunter.batterycalibrate-wave218-cab96ffbd.png) |
 | `io.github.leonidius20.recorder.lite` | 2026-12-10 | `cab96ffbd` | REGRESSION SUSPECT: best 538 -> 134 (assets/io.github.leonidius20.recorder.lite-wave218-cab96ffbd-regressed.png) |
+| `free.rm.skytube.legacy.oss` | 2026-12-10 | `e914c6db2` | dense 75597 colors (assets/free.rm.skytube.legacy.oss-wave219-e914c6db2.png) |
+| `starcom.snd` | 2026-12-10 | `e914c6db2` | dense 1944 colors (assets/starcom.snd-wave219-e914c6db2.png) |
+| `com.anysoftkeyboard.languagepack.icelandic` | 2026-12-10 | `e914c6db2` | dense 538 colors (assets/com.anysoftkeyboard.languagepack.icelandic-wave219-e914c6db2.png) |
