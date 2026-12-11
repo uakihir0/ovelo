@@ -18404,3 +18404,14 @@ RuntimeException で onCreate が死亡していた。ホストデバイスへ�
 修復(実機と同一の応答)。修復後: uncaught 0 で連鎖前進(残りは下流の NPE 葉)。
 ウォレット・暗号系アプリ全般に波及。
 cont.1501 (2026-12-12): PCINPACT FADING ROOT-CAUSED — NOT alpha. treedbg census shows ZERO alpha values anywhere in the tree (a= never prints), and time-series captures at 22s/52s/82s are pixel-identical (stuck end-state confirmed). Pixel census of pcb82: toolbar bg paints (250,250,250) near-white; the real PC INpact actionbar is the brand RED (colorPrimary) with white title/icons — so the entire 'fading' is the THEME-COLOR RESOLUTION lane: the actionbar background fails to resolve colorPrimary (renders near-white) and the foreground content renders light-on-light reading as washed out. pcinpact is thus a SECOND clean repro of the cont.1492 applicationsinfo inverse-tint family — the actionbar theme overlay resolution is now confirmed as the single highest-leverage open lane (2+ apps). NEXT EXACT STEP for the continuation: census the ActionBarContainer background resolution chain — which attr (actionBarStyle.background / colorPrimary) the appcompat decor resolves, printed via a focused census in the drawable materialization lane for h728-family containers; then implement the framework/appcompat style overlay resolution for colorPrimary on the actionbar. All banked; 651+32 green; all pushed.
+
+## cont.1402 — picker ランチャーアプリの exit は正直なキャンセル動作(バグではない)
+
+tinymusicplayer/nfcmessageboard の exit 族を解剖: ランチャーアクティビティは
+`startActivityForResult(GET_CONTENT)` でシステムファイルピッカーを開き結果待ちになる
+設計。ovelo は host_pick_document で macOS ネイティブパネル(osascript)または
+OVELO_PICKER_CANCEL 環境下での決定的キャンセルを**既に正しく実装済み**で、
+RESULT_CANCELED は正しく配送されている。プローブ/センサスでは PICKER_CANCEL=1 のため
+アプリはキャンセルを受け取り、自身の設計通り finish する — 対話が必要なだけで
+ランタイムの欠陥ではない。実機でのキャンセルと同一セマンティクス。
+インタラクティブ使用時はネイティブパネルが出るはず(要別途検証)。
