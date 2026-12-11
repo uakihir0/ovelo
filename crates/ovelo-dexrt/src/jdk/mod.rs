@@ -8141,8 +8141,8 @@ mod tests {
             "Ljava/lang/String;",
             HostState::StrBuf("timestamp".into()),
         );
-        let kh_a = key_hash(&mut vm, canonical);
-        let kh_b = key_hash(&mut vm, host_key);
+        let kh_a = key_hash(&mut vm, canonical, false);
+        let kh_b = key_hash(&mut vm, host_key, false);
         assert_eq!(kh_a, kh_b, "equal strings hash equal in any representation");
 
         // End-to-end: a map seeded with a canonical string key must
