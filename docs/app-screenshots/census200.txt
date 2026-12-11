@@ -1,0 +1,24 @@
+eu.veldsoft.tuty.fruty.slot 26615
+org.videolan.vlc 753
+com.gravityplay 3007
+com.vermont.possin 870
+com.gitlab.kreikenbaum.suntime.fdroid 624
+com.example.muzei.muzeiartvee 225
+com.hos_dvk.easyphone.full 25249
+com.kn.paper_foss_theme 150
+org.afhdownloader 355
+com.swap.app 1396
+org.secuso.privacyfriendlybackup 344
+org.studip.unofficial_app 249
+net.redwarp.gifwallpaper 281
+org.secuso.privacyfriendlybattleship 577 wizard-unlocked
+io.github.fm_elpac.azi_demo 105
+com.kidozh.discuzhub.fdroid 1539
+com.kasette.app 2230
+com.babytouchlock 1597
+italian.said.fran.theitaliansaid 1981
+me.gloeckl.fallasleep 340
+app.fedilab.nitterizeme 954 wizard-unlocked
+dev.midnightbeam 105
+sh.ikl.liteshort 232
+biz.binarysolutions.weatherusa 516

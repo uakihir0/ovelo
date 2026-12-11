@@ -530,3 +530,6 @@ bisected instead of rediscovered.
 | `org.sosalerter.app` | 2026-12-10 | `1aeae19d3` | dense 1183 colors (assets/org.sosalerter.app-wave199-1aeae19d3.png) |
 | `org.esupportail.esupnfctagdroid` | 2026-12-10 | `1aeae19d3` | dense 835 colors (assets/org.esupportail.esupnfctagdroid-wave199-1aeae19d3.png) |
 | `zatrit.skinbread` | 2026-12-10 | `1aeae19d3` | REGRESSION SUSPECT: best 346 -> 127 (assets/zatrit.skinbread-wave199-1aeae19d3-regressed.png) |
+| `eu.veldsoft.tuty.fruty.slot` | 2026-12-10 | `c64d48e37` | dense 26615 colors (assets/eu.veldsoft.tuty.fruty.slot-wave200-c64d48e37.png) |
+| `com.hos_dvk.easyphone.full` | 2026-12-10 | `c64d48e37` | dense 25249 colors (assets/com.hos_dvk.easyphone.full-wave200-c64d48e37.png) |
+| `com.gravityplay` | 2026-12-10 | `c64d48e37` | dense 3007 colors (assets/com.gravityplay-wave200-c64d48e37.png) |

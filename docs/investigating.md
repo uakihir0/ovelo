@@ -16926,3 +16926,11 @@ Re-probed twice (uncaught 0, lifecycle completes): current capture is a black ca
 
 sanskritbasics crash: NPE `URI.toString` null receiver in onCreate — chain was `File.toURI()` (explicitly answered null) → `.toString()` → `WebView.loadUrl`. Implemented AOSP's RFC2396 percent-encoding `file:///<abspath>` spec (slashes preserved, non-legal chars %-encoded). Verification: uncaught 1→0, lifecycle completes through onPostResume. Remaining gap is the WebView family itself (excluded lane) — the app's whole UI is a local-html WebView, so visual completeness waits on that lane. Catalog-wide for every local-file WebView/loadUrl caller and any consumer of File.toURI.
 
+
+## cont.1323 possin gson reflective-deserialization family — deferred evidence
+
+`check-cast LinkedTreeMap -> CryptoCurrencyInfo` in HomeActivity.loadCryptocurrencies: gson's reflective TypeToken path resolved the target type as raw Object, so deserialization produced the LinkedTreeMap fallback instead of the typed model. gson runs entirely in-dex; the failure is in our reflection/TypeToken support chain (generic signature capture or type resolution), not the JSON parse. Same family as other reflection-deserialization gaps; foxydroid's jackson path works because it uses the streaming API. Deferred — deep reflection chain.
+
+## cont.1324 URLConnection indexed header accessors implemented
+
+`getHeaderFieldKey(int)`/indexed `getHeaderField(int)` were unresolved (the name-keyed arm only served the String overload). Implemented order-indexed lookup over the stored response header map — out-of-range answers null per the exhausted-enumeration contract.
