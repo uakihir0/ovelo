@@ -3915,6 +3915,34 @@ fn interop_redrive_eligible(parent_is_dex: bool, desc: &str, frame: Option<(i32,
         && !matches!(frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
 }
 
+/// Bidirectional reachability (cont.1468-1469): walking parent
+/// back-links upward is not enough — dex removals update the parent's
+/// children array but leave the child back-link intact, so dead
+/// generations falsely "reach" the window root. Each hop must verify
+/// the parent still lists the child. Pure helper for regression tests.
+fn reachability_bidirectional(
+    start: u32,
+    parent_of: &dyn Fn(u32) -> u32,
+    children_of: &dyn Fn(u32) -> Vec<u32>,
+    is_root: &dyn Fn(u32) -> bool,
+) -> bool {
+    let mut cur = start;
+    for _ in 0..64 {
+        if is_root(cur) {
+            return true;
+        }
+        let p = parent_of(cur);
+        if p == 0 || p == cur {
+            return false;
+        }
+        if !children_of(p).contains(&cur) {
+            return false;
+        }
+        cur = p;
+    }
+    false
+}
+
 fn measure_drive_extent(
     own: Option<(i32, i32, i32, i32)>,
     parent: Option<(i32, i32, i32, i32)>,
@@ -4404,5 +4432,35 @@ mod tests {
             measure_drive_extent(Some((0, 0, 2, 2)), parent, (360, 640)),
             (2, 2)
         );
+    }
+    #[test]
+    fn bidirectional_reachability_requires_children_listing() {
+        // Regression for the white-dots overpaint family (cont.1468-1469):
+        // a dead-generation node whose parent back-link survives the dex
+        // removal must NOT count as reaching the window root once the
+        // parent stops listing it. Pre-fix this fails: upward-only walks
+        // treat the stale back-link as reachability.
+        let parent_of = |h: u32| match h {
+            10 => 20,
+            20 => 30,
+            _ => 0,
+        };
+        let is_root = |h: u32| h == 30;
+        // Parent 20 no longer lists 10 — removal happened, back-link stale.
+        let children_cut = |h: u32| match h {
+            20 => vec![99],
+            30 => vec![20],
+            _ => vec![],
+        };
+        assert!(!reachability_bidirectional(10, &parent_of, &children_cut, &is_root));
+        // Still-listed child reaches the root.
+        let children_ok = |h: u32| match h {
+            20 => vec![10],
+            30 => vec![20],
+            _ => vec![],
+        };
+        assert!(reachability_bidirectional(10, &parent_of, &children_ok, &is_root));
+        // Direct root: trivially reaches.
+        assert!(reachability_bidirectional(30, &parent_of, &children_cut, &is_root));
     }
 }
