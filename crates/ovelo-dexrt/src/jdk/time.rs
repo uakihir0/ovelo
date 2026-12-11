@@ -761,6 +761,24 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             Some(Some(V::I32(zone_offset_ms(vm, zh, at) as i32)))
         }
+        "toZoneId" => {
+            // java.util.TimeZone -> java.time.ZoneId bridge: the id
+            // string is the whole payload; delegate to the same path
+            // ZoneId.of uses so GMT-offset ids parse identically.
+            let id = s(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_else(|| "UTC".into());
+            let zid = jstr(vm, &id);
+            match crate::jdk::call(vm, "Ljava/time/ZoneId;", "of", "", &[zid]) {
+                Ok(Some(Some(z))) => Some(Some(z)),
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
         "getDSTSavings" | "observeDaylightTime" => Some(Some(V::I32(0))),
         "inDaylightTime" | "useDaylightTime" => Some(Some(V::I32(0))),
         "setID" | "setRawOffset" | "setDefault" => Some(None),
