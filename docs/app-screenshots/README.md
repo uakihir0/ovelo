@@ -646,3 +646,6 @@ bisected instead of rediscovered.
 | `com.smartfind.app` | 2026-12-11 | `97cc2dda7` | dense 1079 colors (assets/com.smartfind.app-wave233-97cc2dda7.png) |
 | `ca.farrelltonsolar.classic` | 2026-12-11 | `97cc2dda7` | dense 1018 colors (assets/ca.farrelltonsolar.classic-wave233-97cc2dda7.png) |
 | `org.ligi.passandroid` | 2026-12-11 | `97cc2dda7` | REGRESSION SUSPECT: best 1602 -> 444 (assets/org.ligi.passandroid-wave233-97cc2dda7-regressed.png) |
+| `eu.veldsoft.vitoshadm` | 2026-12-11 | `f1a6910b9` | dense 65243 colors (assets/eu.veldsoft.vitoshadm-wave234-f1a6910b9.png) |
+| `io.github.hathibelagal.mykanji` | 2026-12-11 | `f1a6910b9` | dense 5249 colors (assets/io.github.hathibelagal.mykanji-wave234-f1a6910b9.png) |
+| `com.iceout.app` | 2026-12-11 | `f1a6910b9` | dense 1962 colors (assets/com.iceout.app-wave234-f1a6910b9.png) |
