@@ -819,6 +819,11 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
             );
             pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bmp));
             pseudo_set(vm, dh, crate::jdk::P_DRAWABLE_RESID, V::I32(res_id as i32));
+            // The raster is SS4-supersized like every vector raster; the
+            // intrinsic extent is the 24dp viewport — without these the
+            // wrap-content measure inflates the overflow button to 96px.
+            pseudo_set(vm, dh, crate::jdk::P_INTRINSIC_W, V::I32(24));
+            pseudo_set(vm, dh, crate::jdk::P_INTRINSIC_H, V::I32(24));
         }
         return d;
     }
