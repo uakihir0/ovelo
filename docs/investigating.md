@@ -22585,3 +22585,17 @@ MTRACE negative evidence unreliable (block-buffering + obfuscation);
 needs a fragment-lifecycle-state probe first, then a result-delivery
 trace. Multi-session scope — anki exercises vast surface (coroutines,
 collection storage backend, rust core bindings).
+
+## cont.1642 — libra FAB circle-shape investigation state
+
+- corner_radius extraction lane mapped (view.rs view_corner_radius): gate
+  passes for FloatingActionButton; the shapeAppearance chain resolves
+  style -> shapeAppearance ref -> cornerSize (fraction 0.5 = circle/-1).
+  material FABs default to a circle shapeAppearance — with the material
+  library fallback resolution landed in cont.1534-1567 the chain SHOULD
+  resolve, but the rendered FAB shape was never re-verified after those
+  lanes landed. NEXT (cheap, one probe): run libra, capture, inspect the
+  FAB shape pixels — if still rectangular, print the extraction inputs for
+  the FAB (which chain link misses: style resolution / shapeAppearance
+  item / cornerSize type) with a targeted WDIST-style eprintln.
+
