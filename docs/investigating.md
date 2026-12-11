@@ -22357,3 +22357,22 @@ architectural, not app-specific.
   emits for the display text (coordinates, clip, typeface) — likely
   endgame for the RPN visual residuals.
 
+||||||| 58a946a80
+## cont.1629 — contacts census: THIRD complete user flow validated end-to-end with ZERO new fixes needed
+
+Census expansion to org.fossify.contacts validated the full
+create-contact flow semantically: tapview "Create new contact"
+(cdesc FAB) → EditContactActivity, tapview "First name" (hint
+targeting) → MyEditText resolved, type "Census Contact" → write path
+len 1→14 with correct selection tracking, clickview "Save" — a THIRD
+menu dispatch mechanism (direct setOnMenuItemClickListener on the
+menu item, vs calendar's toolbar listener) — fired hit=true, and the
+sqlite ground truth shows `1000001|Census Contact` in
+local_contacts.db (Room). The infrastructure generalizes: every
+primitive needed was built in #863-#869 for the calendar/notes flows,
+and contacts required no new runtime work. Census coverage now spans
+three apps × three distinct save architectures: dialog-confirm chain
+(calendar), lifecycle-autosave chain (notes), direct-menu-listener
+chain (contacts). Visual residuals documented in the form capture:
+lavender field backgrounds + oversized field heights (concurrent
+bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
