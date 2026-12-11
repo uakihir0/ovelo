@@ -19674,6 +19674,37 @@ suspect as other custom-view drawable layers. Reproduce: boot
 org.secuso.privacyfriendly2048, tapview START NEW GAME, capture —
 the grid enclosure absent behind the tiles.
 
+## cont.1550 — fossify interaction census #1: FAB → New Event opens correctly; MyMaterialSwitch dex-replay corruption pinned
+
+First semantic-input census flow after the input-harness matrix
+completed (cont.1544): fossify calendar month view, coordinate tap on
+the FAB (316,736 logical — bottom-right FAB slot). The New Event form
+opens and renders largely correct: themed app bar with back/save,
+Title/Description fields, start/end rows "December 12 (Sat) 03:00 AM"
+in readable night text, reminder row with icon, repetition row —
+the night-mode chain from cont.1543 holds across a second fossify
+screen. FAB navigation itself works end-to-end.
+
+Exposed defect — the all-day row's MyMaterialSwitch renders as a
+corrupted blob: a solid white rectangle overlapping a circular arc
+fragment, with the "All day" label text absent. Layout truth
+(activity_event.xml): ic_clock_outline_vector icon left (renders
+CORRECTLY), the switch is match_parent inside event_all_day_holder.
+Materialization analysis: CompoundButton/Switch ancestry materializes
+as GuestView::Text with a checked flag, but the host compound glyph
+lane is suppressed whenever the dex view carries custom ops — and
+MaterialSwitch draws its track/thumb dex-side through material
+drawables, so the corruption lives in the DEX-DRAWABLE REPLAY path:
+the track stadium fills solid white (tint/color extraction or
+rounded-geometry loss) and the thumb arc renders unclipped. NEXT
+EXACT STEP: PAINTDBG/vector-probe the switch's track drawable during
+event-form inflation — does GradientDrawable/ripple extraction yield
+the tint, and does the track geometry survive into the raster op
+stream. This is the same family as the cont.1541-1542 FAB drawable
+architecture lane but for shape/tint rather than selector content.
+Reproduce: boot org.fossify.calendar, tap (316,736), inspect the
+all-day row under the description divider.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -19991,3 +20022,44 @@ pcinpact_actionbar_drawable_probe) and enumerate the canvas/paint calls
 it makes — then verify each against rec() coverage. The full evidence
 chain cont.1536-1550 narrows a multi-system defect to this single
 drawable's internals. Banked; 664 green; pushed; context critical.
+
+## cont.1551 — MaterialShapeDrawable fully R8-renamed in libra; interpreter path unaffected
+
+libra_material_shape_probe (landed): the class name does NOT exist
+unobfuscated — the whole material shape family is R8-renamed. Critical
+implication split: name-based lanes (mining, class_of matching) are
+structurally blind, BUT the dex interpreter executes the renamed
+bytecode regardless of names — so IF the ripple forward lane invokes the
+content layer's draw, painting should still work through canvas calls.
+Since nothing paints, the failure is narrowed to exactly one of: (a) the
+forward lane never fires in the hdv pipeline (unverified — needs the
+one-off print in the forward lane), or (b) the renamed draw executes but
+its paint color resolves transparent/never initializes because the
+ctor-chain attr resolution for the shape's fill references misses
+(obfuscation-proof resource chain SHOULD cover this via the new selector
+lane — unverified end-to-end). Both are one-probe-apart verifications.
+Banked; 664 green; pushed; context critical.
+
+## cont.1552 — xml-inflated ripple layers are hollow placeholders (structural gap found)
+
+record_layer_items (vector.rs) creates ripple/layer-list children as bare
+Empty Drawable host objects carrying only their id pseudo — no inflation
+of the item drawables at all. Two consequences: (1) even when forwarding
+fires for XML ripples, the content layer is hollow and paints nothing —
+the layer-forwarding lane needs record_layer_items to actually inflate
+item drawables (drawable element refs / inline shapes/colors) to be
+useful — clear general work item; (2) for the libra FAB specifically the
+ripple is built programmatically by material dex code (ctor arm — proper
+content), so this is NOT the FAB blocker. FAB residual: layerfwd print
+NEVER fires — the host Drawable.draw arm never executes for the FAB's
+ripple at all, meaning the view.rs onDraw-arm bg invocation either never
+runs (the hdv onDraw Ok(None) evidence may resolve through a different
+dispatch path than the host arm) or exits before the bg lane. NEXT EXACT
+STEP: add a one-off print at the TOP of the view.rs onDraw arm (fires
+unconditionally) — if absent in a libra probe, the FAB's onDraw never
+reaches the host arm and the hdv lane invokes dex-side dispatch only,
+which means the correct fix is in the dex dispatch/traversal lane after
+all (direction B of cont.1542); if present, the bg lane's early-outs
+(P_BACKGROUND_DRAWABLE missing at draw time) are the residual. This
+single print discriminates the two remaining architectural directions.
+Banked; 664 green; pushed; context critical.
