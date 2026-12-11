@@ -18648,3 +18648,11 @@ to separate row vs spinner coverage. The actionbar paint inch hypothesized
 in cont.1508 is REFUTED as the strip cause — the actionbar itself now
 paints correctly dark at y<56. Queue position after this: row/sync-bar
 inverse-tint (smaller surface), then determinism epoch lane.
+
+## cont.1514 — bisect-flag deletion landed (kicker item 6, first half)
+
+OVELO_NO_COLORTA / OVELO_NO_XMLSTYLE runtime gates removed — both lanes
+verified strict improvements (pcinpact resolution evidence cont.1507-1508,
+bisect exoneration cont.1510, KeePassDX ground truth cont.1511). 653 lib
+tests green. Remaining flag-family audit: compensating heuristics mentioned
+in kicker item 6 are the older guess-lanes — census next session.
