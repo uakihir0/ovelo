@@ -1,0 +1,24 @@
+com.anysoftkeyboard.languagepack.slovene 1341
+software.mdev.bookstracker 210
+org.gateshipone.malp 330
+org.fossify.musicplayer 0
+xyz.apiote.bimba.czwek 0
+de.c3nav.droid 0
+io.github.ephemera42.tapjackingbypass 0
+com.robertmengual.toberquizz 0
+app.slauncher 0
+io.mainframe.hacs 0
+org.y20k.escapepod 0
+com.jakubhlavacek.gtfsrealtimemap 0
+de.eknoes.inofficialgolem 0
+by.yauhenl.gardine 404
+hidden.protectedwp.safespace 234
+io.vertretungsplan.client.android 217
+org.c_base.c_beam 7193
+com.rama.teyin 423
+ir.mrahimy.conceal 445
+com.zoffcc.applications.aod 845 wizard-unlocked
+org.secuso.privacyfriendlypasswordgenerator 573
+org.vinaygopinath.launchchat 847
+net.tigr.soulcalc 243
+com.kaajjo.libresudoku 826
