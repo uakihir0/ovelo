@@ -19433,3 +19433,13 @@ Durable facts for future input work:
 - K-9's Add Account screen renders correctly end-to-end: title,
   filled "Add an email account" button, outlined "Sign in with
   Thundermail" button with icon, text link — material3 fidelity high.
+
+## cont.1435 resolveContentProvider honest authority resolution
+
+resolveContentProvider now resolves against the runtime's registered
+provider authorities: hit mints a ProviderInfo with the real package
+(vm.guest_package), the provider class recovered from the registered
+handle, and the authority written as a named field; miss answers null —
+AOSP's exact response for an uninstalled authority. biglybt's tray
+chain advanced from "provider not found" into TrayContract.getAuthority
+itself (the next link — tray's authority derivation convention).

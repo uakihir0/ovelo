@@ -20622,6 +20622,51 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "getModuleInfo"
             | "getInstallSourceInfo"
             | "getPackageInstaller" => {
+                if name == "resolveContentProvider" {
+                    // Honest resolution against the runtime's registered
+                    // provider authorities (tray/workmanager discovery):
+                    // a hit mints the ProviderInfo describing the real
+                    // provider — authority from the argument, package
+                    // from the guest manifest, class from the registered
+                    // handle — a miss is null, exactly AOSP's answer for
+                    // an uninstalled authority.
+                    let authority = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    let hit = vm
+                        .provider_authorities
+                        .iter()
+                        .find(|(a, _)| a.as_str() == authority.as_str())
+                        .map(|(_, h)| *h);
+                    if let Some(ph) = hit {
+                        let cls = vm
+                            .dbg_class_of(ph)
+                            .trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".");
+                        let pkg = vm.guest_package.clone().unwrap_or_default();
+                        let pi = mint_component_info(
+                            vm,
+                            "Landroid/content/pm/ProviderInfo;",
+                            &pkg,
+                            &cls,
+                        );
+                        if let V::Ref(pih) = pi {
+                            let auth_v = jstr(vm, &authority);
+                            named_field_write(
+                                vm,
+                                pih,
+                                "Landroid/content/pm/ProviderInfo;",
+                                "authority",
+                                auth_v,
+                            );
+                        }
+                        return Ok(Some(Some(pi)));
+                    }
+                    return Ok(Some(Some(V::Ref(0))));
+                }
                 if name == "getInstallSourceInfo" {
                     // AOSP never returns null here (API 30+): sideloaded
                     // apps report a null INSTALLER name but the info
