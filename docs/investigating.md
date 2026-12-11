@@ -16874,3 +16874,18 @@ Fix, three parts:
 Verified: daedalus onCreate uncaught 1→0, window renders (app bar +
 hamburger + content frame). Note the coldbg print sits before the repair
 so it still shows the pre-repair zero — the repair itself is effective.
+
+## cont.1316 — appcompat-delegate findViewById null family (open, catalog-wide suspect)
+
+A recurring crash family across openinwhatsapp / ocelot / others:
+inflation completes, target views exist in the tree with correct ids
+(verified via TREEDBG + P_VIEW_ID write lines), yet the appcompat-path
+findViewById returns null and NO host-arm miss debug prints — meaning
+the lookup never reaches the instrumented View/Activity arms. The dex
+appcompat delegate resolves the lookup internally; the suspicion is its
+cached sub-decor/decor reference is null dex-side (parallel-tree or
+late-attach), so the walk never starts. cyclestreets post-fix evidence
+shows the same shape one layer deeper (Class.newInstance null in
+instantiateFragmentFor). Next step: trace which appcompat frames the
+lookup passes through with a hit/miss print inside the View arm itself
+(hit logging does not exist today — only misses print).

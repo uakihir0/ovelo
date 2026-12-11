@@ -14942,6 +14942,12 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // No widgets are ever installed in the runtime — an empty array
         // is the correct answer, where the stub's null NPEd callers
         // iterating the result.
+        // No launcher exists to pin into — the honest unsupported answer
+        // gates the pin-offer UI off instead of crashing the settings
+        // screen that probes it.
+        ("Landroid/appwidget/AppWidgetManager;", "isRequestPinAppWidgetSupported") => {
+            Some(Some(V::I32(0)))
+        }
         ("Landroid/appwidget/AppWidgetManager;", "notifyAppWidgetViewDataChanged")
         | ("Landroid/appwidget/AppWidgetManager;", "updateAppWidget")
         | ("Landroid/appwidget/AppWidgetManager;", "partiallyUpdateAppWidget") => Some(None),
