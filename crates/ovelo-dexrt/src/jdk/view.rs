@@ -19089,7 +19089,26 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
                     if mp && extent >= 0 {
                         Some((l, extent - ptrailing - mtrail))
                     } else {
-                        Some((l, l + size))
+                        // AOSP measures the child under a width constraint
+                        // that already subtracts the leading-edge offset
+                        // (measureChildHorizontal caps at myWidth minus the
+                        // anchor position), so a wrap-measured child never
+                        // extends past the parent's trailing content edge.
+                        // The host's first pass measures wrap children
+                        // against the full parent width; clamping the
+                        // resolved edge reproduces the constraint — the
+                        // re-measure in relative_layout_fallback then lays
+                        // the text out within the squeezed bounds
+                        // (applicationsinfo rows: packageName measured at
+                        // the full 116 offer, positioned toRightOf the
+                        // 50px icon and overflowing 45px into the version
+                        // column).
+                        let t = l + size;
+                        if extent >= 0 {
+                            Some((l, t.min(extent - ptrailing - mtrail)))
+                        } else {
+                            Some((l, t))
+                        }
                     }
                 }
                 (None, Some(t)) => {
@@ -19099,7 +19118,15 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
                     if mp {
                         Some((pleading + mlead, t))
                     } else {
-                        Some((t - size, t))
+                        // Symmetric constraint: the measured size must not
+                        // push the leading edge past the parent's leading
+                        // content edge either.
+                        let l = t - size;
+                        if extent >= 0 {
+                            Some((l.max(pleading + mlead), t))
+                        } else {
+                            Some((l, t))
+                        }
                     }
                 }
                 (None, None) => {
