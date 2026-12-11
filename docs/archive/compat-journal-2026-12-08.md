@@ -21914,3 +21914,31 @@ The resolution of the entire coroutine-resume leaf family:
   spurious scope churn (a real defect) is the next discriminator —
   check the fetcher dex for withTimeout and identify the parent job's
   cancellation origin
+
+## cont.897 — root cause FIXED: InetAddress literals now type as Inet4/6Address — minidns clinit completes, cancellation cascade dead (2026-12-11)
+
+The full causal chain and its fix:
+
+- minidns `InetAddressUtil.ipv4From` (verified against upstream source):
+  `InetAddress.getByName` then `instanceof Inet4Address` — ovelo's host
+  getByName always minted base-typed `Ljava/net/InetAddress;` objects,
+  the instanceof failed, ipv4From threw IllegalArgumentException, and
+  DnsClient's clinit dropped every hardcoded fallback DNS server
+  (8.8.8.8 / v6 anycast). The lookup-mechanism path additionally
+  yielded nothing in ovelo, so every MX query died with
+  NoSuchElementException ("iterator exhausted" — empty server set),
+  which propagated through the MxLookupAutoconfigDiscovery orchestrator
+  and cancelled all fetcher siblings via structured concurrency
+- Fix: getByName/getByAddress/getAllByName now mint objects typed
+  `Ljava/net/Inet4Address;`/`Ljava/net/Inet6Address;` for numeric
+  literals (hostname strings stay base-typed — resolution still happens
+  at connect time), with the two classes added to the framework
+  hierarchy table and the io dispatch
+- Verified: clinit throws zero times, `Parent job is Cancelling` zero
+  times, minidns advances to real UDP queries — NetworkDataSource.
+  queryUdp now executes against live servers
+- Next leaf surfaced (smaller): queryUdp throws IdMismatch "Request:
+  62183, Response: 0" — the UDP response parses as all zeros, i.e.
+  DatagramSocket receive returns empty/zeroed buffers. The dexrt
+  DatagramSocket path is the next fix target
+- dexrt 640/640+1 green
