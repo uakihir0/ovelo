@@ -17262,8 +17262,63 @@ cont.1394 (2026-12-11): empty-Color lane bytecode analysis — toFormattedColorI
 
 cont.1395 (2026-12-11): caller-chain analysis complete — Entry.getForegroundColor/getBackgroundColor null-check the string then call toFormattedColorInt INSIDE a try region (start=0x10 len=0xa covers the invoke). On real Android the throw is caught in-method and null returned → default icon rendering. Since ovelo's exception machinery is universal and heavily exercised, the in-dex catch very likely works — the StringIndexOutOfBounds in TRACE_THROW is then dex-faithful NOISE, not the black-glyph cause. REASSESSMENT: the empty-<Color/> lane theory is downgraded — the black key glyph more likely comes from the icon-generation/tint lanes already catalogued (vtint=Some(0) zero-tint family from cont.1285 — the strongest standing evidence). NEXT WINDOW: re-attack the key glyph via the zero-tint lane — census the expanded-header icon ImageView vtint write sites: find where tint resolution yields Some(I32(0)) instead of None (the unwrap_or(0) suspect). Grep for tint stores with unwrap_or/default zero in view.rs/vector.rs, add env-gated write-site census, one probe. Do NOT spend more time on the Color-parse lane unless the zero-tint lane closes innocent. Kicker items 1-2 (orphan clipboard glyphs top-left + dead-generation culling) remain the other major open thread.
 
+## cont.1348 Stream.toArray(IntFunction) generator contract — FIXED, catalog-wide (nxbookmarks renders)
+Stream.toArray always answered Object[] regardless of the generator argument — but the
+IntFunction carries the RUNTIME element type (`String[]::new`), and every downstream
+check-cast died. Canonical failure shape: enum-name mapping statics
+`Arrays.stream(E.values()).map(Enum::name).toArray(String[]::new)` inside their <clinit>
+(nextcloud sso AccountImporter — took the whole app down before any window). Now the generator
+runs with the element count and the typed array is filled in place. nxbookmarks: uncaught 1->0,
+renders star logo + Welcome + SSO button (evidence docs/app-screenshots/org.schabi.nxbookmarks-
+2026-12-11-stream-toarray-fix.png). Streams are ubiquitous in modern apps — broad impact.
+
 cont.1396 (2026-12-11): zero-tint lane analysis — the view.rs image-tint lane (4118-4123) guards `c != 0` at EVERY source (drawable_tint/view_tint/P_IMAGE_TINT) — a zero tint cannot enter there, innocent. The actual black-generation mechanism is the gfx.rs:2292 bitmap-composite lane: `paint.tint_argb = Some(black)` bakes black into the target bitmap when dex draws the vector into a canvas bitmap (KeePassDX icon factory). Chain synthesis: entry.getForegroundColor() faithfully returns null (caught throw, cont.1395) → app falls back to theme color for the icon tint → THEME COLOR RESOLUTION produces black instead of the correct green-on-accent — that resolution failure is the true upstream defect. NEXT WINDOW concrete steps: (1) instrument paint.tint_argb population — find where draw-time tint is read from the drawable (grep tint_argb in gfx.rs) and census values with env-gated print filtered to black; (2) when black confirmed, trace which color resolution fed it — KeePassDX uses?colorControlNormal/colorAccent or a hardcoded tint for entry icons — disassemble the icon factory (search dex for Canvas+drawable draw calls in icon utilities — com.kunzisoft.keepass.icons or similar) to learn exactly which attr/color it reads; (3) the answer likely lands in the selector-color-resource lane (banked cont.1282 — menu icons tint through selector color resources rather than theme items — same family). All banked, pushed, 645+31 green.
 
 cont.1397 (2026-12-11): IconDrawableFactory disassembled — getIconDrawable(Resources,I,I,I) applies NO tint at all (only setFilterBitmap) — the factory is innocent; tint must arrive via (a) ImageView tint attrs, (b) the vector's own android:tint attr, or (c) SuperDrawable.tintable draw-time lane. CONTRADICTION flagged: cont.1294 census measured the expanded-header bg green 0xff43a047 (correct) yet kpfn299 screenshot still shows AMBER circle + black key — either the census read a different generation/view or a stale lane paints. NEXT WINDOW precise steps: (1) treedbg census the expanded-header icon in the FINAL pass — read its bg color + img content pixels + tint pseudos directly (the census ascii-art lane already exists); (2) if the bitmap itself has black key pixels, the generation lane is dex-canvas — census pathblit/srcin instrumentation from cont.1275/1290 (already landed, just re-run with the flags) — the earlier "0 blits" conclusion may have been generation-timing-dependent; (3) check IconImageDraw/VectorDrawableCompat tintable draw lane — SuperDrawable(tintable=true) implies the DRAWER tints at draw time — find who draws SuperDrawable with tint (grep dex for setTint calls near entry detail binding — disassemble the entry detail view holder binding, likely com.kunzisoft.keepass.adapters or activities.fragments — search invokers of setTint/DrawableCompat.setTint in entry-related classes). All banked, pushed, 645+31 green.
 
 cont.1398 (2026-12-11): BLACK KEY GLYPH MECHANISM CONFIRMED END-TO-END + partial fix landed. Chain fully decoded: getBitmapFromIcon bytecode — rasterize vector → if tintable: PorterDuffColorFilter(tint, SRC_IN) → drawBitmap bakes tint into bitmap. cfnew census (pre-existing instrumentation, no probe needed): raw attr id 0x7f040103 (= attr/colorContainer, Material3 attr) passed AS the color value — as ARGB alpha=0x7f rgb≈black → the SRC_IN flood bakes the key bitmap dark. LANDED: colorfilter_call now resolves attr-range values through crate::theme_color before storing (kpfn301: passthrough dropped 2→1). REMAINING precise defects: (a) the one surviving passthrough means theme_color(colorContainer) returns None → fallback keeps raw — CORRECT FIX LOCATION: the attr should never reach the filter at all — the dex resolves via MaterialColors.getColor-style helpers with a FALLBACK color parameter; ovelo's resolution lane must return the fallback when the attr is unresolved instead of the raw attr id — grep MaterialColors/getColor in android.rs/view.rs and fix the unresolved-branch; (b) 0x0106000d ×9 — a FRAMEWORK COLOR resource (0x0106xxxx, not in apk) passed raw — needs framework color dereferencing (verified values only — candidate: framework color table from AOSP public.xml colors); (c) 87 zero-value filters — alpha-zero no-ops visually but indicate theme resolution yielding 0 somewhere upstream — census after (a) lands. Also: the amber circle bg 0xfffb8c00 tint — in production KeePassDX entry icons the circle color derives from the entry/database color — amber may actually be CORRECT for this fixture database (verify against production screenshot before 'fixing'). All banked, 645+31 green at last commit — the cfnew fix builds clean, NOT yet committed.
+||||||| 8b190c36
+
+## cont.5489 — notes doubling: composition-layer census evidence
+
+### Established facts this iteration
+- The doubling is INSIDE the TextView-lane draw composition. Item views
+  materialize as GuestView::Text (not Plain): imgdraw shows `tvblit`
+  entries — the compound-icon blit lane at widget.rs:745 — so the Plain
+  leaf gate (tried, reverted as unproven) could never affect them.
+- TextView draw order: custom_ops replay FIRST (widget.rs:686), then the
+  host compound-icon blit, then the host text — host copies paint OVER
+  any dex-rendered copies at different positions = the doubling.
+- Item host state: img=Some(24x24) AND text="Search"/"Add a new note"
+  (text arrives post-materialize, node passes print text=None).
+- posdbg per-frame: each item's text draws ONCE host-side at x=728/795
+  with view origin x=720/787 — vs framedbg layout frames x=165/232
+  logical. The two position families differ wildly — coordinate-space
+  analysis inconclusive (device-px vs logical mixing suspected) but the
+  discrepancy itself is suspicious: either the host text lane draws at
+  wrong positions, or a second (dex-ops) copy lands at the correct
+  positions — either way two copies.
+- paintdbg: the Toolbar GROUP replays ops=1 per frame — the item views
+  are Text lanes whose ops replay has NO debug coverage (gap).
+- OVELO_OPSDBG produced ZERO output in two boots — either captures are
+  all empty (then all visible content is host-lane and doubling is
+  host-internal!) or the probe is broken. DECISIVE NEXT STEP: verify
+  whether custom_ops are non-empty for the item views at all — if
+  empty, the doubling is host-internal (two host mechanisms: tvblit
+  icon + ... no wait, that can't double either — hmm, UNLESS the
+  second copy is the GROUP-level ops=1 replay at toolbar scope —
+  toolbar dex onDraw may draw the menu items itself! appcompat
+  ActionMenuView is a dex LinearLayout whose draw DOES run — its
+  recorded ops would contain ALL item contents as one capture at the
+  group level, while each item ALSO host-draws itself — THE doubling
+  with exactly offset positions! CHECK: dump the toolbar group's ops=1
+  content — if it's a bitmap/text composite of the items, the fix is
+  skipping host item draws when an ANCESTOR's ops cover them, or
+  suppressing group-level ops that duplicate host-rendered children).
+
+### Sharpest next experiment
+Add a debug print of the toolbar group's replayed ops content (op
+kinds + text/bitmap positions) — one boot answers whether the group
+ops duplicate the item contents. File: widget.rs:377 paintdbg already
+prints count; extend to detail.
+
