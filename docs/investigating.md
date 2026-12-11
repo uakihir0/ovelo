@@ -21321,3 +21321,18 @@ candidates at 0x5764c/0x57664) ARE in the dex, and `g.a` is abstract
 resolver doesn't index, or the declared sig genuinely has no impl and the
 bridge is the dispatch target. Needs signature-precise method table dump;
 deferred as single-app-library scope.
+
+## cont.1469 arity evaluation-values evidence (open)
+
+Interaction verified working end-to-end: `clickview ln(e^100)` via the
+input script inserts the example into the expression editor (capture
+arity-r4.png). But the evaluated values in the examples list are
+mathematically WRONG: `ln(e^100)` shows `= 10046` (correct: 100),
+`e^(i×pi)` shows `= 45146` (correct: -1), `sqrt(pi)÷0.5!` shows `= 246`
+(correct: 2). Rendered cleanly — not overlap garbage (zoomed capture
+inspected). No exceptions in the log: evaluation completes, so either
+the math execution semantics are wrong (function resolution or fp ops
+in the obfuscated evaluator) or double-to-string formatting corrupts
+output. DecimalFormat unit tests pass, so evaluation semantics is the
+first suspect. Needs an in-process harness driving the evaluator class
+directly; deferred — catalog harvest priority.
