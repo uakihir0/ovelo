@@ -5580,9 +5580,15 @@ impl Vm {
     /// resolution — appcompat overflow buttons carry their icon only as
     /// android:src in the defStyleAttr style (cont.1385/1386).
     pub fn ctor_image_src_emulation(&mut self, this: u32, args: &[V]) {
-        let Some(desc) = self.class_descriptor_of(this) else {
-            return;
-        };
+        // class_descriptor_of only covers Class/StrBuf heap objects; the
+        // constructor receiver is a plain Instance (or a Host after the
+        // guest binding upgrades it) — jdk::class_of covers every kind.
+        let desc = jdk::class_of(self, V::Ref(this));
+        if crate::dbg_flag("OVELO_IMGDBG2") {
+            let ext = self.extends_named(&desc, "ImageView");
+            let img = jdk::pseudo_get(self, this, jdk::view::P_IMAGE).is_some();
+            eprintln!("[ctorsrc-gate] h{this} desc={desc} ext={ext} preset_img={img}");
+        }
         if !self.extends_named(&desc, "ImageView") {
             return;
         }
@@ -9976,6 +9982,22 @@ impl Vm {
                                 self.describe_method(midx),
                                 args.first()
                             );
+                        }
+                    }
+                }
+            }
+        }
+        if matches!(kind, InvokeKind::Direct) && crate::dbg_flag("OVELO_IMGDBG2") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(mid) = d.method(gl(midx)) {
+                    if let Ok(nm) = d.string(mid.name_idx) {
+                        if nm == "<init>" {
+                            let cls = d.type_descriptor(mid.class_idx as u32).unwrap_or_else(|_| "?".to_string());
+                            if cls.contains("ImageView") {
+                                let res = self.resolve_defined(midx);
+                                let hn = self.host_named(midx).ok().flatten().is_some();
+                                eprintln!("[ctorres] {cls}.<init> defined={} host_named={hn}", res.is_ok());
+                            }
                         }
                     }
                 }

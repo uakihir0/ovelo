@@ -1,0 +1,24 @@
+ru.yanus171.feedexfork 456
+de.markusfisch.android.shadereditor 358
+com.kinetica.keyboard 231
+org.girino.frac.android.foss 477
+org.billthefarmer.melodeon 19030
+org.solovyev.android.calculator 119
+com.tachibana.downloader 414
+org.stypox.tridenta 134
+org.blitzortung.android.app 1127 wizard-unlocked
+dev.lutergs.sgaod 528
+com.headi.app 184
+com.guruswarupa.launchh 0
+com.certified.audionote 105
+com.amnesica.clearclipboard 105
+org.ttrssreader 979 wizard-unlocked
+com.blazecode.tsviewer 132
+eu.veldsoft.vitosha.blackjack 571
+audio.omgsoundboard 116
+fr.hnit.babyname 220 wizard-unlocked
+com.vonglasow.michael.voltagedrop 247
+livio.rssreader 400
+de.sorunome.unifiednlp.trains 0
+org.nuclearfog.apollo 271
+com.github.cetoolbox 232
