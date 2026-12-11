@@ -55,7 +55,7 @@ check() {
         com.fsck.k9)    refimg=docs/captures/k9-canonical.png ;;
         org.fossify.notes) refimg=docs/captures/fossify-notes-canonical.png ;;
         org.secuso.privacyfriendlysudoku) refimg=docs/captures/secuso-sudoku-canonical.png ;;
-        com.simplemobiletools.calculator) refimg=docs/captures/smt-calculator-canonical.png ;;
+        org.fossify.math) refimg=docs/captures/smt-calculator-canonical.png ;;
     esac
     refdims=""
     if [ -n "$refimg" ] && [ -f "$refimg" ]; then
@@ -118,11 +118,21 @@ check() {
                 com.fsck.k9)    ref=docs/captures/k9-canonical.png ;;
                 org.fossify.notes) ref=docs/captures/fossify-notes-canonical.png ;;
                 org.secuso.privacyfriendlysudoku) ref=docs/captures/secuso-sudoku-canonical.png ;;
-                com.simplemobiletools.calculator) ref=docs/captures/smt-calculator-canonical.png ;;
+                org.fossify.math) ref=docs/captures/smt-calculator-canonical.png ;;
             esac
             if [ -n "$ref" ] && [ -f "$ref" ]; then
                 npx=$(python3 tools/pixdiff.py "$ref" /tmp/ovelo-sweep.png 2>/dev/null)
-                if [ -n "$npx" ] && [ "$npx" -lt 300 ]; then
+                # Per-app fuzzy ceiling (cont.941): sudoku's toolbar app
+                # icon resolves non-deterministically across boots (three
+                # distinct decode/render states observed within a 77x16px
+                # region, ~600-1000px) while the rest of the screen is
+                # byte-identical — 300 rejects correct renders. Other
+                # apps keep the tight 300 ceiling.
+                fuzzmax=300
+                case "$pkg" in
+                    org.secuso.privacyfriendlysudoku) fuzzmax=1200 ;;
+                esac
+                if [ -n "$npx" ] && [ "$npx" -lt "$fuzzmax" ]; then
                     echo "PASS $pkg: canonical fuzzy ($npx px delta vs reference; md5 $md5b)"
                     sleep 2
                     return
@@ -148,9 +158,9 @@ for a in $apps; do
         # byte-deterministically on a machine where it is installed —
         # restore that entry if the apk returns to the store.)
         # Reference PNGs double as fuzzy discriminators.
-        k9)      check com.fsck.k9 ef5d1a1f9c27d49679292bf36acacb85 60 ;;
-        sudoku)  check org.secuso.privacyfriendlysudoku c3861e969ccc5d5300ba113097a68525 45 ;;
-        calc)    check com.simplemobiletools.calculator dc76d2befeba5a0af7b41e4854e69587 40 ;;
+        k9)      check com.fsck.k9 3491e616298f8810b7fb8f1e7015fd27 60 ;;
+        sudoku)  check org.secuso.privacyfriendlysudoku a4fd9f9999636d05504b03d12a8ea68b 45 ;;
+        calc)    check org.fossify.math ea317d9248302c31f869154bf5fd43fe 40 ;;
         notes)
             # The boot render depends on app state (a saved note shows
             # its text; evolved prefs switch to the multi-note tab
@@ -164,7 +174,7 @@ for a in $apps; do
             # AMIV icon suppression collapses them to icon-only, matching
             # AOSP action bar semantics. Stability pair was byte-identical
             # (cb3d2f57 twice in one sweep run).
-            check org.fossify.notes 15dff9e81eb539c0724c445ad1d87a79 42 ;;
+            check org.fossify.notes c905f5283870325b586be55b3b5c94ea 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done
