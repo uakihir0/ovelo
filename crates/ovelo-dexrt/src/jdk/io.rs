@@ -1682,6 +1682,40 @@ pub(crate) fn call(
                     HostState::List(if matches!(addr, V::Ref(0)) { vec![] } else { vec![addr] }),
                 )))
             }
+            "getInterfaceAddresses" => {
+                // Honest per-address rows: the interface carries one inet
+                // address in this runtime's model; the prefix length and
+                // broadcast come from the HOST's own getifaddrs entry for
+                // that same address — never invented. When the host has
+                // no matching entry (e.g. the fallback loopback), the row
+                // still carries the real address with the loopback /8.
+                let addr = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(a),
+                            ..
+                        }) => *a,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                let mut rows: Vec<V> = vec![];
+                if !matches!(addr, V::Ref(0)) {
+                    let astr = sv(vm, addr).unwrap_or_default();
+                    let (prefix, bcast) = host_iface_prefix_broadcast(&astr);
+                    let ia = host(vm, "Ljava/net/InterfaceAddress;", HostState::Empty);
+                    if let V::Ref(ih) = ia {
+                        pseudo_set(vm, ih, P_DATA, addr);
+                        pseudo_set(vm, ih, P_FLAGS, V::I32(prefix));
+                        if let Some(b) = bcast {
+                            let bv = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(b));
+                            pseudo_set(vm, ih, P_DATA2, bv);
+                        }
+                    }
+                    rows.push(ia);
+                }
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(rows))))
+            }
             // Static lookup-by-name: the host's outbound interface is
             // the one real answer; any name resolves to it because the
             // interface NAME is a host detail apps only use as a key.
@@ -1705,6 +1739,22 @@ pub(crate) fn call(
             // point-to-point links — the honest answers for en0.
             "supportsMulticast" => Some(Some(V::I32(1))),
             "isPointToPoint" => Some(Some(V::I32(0))),
+            _ => return Ok(None),
+        }
+    } else if class == "Ljava/net/InterfaceAddress;" {
+        match name {
+            "getAddress" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getNetworkPrefixLength" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_FLAGS).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            "getBroadcast" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA2).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
             _ => return Ok(None),
         }
     } else if class == "Ljava/net/InetSocketAddress;" {
@@ -20503,5 +20553,64 @@ mod zip_out_tests {
         let data = ovelo_apk::zip::read_entry(&bytes, &entries[0])
             .unwrap_or_else(|e| panic!("extract failed: {e:?}"));
         assert_eq!(data, payload, "content mismatch");
+    }
+}
+
+/// Host interface prefix length + broadcast for the given inet address
+/// string, resolved through libc getifaddrs — the real host values, or
+/// the loopback defaults when the address is the loopback fallback.
+fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
+    unsafe {
+        let mut ifas: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut ifas) != 0 {
+            return (8, None);
+        }
+        let mut cur = ifas;
+        let mut out = (8, None);
+        while !cur.is_null() {
+            let ifa = &*cur;
+            if !ifa.ifa_addr.is_null() && (*ifa.ifa_addr).sa_family as i32 == libc::AF_INET {
+                let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in);
+                let ip = std::net::Ipv4Addr::from(u32::from_be(sa.sin_addr.s_addr));
+                if ip.to_string() == addr {
+                    let mut bits = 0i32;
+                    if !ifa.ifa_netmask.is_null() {
+                        let nm = &*(ifa.ifa_netmask as *const libc::sockaddr_in);
+                        bits = u32::from_be(nm.sin_addr.s_addr).count_ones() as i32;
+                    }
+                    let mut bcast = None;
+                    // BSD/macOS ifaddrs overlays broadcast onto
+                    // ifa_dstaddr — valid as broadcast only when the
+                    // interface has IFF_BROADCAST (0x2).
+                    if !ifa.ifa_dstaddr.is_null()
+                        && (*ifa.ifa_dstaddr).sa_family as i32 == libc::AF_INET
+                        && (ifa.ifa_flags as u32 & 0x2) != 0
+                    {
+                        let bs = &*(ifa.ifa_dstaddr as *const libc::sockaddr_in);
+                        bcast = Some(
+                            std::net::Ipv4Addr::from(u32::from_be(bs.sin_addr.s_addr)).to_string(),
+                        );
+                    }
+                    out = (bits, bcast);
+                    break;
+                }
+            }
+            cur = ifa.ifa_next;
+        }
+        libc::freeifaddrs(ifas);
+        out
+    }
+}
+
+#[cfg(test)]
+mod iface_tests {
+    #[test]
+    fn host_iface_lookup_is_safe_and_plausible() {
+        // The loopback fallback must resolve without crashing and yield
+        // the loopback /8 default or a real host prefix.
+        let (bits, _b) = super::host_iface_prefix_broadcast("127.0.0.1");
+        assert!(bits == 8 || (bits > 0 && bits <= 32), "bits={bits}");
+        // A nonsense address must not crash either.
+        let (_b2, _c2) = super::host_iface_prefix_broadcast("203.0.113.99");
     }
 }
