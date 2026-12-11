@@ -22652,3 +22652,24 @@ Standalone sweep after re-pinning: k9/math/notes exact-PASS, sudoku
 fuzzy-PASS. LESSON: capture-pin gates are hostage to the host display
 scale — when every app's geometry mismatches at exactly 2:1, check
 backingScaleFactor before suspecting the runtime.
+
+## cont.942 — tasks.org create-editor freeze is in the ENTER transition, not the back/exit (post-#875 binary)
+
+Probe: `/tmp/tasks-trans-probe.sh` on binary built 14:49 including the lane's
+fragment-attach fix (#875). Input script taps the FAB at t=40s, types
+ProbeTask3, back-taps at t=58.26s. Captures at 56s (pre-back-tap) and after
+the back-tap + settle are **byte-identical** (md5 567fb7b61099d1a964ab3fece4de85f4).
+
+Determination: at 56s — sixteen seconds after the FAB tap and BEFORE the
+back-tap fires — the screen is already frozen mid-transition (editor sheet
+half-covering the task list: editor fields "No due date/Add tags/Add reminder"
+interleaved with the list chrome "My Tasks" + bottom nav). The back-tap then
+changes nothing. So the freeze is in the FORWARD (enter) transition of the
+create-editor sheet, not in the exit/back transition as previously framed.
+Typing did land (ProbeTask3 visible), so input delivery survives the freeze;
+what stops is the transition animation progress itself — consistent with the
+frame-clock-starvation hypothesis for the sheet transition specifically.
+
+Note: row-tap detail navigation (compose NavHost) works fine post-quantum-fix
+(cont.922) — this leaf is specific to the FAB create-editor sheet transition.
+Persists through lane merge aba30d4d0 (#875 fragment typed attach).
