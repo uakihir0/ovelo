@@ -11006,6 +11006,37 @@ fn media_codec_call(
             );
             Some(None)
         }
+        "createAudioFormat" | "createVideoFormat" if class == "Landroid/media/MediaFormat;" => {
+            // Static factories: mint the format and seed the documented
+            // keys — mime always, then sample-rate+channel-count (audio)
+            // or width+height (video) positionally.
+            let fv = host(vm, "Landroid/media/MediaFormat;", HostState::Empty);
+            let f = match fv { V::Ref(h) => h, _ => 0 };
+            if let Some(mime) = args.get(1).copied() {
+                let k = jstr(vm, "mime");
+                format_put(vm, f, k, mime);
+            }
+            if name == "createAudioFormat" {
+                if let Some(rate) = args.get(2).copied() {
+                    let k = jstr(vm, "sample-rate");
+                    format_put(vm, f, k, rate);
+                }
+                if let Some(ch) = args.get(3).copied() {
+                    let k = jstr(vm, "channel-count");
+                    format_put(vm, f, k, ch);
+                }
+            } else {
+                if let Some(w) = args.get(2).copied() {
+                    let k = jstr(vm, "width");
+                    format_put(vm, f, k, w);
+                }
+                if let Some(h) = args.get(3).copied() {
+                    let k = jstr(vm, "height");
+                    format_put(vm, f, k, h);
+                }
+            }
+            Some(Some(fv))
+        }
         "setString" | "setInteger" | "setLong" | "setFloat" | "setByteBuffer"
             if class == "Landroid/media/MediaFormat;" =>
         {
@@ -16840,6 +16871,16 @@ fn context_call(
             Some(Some(r))
         }
         "getApplicationInfo" => Some(Some(app_info(vm))),
+        "getPackageGids" | "getPackageUid" => {
+            // Self-consistency matters more than realism here: sandbox
+            // self-checks compare this against Process.myUid (1000), so
+            // both must agree. getPackageGids shape is int[]{uid}.
+            if name == "getPackageUid" {
+                Some(Some(V::I32(1000)))
+            } else {
+                Some(Some(arr(vm, "I", vec![V::I32(1000)])))
+            }
+        }
         "getActivityInfo" => {
             // Per-component ActivityInfo: name/packageName plus the
             // activity-scoped manifest <meta-data> bundle.
