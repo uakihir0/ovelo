@@ -1314,7 +1314,10 @@ pub(crate) fn call(
         .map(Some)
     } else if class == "Ljava/net/URL;" || class == "Ljava/net/URI;" {
         url_call(vm, name, args)?
-    } else if class == "Ljava/net/InetAddress;" {
+    } else if class == "Ljava/net/InetAddress;"
+        || class == "Ljava/net/Inet4Address;"
+        || class == "Ljava/net/Inet6Address;"
+    {
         inet_address_call(vm, name, args)
     } else if class.starts_with("Lorg/apache/http/") {
         // Legacy Apache HttpClient (bundled on the Android boot
@@ -14950,7 +14953,7 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .unwrap_or_else(|| "localhost".into());
             Some(Some(host(
                 vm,
-                "Ljava/net/InetAddress;",
+                inet_desc_for(&host_name_s),
                 HostState::StrBuf(host_name_s),
             )))
         }
@@ -14960,7 +14963,8 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "localhost".into());
-            let one = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(host_name_s));
+            let one = host(vm, inet_desc_for(&host_name_s), HostState::StrBuf(host_name_s.clone()));
+            let _ = host_name_s;
             Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one])))
         }
         "getHostName" | "getHostAddress" | "toString" => {
@@ -14972,6 +14976,22 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(jstr(vm, &host)))
         }
         _ => None,
+    }
+}
+
+/// Versioned class descriptor for an InetAddress literal: numeric
+/// IPv4/IPv6 inputs must surface as Inet4Address/Inet6Address so guest
+/// instanceof checks (minidns InetAddressUtil.ipv4From — the K-9
+/// autodiscovery MX-lookup cascade, cont.897) pass. Hostnames stay
+/// base-typed — resolution happens at connect time.
+fn inet_desc_for(name: &str) -> &'static str {
+    let bare = name.trim_start_matches('[').trim_end_matches(']');
+    if bare.parse::<std::net::Ipv4Addr>().is_ok() {
+        "Ljava/net/Inet4Address;"
+    } else if bare.parse::<std::net::Ipv6Addr>().is_ok() {
+        "Ljava/net/Inet6Address;"
+    } else {
+        "Ljava/net/InetAddress;"
     }
 }
 
