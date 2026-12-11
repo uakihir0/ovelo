@@ -19326,3 +19326,25 @@ ctor emulation stamps the correct defStyleRes so the ctor chain itself
 resolves. Also verify: probe whether theme_color_apk material fallback
 actually fires (add one print). All infrastructure correct; this is a
 lane-order inch. Banked; 661 green; pushed; context critical.
+
+## cont.1538 — FAB color resolves end-to-end; host paint lane gap localized
+
+Chain now fully resolves vm-side: selector lane + material fallback produce
+0xff03dac6 for the FAB bg (seldbg-verified), and TREEDBG shows
+bg=Some(0xff03dac6) frame=(284,648,340,704) correct 56x56. BUT the host
+never paints it: bg extraction never runs for the FAB in the normal
+pipeline — the bgdbg "resolved" line for the FAB handle NEVER appears in
+any probe (only 8 other nodes). The TREEDBG bg is computed by the dump
+path itself, proving the values exist but the extraction lane never
+consumes them for this view. Landed infra improvement: pump now syncs
+background color for materialized dex_views too (previously only bridged
+self.views) — necessary but NOT sufficient: capture still shows no teal
+at the FAB. OPEN QUESTION: why does the FAB never get extracted — is it
+in neither map (rendered via dex canvas lane?), or does materialize skip
+bg extraction for image views? NEXT EXACT STEP: add a one-off eprintln
+in materialize_dex/update_dex_view for the FAB class and probe whether
+either fires; if neither fires the FAB is painted by a different lane
+entirely (check how the "+" image renders — that path is the key).
+Also note: real-device FAB is BLACK but dex-faithful chain yields teal
+0xff03dac6 — possibly the correct item is the stateless colorOnSurface
+default or libra overrides in code — verify AFTER paint works.

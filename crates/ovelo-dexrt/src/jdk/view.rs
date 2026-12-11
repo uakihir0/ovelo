@@ -2331,6 +2331,9 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                     if root.name != "selector" {
                                         return None;
                                     }
+                                    if std::env::var_os("OVELO_SELDBG").is_some() {
+                                        eprintln!("[seldbg] selector lane cur={cur:#x} items={}", doc.iter().filter(|e| e.depth == 1 && e.name == "item").count());
+                                    }
                                     let mut fallback: Option<V> = None;
                                     let mut positive: Option<V> = None;
                                     for el in doc.iter().filter(|e| e.depth == 1 && e.name == "item") {
@@ -2363,7 +2366,14 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                         positive = Some(cv);
                                         break;
                                     }
-                                    positive.or(fallback).and_then(|cv| color_v(vm, cv)).map(|c| c as u32)
+                                    if std::env::var_os("OVELO_SELDBG").is_some() {
+                                        eprintln!("[seldbg]   positive={positive:?} fallback={fallback:?}");
+                                    }
+                                    let out = positive.or(fallback).and_then(|cv| color_v(vm, cv)).map(|c| c as u32);
+                                    if std::env::var_os("OVELO_SELDBG").is_some() {
+                                        eprintln!("[seldbg]   resolved={out:?}");
+                                    }
+                                    out
                                 })
                             })
                             .or_else(|| {

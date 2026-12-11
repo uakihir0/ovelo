@@ -1607,14 +1607,18 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
                     0x02 => cur = ev.data,
                     0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
                     0x01 => {
-                        if let Some(c) = jdk::vector::resolve_ref_color(
+                        let rc = jdk::vector::resolve_ref_color(
                             jdk::vector::RCtx {
                                 res,
                                 theme: base_id,
                                 depth: 0,
                             },
                             ev.data,
-                        ) {
+                        );
+                        if std::env::var_os("OVELO_SELDBG").is_some() {
+                            eprintln!("[seldbg] matbase {base} attr={cur:#x} ref={:#x} -> {rc:?}", ev.data);
+                        }
+                        if let Some(c) = rc {
                             return Some(c);
                         }
                         break;
