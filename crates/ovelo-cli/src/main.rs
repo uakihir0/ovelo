@@ -3351,6 +3351,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // guest-pthread JNI calls must not alias them.
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
+            // Probe output on stdout is block-buffered when piped, so a
+            // pkill'ed boot loses every println! the investigation was
+            // after (AGENTS.md warns negative METHDBG evidence is
+            // meaningless for exactly this reason). Flushing once per
+            // second of frames keeps the evidence tail intact without
+            // measurable cost — the flush is a no-op when the buffer is
+            // empty.
+            if dex_frame.is_multiple_of(60) {
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+            }
             if dex_frame.is_multiple_of(60) && cli_dbg_flag("OVELO_FRAMEDBG") {
                 eprintln!("[framedbg] frame={dex_frame} t={:?}", std::time::Instant::now());
             }
