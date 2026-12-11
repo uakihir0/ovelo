@@ -19265,3 +19265,21 @@ zero stubs and zero crashes, dispatch done, window opens — but content
 is a blank dark surface (117 colors after 75s wait, so not slowness).
 No dex error of any kind — the silent no-content shape belongs to the
 widget-tree/measurement lane family. Recorded for the lane.
+
+## cont.1536 — material fallback chain landed; residual break at design_default_color_secondary
+
+Landed: theme_color_apk now falls back to the material library base theme
+bundled in the apk when the app chain misses (Base.Theme.MaterialComponents
+family — values come from the app's own material copy, nothing invented).
+Offline verified: base themes DO bind colorSecondary → reference
+2131099725 = design_default_color_secondary. BUT entry_value() for that
+color resource returns NOTHING — the color resource itself fails table
+lookup: it is either a CSL xml or stored in a form the table walker
+misses. THIS is the residual break in the whole chain (vm-side lanes all
+verified correct: FAB style shadow fires, themed tint arm fires,
+style_attr_color finds the reference, selector xml resolution exists).
+NEXT EXACT STEP: census how design_default_color_secondary is stored in
+the apk (color xml? type-spec edge?) — print document() for it in the
+lfab probe; if it is a plain xml color file, the 0x03 string arm or a
+document parse resolves it; then verify FAB pixel goes dark. One-hop fix
+expected. Banked; 661 green; pushed; context critical.
