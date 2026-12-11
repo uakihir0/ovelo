@@ -23543,6 +23543,24 @@ pub(crate) fn attach_at(
             vm.content_frames.insert(owner, parent);
             vm.content_views.insert(owner, ch);
             tag_decor_view_tree_owners(vm, top, owner);
+            // When the new tree top differs from the decor root already
+            // registered for this owner, the new tree supersedes the old
+            // one — the canonical case is appcompat's dex-side decor
+            // replacing the synthetic legacy-actionbar decor that
+            // `decor_of` materialized before inflation ran. The old root
+            // must never paint again: `retire_activity` only drops the
+            // CURRENT registry entry, so a superseded root would leak in
+            // `view_roots` forever and paint its framework Toolbar on top
+            // of the appcompat one (pcinpact duplicate toolbar, cont.1496).
+            if let Some(&old) = vm.decor_roots.get(&owner) {
+                let still_used_elsewhere = vm
+                    .decor_roots
+                    .iter()
+                    .any(|(o, d)| *o != owner && *d == old);
+                if old != top && !still_used_elsewhere {
+                    vm.view_roots.retain(|r| *r != old);
+                }
+            }
             vm.decor_roots.insert(owner, top);
         }
     }
@@ -24451,7 +24469,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         .get(&owner)
         .copied()
         .unwrap_or(vm.theme_id);
-    let has_action_bar = crate::theme_has_action_bar(vm, theme);
+    let has_action_bar = crate::theme_has_action_bar(vm, theme) && !crate::theme_is_appcompat(vm, theme);
     if std::env::var_os("OVELO_THEMEDBG").is_some() {
         let tname = vm
             .apk_res
@@ -29888,6 +29906,71 @@ mod tests {
         assert!(
             image_pixels(&vm, V::Ref(h)).is_none(),
             "owner-drawn dex drawable must not yield a graph-scanned bitmap"
+        );
+    }
+
+    /// Regression for cont.1496 (pcinpact duplicate toolbar): when
+    /// appcompat's dex-side decor tree registers as the owner's decor,
+    /// the superseded synthetic legacy-actionbar decor root must be
+    /// dropped from `view_roots` — otherwise its framework Toolbar keeps
+    /// painting on top of the appcompat one forever.
+    #[test]
+    fn appcompat_decor_takeover_culls_superseded_synthetic_root() {
+        let mut vm = test_vm();
+        let activity = bare_view(&mut vm);
+        vm.cur_activity = activity;
+        // Synthetic legacy decor: registered in decor_roots AND view_roots
+        // (decor_of pushes both when it materializes the compatibility
+        // action bar).
+        let old_decor = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        pseudo_set(&mut vm, old_decor, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, old_decor, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, old_decor, P_WIN_OWNER, V::Ref(activity));
+        vm.decor_roots.insert(activity, old_decor);
+        vm.view_roots.push(old_decor);
+        // Appcompat tree: top group -> content frame (android.R.id.content).
+        let top = vm.alloc_host("Landroidx/appcompat/widget/FitWindowsLinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, top, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, top, P_IS_GROUP, V::I32(1));
+        let cf = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, cf, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, cf, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, cf, P_VIEW_ID, V::I32(ANDROID_ID_CONTENT));
+        attach(&mut vm, top, V::Ref(cf));
+        // Content lands in the content frame — the takeover moment.
+        let content = bare_view(&mut vm);
+        attach(&mut vm, cf, V::Ref(content));
+        assert_eq!(vm.decor_roots.get(&activity).copied(), Some(top));
+        assert!(
+            !vm.view_roots.contains(&old_decor),
+            "superseded synthetic decor root must be culled from view_roots"
+        );
+    }
+
+    /// Same-tree re-registration must NOT cull: when content lands under
+    /// the synthetic decor's own content frame (no appcompat takeover),
+    /// the decor stays in view_roots.
+    #[test]
+    fn same_tree_content_registration_keeps_decor_root() {
+        let mut vm = test_vm();
+        let activity = bare_view(&mut vm);
+        vm.cur_activity = activity;
+        let decor = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        pseudo_set(&mut vm, decor, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, decor, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, decor, P_WIN_OWNER, V::Ref(activity));
+        vm.decor_roots.insert(activity, decor);
+        vm.view_roots.push(decor);
+        let cf = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, cf, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, cf, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, cf, P_VIEW_ID, V::I32(ANDROID_ID_CONTENT));
+        attach(&mut vm, decor, V::Ref(cf));
+        let content = bare_view(&mut vm);
+        attach(&mut vm, cf, V::Ref(content));
+        assert!(
+            vm.view_roots.contains(&decor),
+            "same-tree registration must keep the decor root"
         );
     }
 

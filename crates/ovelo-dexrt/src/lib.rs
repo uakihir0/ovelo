@@ -1488,6 +1488,32 @@ pub fn theme_has_action_bar(vm: &Vm, theme_id: u32) -> bool {
     false
 }
 
+/// Whether the theme chain passes through an appcompat or Material
+/// Components library style. Those themes implement their action bar
+/// dex-side (ActionBarOverlayLayout/ActionBarContainer inflated by
+/// appcompat's own decor) — the host's synthetic legacy-actionbar shim
+/// must never materialize for them, or its framework Toolbar duplicates
+/// the appcompat one and shoves the real action bar 56px down
+/// (pcinpact ghost toolbar row, cont.1496-1497).
+pub fn theme_is_appcompat(vm: &Vm, theme_id: u32) -> bool {
+    let Some(res) = vm.apk_res.as_ref() else {
+        return false;
+    };
+    let mut cur = theme_id;
+    for _ in 0..32 {
+        if let Some(name) = res.resource_name(cur).map(|n| n.to_ascii_lowercase()) {
+            if name.contains("appcompat") || name.contains("materialcomponents") {
+                return true;
+            }
+        }
+        match res.style_parent(cur) {
+            Some(p) if p != 0 && p != cur => cur = p,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Replace the current theme stack with a fresh activity/manifest theme.
 /// Launching or returning to an activity starts a distinct theme object;
 /// unlike `setTheme`, this is not cumulative.
@@ -16524,6 +16550,51 @@ mod tests {
     use super::*;
 
     use ovelo_dex::testdex::*;
+
+    // Regression for cont.1497 (pcinpact ghost toolbar row): a theme whose
+    // parent chain passes through an appcompat/Material Components library
+    // style must be detected as appcompat so the synthetic legacy-actionbar
+    // shim never materializes — appcompat builds its own action bar
+    // dex-side, and the shim otherwise duplicates it 56px above.
+    #[test]
+    fn appcompat_theme_chain_detected_as_appcompat() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("[appcompat-probe] pcinpact apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let (bytes2, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes2).unwrap()).unwrap();
+        vm.apk_res = Some(Box::new(res));
+        // Positive: any style in the apk named *AppCompat* must detect.
+        let ac = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.typed_id_named("Theme.AppCompat", "style").or_else(|| r.typed_id_named("Base.Theme.AppCompat", "style")));
+        let Some(ac) = ac else {
+            eprintln!("[appcompat-probe] no appcompat style in apk — skipping positive");
+            return;
+        };
+        assert!(
+            theme_is_appcompat(&vm, ac),
+            "Theme.AppCompat chain must detect as appcompat"
+        );
+        // Negative: a bare framework theme id resolves no appcompat ancestor.
+        assert!(
+            !theme_is_appcompat(&vm, 0x0103_0238),
+            "framework Theme.Material.Light.DarkActionBar must not detect as appcompat"
+        );
+    }
 
     // Failing-first regression for the cont.512 census unit: K-9's
     // autodiscovery stalled forever because SecureRandom.getInstance(String)
