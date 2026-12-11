@@ -2448,6 +2448,45 @@ mod chain_probe {
     }
 
     #[test]
+    fn pcinpact_row_bg_census_probe() {
+        // cont.1516: offline-resolve the first-row bg chain for pcinpact.
+        // Find list/row item layouts, dump their root element bg attrs.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[prbg] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut shown = 0;
+        for (id, nm) in res.entry_names.iter() {
+            let l = nm.to_ascii_lowercase();
+            if (l.contains("item") || l.contains("row") || l.contains("list")) && shown < 30 {
+                if let Some(elems) = res.layout_elements(*id) {
+                    if elems.is_empty() { continue; }
+                    eprintln!("[prbg] layout {id:#x} {nm} elems={}", elems.len());
+                    // root element attrs
+                    if let Some(root) = elems.first() {
+                        eprintln!("[prbg]   root name={} attrs={}", root.name, root.attrs.len());
+                        for at in &root.attrs {
+                            if at.name.contains("background") || at.name.contains("Background") {
+                                eprintln!("[prbg]   root bg attr {} = {:?}", at.name, at.value);
+                            }
+                        }
+                        // also children one level down (row inner cards)
+                        for el in elems.iter().filter(|e| e.depth == 1).take(4) {
+                            for at in &el.attrs {
+                                if at.name.contains("background") {
+                                    eprintln!("[prbg]   child {} bg {} = {:?}", el.name, at.name, at.value);
+                                }
+                            }
+                        }
+                    }
+                    shown += 1;
+                }
+            }
+        }
+    }
+
+    #[test]
     fn keepass_surface_color_census_probe() {
         // cont.1512: is the pale-green 0xffe5f6e4 the CORRECT KeePassDX
         // light-theme window background, or an over-adopted tint? Resolve

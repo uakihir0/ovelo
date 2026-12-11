@@ -18695,6 +18695,31 @@ lane fails to resolve; (3) the white is NOT the window showing through
 host-materialized, the row bg resolution must run the same resolve_ta_id
 chain as xml-inflated views. Banked at context-critical; 653 green; pushed.
 
+## cont.1516 — row layout census: root has NO bg attr — white source is elsewhere
+
+pcinpact_row_bg_census_probe (committed in res.rs): the article row layout
+`liste_articles_item_article` (0x7f0c003b, 8 elements, root RelativeLayout)
+carries NO background attribute on its root. A child TextView references
+drawable 0x7f0800af. CONCLUSION: the white card is NOT the row's own xml
+bg — with no bg the row should be transparent over the dark ListView. The
+white must come from: (W3) the row host materialization defaulting
+unbg-ed views to white/platform-frame fallback, (W4) the child TextView's
+referenced drawable 0x7f0800af being a white card shape covering the row
+(resolve it next — if it is a shape/selector with white solid, the row IS
+correctly white per app design and pcinpact rows may be genuinely light
+even in dark mode — GROUND TRUTH CHECK needed against real pcinpact: if
+real rows are dark and the drawable is dark-themed, then a theme-color
+resolution inside the drawable rasterizer is the inverse-tint break), or
+(W5) the sync-bar zone only (not rows at all) — the single white row
+observed might be row[0] with a header variant. NEXT EXACT STEPS in order:
+(1) resolve 0x7f0800af offline (shape? colors?); (2) check host
+materialization for white-default on unbg-ed adapter rows (grep guest.rs
+platform-frame fallback / 250,250,250 / 255,255,255 default fills); (3)
+pixel-verify whether rows beyond row[0] are dark or white — if ALL rows
+white, uniform lane; if only row[0], header-variant. Banked; 653 green;
+pushed; context critical.
+||||||| 6271e2e66
+
 ## cont.1417 DroidOSFOSSKeyboardTrackpad regression suspect — state-dependent
 
 1030 -> 296 colors reproduces, but the fresh capture shows the
