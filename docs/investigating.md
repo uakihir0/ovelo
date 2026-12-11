@@ -19283,3 +19283,25 @@ the apk (color xml? type-spec edge?) — print document() for it in the
 lfab probe; if it is a plain xml color file, the 0x03 string arm or a
 document parse resolves it; then verify FAB pixel goes dark. One-hop fix
 expected. Banked; 661 green; pushed; context critical.
+
+## cont.1537 — chain fully healthy offline; residual is ctor-arm early-return suspicion
+
+design_default_color_secondary IS in the table: type 0x1d data=4278442694
+(a solid opaque color) — the entire offline chain resolves end-to-end:
+style 0x7f120431 → backgroundTint → mtrl selector xml → colorSecondary →
+material base → solid color. So the residual break is vm-side lane order.
+PRIME SUSPECT identified: in the bg chain (view.rs:3430+) the ctor-inputs
+arm RETURNS EARLY whenever P_CTOR_DEF_ATTR/DEF_RES is set — even when its
+resolution yields None — never reaching the themed_widget_style_in arm
+below it. The style_attr_color prints observed in probes likely come from
+the CORNER-RADIUS lane (line 864, also uses themed_widget_style_in), NOT
+the bg lane — meaning the bg themed arm may never execute for the FAB at
+all. NEXT EXACT STEP: bgdbg probe grepping whether the FAB's ctor
+def_attr print fires ([bgdbg] h…ctor def_attr=) — if yes and resolution
+None, the fix is either (a) fall through to the themed arm when the ctor
+chain yields None AND defStyleRes was never bound (AOSP: unresolved
+defStyleAttr chain effectively absent), or (b) ensure the material FAB
+ctor emulation stamps the correct defStyleRes so the ctor chain itself
+resolves. Also verify: probe whether theme_color_apk material fallback
+actually fires (add one print). All infrastructure correct; this is a
+lane-order inch. Banked; 661 green; pushed; context critical.

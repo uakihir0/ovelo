@@ -2504,6 +2504,19 @@ mod chain_probe {
                 }
             }
         }
+        // cont.1537: how is design_default_color_secondary stored — document form?
+        for cid in [2131099725u32] {
+            if let Some(doc) = res.document(cid) {
+                for el in doc.iter().take(8) {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("[lfab]   doc <{} d{} {}>", el.name, el.depth, attrs.join(" "));
+                }
+            } else {
+                eprintln!("[lfab]   no document for {cid:#x}");
+            }
+            // raw entry probe across all types
+            eprintln!("[lfab]   entry_value = {:?}", res.entry_value(cid).map(|e| (e.data_type, e.data, e.string.clone())));
+        }
         // cont.1536: what color does the material colorSecondary reference resolve to?
         for cid in [2131099725u32, 2131099712] {
             eprintln!("[lfab] matcolor {cid:#x} {:?}", res.entry_name(cid));
