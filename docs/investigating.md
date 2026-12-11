@@ -22480,3 +22480,18 @@ person/storage icons. fossify contacts is the first app with FULL
 round-trip coverage: create (write), list (read), row navigation,
 detail render — five distinct architectural mechanisms all validated
 with zero app-specific runtime fixes.
+
+## cont.1637 — search primitive validated end-to-end: SearchView typing + live adapter filtering
+
+Census coverage of the search primitive in fossify contacts (new
+mechanism family). Positive case: tapview "Search" resolves the bar,
+typing lands in the SearchView editable (len accumulates correctly)
+and matching query "Census" keeps the contact row visible. Negative
+case decisive: query "zzzqqq" replaces the list with "No contacts
+found" — the row is correctly filtered out. The full reactive chain
+validated: SearchView input → TextWatcher cascade → filter query →
+adapter data swap → RecyclerView re-render. Persistent unexplained
+artifact across all contacts captures: a white rounded pill at the
+right edge just below the search bar, invariant to list state —
+plausibly the fast-scroll thumb rendering always-visible with wrong
+color; uncontested minor visual defect, not yet investigated.
