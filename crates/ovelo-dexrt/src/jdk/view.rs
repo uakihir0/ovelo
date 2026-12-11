@@ -12447,6 +12447,22 @@ pub(crate) fn call(
         "getBounds" if class == "Landroid/view/WindowMetrics;" => {
             Some(Some(slot_of(vm, this).unwrap_or(V::Ref(0))))
         }
+        // AOSP WindowMetrics.getDensity: the display density — the same
+        // logical density the resources/reporting pipeline uses (xdpi is
+        // physical; density is the scaled logical value apps lay out in).
+        "getDensity" if class == "Landroid/view/WindowMetrics;" => {
+            // Matches the DisplayMetrics density this runtime reports
+            // everywhere else (1.0 / 160dpi baseline).
+            Some(Some(V::F32(1.0)))
+        }
+        // Blur behind/cross-window blur need a compositing window server —
+        // the desktop host has none, and AOSP answers false exactly when
+        // the device capability is absent. Apps gate blur requests on it.
+        "isCrossWindowBlurEnabled" | "isBlurEnabled" | "isWideColorGamut"
+            if class == "Landroid/view/WindowManager;" || class == "Landroid/view/Window;" =>
+        {
+            Some(Some(V::I32(0)))
+        }
         // WindowInsets$Builder — insets are uniformly zero here, so build
         // yields the same zero-insets object every other source returns.
         "build" if class == "Landroid/view/WindowInsets$Builder;" => Some(Some(host(
