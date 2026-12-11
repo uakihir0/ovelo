@@ -23321,6 +23321,33 @@ stubs in the log at all: this is either legitimate heavy computation
 budget. Distinct from the executor getQueue family (already fixed);
 needs a hot-instruction histogram to discriminate spin vs real work.
 
+## cont.1662 — pie cast: bytecode-verified facts + the remaining control-flow question
+
+- DECISIVE facts now established: (1) the failing instruction at
+  w1.d()+0042 is genuinely `check-cast v6, Lu1;` — no type-resolution
+  bug (raw dex decode, typeidx 300=Lu1 verified). (2) LISTWATCH shows
+  the menu list (single w1 instance) is populated by exactly 8 add
+  calls, ALL o0 app-icon objects, first-added h1180 being the exact
+  handle that later fails the cast. (3) IODBG shows the app never uses
+  instanceof on the o0/u1 pair — the type separation is pure
+  construction-site control flow. (4) constructor anatomy: o0 =
+  (ComponentName, String label, Drawable icon) the app-icon type;
+  u1 = (ComponentName, int flags) the menu-entry type.
+- REMAINING QUESTION, now precisely framed: which dex control-flow
+  branch decides between constructing u1 vs adding raw o0 into the
+  menu list — candidate inputs: menu-cache contents, prefs state,
+  pinned-shortcut injection. Since the same adds happen on a clean
+  run, the divergence is upstream of serialization, in the menu
+  POPULATION loop. NEXT: LISTWATCH already pinpoints the adds; extend
+  it one frame — capture the caller method by printing the current
+  dex frame's method at add time (the vm has the frame stack; add it
+  to the listwatch line) — one probe names the exact population method,
+  then the branch inputs can be traced with targeted field watches.
+- Debug instrumentation landed this segment (all env-gated, off by
+  default): OVELO_CASTDBG (cast-failure handle+types), OVELO_LISTWATCH
+  (dex-instance list add watch), OVELO_IODBG (instanceof verdicts).
+
+
 ## cont.1486 — privacybreacher render-depth regression suspect
 
 io.nandandesai.privacybreacher: wave280 dropped best 1455 -> 261, and an
@@ -23360,3 +23387,159 @@ returns null, cast to ShareActionProvider NPEs. Evidence chain:
 - interim fix landed anyway: menu_attr() resolves res-auto attrs through
   the arsc table when the AXML pool lacks their name strings (AAPT2
   encoding) — correct regardless, unblocks apps whose pools do carry them.
+
+## cont.1663 — pie cast: upstream architecture decoded — the o0s in the menu may be CORRECT
+
+- METHDBG+LISTWATCH sequence correlation: the 8 o0 adds happen
+  immediately inside `q0.b` — the compileMenus-chain method — matching
+  upstream EXACTLY: MenuDefaults.createInitialMenu/fillMenu fills the
+  first-run menu with up to **8** AppIcons (v1.29 source verified —
+  upstream menus are `List<AppIcon>`, so o0 objects in the menu are
+  CORRECT behavior, not contamination).
+- STRONG NEW HYPOTHESIS: u1(ComponentName, int) is **LauncherItemKey**,
+  the MAP KEY type (constructed ~426× per run — key churn), NOT a menu
+  entry type. If so, the cast failure in w1.d() means the serialization
+  path reads a KEYS list and ovelo handed it the VALUES list (or vice
+  versa) — a COLLECTION-SELECTION confusion: `w1.d()` may iterate
+  entrySet/keySet-derived collections where the guest and host disagree
+  about which view object carries which elements. NEXT probes:
+  (a) confirm u1=LauncherItemKey by reading its instance fields —
+  extend METHDBG field trace or read u1.<init> disassembly (does it
+  store the ComponentName + int as fields — a key — or delegate to a
+  menu base); (b) instrument keySet/values/entrySet view creation in
+  the host HashMap lane — print which view object is minted for which
+  backing — a mismatch here is a cross-app defect of the highest order
+  (every dex caller iterating map views). NOTE the 8-fill correlation
+  means the app logic itself is executing CORRECTLY up to the menu
+  build — the failure is purely in the store/serialize collection
+  plumbing.
+
+## cont.1660 — #880 ripple validation: foxydroid single-tabs production render, Material Files directory navigation; phyphox refined to dialog-sizing family
+
+Ripple validation of the fragment double-ownership fix across its two
+evidence apps. foxydroid renders production-quality: AVAILABLE/
+INSTALLED/UPDATES tab strip SINGLE-populated (the exact double-
+delivery defect the ownership work grew out of), fully populated app
+list with icons/versions/descriptions, zero exceptions, zero host
+drives. Material Files renders production-quality and navigates:
+tapview Documents → breadcrumb extends to ...>0>Documents, directory
+contents load (notes.txt entry), zero host drives — the deferral
+backstop design preserves the app that originally motivated dynamic
+drive. Tooling discovery: a comprehensive OVELO_TREEDBG already exists
+in ovelo-framework guest.rs (per-node vis/frame/raw/text/bg/bitmap-
+xfer analysis) — check for it before building view-state tooling.
+phyphox refined structural evidence via treedbg: the OK MaterialButton
+is vis=1 with valid frame (220,708,308,756) and text=Some("OK"), yet
+nothing renders in its strip — AND the layout is structurally corrupt:
+ButtonBarLayout measures 320x760 (full window height) inside a
+ScrollView strip of 704-760; the sibling content ScrollView spans
+10,10,310,622 with the checkbox at 622-650. The dominant hypothesis
+shifted: this is a dialog-window-sizing defect family — the appcompat
+AlertDialog full-screens instead of floating as a wrap-content panel,
+the button bar expands to fill and bottom-anchors its buttons into
+dead space, and whatever clipping the panel applies erases them from
+both paint and hit-test. fossify dialogs render floating correctly, so
+the sizing failure is specific to the appcompat-alertdialog path or
+theme family, not universal dialog handling.
+
+## cont.1664 — CONFIRMED: u1 IS LauncherItemKey (fields ComponentName+UserHandle+int)
+
+- Offline class-data parse: u1 instance fields are exactly
+  (ComponentName a, UserHandle b, int c) — the LauncherItemKey triple
+  (component/user/cachedHash). The cast target in the failing
+  serialization is the KEY type. So `w1.d()` iterates what should be a
+  KEYS list but finds AppIcon values. Two live sub-hypotheses:
+  (a) v76 menus genuinely hold KEYS (not values) and the population
+  loop in ovelo diverges into adding values — disassemble the
+  population method q0.b around the adds to see whether keys are
+  constructed then dropped; (b) the keys-projection view
+  (keySet/values) backing confusion in the host map lane — instrument
+  view minting. (a) is now cheaper: the upstream v1.29 menu holds
+  VALUES, but v76 predates that refactor — the installed apk is the
+  ground truth either way.
+
+## cont.1665 — w1.d() IDENTIFIED: MenuItems.snapshotKeys() — cast is type-erasure on keys iterators
+
+- versionName of the installed apk IS 1.29.0 — upstream sources are exact.
+- w1=MenuItems (extends ArrayList<AppIcon>, sibling fields storedOrder/
+  unavailable/visibleSlots). w1.d() = `snapshotKeys()`: iterates the menu
+  building `visible` keys via `new LauncherItemKey(icon.componentName,
+  icon.userHandle)` (the new-instance u1 inside d!), then iterates
+  `storedOrder`/`visible` merging — the iterator.next() type-erasure
+  casts compile to `check-cast u1` (the +0042 cast). So the failing
+  object must come out of a KEYS-ONLY list (`visible` or `storedOrder`)
+  — yet the victim h1180 is provably an o0 icon added to the menu.
+- Narrowed mystery: `visible` and `storedOrder` are plain host
+  ArrayLists — no backing-scan exposure — so either (a) the host
+  iterator over a host list returns wrong elements (backing confusion
+  ACROSS host lists — highest-order cross-app defect), or (b) the u1
+  constructor aborts/leaves the wrong object in the list (construction
+  and add interleaving), or (c) the victim list is neither — d() reads
+  `this` (the menu) somewhere I mis-decoded.
+- NEXT PROBE (precise): LISTWATCH already prints every list-add with
+  value class — run with CASTDBG and grep whether ANY single list
+  handle receives BOTH u1 and o0 objects; if yes, the cross-
+  contamination is visible directly with the receiving list's class,
+  pinning which lane mints it. If no list ever mixes, the iterator
+  itself is unfaithful to its backing (iterator lane defect).
+
+## cont.1666 — BREAKTHROUGH: symmetric cross-contamination — backing-scan mechanism shaped
+
+- New probe captured BOTH cast directions in one run:
+  `FAIL h414 have=Lu1; want=Lo0;` AND `FAIL h1096 have=Lo0; want=Lu1;`.
+  The want=o0 failure is the FIRST loop of snapshotKeys
+  (`for (AppIcon icon : this)` — type-erasure cast on the MENU
+  iterator): the menu iterator yields a u1 KEY where an icon belongs.
+  The want=u1 failure is the keys-side loop yielding an o0 ICON.
+  Symmetric contamination — keys in the menu list, icons in key lists.
+- MECHANISM (strongly shaped): MenuItems is an ArrayList SUBCLASS with
+  sibling COLLECTION fields (storedOrder:ArrayList, unavailable:HashSet,
+  visibleSlots:HashMap) on the same guest instance. Iterating `this`
+  resolves backing through guest_list_backing's FIELD SCAN, which
+  collects every Ref-valued field as a backing candidate — the sibling
+  collections are perfect candidates. When the scan picks storedOrder,
+  menu iteration yields KEYS (want=o0 failure). The scan's density/
+  window heuristics are ambiguous exactly for this shape. This is a
+  cross-app defect class: ANY guest collection subclass with sibling
+  collection fields can iterate the wrong backing (launcher menus,
+  adapter lists, json-ish models).
+- NOTE: listwatch showed ZERO adds in this run while casts still
+  failed — the contaminating populations do not flow through the host
+  `add` lane being instrumented (restore/copy-constructor/array-write
+  lanes instead) — instrumentation gap to remember.
+- FIX DIRECTION: for instances whose class descends from a HOST-
+  implemented collection (java.util.ArrayList et al — mutations already
+  flow through the host lane's P_LIST_BACKING mutation store), never
+  fall back to the field scan; the scan exists for GUEST-implemented
+  collections (nanojson JsonObject etc). Gate: if is_guest_collection
+  but the nearest collection ancestor is host-implemented, prefer the
+  minted store (mint on demand) over scanning instance fields. Failing-
+  first test: guest ArrayList subclass instance with sibling ArrayList/
+  HashSet fields — iterate after adds — elements must be the added
+  ones, never the siblings'.
+
+## cont.1667 — backing_handle pinning order + fix design constraints
+
+- backing_handle resolution order: (1) P_LIST_BACKING if pinned, (2)
+  guest_list_backing FIELD SCAN — and if the scan hits, the result gets
+  PINNED into P_LIST_BACKING (array copy or direct host list). A wrong
+  scan hit therefore becomes PERMANENT — one early read/iteration of a
+  MenuItems before its first add can pin storedOrder as the menu's
+  backing forever, matching the deterministic symmetric corruption.
+- CONSTRAINT for the fix: the field scan exists for GUEST-implemented
+  collections (nanojson JsonObject extends HashMap stores pairs in its
+  own dex fields) — cannot simply bypass the scan for all host-
+  descended collections without breaking nanojson. Candidate designs:
+  (a) prefer field named exactly `elementData` when class descends a
+  host ArrayList — sibling collections never carry that name; (b) skip
+  candidates whose own handle is a host collection object documented
+  in another instance's field (no — circular); (c) only scan ARRAY
+  candidates (Obj::Array) for host-descended collections, since guest
+  element stores are arrays while sibling collections are host objects
+  — nanojson backing shape must be verified first (read nanojson
+  investigation notes in archive before choosing).
+- NEXT: failing-first unit test — mint a guest Instance of a class
+  descending ArrayList with sibling host ArrayList/HashSet fields
+  populated, then add via the host lane and iterate — assert iteration
+  yields the added items only. Then implement (a) or (c) per evidence.
+

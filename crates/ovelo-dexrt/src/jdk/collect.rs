@@ -2162,6 +2162,18 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             let dup = is_set
                 && list_snapshot(vm, h)
                     .is_some_and(|l| l.iter().any(|e| value_eq(vm, *e, args[1])));
+            let lw_line = if std::env::var_os("OVELO_LISTWATCH").is_some()
+                && matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
+            {
+                Some(format!(
+                    "[listwatch] h{h} {} += {:?} {}",
+                    crate::jdk::class_of(vm, V::Ref(h)),
+                    args[1],
+                    crate::jdk::class_of(vm, args[1]),
+                ))
+            } else {
+                None
+            };
             let l = match list_mut(vm, h) {
                 Some(l) => l,
                 None => return Ok(None),
@@ -2187,6 +2199,9 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     eprintln!("[iterdbg] add(null) on h{h} len={}", l.len());
                 }
                 l.push(args[1]);
+                if let Some(line) = lw_line {
+                    eprintln!("{line}");
+                }
                 Some(Some(V::I32(1)))
             }
         }
