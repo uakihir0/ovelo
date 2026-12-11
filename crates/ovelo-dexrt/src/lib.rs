@@ -7467,6 +7467,22 @@ impl Vm {
     /// Allocate a host-provided object: `class_idx` is `GX_NONE` when no
     /// dex references the type (builtin-created helpers).
     pub(crate) fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
+        // OVELO_CLSKEYDBG: the translator lane's empty class object — find
+        // exactly which host path mints featureless java/lang/Class hosts.
+        if desc == "Ljava/lang/Class;" && crate::dbg_flag("OVELO_CLSKEYDBG") {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let frames: Vec<&str> = bt
+                .lines()
+                .filter(|l| l.contains("ovelo") && !l.contains("at ./"))
+                .skip(3)
+                .take(7)
+                .collect();
+            eprintln!("[clsmint] state={} via:{}", match &state {
+                HostState::Empty => "Empty",
+                HostState::StrBuf(_) => "StrBuf",
+                _ => "other",
+            }, frames.join(" | ").chars().take(700).collect::<String>());
+        }
         if crate::dbg_flag("OVELO_OPSDBG") {
             if let HostState::Bitmap { w, h, rgba } = &state {
                 if *w >= 48 && *h >= 48 {
