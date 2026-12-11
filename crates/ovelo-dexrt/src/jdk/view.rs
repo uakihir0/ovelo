@@ -849,7 +849,9 @@ fn drawable_res_id(vm: &Vm, v: V) -> Option<u32> {
 /// M3 stadium buttons encode cornerSize as a 50% fraction, surfaced here
 /// as -1 (half-height at draw time).
 fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
-    if !vm.extends_named(desc, "Button") {
+    // FABs are round by design but extend ImageButton, not Button —
+    // their shapeAppearance resolves through the same chain below.
+    if !vm.extends_named(desc, "Button") && !desc.contains("FloatingActionButton") {
         return 0;
     }
     if let Some(V::I32(raw)) = attr_find(vm, h, "cornerRadius") {

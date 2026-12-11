@@ -19847,6 +19847,41 @@ compound custom views, the fix is in the measure dispatch; if Layout
 construction throws inside MeasuredText/StaticLayout deps, that
 dependency chain needs implementation.
 
+## cont.1568 — StaticLayout.Builder.<init> implemented; label chain instrumented
+
+The switch-label lane (cont.1565) advanced through construction-chain
+analysis. Decisive structural evidence: a session-long TEXTMEAS trace
+carries ZERO `StaticLayout.Builder.obtain` hits — the deprecated
+factory is never used anywhere — so all Layout construction flows
+through `new StaticLayout.Builder(text, start, end, paint, width)`,
+which dispatched to a deliberate no-op stub (`"<init>" => None`).
+The builder consequently carried NEITHER dex fields (constructor body
+never ran) NOR pseudo state (no extraction) — `build()` copies only
+pseudos, so every constructor-built Layout was born empty. Implemented
+the constructor extraction mirroring obtain's semantics at
+instance-shifted positions (text slice + P_DATA/P_LPAINT/P_LWIDTH/
+P_LSIZE). Correct-by-spec hardening independent of the label question.
+
+Label status: UNRESOLVED but the probe surface is now instrumented —
+TEXTMEAS traces added at SL.<init>, SL.build, and Layout.draw, so a
+single boot now shows exactly which chain stage the "All-day" text
+reaches. Two probes were starved mid-boot under concurrent-agent load
+before reaching the event form — the instrumentation is the asset,
+rerun when load allows. Possibilities in order of likelihood:
+(a) the dex measurement pass never runs makeNewLayout for compound
+custom views (host-driven measurement bypasses it) — then the fix is
+measurement dispatch, not text; (b) the layout builds but mLayout
+readback or the Layout.draw virtual dispatch misses for host-backed
+layouts inside dex draw passes; (c) construction now works (this
+change) and the label actually needs only the measurement chain to
+run. The visual probe after the constructor fix alone still shows no
+label — consistent with (a)/(b) — the break is upstream of build.
+
+Also this session: drawTextRun arg positions + char[] slicing corrected
+(cont.1565, #860), drawable tint funnel parity restored (#859 — the
+white blob is now a recognizable tinted switch), vector fillType
+evenOdd implemented (#858).
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -20546,7 +20581,6 @@ If the latter: suspect lanes — the kid_handles re-wrap lane inserting
 without removing, or a host-backed tree where a dex child was inserted
 into BOTH the bridged parent and the materialized parent. Raw probe
 logs: /tmp/libimg6.log. 664 green; all pushed; context exhausted.
-||||||| da2664d3d
 
 ## cont.1446 timetracker regression-suspect verdict — ButterKnife view-lookup chain
 
@@ -20617,6 +20651,20 @@ pinned by the evidence artifacts and the libra compat row; a unit test
 of the pump lane requires a VM harness that does not exist yet (noted
 as harness debt). compat.md updated. 664 green; pushed.
 
+## cont.1568 — FAB circle shape: gate relaxed, resolution chain still misses
+
+FAB now paints solid teal every frame (cont.1567) but remains square:
+view_corner_radius early-returns for non-Button classes — gate now
+relaxed to admit FloatingActionButton (committed), yet the extraction
+still yields no radius: the FAB's shapeAppearance reference resolves
+through its style (floatingActionButtonStyle, shadowed for material
+in cont.1531) but `style_item(shape)` or the cornerSize lookup misses —
+next probe: res.rs unit probe on libra resolving the FAB style →
+shapeAppearance → cornerSize chain offline (like
+libra_fab_selector_chain_resolves), find which link is absent, seed it.
+Low priority — the visibility defect (the actual kicker item) is fixed;
+shape fidelity is cosmetic. Banked; pushed.
+
 ## cont.1448 NetworkInterface.getInterfaceAddresses implemented
 
 28 hits/wave leaf closed: InterfaceAddress rows now carry the real inet
@@ -20637,3 +20685,61 @@ either the synthetic class <clinit> never ran or static-field init for
 inlined-lambda singletons is broken in this shape. TypeToken.b() (the
 Type arg) is not implicated. Deep kotlin-inline semantics — recorded,
 deferred; affects kodein-family apps (small catalog minority).
+
+## cont.1569 — RPN measure: spec chain healthy — collapse is in desired-width estimation
+
+MCDBG probe on the RPN stack display: TextView h33 inside ScrollView
+h32, lp_w=wrap, pw=EXACTLY-248 → ws=AT_MOST-248 — the child_measure_spec
+chain is completely healthy (EXACTLY-wrap→AT_MOST per AOSP). Therefore
+the 8px width comes from resolve_size(desired, AT_MOST-248) where
+min(desired,248)=8 means DESIRED ITSELF is 8 — the text width estimation
+for this TextView produces ~8px (one glyph?). Suspects: (a) the dex
+TextView measures via its own onMeasure using dex font metrics — if the
+text is empty at measure time (setText ordering) desired collapses;
+(b) the host leaf-measure fallback text-width estimation uses a wrong
+font size or measures the wrong/empty string; (c) the estimation
+deliberately measures one line of an unwrapped multi-line layout.
+NEXT EXACT PROBE: MEASDBG or a print in the text-width estimation lane
+(group_measure_fallback view.rs:17394 area + the dex TextView measure
+path) showing the measured string + size for h33 — one run decides
+empty-text vs wrong-metrics. Banked; 667 green; pushed.
+
+## cont.1570 — RPN display: empty-text hypothesis DEAD — genuine desired-width defect
+
+TREEDBG decisive: the display TextView is h86 (NOT h33 — h33 is the
+copyright/about text measuring correctly at 360 wide) with text="0.00"
+and frame (0,0,8,629). The text is present and non-trivial, yet the
+measured width is 8 — a genuine defect in desired-width estimation for
+this view, not faithful empty-wrap behavior. The width spec inside the
+horizontal scroll lane is UNSPECIFIED (rpn's display sits in the HSV —
+cont.1523), so measured = desired directly: the estimation lane
+produces 8 for a 4-glyph string. Candidates narrow to: (a) dex Paint
+font metrics broken in the measure path (typeface size zero/unset —
+the display uses a large custom text size; if textSize extraction
+reads 0 the width collapses toward padding-only ≈8); (b) the host
+leaf-estimation measuring with a default tiny font. NEXT EXACT PROBE:
+MEASDBG print in the leaf-measure/resolve lane showing text, textSize,
+measured desired for h86 — one run decides. Note the height 629 is
+correct-ish for the fill viewport, so only width is defective. Also
+h86 bg=0xffeeeeee IS extracted — the display panel paints. Banked;
+667 green; pushed.
+
+## cont.1571 — RPN width-8 anatomy: padding-only collapse — text-width contribution is zero
+
+Reading the leaf-measure lane: measured width 8 exactly matches
+horizontal-padding-only (pad_l+pad_r) with ZERO contribution from text
+or image — since h86 is a TextView with live text "0.00" and the
+is_text_leaf lane would force at least estimated_text_width(hint) even
+when empty, EITHER the estimation lane is never reached for h86 (the
+measure proceeds through a different path — dex-side framework measure
+chain or the HSV ws=0 lane bypassing group_measure_fallback) OR
+estimated_text_width returns 0 (ts extraction broken — view_text_size
+reads P_TSIZE/attrs with default 16; a zero/negative would still max(1)
+giving ≥2px/char, so ts is unlikely to produce exactly 0 — strengthens
+the wrong-lane hypothesis). NEXT EXACT PROBE: MCDBG leaf print filter
+already covers Button/ActionMenu only — extend the class filter with
+TextView (one-line change at the mcdbg leaf print, same pattern as the
+cont.1547 speccomp filter extension), one run shows intrinsic/text/ts
+for h86 and which lane executes. This is a one-probe-one-fix residual;
+all other RPN items (button bg seeded cont.1524, corner dots) are
+independent. Banked; 667 green; pushed; context exhausted.
