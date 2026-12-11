@@ -20243,3 +20243,20 @@ bottom) — if the FAB then appears, the rect was landing inside the
 scroll-clip dead zone all along. Banked; 664 green; pushed; context
 critical — this is the deepest fully-documented defect trace in the
 project's history, every layer either fixed or formally exonerated.
+
+## cont.1559 — coordinate-space verification final layer
+
+Canvas mechanics verified: `tr` adds only dx/dy translation; group draw
+translates ONLY by scroll offsets — children draw at absolute coords, no
+double-counting. The FAB's absolute rect is correct. Remaining untested
+assumptions, rank-ordered for the next session: (1) ancestor scroll_x/y
+nonzero shifting the paint off the sampled rect (a scrolling ancestor
+with a large scroll offset would move ALL children — but siblings in
+the same branch may not exist visibly, hiding the shift); (2) the
+imgdraw firing traversal is real but the frame is superseded — verify
+with a pixel-write counter inside fill_rect when the color is teal:
+confirms whether the write ever reaches ANY surface buffer; (3) if the
+write reaches the buffer, the defect is in presentation/compositing of
+the window surface itself (macOS layer) — entirely outside the paint
+logic. Probe (2) is one print + one build + one run and bisects the
+entire remaining space. Banked; 664 green; pushed.
