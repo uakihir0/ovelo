@@ -10688,9 +10688,15 @@ impl Vm {
                             if crate::dbg_flag("OVELO_FRAGDBG") {
                                 eprintln!("[fragdbg] getButton intercepted host-side recv h{recv} which{which}");
                             }
-                            return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
-                                self, recv, which,
-                            ))));
+                            let hit = jdk::view::dialog_button_ref(self, recv, which);
+                            if hit != 0 {
+                                return Ok(Some(V::Ref(hit)));
+                            }
+                            // A dex-constructed AlertDialog has no synthetic
+                            // panel buttons — the real action row is dex
+                            // content — so the host lookup misses; let the
+                            // dex override answer for itself (its fields are
+                            // populated and correct, cont.1621/1622).
                         }
                     }
                 }

@@ -22109,3 +22109,30 @@ packed-switch multi-role listener pattern means several superficially
   follows correctly in-dex (the byte-identical proof was curl-level with
   redirect following; the in-dex lane may not follow).
 
+||||||| 9592cc770
+## cont.1622 — dialog button dedup: skip synthesis when dex content carries its own action row + getButton fallthrough
+
+Followup to cont.1621: visual inspection of the fossify reminder dialog
+showed BOTH the dex-inflated appcompat action row (borderless
+SETTINGS/OK text buttons) AND a host-synthesized filled pill OK below
+it. dialog_show attached synthetic panel buttons unconditionally once
+the object-graph scan found listeners/labels — necessary for
+host-materialized dialogs with no dex content, pure duplication for
+dex-constructed ones.
+
+Fix: `content_has_text_button` walks the scanned content subtree for
+concrete Button-classed views carrying non-empty text (the text test
+keeps decorative icon buttons out; compound implementations like
+CheckBox/SwitchCompat don't carry "Button" in their concrete
+descriptor). When present, synthesis is skipped entirely — positive,
+negative and neutral. Companion fix in the interpreter's getButton
+interception: when the host panel lookup misses (no synthetic buttons
+exist), fall through to the dex override instead of answering null —
+the dex AlertController fields are populated and correct post-cont.1621.
+
+Validation: visual dedup confirmed (single dex row, no pill); full
+end-to-end regression — the save chain re-run through the PURE dex
+button path: pref flipped false->true and a second row landed in
+events.db, so losing the synthetic shortcut costs nothing functionally.
+Host-materialized dialogs are structurally unaffected (no dex content
+-> no text buttons -> synthesis still fires).

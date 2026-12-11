@@ -27692,6 +27692,37 @@ fn ov_popup_dismiss(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     Ok(None)
 }
 
+/// Whether the dialog's content subtree already hosts a text-bearing
+/// Button-classed view — the dex-inflated appcompat alert decor carries
+/// its own action row, and synthesizing a second set of panel buttons
+/// then duplicates it visibly (fossify ReminderWarningDialog rendered
+/// the dex SETTINGS/OK row plus a synthetic pill OK, cont.1622).
+/// Compound implementations never carry the concrete "Button" in their
+/// descriptor (CheckBox/SwitchCompat/RadioButton subclasses aside), and
+/// the text requirement keeps decorative icon buttons out of the test.
+fn content_has_text_button(
+    vm: &Vm,
+    h: u32,
+    depth: usize,
+    seen: &mut std::collections::HashSet<u32>,
+) -> bool {
+    if h == 0 || depth > 9 || !seen.insert(h) {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    if desc.contains("Button") && !desc.contains("ImageButton") {
+        let has_text = pseudo_get(vm, h, P_TEXT)
+            .and_then(|v| text_value_string(vm, v))
+            .is_some_and(|t| !t.is_empty());
+        if has_text {
+            return true;
+        }
+    }
+    children(vm, h)
+        .into_iter()
+        .any(|c| matches!(c, V::Ref(ch) if ch != 0 && content_has_text_button(vm, ch, depth + 1, seen)))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn dialog_scan_buttons(
     vm: &Vm,
@@ -29031,31 +29062,40 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     let mut any_buttons = false;
     let mut positive_button = 0;
     let mut negative_button = 0;
-    if positive_label.is_some() || pos_listener != 0 {
-        let label = positive_label.as_deref().unwrap_or("OK");
-        let button = dialog_button(vm, dialog, -1, label);
-        attach_at(vm, root, V::Ref(button), None, false, None);
-        positive_button = button;
-        any_buttons = true;
-    }
-    if negative_label.is_some() || neg_listener != 0 {
-        let label = negative_label.as_deref().unwrap_or("Cancel");
-        let button = dialog_button(vm, dialog, -2, label);
-        attach_at(vm, root, V::Ref(button), None, false, None);
-        negative_button = button;
-        any_buttons = true;
-    }
-    let neu_listener = match pseudo_get(vm, dialog, P_DIALOG_NEU_LISTENER) {
-        Some(V::Ref(h)) => h,
-        _ => 0,
-    };
-    let neu_label =
-        pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
-    if neu_label.is_some() || neu_listener != 0 {
-        let label = neu_label.as_deref().unwrap_or("");
-        let button = dialog_button(vm, dialog, -3, label);
-        attach_at(vm, root, V::Ref(button), None, false, None);
-        any_buttons = true;
+    // A dex-constructed AlertDialog inflates the appcompat decor — action
+    // row included — as its content; synthesizing panel buttons on top
+    // duplicates that row visibly. Only synthesize when the content has
+    // no text-bearing buttons of its own (host-materialized dialogs have
+    // no dex content at all, so their path here is unchanged).
+    let dex_has_buttons =
+        content_has_text_button(vm, content, 0, &mut std::collections::HashSet::new());
+    if !dex_has_buttons {
+        if positive_label.is_some() || pos_listener != 0 {
+            let label = positive_label.as_deref().unwrap_or("OK");
+            let button = dialog_button(vm, dialog, -1, label);
+            attach_at(vm, root, V::Ref(button), None, false, None);
+            positive_button = button;
+            any_buttons = true;
+        }
+        if negative_label.is_some() || neg_listener != 0 {
+            let label = negative_label.as_deref().unwrap_or("Cancel");
+            let button = dialog_button(vm, dialog, -2, label);
+            attach_at(vm, root, V::Ref(button), None, false, None);
+            negative_button = button;
+            any_buttons = true;
+        }
+        let neu_listener = match pseudo_get(vm, dialog, P_DIALOG_NEU_LISTENER) {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        let neu_label =
+            pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
+        if neu_label.is_some() || neu_listener != 0 {
+            let label = neu_label.as_deref().unwrap_or("");
+            let button = dialog_button(vm, dialog, -3, label);
+            attach_at(vm, root, V::Ref(button), None, false, None);
+            any_buttons = true;
+        }
     }
     link_alert_controller_buttons(
         vm,
