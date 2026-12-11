@@ -22425,3 +22425,37 @@ implemented (sets P_FINISHED) and exonerated. Open questions, in order:
 (1) does OVELO_REARM=1 change the freeze (experiment running);
 (2) which frame-callback object's doFrame last fired before the freeze, and
 did its continuation resume at all (draindbg census).
+
+## cont.933 — frame-chain death is post-consumption: OVELO_REARM confirmed useless, death timed to the back-tap (2026-12-11)
+
+DRAINDBG census of the frozen back-transition: the compose
+`AndroidUiDispatcher$dispatchCallback$1` frame chain pumps continuously and
+healthily through the enter transition and typing (each frame a heavy ~292k
+steps, re-posting itself every frame, due=1/pending=0 every pass). The chain
+dies EXACTLY at the back-tap: the last doFrame completes cleanly
+(out=Ok) just before the tap, and no frame callback is ever posted again —
+afterwards the drain passes run empty (q=0 fcb=0, 9 sleepers with multi-second
+wake times). OVELO_REARM=1 changes nothing (byte-identical frozen capture) —
+confirming the cont.90-91 revert rationale: the chain death is
+post-consumption. The animation continuation that should re-post never resumes
+or never re-posts after the tap — the leaf is in what the back-tap does to the
+compose coroutine scope (cancellation or a failed resume), not in the frame
+pump itself. Reframing: the visual freeze may be the ENTER transition never
+completing rather than the EXIT never starting — the last frames before the
+tap were still pumping enter-animation work.
+
+## cont.934 — the deeper leaf: Room writes for user data never execute — editing and creation are both memory-only (2026-12-11)
+
+Decisive evidence separating two conflated questions: the install-store
+sqlite database (`database`, the real tasks.org db) contains ONLY the three
+seed rows (Buy milk / Write report / Call mom). Neither the verified title
+EDIT (`Write reportEDITED` — visible on screen in cont.923) nor the creation
+probe's `ProbeTask3` ever persisted — even though editing renders correctly
+in-memory. Meanwhile the sqlite WRITE path itself is healthy: SQLDBG shows
+WorkManager INSERT/UPDATE statements executing constantly with correct
+parameter binding. So the leaf is not sqlite, not the in-memory state flow —
+it is specifically that user-data writes (the Room suspend-insert/update
+coroutines) never execute or never complete. tasks.org creation/editing is
+cosmetic-only until this leaf closes. This also re-frames the back-transition
+freeze: if the exit animation or lifecycle waits on the save coroutine
+completing, the frozen transition is DOWNSTREAM of the write leaf.
