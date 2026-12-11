@@ -18989,3 +18989,22 @@ chain (HorizontalScrollView h-family) — read ws/hs composition for the
 LinearLayout and the TextView, then pin child_measure_spec's table cell
 with a failing-first unit test (the function is pure and directly
 testable). Banked; 658 green; pushed; context critical.
+
+## cont.1527 — mcdbg probe data banked; display measure defect DEPRIORITIZED with evidence
+
+mcdbg probe (/tmp/rpnmc.log methodology): HSV→LinearLayout spec
+composition pw=0x80000168 (AT_MOST 360) lp_w=-2, second pass EXACTLY —
+the zeroing lane fires after speccomp print so ws final state unread from
+this trace; the chain needs TextView-level speccomp coverage (the print
+filter only covers LinearLayout children). COST-BENEFIT REASSESSMENT: the
+display degeneracy is a single-app cosmetic defect requiring
+interpreter-level vertical-LinearLayout weight+wrap re-measure tracing —
+deep water for one key grid. The visible keypad is correct modulo button
+fill (FIXED cont.1524); ENTER vertical is app-authored (EXONERATED
+cont.1525 — the layout xml literally declares text="E\nN\nT\nE\nR",
+contrary to the earlier resource-scan suspicion: the scan missed it
+because the string lives in the LAYOUT xml as a literal, not the string
+table). Formally deprioritized: fix requires HSV-wrap-content second-pass
+measure semantics, notes here if a cross-app instance surfaces. Pivoting
+to broader-coverage items: inverse-tint drawable paint lane + sweep apps.
+Banked; 658 green; pushed.
