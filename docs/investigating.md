@@ -19767,6 +19767,46 @@ apk itself (res/6g.xml, res/Tg.xml — binary AXML with fillType attrs
 present, path/vector elements confirmed) exercise this spec surface,
 as does any evenOdd-authored ring vector ecosystem-wide.
 
+## cont.1563 — drawable tint funnel drop ROOTED + FIXED: material switch renders
+
+The MyMaterialSwitch white-blob investigation (cont.1550-1551) closed
+with a complete causal chain. The extraction layer: vecscan/xmlscan/
+arscan probes (new ovelo-apk examples) pulled the ACTUAL drawables
+from the fossify apk — mtrl_switch_track is a vector whose single
+track path carries `fillColor=0xffffffff` LITERALLY — a white tint
+base by design; the night color arrives ONLY via runtime
+`setTintList(mtrl_switch_track_tint)` — a CSL whose resting unchecked
+color resolves through theme attr 0x7f040135. Yet the 168MB draw log
+carried ZERO [tintset] lines session-wide — tinting never fired at
+all.
+
+The mechanism: the exact funnel-drop bug class the agent notes warn
+about. 5ef0907a8 implemented the setTint/setTintList inner match arms
+(P_TINT_COLOR + SRC_IN modulation) but never added the names to the
+outer funnel gate list — the arms were dead code from birth, and the
+debug logging that would have exposed the omission could itself never
+fire. Dead with them: setFillColor, getCurrent, getState, isStateful —
+six inner-implemented methods missing from the gate. Fix: funnel
+parity (six names added).
+
+Validation: fossify New Event form — the switch row now renders a
+recognizable SWITCH: dark tinted track + white circular thumb at the
+correct off position, replacing the solid white blob. tintset lines
+fire with plausible m3 night colors (ff79747e/ffe6e0e9 — the
+decoration tint legitimately zeroes for the non-focused state).
+Regression surface: notes night mode + toolbar icons unchanged
+correct; sudoku menu canonical-correct; 666+1 green.
+
+REMAINING in the switch lane: (a) the label text is still absent —
+the zero-text-ops lane (dex-side recording or host text-lane policy),
+orthogonal to tinting; (b) the track outline fragment looks slightly
+ragged at the corners — the stroke-decoration rasterization deserves
+a look at some point; (c) the audit question — are there OTHER
+funnel/impl mismatches in the giant dispatch? The diff both ways
+(gate names without inner arms are harmless no-ops; inner arms
+without gate names are dead code) is a grep-able audit worth doing
+once.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
