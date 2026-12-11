@@ -22628,3 +22628,27 @@ before startActivity. FIX: push_strbuf falls back to the object itself
 verified — UpgradeDatabaseActivity starts again on current main, dexrt
 667/667+1 green. LESSON BANKED: gate evidence under a full disk is
 garbage — check `df -h` first when the environment degrades.
+
+## cont.941 — canonical geometry failures were a host display-scale flip, not a runtime regression (2026-12-11)
+
+After the push_strbuf fix, the sweep still failed every app with
+"stable pair at intermediate geometry 472x924 (want 944x1848) — resize
+not landed". KEY EVIDENCE: `NSScreen.screens[0].backingScaleFactor` is
+now **1.0** (frame 1600x1200) — the machine's display flipped 2x→1x
+sometime today (morning green gates ran at 2x). Captures are physically
+472x924; pins from the 2x era are 944x1848 — the exact 2:1 ratio proves
+the window reaches the correct LOGICAL size and only the capture scale
+differs. The dimension gate was doing its job (a wrong-geometry stable
+pair is not canonical), but the environment moved. Resolution: re-pinned
+all four references from visually-verified settled boots at 1x; k9's pin
+md5 matched the exact capture the failing sweep had already produced —
+content was correct all along. ALSO: com.simplemobiletools.calculator is
+not installed (PKG_INVALID environmentally) — the calc leg now checks
+org.fossify.math per the script's substitution note. sudoku carries a
+genuinely non-deterministic toolbar app icon (three render states across
+boots within a 77x16px region, ~600-1000px delta, rest of screen
+byte-identical) — per-app fuzzy ceiling 1200 vs the default 300.
+Standalone sweep after re-pinning: k9/math/notes exact-PASS, sudoku
+fuzzy-PASS. LESSON: capture-pin gates are hostage to the host display
+scale — when every app's geometry mismatches at exactly 2:1, check
+backingScaleFactor before suspecting the runtime.
