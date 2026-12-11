@@ -27,12 +27,7 @@ pub(crate) fn call(
     Ok(if class.starts_with("Ljava/nio/file/") {
         nio_file_call(vm, class, name, args)?
     } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
-        || desc_is_a(class, "Ljava/io/BufferedWriter;") || class == "Ljava/io/Writer;"
     {
-        // The bare-Writer arm covers invokes through the declared
-        // abstract receiver type — dex bytecode targets Writer.write/
-        // append directly when the static type is the base class, and
-        // the object itself carries the wrapper chain regardless.
         print_call(vm, name, sig, args)
     } else if class == "Ljava/security/Provider;" {
         // Provider metadata — BouncyCastle-style registration probes read
@@ -3113,6 +3108,16 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    // `BufferedWriter.newLine` writes the platform line separator through
+    // the writer's own write path — delegating here keeps every subclass
+    // override and wrapper chain exact instead of reimplementing the
+    // write contract (sharetocomputer's HTTP request writer stubbed 26
+    // hits per census wave on this, cont.1399).
+    if name == "newLine" {
+        let nl = jstr(vm, "\n");
+        stream_call(vm, "write", &[args[0], nl])?;
+        return Ok(Some(None));
+    }
     let first_array_len = match args.get(1) {
         Some(&V::Ref(h)) => match vm.heap.get(h) {
             Some(Obj::Array { data, .. }) => Some(data.len()),
