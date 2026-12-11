@@ -2722,7 +2722,15 @@ impl GuestUi {
                 .dex_view_frame(h)
                 .map(|f| f.2 - f.0 <= 0 || f.3 - f.1 <= 0)
                 .unwrap_or(true);
-            if !dex_zero {
+            // A nonzero frame is only authoritative when the dex layout
+            // pass owns it. Host-published frames are provisional — the
+            // first host measure often predates text/content sync (rpn's
+            // display measured padding-only 8px before "0.00" arrived,
+            // and the dex-zero gate then froze the bad frame forever,
+            // cont.1575-1577) — so keep republishing while dex layout
+            // has not run; the host measure converges and the frame
+            // tracks it.
+            if !dex_zero && vm.view_dex_layout_done(h) {
                 continue;
             }
             let parent = vm.dex_parent(h);

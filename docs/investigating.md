@@ -20907,3 +20907,26 @@ view whose dbgh == target — one run decides all three. Banked; 667
 green; pushed; context exhausted — this thread has falsified five
 successive hypotheses with dedicated probes and is one probe from the
 end.
+
+## cont.1578 — dex_views gate fix insufficient: freeze is in the bridged lane / layout-done consumption
+
+Probe result after opening the dex_views republish gate: no change —
+h86 still publishes exactly twice at width 8 and freezes. Therefore
+h86 is either in the BRIDGED lane (guest.rs:2568, gated on
+!view_dex_layout_done) or the dex layout driver consumed the poisoned
+frame and marked P_LAYOUT_DONE before any correct remeasure — per the
+legacy comment the driver treats a published frame as parent-computed
+and final. Correct general fix now precise: the poisoned-provisional
+frame must not close anything — concretely, when the publish lane
+writes a frame for a view whose content has not yet stabilized, either
+(a) the lane must republish on host-measure change even when
+P_LAYOUT_DONE is set, clearing P_LAYOUT_DONE/P_LAYOUT_PUBLISHED so the
+next dex layout pass recomputes from the correct dex measure (40/360 —
+which would fix the frame through the dex path entirely), or (b) the
+dex layout driver must not treat P_LAYOUT_PUBLISHED frames as
+parent-computed-final when a dex measure pass exists for the view.
+Implementer notes: frametrace+ameas instrumentation is committed;
+verify with OVELO_FRAMETRACE=86 — success is a later write of w=40 or
+w=360 replacing the 8. The dex_views gate change is kept (correct in
+itself for non-layout-owned frames). Banked; 667 green; pushed;
+context exhausted.
