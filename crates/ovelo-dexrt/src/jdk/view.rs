@@ -8595,6 +8595,25 @@ pub(crate) fn call(
                 // freezes narrow widths forever — programmatically-set
                 // labels never re-measure (kp942: the unlock form rows'
                 // intrinsic-width collapse circular chain).
+                if name == "setTitle" && vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar") {
+                    let tv = ensure_toolbar_title_view(vm, this);
+                    if let Some(stored) = pseudo_get(vm, this, P_TEXT) {
+                        let resolved = match stored {
+                            V::Ref(th) if th != 0 => s(vm, th),
+                            V::I32(id) if id > 0 => vm
+                                .apk_res
+                                .as_ref()
+                                .and_then(|r| r.string_of(id as u32))
+                                .map(|x| x.to_string()),
+                            _ => None,
+                        };
+                        if let Some(txt) = resolved {
+                            let jv = jstr(vm, &txt);
+                            pseudo_set(vm, tv, P_TEXT, jv);
+                            pseudo_set(vm, tv, P_TEXT_DISPLAY, jv);
+                        }
+                    }
+                }
                 mark_layout_requested(vm, this);
             }
             Some(None)
@@ -16707,6 +16726,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // LinearLayout` stacks vertically even when its name doesn't say
     // so (matches the layout-side check below).
     let desc = class_of(vm, V::Ref(this));
+    if vm.extends_named(&desc, "Toolbar") {
+        sync_toolbar_action_items(vm, this);
+    }
     let linear = desc.contains("LinearLayout")
         || desc.contains("RadioGroup")
         || desc.contains("AdapterView")
@@ -16714,8 +16736,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         || desc.contains("ListView")
         || desc.contains("GridView")
         || vm.extends_named(&desc, "LinearLayout")
-        || vm.extends_named(&desc, "AdapterView");
-    let linear_v = linear && linear_vertical(vm, this);
+        || vm.extends_named(&desc, "AdapterView")
+        || vm.extends_named(&desc, "Toolbar");
+    let linear_v = linear && linear_vertical(vm, this) && !vm.extends_named(&desc, "Toolbar");
     let linear_h = linear && !linear_v;
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
     let grid = !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout"));
@@ -17085,7 +17108,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // minHeight=180dp precisely so the collapsing toolbar expands;
     // without the floor the CTL collapses to the bare toolbar height.
     let self_w = resolve_size((cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth")), pw, true).max(0);
-    let self_h = resolve_size((chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight")), ph, true).max(0);
+    // The framework Toolbar default style carries
+    // `minHeight=?attr/actionBarSize` — host-materialized toolbars skip
+    // style resolution entirely, so seed the same 56px floor or a
+    // wrap_content bar collapses to its content strip (foxydroid 23px).
+    let tb_floor = if vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar") { 56 } else { 0 };
+    let self_h = resolve_size((chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight")).max(tb_floor), ph, true).max(0);
     // Negative extents (e.g. 0-height child with negative margins)
     // must not be stored — getMeasuredHeight masks to 24 bits and a
     // negative would read back as ~16M px.
@@ -17662,8 +17690,9 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         || desc.contains("ListView")
         || desc.contains("GridView")
         || vm.extends_named(&desc, "LinearLayout")
-        || vm.extends_named(&desc, "AdapterView");
-    let linear_h = linear && !linear_vertical(vm, this);
+        || vm.extends_named(&desc, "AdapterView")
+        || vm.extends_named(&desc, "Toolbar");
+    let linear_h = (linear && !linear_vertical(vm, this)) || vm.extends_named(&desc, "Toolbar");
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
         return;
@@ -17678,6 +17707,19 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     // its own position a second time.
     let parent_gravity = view_gravity(vm, this);
     let mut axis_total = 0i32;
+    // Toolbar action items pack against the end edge like AOSP's
+    // ActionMenuView rather than flowing after the title. Walk them
+    // right-to-left with a dedicated cursor; the normal flow skips them.
+    let tb_layout = vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar");
+    let mut action_cursor = r - pad_r;
+    if tb_layout {
+        for c in children(vm, this) {
+            let V::Ref(ch) = c else { continue };
+            if pseudo_get(vm, ch, P_MENU_ITEM_OBJ).is_some() {
+                action_cursor -= pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
+            }
+        }
+    }
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
@@ -17768,7 +17810,13 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         };
         let width = r - _l;
         let height = b - _t;
-        let (cl, ct) = if linear_h {
+        let is_action_item = tb_layout && pseudo_get(vm, ch, P_MENU_ITEM_OBJ).is_some();
+        let (cl, ct) = if is_action_item {
+            (
+                action_cursor,
+                gravity_y(gravity, pad_t, pad_b, height, chh, mt, mb),
+            )
+        } else if linear_h {
             (
                 cur_l + ml,
                 gravity_y(gravity, pad_t, pad_b, height, chh, mt, mb),
@@ -17828,8 +17876,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 }
             }
         }
-        cur_t = ct + chh + mb;
-        cur_l = cl + cw + mr;
+        if is_action_item {
+            action_cursor += cw + mr;
+        } else {
+            cur_t = ct + chh + mb;
+            cur_l = cl + cw + mr;
+        }
     }
     if let Some(pos_v) = pseudo_get(vm, this, P_ADAPTERVIEW_SCROLL_POS) {
         let height = (b - _t).max(0);
@@ -23988,6 +24040,87 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     mark_layout_requested(vm, root);
+}
+
+/// Framework `android.widget.Toolbar` carries no dex machinery — its
+/// AOSP title TextView must be synthesized host-side or the bar measures
+/// padding-only and renders empty (foxydroid cont.5482). Lazily create
+/// the title child and memoize it on the toolbar; measure/layout/render
+/// then flow through the ordinary leaf machinery.
+/// Materialize the toolbar menu's action items as real child views.
+/// FoxyDroid builds its framework-toolbar menu programmatically
+/// (`menu.add`/`setIcon`/`setShowAsAction` — the apk ships no menu
+/// xml), so nothing ever turns those items into renderable, clickable
+/// children. Each visible item carrying an icon becomes a 40px
+/// ImageView tagged with P_MENU_ITEM_OBJ — the existing click dispatch
+/// then routes taps into onOptionsItemSelected exactly like the legacy
+/// action bar's items. Idempotent: keyed on the item handle.
+fn sync_toolbar_action_items(vm: &mut Vm, tb: u32) {
+    let menu = match pseudo_get(vm, tb, P_MENU) {
+        Some(V::Ref(m)) if m != 0 => m,
+        _ => return,
+    };
+    for item in menu_items(vm, menu) {
+        let V::Ref(ih) = item else { continue };
+        if ih == 0 || pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
+            continue;
+        }
+        let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
+        if show_as & 0x3 == 0 {
+            continue;
+        }
+        let icon = pseudo_get(vm, ih, P_IMAGE)
+            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+        let existing = children(vm, tb).iter().find_map(|c| {
+            if let V::Ref(ch) = c {
+                if pseudo_get(vm, *ch, P_MENU_ITEM_OBJ) == Some(V::Ref(ih)) {
+                    return Some(*ch);
+                }
+            }
+            None
+        });
+        let Some(icon) = icon else { continue };
+        if let Some(ch) = existing {
+            pseudo_set(vm, ch, P_IMAGE, icon);
+            continue;
+        }
+        let h = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, h, P_IMAGE, icon);
+        pseudo_set(vm, h, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+        pseudo_set(vm, h, P_WIDTH_EXACT, V::I32(40));
+        pseudo_set(vm, h, P_HEIGHT_EXACT, V::I32(40));
+        pseudo_set(vm, h, P_PAD_L, V::I32(8));
+        pseudo_set(vm, h, P_PAD_R, V::I32(8));
+        attach(vm, tb, V::Ref(h));
+    }
+}
+
+fn ensure_toolbar_title_view(vm: &mut Vm, tb: u32) -> u32 {
+    if let Some(V::Ref(h)) = pseudo_get(vm, tb, P_AB_TITLE_VIEW) {
+        if h != 0 {
+            return h;
+        }
+    }
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_TSIZE, V::F32(18.0));
+    pseudo_set(vm, h, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+    pseudo_set(vm, h, P_SINGLE_LINE, V::I32(1));
+    pseudo_set(vm, h, P_GRAVITY, V::I32(0x10));
+    pseudo_set(vm, tb, P_AB_TITLE_VIEW, V::Ref(h));
+    // AOSP's toolbar default style carries contentInsetStart=16dp and
+    // center-vertical content gravity — the framework object here has
+    // no style resolution, so seed both when the XML didn't.
+    if attr_find(vm, tb, "paddingStart").is_none() && attr_find(vm, tb, "paddingLeft").is_none() {
+        pseudo_set(vm, tb, P_PAD_L, V::I32(16));
+    }
+    if pseudo_get(vm, tb, P_GRAVITY).is_none() {
+        pseudo_set(vm, tb, P_GRAVITY, V::I32(0x10));
+    }
+    attach(vm, tb, V::Ref(h));
+    h
 }
 
 fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32) -> u32 {
