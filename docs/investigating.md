@@ -22480,3 +22480,36 @@ person/storage icons. fossify contacts is the first app with FULL
 round-trip coverage: create (write), list (read), row navigation,
 detail render — five distinct architectural mechanisms all validated
 with zero app-specific runtime fixes.
+
+## cont.1638 — ROOT CAUSE FOUND: max_lines truncation + untransformed paint input
+
+- The layout itself is CORRECT (failing-first test written — it PASSES:
+  layout("\n0.", Some(360)) yields 2 lines, digits in the second). The
+  defect is in widget.rs's paint path: the text layout is built from the
+  RAW shown text ("\n0." -> [empty, "0."]) but then truncated by
+  `max_lines` — with max_lines effectively 1 (single-line defaulting),
+  only the EMPTY FIRST LINE survives and nothing paints. AOSP behavior:
+  single-line TextViews convert newlines to spaces BEFORE layout (the
+  singleline_transformed lane exists but is only applied in measure_text,
+  NOT in the paint path) — with the transform the text is " 0." (one
+  line, visible). FIX (5 lines): apply singleline_transformed in the
+  paint input the same way measure_text does — then the single surviving
+  line carries the digits and RPN's display paints. Verify with the rpn
+  probe: "0." visible bottom-right of the display box; then close out the
+  RPN residuals in compat.md. The failing-first test for the paint-path
+  variant: single-line textview with "\n0." must produce a non-empty
+  painted segment (widget-level test or evidence probe).
+
+## cont.1639 — correction: paint path DOES apply singleline_transformed
+
+- Line 864-865 of widget.rs: the paint path applies the same transform —
+  so if single_line is true the shown text is " 0." and should paint.
+  Since NOTHING paints, the surviving possibilities narrow to: (a)
+  single_line false + max_lines effectively 1 — raw layout [empty, "0."]
+  truncated to the empty first line; or (b) a further downstream clip.
+  DECISIVE NEXT PROBE: print single_line/max_lines/lines.len in the posdbg
+  line (extend the format) — one run ends the discrimination. Note the
+  observed tx=352 fits empty-line+pr better than content-width, favoring
+  hypothesis (a). The ovelo-ui newline test added in cont.1638 passes and
+  is committed — keep it.
+

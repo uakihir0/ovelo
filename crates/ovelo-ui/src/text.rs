@@ -378,3 +378,17 @@ mod tests {
         assert!(!l2.lines[0].rtl);
     }
 }
+#[cfg(test)]
+mod newline_tests {
+    use super::*;
+
+    #[test]
+    fn leading_newline_yields_empty_first_line_plus_content() {
+        let fonts = FontSet::default();
+        let t = layout("\n0.", TextStyle { size_px: 16.0 }, &fonts, Some(360), false);
+        eprintln!("lines: {:?}", t.lines.iter().map(|l| (l.range, l.width)).collect::<Vec<_>>());
+        assert_eq!(t.lines.len(), 2, "leading newline must split even when content fits");
+        assert!(t.lines[1].width > 0, "second line carries the digits");
+    }
+}
+
