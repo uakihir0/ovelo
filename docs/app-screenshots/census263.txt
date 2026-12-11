@@ -1,0 +1,24 @@
+com.bobek.compass 710
+app.snapfade 398
+com.nvllz.piggsy 263
+dev.margani.ghest 880 wizard-unlocked
+com.example.hochi.nextcompanion 474
+com.concealnetwork.concealmobile 238
+com.llamacorp.equate 332
+org.eagsoftware.basiccashflow 563
+it.trenirt 503
+io.github.subhamtyagi.quickcalculation 862
+de.felixnuesse.disky 1078
+fr.witchdoctors.c4ffein.oosfirmwareextractor 380
+com.anysoftkeyboard.languagepack.afrikaans_oss 495
+net.sourceforge.dibdib.android.dib2qm 691
+com.github.cetoolbox 270 wizard-unlocked
+eu.mokrzycki.learndigits 305
+com.kasette.app 2245
+shortcut.healthconnect 0
+net.kaltner.LoanPro 352
+player.efis.pfd 208 wizard-unlocked
+org.dkf.jmule 921
+com.fabienli.dokuwiki 392 wizard-unlocked
+com.grmasa.soundtoggle 857 wizard-unlocked
+org.asafonov.monly 844

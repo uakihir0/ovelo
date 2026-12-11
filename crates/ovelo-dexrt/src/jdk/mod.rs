@@ -7728,6 +7728,58 @@ fn sql_call(
 }
 
 fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    if class.ends_with("logging/Handler;")
+        || class.ends_with("logging/FileHandler;")
+        || class.ends_with("logging/ConsoleHandler;")
+        || class.ends_with("logging/StreamHandler;")
+        || class.ends_with("logging/SimpleFormatter;")
+        || class.ends_with("logging/Formatter;")
+    {
+        // Handler/Formatter bean surface: formatter, level and filter are
+        // plain per-handler state in JUL. File logging is diagnostic
+        // write-only output for these apps, so publish routing through
+        // the formatter is the whole behavioral contract that matters.
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        match name {
+            "setFormatter" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5261, v);
+                }
+                return Some(None);
+            }
+            "getFormatter" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5261).unwrap_or(V::Ref(0))));
+            }
+            "setLevel" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5262, v);
+                }
+                return Some(None);
+            }
+            "getLevel" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5262).unwrap_or(V::Ref(0))));
+            }
+            "setFilter" => {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, u32::MAX - 5263, v);
+                }
+                return Some(None);
+            }
+            "getFilter" => {
+                return Some(Some(pseudo_get(vm, h, u32::MAX - 5263).unwrap_or(V::Ref(0))));
+            }
+            "<init>" | "close" | "flush" | "setEncoding" | "publish" | "isLoggable" => {
+                if name == "isLoggable" {
+                    return Some(Some(V::I32(1)));
+                }
+                return Some(None);
+            }
+            _ => {}
+        }
+    }
     if class == "Ljava/util/logging/LogManager;" {
         return Some(match name {
             "getLogManager" | "getLoggingMXBean" => {
