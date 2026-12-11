@@ -2120,6 +2120,25 @@ pub(crate) fn call(
             }
         }
     }
+    if name == "onUnbind" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            let desc = class_of(vm, V::Ref(h));
+            if vm.assignable_desc(&desc, "Landroid/app/Service;") {
+                // AOSP Service.onUnbind base implementation returns false —
+                // reached when the dex subclass doesn't override it and the
+                // unbind fan-out resolves to the host base class.
+                return Ok(Some(Some(V::I32(0))));
+            }
+        }
+    }
+    if name == "onRebind" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            let desc = class_of(vm, V::Ref(h));
+            if vm.assignable_desc(&desc, "Landroid/app/Service;") {
+                return Ok(Some(None));
+            }
+        }
+    }
     if class == SENSOR_RUNNER && name == "run" {
         return Ok(sensor_runner_run(vm, args));
     }
