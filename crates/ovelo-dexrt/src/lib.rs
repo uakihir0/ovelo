@@ -15247,6 +15247,13 @@ impl Vm {
                         )));
                     }
                 };
+                if std::env::var_os("OVELO_TMDBG").is_some() {
+                    let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));
+                    if fname.contains("typeMapper") {
+                        eprintln!("[tmdbg] iget {fname} h{h} stored={stored:?} in {}",
+                            self.describe_method(fr.loc.midx));
+                    }
+                }
                 if crate::dbg_flag("OVELO_IGETNULL")
                     && matches!(stored, None | Some(V::Ref(0)))
                 {
@@ -15317,6 +15324,14 @@ impl Vm {
                         txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
+                }
+                if std::env::var_os("OVELO_TMDBG").is_some() {
+                    let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));
+                    if fname.contains("typeMapper") {
+                        eprintln!("[tmdbg] iput {fname} h{h} val={:?} in {}",
+                            r(0).ok(),
+                            self.describe_method(fr.loc.midx));
+                    }
                 }
                 let iv = self.coerce_field_value(f, r(0)?);
                 let message_obj = match self.heap.get_mut(h) {
