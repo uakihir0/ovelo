@@ -693,6 +693,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             v.background = bg;
             changed = true;
         }
+        if v.bg_specified != info.bg_specified {
+            v.bg_specified = info.bg_specified;
+            changed = true;
+        }
         let mut border = info.bg_stroke.map(|(c, w)| (argb(c), w));
         // A fully transparent captured background paints nothing — treat
         // it as absent so the platform-frame fallback still fires. TIL

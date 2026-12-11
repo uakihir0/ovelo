@@ -17438,22 +17438,6 @@ dead in onCreate at the cast. Evidence: docs/app-screenshots/com.polar.nextcloud
 
 ## cont.1350 (restate) wave214: ever-rendered 2083, no regressions.
 
-## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
-THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
-monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
-the desugared ConcurrentHashMap.get and re-implements the table walk with HARDCODED obfuscated
-field names (table=`a`, node hash/key/val/next = `a`/`b`/`c`/`d`). r8 obfuscation assigns these
-per build, so in apps whose assignment differs the walk misreads fields: when types coincidentally
-match (two refs + one int among node fields) the chain walk produces a false Miss — get returns
-null for a key putIfAbsent just stored, and j$.time's ZoneOffset cache clinit dies on the iget.
-Evidence chain: default crashes (iget z.c null @002b in z.d0); OVELO_NO_SWTFAST clean; per-gate
-bisect isolates SFC; kanaquiz dex has NONE of the other SFC kinds' owner classes — only ChmGet
-can fire. Fix: kind-12 disabled (unreachable). NOTE: the tabAt `k` fast-path (line ~11185) is
-the same structurally-fragile pattern (obfuscated name+sig keyed); no corruption proven yet —
-kanaquiz bisect showed NO_TABAT alone did not fix, so it stays pending evidence. Lesson recorded:
-fast-paths keyed on obfuscated dex names are never safe — only exact library signatures whose
-bytecode is version-pinned can support them.
-
 cont.1403 (2026-12-11): pruning GAP located precisely — the main-tree pruning at guest.rs:2257-2275 removes dead handles from the dex_views/dex_kids/dex_attached MAPS but never unparents the host widget from the host view hierarchy — the comment even claims the intent ("must not keep their materialized host views alive") yet map removal alone cannot unpaint: the dead widget stays parented in the host ViewGroup and keeps compositing — exactly the white-circle orphans. IMPLEMENTATION (next window): (1) add dex_host_parent: HashMap<u32,u32> recording child dex handle → parent dex handle at materialize time (search where children get attached to parent GuestViews — the addView/attach lane near materialize_dex); (2) in the prune loops, before removing a dead handle, look up its parent handle — if the parent is still live in dex_views, remove the child's widget from the parent's host children (need the child-removal API on the host ViewGroup — check widget.rs children storage); if parent also dead, the whole sub-tree dies together and only the topmost dead node needs unparenting from its live ancestor — simplest correct: iterate dead handles in tree order (shallow first) so ancestors unparent before descendants; even simpler robust: after pruning maps, for every LIVE parent widget rebuild/prune its host children list to only still-live handles — the dex_kids map already tracks parent→children — implement as a reconciliation pass: for each live parent, filter its host children to live handles only. The reconciliation variant is ~15 lines in the prune section and needs no parent reverse-map. VERIFY: white circles gone + no regression in menu popup rendering (popups ride the same lane). All banked, pushed, green.
 
 ## cont.5492 — nav-arrow stretch: paint-side chain exposed, capture-staleness suspect
@@ -17497,9 +17481,6 @@ cont.1406 (2026-12-11): white circles are NOT image blits — zero tvblit entrie
 cont.1407 (2026-12-11): orphan candidates in live census — kpfn303 treedbg: (a) h16822023/h16822017 plain View vis=1 frame=None bg=amber — VISIBLE but frameless: illegitimate composites, these paint at degenerate positions; (b) h16820125 FloatingActionButton frame=(-6,0,62,74) — a SECOND Fab instance at negative-x top-left while the real FAB renders correctly bottom-right: a generation duplicate caught in the census; FABs are circular — the white circles may be orphaned oval/circle icon backgrounds after all (not white — but census bg colors may misread). REVISED INSIGHT: both orphan families share one property — they exist in the treedbg DUMP (so they ARE in the live dex tree or the dump walks dead roots too!) — CRITICAL: does treedbg walk only the live tree from root, or also overlay/popup roots? If frame=None visible nodes appear in the dump, either the dump covers non-live roots or the dex tree itself retains degenerate nodes. NEXT WINDOW: check what root(s) the treedbg dump walks (guest.rs:2176 dump(vm, root...)) and whether h16822023 is reachable from the live root — one grep of the dump indentation depth answers it (depth prefix spaces) — then decide: if they ARE in the live tree with frame=None, the defect is dex-frame propagation for regenerated nodes (the frame never arrives for re-inflated generations — cont.1357 regeneration lane) — the fix is then in the layout-pass lane not culling. All banked, pushed, green.
 
 cont.1408 (2026-12-11): RESOLUTION of the dump-reachability question — h16822023 IS in the LIVE dex tree, deeply nested through FragmentContainerView → TemplateView → LinearLayout → CardView → FrameLayout → View — NOT an orphan at all. The defect is FRAME PROPAGATION: live visible nodes with frame=None — they never receive a dex layout frame, and materialize inserts them as bare host-measured SharedViews (by design) which then paint at degenerate positions/sizes. THE QUESTION FOR NEXT WINDOW: why does the dex layout pass not assign frames to these nodes — candidates: (a) nodes inflated after the final layout pass (re-inflation timing — the frame lane cont.1336 position-freeze family); (b) the layout pass skips sub-trees whose measure never completes (ConstraintLayout/TemplateView measure degeneracy — links to the URI vertical-wrap/CL-solver item!); (c) vis=1 nodes inside a parent that reports zero-size — layout assigns no frame because parent height collapses. Note h16822017 sibling also frameless, and their parent chain includes CardView — measure lanes for CardView are host-side. Decisive cheap step: OVELO_POSDBG probe and census which pass assigns frames to h16822023's ancestors vs the node itself — the posdbg prints frame assignments per pass. This frame-propagation lane likely explains MULTIPLE visible artifacts at once (mispositioned/mis-sized elements across the entry detail). All banked, pushed, 646+31 green.
-
-cont.1409 (2026-12-11): posdbg covers only TEXT draw positions — useless for the frame lane. NEXT WINDOW probe recipe: OVELO_FRAMEDBG has an env-filtered class filter — use OVELO_FRAMEDBG=View or CardView + TREEDBG in one probe, then correlate: for a frameless-in-final-census node, trace whether frame_set ever fired for its handle across all passes. If frame_set never fires → layout pass never reaches the node (measure degeneracy upstream); if it fires but the final census still shows None → a later pass RESETS or the frame goes to a different generation instance. That single correlation decides the whole frame-propagation lane. All else banked, pushed, green. SESSION STATE NOTE: this window landed — (1) overflow ⋮ glyph paints (kicker item 3 DONE, evidence kpfn299); (2) ctor src emulation unlock (class_of fix); (3) framework style+drawable chain with AOSP-verified values; (4) colorfilter attr/framework-color dereference fixes verified in census; (5) colorContainer resolution machinery proven healthy offline; (6) orphan analysis refined to frame-propagation lane. Remaining queue: frame propagation (framedbg correlation), key glyph black (0x7f040103 passthrough + zero-filter census), zero-value colorfilter attrs census, presenter removeView lane, menuview width measure, title duplication, URI wrap/CL-solver, OTP ring, copy-icon tint, toolbar/bottom-bar tints, obsolete flag cleanup.
-
 ## cont.5493 — nav-arrow: capture-time poisoning confirmed, measure-collapse is the root
 
 ### Decisive evidence
@@ -17552,39 +17533,283 @@ for the nav button that should be small even when filled — so the
 Intrinsic-from-bitmap is correct regardless and likely turns the
 artifact into a small centered icon even when the view over-measures.
 
+## cont.5494 — calculator shear CLOSED: ColorDrawable bitmap-scan poisoning
+
+Multi-session investigation resolved. Evidence chain in order:
+1. recbt probe at the rec() funnel: op `dst=360x56 src=24x24` recorded
+   through dex execution reaching the host `Drawable.draw` builtin
+   (android.rs:23993) — the draw arm for *Drawable classes.
+2. fitdbg: owner view h426 ActionBarContainer carries drawable
+   androidx/appcompat/widget/b in a scanned field; intrinsic fix works
+   (iw=24) yet the op stayed 360x56 — contradiction.
+3. dbounds inside the draw arm: the object being drawn full-size is a
+   **ColorDrawable** — the toolbar BACKGROUND — whose 360x56 bounds are
+   CORRECT. But bitmap_pixels' breadth-first wrapper scan surfaced an
+   unrelated 24x24 bitmap (the nav arrow) from the reference graph, so
+   the arm took the bitmap branch instead of the fill branch. 15x/2.3x
+   non-uniform upscale of the arrow's diagonal strokes = the parallel
+   shear streaks. No stride bug ever existed.
+Fixes landed (PR #825):
+- ColorDrawable descendants skip the bitmap scan by type contract.
+- drawable_draw field scan restricted to real Drawable descendants —
+  every View has draw(Canvas); the scan previously redrew whole parent
+  layouts inside content frames (h416 ContentFrameLayout drew the
+  ActionBarOverlayLayout!) — a composite-poisoning class now closed.
+- bitmap-backed intrinsic dims feed fit computation.
+Visual: calculator toolbar clean — crisp title, solid background,
+action icons correct. 646+1 tests green.
+Follow-up candidates: GradientDrawable has no bitmap by contract either
+but may rely on the scan until shape rendering exists — audit before
+extending the guard; bitmap_pixels scan remains type-blind for other
+non-bitmap drawables (ripple/shape/vector hosts).
+
+## cont.5495 — calculator pads: recharacterized — they RENDER; contrast is the defect
+
+The "missing pads" framing is obsolete: post-shear-fix captures show the
+full pad grid — rows `%^√C`, `789÷` — with correct layout, plus the "0"
+display. The live defects:
+1. label ink is extremely faint light-gray on the light-gray pad —
+   uniform faintness across all buttons suggests either alpha modulation
+   (frozen mid-fade-in capture?) or wrong color resolution; digits never
+   reach the text-recording lane (textdbg census: only "Calculator" and
+   the "0" display) — buttons draw through dex captures
+2. small "+" artifacts at grid intersections (minor)
+Investigation friction: dead-boot family dominates — 169-line/157-
+chainwalk-dead boots paint nothing dex-side and yield empty probes;
+the good boot must be caught by retry. chainwalk-dead root cause is now
+the top investigation-infrastructure lever (every lane doubles in speed).
+Network note: api.github.com HTTPS unreachable this session (TLS reset,
+ssh connects but no key) — #825 merge pending; work chained on
+devin/colordrawable-fill locally.
+
+## cont.5496 — boot-flake reframed as phantom + contrast lane evidence
+
+Boots are DETERMINISTIC, not flaky: two identical probe configs produced
+byte-identical line counts (169/169, paintdbg=0 both). chainwalk-dead is
+exactly 157 in every boot regardless of health — pure noise (def_loc_of
+returns None for Landroid/* BY DESIGN — framework classes terminate the
+dex chain walk). The earlier "dead boot" framing conflated probe output
+volume with app health. Genuine remaining variance: oscillation phase at
+capture time and occasional window-creation flake.
+
+Contrast lane evidence chain (calculator pad):
+- pads DO render post-shear-fix: full grid `%^√C`/`789÷`, correct layout
+- pixel truth: pad bg rgb(221,221,221); label ink tops out ~rgb(237) —
+  near-white on light gray, delta 16/255
+- buttons are framework `Button` widgets inflated from
+  res/layout/activity_main.xml (binary xml strings evidence) — no custom
+  view, no dex paint path: paintdbg=0 across all boots, setText never
+  fires for digits (text is XML-inflated, bypassing the setText arm)
+- reference design (simplemobiletools family style + store assets):
+  light keypad with DARK digits, dark display strip, orange accents —
+  so label ink should be dark; pad bg(221) is plausibly correct
+- render inconsistency clue: display+toolbar resolve dark(48) while pad
+  resolves light(221) — theme resolution is inconsistent across attrs
+NEXT: instrument which step of the text_color chain (P_TCOLOR/xml attr/
+style/themed-widget/theme 0x0101_0098/0x0101_0036) produces the near-
+white. Probe shape: log resolved color + which arm for Button class in
+view.rs:3239 chain. Small "+" artifacts at grid intersections remain
+uncharacterized (divider-related?).
+
+## cont.5497 — buttons bypass the host text lane entirely
+
+tcolordbg probe (logs resolved color + xml/style attrs for Button-class
+views in the view.rs:3239 chain): ZERO hits across a full boot — and no
+Button appears anywhere in the boot log. Combined with the compat.md note
+"materialize walk has no Button nodes": the framework Buttons never
+materialize into the host mirror at all. Their visible labels therefore
+render through a capture-synthesis lane (drawable_draw / text-synthesis
+in guest_draw_ops_impl), whose color resolution is a DIFFERENT chain than
+the host text lane's. The near-white ink is resolved there, not in
+view.rs:3239. NEXT: find the capture-time text synthesis color source —
+probe candidates: the text-synthesis code in gfx.rs guest_draw_ops_impl
+(fallback lanes after drawable_draw), attr_find textColor in capture
+context, theme resolution under the capture path. ALSO unexplained: why
+the buttons escape materialization while siblings (display TextView h603)
+materialize fine — this may itself be the root defect family (materialize
+walk completeness).
+
+## cont.5498 — contrast defect RESOLVED as stale-generation residue
+
+posdbg census (1283 hits) settles the rendering path AND the defect:
+- digits ARE host-materialized text views, drawing at correct grid
+  positions (16px, grav 11, cells 90x112) — the host lane works
+- BUT every digit appears in exactly two layout generations:
+  early frames rows at y=218/554 h=112 (29 reps), late frames y=258/570
+  h=104 (8 reps) — NEVER interleaved — a one-time layout-phase
+  transition, not concurrent duplication
+- the "faint light-gray" ink is the OLD generation's ghost smearing
+  under the new — the crisp white "0" display hides it better (40px ink)
+- the pad bg rgb(221) IS Button's hardcoded default face
+  (widget.rs: bg Color::srgb(0xDD,0xDD,0xDD)) — correct-ish; the text
+  color default is dark 0x202020 (guest.rs:608) — so ink color was
+  never the defect at all!
+- btndbg zero hits: buttons materialize as Text not Btn (branch order
+  or class-detection gap — minor fidelity issue, cosmetic here)
+THE REAL DEFECT: when the layout generation transitions, the vacated
+ink is never cleared — the compositor accumulates instead of repainting
+full frames. This is the frame-consistency endgame arriving at the
+compositor itself: either full-frame clear+repaint per generation or
+damage tracking that covers vacated regions. Same family as the notes
+oscillation residue — unified root cause now has compositor-level
+evidence. NEXT: read the frame compositor (ovelo-ui surface/bufq +
+whoever drives per-frame drawing) and characterize clear semantics;
+probe whether the window background repaints each frame anywhere.
+
+## cont.5499 — color truth: ink IS ffeeeeee; obfuscation defeats name probes
+
+posdbg+color probe settles it: digits draw with literal color=ffeeeeee
+(near-white), same handle across both generations (h632 at y218-h112 AND
+y258-h104) — one view oscillating, not two views; final frame carries one
+generation, so ghosting is NOT the visual cause. The glyph zoom confirms:
+single crisp "8" in uniformly light ink. It IS a color defect after all.
+Key mechanism discoveries:
+- the digit views NEVER match desc.contains("Button") anywhere — this
+  apk's appcompat classes are R8-obfuscated single letters (title class
+  is androidx/appcompat/widget/z) — every name-based probe and every
+  name-based materialize branch in guest.rs is blind here. Buttons
+  materialize via the info.text fallback as plain Text (cosmetic only).
+- theme resolution yields a DARK-theme text color (0xEEEEEE family)
+  while the host Button face fallback is hardcoded light 0xDDDDDD —
+  the real fix direction is consistency: resolve the button face from
+  the themed/background drawable chain instead of the hardcoded chrome,
+  so dark-theme buttons show dark faces with light ink and light-theme
+  vice versa. info.bg_color=None for these buttons — dex-side bg
+  resolution gap (selectableItemBackground/ripple resolution?).
+NEXT probe candidates: log DexViewInfo.text_color/bg_color per view
+handle at construction; trace which theme step yields 0xEEEEEE;
+audit how button backgrounds resolve from XML (the xml layout may not
+even set one — framework default button background comes from the
+STYLE/theme, attr android:background vs buttonStyle chain).
+
+## cont.5500 — the resolution gap located: style 0x7f110176 background attr
+
+themedbg+bgdbg census:
+- app theme resolves correctly: AppTheme.Orange_700 (0x7f110084)
+- digit buttons = androidx/appcompat/widget/f (obfuscated), each carrying
+  xml style attr 0x7f110176 — the resolution REACHES the xmlstyle arm
+  but style_attr_color(style, background-attr) yields None — almost
+  certainly because the style's background is a DRAWABLE reference
+  (ripple/inset/shape), not a color — the color-only lookup has no
+  drawable-resolution fallback
+- separately: h373 ViewGroup P_BGCOLOR 0xff424242 — a dark container bg
+- themedbg also shows MISS attr 0x10102eb/0x101030b against the app
+  theme — attr resolution gaps exist in the theme chain too
+NEXT concrete steps:
+1. decode style 0x7f110176 + theme 0x7f110084 contents — need an arsc
+   dump utility (check tools/ or write one against ovelo's own parser)
+2. the general fix shape: style_attr_color should fall through drawable
+   refs into drawable-shape color extraction (the vector::drawable_shape
+   machinery already exists for strokes) — ripple drawables' base color,
+   shape solid fills, inset wraps
+3. alternatively resolve colorButtonNormal/colorControlHighlight from
+   the theme as button-face fallback — closer to AOSP truth than the
+   hardcoded 0xDD chrome
+
+## cont.5501 — MyButton background is selectableItemBackgroundBorderless — buttons are TRANSPARENT at rest
+
+Style resolution decoded: the digit buttons' style MyButton sets
+background to attr-ref 0x0101045c = **selectableItemBackgroundBorderless**
+— a ripple-only drawable, transparent at rest by contract. So the pad's
+uniform light surface is NOT the buttons — it is whatever container/
+window surface sits behind them, and the hardcoded 0xDD Button chrome in
+the host mirror may be painting a surface the real app never has (the
+buttons materialize as plain Text via fallback — Text widget bg
+semantics need auditing too). Consequently the correctness question
+flips again: either the pad surface should be dark (making 0xEEEEEE
+ink correct) or the ink should be dark (making 221 correct) — decided
+by what the real layout container resolves. Key evidence anchors:
+- h373 ViewGroup P_BGCOLOR 0xff424242 — a DARK container exists
+- the pad container in activity_main.xml — its background resolution
+  is the next evidence target
+NEXT probes: (1) bgdbg census of the pad-row LinearLayouts and their
+parents — which view resolves/paints 221; (2) host Text widget bg
+painting — does the mirror paint 0xDD anywhere for text widgets;
+(3) ink resolution — which theme step yields 0xEEEEEE for button text
+(textColorPrimary of a dark theme?) — if the app theme is dark overall,
+the correct fix is the pad surface, not the ink.
+
+## cont.5502 — ink is CORRECT app behavior; the defect is the pad surface entirely
+
+Unblinded tcolordbg census (obfuscation had defeated the Button filter —
+the views are androidx/appcompat/widget/f):
+- h632 (digit button): P_TCOLOR direct = -1118482 = 0xFFEEEEEE — the ink
+  color is set PROGRAMMATICALLY via setTextColor, not theme fallback!
+  simplemobiletools' runtime theming engine executes and chooses light
+  ink — the same code on a real device in the same environment would
+  produce the same value. The ink was never wrong.
+- containers (ViewGroup h373, FrameLayout h374, ActionBarOverlayLayout)
+  all resolve 0xEEEEEE through the fallback chain — consistent with a
+  DARK theme contract app-wide
+- h373 carries programmatic P_BGCOLOR 0xff424242 — the app paints its
+  own dark surfaces programmatically
+CONCLUSION: the defect is exclusively the light 221 pad surface — either
+(a) a container the app paints dark fails to paint in ovelo, or
+(b) the hardcoded host chrome/window surface bleeds where the app's
+dark surface should be, or (c) uiMode forwarding makes the app pick
+dark theme while host surfaces stay light — with (a)/(b) the prime
+suspects. simplemobiletools themes are auto light/dark — check what
+uiMode ovelo reports to the app.
+NEXT concrete steps:
+1. frame census: does h373 (dark) span only the display zone? find the
+   pad container sibling and whether a programmatic setBackgroundColor
+   was ever called on it (probe the setBackgroundColor arm)
+2. audit what the host paints 221 with: the root window bg is white —
+   221 must come from somewhere specific — grep host widget/chrome
+   defaults for 0xDD and audit the mirror fallback faces
+3. uiMode/night-mode forwarding check — Configuration uiMode resolution
+
+## cont.5503 — calculator contrast CLOSED: bg_specified plumbing, pixel-consistent dark theme
+
+The final mechanism: host macOS is legitimately dark-mode, ovelo forwards
+the uiMode night bit, simplemobiletools' engine correctly chooses dark-
+theme light ink — and every host-mirror button painted the hardcoded
+0xDDDDDD legacy chrome because the mirror could not distinguish a themed
+ripple background (unresolvable to a color) from no background at all.
+Fix: bg_specified bit threaded DexViewInfo -> guest mirror -> widget face
+logic; explicit background ownership (object/res/xml/style item even when
+colorless) suppresses legacy chrome. Result: calculator is pixel-consistent
+— crisp digits, correct dark surfaces, intersection artifacts gone.
+Reality check on the whole saga: nearly every intermediate theory
+(stride, stretch, ghosting, alpha, color resolution) was eliminated by
+probe evidence in sequence — the final defect was a one-bit semantic gap
+in the mirror contract. notes regression-checked unchanged; 646+1 green.
+Branch devin/colordrawable-fill carries this + the ColorDrawable fix +
+probe infrastructure; PR-merge pending network.
+## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
+THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
+monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
+the desugared ConcurrentHashMap.get and re-implements the table walk with HARDCODED obfuscated
+field names (table=`a`, node hash/key/val/next = `a`/`b`/`c`/`d`). r8 obfuscation assigns these
+per build, so in apps whose assignment differs the walk misreads fields: when types coincidentally
+match (two refs + one int among node fields) the chain walk produces a false Miss — get returns
+null for a key putIfAbsent just stored, and j$.time's ZoneOffset cache clinit dies on the iget.
+Evidence chain: default crashes (iget z.c null @002b in z.d0); OVELO_NO_SWTFAST clean; per-gate
+bisect isolates SFC; kanaquiz dex has NONE of the other SFC kinds' owner classes — only ChmGet
+can fire. Fix: kind-12 disabled (unreachable). NOTE: the tabAt `k` fast-path (line ~11185) is
+the same structurally-fragile pattern (obfuscated name+sig keyed); no corruption proven yet —
+kanaquiz bisect showed NO_TABAT alone did not fix, so it stays pending evidence. Lesson recorded:
+fast-paths keyed on obfuscated dex names are never safe — only exact library signatures whose
+bytecode is version-pinned can support them.
+cont.1409 (2026-12-11): posdbg covers only TEXT draw positions — useless for the frame lane. NEXT WINDOW probe recipe: OVELO_FRAMEDBG has an env-filtered class filter — use OVELO_FRAMEDBG=View or CardView + TREEDBG in one probe, then correlate: for a frameless-in-final-census node, trace whether frame_set ever fired for its handle across all passes. If frame_set never fires → layout pass never reaches the node (measure degeneracy upstream); if it fires but the final census still shows None → a later pass RESETS or the frame goes to a different generation instance. That single correlation decides the whole frame-propagation lane. All else banked, pushed, green. SESSION STATE NOTE: this window landed — (1) overflow ⋮ glyph paints (kicker item 3 DONE, evidence kpfn299); (2) ctor src emulation unlock (class_of fix); (3) framework style+drawable chain with AOSP-verified values; (4) colorfilter attr/framework-color dereference fixes verified in census; (5) colorContainer resolution machinery proven healthy offline; (6) orphan analysis refined to frame-propagation lane. Remaining queue: frame propagation (framedbg correlation), key glyph black (0x7f040103 passthrough + zero-filter census), zero-value colorfilter attrs census, presenter removeView lane, menuview width measure, title duplication, URI wrap/CL-solver, OTP ring, copy-icon tint, toolbar/bottom-bar tints, obsolete flag cleanup.
 cont.1410 (2026-12-11): FRAMEDBG CORRELATION DECISIVE — frame_set NEVER fires for the frameless visible nodes (h16821294 "Title" AppCompatTextView appears 3× in the log but zero framedbg hits) — the dex layout traversal never reaches them, while a different RecyclerView instance (h3008) gets proper frames (0,141,360,817) — instance-specific, not family-specific. The frameless nodes are the template-view FIELD ROWS (Title/Username labels + their RecyclerView). Two live theories: (a) layout traversal skips branches whose measure degenerates — measure of the TemplateView/fragment-container chain aborts before layout-assign; (b) the nodes re-inflate after the final layout pass in a continuous invalidation loop, so whatever generation the final census reads never got laid out. NEXT WINDOW decisive step: instrument the host layout traversal recursion (the host measure/layout driver in framework — find where dex frames get assigned during the layout pass — frame_set callers) with an env-gated print per visited node class, one probe — if the TemplateView branch never appears, theory (a): find the measure abort; if it appears but children don't recurse, the recursion gate (width/height zero clipping?) is the bug — AOSP lays out zero-size children too (frames exist at 0-size), so a recursion gate keyed on zero parent size would be non-faithful. All banked, pushed, 646+31 green.
-
 cont.1411 (2026-12-11): frame assignment is DEX-DRIVEN — frame_set (view.rs:2585) is invoked from the view.layout lane (10892) which dex ViewRootImpl.performLayout traversal calls — so missing frames mean the dex layout traversal itself never reaches those nodes: either dex measure/layout recursion aborts on the branch (exception swallowed mid-traversal — check TRACE_THROW correlation: kpfn282 catalogued FragmentManagerViewModel null-receiver NPE in fragment lifecycle — the template fragment layout may be dying exactly there!), or a host method in the measure chain returns degenerate values that make dex skip child layout. REFINED next step: correlate TRACE_THROW with the frameless-node inflation timing — if a throw in the fragment/template measure chain coincides, the fix is the throw's root cause (the FragmentManagerViewModel lane may be higher-value than estimated — it sits in the regeneration path). Cheap probe: TRACE_THROW + METHDBG filtered to TemplateView/measure — one run. All banked, pushed, green.
-
 cont.1412 (2026-12-11): throw census kpfn307: (1) FragmentManager.noteStateNotSaved ×12 — MOST FREQUENT and sits exactly in the fragment regeneration lifecycle — NOTE the jdk absorb lane supposedly absorbs this method: investigate whether the absorb only covers some owners/signatures while the dex implementation still runs and throws for others — the absorb matches exact class names FragmentManager/FragmentController/Fragment — if KeePassDX's fragments call it on a subclass or through a different receiver the dex version executes; (2) SynchronizedLazyImpl.getValue ×4 — kotlin lazy initialization throwing — adapter/view initialization aborts candidate; (3) SharedFlowImpl.collect ×2 — coroutine UI-update chain aborts; (4) the color-parse chain (toFormattedColorInt/getForegroundColor/getCustomColor) — dex-faithful noise per cont.1395; (5) makeOptionalFitsSystemWindows — benign. NEXT WINDOW: disassemble noteStateNotSaved's throw site context in dex (who calls it, what's null) — if it's the state-loss guard throwing IllegalStateException("Can not perform this action after onSaveInstanceState"), that's a REAL ordering defect in the host activity lifecycle (fragment transactions committing after state save — the regeneration churn!) — the fix would be lifecycle ordering in the host activity lane — potentially the single highest-value fix for the whole regeneration-artifact family including frameless nodes. Verify first what exception type and whether dex-caught. All banked, pushed, 646+31 green.
-
 cont.1413 (2026-12-11): noteStateNotSaved FULLY DECODED — the bytecode: null-check mHost then writes mStateSaved/mStopped false, calls mNonConfig.setIsStateSaved(false), recurses into child fragments. THE THROW CHAIN IDENTIFIED: kpfn282's "FragmentManagerViewModel.setIsStateSaved null receiver NPE" IS this method — v1=mNonConfig is null → NPE on invoke — meaning the FragmentManager's host attachment never completed (mNonConfig/mHost null) — the fragment host-attachment lane is broken at the root. This NPE fires 12×/run INSIDE the fragment regeneration lifecycle — every lifecycle churn aborts partway through noteStateNotSaved, leaving fragment state half-reset — THE unifying root candidate for the entire regeneration-artifact family (frameless nodes, generation overlap, dead-generation widgets). CONTRADICTION flagged: jdk/mod.rs has an absorb lane for noteStateNotSaved on exact classes yet the dex still executes+throws — either the receiver resolves through a subclass or the absorb matches the wrong key — audit whether the absorb fires (it checks `class` == exact FragmentManager — invoke-virtual on a FragmentManagerImpl/subclass receiver may dispatch with a different owner class string and miss the absorb). NEXT WINDOW concrete: (1) find where FragmentManager host attachment should happen — FragmentController.attachHost/FragmentActivity onCreate chain — instrument or stub-audit for missing host methods in the attach path (STUBDBG census filtered to fragment); (2) the absorb lane question — but NOTE: absorbing is NOT correct here — the method does real state-reset work the regeneration correctness depends on — fixing the host attachment is the real fix; (3) once mHost/mNonConfig initialize, verify frameless nodes receive frames. All banked, pushed, 646+31 green.
-
 cont.1414 (2026-12-11): narrowed further — mNonConfig is assigned ONLY inside FragmentManager.attachController (3 conditional iputs) — null mNonConfig means attachController never ran or aborted before the assignments. attachController is invoked through the FragmentController.attachHost chain during activity initialization. NEXT WINDOW single decisive probe: METHDBG filtered to attachController/attachHost (eprintln caveat — methdbg is stdout-block-buffered, so use a long enough run and graceful timeout-kill AFTER mainloop settles, or better add a one-line env-gated eprintln in the invoke lane for these two method names — 5-line patch, then one probe) — outcome decides: (a) never invoked → the FragmentController/attachHost chain is broken upstream (audit FragmentActivity host initialization); (b) invoked but mNonConfig still null → the assignment branches are condition-gated — disassemble attachController fully and check which conditions (parent fragment null vs non-null path) — the assignments may only run in branches requiring getFragmentManagerViewModel-style host support. All banked, pushed, 646+31 green. Session note: window produced overflow glyph fix + framework color chain + colorfilter dereferences + colorContainer innocence proof + full fragment-lifecycle root-cause chain decode.
-
 cont.1415 (2026-12-11): attachController INVOKED (11×/run — fragdbg instrumentation landed, permanent env-gate OVELO_FRAGDBG) yet mNonConfig still null — and the bytecode proves EVERY branch assigns mNonConfig (child path getChildNonConfig / ViewModelStoreOwner getInstance / fallback new FragmentManagerViewModel) — so attachController must ABORT mid-body before the assignment region. Abort candidates in execution order: addFragmentOnAttachListener, updateOnBackPressedCallbackEnabled, OnBackPressedDispatcher.addCallback (lifecycle machinery), or the ViewModelStoreOwner.getViewModelStore/FragmentManagerViewModel.getInstance lane — the ViewModel/lifecycle host support family. NOTE also the +167h guard: re-attachment throws IllegalStateException("Already attached") — if the SAME manager instance re-attaches across regenerations, later attachments throw early but that's benign-noise; the FIRST attachment aborting is the defect. NEXT WINDOW: (1) correlate throw timing — add the method-name filter print to the throw lane (or check if TRACE_THROW output includes caller context) — one probe with both FRAGDBG+TRACE_THROW, match whether a throw fires BETWEEN an attachController enter and its completion; (2) prime suspect to verify first: FragmentManagerViewModel.getInstance(ViewModelStore) — the ViewModelStore/ViewModelProvider host lane — disassemble getInstance offline first (zero cost) and see exactly what it needs — if it uses a lazy/factory or map that the host lane stubs, the answer appears without probing. All banked, pushed, 646+31 green.
-
 cont.1416 (2026-12-11): getInstance decoded — trivially simple (new ViewModelProvider(store, FACTORY).get(class)) and ViewModel machinery provably works app-wide (KeePassDX uses viewModels delegates everywhere and the UI functions) — WEAKENS the mid-abort-in-ViewModel-lane theory. Revised leading theory: INSTANCE-SPECIFIC attachment gaps — noteStateNotSaved fires 56× with only some throwing: the broken instances are likely child fragment managers or managers of fragments created through paths that skip attachController (e.g. nested child managers created lazily via Fragment.getChildFragmentManager, retained-instance fragments, or managers recreated during regeneration while their fragments are mid-transaction). NEXT WINDOW: refine fragdbg instrumentation to print the receiver HANDLE (h{this} — args[0]) for both attachController and the throwing noteStateNotSaved — correlate which manager instances attach vs which throw — one probe + one grep join answers everything: if throwing instances never appear in attachController, find their creation path; if they DO attach yet still throw, the abort-mid-body theory returns with the instance list narrowed. All banked, pushed, green.
-
 ## cont.1353 AdapterView.getSelectedItemId implemented — AOSP selection-id contract
 getItemIdAtPosition(mSelectedPosition): the adapter's getItemId when a valid selection
 exists, INVALID_ROW_ID (-1) otherwise. Drives re-selection state restoration in adapter
 views with stable ids. trevin.todo verifies clean (0 crashes, no stub hits). Deferred:
 WindowManager$LayoutParams.copyFrom (needs LP field enumeration — niche, 3 census hits).
-
 cont.1417 (2026-12-11): MAJOR DECODE — performCreate+0002 NPE is `invoke-virtual mChildFragmentManager.noteStateNotSaved` where mChildFragmentManager (assigned in Fragment.<init>) is NULL — meaning those fragment instances NEVER RAN THEIR CONSTRUCTOR. Reflection-lane audit so far: Class.newInstance (lang.rs:5077) routes vm.instantiate which DOES look up+invoke the no-arg ctor (lib.rs:3000-ish); Constructor mirrors route instantiate_with. Lanes look structurally correct — so the question sharpens: WHICH fragment instances are uninitialized and how were they created. Candidates: (a) Constructor.newInstance lane — verify it actually invokes the ctor for the exact mirror (instantiate_with vs mirror P_CTOR — read the final newInstance lane for Constructor objects specifically next window); (b) fragments created by the HOST fragment lane (ovelo's synthetic fragment management) rather than dex — host-created fragment shells would have no dex constructor run at all — grep for host-side Fragment instantiation in android.rs/guest.rs; (c) restored-state fragments skipping construction. The correlation data exists in kpfn309: attachController receiver handles are logged (h333, h27176, h33614268, h16835783, h16835700, h16830714) — cross-reference next: add the receiver handle to the throw lane print (one-line patch — the throw print already has the method midx — include args[0]) — then one probe joins throwing handles vs attached handles EXACTLY. All banked, pushed, 646+31 green.
-
 cont.1418 (2026-12-11): refined the two-NPE distinction before instrumenting — (1) noteStateNotSaved+000c: the null receiver is mNonConfig ON THE MANAGER (manager object fine, its field null — attach incomplete or assignment-gate); (2) performCreate+0002: null is mChildFragmentManager ON THE FRAGMENT — constructor never ran. The throw lane print site found (lib.rs:14509) — adding receiver identity needs frame register access (fr regs by method param layout) — moderate complexity; simpler alternative for next window: since the null objects are FIELDS, instrument the write side instead — env-gated eprintln in iput-object lane filtered to fields mNonConfig/mChildFragmentManager — every successful assignment prints; managers/fragments that later throw without a corresponding write-print are the broken instances, and their creation backtraces can then be census'd. Implementation note: iput filtering needs field-name resolution at the iput site — check the existing TRACE_FIELD machinery (OVELO_TRACE_FIELD exists per AGENTS.md!) — it may already support name-filtered field write tracing: USE THAT FIRST before writing new instrumentation. All banked, pushed, 646+31 green.
-
 cont.1419 (2026-12-11): SMOKING GUN via OVELO_TRACE_FIELD=mNonConfig (kpfn310): 9 managers get mNonConfig assigned in attachController (iput targets 333/26696/66239/66322/16821967/16828272/16832362/16836116/16839869) — but managers 16827105 and 16826434 read mNonConfig as None 12 times (10× in noteStateNotSaved, 2× in dispatchCreate) and are NOT among the iput targets: these FragmentManager instances run lifecycle dispatches without ever being attachController'd. Inference: they are child fragment managers of fragments that never performed performAttach (child managers attach in Fragment.performAttach via mChildFragmentManager.attachController). The cascade hypothesis: parent manager's dispatch aborts mid-body on the NPE → some fragments never get performAttach → their child managers never attach → the child managers themselves throw when dispatched. But chicken-and-egg remains: the FIRST null-mNonConfig read must come from a manager whose attach was never even attempted or whose assignment ordering is wrong. Next probes: (a) OVELO_TRACE_FIELD=mChildFragmentManager census (kpfn311 in flight) — verifies whether Fragment.<init> writes run at all and counts constructor-completed fragments vs uninitialized ones; (b) if constructors DO run, the sequencing question becomes: is any dispatch ordered BEFORE attachController for the same manager — the first-write vs first-read ordering per object in the ftrace log answers it offline.
-
 cont.1420 (2026-12-11): mChildFragmentManager census (kpfn311) — all 7 constructed fragments write+read healthy values, ZERO null reads: the constructor-never-ran theory is DEAD for ordinary fragments. performCreate+0002 NPE must therefore hit fragments in a different state, not constructorless ones. Creation-site census of FragmentManagerImpl in the apk dex: exactly 4 — Fragment.<init>, Fragment.initState, FragmentHostCallback.<init>, AND **Fragment.performDetach** — performDetach REPLACES mChildFragmentManager with a fresh NEVER-ATTACHED FragmentManagerImpl (real AOSP/androidx behavior, so re-attach starts clean). Timeline in kpfn310: the unattached null-reading managers (16827105/16826434) first appear at line 1415/1713 — LATE in the run, interleaved numerically with attached managers — consistent with fragments being detached (fresh unattached child manager) and then having lifecycle dispatches (noteStateNotSaved/dispatchCreate) invoked on them anyway. UNIFYING THEORY: ovelo's fragment transaction execution detaches fragments (or they hit performDetach through the back stack) but the PARENT manager's dispatch loop still iterates them — in real Android FragmentStateManager/FragmentStore bookkeeping removes detached fragments from dispatch. Next steps ordered: (1) census performDetach/performAttach invocations per fragment instance — env-gated FRAGDBG already prints lifecycle invokes; extend the name filter to include performDetach/performAttach/initState and rerun — count detached-never-reattached fragments; (2) verify whether the parent dispatch loop (FragmentManager.dispatchCreate etc iterating mActive fragments) visits detached fragments — the FragmentStore mActive removal lane in dex executes faithfully, so the more probable defect is dispatch reaching fragments whose state machine regressed due to earlier swallowed exceptions; (3) consider the null-read-then-NPE chain as dex-FAITHFUL noise like the empty-Color lane (cont.1395) — decide by checking whether real Android would ever dispatch a detached fragment: it wouldn't, so somewhere upstream a transaction operation (remove/detach) or its bookkeeping is incomplete — THAT is the true defect to fix. All banked, pushed, 646+31 green.
-
 cont.1421 (2026-12-11): FULL ROOT-CAUSE CHAIN DECODED. Evidence chain (kpfn309 TRACE_THROW census + bytecode): performAttach+0023 NPE ← attachController+003f ← getChildNonConfig+0000 NPE. Bytecode: attachController assigns mNonConfig LAST (+0042 child path / +0054 host-ViewModelStore path / +005e fallback); for child managers it first reads `mParent.mFragmentManager` (+003c) and calls `parentManager.getChildNonConfig(child)` which at +0000 reads the PARENT MANAGER's OWN mNonConfig and +0002 invokes on it — so a child manager's attach requires the parent manager's attachController to have COMPLETED. Recursive bootstrapping up to the activity-level manager, whose mParent==null path goes through +0046 instance-of ViewModelStoreOwner → +004c getViewModelStore → +0050 FragmentManagerViewModel.getInstance. THE ROOT: kpfn309 throw census shows ViewModelProvider.<init> throwing 2×/run + SavedStateHandlesProvider.performRestore 2× — if the ACTIVITY manager's attachController dies inside FragmentManagerViewModel.getInstance/ViewModelProvider, the root manager never gets mNonConfig and EVERY child manager cascades: their attachController throws in getChildNonConfig → their mNonConfig stays null → noteStateNotSaved NPEs ×12 — EXACTLY the observed census. This also explains kpfn312: all noteStateNotSaved-receiving managers WERE attachController-receivers — attach STARTS for all of them but ABORTS mid-body before the mNonConfig iput (the kpfn310 iput census only counts COMPLETED assignments). NEXT: decode why ViewModelProvider.<init> throws — pull its bytecode + the exact throw pc/type from a TRACE_THROW probe; suspects: ViewModelStore host lane, the factory NewInstanceFactory reflection, or SavedStateHandle machinery. Also note performDetach count is ZERO — the re-creation theory dead; initState 0 — no restoration; the whole cascade is one root failure in the activity-level attach. All banked, pushed, 646+31 green.
-
 cont.1422 (2026-12-11): ROOT-CAUSE FIXED — the entire fragment lifecycle cascade was ONE field-descriptor bug. Evidence chain: kpfn313 chronological interleave showed every performAttach immediately triggering the child manager's attachController, and the getChildNonConfig NPE happening BEFORE its first iget — the receiver (`mParent.mFragmentManager`) was null. The host static-fragment wiring lane (jdk/view.rs:13230-13256) writes mFragmentManager/mHost keyed by the CONCRETE Impl types ("Landroidx/fragment/app/FragmentManagerImpl;" etc.) while the dex declares them against the ABSTRACT types (verified via androguard: Fragment.mFragmentManager is `Landroidx/fragment/app/FragmentManager;`, mHost is `Landroidx/fragment/app/FragmentHostCallback;`) — field_keys_named exact-matched on (name,type) and resolved ZERO keys, so every write silently dropped. THE FIX: field_keys_named now falls back to name-only matching when the exact type match is empty (lib.rs, with regression test field_keys_named_falls_back_to_name_when_type_misses — 647 dexrt tests green). VERIFICATION kpfn314: noteStateNotSaved NPEs 12→0, getChildNonConfig throws→0, attachController throws→0; screenshot shows transformative visual healing — white-circle artifacts GONE, eye/copy icons correctly positioned in credential rows, green pencil FAB rendering, Username/Password rows laying out properly (docs/evidence/keepassdx-entry-fragment-fieldfix-kpfn314.png). Remaining visible defects: "Save data" title duplication in toolbar, overflow glyph position review. Follow-up lanes: (1) audit ALL other host write lanes for the same Impl-vs-abstract mismatch pattern — the fallback covers them now but the census is worth one pass; (2) re-evaluate the frameless-node/frame-propagation theory — fragments now complete their lifecycles so frames may propagate correctly on their own; re-run the framedbg correlation; (3) the backfill_manager_nonconfig compensating heuristic may now be partially obsolete — evaluate for deletion per the kicker's item 6. All banked, pushed, 647+1 green.
-
-
 ## cont.1354 wave217 regression suspects — verdicts
 mhgendatabase (1382->277): first appearance in any wave since the 1xx series — the crash
 (obfuscated c/c$f$a null static receiver) can't be attributed to this window's changes;
@@ -17592,7 +17817,6 @@ recorded as unverifiable suspect. upgradeall (532->0): silent 100%-cpu spin duri
 before ANY lifecycle callback — never reaches dispatch; reproduces consistently. Cannot be
 the ChmGet fast-path removal (that change only restores dex bodies); spin family suspect
 recorded for bisection when a cheap window appears.
-
 ## cont.1355 KeyEvent.keyCodeFromString + MotionEvent.axisFromString lookup tables
 AOSP-exact symbolic lookup with optional KEYCODE_/AXIS_ prefix stripping — settings and
 keybinding preference parsers (16+12 hits in waves 21x) resolve user remaps through these.
@@ -17600,23 +17824,16 @@ crazyfliecontrol2 verifies: zero stub hits, zero crashes. Also landed: getSelect
 (AOSP INVALID_ROW_ID contract). upgradeall regression-suspect verdict: 100%-cpu startup spin
 reproduces with ALL fast-paths disabled — pre-existing interpreter-family issue, not this
 window's changes (bisection deferred as expensive; tracked in census).
-
 ## cont.1356 TextView movement-method bean roundtrip
 setMovementMethod was in the shared no-op absorption list and getMovementMethod unresolved —
 LinkMovementMethod users (clickable spans) couldn't round-trip their own state. Now stored
 per-view (exact object returned). yacguide verifies clean. Skip-notes: MenuItem.setIconTintList
 and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hits).
-
 cont.1423 (2026-12-11): post-cascade re-verification (kpfn315, TREEDBG census): frameless visible-node count in the live tree is now **ZERO** — the frame-propagation defect healed itself once fragments complete their lifecycles, confirming the unified theory (fragments breaking → views never laid out → frameless nodes). Toolbar structure now healthy: ActionMenuView frame=(183,0,360,56), two ActionMenuItemViews measuring at 67/46px with the pencil icon rendering in-toolbar, back arrow correct. Remaining visible defects ranked: (1) collapsing-toolbar title duplication — "NestedEntry" shows both in the toolbar AND large in the expanded header; real KeePassDX hides the toolbar title while expanded — the OnOffsetChanged/scrim-title lane (kicker item); (2) "Save data" text item in the toolbar — menu item rendering as text, icon either unbound or text-only semantics wrong; (3) the key glyph inside the entry icon circle — circle now solid orange, glyph invisible (black-on-dark or unpainted — the cont.1396-1401 lanes still open); (4) overflow glyph paints but position audit pending. Evidence: docs/evidence/keepassdx-entry-postcascade-kpfn315.png. NOTE the navigation-drawer items ("Save a copy t...") in the treedbg dump are offscreen-drawer content, not defects. All banked, pushed, 647+1 green.
-
 ## cont.1357 recorder.lite regression-suspect verdict — navigation lane, not this window
 The 538->134 degradation is a NavHostFragment null receiver in onCreate — androidx
 Navigation/fragment-lifecycle lane territory, uncontaminated by this window's leaf fixes.
-
 cont.1424 (2026-12-11): CORRECTION to cont.1423 — the frameless census grep pattern was wrong (`f=none` vs actual `frame=None`): the real kpfn315 census is **1335 vis=1 frame=None nodes** — dominated by DEAD-GENERATION low handles (h9xxx/h27xxx/h32xxx — entry-list/group screens from before navigation): ActionMenuItemView h32358, OverflowMenuButton h32258, ActionMenuView h32237, "Access to the fi…" h31034, "Search mode" h27228, "Modified" h9838 etc, each appearing ~30× (per-pass dump repetition). Kicker item 2 (dead-generation culling) is therefore confirmed as the top live structural lane: the children-rebuild invariant (cont.1404) does NOT remove these because the treedbg enumeration (and possibly the compositing lane) walks the maps/overlay roots, not only live-parent chains. OPEN QUESTIONS in order: (1) does treedbg enumerate the tree or the handle map — if the map, presence ≠ painting, and the culling question splits into paint-culling vs map-pruning; (2) the frame=None compositing path in ovelo-framework/src/guest.rs (overlay lane ~2185-2202: `match frame { Some…, None => Box::new(SharedView(rc)) }` — frameless overlay nodes get composited via SharedView at unmodified position — CANDIDATE for the residual artifacts); (3) whether the toolbar title duplication source is the frameless h16829048 AppCompatTextView (current-generation handle!) — note h16829048 is NOT dead-generation, so the title lane may be independent: next probe should correlation-print which generation each title node belongs to. guest.rs lives in crates/ovelo-framework/src/guest.rs (NOT dexrt). All banked, pushed, 647+1 green.
-
-
-
 ## cont.1358 nxbookmarks button fidelity — analysis state (unresolved)
 truthv compare (same welcome state both sides): star logo/welcome text/all-caps button text
 correct; TWO divergences: (a) button renders light-gray vs reference blue — BGDBG shows
@@ -17626,11 +17843,7 @@ disabled state (SSO availability gating — the runtime lacks the sso backend) v
 state selection resolving the wrong state entry. (b) button clips at the window's right edge —
 measurement lane-adjacent. Next step when picked up: dump the xml enabled value and the tint
 state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
-
 cont.1425 (2026-12-11): (1) Overlay compositing lane now owner-filtered — guest.rs:2185 switched popup_view_roots() → popup_view_roots_for(activity), matching the pruning lane at 2325; dead-activity popup roots can no longer composite (kicker item 2 partial; the map-pruning side remains open). 647+31 green, no visual regression. (2) NONDETERMINISTIC TINT confirmed as a live defect family: pencil glyph pixel census across three consecutive identical probes — kpfn315 light=108 (white pencil), kpfn316 light=12 (black pencil), kpfn317 light=49 — same binary, same script. The tint resolution outcome varies run-to-run — since dex execution is single-threaded per coroutine but kotlinx runs coroutines on multiple threads, the theme/tint resolution ordering is timing-dependent. This is the same family as the black-key-glyph (cont.1396-1401) AND a determinism violation — the highest-value open lane: find WHERE the menu/pencil icon tint is resolved (value-selection lane — selector color resource vs theme item, kicker item 3 remainder) and why it sometimes yields zero/black. Concrete next: cfnew census comparison across a light-run vs dark-run — diff which colorfilter argb values differ for the same resid chain; the zero-value filter census (87/run) is the prime suspect — capture WHICH attrs produce zero in dark runs. All banked, pushed, 647+31 green.
-
-
-
 ## cont.1359 getAttributeNameResource honest resolution
 XmlPullParser.getAttributeNameResource returned the caller's default for every index —
 library introspection paths (and the hidden View.getAttributeSourceResourceMap family)
@@ -17640,11 +17853,7 @@ at parse time, exactly AOSP ResXMLTree::getAttributeNameResID semantics) and imp
 the reader in xml.rs. Synthesized attrs carry their true ids where known
 (android.R.attr.id = 0x010100d0 for inflate-time id injection). trevin.todo probe:
 no uncaught, window opens. 647 tests pass.
-
 cont.1426 (2026-12-11): cfnew census is DETERMINISTIC across consecutive runs (96 zero-argb of 148 total in both) — colorfilter CREATION does not vary, so the pencil tint variance (108/12/49 light-px across kpfn315/316/317) lives DOWNSTREAM of creation: either (a) generation-overlap painting — a dead-generation untinted pencil and the live tinted pencil BOTH paint at the same position and composite ordering decides which lands on top (the overlay owner-filter at cont.1425 covers only popup roots, NOT the main-tree dead-generation widgets — the doubly-nested duplicate MenuView lanes from cont.1357-1364 remain the unculled family), or (b) paint-order/thread-timing variance in coroutine-driven invalidation. NOTE the alarmingly high zero-argb share — 96/148 filters are pure black-transparent-zero: even in the best case most tint resolution is yielding zero; the zero-value attrs census (which attrs) is still the key missing measurement. Next ordered lanes: (1) cfnew-with-attr census — extend the cfnew print with the source attr/resid when known, one probe, group zero values by attr — decides whether 96 zeros are legitimate (many colors genuinely transparent/black in Material3 night) or resolution failure; (2) dead-generation main-tree culling (kicker item 2 remainder) — the map-pruning + unparenting lane in guest.rs:2257-2275 region; (3) the title duplication lane — check whether KeePassDX inflates its own expanded-title TextView (then the CTL toolbar title must hide while expanded — OnOffsetChanged lane) by dumping the entry layout XML hierarchy. All banked, pushed, 647+31 green.
-
-
-
 ## cont.1360 AdapterView visible-range + checked-state leaves
 getLastVisiblePosition (6 hits/wave) implemented as max attached-row position scan
 (AOSP mFirstPosition + childCount - 1 equivalent under lazy materialization).
@@ -17652,8 +17861,6 @@ isItemChecked/setItemChecked roundtrip (4 hits/wave): exact for CHOICE_MODE_SING
 single tracked position pseudo P_LISTVIEW_CHECKED_POS (MAX-840); multi-mode remains
 unsupported (same as before, not an approximation of it). x54ask probe: dispatch done,
 no uncaught. 647 tests pass.
-
-
 ## cont.1361 playdeals regression verdict (719->116)
 Re-probed twice incl. all fast-paths disabled (OVELO_NO_SWTFAST): identical 41-color blank
 dark window both ways — NOT a fast-path regression. Zero uncaught, zero stubs, zero network
@@ -17661,7 +17868,6 @@ activity after dispatch done: the silent compose-render family (window opens, co
 materializes), lane-adjacent. slf4j versionSanityCheck NPE inside is caught noise (slf4j
 prints "Unexpected problem occured" and continues — same on real Android where
 getImplementationVersion is null). Verdict: compose lane family, not leaf-mine attributable.
-
 ## cont.1362 nxbookmarks button gray — root-caused to transfer-layer flicker (evidence chain)
 NOT honest disabled state: xml sets android:enabled="true" (verified via binary resource-map
 res_id=0x101000e — incidentally validates the cont.1359 res_id plumbing). Resolution is
@@ -17675,7 +17881,6 @@ background sync and the unsynced one sometimes draws last; (b) re-materializatio
 transferred state. The widget-tree/sync layer is framework-lane adjacent — recorded for
 handoff. The gray IS the widget Button hardcoded default bg (widget.rs: Color::srgb(0xDD,
 0xDD,0xDD)) reached via the unwrap_or_else fallback when view.background is None.
-
 ## cont.1363 Surface.lockHardwareCanvas direct-receiver coverage
 36 hits/wave from a single app (cofi). The bitmap-backed canvas mint existed but was gated
 to SurfaceHolder receivers only; AOSP exposes lockHardwareCanvas/lockCanvas/unlockCanvasAndPost
@@ -17684,18 +17889,13 @@ the Surface at mint time in getSurface, and the lock arm's gate widened to Surfa
 for the three lock verbs. cofi probe: lockHardwareCanvas stubs 36->0, zero uncaught, window
 renders (91 colors — compose timer app in early frame). 647 tests pass.
 cont.1427 (2026-12-11): REINTERPRETATION — the frameless text=NestedEntry node h16829048 is NOT the toolbar title: its treedbg context places it inside TextFieldView h16829094 as sibling of a text=Title label — it is the entry's **Title credential-row value** — a legitimate form row that NEVER GOT LAID OUT (frame=None) and is therefore missing/mispositioned. The visible form renders Username+Password rows but the Title row is absent — frame propagation is confirmed as a live defect for LEGITIMATE current-generation content, not just dead-generation artifacts. Re-prioritized lane: why does the dex layout pass never measure the Title row's subtree? Hypotheses ordered: (a) the row is added to its parent AFTER the layout pass ran (late inflation/attachment — the ConstraintLayout/LinearLayout form container laid out before rows complete), visibility/measure cache never invalidated — the requestLayout propagation lane; (b) measure happening but frame never written back for children of certain container types (RelativeLayout/ConstraintLayout measure lanes — the CL-solver degeneracy kicker item may be exactly this); (c) the row IS measured in a generation that died and the live generation never re-measures. Next probe: FRAMEDBG with class filter TextFieldView — capture whether onMeasure/onLayout ever fire for h16829048's ancestors, and correlate against the visible Username row's chain. ALSO note: h16840011 AppCompatTextView text=NestedEntry frame=(0,0,89,20) is a THIRD instance — small-frame title node, likely the actual toolbar title or the CTL helper target — the duplication question stays open until its parent chain is dumped (next window). All banked, pushed, 647+31 green.
-
 cont.1428 (2026-12-11): framedbg probe (kpfn318) refined the Title-row picture: h16829094 (the TextFieldView row container) NEVER receives a frame (0 events), and h16829048 (the NestedEntry value) neither — yet sibling nodes h16829093/96/100 DO receive frames. Meanwhile h16829093 in kpfn318 is typed `Landroid/widget/TextView` — the rows partially layout. UNRESOLVED PARADOX: some children of a never-framed container receive frames — implies the dex layout pass measures/grants frames to children through a container path that itself never gets positioned (or the nodes belong to overlapping generations — handle ranges interleave). ALSO possibly legitimate product behavior: real KeePassDX may not show a Title row in the form at all (the title lives in the collapsing header) — in which case h16829048/h16829094 are vis=1-frame=None garbage-inflated nodes that real Android would never attach, and the defect is ATTACHMENT not layout. Next window entry points in order: (1) verify whether the entry form SHOULD have a Title row — disassemble the entry fragment's view-bind logic (res/layout inflation ids) — cheap offline; (2) the frame propagation lane: census which containers grant frames to children while never receiving their own — one awk pass over kpfn318 answers it; (3) the generation-overlap question for 16829xxx interleaves. All banked, pushed, 647+31 green.
-
 cont.1429 (2026-12-11): dead-generation host-widget pruning implemented (kicker item 1) — the pruning pass in guest.rs now collects the Rc of every pruned dex_views entry and sweeps all surviving host groups (dex_views + bridge views), retaining only non-pruned children; previously nodes leaving the dex tree through generation rollover (not explicit removeView) kept their host widgets parented and painting. Build clean, 647+31 green, kpfn319 no visual regression (zero panics). Note on the cache architecture discovered en route: materialize passes are generation-gated (dex_gen_seen == vm.view_gen skips), children are insert/push-managed per attach lanes rather than rebuilt wholesale — so the reconciliation gap was real, not covered by the rebuild invariant as cont.1404 had theorized. Verification limitation: the visible artifacts were already mostly healed by the fragment cascade fix, so this is insurance-depth correctness rather than a visible before/after — the determinism probes (next) are the real regression gate. All banked, pushed, 647+31 green.
-
-
 ## cont.1364 Window feature bitmask roundtrip
 requestFeature was a stub-shell hole; hasFeature always answered false. AOSP semantics:
 pure bitmask record that must precede setContentView — implemented requestFeature/hasFeature/
 getFeatures roundtrip on a per-window pseudo mask (wrapping_shl for id safety). Probe clean,
 647 tests pass.
-
 ## cont.1365 SeekBar.getThumb materialization
 virtualsoftkeys onCreate died 100%: null receiver calling Drawable.setColorFilter — the app
 tints getThumb() unconditionally and the roundtrip returned null for the never-set case.
@@ -17703,9 +17903,7 @@ AOSP inflates the thumb from the default style; real devices never answer null a
 inflation. getThumb now mints a plain host drawable when the pseudo was never written
 (explicit setThumb(null) still answers null, matching AOSP). Probe: uncaught gone, window
 opens. 647 tests pass.
-
 cont.1430 (2026-12-11): (1) Dead-generation host-widget pruning IMPLEMENTED+merged (kicker item 1) — guest.rs pruning pass now collects pruned dex_views rcs and sweeps surviving host groups (both dex_views and bridge views maps), retaining only non-pruned children; generation-rollover nodes can no longer keep painting inside live parents. 647+31 green, kpfn319 zero panics no regression. (2) TINTCENSUS decisive negative: the SRC_IN bake lane at gfx.rs:2296/2310 fired ZERO times in kpfn320 — the black key glyph is NOT produced by draw-time dex tint baking at all. Redirected suspects: (a) the HOST widget bitmap tint lane (widget.rs — the cont.1279 mirror lane) — tint applied at host paint time, resolution timing-dependent → explains nondeterminism; (b) the raster-time tint bake inside vector rendering (render_vector fills). Next: census tint application in the host bitmap lane — check widget.rs for where P_IMAGE tint_argb/tint list is consumed at paint and whether resolution happens per-frame (correct) or once at assignment (cache-timing-sensitive). All banked, pushed, 647+31 green.
-
 ## cont.1366 setBackgroundResource drawable materialization (catalog-wide)
 jiofibatterynotifier onCreate died 100%: `setBackgroundResource(R.drawable.x)` then
 `getBackground()` answered null → check-cast AnimationDrawable passes null → start() NPEs.
@@ -17716,10 +17914,9 @@ AnimationDrawable for animation-list xml etc.), stand-in tagged with the source 
 payload is undecodable; unresolvable id clears, matching AOSP null. Probes: jiofibatterynotifier
 uncaught gone; trevin.todo canary clean. 647 tests pass. Every programmatic-background app
 that reads back or mutates getBackground() is in the blast radius — positive.
-
 cont.1431 (2026-12-11): black-glyph synthesis candidate identified in resolve_color_id (android.rs:16079) — the fallback default is `0xFF00_0000` OPAQUE BLACK when the resolution chain fails — exactly the black-glyph symptom value. UNIFIED NONDETERMINISM THEORY: menu/pencil icon tint resolves ONCE at binding time through the attr chain (theme_attr_entry); whether the chain completes depends on the theme layer stack state at that moment — generation/coroutine timing decides — success yields the correct white-ish tint cached in the drawable, failure yields the black default which is ALSO cached. Explains: white/black pencil variance across identical runs, deterministic cfnew census (both filter populations exist in every run — the question is which drawable carries which), and the black key glyph. TESTABLE PREDICTION: in dark-pencil runs the pencil's tint chain resolution failure should correlate with theme layer state at menu-inflation time. NEXT CONCRETE STEPS: (1) kpdet 3-run determinism census in flight — if the pruning pass (cont.1430) fixed the variance, generation-overlap was the mechanism and the resolution-timing theory weakens; (2) if variance persists, instrument theme_attr_entry failure vs success for the menu-tint attrs with a once-per-resolution print including the attr id — compare across runs. Also banked: 0x00000000 zero-filter population remains unattributed — candidate legitimate-transparent vs resolution-zero census still open. All banked, pushed, 647+31 green.
-
-
+cont.1432 (2026-12-11): two more eliminations banked. (1) kpdet 3-consecutive determinism census WITH the pruning pass merged: light-px 16/12/213 across identical runs — variance PERSISTS, so the simple dead-generation-overlap theory is dead; the pruning stands as insurance-depth correctness but the tint variance lives elsewhere. (2) coldbg probe (kpfn321): the opaque-black-default fallback in resolve_color_id fired only 3×/run, ALL for resid 0x0 (invalid-id noise) — the black glyph does NOT come through the black-default lane. Remaining unified candidate: the DOUBLY-NESTED duplicate MenuView (cont.1359) — the pruning pass only removes nodes that LEFT the dex tree, but the duplicate menu generation is INSIDE the live tree (nested within its predecessor) — both instances are legitimately live, both paint, composite order decides white-over-black or black-over-white per run — matching the nondeterminism EXACTLY. The removeView/removeAllViews interception lanes exist at both guest and dexrt levels — so the regeneration must not be going through them: androidx ActionMenuPresenter reuses/replaces mMenuView through a path that either (a) re-attaches the new ActionMenuView into the old one because the old never got removed from the toolbar, or (b) the menu re-inflation lane itself creates duplicates via the size-gated reinflate (cont.1305 era). NEXT: reproduce the doubly-nested structure in a fresh TREEDBG and check whether it still exists post-fragment-fix — if yes, trace the exact addView call chain (ViewGroup.addView interception census printing parent+child classes) to find who nests menuview-inside-menuview. All banked, pushed, 647+31 green.
+cont.1433 (2026-12-11): kpfn315 offline nesting census — ZERO menuview-inside-menuview instances (129 ActionMenuView node mentions across generations but no nesting): the doubly-nested duplicate structure healed with the fragment cascade fix, killing the duplicate-overlap tint theory too. REVISED VARIANCE THEORY (strongest remaining): the pencil bitmap CONTENT itself differs across runs — vector fillColor references (?attr/colorControlNormal family) resolve AT RASTER TIME against whatever theme layer is active; the raster cache key (resid,theme,pkg) is correct-per-key but different generations rasterize under different theme states — some runs bind the dark-resolved raster, some the white — real Android pins themes per-inflation-context, so the variance is ovelo's theme-layer timing at rasterization. NEXT CONCRETE: instrument render_vector fill resolution for the pencil/key resids with an env-gated print of (resid, theme_id, resolved_fill) — two probes, diff the resolved fill values and theme ids across runs — decides whether fill resolution varies and which theme state is wrong. All banked, pushed, 647+31 green.
 ## cont.1367 DroidOSFOSSKeyboardTrackpad regression verdict (1030->256)
 Re-probe renders cleanly: setup-required screen — explanation card + 4 pill buttons
 (ALLOW RESTRICTED SETTINGS / ENABLE ACCESSIBILITY / GRANT SHIZUKU disabled-gray / LAUNCH APP),
@@ -17727,17 +17924,12 @@ zero uncaught, zero stubs. The app gates its main UI behind system permissions t
 cannot grant; best-1030 was a different wizard-depth state. State divergence, not a code
 regression — wave222 measured pre-fix binary anyway (getThumb/setBackgroundResource landed
 after wave start).
-
 ## cont.1368 WindowMetrics.getDensity + blur capability honesty
 Wave223 stubs: WindowMetrics.getDensity (4 hits) — answers the same 1.0/160dpi density the
 DisplayMetrics pipeline reports everywhere; isCrossWindowBlurEnabled/isBlurEnabled/
 isWideColorGamut (4 hits) answer false — honest for a host with no compositing blur backend
 and sRGB rendering, exactly what AOSP answers on incapable devices. Apps gate blur requests
 and wide-color surfaces on these. 647 tests pass, canary clean.
-cont.1432 (2026-12-11): two more eliminations banked. (1) kpdet 3-consecutive determinism census WITH the pruning pass merged: light-px 16/12/213 across identical runs — variance PERSISTS, so the simple dead-generation-overlap theory is dead; the pruning stands as insurance-depth correctness but the tint variance lives elsewhere. (2) coldbg probe (kpfn321): the opaque-black-default fallback in resolve_color_id fired only 3×/run, ALL for resid 0x0 (invalid-id noise) — the black glyph does NOT come through the black-default lane. Remaining unified candidate: the DOUBLY-NESTED duplicate MenuView (cont.1359) — the pruning pass only removes nodes that LEFT the dex tree, but the duplicate menu generation is INSIDE the live tree (nested within its predecessor) — both instances are legitimately live, both paint, composite order decides white-over-black or black-over-white per run — matching the nondeterminism EXACTLY. The removeView/removeAllViews interception lanes exist at both guest and dexrt levels — so the regeneration must not be going through them: androidx ActionMenuPresenter reuses/replaces mMenuView through a path that either (a) re-attaches the new ActionMenuView into the old one because the old never got removed from the toolbar, or (b) the menu re-inflation lane itself creates duplicates via the size-gated reinflate (cont.1305 era). NEXT: reproduce the doubly-nested structure in a fresh TREEDBG and check whether it still exists post-fragment-fix — if yes, trace the exact addView call chain (ViewGroup.addView interception census printing parent+child classes) to find who nests menuview-inside-menuview. All banked, pushed, 647+31 green.
-
-cont.1433 (2026-12-11): kpfn315 offline nesting census — ZERO menuview-inside-menuview instances (129 ActionMenuView node mentions across generations but no nesting): the doubly-nested duplicate structure healed with the fragment cascade fix, killing the duplicate-overlap tint theory too. REVISED VARIANCE THEORY (strongest remaining): the pencil bitmap CONTENT itself differs across runs — vector fillColor references (?attr/colorControlNormal family) resolve AT RASTER TIME against whatever theme layer is active; the raster cache key (resid,theme,pkg) is correct-per-key but different generations rasterize under different theme states — some runs bind the dark-resolved raster, some the white — real Android pins themes per-inflation-context, so the variance is ovelo's theme-layer timing at rasterization. NEXT CONCRETE: instrument render_vector fill resolution for the pencil/key resids with an env-gated print of (resid, theme_id, resolved_fill) — two probes, diff the resolved fill values and theme ids across runs — decides whether fill resolution varies and which theme state is wrong. All banked, pushed, 647+31 green.
-
 cont.1434 (2026-12-11): determinism precision-measured. (1) rasterdbg probe (kpfn322): all 177 rasterizations happen under ONE theme (0x7f120153) — theme state does not fragment at raster time within a run; the raster-theme-variance theory weakens. (2) Full-screenshot pixel diff across the kpdet 3-run determinism series: rendering is 99%+ deterministic — diffs are 1250-1710 px (0%) tightly bounded to bbox x59-268 y86-227 — the toolbar-icon + header-icon zone ONLY. The nondeterminism is confined to icon glyph rendering in the toolbar/header, not a global ordering problem. This also means the earlier pencil-pixel census was partly measuring position/content of WHICH glyph, not pure tint. NEXT CONCRETE: crop-compare the diff zone across the three runs side by side — identify exactly which glyph slot varies (pencil/nav/back/key) and whether the variance is glyph-identity (which generation's icon survives) or color-of-same-glyph — the fix diverges completely: glyph-identity variance = generation selection ordering; color variance = the raster fill resolution chain. The crops answer it in one look. All banked, pushed, 647+31 green.
 
 ## cont.1369 BIG FISH — custom font pipeline missing entirely (quantified)
@@ -17761,3 +17953,8 @@ windows and view-marked receivers only — dex ArrayAdapter subclasses never mat
 inherited ArrayAdapter.getContext (AOSP: the constructor's context, never null) stub-shelled.
 New adapter-family arm answers P_ARRAYADAPTER_CONTEXT (constructor-recorded) with context/
 stub fallbacks. Probe: stubs 36->0, zero uncaught, 647 tests pass.
+cont.1435 (2026-12-11): DECISIVE crop comparison (docs/evidence/determinism-zone-crops-kpdet.png — three identical runs stacked): the toolbar-icon variance is GLYPH-IDENTITY variance, not tint-of-same-glyph — run1 shows back-arrow+stub, run2 shows back-arrow + a KEY-shaped black glyph, run3 shows TWO WHITE CLIPBOARD icons and no back-arrow/pencil at all. These are different MENU STATES from different moments in the run (navigation/edit-state transitions regenerate menu content); the paint shows whichever generation of menu content survives — timing decides. TWO consequences: (a) the generation-survival problem in the MENU domain is the root of nondeterminism — superseded menu-state item views must not survive into the final paint; the cont.1430 pruning covers nodes leaving the dex tree, so these survivors must still be IN the dex tree — the menu re-inflation lane (size-gated, cont.1305) or the presenter re-bind never removes superseded items dex-side; (b) the black key glyph partial demystification — there IS a literal key-shaped icon in the toolbar slot in run2 rendering BLACK (ic_key family fill/tint resolution failure — separate lane, cont.1396-1431) — but note it appears in a slot where run1/run3 show DIFFERENT icons, so which-icon-should-be-there is itself generation-dependent. NEXT CONCRETE: census the LIVE-tree ActionMenuItemView population in a final-state TREEDBG — count how many distinct item-view generations coexist in the final dump and check their menu-item ids — if multiple generations coexist dex-side, the defect is menu-content replacement never removing old items (presenter lane); if only one exists dex-side yet many paint, the defect is host-side survival. All banked, pushed, 647+31 green.
+
+cont.1436 (2026-12-12): offline census of kpfn315 answers the cont.1435 question decisively — MULTIPLE menu generations coexist IN THE DEX TREE: 13 distinct item-view handles; early-generation h15176/h15211 are FRAMED in 28/30 dump passes (laid out while their screen was alive and never unframed/removed), while current-generation h16842522/898/846 are framed only in the last 5 passes. Both populations paint at overlapping toolbar positions all run long — composite order decides the visible glyph — the nondeterminism mechanism fully explained. ROOT DEFECT RESTATED: superseded screens' view subtrees never leave the dex tree on navigation — the view replacement lane (setContentView/fragment view swap) does not detach the old content. Since they remain dex-live, neither the cont.1430 host pruning (covers only dex-tree leavers) nor visibility culling helps. NEXT CONCRETE: pick the navigation boundary — census view_tree_detach calls when the entry screen appears: the fragment transaction replacing the group-list content with the entry content should detach the old fragment's view hierarchy; verify whether dex-side replace() runs and whether the detach propagation covers the whole subtree. The fix likely belongs in the fragment view-replacement interception or in view_tree_detached bookkeeping. All banked, pushed, 647+31 green.
+
+cont.1437 (2026-12-12): VTDBG probe (kpfn323) — DECISIVE: ActionMenuItemView census is 9 attaches / **ZERO detaches** the entire run; menuview/toolbar detaches nearly zero (3/2). The only detaches firing are RecyclerView row recycling (LinearLayout 177, NavigationMenuItemView 41). Menu item views never leave their menuview dex-side. CROSS-RUN HANDLE WARNING: handles are per-run — h15176 in kpfn315 ≠ kpfn323 — comparisons must be within-run only. ROOT DEFECT CONFIRMED as the fragment view-destruction lane: in real Android, replacing a fragment destroys the old fragment's VIEW (onDestroyView → the view hierarchy detaches from the container) even though the fragment instance survives on the back stack. The ovelo cascade evidence chain: performDestroyView never executing (or executing without view removal propagating) → old screen hierarchies stay dex-live and framed → multi-generation overpaint → nondeterministic composite order. NEXT CONCRETE: extend the FRAGDBG lifecycle filter with performDestroyView/performDestroy/onDestroyView and count invocations per run — if zero, the fragment state machine never reaches destruction because earlier lifecycle steps silently fail (the dispatch lane); if nonzero yet the hierarchy stays live, the view-removal propagation inside performDestroyView's dex chain is broken — the two fixes diverge completely. All banked, pushed, 647+31 green.

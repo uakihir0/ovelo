@@ -941,6 +941,13 @@ pub struct DexViewInfo {
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
+    /// The view's background is explicitly owned — a drawable object,
+    /// a resource reference, an XML attribute or a style item — even
+    /// when it resolves to no plain color (ripples, selectors, themed
+    /// attr references). The host must not paint legacy default chrome
+    /// over explicitly-owned backgrounds: a borderless-ripple button is
+    /// transparent at rest by contract (calculator pad, cont.5502).
+    pub bg_specified: bool,
     /// Button corner radius px; `-1` means half-height (stadium), the M3
     /// shapeAppearance cornerSize fraction encoding.
     pub corner_radius: i32,
@@ -3227,6 +3234,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             };
         }
     }
+    if crate::dbg_flag("OVELO_TCOLORDBG") && pseudo_get(vm, h, P_TCOLOR).is_some() {
+        static NP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if NP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+            eprintln!(
+                "[tcolordbg] h{h} {desc} P_TCOLOR direct={:?}",
+                pseudo_get(vm, h, P_TCOLOR)
+            );
+        }
+    }
     let text_size = match pseudo_get(vm, h, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
@@ -3240,22 +3256,36 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
         Some(V::I32(c)) => Some(c),
         Some(v) => color_v(vm, v),
-        _ => attr_find(vm, h, "textColor")
-            .and_then(|v| color_v(vm, v))
-            .or_else(|| match attr_find(vm, h, "style") {
-                Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
-                _ => None,
-            })
-            .or_else(|| {
-                themed_widget_style_in(vm, &desc, view_theme(vm, h))
-                    .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
-            })
-            // TextView's default style takes its normal color from the
-            // theme when XML/runtime didn't set one. Legacy themes can
-            // override `android:textColor` directly; textColorPrimary is
-            // the Material-era fallback.
-            .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
-            .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
+        _ => {
+            let resolved = attr_find(vm, h, "textColor")
+                .and_then(|v| color_v(vm, v))
+                .or_else(|| match attr_find(vm, h, "style") {
+                    Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
+                    _ => None,
+                })
+                .or_else(|| {
+                    themed_widget_style_in(vm, &desc, view_theme(vm, h))
+                        .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
+                })
+                // TextView's default style takes its normal color from the
+                // theme when XML/runtime didn't set one. Legacy themes can
+                // override `android:textColor` directly; textColorPrimary is
+                // the Material-era fallback.
+                .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
+                .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
+            if crate::dbg_flag("OVELO_TCOLORDBG") {
+                static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
+                    let xml = attr_find(vm, h, "textColor").map(|v| format!("{v:?}")).unwrap_or("-".into());
+                    let sty = attr_find(vm, h, "style").map(|v| format!("{v:?}")).unwrap_or("-".into());
+                    eprintln!(
+                        "[tcolordbg] h{h} {desc} resolved={:08x?} xmlattr={xml} style={sty}",
+                        resolved.map(|c| c as u32)
+                    );
+                }
+            }
+            resolved
+        }
     };
     let bgdbg = crate::dbg_flag("OVELO_BGDBG")
         && std::env::var("OVELO_BGDBG")
@@ -3301,6 +3331,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         Some(V::I32(style)) if style > 0 => {
                             if bgdbg {
                                 eprintln!("[bgdbg] h{h} {desc} xmlstyle arm style={style:#x}");
+                                if let Some(r) = vm.apk_res.as_ref() {
+                                    let ev = r.style_item(style as u32, 0x0101_00d4);
+                                    let evd = ev.map(|e| format!("type={:#x} data={:#x}", e.data_type, e.data));
+                                    let nm = r.resource_name(style as u32).unwrap_or("-".into());
+                                    let tgt = ev.and_then(|e| {
+                                        if e.data_type == 0x01 || e.data_type == 0x03 {
+                                            r.resource_name(e.data)
+                                        } else { None }
+                                    }).unwrap_or("-".into());
+                                    eprintln!("[bgdbg]   style {nm} bg-attr={evd:?} target={tgt}");
+                                }
                             }
                             style_attr_color(vm, style as u32, 0x0101_00d4)
                                 .or_else(|| {
@@ -3730,6 +3771,34 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             }
         }
     }
+    // Ripple/selectable-item backgrounds are transparent at rest by
+    // contract — the host must not paint legacy chrome beneath them.
+    // Anything else (legacy 9-patch button faces, shapes, colors) keeps
+    // the chrome fallback: those faces ARE the visible chrome. The
+    // detection keys on the selectable-item attr references the styles/
+    // XML actually use — direct, or one level through the style item.
+    let selectable_bg = {
+        let item_is_selectable = |ev: &ovelo_apk::arsc::EntryValue| {
+            // ?attr/selectableItemBackground(+Borderless) attribute
+            // references, or a drawable resource path naming ripple/
+            // selectable-item machinery.
+            matches!(ev.data_type, 0x02 if ev.data == 0x0101_045c || ev.data == 0x0101_030e)
+        };
+        let xml_hit = attr_find(vm, h, "background")
+            .map(|v| matches!(v, V::I32(id) if id == 0x0101_045c as i32 || id == 0x0101_030e as i32))
+            .unwrap_or(false);
+        xml_hit
+            || match attr_find(vm, h, "style") {
+                Some(V::I32(style)) if style > 0 => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
+                    .is_some_and(item_is_selectable),
+                _ => false,
+            }
+    };
+    let bg_specified = selectable_bg
+        && !bg_color.is_some();
     Some(DexViewInfo {
         desc,
         is_group,
@@ -3738,6 +3807,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         bg_color,
+        bg_specified,
         corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
         bg_image: {

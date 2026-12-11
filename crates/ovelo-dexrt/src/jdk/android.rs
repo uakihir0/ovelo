@@ -23905,7 +23905,21 @@ fn graphics_call(
             let Some(canvas) = args.get(1).copied() else {
                 return Ok(Some(None));
             };
-            let px = bitmap_pixels(vm, args[0]);
+            // ColorDrawable carries no bitmap by contract — but the
+            // breadth-first wrapper scan walks every reference field of
+            // the object graph and happily surfaces an unrelated bitmap
+            // (the toolbar nav arrow living in a sibling object), which
+            // then stretches across the drawable's full-size background
+            // bounds as diagonal shear streaks (calculator toolbar,
+            // cont.5494). Color draws must take the fill path below.
+            let color_only = match args.first().copied() {
+                Some(V::Ref(dh)) => {
+                    let desc = crate::jdk::class_of(vm, V::Ref(dh));
+                    vm.assignable_desc(&desc, "Landroid/graphics/drawable/ColorDrawable;")
+                }
+                _ => false,
+            };
+            let px = if color_only { None } else { bitmap_pixels(vm, args[0]) };
             if crate::dbg_flag("OVELO_DRAWDBG") {
                 eprintln!(
                     "[drawdbg] {c}.draw px={} canvas_arg={:?}",
@@ -23980,6 +23994,15 @@ fn graphics_call(
                     })
                     .unwrap_or(0);
                 let (l, t, r, b) = rect_edges(vm, rect_h);
+                if crate::dbg_flag("OVELO_DBOUNDS") && r - l > 100 && sw < 100 {
+                    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 5 {
+                        let dd = args.first().map(|a| crate::jdk::class_of(vm, *a)).unwrap_or_default();
+                        eprintln!(
+                            "[dbounds] drawable {dd} rect_h={rect_h} edges={l},{t},{r},{b} src={sw}x{sh}"
+                        );
+                    }
+                }
                 let (x, y, dw, dh) = if r > l && b > t {
                     (l as f32, t as f32, (r - l) as f32, (b - t) as f32)
                 } else {

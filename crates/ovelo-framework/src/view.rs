@@ -93,6 +93,10 @@ pub struct View {
     pub visibility: i32,
     /// `setBackgroundColor` — drawn under `draw` when set.
     pub background: Option<Color>,
+    /// The dex view owns its background explicitly (ripple/selector/
+    /// themed reference) even when it yields no flat color — suppresses
+    /// legacy default chrome in widgets.
+    pub bg_specified: bool,
     /// Shape drawable border `(color, width_px)`.
     pub background_border: Option<(Color, i32)>,
     /// Corner radius px for the background fill — oval/rounded shape
@@ -156,6 +160,7 @@ impl View {
             alpha: 1.0,
             visibility: 0,
             background: None,
+            bg_specified: false,
             background_border: None,
             bg_radius: 0,
             background_image: None,
