@@ -2291,6 +2291,22 @@ impl GuestUi {
             self.dex_kids.remove(&h);
             self.dex_attached.remove(&h);
         }
+        // Orphan culling (cont.1442-1444): bridge-created host widgets
+        // whose backing dex view is parentless — and is neither a window
+        // root nor a popup root — cannot be visible on Android. Scratch
+        // instances (menu item views from regenerated presenter passes)
+        // escape every removal lane yet keep painting through surviving
+        // host group memberships. Fold them into the same sweep.
+        let popup_roots: std::collections::HashSet<u32> =
+            vm.popup_view_roots().into_iter().collect();
+        for (&h, rc) in self.views.iter() {
+            if vm.view_roots.contains(&h) || popup_roots.contains(&h) {
+                continue;
+            }
+            if vm.dbg_view_parent(h) == 0 {
+                pruned.insert(Rc::as_ptr(rc) as usize);
+            }
+        }
         if !pruned.is_empty() {
             let groups: Vec<Rc<RefCell<GuestView>>> = self
                 .dex_views
