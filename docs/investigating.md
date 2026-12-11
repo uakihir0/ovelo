@@ -16916,3 +16916,7 @@ cont.5463 (2026-12-11): Unsupported-type class object PARTIALLY unmasked — `ja
 ## cont.1320 skinbread wave199 346→127 regression-suspect verdict: NOT a regression, compose-rendering lane family
 
 Re-probed twice (uncaught 0, lifecycle completes): current capture is a black canvas with a "SOURCES RENDERING" fragment. The historical best-346 capture itself was already a broken rendering (white canvas, "Licenses" fragment top-left, settings panel clipped at bottom) — both states are malfunctioning frames of the same Compose/GL-hybrid app, and the color-count difference measures which broken frame the wave caught, not a regression delta. Wave199's measurement binary predates the lifecycle-ordering fix, eliminating that change as a cause. Lane handoff: composition-frame/gfx-pipeline family.
+
+## cont.1321 TextClassificationManager shadowed duplicate gate FIXED
+
+86 hits/wave of `setTextClassifier` stubs: two separate `class == TextClassificationManager` gates existed in the android.rs else-if chain — the early one (getTextClassifier/createTextClassificationSession only) shadowed the later one holding setTextClassifier, which was dead code. Merged into the early gate. Another instance of the three-dimensional shadowing trap.
