@@ -21347,3 +21347,28 @@ picker-cancel trampolines.
 org.stendhalgame.client (53010 -> 205): dispatches clean, onResume dex
 completes, window opens — GL game surface content depth (gfx lane);
 timing-sensitive boot, not a semantic crash regression.
+
+## cont.1469 arity formatting corruption — precise behavioral map (amended)
+
+Definitive input-driven measurements (input-script `type` into the
+editor; the result renders live ABOVE the editor):
+- `1+1` (=2) displays `246`
+- `5+5` (=10) displays `1046`
+- `9+8` (=17) displays `1746`
+- `1/2` (=0.5) displays `0465`
+- examples: ln(e^100) (=100) `10046`, sqrt(pi)/0.5! (=2) `246`,
+  e^(i×pi) (=-1) `45146`
+Unified pattern: correct digits are present and correct; the constant
+garbage `46` appears at the position where the fractional part begins —
+appended at end for integers (`246` = `2`+`46`), infix before correct
+fraction digits for fractions (`0465` = `0`+`46`+`5`). The decimal point
+never renders in results (renders fine elsewhere — examples show `0.5!`
+with a visible dot). Arithmetic primitives are host-exact and 1+1=2 is
+trivially exact in fp — this is a FORMATTING corruption, not evaluation.
+The constant `46` across values AND across separate boots rules out
+random buffer residue; a deterministic-length/off-by-N bug in the
+library's digit-buffer handling (shared scratch char array, wrong
+length/offset semantics in some string/array primitive the formatter
+uses) is the prime suspect. Runtime DecimalFormat unit tests pass.
+Needs an in-process harness driving the obfuscated evaluator directly —
+deferred; catalog harvest priority.
