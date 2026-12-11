@@ -22571,3 +22571,31 @@ loses continuation exactly the way cont.932-933 observe. Both flagship leaves
 may share the fragment-machinery root. Also: the bottom-sheet freeze and the
 AnkiDroid wiring leaf are the same family — dex-internal machinery depending
 on lifecycle ordering that some host-interop seam disturbs.
+
+## cont.939 — the cascade decoded further: performAttach itself dies at +0012 with an NPE — underinitialization hypothesis (2026-12-11)
+
+Re-reading the full time-ordered throw cascade from the wiring probe log:
+the FIRST fragment-machinery failure is inside `performAttach` itself —
+`NullPointerException: iget Lp73;.o @000b in m;.a()V`, thrown at
+`performAttach+0012` — a very early pc, consistent with touching constructor-
+initialized instance state that is null. performAttach therefore NEVER
+COMPLETES: the child fragment manager's attachController never runs (hence
+`FragmentManager has not been attached to a host` in performStart/Resume),
+and the lifecycle proceeds in a degraded state machine that still reaches
+performCreateView/onViewCreated because androidx's moveToExpectedState swallows
+forward. Second primary failure: `performCreate/onCreate` NPEs at +0014 with
+`iput x;.t` on a null object — again constructor-initialized state accessed as
+null. UNIFYING HYPOTHESIS: the fragment object is UNDERINITIALIZED — its
+constructor either never ran or never completed, leaving instance fields
+(mOnPreAttachedListeners, mChildFragmentManager, whatever x/p73 are) null —
+both NPEs are first-touch-of-constructor-state failures at early pcs. The
+mFragmentManager paradox (non-null during attach per androidx source ordering,
+null at getBinding) remains formally open — candidate resolutions: (a) the
+getBinding access happens on a second fragment instance (inflation creates
+one, the lifecycle machinery another — identity split, same family the lane
+is hunting in the view tree), or (b) addFragment's assignment never executes
+because the state manager aborts mid-attach before makeActive. DECISIVE
+POST-GATES PROBE: METHDBG on the fragment constructor + addFragment +
+performAttach with handle capture — does `SetupCollectionFragment;.<init>`
+run and complete, does addFragment fire, and are the receivers of
+performAttach/onViewCreated/getBinding the same handle.
