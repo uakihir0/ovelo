@@ -17607,6 +17607,8 @@ LinkMovementMethod users (clickable spans) couldn't round-trip their own state. 
 per-view (exact object returned). yacguide verifies clean. Skip-notes: MenuItem.setIconTintList
 and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hits).
 
+cont.1423 (2026-12-11): post-cascade re-verification (kpfn315, TREEDBG census): frameless visible-node count in the live tree is now **ZERO** — the frame-propagation defect healed itself once fragments complete their lifecycles, confirming the unified theory (fragments breaking → views never laid out → frameless nodes). Toolbar structure now healthy: ActionMenuView frame=(183,0,360,56), two ActionMenuItemViews measuring at 67/46px with the pencil icon rendering in-toolbar, back arrow correct. Remaining visible defects ranked: (1) collapsing-toolbar title duplication — "NestedEntry" shows both in the toolbar AND large in the expanded header; real KeePassDX hides the toolbar title while expanded — the OnOffsetChanged/scrim-title lane (kicker item); (2) "Save data" text item in the toolbar — menu item rendering as text, icon either unbound or text-only semantics wrong; (3) the key glyph inside the entry icon circle — circle now solid orange, glyph invisible (black-on-dark or unpainted — the cont.1396-1401 lanes still open); (4) overflow glyph paints but position audit pending. Evidence: docs/evidence/keepassdx-entry-postcascade-kpfn315.png. NOTE the navigation-drawer items ("Save a copy t...") in the treedbg dump are offscreen-drawer content, not defects. All banked, pushed, 647+1 green.
+
 ## cont.1357 recorder.lite regression-suspect verdict — navigation lane, not this window
 The 538->134 degradation is a NavHostFragment null receiver in onCreate — androidx
 Navigation/fragment-lifecycle lane territory, uncontaminated by this window's leaf fixes.
@@ -17621,3 +17623,4 @@ disabled state (SSO availability gating — the runtime lacks the sso backend) v
 state selection resolving the wrong state entry. (b) button clips at the window's right edge —
 measurement lane-adjacent. Next step when picked up: dump the xml enabled value and the tint
 state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
+
