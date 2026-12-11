@@ -20925,3 +20925,23 @@ Full ButterKnife message: view web_view exists but "was of the wrong
 type" (ClassCastException) — inflation mints a non-WebView-typed object
 for the WebView tag. Inflation-depth / lane territory, not a missing
 view.
+
+## cont.1453 arity regression — equality and insertion exonerated, ordering prime suspect
+
+Deep trace evidence (three instrumented probes):
+- z2/q keys carry dex equals (name String.equals + arity int) and
+  hashCode (name.hashCode+arity) — both straightforward dex bodies.
+- Registration RUNS: 45 distinct-key puts via z2/r.a; the table is a
+  canonicalization map key->key (put regs [0,5,5]).
+- `ln` IS constructed as a key and hashed — insertion happened.
+- Lookup uses a shared mutated prototype h138: get#1 HIT (Ref(662) — a
+  canonical key, proving content-equality lookup works in the runtime),
+  get#2 for ln MISSED with the identical instance moments later.
+- Conclusion: equality resolution and insertion both work — the miss is
+  an ORDERING problem. Suspect: clinit/compilation ordering — z2/r's
+  clinit builds keys in a byte-array-driven compression loop while
+  definition compilation (log10 referencing ln) interleaves. On Android
+  ln is canonicalized before log10 compiles; in the current runtime the
+  compile runs ahead. This matches the wave248-256 regression window
+  (lanes touched clinit/init-ordering semantics). Bisect remains the
+  decisive step; all static evidence now collected here.
