@@ -1,0 +1,24 @@
+corewala.gemini.buran 323
+com.anysoftkeyboard.languagepack.ukrainian 447
+horse.amazin.my.stratum0.statuswidget 265
+org.t2.synconwifi 271
+org.glpi.inventory.agent 417 wizard-unlocked
+com.sleeptimer 465 wizard-unlocked
+org.osservatorionessuno.bugbane.beta 218
+felixwiemuth.simplereminder 413
+com.tripperdee.salmontracker 1402
+v4lpt.vpt.i018.vpc 1061
+org.ucam.ssb22.pinyinfdroid 548
+duress.ultimate 221
+codes.swee.diceapp 262
+com.simpledecredwidget 263
+dev.melonpan.kotori 268
+com.debojit.wallapp 31251
+org.wentura.getflow 584
+com.stoutner.privacycell 266
+com.jvillalba.apod.md 436
+protect.rentalcalc 562
+org.quicksc0p3r.simplecounter 213
+se.arctosoft.vault 353
+org.shano.assistral 250
+com.reteclock 296
