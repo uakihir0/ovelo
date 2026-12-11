@@ -4801,7 +4801,7 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         ("Landroid/os/Build;", "MANUFACTURER" | "BRAND") => return Some(jstr(vm, "ovelo")),
         (
             "Landroid/os/Build;",
-            "FINGERPRINT" | "HOST" | "TAGS" | "TYPE" | "BOOTLOADER" | "RADIO" | "SERIAL"
+            "FINGERPRINT" | "HOST" | "USER" | "TAGS" | "TYPE" | "BOOTLOADER" | "RADIO" | "SERIAL"
             | "SOC_MANUFACTURER" | "SOC_MODEL" | "ODM_SKU" | "SKU",
         ) => return Some(jstr(vm, "ovelo")),
         (

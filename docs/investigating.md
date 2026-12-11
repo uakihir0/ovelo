@@ -17331,8 +17331,14 @@ kinds + text/bitmap positions) — one boot answers whether the group
 ops duplicate the item contents. File: widget.rs:377 paintdbg already
 prints count; extend to detail.
 
+
+## cont.1350 Build.USER missing from builtin statics — fixed; ir_remote chrome renders
+Build.USER was absent from the builtin static table (HOST/TYPE/etc were all covered — USER
+is a rarely-read sibling). ir_remote's isCyanogen read it and died on toLowerCase(null).
+Chain advanced past it into the drawer setup (null-activity findViewById — fragment/decor
+lane-adjacent). Also this window: NotFoundException messages now carry the queried id
+(format 0x…) — every future resource-resolution investigation gets the key evidence free.
 cont.1399 (2026-12-11): refinement on the colorContainer passthrough — the resolution happens IN DEX (MaterialColors is not a host lane; the class runs its own bytecode using TypedArray/resolveAttribute), so the raw attr reaches the filter because a ta/resolve lane hands the attr id back as if it were the value. The dead-end repair lane at android.rs:22328 (cont.1323) already resolves 0x01/0x02 chains through framework_attr_color/framework_color — VERIFY NEXT whether the surviving 0x7f040103 case even passes through that lane: the attr is an APK attr (0x7f04xxxx), not framework — theme_attr_entry for it finds no binding anywhere (Material3 attr the libre theme may not define) — the chain then terminates and the lane must signal UNRESOLVED so the dex fallback logic engages — check what the lane returns in that case: if it returns the raw id with data_type intact, MaterialColors' `type == TYPE_INT_COLOR` checks would fail faithfully and the fallback engages — in which case the poison is elsewhere (maybe resolution succeeds partially through a wrong parent). Decisive cheap experiment: offline — open the apk in a test, run theme_attr_entry/theme_item resolution for 0x7f040103 under the KeePassDX activity theme and print the outcome (extend overflow_style_chain_probe pattern). Whatever it yields is the answer — no probe needed. All else banked, pushed, green.
-||||||| 87767edc
 
 ## cont.5490 — compound measure+draw completed; calculator regression flagged
 
@@ -17378,7 +17384,6 @@ family — the oscillation/frame-consistency endgame remains open.
 cont.1400 (2026-12-11): offline audit BREAKTHROUGH — colorContainer resolution machinery is HEALTHY: 17 ThemeOverlay.Material3 styles bind it, mostly as TYPE_ATTRIBUTE hops to colorPrimary/colorSurface/colorSecondaryContainer (resolvable). The 0x0106000d mystery SOLVED: ThemeOverlay.Material3.Button.IconButton (0x7f120318) binds colorContainer as TYPE_REFERENCE to framework color 0x0106000d — the dynamic system tonal palette family (system_accent*, API 31+). Resolution reaches the binding correctly then fails only at the final framework-color dereference — framework_color(0x0106000d) is missing. THE FIX (next window, ordered): (1) implement framework color entries for the system_accent/system_neutral family — verification sources since inventing is forbidden: (a) AOSP public.xml + colors — NOTE both googlesource and aosp-mirror fetches FAILED this window (network/rate-limit — retry next window), (b) ALTERNATIVE better: material3 library ships static fallback palette values in non-v31 resource variants INSIDE the apk — the correct resolution on real pre-dynamic devices uses those; check whether KeePassDX applies dynamic colors at all (it doesn't unless theme overlays applied — most likely the static fallbacks are what real Android would use here too); (2) simpler immediate correct step: for TYPE_REFERENCE targets in the 0x0106xxxx framework color range that we cannot verify, resolution should return UNRESOLVED (so dex fallbacks engage) rather than passing the raw id through as a color int — even that single semantic fix turns near-black glyphs into correct fallback colors — implement as: in the colorfilter/drawable color lanes, treat unresolved framework color refs as absent; then let the MaterialColors fallback path deliver its default. Cheapest probe-free verification: cfnew census re-run — 0106000d should vanish. All banked, pushed, 645+31 green.
 
 cont.1401 (2026-12-11): framework color dereference VERIFIED — cfnew census kpfn302: `argb=00000000 raw=I32(17170445)` ×9 — the raw 0x0106000d (=@android:color/transparent) now resolves to transparent; the transparent tint is a faithful no-op. 646 tests green. KEY GLYPH STILL DARK though — so the blackening was NOT the 0106000d lane: remaining suspects (a) 0x7f040103 half-alpha-black passthrough (still live ×1 in kpfn301 census — the colorContainer attr-resolution-failure lane per cont.1399), (b) the 87 zero-value filters — theme resolution yielding literal 0 — census WHICH attrs produce those (instrument the zero-value constructions with a caller/describe-method print), (c) a different draw lane entirely. NEW VISUAL ARTIFACT in kpfn302 (evidence committed): THREE WHITE CIRCLES in a vertical column at x~128 below the toolbar — plus back arrow returned and ⋮ still correct at far right. The circles look like white-flood menu glyphs painting at wrong offsets — the orphan/dead-generation lane (kicker items 1-2) — census their handles next probe: are they the ⋮ raster (white dots) blitted at x0-ish positions by dead-generation host widgets? The timing correlation with the overflow glyph now having CONTENT (previously nobmp) suggests the orphan lane always painted at those positions but had nothing to show until now — fixing item 2 (cull dead-generation host widgets) becomes urgent: re-read the cont.1357-1359 analysis — the doubly-nested MenuView sub-tree with unconditional overlay-root compositing — the cull: overlay-root compositing must skip widgets whose dex mirror node is dead-generation — the vt generation stamping infrastructure exists (OVELO_VTDBG census) — implement the generation check at composite time. All banked, pushed, green.
-||||||| 8695df88
 
 
 ## cont.5491 — calculator "tearing" root-caused: stretched nav-arrow, not stride
@@ -17420,3 +17425,17 @@ stable streaks (calculator title bar may host a nav/up affordance that
 notes' main screen lacks). Both lanes now have precise reproducers.
 
 cont.1402 (2026-12-11): white-circle orphan CONFIRMED — kpfn303 treedbg census: ZERO live dex-tree nodes at the circle positions (logical x60-130 y60-110) — the glyphs paint without any corresponding live node: dead-generation/overlay artifacts confirmed, not live-tree layout. Culling implementation notes gathered: (a) guest.rs:2185 overlay lane uses popup_view_roots() UNFILTERED — the owner-filtered variant popup_view_roots_for(activity) exists and should be used — but note this lane only runs when guest_content_set; (b) the orphan compositing more likely rides the normal materialize lane's widget reuse — widgets keyed by dead dex handles persist in self.dex_views — the cleanup loop at guest.rs:2225 (overlay_dex_handles.difference) only covers overlay handles, not the main tree — CHECK: does the main materialize lane prune host widgets whose dex handles vanish from the live tree? If materialize_dex reuses cached widgets by handle and never drops the dead ones, dead-generation sub-trees composite forever — the cull: after materializing, walk self.dex_views and drop entries not reachable in the current dex_live set (the same pattern as the overlay cleanup). NEXT WINDOW: implement reachability-based pruning for the main tree mirroring the overlay cleanup, verify circles gone in screenshot, commit evidence. All banked, pushed, 646+31 green.
+||||||| 06984367
+
+
+## cont.1351 HttpsURLConnection minting — fixed; nextcloudservices fully renders
+URL.openConnection minted plain HttpURLConnection even for https: URLs, killing the
+universal `(HttpsURLConnection) url.openConnection()` cast idiom (2 census hits:
+nextcloudservices, ieftsched/currencies/cratesio in earlier waves). Type-table edges
+existed; only the mint type was wrong. Method dispatch was already correct via
+desc_is_a. Verification: com.polar.nextcloudservices renders the full settings screen
+(login/connection/service/polling sections) with zero uncaught crashes — previously
+dead in onCreate at the cast. Evidence: docs/app-screenshots/com.polar.nextcloudservices-2026-12-11-httpsurlconnection-fix.png
+
+## cont.1350 (restate) wave214: ever-rendered 2083, no regressions.
+
