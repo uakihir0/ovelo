@@ -19100,3 +19100,11 @@ NEXT EXACT STEPS: (1) offline pin the libra FAB style chain values
 implement the arm in the bg chain after the xmlstyle arm; (3) verify FAB
 circle paints + regression sweep on material apps (keepass FAB green
 pencil must stay). Banked; 659 green; pushed; context critical.
+||||||| e3c890f48
+
+## cont.1428 ImageReader empty-queue contract
+
+newInstance/getSurface succeed so camera capture pipelines set up
+cleanly; acquire* answer null — AOSP's exact response for an empty
+queue, which is the honest permanent state on a host with no camera
+producer. cofi: ImageReader stub storm 36→0.
