@@ -7485,7 +7485,7 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(old)
         }
-        "putObject" | "putObjectVolatile" => {
+        "putObject" | "putObjectVolatile" | "putOrderedObject" => {
             if let Some((o, k)) = unsafe_key(args) {
                 let v = args.get(3).copied().unwrap_or(V::Ref(0));
                 if crate::dbg_flag("OVELO_TRACE_FIELD") {
@@ -7567,7 +7567,7 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(old)
         }
         "putInt" | "putIntVolatile" | "putLong" | "putLongVolatile" | "putByte"
-        | "putByteVolatile" => {
+        | "putByteVolatile" | "putOrderedInt" | "putOrderedLong" => {
             if let Some((o, k)) = unsafe_key(args) {
                 let width = if name.contains("Long") {
                     8
