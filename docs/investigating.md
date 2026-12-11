@@ -20581,7 +20581,6 @@ If the latter: suspect lanes — the kid_handles re-wrap lane inserting
 without removing, or a host-backed tree where a dex child was inserted
 into BOTH the bridged parent and the materialized parent. Raw probe
 logs: /tmp/libimg6.log. 664 green; all pushed; context exhausted.
-||||||| da2664d3d
 
 ## cont.1446 timetracker regression-suspect verdict — ButterKnife view-lookup chain
 
@@ -20665,7 +20664,6 @@ shapeAppearance → cornerSize chain offline (like
 libra_fab_selector_chain_resolves), find which link is absent, seed it.
 Low priority — the visibility defect (the actual kicker item) is fixed;
 shape fidelity is cosmetic. Banked; pushed.
-||||||| 35d7da0c5
 
 ## cont.1448 NetworkInterface.getInterfaceAddresses implemented
 
@@ -20676,6 +20674,17 @@ ifaddrs overlays broadcast onto ifa_dstaddr, valid only when IFF_BROADCAST
 is set — implemented accordingly. In-process unit test exercises the
 unsafe enumeration (667 tests passing). Apps in the kdeconnect/ftp/dlna
 local-discovery families unblock.
+
+## cont.1449 gobandroid kodein creator-null chain — evidence, deferred
+
+App.onCreate dies in kodein module setup: CSingleton.<init> null-check
+fires on parameter `creator` — the Function1 argument is null at the
+invoke site. Dex flow: the creator comes from `sget-object` of a kotlin
+synthetic lambda INSTANCE static rather than a fresh new-instance, so
+either the synthetic class <clinit> never ran or static-field init for
+inlined-lambda singletons is broken in this shape. TypeToken.b() (the
+Type arg) is not implicated. Deep kotlin-inline semantics — recorded,
+deferred; affects kodein-family apps (small catalog minority).
 
 ## cont.1569 — RPN measure: spec chain healthy — collapse is in desired-width estimation
 
