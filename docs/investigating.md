@@ -18754,3 +18754,8 @@ KeyguardManager.isKeyguardSecure/isDeviceSecure — exact false: a device
 with no lockscreen is neither locked nor secure. KeyChain.isBoundKeyAlgorithm
 — exact false: the software runtime holds no hardware-bound keys.
 PopupWindow.setTouchInterceptor joins the popup listener beans.
+
+## cont.1421 LocationManager.getAllProviders
+
+Unfiltered variant of the same no-provider query — same honest empty
+list as getProviders.
