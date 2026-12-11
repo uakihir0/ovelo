@@ -22063,3 +22063,19 @@ the TCP read path after the truncated UDP escalation.
 Next step: post-gate probe targeting the post-parse window with
 CORDBG + NETDBG to determine whether the MX child is retry-cycling or
 hard-stuck.
+
+### cont.901 addendum — freeze-point correlation
+
+In two independent probes the post-parse freeze coincides with the
+SAME signature: `[chainwalk-dead] ci=0x2572 name=toString` pairs as
+the final log lines — ci=0x2572 is `Ljava/io/IOException;`. Something
+is stringifying an IOException at the moment all visible activity
+stops, in the MX-lookup failure path (the EOF/dns-failure logging).
+Since the UDP/TCP/connect/read host paths are all structurally
+bounded (verified by reading), the leading remaining shape is a
+dex-level spin inside the exception-reporting path itself: minidns's
+MultipleIoException/message assembly, JUL formatting, or the K-9
+logger's throwable rendering — all running with zero host I/O, which
+matches the total network silence post-parse. The chainwalk dead-end
+itself is normal (framework class), but its position as the last
+visible act in both probes is unlikely to be coincidence.
