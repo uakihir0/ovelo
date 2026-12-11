@@ -142,7 +142,13 @@ impl ViewRootImpl {
             if trav {
                 eprintln!("[trav] draw");
             }
+            if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                eprintln!("[imgdraw] FRAME-START");
+            }
             v.draw(&mut c);
+            if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                eprintln!("[imgdraw] FRAME-END");
+            }
             if trav {
                 eprintln!("[trav] drawn ms={}", trav_t0.elapsed().as_millis());
             }

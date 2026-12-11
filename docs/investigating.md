@@ -19807,6 +19807,46 @@ funnel/impl mismatches in the giant dispatch? The diff both ways
 without gate names are dead code) is a grep-able audit worth doing
 once.
 
+## cont.1565 — drawTextRun arg-position + char-slice correctness; label root narrowed
+
+Continued the switch-label lane (the remaining piece of the fossify
+form, cont.1563): the label IS the compound button's TextView text —
+fossify's layout puts `android:text="@string/all_day"` on a
+match_parent MyMaterialSwitch, and appcompat SwitchCompat.onDraw calls
+super.onDraw (verified in androidx source, line 1316), so TextView's
+label painting is inside the same dex draw pass that successfully
+replays the track/thumb bitmaps. Yet the PAINTDBG probe shows ZERO
+[textop] lines for the entire EventActivity — not even empty-string
+records — and the census counting includes empty strings, so the
+canvas text arm is never reached AT ALL: the failure precedes
+recording, inside the TextView/Layout chain (prime suspect: mLayout
+never created dex-side — Layout construction runs in onMeasure/
+makeNewLayout, and the measurement/Layout chain or the MeasuredText
+dependency — entirely unimplemented in ovelo — is the narrowing
+target). MeasuredText being completely absent from the runtime is
+itself suspicious: modern Layout text drawing routes through it.
+
+Static audit of the text arm surfaced two objective spec violations,
+fixed as hardening even though they cannot create text that never
+arrives: (1) drawTextRun xy positions — every drawTextRun overload
+carries a four-int (index, count, contextIndex, contextCount) prefix,
+so the float pair sits at args (6,7), not the bounded-drawText (4,5)
+that was hardcoded — the context ints were reinterpreted as
+coordinates, scattering any Layout-driven run to noise positions;
+(2) char[] overload slicing — the extraction replayed the whole
+backing array, and the int pair there is (index, count), not
+(start, end). Both fixed by name/arity discrimination. Regression
+surface: fossify form unchanged (switch tint intact — the fix is
+upstream-neutral), 666+1 green.
+
+NEXT EXACT PROBE for the root: METHDBG-filtered boot watching whether
+TextView.onMeasure/makeNewLayout/Layout.<init>/draw execute for the
+switch — or TRACE_THROW on the form now that navigation reliability
+is understood. If mLayout is null because dex measurement skips
+compound custom views, the fix is in the measure dispatch; if Layout
+construction throws inside MeasuredText/StaticLayout deps, that
+dependency chain needs implementation.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -20489,6 +20529,25 @@ each other — is almost certainly cross-app, worth a general invariant
 test. All probes in-tree; 664 green; pushed; context exhausted — the
 next session implements directly from cont.1561-1564 without re-probing.
 
+## cont.1565 — duplication of INSTANCE dead; same instance paints twice per frame
+
+Instance-identity probe: exactly ONE cover instance (ptr 81020f1c8)
+paints — but 14 cover paints vs 7 teal paints: the SAME host view draws
+twice per frame. Same instance + two paints per frame can only mean the
+same Rc is referenced at two positions in the drawn structure (or the
+mounted tree itself is drawn twice per frame — but then teal would
+double too; leaf-draw prints are capped at 60 so they cannot rule this
+in or out). NEXT EXACT PROBE: frame markers — print a counter in
+perform_traversals (imgdraw-gated) plus print in the SharedView mount
+draw entry, then count per-frame: covers-per-frame, teals-per-frame,
+mountdraws-per-frame. One run separates 'tree drawn twice' (mount
+count 2/frame) from 'same Rc at two positions' (mount 1, cover 2).
+If the latter: suspect lanes — the kid_handles re-wrap lane inserting
+without removing, or a host-backed tree where a dex child was inserted
+into BOTH the bridged parent and the materialized parent. Raw probe
+logs: /tmp/libimg6.log. 664 green; all pushed; context exhausted.
+||||||| da2664d3d
+
 ## cont.1446 timetracker regression-suspect verdict — ButterKnife view-lookup chain
 
 de.live.gdev.timetracker 1352 -> 211 reproduces: ButterKnife.createBinding
@@ -20507,3 +20566,53 @@ dispatch reached — the collapse is render-depth/timing (slow-boot family
 or partial rendering), not a crash regression. The colors drop without a
 crash may still reflect a visual regression in the lanes — flagged for
 the lane-facing record rather than attributed.
+
+## cont.1566 — THE TRUE PICTURE: no cover-up at all — alternate frames drop the FAB
+
+Frame-marker probe is perfectly decisive: odd frames paint C,T (cover
+then teal — CORRECT z-order, FAB on top), even frames paint C only —
+the FAB does not draw AT ALL in alternate frames. There is no
+intra-frame cover-after-teal; the apparent cover-up was an artifact of
+frame-boundary-less logs. The captures showed no FAB because the
+presented frame is consistently a FAB-less one (or the flicker
+converges). So the defect is: the FAB drops out of the draw every
+second frame. The draw path is unconditional once reached — the leaf
+draw simply never runs in those frames, meaning the visibility gate
+(`ch.visibility() != 0` in the parent loop, which also returns 4 when
+scale_x/scale_y == 0) excludes it. Material FABs scale-animate on
+entrance — the prime suspect is a scale/visibility value FLAPPING
+between frames: dex animator state alternating as the pump syncs it, or
+the sync reading mid-animation values on alternating pumps. NEXT EXACT
+PROBE (final, one run): extend the imgdraw leaf print with scale_x/
+scale_y and print it UNcapped but only for the FAB-sized view — or
+print in the parent-loop skip branch (the existing skip print at
+widget.rs:434 area already fires with measured/dexframe — enable and
+watch whether the FAB appears there in the C-only frames with vis!=0 or
+scale 0). The fix then depends on which field flaps: sync ordering or
+animator completion semantics. This is a complete root-cause chain —
+every layer verified or exonerated with dedicated probes, all
+instrumentation committed (env-gated). 664 green; pushed; context
+exhausted — next session runs the one probe and implements directly.
+
+## cont.1567 — FIXED: libra FAB paints — root cause was extraction flapping, not z-order
+
+The final probe chain (cont.1554-1566) falsified every z-order
+hypothesis and isolated the true mechanism: the bridged-view pump sync
+lane wrote `v.background = color` unconditionally, so when the
+P_DRAW_COLOR mining lane oscillated (its input draw state itself
+depends on the painted bg — a feedback loop), a None overwrite hit on
+alternate pumps and the FAB's fill vanished every second frame (leaf bg
+sequence B|N|B|N before the fix). The z-order was correct all along —
+h1105 is the FAB's ancestor and paints before it properly. Fix: the
+sync lane now treats a failed extraction as absence of evidence —
+positive-only writes, mirroring the dex_views lane which already
+guarded with `if color.is_some()`. Verified end-to-end: leaf bg
+sequence now B|B|B|B every frame and 338 teal pixels in the capture
+(before: zero) — evidence docs/evidence/libra-fab-{before,after}-
+cont1567.png. The defect class — oscillating extraction overwriting
+established state — is cross-app; any lane that rewrites synced visual
+state from fallible mining must be positive-only. Regression coverage:
+the alternation is timing-dependent and lives in the interactive pump —
+pinned by the evidence artifacts and the libra compat row; a unit test
+of the pump lane requires a VM harness that does not exist yet (noted
+as harness debt). compat.md updated. 664 green; pushed.

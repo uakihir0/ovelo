@@ -2596,9 +2596,16 @@ impl GuestUi {
                 }
                 let mut g = rc.borrow_mut();
                 let v = g.view_mut();
-                if v.background != color {
-                    v.background = color;
-                    v.invalidate();
+                // A failed extraction is absence of evidence, not of
+                // background: the mining lane depends on draw state that
+                // itself depends on the painted bg, so it oscillates
+                // Some/None across pumps — writing the None back hid the
+                // view's fill on alternate frames (libra FAB, cont.1566).
+                if let Some(c) = color {
+                    if v.background != Some(c) {
+                        v.background = Some(c);
+                        v.invalidate();
+                    }
                 }
             }
             // Visibility sync: VM-internal writers

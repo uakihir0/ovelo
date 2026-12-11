@@ -116,6 +116,12 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
         }
     }
     if let Some(bg) = view.background {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() {
+            let c = bg;
+            if c.r == 245 && c.g == 245 && c.b == 245 && s.w > 100 && s.h > 100 {
+                eprintln!("[imgdraw] COVER inst={:x} at={},{} {}x{}", view as *const View as usize, view.left, view.top, s.w, s.h);
+            }
+        }
         if view.bg_radius < 0 {
             // stadium/circle: radius half the short edge
             let r = s.w.min(s.h) / 2;
@@ -198,8 +204,9 @@ impl Drawable for View {
     fn draw(&mut self, c: &mut Canvas) {
         if std::env::var_os("OVELO_IMGDRAW").is_some() {
             static N2: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-            if N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
-                eprintln!("[imgdraw] leaf-draw enter at={},{} measured={}x{} image={} vis={} pad={:?} alpha={} bg={:?}", self.left, self.top, self.measured.w, self.measured.h, self.image.is_some(), self.visibility, self.padding, self.alpha, self.background);
+            let fabpos = self.left == 284 && self.measured.w == 56 && self.measured.h == 56;
+            if N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 || fabpos {
+                eprintln!("[imgdraw] leaf-draw enter at={},{} measured={}x{} image={} vis={} pad={:?} alpha={} bg={:?} scale={},{}", self.left, self.top, self.measured.w, self.measured.h, self.image.is_some(), self.visibility, self.padding, self.alpha, self.background, self.scale_x, self.scale_y);
             }
         }
         c.multiply_alpha(self.alpha);

@@ -22335,3 +22335,32 @@ Also verified incidentally: the "Enjoying Tasks?" donation banner's **Maybe late
 ## cont.926 — boot CPU profile reframes the performance endgame; probes are 4-5x over-padded (2026-12-11)
 
 Wall-clock CPU profile of a tasks.org boot (4s sampling): heavy compute only at t=4-12s (100%→68% CPU — the real dex/compose boot burst), then permanently ~2% CPU while the process sits idle. `sample` corroborates: the main thread spends 97% of samples blocked in mach_msg, with dex work in small `about_to_wait` slices. Consequence one: the 120s input-script padding used by every probe was harness superstition — a tapview probe at **t=25s** resolves and detail-navigates cleanly. tasks.org is interactive at ~25s cold. `tools/tasks-detail-verify.sh` re-timed to a 40s tap (90s cap) — validation pass on first run. Consequence two: the boot/interactivity cost is dominated by event-loop pacing and app-side settling, not raw interpreter throughput — the interpreter's intrinsic speed matters for compute bursts (recomposition storms, XML parse, game loops) but boot wall-clock is mostly idle-pacing. Any further boot-time endgame should profile the event-loop wait/pump cadence (winit control-flow mode, choreographer cadence, coroutine delay granularity), not the interpreter loop.
+
+## cont.927 — input-script "stall" resolved: harness semantics, not a runtime leaf (2026-12-11)
+
+The creation-probe input stall (cont.925) is fully explained by input-harness
+semantics, no runtime defect: (1) `tapview` POLLS until its target resolves —
+a probe with `tapview "Maybe later"` at t=40s logged `-> None` 100+ times and
+never advanced because the tasks.org donation banner simply does not exist yet
+at t=40s (it appears later in boot settling). (2) The script clock does not
+start at process launch; commands at absolute script times shift later in wall
+time by the window-ready offset, so tight wait caps can kill the process before
+late commands play out — which is what truncated the creation probe after the
+banner dismissal. Probe-design consequences: tapview targets are safe to
+schedule early (they poll), but wait caps must budget for the clock-start
+offset plus all remaining commands.
+
+## cont.928 — AnkiDroid wiring census: only ONE fragment ever completes lifecycle (2026-12-11)
+
+METHDBG census of the click-relevant lifecycle surface over a full boot
+(`setOnClickListener,onViewCreated,performAttach`):
+
+- `performAttach` fires exactly ONCE — for `com.ichi2.anki.introduction.SetupCollectionFragment` — and `onViewCreated` likewise fires exactly once, for the same fragment. No other fragment ever enters the lifecycle.
+- `setOnClickListener` fires exactly 4 times total, all on obfuscated decor-scale views (`Lqg0` receivers h15442/h15584/h15718/h15852) with the SAME listener object (h15189 `Lb6`) — none on the intro screen's MaterialButtons.
+- The intro screen's MaterialButtons render (hit-testable views exist) yet nothing anywhere in the boot ever registers a listener on them.
+
+The leaf narrows to: whatever dex code is supposed to wire the intro screen
+(fragment or activity) never executes its listener registration, and the
+fragment-lifecycle machinery overall runs for exactly one fragment. Either the
+intro screen is activity-inflated with wiring in an activity method that never
+runs, or its fragment never enters the lifecycle at all (no performAttach).
