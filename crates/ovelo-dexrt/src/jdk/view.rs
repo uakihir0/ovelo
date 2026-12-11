@@ -4266,7 +4266,18 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
         if crate::dbg_flag("OVELO_IMGDBG2") && depth <= 2 {
             eprintln!("[dextint] walk depth{depth} {cd}");
         }
-        if cd.contains("ColorStateList") {
+        // A ColorStateList found inside the vector's own definition
+        // (VPathRenderer fill state) is the drawable's INTRINSIC fill,
+        // not an applied tint — adopting it as a tint double-applies the
+        // fill color and, worse, deeper foreign CSLs (the amber accent
+        // family) win the scan while the correct intrinsic fill is
+        // ignored (KeePassDX key glyph, cont.1480). Track whether the
+        // walk has entered vector internals and skip those hits.
+        let in_vector_internals = cd.contains("VPathRenderer")
+            || cd.contains("VectorDrawableCompat$")
+            || cd.contains("VFullPath")
+            || cd.contains("VClipPath");
+        if cd.contains("ColorStateList") && !in_vector_internals {
             let resolved = super::android::color_state_list_resting_color(vm, h);
             if crate::dbg_flag("OVELO_IMGDBG2") {
                 eprintln!("[dextint] csl h{h} -> {resolved:?}");
@@ -4298,6 +4309,11 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
         }
         match vm.heap.get(h) {
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                // Vector renderer internals carry the drawable's intrinsic
+                // fill state — never tint-relevant; do not traverse them.
+                if in_vector_internals {
+                    continue;
+                }
                 // Deterministic scan order: hashbrown iteration order is
                 // randomly seeded per process, and first-hit-wins BFS
                 // therefore resolved a different tint field on every run —
