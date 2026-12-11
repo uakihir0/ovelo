@@ -5502,6 +5502,19 @@ pub(crate) fn call(
             // within a boot, so a fixed nonzero value satisfies user-keyed
             // caches (KISS app-list indexing).
             "getSerialNumberForUser" => Some(Some(V::I64(10))),
+            // Inverse of the serial mapping above: the single owner
+            // user answers for its own serial; unknown serials are null
+            // per the platform contract. Launchers round-trip user-keyed
+            // cache entries through exactly this pair (Pie Launcher's
+            // indexing chain died here before completing).
+            "getUserForSerialNumber" => {
+                let serial = args.get(1).copied().map(i64v).unwrap_or(-1);
+                if serial == 10 {
+                    Some(Some(host(vm, "Landroid/os/UserHandle;", HostState::Slot(V::I32(0)))))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
             // The runtime's single owner-profile user carries no
             // restrictions — exactly what an unrestricted owner device
