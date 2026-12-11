@@ -23365,3 +23365,30 @@ wedged loop. Same family as joda-time timezone init (baldphone) that
 motivated the 100M default. The real fix is interpreter throughput, not
 the cap. Adds to the evidence that startup-performance is the catalog
 top conversion blocker.
+
+## cont.1663 — pie cast: upstream architecture decoded — the o0s in the menu may be CORRECT
+
+- METHDBG+LISTWATCH sequence correlation: the 8 o0 adds happen
+  immediately inside `q0.b` — the compileMenus-chain method — matching
+  upstream EXACTLY: MenuDefaults.createInitialMenu/fillMenu fills the
+  first-run menu with up to **8** AppIcons (v1.29 source verified —
+  upstream menus are `List<AppIcon>`, so o0 objects in the menu are
+  CORRECT behavior, not contamination).
+- STRONG NEW HYPOTHESIS: u1(ComponentName, int) is **LauncherItemKey**,
+  the MAP KEY type (constructed ~426× per run — key churn), NOT a menu
+  entry type. If so, the cast failure in w1.d() means the serialization
+  path reads a KEYS list and ovelo handed it the VALUES list (or vice
+  versa) — a COLLECTION-SELECTION confusion: `w1.d()` may iterate
+  entrySet/keySet-derived collections where the guest and host disagree
+  about which view object carries which elements. NEXT probes:
+  (a) confirm u1=LauncherItemKey by reading its instance fields —
+  extend METHDBG field trace or read u1.<init> disassembly (does it
+  store the ComponentName + int as fields — a key — or delegate to a
+  menu base); (b) instrument keySet/values/entrySet view creation in
+  the host HashMap lane — print which view object is minted for which
+  backing — a mismatch here is a cross-app defect of the highest order
+  (every dex caller iterating map views). NOTE the 8-fill correlation
+  means the app logic itself is executing CORRECTLY up to the menu
+  build — the failure is purely in the store/serialize collection
+  plumbing.
+
