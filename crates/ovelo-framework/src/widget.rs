@@ -1558,6 +1558,17 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 if dw > 0 && dh > 0 && !pixels.is_empty() {
                     let (x, y) = affine_pt(mat, *x, *y);
                     let sc = affine_scale(mat);
+                    if std::env::var_os("OVELO_STRETCHDBG").is_some()
+                        && *src_w <= 48
+                        && *src_w > 0
+                        && ((dw as f32) * sc) as usize > *src_w as usize * 4
+                    {
+                        eprintln!(
+                            "[stretchreplay] op x={x} y={y} w={w} h={h} src={src_w}x{src_h} affine_sc={sc} final={}x{}",
+                            ((dw as f32) * sc) as i32,
+                            ((dh as f32) * sc) as i32,
+                        );
+                    }
                     c.draw_image(
                         x as i32,
                         y as i32,
