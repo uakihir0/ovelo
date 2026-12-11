@@ -20767,3 +20767,27 @@ under UNSPECIFIED-0 and whether a late zero-spec pass is the last write
 (print P_MEAS_W per pass for h86 in the same mcdbg lane). The ordering
 question — why a zero-spec pass would run after the exact pass — is the
 core of the defect. Banked; 667 green; pushed; context exhausted.
+
+## cont.1573 — RPN final analysis: measure-pass ordering race is the core
+
+Leaf-lane math read end-to-end: under the final EXACTLY-360 match_parent
+spec, measured width MUST be 360 regardless of desired — yet the frame
+is 8. And even under the early UNSPECIFIED-0 pass, desired = real_w +
+pad_w where pad_w≈8 and real_w small-but-nonzero. The only consistent
+reading: the dex LAYOUT pass consumed the measurements of the EARLY
+zero-spec pass (width ≈ padding-dominated ≈8) and the later exact-pass
+remeasure never re-laid-out the view — a measure-pass ordering/settling
+race in the same family as the nav-slot race fixed in cont.1457. The
+fix direction: when a view is remeasured under a changed spec after
+layout, the dex layout pass must re-run (or the frame must track the
+latest P_MEAS). Concrete next steps: (1) confirm ordering — print
+P_MEAS_W + spec per pass for h86 with pass counter, verify the last
+measure is EXACTLY-360 while the frame stays 8 (one probe, decisive);
+(2) find where dex layout consumes P_MEAS (view.rs layout driver —
+view_set_frame callers) and gate re-layout on measure generation, or
+suppress the premature zero-spec measure for match_parent children
+(AOSP: a match_parent child in a zero-unspecified pass is remeasured
+once the parent size is known — the second pass EXISTS here but its
+result never reaches the frame). Secondary note: estimated_text_width
+depends on ts extraction — verify ts for h86 as a side-check. Banked;
+667 green; pushed; context exhausted — resume at probe (1).
