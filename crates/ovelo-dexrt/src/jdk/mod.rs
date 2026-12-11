@@ -2789,7 +2789,7 @@ fn guest_map_backing(vm: &Vm, h: u32, depth: u8) -> Option<u32> {
 /// The element-store handle a guest collection/map subclass mutates
 /// through: an existing delegate field's store, or a freshly minted
 /// `ArrayList`/`HashMap` host object remembered under the pseudo key.
-fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
+pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
     let key = if map { P_MAP_BACKING } else { P_LIST_BACKING };
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, key) {
         return Some(bh);

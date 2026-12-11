@@ -2652,6 +2652,36 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                         );
                         return Ok(Some(Some(it)));
                     }
+                    // A dex Instance reaching this fallback has NO dex
+                    // bytecode implementation anywhere in its hierarchy —
+                    // virtual resolution over the receiver class already
+                    // ran and missed, or this method is only inherited
+                    // from a host collection superclass. nanojson's
+                    // `JsonArray extends ArrayList` is the canonical
+                    // shape: elements mutate through the lazily-minted
+                    // backing store, and iterating must read that same
+                    // store rather than fall through to nonexistent dex
+                    // bytecode (the stub killed newpipe's JSON parsing
+                    // loops — cont.1426).
+                    if vm.is_guest_collection(h) {
+                        let items: Vec<V> = match backing_handle(vm, h, false) {
+                            Some(bh) => match vm.heap.get(bh) {
+                                Some(Obj::Host {
+                                    state: HostState::List(l),
+                                    ..
+                                }) => l.clone(),
+                                Some(Obj::Array { data, .. }) => data.clone(),
+                                _ => vec![],
+                            },
+                            None => vec![],
+                        };
+                        let it = host(vm, "Ljava/util/Iterator;", HostState::Iter(Rc::new(items), 0));
+                        if let V::Ref(ih) = it {
+                            pseudo_set(vm, ih, P_ITER_SOURCE, V::Ref(h));
+                            pseudo_set(vm, ih, P_ITER_LAST, V::I32(-1));
+                        }
+                        return Ok(Some(Some(it)));
+                    }
                     return Ok(None);
                 }
             };
@@ -7421,7 +7451,7 @@ mod vector_tests {
 #[cfg(test)]
 mod park_drain_tests {
     use super::P_TREE_COMPARATOR;
-    use crate::jdk::{pseudo_set, V};
+    use crate::jdk::{backing_handle, pseudo_set, V};
     use crate::Vm;
     use ovelo_dex::testdex::*;
 

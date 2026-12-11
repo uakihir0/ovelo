@@ -686,3 +686,6 @@ bisected instead of rediscovered.
 | `org.schabi.newpipe` | 2026-12-11 | `12894666b` | dense 34547 colors (assets/org.schabi.newpipe-wave247-12894666b.png) |
 | `eu.veldsoft.fish.rings` | 2026-12-11 | `12894666b` | dense 5914 colors (assets/eu.veldsoft.fish.rings-wave247-12894666b.png) |
 | `com.daemon.ssh` | 2026-12-11 | `12894666b` | dense 906 colors (assets/com.daemon.ssh-wave247-12894666b.png) |
+| `com.bri1.soundbored2` | 2026-12-11 | `0bb330c9d` | dense 8860 colors (assets/com.bri1.soundbored2-wave248-0bb330c9d.png) |
+| `com.maze_squirrel` | 2026-12-11 | `0bb330c9d` | dense 6930 colors (assets/com.maze_squirrel-wave248-0bb330c9d.png) |
+| `ca.vaults.randomlydie` | 2026-12-11 | `0bb330c9d` | dense 1614 colors (assets/ca.vaults.randomlydie-wave248-0bb330c9d.png) |

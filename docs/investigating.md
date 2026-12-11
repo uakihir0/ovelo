@@ -18930,7 +18930,6 @@ are TYPE_BOOLEAN not strings; the vertical stack is either genuine app
 behavior for the tall 88x144 key or a text lane artifact — unresolved,
 low priority. Display measure transposition (0,0,8,629) still open — next
 target along with the corner-dot artifacts (possible divider/grid markers).
-||||||| 5fd6c3be4
 
 ## cont.1424 duplicate-arm shadow consolidation audit
 
@@ -18954,6 +18953,20 @@ data-carrier contract). RemoteCollectionItems$Builder (API31) minted as
 a recording builder: addItem accumulates (id, RemoteViews) tuples,
 setHasStableIds/setViewTypeCount chainable, build transfers the list to
 the minted items object; getItemCount reads the recorded length.
+
+## cont.1426 guest-collection iterator backing fix
+
+Root-caused the `Ljava/util/Collection;.iterator` interface-dispatch
+stub (newpipe, 2/wave): receiver is a dex class extending a HOST
+collection (nanojson `JsonArray extends ArrayList`). Virtual resolution
+walks dex superclasses only, misses the inherited host method, and the
+collect.rs fallback deliberately fell through "to the real bytecode" —
+which does not exist anywhere in such a hierarchy, so the call stubbed
+and JSON parse loops died. Elements of these collections already mutate
+through the lazily-minted backing store (`backing_handle`); iterating
+now reads that same store. Verified on newpipe: stub 2→0, uncaught 0,
+dispatch completes. Any dex subclass of host collections (extremely
+common in JSON/serialization libraries) benefits.
 
 ## cont.1525 — ENTER vertical text EXONERATED (app-authored); display degeneracy localized
 
