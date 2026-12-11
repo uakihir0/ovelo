@@ -21311,3 +21311,13 @@ io.rs (invoke-virtual through a dex subclass type misses the stream
 family gates); converted the 9 router-head gates. Safe direction: host
 dispatch only sees calls dex resolution didn't claim, so broadening can
 never shadow a genuine dex override.
+
+## cont.1468 nitroshare android.a.b resolution evidence (deferred)
+
+net.nitroshare.android stubs `Landroid/a/b/i;.a(Landroid/a/b/g$a;)V` 15x/
+wave — the class and multiple `a` overloads (incl. tail-end bridge
+candidates at 0x5764c/0x57664) ARE in the dex, and `g.a` is abstract
+(code_off=0). Either the exact-sig override lives only as a bridge the
+resolver doesn't index, or the declared sig genuinely has no impl and the
+bridge is the dispatch target. Needs signature-precise method table dump;
+deferred as single-app-library scope.
