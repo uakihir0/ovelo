@@ -3401,7 +3401,11 @@ pub(crate) fn call(
     // implementations in io.rs — the mirror fallback stubbed every no-arg
     // method on them (length()=0, toString()=null), which is what produced
     // countaway's empty backup writes. Exclude the org.json family.
-    if !class.starts_with("Ljava/")
+    // JDK-owned annotation interfaces (java.lang.annotation.Retention,
+    // Target, ...) are pure member surfaces — reflection-heavy libraries
+    // interrogate them for meta-annotation values, and no real host
+    // implementation exists to protect. Carve the family back in.
+    if (!class.starts_with("Ljava/") || class.starts_with("Ljava/lang/annotation/"))
         && !class.starts_with("Landroid/")
         && !class.starts_with("Lorg/json/")
     {
@@ -3431,7 +3435,15 @@ pub(crate) fn call(
                     ..
                 })
             );
-            if is_mirror && args.len() == 1 && !sig.ends_with(")V") && name != "<init>" {
+            // annotationType/equals/hashCode/toString are genuine
+            // java.lang.annotation.Annotation interface semantics served by
+            // universal() — never let the mirror zero-fallback shadow them.
+            if is_mirror
+                && args.len() == 1
+                && !sig.ends_with(")V")
+                && name != "<init>"
+                && !matches!(name, "annotationType" | "equals" | "hashCode" | "toString")
+            {
                 return Ok(Some(Some(stub_ret(vm, sig))));
             }
         }
@@ -5490,6 +5502,43 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/lang/ClassLoader;" => &[OBJ],
+        // java.lang.reflect member objects: AccessibleObject implements
+        // AnnotatedElement (since Java 5); Executable adds Member +
+        // GenericDeclaration; Constructor/Method/Field extend those.
+        // Reflection-heavy libraries (guice, retrofit, moshi) check-cast
+        // Constructor -> AnnotatedElement to read member annotations.
+        "Ljava/lang/reflect/AnnotatedElement;" => &[OBJ],
+        "Ljava/lang/reflect/Member;" => &[OBJ],
+        "Ljava/lang/reflect/AccessibleObject;" => &["Ljava/lang/reflect/AnnotatedElement;", OBJ],
+        "Ljava/lang/reflect/Executable;" => &[
+            "Ljava/lang/reflect/AccessibleObject;",
+            "Ljava/lang/reflect/AnnotatedElement;",
+            "Ljava/lang/reflect/Member;",
+            "Ljava/lang/reflect/GenericDeclaration;",
+            OBJ,
+        ],
+        "Ljava/lang/reflect/Constructor;" => &[
+            "Ljava/lang/reflect/Executable;",
+            "Ljava/lang/reflect/AccessibleObject;",
+            "Ljava/lang/reflect/AnnotatedElement;",
+            "Ljava/lang/reflect/Member;",
+            "Ljava/lang/reflect/GenericDeclaration;",
+            OBJ,
+        ],
+        "Ljava/lang/reflect/Method;" => &[
+            "Ljava/lang/reflect/Executable;",
+            "Ljava/lang/reflect/AccessibleObject;",
+            "Ljava/lang/reflect/AnnotatedElement;",
+            "Ljava/lang/reflect/Member;",
+            "Ljava/lang/reflect/GenericDeclaration;",
+            OBJ,
+        ],
+        "Ljava/lang/reflect/Field;" => &[
+            "Ljava/lang/reflect/AccessibleObject;",
+            "Ljava/lang/reflect/AnnotatedElement;",
+            "Ljava/lang/reflect/Member;",
+            OBJ,
+        ],
         "Ljava/lang/reflect/ParameterizedType;" => &["Ljava/lang/reflect/Type;", OBJ],
         "Ljava/lang/reflect/WildcardType;" => &["Ljava/lang/reflect/Type;", OBJ],
         "Ljava/lang/reflect/GenericArrayType;" => &["Ljava/lang/reflect/Type;", OBJ],

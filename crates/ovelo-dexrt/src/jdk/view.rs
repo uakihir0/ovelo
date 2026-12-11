@@ -22556,6 +22556,13 @@ pub(crate) fn attach_at(
         }
     }
     if let V::Ref(ch) = child {
+        if crate::dbg_flag("OVELO_ADDDBG") && ch != 0 {
+            eprintln!(
+                "[adddbg] attach h{ch} {} -> h{parent} {}",
+                class_of(vm, V::Ref(ch)),
+                class_of(vm, V::Ref(parent)),
+            );
+        }
         let parent_cls = class_of(vm, V::Ref(parent));
         let child_cls = class_of(vm, V::Ref(ch));
         if ch != 0

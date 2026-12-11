@@ -26987,7 +26987,10 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
                 crate::jdk::pseudo_set(vm, frag, P_FRAG_PARENTV, V::Ref(container));
                 let _ = vm.call_virtual(container, "addView", &[V::Ref(v)]);
             }
-            let _ = vm.call_virtual_rt(frag, "onViewCreated", &[V::Ref(v), V::Ref(0)]);
+            // EXPERIMENT: suppress host-fired onViewCreated
+            if std::env::var_os("OVELO_NO_HOST_OVC").is_none() {
+                let _ = vm.call_virtual_rt(frag, "onViewCreated", &[V::Ref(v), V::Ref(0)]);
+            }
         }
     }
     // DialogFragment: the content is a dialog built in `onCreateDialog`,
