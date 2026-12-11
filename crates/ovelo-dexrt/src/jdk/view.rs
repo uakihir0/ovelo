@@ -18767,6 +18767,9 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            if crate::dbg_flag("OVELO_VIEWDBG") && ch != 0 {
+                eprintln!("[viewdbg] groupLayout SKIP h{ch} gone={} parent h{this}", view_is_gone(vm, ch));
+            }
             continue;
         }
         let (ml, mt, mr, mb) = if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
@@ -23736,6 +23739,19 @@ pub(crate) fn attach_at(
             }
         }
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
+        // A view attached as a real child of an in-tree group cannot also
+        // be a window popup root — the markers contradict. Popup roots are
+        // independent overlay roots; when the dex attaches the same object
+        // into the activity tree (RPN's copyright scroller: created as a
+        // window root, then added to the content layout) the in-tree
+        // attach wins or the group layout skips it forever and every
+        // sibling collapses to the origin.
+        if let V::Ref(ch) = child {
+            if ch != 0 && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+                pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(0));
+                vm.view_roots.retain(|r| *r != ch);
+            }
+        }
         // AOSP ViewGroup.addView ends in requestLayout: without the flag
         // the layout pass gate skips the parent forever once it has been
         // laid out — children attached after the first pass (RPN's

@@ -21337,3 +21337,20 @@ form-reaching probes reliable for the first time. Validated: notes
 lavender/light regression present on clean main too (concurrent-main
 measurement work in flight, cont.1569 lane — NOT this change); 667+1
 tests green.
+
+## cont.1588 — popup-root contradiction fixed; positions still y0 (deeper cause)
+
+- Evidence chain: h39 (copyright scroller) IS in h57's dex child list, is NOT
+  gone, but was skipped in groupLayout because it carried P_POPUP_ROOT — it is
+  created as a window root AND attached into the content layout (contradictory
+  markers). FIX LANDED: attach_at now clears P_POPUP_ROOT + drops view_roots
+  membership when a view gains a real in-tree parent.
+- RESULT: positions STILL all y0 (h39 640 / h61 388 / h95 336 all at 0,0) —
+  so either the skip persists elsewhere or the positions are clobbered
+  downstream. NEXT: re-probe VIEWDBG to see whether h39 is now iterated in
+  h57's groupLayout and what positions are computed — if positions compute
+  nonzero dex-side but the host tree still shows y0, the publish/abs_origin
+  lane is the clobber (same circular family as cont.1581).
+- Suite green 667 after fixing concurrent-session breakage (key_hash test
+  call sites + stale typeface-null test updated to the never-null contract).
+
