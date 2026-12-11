@@ -108,7 +108,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Fossify Home | `org.fossify.home` | 🟢 | Correct clean-install empty grid state renders. |
 | BMI Calculator | `com.github.characterdog.bmicalculator` | 🟡 | ConstraintLayout form labels and fields render, but layout remains rough. |
 | Bouncy (pinball, libGDX) | `com.dozingcatsoftware.bouncy` | 🟡 | Menu-to-table flow is playable in the GLES shim and box2d native physics runs; performance and GL coverage are limited. |
-| Open Sudoku | `org.moire.opensudoku` | 🟢 | Launcher main screen renders fully (logo, Continue Game card, menu rows); compose card navigation VERIFIED end-to-end — tapping Browse Puzzles opens the folder list with real data (Easy/Hard/Medium folders with solve counts, progress bars, community puzzle source rows). The compose-measure launcher leaf is closed. |
+| Open Sudoku | `org.moire.opensudoku` | 🟢 | Full flow verified end-to-end: launcher renders fully, compose card navigation works (Browse Puzzles folder list with real solve counts/progress), and Continue Game opens the real in-progress puzzle — board with live game state (mistake-highlighted cells, running timer, input pad with digit selection) and working cell-selection interaction (tap moves the highlight, timer advances live). The compose-measure launcher leaf is closed. |
 | Tiny Weather Forecast Germany | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 🟢 | Welcome pager renders correctly. |
 | NewPipe | `org.schabi.newpipe` | 🟢 | Live kiosk tab can fetch and render real Innertube titles/channels/thumbnails; subscription-dependent empty tabs are expected. |
 | F-Droid | `org.fdroid.fdroid` | 🟢 | Repository index sync, Discover rows, icons, and search input work; startup/sync/composition remain slow. |

@@ -4818,6 +4818,9 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroidx/appcompat/view/menu/MenuItemImpl;"
             | "Landroidx/appcompat/widget/ListPopupWindow;"
             | "Landroid/widget/AdapterView;"
+            | "Landroid/widget/ViewAnimator;"
+            | "Landroid/widget/ViewSwitcher;"
+            | "Landroid/widget/ViewFlipper;"
             | "Landroid/widget/AbsListView;"
             | "Landroid/widget/ListView;"
             | "Landroid/widget/GridView;"
@@ -13876,6 +13879,17 @@ fn inflate_static_fragment(
     );
     if let V::Ref(acth) = ctx {
         wire_fragment_host(vm, frag, acth);
+        // Framework fragments (android.app.Fragment) have no androidx
+        // host machinery for wire_fragment_host to find — host0/mgr0 —
+        // yet their platform getActivity is host-intercepted through
+        // P_FRAG_ACTIVITY. Seed it directly: androidx fragments never
+        // consult the pseudo (their dex getActivity reads mHost), so
+        // the write is inert for them and decisive for legacy apps
+        // (applicationsinfo MainListFragment built its Adapter with a
+        // null Activity and the list stayed at "Loading …" forever).
+        if acth != 0 && crate::jdk::pseudo_get(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY).is_none() {
+            crate::jdk::pseudo_set(vm, frag, crate::jdk::android::P_FRAG_ACTIVITY, V::Ref(acth));
+        }
     }
     let ra = vm.call_virtual(frag, "performAttach", &[]);
     if ra.is_err() {

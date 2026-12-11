@@ -6634,6 +6634,34 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/widget/GridLayout;" => {
             &["Landroid/view/ViewGroup;", "Landroid/view/View;", OBJ]
         }
+        // AOSP: ViewFlipper/ViewSwitcher extend ViewAnimator, which
+        // extends FrameLayout — without the chain, declared-type
+        // invocations (ViewAnimator.getCurrentView) missed every
+        // fan-in gate and stubbed (wave231 fitnotifications).
+        "Landroid/widget/ViewAnimator;" => &[
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/ViewSwitcher;" | "Landroid/widget/ViewFlipper;" => &[
+            "Landroid/widget/ViewAnimator;",
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        // AOSP: TextSwitcher/ImageSwitcher extend ViewSwitcher
+        // (fitnotifications' receiver — the chain must reach ViewAnimator
+        // for inherited-method resolution and gate checks).
+        "Landroid/widget/TextSwitcher;" | "Landroid/widget/ImageSwitcher;" => &[
+            "Landroid/widget/ViewSwitcher;",
+            "Landroid/widget/ViewAnimator;",
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         // AOSP: TableLayout extends LinearLayout (always vertical),
         // TableRow extends LinearLayout (always horizontal).
         "Landroid/widget/TableLayout;" | "Landroid/widget/TableRow;" => &[
