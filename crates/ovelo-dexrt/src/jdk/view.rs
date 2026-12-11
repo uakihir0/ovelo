@@ -3748,7 +3748,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 }
             })
     {
-        None
+        // Empty string, not None: None means "no text probe populated"
+        // through the rest of this lane and must leave the host widget
+        // untouched, while the suppression is an authoritative empty —
+        // the Some-copy in update_dex_view clears the stale pre-icon
+        // title (cont.1464-1465: mirror-on-None wiped legitimate titles).
+        Some(String::new())
     } else {
         text
     };
@@ -15222,6 +15227,16 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             0x01010030 => Some(ovelo_apk::arsc::EntryValue {
                 data_type: 0x1c,
                 data: 0xde000000,
+                string: None,
+            }),
+            // colorBackground: AOSP light-theme default is white
+            // (@android:color/background_light). Without this the raw
+            // attr id flows into Glide/resource loads as a resource id
+            // and aborts startup (tusky MainActivity.onPostCreate,
+            // sweep evidence).
+            0x01010031 => Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xffffffff,
                 string: None,
             }),
             // homeAsUpIndicator: appcompat binds the abc back arrow in
