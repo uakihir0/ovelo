@@ -22940,7 +22940,7 @@ the historical best — cold-boot marginality, no code regression. The
   investigation (cont.1650) continues — enumeration lanes are implemented,
   suspect the loader/async callback chain.
 
-## cont.1641 — anki root-cause chain EXPOSED: fragment attach never writes the dex mFragmentManager field; framework/androidx type split blocks the structural fix
+## cont.1652 — anki root-cause chain EXPOSED: fragment attach never writes the dex mFragmentManager field; framework/androidx type split blocks the structural fix
 
 Deep evidence chain from cont.1638's inert GET STARTED. Layer by
 layer: (1) TOUCHDBG shows the tap hit-test FINDS the MaterialButton
