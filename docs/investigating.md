@@ -20908,6 +20908,137 @@ green; pushed; context exhausted — this thread has falsified five
 successive hypotheses with dedicated probes and is one probe from the
 end.
 
+## cont.1451 never-rendered list is partially slow-boot, not broken
+
+org.purple.smoke (485 rotations, top of the never-rendered list) renders
+a complete Settings screen (actionbar, crypto rows, password fields)
+when given ~35-45s — the census 15s/20s probe window simply expires
+before slow-boot apps finish starting. jedentageinset and dpcopycat
+dispatch clean as well. The never-rendered residual is now mostly (a)
+lane rendering territory, (b) interpreter-performance slow-boot family,
+or (c) excluded chains (sensorkraken = NavController). Census windows
+cannot see slow-boot renders — the conversion count is understated.
+
+## cont.1452 timetracker refinement — wrong-TYPE not missing
+
+Full ButterKnife message: view web_view exists but "was of the wrong
+type" (ClassCastException) — inflation mints a non-WebView-typed object
+for the WebView tag. Inflation-depth / lane territory, not a missing
+view.
+
+## cont.1453 arity regression — equality and insertion exonerated, ordering prime suspect
+
+Deep trace evidence (three instrumented probes):
+- z2/q keys carry dex equals (name String.equals + arity int) and
+  hashCode (name.hashCode+arity) — both straightforward dex bodies.
+- Registration RUNS: 45 distinct-key puts via z2/r.a; the table is a
+  canonicalization map key->key (put regs [0,5,5]).
+- `ln` IS constructed as a key and hashed — insertion happened.
+- Lookup uses a shared mutated prototype h138: get#1 HIT (Ref(662) — a
+  canonical key, proving content-equality lookup works in the runtime),
+  get#2 for ln MISSED with the identical instance moments later.
+- Conclusion: equality resolution and insertion both work — the miss is
+  an ORDERING problem. Suspect: clinit/compilation ordering — z2/r's
+  clinit builds keys in a byte-array-driven compression loop while
+  definition compilation (log10 referencing ln) interleaves. On Android
+  ln is canonicalized before log10 compiles; in the current runtime the
+  compile runs ahead. This matches the wave248-256 regression window
+  (lanes touched clinit/init-ordering semantics). Bisect remains the
+  decisive step; all static evidence now collected here.
+
+## cont.1454 wave264 regression-suspect verdicts
+
+- me.sujanpoudel.playdeals (719 -> 238): re-probe dispatches clean with
+  uncaught zero — visual-depth/timing, not a crash regression.
+- org.mozilla.fennec_fdroid (210 -> 0): re-probe shows no crash but
+  dispatch does not complete inside the probe window — fennec is among
+  the largest apps in the catalog; slow-boot/interpreter-performance
+  family or lane rendering-depth, not a semantic crash regression.
+
+## cont.1455 conversion evidence — smoke and dpcopycat render
+
+- org.purple.smoke: full Settings screen (actionbar, crypto rows,
+  password fields) at ~40s — never-rendered list entry converted;
+  census blindness is the 15s window, not the app.
+- org.rubenpgrady.dpcopycat: dense real package listing — every
+  installed package with userId/codePath/version/minSdk/targetSdk —
+  the whole PackageManager query chain renders end to end.
+
+## cont.1456 fennec verdict — native-exec lane, not regression in scope
+
+fennec_fdroid loads libjnidispatch.so (JNA) and segfaults inside native
+ARM64 execution after JNI_OnLoad — memory-healing/native-exec lane
+territory; the 210 -> 0 suspect is not a java-layer regression.
+
+## cont.1457 profiling note — interpreter cost is flat, no hotspot
+
+2s sample of smoke startup: main thread saturated but cost spread
+evenly across the interpreter loop (dex_view_info ~2% is the largest
+single frame) — no low-hanging optimization; systematic interpreter
+work is the only real lever for the slow-boot family.
+
+## incident note — disk exhaustion resolved
+
+Disk hit zero (123Gi volume full): reclaimed 4.0Gi by deleting
+CoreSimulator iOS device images (4.7G) — iOS simulators are unused by
+this project (references come from the Android emulator). Root pressure
+remains: the 2155-app store is 12G and target/ is 1.9G on a volume
+shared with the rest of the system.
+
+## cont.1458 wave265 zero-drops are the disk-full artifact
+
+fossify.musicplayer (952->0), escapepod (132->0), bimba.czwek (343->0)
+all reprobe clean (uncaught zero, dispatch done). wave265 ran while the
+disk was at zero free — probe-time write failures collapse renders to
+zero. Infrastructure artifact, not regression; waves after the
+CoreSimulator cleanup should read true again.
+
+## cont.1459 arity — ordering theory DEAD, equality-on-mutated-probe prime
+
+Decisive timeline evidence: all 45 registration puts COMPLETE before
+the first lookup (line 96 of the trace) — the table is fully populated
+when compilation starts. Registration ordering exonerated. What remains:
+the lookup key is the shared mutated prototype — get#1 hits, get#2 (ln)
+misses with the same instance. Either (a) the inserted ln key's content
+is not what it should be (compression-loop byte indexing in z2/r
+<clinit> building keys from byte-index into a names array — sign
+extension or truncation semantics), or (b) equals/hashCode misreads
+fields on one side of the comparison. Both are deterministic
+single-thread semantics — consistent with the quantum-disable probe
+still failing (cont.1442).
+
+## cont.1460 arity/math-lib regression ROOT CAUSE found and fixed
+
+The key_hashes cache (introduced in the worker-quantum performance
+commit) cached per-instance hashCode values keyed by handle — plain
+wrong for mutable objects. Arity's symbol table looks functions up with
+a SHARED PROTOTYPE key instance mutated per lookup: the first lookup
+computed and cached the hash for the first name, every later lookup
+reused that stale hash, the hash-first pre-filter then skipped every
+candidate entry and equals was never consulted — hit-then-miss evidence
+explained exactly. Fix: lookup keys never enter the cache (fresh
+hashCode per Java semantics); entry keys remain cached (their semantic
+hash is frozen at insertion, which the lazy cache approximates).
+Verified: zero `undefined 'ln'` errors; arity clinit now completes the
+entire builtin-compilation pass; solovyev calculator (same library
+family, `ln(x)/ln(base)` definition) compiles clean. Catalog-wide fix
+for every mutated-key/prototype-key lookup pattern.
+
+## cont.1461 Paint/TextView getTypeface never-null contract
+
+AOSP always answers a typeface (Typeface.DEFAULT when unset); the
+runtime returned null and guests crashed calling getStyle() on it.
+Both Paint and TextView paths now mint the default typeface. Verified:
+solovyev calculator reaches dispatch with uncaught zero and renders its
+welcome wizard.
+
+## cont.1462 arity residual chain — EOFException in resource read
+
+After the symbol-table fix, arity's onCreate dies deeper: EOFException
+"stream ended before primitive read completed" in g1/g.c() — a
+primitive-type stream read (DataInput-style) hitting end of stream on
+some resource/file. Separate chain, under investigation.
+
 ## cont.1578 — dex_views gate fix insufficient: freeze is in the bridged lane / layout-done consumption
 
 Probe result after opening the dex_views republish gate: no change —

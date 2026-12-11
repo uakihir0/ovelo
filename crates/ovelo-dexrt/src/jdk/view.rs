@@ -10414,7 +10414,11 @@ pub(crate) fn call(
         "getPaintFlags" => Some(Some(V::I32(
             pseudo_get(vm, this, P_PAINT_FLAGS).map(i32v).unwrap_or(0),
         ))),
-        "getTypeface" => Some(Some(pseudo_get(vm, this, P_TYPEFACE).unwrap_or(V::Ref(0)))),
+        "getTypeface" => Some(Some(pseudo_get(vm, this, P_TYPEFACE).unwrap_or_else(|| {
+            // Same AOSP never-null contract as the paint — the text
+            // view's typeface defaults to Typeface.DEFAULT.
+            crate::jdk::android::typeface_with_style(vm, 0)
+        }))),
         "getImeOptions" => Some(Some(V::I32(
             pseudo_get(vm, this, P_IME_OPTIONS)
                 .map(i32v)

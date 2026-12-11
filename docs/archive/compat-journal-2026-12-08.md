@@ -22491,3 +22491,111 @@ hierarchy divergence. Distinguishing probe (post-gates): boot with
 plus `OVELO_TRACE_THROW` and read which side of the window execution dies on.
 If (a) — implement/bridge the insets listener surface; if (b) — findViewById
 recursion on the inflated fragment root is the leaf.
+
+## cont.936 — ground truth unifies the tasks.org leaf: save rides on viewmodel onCleared, which rides on the transition completing (2026-12-11)
+
+Upstream tasks.org `ui/TaskEditViewModel.kt` (master, close to shipped
+15.14.1): `save()` is `suspend` with `withContext(NonCancellable)`, edits are
+NOT auto-saved on keystroke, and persistence happens in
+`override fun onCleared() { … save() }` plus the back-button-saves preference
+path. Therefore the entire save chain is: back/up → finish → edit screen
+destroyed → viewmodel onCleared → suspend save coroutine → Room. The missing
+writes (cont.934) need no separate explanation: the frozen bottom-sheet
+transition (cont.932-933) means the edit screen is never destroyed, onCleared
+never fires, and no insert/update ever executes. ONE leaf, not two: why the
+compose-driven slide transition freezes mid-flight. Corollary sharpening of
+the frame-chain evidence: the chain died exactly when the transition's
+animation continuation stopped re-posting — and the post-tap silence (only
+two CoroutineScheduler$Worker activations, zero main continuations) means the
+tap itself likely hit nothing interactive (in the frozen half-open position
+the up-button is displaced); the freeze precedes and causes the back-noop, not
+the reverse. Decisive experiment queued post-gates: capture the editor BEFORE
+the back-tap in the same run — if fully open pre-tap, the freeze is in the
+exit slide; if already half-open, the freeze is in the ENTER slide and the
+back-tap is noise. Also notable: cont.925's creation-editor capture shows the
+editor fully open, so the enter transition can complete in some runs.
+
+## cont.937 — AnkiDroid wiring leaf SOLVED to mechanism: fragment never associates with its FragmentManager (2026-12-11)
+
+TRACE_THROW census of the boot delivers the exact kill chain, matching the
+cont.935 hypothesis window precisely:
+
+```
+IllegalStateException: Fragment SetupCollectionFragment{41fa} (… id=0x7f0a02f7)
+  not associated with a fragment manager.
+thrown in Ly00;.o <- Landroidx/fragment/app/q;.getParentFragmentManager
+  <- Lea3;.b(Object;Lgc4;)   ← the vbpd binding delegate's getValue
+  <- SetupCollectionFragment.getBinding
+  <- SetupCollectionFragment.onViewCreated
+```
+
+The vbpd delegate internally needs the fragment's manager; the fragment's
+manager association field is null, so `getBinding` throws inside the FIRST
+binding access in `onViewCreated` and both `setOnClickListener` wiring lines
+never execute — exactly matching the zero-listener census. The insets line is
+exonerated (`setOnApplyWindowInsetsListener` fires 7× through the boot,
+including on the intro fragment root FrameLayout). Supporting cascade in the
+same boot — all one family: `FragmentManager has not been attached to a host`
+in performStart/performResume, `Can't access ViewModels from detached
+fragment` in performCreateView, and an NPE on `iput androidx/fragment/app/x;.t`
+inside the fragment's own onCreate. The leaf is the androidx fragment
+machinery's manager-attachment bookkeeping executing in ovelo: the fragment
+completes performAttach/onCreate/performCreateView/onViewCreated yet its
+manager reference is never (or wrongly) set. This is dex-internal machinery
+with no host-service gap in sight — meaning some host-interop surface the
+attach path depends on mis-executes silently. This leaf plausibly generalizes
+to every fragment-based app with viewbinding wiring. NEXT: trace the
+assignment of the fragment manager field (androidx FragmentStateManager
+attach path) — find where the attach chain diverges from real Android.
+
+## cont.938 — fragment-manager leaf deepened: the paradox and the unifying-root candidate (2026-12-11)
+
+Ground-truth reading of androidx FragmentStateManager.attach(): the fragment's
+performAttach (which the census confirms RAN for SetupCollectionFragment) is
+invoked from attach() AFTER `mFragment.mHost = mFragment.mFragmentManager
+.getHost()` — so mFragmentManager was demonstrably NON-NULL during attach,
+yet null when the vbpd delegate reads it in onViewCreated. Therefore either
+(a) something nulls the field between attach and onViewCreated (a spurious
+detach/unwind — consistent with the sibling exceptions `FragmentManager has
+not been attached to a host` in performStart/performResume, which indicate
+the manager/host-controller attachment is itself broken and the machinery
+partially unwinds), or (b) the activity-side FragmentHostCallback/controller
+chain is defective from the start and attach() itself died mid-way in a path
+that still reached performAttach. Field-level instrumentation will decide
+directly — POST-GATES PROBE: `OVELO_TRACE_FIELD` on the fragment's manager
+field to log every write (assignment, and crucially any null-write) plus
+every throw in the attach window. UNIFYING-ROOT CANDIDATE: tasks.org's edit
+screen is very likely a BottomSheetDialogFragment-driven compose host — if
+the fragment lifecycle unwinds spuriously, its dismiss animation state machine
+loses continuation exactly the way cont.932-933 observe. Both flagship leaves
+may share the fragment-machinery root. Also: the bottom-sheet freeze and the
+AnkiDroid wiring leaf are the same family — dex-internal machinery depending
+on lifecycle ordering that some host-interop seam disturbs.
+
+## cont.939 — the cascade decoded further: performAttach itself dies at +0012 with an NPE — underinitialization hypothesis (2026-12-11)
+
+Re-reading the full time-ordered throw cascade from the wiring probe log:
+the FIRST fragment-machinery failure is inside `performAttach` itself —
+`NullPointerException: iget Lp73;.o @000b in m;.a()V`, thrown at
+`performAttach+0012` — a very early pc, consistent with touching constructor-
+initialized instance state that is null. performAttach therefore NEVER
+COMPLETES: the child fragment manager's attachController never runs (hence
+`FragmentManager has not been attached to a host` in performStart/Resume),
+and the lifecycle proceeds in a degraded state machine that still reaches
+performCreateView/onViewCreated because androidx's moveToExpectedState swallows
+forward. Second primary failure: `performCreate/onCreate` NPEs at +0014 with
+`iput x;.t` on a null object — again constructor-initialized state accessed as
+null. UNIFYING HYPOTHESIS: the fragment object is UNDERINITIALIZED — its
+constructor either never ran or never completed, leaving instance fields
+(mOnPreAttachedListeners, mChildFragmentManager, whatever x/p73 are) null —
+both NPEs are first-touch-of-constructor-state failures at early pcs. The
+mFragmentManager paradox (non-null during attach per androidx source ordering,
+null at getBinding) remains formally open — candidate resolutions: (a) the
+getBinding access happens on a second fragment instance (inflation creates
+one, the lifecycle machinery another — identity split, same family the lane
+is hunting in the view tree), or (b) addFragment's assignment never executes
+because the state manager aborts mid-attach before makeActive. DECISIVE
+POST-GATES PROBE: METHDBG on the fragment constructor + addFragment +
+performAttach with handle capture — does `SetupCollectionFragment;.<init>`
+run and complete, does addFragment fire, and are the receivers of
+performAttach/onViewCreated/getBinding the same handle.

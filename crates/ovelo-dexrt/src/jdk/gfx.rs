@@ -3250,7 +3250,12 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
         "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_BOLD).unwrap_or(V::I32(0)))),
         "isElegantTextHeight" => Some(Some(pseudo_get(vm, h, PK_ELEGANT).unwrap_or(V::I32(0)))),
-        "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or(V::Ref(0)))),
+        "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or_else(|| {
+            // AOSP: a paint ALWAYS has a typeface — Typeface.DEFAULT
+            // when none was set. Null receivers crash guests calling
+            // getStyle() on the result (solovyev calculator chain).
+            crate::jdk::android::typeface_with_style(vm, 0)
+        }))),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
         "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
         "getMaskFilter" => Some(Some(pseudo_get(vm, h, PK_MASKFILTER).unwrap_or(V::Ref(0)))),

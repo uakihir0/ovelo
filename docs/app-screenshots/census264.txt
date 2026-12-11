@@ -1,0 +1,24 @@
+com.fsck.k9 815 wizard-unlocked
+phone.vishnu.dialogmusicplayer 0
+com.anysoftkeyboard.languagepack.pilaga 507 wizard-unlocked
+eu.dorfbrunnen.momkin 327
+com.chess.clock 513
+com.timebinding.manhoodofhumanity 242
+org.mozilla.fennec_fdroid 0
+org.secuso.privacyfriendlyminesweeper 606 wizard-unlocked
+tibarj.tranquilstopwatch 230
+org.fcitx.fcitx5.android.plugin.clipboard_filter 219
+org.openbanners.overlay 448
+tw.com.daxia.virtualsoftkeys 854
+de.kromke.andreas.cameradatefolders 402
+at.manuelbichler.octalsuntime 538 wizard-unlocked
+com.jkcarino.ankieditor 475 wizard-unlocked
+com.bote.app 262
+com.emmanuelmess.itsdicey 373 wizard-unlocked
+xyz.iridiumion.plucklockex 467
+com.koshai_limited.klock 579 wizard-unlocked
+nodomain.xabd.privacyscanner 716
+me.sujanpoudel.playdeals 238
+org.cry.otp 182
+io.jozo.prayerbook 1970
+rocks.mucke 189
