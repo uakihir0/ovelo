@@ -259,7 +259,8 @@ impl AbsView {
 impl Drawable for AbsView {
     fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
         let s = self.frame_size();
-        let _ = self.inner.measure(w, h);
+        let r = self.inner.measure(w, h);
+        self.inner.0.borrow_mut().view_mut().measured_unpinned = r;
         // The dex rect wins — draw and hit tests read the inner
         // view's measured size, so it must agree with the frame.
         self.inner.0.borrow_mut().view_mut().measured = s;
@@ -2551,7 +2552,15 @@ impl GuestUi {
             let (l, t, s) = {
                 let g = rc.borrow();
                 let v = g.view();
-                (v.left, v.top, v.measured)
+                // Prefer the pre-pin measure like the dex_views lane —
+                // AbsView-wrapped bridged views otherwise echo the frame
+                // (cont.1581).
+                let m = if v.measured_unpinned.w > 0 && v.measured_unpinned.h > 0 {
+                    v.measured_unpinned
+                } else {
+                    v.measured
+                };
+                (v.left, v.top, m)
             };
             // A host-backed activity content view is mounted as the host
             // window's full-screen content even when the synthetic legacy
@@ -2563,8 +2572,13 @@ impl GuestUi {
             // against the content frame's real extent.
             let legacy_content_root = vm.activity_content(activity) == Some(h)
                 && legacy_decor;
-            if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) && !legacy_content_root {
+            if s.w > 0 && s.h > 0 && (!vm.view_dex_layout_done(h) || vm.view_layout_published(h)) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
+                if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                    if std::env::var("OVELO_HMEAS").ok().and_then(|v| v.parse::<u32>().ok()) == Some(h) {
+                        eprintln!("[hmeas] publish-bridged h{h} inst={:x} measured={}x{}", rc.borrow().view() as *const _ as usize, s.w, s.h);
+                    }
+                }
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
             if let Some(bg) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
@@ -2713,7 +2727,16 @@ impl GuestUi {
             let (l, t, s) = {
                 let g = rc.borrow();
                 let v = g.view();
-                (v.left, v.top, v.measured)
+                // AbsView pins measured to the frame, so it can only
+                // echo the frame back — the pre-pin measure is the
+                // honest host size and the only value that can correct
+                // a premature narrow publish (rpn display, cont.1581).
+                let m = if v.measured_unpinned.w > 0 && v.measured_unpinned.h > 0 {
+                    v.measured_unpinned
+                } else {
+                    v.measured
+                };
+                (v.left, v.top, m)
             };
             if s.w <= 0 || s.h <= 0 {
                 continue;
@@ -2722,7 +2745,15 @@ impl GuestUi {
                 .dex_view_frame(h)
                 .map(|f| f.2 - f.0 <= 0 || f.3 - f.1 <= 0)
                 .unwrap_or(true);
-            if !dex_zero {
+            // A nonzero frame is only authoritative when the dex layout
+            // pass owns it. Host-published frames are provisional — the
+            // first host measure often predates text/content sync (rpn's
+            // display measured padding-only 8px before "0.00" arrived,
+            // and the dex-zero gate then froze the bad frame forever,
+            // cont.1575-1577) — so keep republishing while dex layout
+            // has not run; the host measure converges and the frame
+            // tracks it.
+            if !dex_zero && vm.view_dex_layout_done(h) {
                 continue;
             }
             let parent = vm.dex_parent(h);

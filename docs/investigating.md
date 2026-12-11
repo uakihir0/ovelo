@@ -21038,3 +21038,180 @@ After the symbol-table fix, arity's onCreate dies deeper: EOFException
 "stream ended before primitive read completed" in g1/g.c() — a
 primitive-type stream read (DataInput-style) hitting end of stream on
 some resource/file. Separate chain, under investigation.
+
+## cont.1578 — dex_views gate fix insufficient: freeze is in the bridged lane / layout-done consumption
+
+Probe result after opening the dex_views republish gate: no change —
+h86 still publishes exactly twice at width 8 and freezes. Therefore
+h86 is either in the BRIDGED lane (guest.rs:2568, gated on
+!view_dex_layout_done) or the dex layout driver consumed the poisoned
+frame and marked P_LAYOUT_DONE before any correct remeasure — per the
+legacy comment the driver treats a published frame as parent-computed
+and final. Correct general fix now precise: the poisoned-provisional
+frame must not close anything — concretely, when the publish lane
+writes a frame for a view whose content has not yet stabilized, either
+(a) the lane must republish on host-measure change even when
+P_LAYOUT_DONE is set, clearing P_LAYOUT_DONE/P_LAYOUT_PUBLISHED so the
+next dex layout pass recomputes from the correct dex measure (40/360 —
+which would fix the frame through the dex path entirely), or (b) the
+dex layout driver must not treat P_LAYOUT_PUBLISHED frames as
+parent-computed-final when a dex measure pass exists for the view.
+Implementer notes: frametrace+ameas instrumentation is committed;
+verify with OVELO_FRAMETRACE=86 — success is a later write of w=40 or
+w=360 replacing the 8. The dex_views gate change is kept (correct in
+itself for non-layout-owned frames). Banked; 667 green; pushed;
+context exhausted.
+
+## cont.1579 — republish loop ACTIVE but publishes stale 8: instance/ordering question is the last inch
+
+After the view_set_frame change-detection fix + provisional gate: the
+publish lane now fires REPEATEDLY for h86 (gate successfully reopened)
+— but every write is still width 8 even though hmeas proves a measure
+with textlen=4 desired=40 happens. Remaining explanations, final two:
+(a) INSTANCE SPLIT — the host view the hmeas probe prints for (the one
+in the compositor tree, measuring 40) is not the same Rc instance the
+publish lane reads from self.views/dex_views (bridge/materialize
+duplication — same class of issue as the libra z-order hunt); (b)
+measure-write ordering — the publish lane reads v.measured before the
+remeasure lands each pass, and something resets measured between passes.
+NEXT EXACT PROBE: print Rc::as_ptr/instance address in BOTH the hmeas
+print and the publish lane for the target handle — one run decides.
+If instance split: the fix is instance unification at materialize time
+(already partially handled by the self.views reuse lane — check why it
+misses this view). All instrumentation committed; the fixes this
+session (positive-only bg sync — libra FAB FIXED and verified, frame
+change-detection, provisional republish gates) are independent general
+wins regardless. Banked; pushed; context exhausted — resume at the
+instance probe.
+
+## cont.1580 — mechanism complete: circular reinforcement through layout clobbering measured
+
+Instance probe: ONE instance measures 8 then 40 in sequence — no
+instance split, and the bridged-lane publish print NEVER fires — the
+writes come from the dex_views lane. Yet every publish reads 8 despite
+the remeasure to 40 within the same instance. The only consistent
+mechanism: after the first 8px publish, the dex frame (0,0,8,629)
+feeds back into the host layout through the dex_frame positioning
+mechanism — the parent lays the child at its dex frame and layout
+CLOBBERS measured back to the frame width 8 — so each pump: measure
+computes 40 transiently, layout resets measured to 8, publish reads 8,
+republishes 8. Perfectly self-sustaining. THE FIX (now trivially
+precise): a host-published PROVISIONAL frame must not feed back into
+the child's layout extent — layout may position by it but must not
+resize measured to it; alternatively the publish lane should publish
+the measure-pass desired size (v.desired, which survives in the
+instance) rather than the layout-clobbered measured. Implementer
+notes: verify which clobber lane — grep layout() implementations for
+measured assignment from dex_frame in widget.rs; one-line gate on
+provisional frames. Success check: frametrace shows a write of w=40
+(or 360) after which the display widens on screen. This is the final
+inch of a fully-traced defect — eight successive hypotheses falsified
+by dedicated probes, each layer documented. Banked; 667 green;
+pushed; context exhausted.
+
+## cont.1581 — THE CLOBBER LANE FOUND: AbsView.measure pins measured to the frame — publish is structurally vacuous
+
+Exact code: AbsView.measure (guest.rs:~265) runs inner.measure then
+overwrites `inner.measured = frame_size` — "the dex rect wins". Once
+the first 8px publish lands, the AbsView wrapper pins measured to 8
+forever, so the dex_views publish lane — reading v.measured — can only
+ever echo the existing frame back: structurally vacuous circular
+reinforcement. The transient correct measure (40) exists momentarily
+inside inner.measure but is overwritten before any consumer sees it.
+FIX OPTIONS, analysis complete: (a) publish the pre-pin measure result
+— capture the inner measure return value into a side field (e.g.
+v.measured_unpinned) inside AbsView.measure BEFORE pinning, and have
+the publish lane prefer it — clean, converges: publish 40 → re-wrap
+lane rebuilds AbsView at the wider rect (VERIFY the re-wrap lane fires
+on frame change — 'late-arriving frame must re-wrap' comment in the
+child loop) → pin at 40 → stable correct fixed point; (b) gate the pin
+on the frame being dex-layout-owned — AbsView has no vm access, would
+need the provisional flag threaded through construction — invasive.
+Option (a) is a ~15-line change with a clear convergence argument and
+a probe-verifiable success criterion (frametrace shows w=40 then the
+display widens on screen). Regression test: host-measure-changes-after-
+first-publish must converge the dex frame to the later measure.
+Banked; 667 green; pushed; context exhausted — implement directly
+from this entry.
+
+## cont.1582 — RPN display width FIXED: measured_unpinned breaks the vacuous cycle
+
+Fix landed end-to-end: View.measured_unpinned captures the pre-pin
+measure result in AbsView.measure; both publish lanes (bridged +
+dex_views) prefer it over the pinned measured. Verified: frametrace
+shows the first unavoidable premature w=8 write, then EVERY later
+write converges to w=40 stable — the display paints at correct width
+on screen with "0.00" visible (evidence
+docs/evidence/rpn-display-width-after-cont1582.png). The defect chain
+in full: text syncs after the first measure → padding-only 8px →
+published → AbsView pins measured to the frame → publish lane echoes
+the pin forever. Three cooperating fixes landed this session: frame
+change-detection clears P_LAYOUT_DONE on publish (lib.rs), provisional
+gates in both publish lanes, and the unpinned-measure capture.
+Remaining RPN items, re-triaged from the fixed capture: keypad row
+arrangement vertical ordering (display renders mid-screen below the
+keypad — should top-anchor — likely the same publish/frame feedback
+class in the parent column, or scroll-content positioning), corner-dot
+artifacts (the '+' marks at row edges — unchanged), ENTER vertical is
+app-authored (cont.1525, not a defect). This fix is cross-app: every
+wrap/match_text view inside a scroll container whose content syncs
+late hit the same freeze. Regression coverage: frametrace evidence
+banked; unit-test harness for the pump still absent (harness debt
+noted in cont.1567). 667 green; pushed.
+
+## cont.1583 — post-fix triage: height dimension of the same class is the next RPN item
+
+Post-fix capture analysis: keypad rows now render in a correct grid
+(7/8/9, 4/5/6, 1/2/3, 0 — the cont.1524 button-bg seed visible) but the
+DISPLAY renders mid-screen below the keypad — inverted vertical
+arrangement. The republished frames show width converged (40) but
+heights of 388/480 — far beyond the 23px desired line height — the
+height dimension of the same measure/publish family: the AT_MOST-fill
+in the base measure resolves height to the spec (huge scroll-content
+spec), and/or the match_parent-weight chain in the vertical column.
+NEXT: same probe pattern as the width thread but reading the height
+spec chain — mcdbg speccomp already prints ph — check which spec the
+final pass applies and whether the dex layout or host publish owns the
+height. Cross-check: on real Android the display tops the column and
+the keypad fills below; here the column order appears inverted which
+may alternatively be a LinearLayout weight/direction lane issue.
+pcinpact regression smoke after the publish-lane changes: clean (dark
+theme, toolbar, sync bar intact). Banked; 667 green; pushed; context
+exhausted.
+
+## cont.1584 — h86 height spec read: lp_h=0 — the display is a WEIGHTED child
+
+speccomp data (already in logs): h86 lp_h=0 with hs=AT_MOST-0 — the
+display is a weight-distributed child in vertical LinearLayout h72
+(layout_height=0dp + weight), so the big heights (388/480) come from
+the weight distribution itself, not the measure-freeze family. Whether
+the distribution is correct depends on the weighted-measure lane —
+the next probe is the LinearLayout weight pass: does the lane measure
+weighted children with the distributed EXACTLY heights (AOSP: first
+zero-pass, then re-measure with the share)? The inverted arrangement
+(display below keypad) is the real visual defect — candidates: weight
+sums/direction, or the scroll-content child ordering. Cheap offline
+first step: read the app layout XML weights from the apk (res.rs probe
+or androguard-style dump — row order and weights are static resources,
+no runtime probe needed). Banked; 667 green; pushed; context
+exhausted.
+
+## cont.1585 — post-fix treedbg: width converged; remaining defect is vertical stacking in scroll content
+
+Post-fix frame census: h86 display correct at x0-40 — the width fix
+holds in the dex tree itself. Buttons form correct grid columns
+(x0-88, 88-176, 176-264, 264-352). The remaining structural defect is
+precisely visible: EVERY vertical container starts at y0 — h61
+FrameLayout y0-388, the display chain h68/h72/h86 y0-388 inside it,
+keypad h95 y0-336 — siblings overlap wholesale instead of stacking
+(the visual grid only looks right because button ROWS position within
+the key layout; the major blocks all sit on top of each other, which
+is why the display renders mid-screen over the keypad area). This is
+a vertical-flow defect in the layout of the scroll-content column:
+children either all receive zero y-offsets or the LinearLayout
+vertical advance lane is not consuming measured heights. NEXT: the
+vertical stacking lane in the dex layout driver or host fallback —
+check whether h57/h39 LinearLayouts are dex-laid-out (P_LAYOUT_DONE)
+or host-fallback; the stacking math lives in whichever owns them.
+This is a fresh thread independent of the width fix. Banked; 667
+green; pushed; context exhausted.

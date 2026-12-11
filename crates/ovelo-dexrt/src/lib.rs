@@ -5685,11 +5685,31 @@ impl Vm {
             }
         }
         if h != 0 {
+            // A host publish that CHANGES the frame invalidates any dex
+            // layout pass that consumed the earlier provisional value —
+            // otherwise the first publish (often before the view's
+            // content syncs, measuring padding-only) freezes forever:
+            // the layout driver marks the view done, the publish gate
+            // closes, and the correct later measure never reaches the
+            // frame (rpn display, cont.1575-1578).
+            let changed = self
+                .dex_view_frame(h)
+                .map(|f| f != (l, t, r, b))
+                .unwrap_or(true);
             jdk::view::frame_set(self, h, l, t, r, b);
             jdk::pseudo_set(self, h, jdk::view::P_LAYOUT_PUBLISHED, V::I32(1));
+            if changed {
+                jdk::pseudo_remove(self, h, jdk::view::P_LAYOUT_DONE);
+            }
             self.release_view_posts_for_view(h);
             jdk::view::clear_layout_requested(self, h);
         }
+    }
+
+    /// Whether the view's frame was host-published (provisional) rather
+    /// than dex-layout-owned.
+    pub fn view_layout_published(&self, h: u32) -> bool {
+        jdk::pseudo_get(self, h, jdk::view::P_LAYOUT_PUBLISHED).is_some()
     }
 
     /// AOSP constructor emulation for image widgets: the framework
