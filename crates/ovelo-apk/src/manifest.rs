@@ -109,6 +109,10 @@ pub struct Attribute {
     pub ns: String,
     /// Decoded value.
     pub value: Value,
+    /// Attribute resource id from the binary resource map (0 when unknown).
+    /// `XmlPullParser.getAttributeNameResource` and friends read this —
+    /// AOSP resolves it through the same resource-map chunk.
+    pub res_id: u32,
 }
 
 /// One start-element event with attributes.
@@ -409,6 +413,7 @@ pub fn parse_axml(b: &[u8]) -> Result<Vec<Element>> {
                         name: attr_name,
                         ns: ns_uri,
                         value,
+                        res_id: res_map.get(aname as usize).copied().unwrap_or(0),
                     });
                 }
                 open.push(elements.len());

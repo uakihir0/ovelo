@@ -1177,6 +1177,7 @@ fn framework_color_document(res_id: u32) -> Option<Vec<Element>> {
                     data_type: 0x1c,
                     data: color,
                 },
+                res_id: 0,
             }],
             depth: 1,
             texts: vec![],

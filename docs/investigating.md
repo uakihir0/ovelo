@@ -17614,7 +17614,6 @@ The 538->134 degradation is a NavHostFragment null receiver in onCreate — andr
 Navigation/fragment-lifecycle lane territory, uncontaminated by this window's leaf fixes.
 
 cont.1424 (2026-12-11): CORRECTION to cont.1423 — the frameless census grep pattern was wrong (`f=none` vs actual `frame=None`): the real kpfn315 census is **1335 vis=1 frame=None nodes** — dominated by DEAD-GENERATION low handles (h9xxx/h27xxx/h32xxx — entry-list/group screens from before navigation): ActionMenuItemView h32358, OverflowMenuButton h32258, ActionMenuView h32237, "Access to the fi…" h31034, "Search mode" h27228, "Modified" h9838 etc, each appearing ~30× (per-pass dump repetition). Kicker item 2 (dead-generation culling) is therefore confirmed as the top live structural lane: the children-rebuild invariant (cont.1404) does NOT remove these because the treedbg enumeration (and possibly the compositing lane) walks the maps/overlay roots, not only live-parent chains. OPEN QUESTIONS in order: (1) does treedbg enumerate the tree or the handle map — if the map, presence ≠ painting, and the culling question splits into paint-culling vs map-pruning; (2) the frame=None compositing path in ovelo-framework/src/guest.rs (overlay lane ~2185-2202: `match frame { Some…, None => Box::new(SharedView(rc)) }` — frameless overlay nodes get composited via SharedView at unmodified position — CANDIDATE for the residual artifacts); (3) whether the toolbar title duplication source is the frameless h16829048 AppCompatTextView (current-generation handle!) — note h16829048 is NOT dead-generation, so the title lane may be independent: next probe should correlation-print which generation each title node belongs to. guest.rs lives in crates/ovelo-framework/src/guest.rs (NOT dexrt). All banked, pushed, 647+1 green.
-||||||| b74c6a5f
 
 
 
@@ -17629,3 +17628,18 @@ measurement lane-adjacent. Next step when picked up: dump the xml enabled value 
 state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
 
 cont.1425 (2026-12-11): (1) Overlay compositing lane now owner-filtered — guest.rs:2185 switched popup_view_roots() → popup_view_roots_for(activity), matching the pruning lane at 2325; dead-activity popup roots can no longer composite (kicker item 2 partial; the map-pruning side remains open). 647+31 green, no visual regression. (2) NONDETERMINISTIC TINT confirmed as a live defect family: pencil glyph pixel census across three consecutive identical probes — kpfn315 light=108 (white pencil), kpfn316 light=12 (black pencil), kpfn317 light=49 — same binary, same script. The tint resolution outcome varies run-to-run — since dex execution is single-threaded per coroutine but kotlinx runs coroutines on multiple threads, the theme/tint resolution ordering is timing-dependent. This is the same family as the black-key-glyph (cont.1396-1401) AND a determinism violation — the highest-value open lane: find WHERE the menu/pencil icon tint is resolved (value-selection lane — selector color resource vs theme item, kicker item 3 remainder) and why it sometimes yields zero/black. Concrete next: cfnew census comparison across a light-run vs dark-run — diff which colorfilter argb values differ for the same resid chain; the zero-value filter census (87/run) is the prime suspect — capture WHICH attrs produce zero in dark runs. All banked, pushed, 647+31 green.
+||||||| 30ce67e5
+
+
+
+## cont.1359 getAttributeNameResource honest resolution
+XmlPullParser.getAttributeNameResource returned the caller's default for every index —
+library introspection paths (and the hidden View.getAttributeSourceResourceMap family)
+saw zero resource ids. Fix: plumbed the binary XML resource-map chunk through
+ovelo-apk's Attribute struct (new res_id field, resolved as res_map[name_string_index]
+at parse time, exactly AOSP ResXMLTree::getAttributeNameResID semantics) and implemented
+the reader in xml.rs. Synthesized attrs carry their true ids where known
+(android.R.attr.id = 0x010100d0 for inflate-time id injection). trevin.todo probe:
+no uncaught, window opens. 647 tests pass.
+
+
