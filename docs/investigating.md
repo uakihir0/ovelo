@@ -22292,3 +22292,18 @@ before exit. Impact beyond notes: every Android app with pause-time
 state saves, fragment cleanup, or lifecycle-aware components
 (androidx Lifecycle observers!) depended on this cascade — the fix is
 architectural, not app-specific.
+
+## cont.1629 — typeface theory WEAKENED: no xml typeface attr handling exists
+
+- Zero hits for "typeface" attr parsing in jdk — the xml typeface=0x3 attr
+  is never read during inflation, so the display TextView uses the same
+  default typeface as the keypad digits that DO paint. The monospace
+  theory is probably wrong. REFRAMED residual: the text "\n0." exists but
+  doesn't paint while keypad labels do — remaining suspects: (a) the
+  leading newline + gravity 0x55 (BOTTOM|RIGHT) positions the visible line
+  outside the clip rect in the paint lane's line math; (b) the text size or
+  padding resolution (paddingRight=0x801 dimension encoding) misresolves;
+  (c) the paint clip for the fillvp-corrected full-width box clips the
+  right-aligned text. NEXT PROBE: the text paint lane print for h44 —
+  capture x/y/clip at draw time and compare against the frame.
+
