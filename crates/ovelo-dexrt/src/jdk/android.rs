@@ -11849,6 +11849,15 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             pseudo_set(vm, this, P_AUDIO_RESUME_ON_WRITE, V::I32(0));
             Some(None)
         }
+        // AOSP playstate constants (1=stopped 2=paused 3=playing) —
+        // pause()/stop() already write the matching values; media apps
+        // poll this in their position-update loops (192 hits/wave).
+        "getPlayState" => Some(Some(pseudo_get(vm, this, P_AUDIO_PLAY_STATE).unwrap_or(V::I32(1)))),
+        // No DSP offload exists on this pipeline — the honest false
+        // stops apps probing the offload path (126 hits/wave).
+        "isOffloadedPlayback" | "isDirectPlayback" | "isOffloadedPlaybackSupported" => {
+            Some(Some(V::I32(0)))
+        }
         "setAudioSource" | "setOutputFormat" | "setAudioEncoder"
             if class == "Landroid/media/MediaRecorder;" =>
         {
