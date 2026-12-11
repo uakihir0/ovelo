@@ -19386,3 +19386,50 @@ the provider class recovered from the registered handle. Note the same
 shape serves queryContentProviders(String,II). The deeper data path
 (ContentResolver query routing to guest providers) needs assessment
 after the resolution chain is honest.
+
+
+## cont.1539 — compose tap input VALIDATED end-to-end (K-9 navigates); the "dead detector" scare was a coordinate-conversion error
+
+Post-#845 K-9 navigation validation: a tap on the welcome screen's
+"Get started" material3 button navigates to the Add Account screen —
+the full compose pointer-input pipeline is functional. Proven links:
+hit resolution descends correctly and AndroidComposeView wins its own
+semantics tree (view.rs 21122-era design), dex dispatchTouchEvent
+consumes down+up, suspending pointer-input coroutines wake on tap
+(awaitFirstDown 16 hits WITH tap vs ZERO in the no-tap control run —
+the timing discriminator), tap-gesture detection completes, onClick
+fires, androidx.navigation navigates (the kotlinx.serialization
+Companion-reflection probe from the storm era is benign as suspected).
+
+THE TRAP THAT COST A SESSION: the input-harness coordinate conversion.
+First tap at (180,470) hit empty space 149 logical units above the
+button — compose consumed the event anyway (AndroidComposeView spans
+the full window and consumes broadly), so EVERY downstream probe
+(detectors wake but never complete, no navigation, byte-identical
+captures) was consistent with a broken gesture pipeline when the real
+cause was a miss. Recovery method: pixel-scan the capture for the
+button's lavender fill, measure the actual content region bounds in
+capture px (dark region below the titlebar to window bottom edge),
+convert by proportion against the touchdbg-verified logical frame
+(0,0,360,780). Correct tap: (182,619).
+
+Durable facts for future input work:
+
+- The logical content surface is 360x780 in the current geometry, NOT
+  the 360x640 the input-harness README conversion documents — that
+  conversion is from the old window geometry and is silently wrong now.
+  Verify the frame with TOUCHDBG root lines before trusting any
+  coordinate conversion; better, derive coordinates from the capture
+  by proportion as above.
+- tapview/clickview semantic resolution returns None for ALL compose
+  text — compose semantics are not bridged into the pseudo-text tree
+  that view_center_by_text walks (only android View objects with
+  P_TEXT/P_CDESC pseudo fields). tapview can never drive a
+  pure-compose UI. THE interaction-infrastructure gap: bridging
+  compose semantics (text + bounds + click actions) into the tree
+  would unlock semantic input for the dominant modern UI toolkit.
+- No-tap control runs are essential when interpreting METHDBG counts —
+  composition-time setup noise imitates activity.
+- K-9's Add Account screen renders correctly end-to-end: title,
+  filled "Add an email account" button, outlined "Sign in with
+  Thundermail" button with icon, text link — material3 fidelity high.
