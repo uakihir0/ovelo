@@ -2314,6 +2314,13 @@ impl GuestUi {
             // inside abandoned subtrees keep their parent links, so walk
             // the chain — a view that cannot reach any window or popup
             // root is invisible on Android and must not paint.
+            // Bidirectional reachability (cont.1468): walking UP the
+            // parent back-links is not enough — dex removals update the
+            // parent's children array but leave the child's back-link
+            // intact, so dead-generation nodes still "reach" the window
+            // root and survive the sweep (binaryeye lightning-bolt logo
+            // painting over the title). At each hop the parent must
+            // still list the node as a child.
             let mut cur = h;
             let mut reaches = false;
             for _ in 0..64 {
@@ -2323,6 +2330,14 @@ impl GuestUi {
                 }
                 let p = vm.dbg_view_parent(cur);
                 if p == 0 || p == cur {
+                    break;
+                }
+                let listed = self
+                    .dex_kids
+                    .get(&p)
+                    .map(|kids| kids.iter().any(|(ch, _)| *ch == cur))
+                    .unwrap_or(false);
+                if !listed {
                     break;
                 }
                 cur = p;
