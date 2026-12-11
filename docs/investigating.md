@@ -19862,3 +19862,20 @@ reads, then check each against rec() coverage. That pinpoints (a) vs
 (b) in one offline probe with zero runtime flakiness. This closes the
 DRAWDBG-trace queue item: verdict = NOT deferred, exact failing inch
 identified, one offline probe from the fix. Banked; pushed; 661 green.
+
+## cont.1548 — ActionBarBackgroundDrawable EXONERATED: genuinely hollow in appcompat
+
+Offline disassembly (pcinpact_actionbar_drawable_probe, landed): the
+class's draw() invokes ONLY Landroid/graphics/drawable/Drawable;.draw
+(super) three times — the base no-op. Modern appcompat's
+ActionBarBackgroundDrawable is a deprecated HOLLOW class by design: it
+paints nothing on real devices either. The inverse-tint family item and
+the entire ActionBarBackgroundDrawable paint-lane queue entry are
+therefore refuted as defect hypotheses — implementing paint for it would
+be dex-unfaithful. The pcinpact white strip is the FIRST-ROW white card
+inverse-tint (cont.1515-1516: row root carries no bg attr; suspect list
+W3 host-white-default-fill vs W4 app-intended card drawable 0x7f0800af)
+— closing that requires the 0x7f0800af offline resolution, still the
+exact next step there. The capture-lane background-drawing work landed
+en route remains correct general infra (bgdraw provably fires now).
+Banked; pushed; 661 green; context critical.
