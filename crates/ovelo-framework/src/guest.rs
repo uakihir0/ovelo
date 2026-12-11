@@ -2182,7 +2182,11 @@ impl GuestUi {
             // layers so they remain visible above the host-backed content.
             self.dex_live.clear();
             let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-            let mut overlay_roots = vm.popup_view_roots();
+            // Owner-filtered: popup roots anchored to dead/defunct
+            // activities (generation remnants — kpfn315 censused 1335
+            // frameless dead-generation nodes) must never composite;
+            // the pruning lane at 2325 already filters the same way.
+            let mut overlay_roots = vm.popup_view_roots_for(activity);
             if let Some(decor) = vm.legacy_actionbar_decor(activity) {
                 if !overlay_roots.contains(&decor) {
                     overlay_roots.push(decor);

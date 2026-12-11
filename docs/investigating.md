@@ -17627,6 +17627,9 @@ state selection resolving the wrong state entry. (b) button clips at the window'
 measurement lane-adjacent. Next step when picked up: dump the xml enabled value and the tint
 state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
 
+cont.1425 (2026-12-11): (1) Overlay compositing lane now owner-filtered — guest.rs:2185 switched popup_view_roots() → popup_view_roots_for(activity), matching the pruning lane at 2325; dead-activity popup roots can no longer composite (kicker item 2 partial; the map-pruning side remains open). 647+31 green, no visual regression. (2) NONDETERMINISTIC TINT confirmed as a live defect family: pencil glyph pixel census across three consecutive identical probes — kpfn315 light=108 (white pencil), kpfn316 light=12 (black pencil), kpfn317 light=49 — same binary, same script. The tint resolution outcome varies run-to-run — since dex execution is single-threaded per coroutine but kotlinx runs coroutines on multiple threads, the theme/tint resolution ordering is timing-dependent. This is the same family as the black-key-glyph (cont.1396-1401) AND a determinism violation — the highest-value open lane: find WHERE the menu/pencil icon tint is resolved (value-selection lane — selector color resource vs theme item, kicker item 3 remainder) and why it sometimes yields zero/black. Concrete next: cfnew census comparison across a light-run vs dark-run — diff which colorfilter argb values differ for the same resid chain; the zero-value filter census (87/run) is the prime suspect — capture WHICH attrs produce zero in dark runs. All banked, pushed, 647+31 green.
+
+
 
 ## cont.1359 getAttributeNameResource honest resolution
 XmlPullParser.getAttributeNameResource returned the caller's default for every index —
@@ -17646,3 +17649,4 @@ isItemChecked/setItemChecked roundtrip (4 hits/wave): exact for CHOICE_MODE_SING
 single tracked position pseudo P_LISTVIEW_CHECKED_POS (MAX-840); multi-mode remains
 unsupported (same as before, not an approximation of it). x54ask probe: dispatch done,
 no uncaught. 647 tests pass.
+
