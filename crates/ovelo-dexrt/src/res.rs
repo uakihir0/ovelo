@@ -2504,6 +2504,35 @@ mod chain_probe {
                 }
             }
         }
+        // cont.1533: print AppTheme parent chain and colorSecondary binding site
+        let mut cur = 0x7f12000bu32;
+        for _ in 0..12 {
+            let nm = res.entry_name(cur).unwrap_or("?").to_string();
+            let par = res.styles.get(&cur).map(|st| st.parent).unwrap_or(0);
+            let secbind = res.attr_id_named("colorSecondary").and_then(|sec| {
+                res.styles.get(&cur).and_then(|st| st.items.iter().find(|(k, _)| *k == sec).map(|(_, v)| (v.data_type, v.data)))
+            });
+            eprintln!("[lfab] theme-chain {cur:#x} {nm} parent={par:#x} secbind={secbind:?}");
+            if par == 0 || par == cur { break; }
+            cur = par;
+        }
+        // attr id of the selector color reference target
+        for aid in [2130968845u32, 2130968828] {
+            eprintln!("[lfab] attr {aid:#x} = {:?}", res.entry_name(aid));
+        }
+        // cont.1532: chase the backgroundTint color reference chain
+        for cid in [0x7f0602ceu32, 0x7f0602cf, 0x7f0602d0] {
+            eprintln!("[lfab] color-res {cid:#x} {:?}", res.entry_name(cid));
+            if let Some(ev) = res.entry_value(cid) {
+                eprintln!("[lfab]   value type={:#x} data={:#x}", ev.data_type, ev.data);
+            }
+            if let Some(doc) = res.document(cid) {
+                for el in doc.iter().take(8) {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("[lfab]   <{} d{} {}>", el.name, el.depth, attrs.join(" "));
+                }
+            }
+        }
         // what does the APP THEME bind for floatingActionButtonStyle + colorSecondary?
         if let Some(fab_attr) = fab_attr {
             if let Some(ev) = res.style_item(0x7f12000b, fab_attr) {
