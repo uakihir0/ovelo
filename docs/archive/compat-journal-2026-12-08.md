@@ -22024,3 +22024,42 @@ Open: the discovery spinner persists minutes after parse completion —
 either the MX-lookup retry chain genuinely takes that long in
 interpreter time (bounded-but-glacial) or the orchestration never
 completes. Under observation.
+
+## cont.901 — orchestration structure mapped: the spinner's terminal logic (2026-12-11)
+
+Upstream source reading (thunderbird-android) established the exact
+completion contract of the discovery phase:
+
+- `PriorityParallelRunner` launches every strategy as a LAZY async on
+  Dispatchers.IO inside one coroutineScope, then awaits them
+  SEQUENTIALLY in priority order (`deferredList.map { it.await() }`).
+  Every deferred must complete, fail, or be cancelled before the merge
+  runs — a single stuck child blocks the whole discovery regardless of
+  other successes.
+- When any runnable yields Settings, lower-priority deferreds are
+  cancelAll()'d. await() on a cancelled deferred throws
+  CancellationException (caught → null) — so cancellation of the MX
+  lookup is the mechanism that unblocks the merge after the thunderbird
+  fetch succeeds.
+- The ViewModel consumes the result on viewModelScope (main dispatcher)
+  and clears isLoading. Any terminating outcome — Settings, all-
+  NetworkError, NoUsableSettingsFound, even UnexpectedException — ends
+  the spinner. A spinner that never ends therefore means some awaited
+  child never reaches any terminal state.
+
+Prime suspect: the MX-lookup child inside a host-paced network
+operation that neither terminates nor honors kotlinx cancellation. The
+paced UDP receive loop (suspend_worker_until slices) and the TCP
+connect/read pacing are host-implemented suspensions — if they do not
+interact with the coroutine's cancellation state, a cancelled child
+still runs to the end of its current operation; if that operation is
+unbounded (or the EOF/retry chain cycles UDP-timeout → TCP-EOF →
+retry), the child never completes and the await never fires.
+
+minidns's outer query loop IS bounded (one pass over the server list),
+so the unbounded element — if any — is inside the per-server attempt:
+the TCP read path after the truncated UDP escalation.
+
+Next step: post-gate probe targeting the post-parse window with
+CORDBG + NETDBG to determine whether the MX child is retry-cycling or
+hard-stuck.
