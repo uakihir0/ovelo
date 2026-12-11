@@ -21370,3 +21370,21 @@ tests green.
   root must win and detach it), NOT the popup marker cleared.
 - All work pushed; suite 667 green.
 
+## cont.1590 — popup marker provenance narrowed; NOT wm.addView
+
+- VTDBG+VIEWDBG joint probe: h39 NEVER passes through WindowManager.addView
+  (zero wm.addView lines for it) yet carries P_POPUP_ROOT at layout time. Its
+  own children attach very early (inflation-time), then it is attached into
+  h57 once (line ~544) and never re-attached.
+- Candidate set sites for the mystery marker: the PopupWindow showAtLocation /
+  showAsDropDown lane (view.rs:26117), the dialog lanes (android.rs:29161/
+  29202), or the menu/list-popup lanes (view.rs:25199/25241/25932/25989).
+- NEXT SESSION FIRST STEP: instrument every P_POPUP_ROOT set site with an
+  env-gated eprintln tagging the lane, one probe run, read which lane fires
+  for h39 — then decide the correct invariant (most likely: the view is a
+  PopupWindow/dialog content root that ovelo both overlays AND mirrors into
+  the activity child list; the correct repair is probably to NOT mirror
+  popup content into in-tree child lists, reversing cont.1588's clearing
+  direction — verify before reverting).
+- Suite 667 green; everything pushed.
+
