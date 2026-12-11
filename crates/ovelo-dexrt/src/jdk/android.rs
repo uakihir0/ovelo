@@ -3471,6 +3471,16 @@ pub(crate) fn call(
                 let raw = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 Some(Some(jstr(vm, &format!("'{}'", raw.replace('\'', "''")))))
             }
+            "queryNumEntries" => {
+                // (db, table) — COUNT(*) scalar; apps gate migration and
+                // seed-data checks on emptiness through this constantly.
+                let db = args.get(1).copied().unwrap_or(V::Ref(0));
+                let table = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                match crate::jdk::db::query_num_entries(vm, db, &table) {
+                    Ok(n) => Some(Some(V::I64(n))),
+                    Err(_) => Some(Some(V::I64(0))),
+                }
+            }
             "appendEscapedSQLString" => {
                 // appendEscapedSQLString(StringBuilder, sql) — mutate the
                 // builder in place through the standard append path.
