@@ -3633,6 +3633,15 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                         Some(rc) => rc as i32,
                         None => c,
                     }
+                } else if (0x0106_0000..0x0107_0000).contains(&u) {
+                    // A framework color reference passed raw as the color
+                    // int (cont.1400: colorContainer → @android:color/transparent
+                    // arriving as 0x0106000d) — dereference through the
+                    // verified framework table.
+                    match crate::res::framework_color(u) {
+                        Some(rc) => rc as i32,
+                        None => c,
+                    }
                 } else {
                     c
                 };

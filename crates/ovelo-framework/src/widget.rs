@@ -371,8 +371,26 @@ impl Drawable for ViewGroup {
         // e.g. ViewPager2's page containers carrying recorded ops.
         if let Some(ops) = self.view.custom_ops.clone() {
             if std::env::var_os("OVELO_PAINTDBG").is_some() {
+                let detail: Vec<String> = ops
+                    .iter()
+                    .take(6)
+                    .map(|o| match o {
+                        ovelo_dexrt::CanvasOp::Bitmap { x, y, w, h, src_w, src_h, .. } => format!(
+                            "BMP({x:.0},{y:.0} dst {w:.0}x{h:.0} src {src_w}x{src_h})"
+                        ),
+                        ovelo_dexrt::CanvasOp::Text { text, x, y, .. } => {
+                            format!("TXT({x:.0},{y:.0},{text})")
+                        }
+                        ovelo_dexrt::CanvasOp::Rect { l, t, r, b, .. } => {
+                            format!("RECT({l:.0},{t:.0},{r:.0},{b:.0})")
+                        }
+                        ovelo_dexrt::CanvasOp::Path { .. } => "PATH".to_string(),
+                        ovelo_dexrt::CanvasOp::Line { .. } => "LINE".to_string(),
+                        _ => "other".to_string(),
+                    })
+                    .collect();
                 eprintln!(
-                    "[paintdbg] group draw ops={} origin={},{} size={}x{}",
+                    "[paintdbg] group draw ops={} origin={},{} size={}x{} {detail:?}",
                     ops.len(),
                     self.view.left,
                     self.view.top,

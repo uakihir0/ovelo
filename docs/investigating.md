@@ -17338,3 +17338,89 @@ is a rarely-read sibling). ir_remote's isCyanogen read it and died on toLowerCas
 Chain advanced past it into the drawer setup (null-activity findViewById — fragment/decor
 lane-adjacent). Also this window: NotFoundException messages now carry the queried id
 (format 0x…) — every future resource-resolution investigation gets the key evidence free.
+cont.1399 (2026-12-11): refinement on the colorContainer passthrough — the resolution happens IN DEX (MaterialColors is not a host lane; the class runs its own bytecode using TypedArray/resolveAttribute), so the raw attr reaches the filter because a ta/resolve lane hands the attr id back as if it were the value. The dead-end repair lane at android.rs:22328 (cont.1323) already resolves 0x01/0x02 chains through framework_attr_color/framework_color — VERIFY NEXT whether the surviving 0x7f040103 case even passes through that lane: the attr is an APK attr (0x7f04xxxx), not framework — theme_attr_entry for it finds no binding anywhere (Material3 attr the libre theme may not define) — the chain then terminates and the lane must signal UNRESOLVED so the dex fallback logic engages — check what the lane returns in that case: if it returns the raw id with data_type intact, MaterialColors' `type == TYPE_INT_COLOR` checks would fail faithfully and the fallback engages — in which case the poison is elsewhere (maybe resolution succeeds partially through a wrong parent). Decisive cheap experiment: offline — open the apk in a test, run theme_attr_entry/theme_item resolution for 0x7f040103 under the KeePassDX activity theme and print the outcome (extend overflow_style_chain_probe pattern). Whatever it yields is the answer — no probe needed. All else banked, pushed, green.
+
+## cont.5490 — compound measure+draw completed; calculator regression flagged
+
+### Banked (PR #820)
+Compound-icon measure width + draw text offset: host fallback measure
+now follows the AOSP compound contract (icon+padding+text), text start
+offsets by fitted icon width. notes action items render
+single-generation with correct ordering; the overflow affordance
+appeared.
+
+### REGRESSION FLAG RETRACTED — calculator pad is pre-existing
+compat.md already rated simplemobiletools calculator 🟡 "boots cleanly
+but no concrete UI/data" long before #819 — the missing pad is a
+pre-existing systemic lane (materialize walk shows NO Button-class
+nodes at all in a VIEWDBG boot — the pad views never enter materialize,
+pointing at inflation/attach rather than draw composition). The stable
+toolbar tearing, however, IS notable: it reproduces 2/2 boots byte-
+similar, making calculator the STABLE tearing reproducer (notes was
+flaky) — the best subject for the frame-consistency endgame.
+Original (incorrect) flag text preserved below for the audit trail.
+
+### ~~REGRESSION FLAG — calculator digit pad missing (stable, 2/2 boots)~~
+com.simplemobiletools.calculator post-#819/#820: digit pad does not
+render (only a bottom sliver + the 0 display), plus heavy stable
+stride-tearing across the toolbar title area. Two boots byte-similar —
+NOT flake. Suspects in order:
+(a) NOT the compound-measure change — digit buttons carry no image,
+    the measure path is unchanged for them;
+(b) #819 composition rule — if digit labels relied on dex-op replay
+    while host lanes carried an empty-but-present text or an image,
+    the ops are now suppressed and nothing paints. CHECK FIRST: probe
+    a digit button's host state (text/image/ops emptiness) — if
+    host_has_content true while the actual glyphs came from ops, the
+    inverse-priority rule mis-fires for this family — refine the gate
+    (e.g. only suppress ops when the host text lane will actually
+    paint non-empty glyphs at the right position);
+(c) pre-existing from #817 fragment-dedup or earlier — calculator was
+    'essentially perfect' many PRs ago; needs A/B against pre-#819.
+The toolbar tearing persisting stable in calculator (vs fixed in
+notes) also says the memo fix is not the whole story for the tearing
+family — the oscillation/frame-consistency endgame remains open.
+
+cont.1400 (2026-12-11): offline audit BREAKTHROUGH — colorContainer resolution machinery is HEALTHY: 17 ThemeOverlay.Material3 styles bind it, mostly as TYPE_ATTRIBUTE hops to colorPrimary/colorSurface/colorSecondaryContainer (resolvable). The 0x0106000d mystery SOLVED: ThemeOverlay.Material3.Button.IconButton (0x7f120318) binds colorContainer as TYPE_REFERENCE to framework color 0x0106000d — the dynamic system tonal palette family (system_accent*, API 31+). Resolution reaches the binding correctly then fails only at the final framework-color dereference — framework_color(0x0106000d) is missing. THE FIX (next window, ordered): (1) implement framework color entries for the system_accent/system_neutral family — verification sources since inventing is forbidden: (a) AOSP public.xml + colors — NOTE both googlesource and aosp-mirror fetches FAILED this window (network/rate-limit — retry next window), (b) ALTERNATIVE better: material3 library ships static fallback palette values in non-v31 resource variants INSIDE the apk — the correct resolution on real pre-dynamic devices uses those; check whether KeePassDX applies dynamic colors at all (it doesn't unless theme overlays applied — most likely the static fallbacks are what real Android would use here too); (2) simpler immediate correct step: for TYPE_REFERENCE targets in the 0x0106xxxx framework color range that we cannot verify, resolution should return UNRESOLVED (so dex fallbacks engage) rather than passing the raw id through as a color int — even that single semantic fix turns near-black glyphs into correct fallback colors — implement as: in the colorfilter/drawable color lanes, treat unresolved framework color refs as absent; then let the MaterialColors fallback path deliver its default. Cheapest probe-free verification: cfnew census re-run — 0106000d should vanish. All banked, pushed, 645+31 green.
+
+cont.1401 (2026-12-11): framework color dereference VERIFIED — cfnew census kpfn302: `argb=00000000 raw=I32(17170445)` ×9 — the raw 0x0106000d (=@android:color/transparent) now resolves to transparent; the transparent tint is a faithful no-op. 646 tests green. KEY GLYPH STILL DARK though — so the blackening was NOT the 0106000d lane: remaining suspects (a) 0x7f040103 half-alpha-black passthrough (still live ×1 in kpfn301 census — the colorContainer attr-resolution-failure lane per cont.1399), (b) the 87 zero-value filters — theme resolution yielding literal 0 — census WHICH attrs produce those (instrument the zero-value constructions with a caller/describe-method print), (c) a different draw lane entirely. NEW VISUAL ARTIFACT in kpfn302 (evidence committed): THREE WHITE CIRCLES in a vertical column at x~128 below the toolbar — plus back arrow returned and ⋮ still correct at far right. The circles look like white-flood menu glyphs painting at wrong offsets — the orphan/dead-generation lane (kicker items 1-2) — census their handles next probe: are they the ⋮ raster (white dots) blitted at x0-ish positions by dead-generation host widgets? The timing correlation with the overflow glyph now having CONTENT (previously nobmp) suggests the orphan lane always painted at those positions but had nothing to show until now — fixing item 2 (cull dead-generation host widgets) becomes urgent: re-read the cont.1357-1359 analysis — the doubly-nested MenuView sub-tree with unconditional overlay-root compositing — the cull: overlay-root compositing must skip widgets whose dex mirror node is dead-generation — the vt generation stamping infrastructure exists (OVELO_VTDBG census) — implement the generation check at composite time. All banked, pushed, green.
+
+
+## cont.5491 — calculator "tearing" root-caused: stretched nav-arrow, not stride
+
+### Decisive evidence chain
+1. paintdbg op detail (new): the toolbar-group replay is exactly ONE op —
+   `BMP(0,0 dst 360x56 src 24x24)` — a 24x24 source stretched to the FULL
+   toolbar rect.
+2. OVELO_BMPDUMP source capture: the 24x24 raster is a CLEAN material
+   back-arrow (nav icon) — no baked-in corruption, incriminating the
+   destination rect rather than the blit.
+3. Re-examining the "shear" geometry: the parallelogram streaks are
+   exactly what a 24x24 arrow looks like upscaled nonuniformly
+   15x horizontally x 2.3x vertically — the diagonal arrow edges become
+   long horizontal streaks. THE BLIT IS CORRECT; there is no stride bug.
+
+### Reframe (supersedes part of cont.5487)
+The stable calculator "tearing" is NOT oscillation residue — it is a
+mis-positioned nav-icon draw: the arrow drawable is recorded with the
+toolbar's full bounds as its destination instead of a 24x24 cell at the
+content inset. Open mechanism question: WHY are the drawable bounds
+wrong — the dex Toolbar normally setBounds()s the nav drawable before
+drawing it; either (a) the dex bounds-setting never runs on this path,
+or (b) the host canvas recording ignores/overrides the bounds. The
+default bounds minting in the lightweight drawable path
+(gfx.rs ~5889: mints an empty Rect when P_BOUNDS absent) is a suspect —
+an empty rect read back as 0,0,0,0 would not produce 360x56, so
+something WRITES full-size bounds or the dest rect extraction picks a
+wrong rect object in the drawBitmap arm (rects.last() — perhaps a
+matrix/clip rect rather than the intended dest).
+NEXT PROBE: imgdbg matrix line (gfx.rs:2158) — logs src/target/local/
+canvas transforms per drawBitmap — boot calculator with OVELO_IMGDBG and
+inspect the nav-arrow draw's transform chain.
+
+### Note on notes-the-app
+notes' earlier streaks were flaky/oscillation-linked and post-#819 the
+app renders clean — plausibly a different mechanism than calculator's
+stable streaks (calculator title bar may host a nav/up affordance that
+notes' main screen lacks). Both lanes now have precise reproducers.
+
