@@ -22307,3 +22307,20 @@ architectural, not app-specific.
   right-aligned text. NEXT PROBE: the text paint lane print for h44 —
   capture x/y/clip at draw time and compare against the frame.
 
+## cont.1630 — REFRAME: display text is "\n0." — digits TRUNCATED (format lane, not paint)
+
+- Full treedbg text extraction: h44 text is literally "\n0." — the
+  fractional digits are MISSING from the string itself. Expected "0.00"
+  (or the multi-digit stack display). The paint lane may be fine — the
+  content is wrong. NEW PRIME SUSPECT: the decimal/format lane — the app
+  formats the stack value with String.format/Formatter (%.-style
+  precision) or a DecimalFormat, and fractional digit generation is
+  broken/truncated. NOTE the io.rs writeUTF/format lanes have heavy
+  history (cont.1548 print_call chain). NEXT: METHDBG probe filtered to
+  java/util/Formatter + java/lang/String.format + DecimalFormat during the
+  rpn boot — check what the format call receives and returns. ALSO verify
+  whether "0." paints at all — it may actually be visible at the
+  bottom-right edge of the display box (gravity BOTTOM|RIGHT) but
+  indistinguishable at capture resolution; if so the ONLY defect is the
+  format truncation.
+
