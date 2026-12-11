@@ -1,0 +1,24 @@
+com.github.ruleant.getback_gps 229
+com.soumikshah.investmenttracker 107
+com.parishod.watomatic 223
+com.benny.pxerstudio 367 wizard-unlocked
+com.abhijitvalluri.android.fitnotifications 116
+app.shosetsu.android.fdroid 134
+com.saiga.find.messagefinder 8172
+me.hackerchick.catima 533
+org.booncode.bluepass4 446
+com.ominous.batterynotification 288
+org.billthefarmer.shorty 230
+com.ibrahimyousre.resumebuilder 366
+com.burhanrashid52.photoediting 40025
+luke.launcher 104
+org.gnu.itsmoroto.midandpad 143
+com.rootminusone8004.bazarnote 225 wizard-unlocked
+com.npes87184.s2tdroid.donate 3959
+org.billthefarmer.editor 207
+com.rascarlo.power.button.tile 222
+tmendes.com.analyticalbalancedroid 648
+wseemann.media.romote 105
+tranquvis.simplesmsremote 616
+io.github.cuso4deposit.regexcrossword 913
+org.cryptomator.lite 614
