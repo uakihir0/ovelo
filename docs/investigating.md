@@ -21479,3 +21479,10 @@ construction patterns, bitfield sets, serialization) read the wrong
 type. Also this wave: Notification custom content view slots recorded
 per-contract, RemoteViews.addView joins the action recording,
 SyncRequest.Builder honest data-carrier.
+
+## cont.1478 art.tessell.editor 1605 -> 0 — cold-boot flake, reprobe at 2559
+
+Regression suspect cleared: reprobe renders 2559 content colors (above
+the historical best), zero uncaught, dispatch done. The wave-zero was a
+cold-boot timing artifact — the app is heavy and the 15s window is
+marginal for it. No code regression.
