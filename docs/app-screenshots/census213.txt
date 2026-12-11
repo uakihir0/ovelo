@@ -1,0 +1,24 @@
+eu.quelltext.coloring 1088
+org.tasks 479
+org.wbftw.weil.passwordgenerator 311
+com.jkcarino.ankieditor 336
+com.commit451.gitlab 1600
+cz.kyblsoft.meshcore.signaltester 3046
+com.flasskamp.subz 580
+org.secuso.privacyfriendlypaindiary 471
+de.neuwirthinformatik.alexander.archerystats 228
+com.nima.taskmanager 107
+com.resolvecommunity.awaydoomscrollin 139
+org.webgpt.app 802
+eu.veldsoft.svarka.odds.calculator 10856
+com.anysoftkeyboard.languagepack.kachin 440
+de.attarsherz.auvae 105
+com.pdb82.flashlighttiramisu 131
+org.scotthamilton.trollslate 553
+de.chagemann.regexcrossword 228
+v4lpt.vpt.f023.MYC 916
+space.karrarnazim.ConsoleFlow 967
+org.dystopia.email 233 wizard-unlocked
+dev.alexjyong.babbypaint 1968
+com.maxistar.textpad 467
+us.spotco.malwarescanner 107
