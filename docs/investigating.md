@@ -17996,3 +17996,32 @@ cont.1441 (2026-12-12): kpfn327 frame decode — treedbg frames are PARENT-RELAT
 cont.1442 (2026-12-12): kpfn328 DRAWDBG/gldbg census — SMOKING GUN for the duplicate-paint lane: multiple ActionMenuItemView instances coexist (h4992, h4865, plus in-tree h80905-class instances) and at least one (h4992) is att=true parent=0 — ATTACHED to the window with NO parent. Parentless-but-attached views are exactly the orphan paint lane: they escape every tree-scoped culling pass (pruning sweeps group children lists; parentless orphans are in no children list) yet still paint because the host attaches them at the window level. OverflowMenuButton h4733 gl=false att=false measured 0x0 — a dead scratch instance of the overflow button too. The compositing-scope fix must therefore cover TWO lanes: (a) stopped-activity trees, (b) parentless-but-attached orphan widgets. Next precise step: find where gl candidates with parent=0 enter the paint/attach path — grep the host for the attach lane that admits parentless views (guest.rs attach logic / the materialization lane attaching directly to the window root), and cull parent=0 measured=0x0 candidates from painting. Census command: grep 'gldbg' log | awk parent=0. Banked+pushed at cont.1442; 647+31 green.
 cont.1443 (2026-12-12): attach-state machinery mapped (view.rs): detach() at 23320 clears P_ATTACHED via clear_attached ONLY when notify=true — callers passing notify=false skip the cascade; removal paths bypassing detach() entirely (direct children-array surgery, removeAllViews lanes, whole-subtree abandonment on activity/menu regeneration) leave P_ATTACHED=1 forever. mark_attached cascades through children arrays; the measure-time lane (10570-80) force-attaches views with queued callbacks. THE ORPHAN MECHANISM is therefore: scratch ActionMenuItemViews were once added to a real attached menuview (queued/marked), then the menu regenerated and the removal either passed notify=false or never went through detach() — they keep att=true with parent=0 and paint forever. THE FIX (principled, covers both orphans and stopped-activity overpaint): Android semantic — a view paints iff its P_PARENT chain reaches a window root of the FOREGROUND activity. Implementation recipe: (1) helper `view_reaches_window(vm,h)` walking P_PARENT ≤64 hops checking view_roots membership; use it to make view_is_attached verify reachability (cache per generation — view_gen already exists for cache invalidation, cf. gl_probe_gen) OR at minimum apply it in the host paint-inclusion lane; (2) audit detach() callers for notify=false and removal bypasses (grep 'detach(vm' / 'detach(' in view.rs, plus removeAllViews lanes in guest.rs 1345-1410) and route them through clear_attached; (3) regression test: build the testdex harness — add view to attached parent, remove with the bypassing lane, assert !view_is_attached. ALSO STILL OPEN: stopped-activity compositing-scope lane (activity_back trees must not paint — check how the host mirror includes them); copy/eye frame=None lane; FAB white-vs-green tint; item 5 flag cleanup. Banked+pushed at cont.1443; 647+31 green.
 cont.1444 (2026-12-12): CORRECTION+REFINEMENT of cont.1443: audit shows detachViewFromParent lanes (view.rs 7959/7963) pass notify=false with CORRECT AOSP semantics (transient detach preserves attach state) — not a bug per se. And crucially the gldbg census is UNCONDITIONAL debug print: the orphan ActionMenuItemViews show gl=false, meaning they do NOT paint through the GL/compose/custom-draw pump lane at all. Their paint path is therefore the MATERIALIZED HOST MIRROR TREE — host widgets created during materialization that persist as children in host ViewGroups. Open mechanism question (next decisive step, cheap): the pruning pass culls host children whose dex nodes left dex_views — but scratch menu items are BRIDGE-created (never in dex_views), so verify whether pruning even sees them: instrument the pruning retain pass with a census of surviving children classes (env-gated eprintln in guest.rs children.retain_mut lane), run kplean, count ActionMenuItemView survivors. If they survive because they never entered dex_views, the fix is to extend pruning to cull bridged menu-item widgets whose backing dex object is parentless (P_PARENT==0) — a precise, principled rule matching Android (a parentless view cannot be in a window). Probe: kpfn329 = kplean+NIGHTMODE+the new env flag. ALSO noted: view.rs 24696/24759/24879 actionbar detach lanes use notify=false — audit whether those are transient or permanent removals. Banked+pushed; 647+31 green.
+
+## cont.5504 — breadth census + hashCode/equals identity root cause FIXED (#829); browser lane open
+
+Census of four unexplored apps (tinymusicplayer, gps_locker,
+applicationsinfo, de.baumann.browser) produced one systemic root-cause
+fix and one open lane:
+
+- tinymusicplayer: not a defect — Launcher starts a system file-picker
+  via startActivityForResult(GET_CONTENT); correct behavior dead-ends
+  without picker infrastructure. Manifest permissions verified granted
+  at boot (POST_NOTIFICATIONS included) — the permission gate is NOT
+  the failure.
+- gps_locker: renders functionally, legacy chrome preserved — but the
+  whole layout is 2-3x too large (density-scale signature, shared with
+  anuto's game-over text). Uninvestigated density lane.
+- applicationsinfo: parks at "Loading …" — PackageManager app
+  enumeration presumably unimplemented/empty. Uninvestigated.
+- de.baumann.browser: BLACK window. resmiss probe exposed the systemic
+  defect — un-overridden hashCode/equals on dex objects resolved to
+  silent-null (hash 0 / never-equal), poisoning every dex-side HashMap/
+  HashSet. FIXED in #829 with identity semantics (host-backed receivers
+  excluded, content-hash regression test green). The browser still
+  renders black after the fix — remaining evidence: repeated
+  NullPointerException "null receiver" invocations during
+  dialogCustomSearches construction on NinjaWebView and AlertDialog.
+  NEXT: trace where the null receiver originates (failed findViewById
+  or inflater miss); the NPE log-and-continue itself is suspicious —
+  real Java crashes here, so whatever catches and continues is masking
+  the construction death.
