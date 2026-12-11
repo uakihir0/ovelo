@@ -7693,8 +7693,77 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 };
                 Some(v)
             }
-            "getName" => Some(jstr(vm, "INFO")),
-            "toString" => Some(jstr(vm, "INFO")),
+            "getName" => {
+                let v = match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) => i32v(*v),
+                        _ => 800,
+                    },
+                    _ => 800,
+                };
+                let n = match v {
+                    1000 => "SEVERE",
+                    900 => "WARNING",
+                    700 => "CONFIG",
+                    500 => "FINE",
+                    400 => "FINER",
+                    300 => "FINEST",
+                    i32::MAX => "OFF",
+                    0 => "FINEST",
+                    _ => "INFO",
+                };
+                Some(jstr(vm, if v == i32::MIN { "ALL" } else { n }))
+            }
+            "parse" => {
+                // Name or integer parse — the documented contract answers
+                // the standard level objects for their names and accepts
+                // numeric strings directly.
+                let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let v = match t.as_str() {
+                    "SEVERE" => 1000,
+                    "WARNING" => 900,
+                    "INFO" => 800,
+                    "CONFIG" => 700,
+                    "FINE" => 500,
+                    "FINER" => 400,
+                    "FINEST" => 300,
+                    "OFF" => i32::MAX,
+                    "ALL" => i32::MIN,
+                    other => other.trim().parse::<i32>().unwrap_or(800),
+                };
+                Some(host(
+                    vm,
+                    "Ljava/util/logging/Level;",
+                    HostState::Slot(V::I32(v)),
+                ))
+            }
+            "toString" => {
+                let v = match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) => i32v(*v),
+                        _ => 800,
+                    },
+                    _ => 800,
+                };
+                let n = match v {
+                    1000 => "SEVERE",
+                    900 => "WARNING",
+                    700 => "CONFIG",
+                    500 => "FINE",
+                    400 => "FINER",
+                    300 => "FINEST",
+                    i32::MAX => "OFF",
+                    i32::MIN => "ALL",
+                    _ => "INFO",
+                };
+                Some(jstr(vm, n))
+            }
             _ => return None,
         });
     }

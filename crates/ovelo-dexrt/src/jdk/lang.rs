@@ -703,7 +703,54 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
-    Ok(if class == STRING || class == "Ljava/lang/CharSequence;" {
+    Ok(if class == "Ljava/beans/PropertyChangeEvent;" {
+        // Value carrier: constructor stores source/name/old/new, getters
+        // read them back — java.awt-bound data-binding code (some ported
+        // libraries) spins on this surface hard (cont. wave204: 598k
+        // stub hits from one app's property listener loop).
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(v) = args.get(2).copied() {
+                        pseudo_set(vm, h, P_BEAN_PROP, v);
+                    }
+                    if let Some(v) = args.get(3).copied() {
+                        pseudo_set(vm, h, P_BEAN_OLD, v);
+                    }
+                    if let Some(v) = args.get(4).copied() {
+                        pseudo_set(vm, h, P_BEAN_NEW, v);
+                    }
+                }
+                Some(None)
+            }
+            "getPropertyName" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_BEAN_PROP).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getOldValue" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_BEAN_OLD).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getNewValue" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_BEAN_NEW).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            _ => None,
+        }
+    } else if class == "Ljava/lang/ThreadGroup;" {
+        // No subgroup machinery — the root group has no parent (null is
+        // the documented answer), everything else is bean noise. The
+        // getParent spin (32k hits/wave) came from enumeration loops.
+        match name {
+            "getParent" => Some(Some(V::Ref(0))),
+            "getName" => Some(Some(jstr(vm, "main"))),
+            "getMaxPriority" => Some(Some(V::I32(10))),
+            "isDaemon" | "isDestroyed" => Some(Some(V::I32(0))),
+            "activeCount" => Some(Some(V::I32(1))),
+            "getThreadGroup" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == STRING || class == "Ljava/lang/CharSequence;" {
         // `CharSequence` is the interface `String` implements — its
         // methods answer on the receiver's string value the same way.
         string_call(vm, name, sig, args)?
@@ -6075,6 +6122,9 @@ const P_THROW_STACK: u32 = u32::MAX - 1400;
 // interpreter nesting; eagerly allocating a host object plus method
 // string per frame per throwable dominated boot cost (cont.836).
 const P_THROW_STACK_LAZY: u32 = u32::MAX - 1407;
+const P_BEAN_PROP: u32 = u32::MAX - 5211;
+const P_BEAN_OLD: u32 = u32::MAX - 5212;
+const P_BEAN_NEW: u32 = u32::MAX - 5213;
 
 fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
