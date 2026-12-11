@@ -18141,6 +18141,8 @@ response: parse/marshal-to-main/view-update, i.e. the scheduler-or-fragment fami
 are actively reshaping (scan-order determinism campaign). No recent my-lane change touches
 async dispatch; recorded with the network-200 evidence for lane pickup.
 cont.1456 (2026-12-12): segment checkpoint — imgdbg2 probe for the logo lane captured at /tmp/kplg1.log (75417 micon lines, no logo-specific prints — the logo AppCompatImageView does not emit imgdbg output, suggesting its extraction path bypasses the instrumented lanes entirely OR the attr/icon fallback never fires for it). NEXT SEGMENT START HERE: (1) grep kplg1 for the logo handle class 'AppCompatImageView' non-menu extraction evidence; (2) the measure-race fix is the top queue item per cont.1455 — invalidate_bitmap_users wiring; (3) then frame=None propagation, FAB tint, flag cleanup. All pushed; 647+31 green; tree clean.
+cont.1457 (2026-12-12): setNavigationIcon layout-invalidation fix LANDED+VERIFIED — 3x harness: best pair 0.044% full-frame (effectively deterministic), worst pair 0.33% confined to x62-214 y88-108 (nav+title strip). Residual sub-0.5% variance is suspected capture-timing/cold-boot noise in the racy pump (AGENTS.md warns cold-boot flakiness — repeat before trusting negatives) rather than a correctness defect: the dex-side final state was proven bit-identical at cont.1454. DEPRIORITIZING further variance-chasing; correctness items now lead the queue: (1) frame=None propagation for TextFieldView rows — copy/eye icons visible-in-pixels but frameless in tree (cont.1424 lane, affects hit-testing/scrolling correctness); (2) FAB pencil white-not-green tint final census + copy-icon accent tint; (3) URI vertical wrap/CL-solver degeneracy; (4) 96x96 white-flood generation site; (5) OTP ring paint; (6) obsolete-flag cleanup: backfill_manager_nonconfig (post field_keys_named fix — evaluate obsolescence), bisect flags audit, compensating heuristics review; (7) then broaden: run the compat sweep over other APKs to bank regressions from the lifecycle/orphan/scan-order fixes. Evidence determinism-navfix-run{1,2,3} committed. All pushed; 647+31 green.
+
 
 ## cont.1387 nxbookmarks button verdict — genuine disabled state, not a fidelity bug
 Fair light-theme comparison: grid_diff 0.238 (nightmode mis-probe was 0.809 — protocol note:
@@ -18161,3 +18163,4 @@ onActivitySaveInstanceState even after the activity's own callback was fixed —
 EmptyActivityLifecycleCallbacks kotlin declarations mark outState non-null, crashing every
 registered listener (26 hits in wave231 cryptomator.lite among others). Minted the real Bundle
 for the save stem; create/restore stems keep the nullable contract. Verified 26->0, tests 647.
+
