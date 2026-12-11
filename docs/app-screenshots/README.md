@@ -639,3 +639,6 @@ bisected instead of rediscovered.
 | `com.burhanrashid52.photoediting` | 2026-12-11 | `6cf504d5d` | dense 40025 colors (assets/com.burhanrashid52.photoediting-wave231-6cf504d5d.png) |
 | `com.saiga.find.messagefinder` | 2026-12-11 | `6cf504d5d` | dense 8172 colors (assets/com.saiga.find.messagefinder-wave231-6cf504d5d.png) |
 | `com.npes87184.s2tdroid.donate` | 2026-12-11 | `6cf504d5d` | dense 3959 colors (assets/com.npes87184.s2tdroid.donate-wave231-6cf504d5d.png) |
+| `com.maze_squirrel` | 2026-12-11 | `fbe0e04fc` | dense 6824 colors (assets/com.maze_squirrel-wave232-fbe0e04fc.png) |
+| `com.anysoftkeyboard.languagepack.hindi` | 2026-12-11 | `fbe0e04fc` | dense 1094 colors (assets/com.anysoftkeyboard.languagepack.hindi-wave232-fbe0e04fc.png) |
+| `com.akylas.enforcedoze` | 2026-12-11 | `fbe0e04fc` | dense 618 colors (assets/com.akylas.enforcedoze-wave232-fbe0e04fc.png) |
