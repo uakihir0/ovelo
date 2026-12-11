@@ -15163,6 +15163,21 @@ impl Vm {
                         self.throw_builtin("Ljava/lang/NegativeArraySizeException;", "new-array")
                     );
                 }
+                // Android throws OutOfMemoryError when an allocation
+                // exceeds the heap budget — and memory-probe loops
+                // DEPEND on it: they double the request until OOM and
+                // catch it to size their caches. Without the failure the
+                // index overflows negative and the loop dies as
+                // NegativeArraySize instead (robozzle lowMemoryCheck,
+                // cont.1395). The cap is keyed to host representation
+                // cost (~16 bytes/entry): len beyond 16M entries implies
+                // a guest allocation no real device heap would have
+                // served either.
+                if len as u64 * 16 > (256u64 << 20) {
+                    return Err(
+                        self.throw_builtin("Ljava/lang/OutOfMemoryError;", "new-array")
+                    );
+                }
                 let desc = self.dexes[di]
                     .type_descriptor(ins.idx.unwrap_or(0))
                     .map_err(E::Vm)?;
