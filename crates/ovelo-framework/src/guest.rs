@@ -4220,6 +4220,7 @@ mod tests {
             text_size: None,
             text_color: None,
             bg_color: None,
+            bg_specified: false,
             corner_radius: 0,
             bg_stroke: None,
             bg_image: None,
