@@ -21,7 +21,7 @@ pub use jdk::view::{
     P_THEME_ID,
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root, wm_added_popup,
     dump_rel_rules, mark_content_frame_layout_done, mark_layout_requested, view_lp_dims, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,
-    P_ALPHA, P_BGCOLOR, P_BGRES, P_COMPOUND_DRAWABLES, P_IMAGE, P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
+    P_ALPHA, P_BGCOLOR, P_BGRES, P_COMPOUND_DRAWABLES, P_IMAGE, P_TCOLOR, P_TEXT, P_TEARDOWN_DONE, P_TSIZE, P_VIS,
 };
 pub use jdk::{
     mine_dex_fill_color, pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,

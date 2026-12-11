@@ -255,6 +255,11 @@ const P_ITEM_SUBMENU: u32 = 0xFFFD_FFF0;
 /// Pseudo key: `Activity.finish()` was called — later lifecycle
 /// callbacks must be skipped.
 pub(crate) const P_FINISHED: u32 = 0xFFFD_FFEF;
+/// Pseudo key: the finished activity's teardown cascade
+/// (onPause/onStop/onDestroy) has already been delivered — the tick
+/// loop revisits finishing activities every frame and must not
+/// re-run their saves/fragment cascades.
+pub const P_TEARDOWN_DONE: u32 = 0xFFFD_FFC5;
 pub(crate) const P_INTENT: u32 = 0xFFFD_FFEE;
 pub(crate) const P_RESULT_CODE: u32 = 0xFFFD_FFD1;
 pub(crate) const P_RESULT_INTENT: u32 = 0xFFFD_FFD0;
