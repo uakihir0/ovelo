@@ -721,3 +721,6 @@ bisected instead of rediscovered.
 | `ar.kevinroberts.nicotind.tv` | 2026-12-11 | `d87969952` | dense 17890 colors (assets/ar.kevinroberts.nicotind.tv-wave258-d87969952.png) |
 | `de.beisteiners.spieleblock` | 2026-12-11 | `d87969952` | dense 1257 colors (assets/de.beisteiners.spieleblock-wave258-d87969952.png) |
 | `io.simplelogin.android.fdroid` | 2026-12-11 | `d87969952` | dense 1055 colors (assets/io.simplelogin.android.fdroid-wave258-d87969952.png) |
+| `io.github.dorumrr.de1984` | 2026-12-11 | `e46306b55` | dense 4792 colors (assets/io.github.dorumrr.de1984-wave259-e46306b55.png) |
+| `com.redblaster.hsl.main` | 2026-12-11 | `e46306b55` | dense 1333 colors (assets/com.redblaster.hsl.main-wave259-e46306b55.png) |
+| `com.jellodog.chat` | 2026-12-11 | `e46306b55` | dense 1328 colors (assets/com.jellodog.chat-wave259-e46306b55.png) |
