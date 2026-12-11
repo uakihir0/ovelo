@@ -19674,3 +19674,20 @@ two candidate directions; the FAB is ONE cosmetic defect in one app and
 all infrastructure landed en route is independently valuable (7 general
 lanes). Deprioritizing in favor of cross-app queue items; the exact
 state is banked in cont.1536-1542. Switching to RPN measure chain now.
+
+## cont.1437 arity regression suspect — expression-evaluator symbol bootstrap
+
+wave256: org.woheller69.arity colors 1205 -> 267. Verified reproduction:
+the evaluator fails compiling `ln(x)*0.43429448190325182765` (the log10
+definition) inside Calculator.<clinit> because `ln` is undefined in the
+symbol table. The chain z2.p.r0 <- z2.n.b0 <- z2.o.b0 <- z2.l.a <- j/m4.a
+is the library's own builtin bootstrap — the base function table should
+already hold ln. Failure modes consistent with a silent exception during
+earlier builtin registration leaving the table partial. Nothing in the
+recent changes (Matrix.setRotateEulerM, dialog beans, queryContentProviders)
+plausibly touches expression compilation — the more likely suspects are
+interpreter-order or clinit semantics lanes, OR the table bootstrap depends
+on an exact semantic we already lacked (the 1205 colors state may itself
+have been partial-rendering luck). NOT attributed yet — reproducing against
+an older hash is the next step when bandwidth allows. Recorded rather than
+silently reverted since the new implementations are exact-contract.

@@ -711,3 +711,7 @@ bisected instead of rediscovered.
 | `io.github.acidefluorhydrique.geminiassist` | 2026-12-11 | `bb16863b1` | dense 46615 colors (assets/io.github.acidefluorhydrique.geminiassist-wave255-bb16863b1.png) |
 | `io.github.cinocinorob.gruzzolo` | 2026-12-11 | `bb16863b1` | dense 17779 colors (assets/io.github.cinocinorob.gruzzolo-wave255-bb16863b1.png) |
 | `io.github.patrickric.connectfourstudio` | 2026-12-11 | `bb16863b1` | dense 2211 colors (assets/io.github.patrickric.connectfourstudio-wave255-bb16863b1.png) |
+| `app.vger.voyager` | 2026-12-11 | `9877961ea` | dense 90620 colors (assets/app.vger.voyager-wave256-9877961ea.png) |
+| `org.ligi.materialteatimer` | 2026-12-11 | `9877961ea` | dense 36508 colors (assets/org.ligi.materialteatimer-wave256-9877961ea.png) |
+| `com.jacquesb.planetario_a` | 2026-12-11 | `9877961ea` | dense 16562 colors (assets/com.jacquesb.planetario_a-wave256-9877961ea.png) |
+| `org.woheller69.arity` | 2026-12-11 | `9877961ea` | REGRESSION SUSPECT: best 1205 -> 267 (assets/org.woheller69.arity-wave256-9877961ea-regressed.png) |
