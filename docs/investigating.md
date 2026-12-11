@@ -20616,3 +20616,17 @@ the alternation is timing-dependent and lives in the interactive pump —
 pinned by the evidence artifacts and the libra compat row; a unit test
 of the pump lane requires a VM harness that does not exist yet (noted
 as harness debt). compat.md updated. 664 green; pushed.
+
+## cont.1568 — FAB circle shape: gate relaxed, resolution chain still misses
+
+FAB now paints solid teal every frame (cont.1567) but remains square:
+view_corner_radius early-returns for non-Button classes — gate now
+relaxed to admit FloatingActionButton (committed), yet the extraction
+still yields no radius: the FAB's shapeAppearance reference resolves
+through its style (floatingActionButtonStyle, shadowed for material
+in cont.1531) but `style_item(shape)` or the cornerSize lookup misses —
+next probe: res.rs unit probe on libra resolving the FAB style →
+shapeAppearance → cornerSize chain offline (like
+libra_fab_selector_chain_resolves), find which link is absent, seed it.
+Low priority — the visibility defect (the actual kicker item) is fixed;
+shape fidelity is cosmetic. Banked; pushed.
