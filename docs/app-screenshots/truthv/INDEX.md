@@ -176,3 +176,7 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.cax.pmk.ext wave236: diff=0.309 ref_cov=0.448 cap_cov=0.493
 - com.noirgym.app wave236: diff=0.682 ref_cov=0.233 cap_cov=0.722
 - app.subster wave237: diff=0.181 ref_cov=0.165 cap_cov=0.404
+- com.k2040.escaagnellis wave238: diff=0.576 ref_cov=0.125 cap_cov=0.501
+- xyz.cmcdaniel.localcrop wave238: diff=0.316 ref_cov=0.598 cap_cov=0.712
+- org.asafonov.accelerace wave239: diff=0.124 ref_cov=0.202 cap_cov=0.384
+- org.mhatta.rakkyo wave239: diff=0.673 ref_cov=0.149 cap_cov=0.409

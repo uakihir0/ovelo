@@ -494,6 +494,35 @@ pub fn verify_v3(bytes: &[u8]) -> Result<Vec<SignerInfo>> {
     verify_scheme_v2plus(bytes, ID_V3, "sig.v3.absent", true)
 }
 
+/// Extract signer certificate DERs WITHOUT cryptographic verification —
+/// guest apps read `PackageInfo.signatures` for display and fingerprint
+/// comparison (applicationsinfo renders the signing cert chain per
+/// package), which needs the certificate bytes even when full scheme
+/// verification would fail. Verification remains the install-time gate;
+/// this is the lenient read-only view.
+pub fn extract_cert_ders(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let Ok(pairs) = signing_block_pairs(bytes) else {
+        return out;
+    };
+    for (id, value) in pairs {
+        let is_v3 = match id {
+            ID_V2 => false,
+            ID_V3 | ID_V31 => true,
+            _ => continue,
+        };
+        if let Ok(signers) = parse_signers(value, is_v3) {
+            for s in signers {
+                out.extend(s.certs);
+            }
+        }
+        if !out.is_empty() {
+            break;
+        }
+    }
+    out
+}
+
 fn verify_scheme_v2plus(
     bytes: &[u8],
     pair_id: u32,
