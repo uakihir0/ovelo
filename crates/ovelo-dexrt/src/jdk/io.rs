@@ -2712,11 +2712,14 @@ fn h_of(v: V) -> u32 {
 }
 
 /// Append `t` to the innermost wrapped writer's StrBuf — returns false
-/// when the chain ends somewhere that cannot hold text.
+/// when the chain ends somewhere that cannot hold text. A bare
+/// StringWriter/CharArrayWriter wraps nothing, so the object itself is
+/// the sink (the same fallback the writer arm at the dispatch site
+/// uses); without it, writes invoked through the `Writer` base type
+/// vanished to stderr and dex string assembly silently produced empty
+/// strings (K-9 boot died before startActivity, cont.940).
 fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
-    let Some(w) = wrapped_writer(vm, this) else {
-        return false;
-    };
+    let w = wrapped_writer(vm, this).unwrap_or(this);
     let is_strbuf = matches!(
         vm.heap.get(w),
         Some(Obj::Host {
