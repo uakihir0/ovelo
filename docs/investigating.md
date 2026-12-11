@@ -17630,6 +17630,33 @@ context, theme resolution under the capture path. ALSO unexplained: why
 the buttons escape materialization while siblings (display TextView h603)
 materialize fine — this may itself be the root defect family (materialize
 walk completeness).
+
+## cont.5498 — contrast defect RESOLVED as stale-generation residue
+
+posdbg census (1283 hits) settles the rendering path AND the defect:
+- digits ARE host-materialized text views, drawing at correct grid
+  positions (16px, grav 11, cells 90x112) — the host lane works
+- BUT every digit appears in exactly two layout generations:
+  early frames rows at y=218/554 h=112 (29 reps), late frames y=258/570
+  h=104 (8 reps) — NEVER interleaved — a one-time layout-phase
+  transition, not concurrent duplication
+- the "faint light-gray" ink is the OLD generation's ghost smearing
+  under the new — the crisp white "0" display hides it better (40px ink)
+- the pad bg rgb(221) IS Button's hardcoded default face
+  (widget.rs: bg Color::srgb(0xDD,0xDD,0xDD)) — correct-ish; the text
+  color default is dark 0x202020 (guest.rs:608) — so ink color was
+  never the defect at all!
+- btndbg zero hits: buttons materialize as Text not Btn (branch order
+  or class-detection gap — minor fidelity issue, cosmetic here)
+THE REAL DEFECT: when the layout generation transitions, the vacated
+ink is never cleared — the compositor accumulates instead of repainting
+full frames. This is the frame-consistency endgame arriving at the
+compositor itself: either full-frame clear+repaint per generation or
+damage tracking that covers vacated regions. Same family as the notes
+oscillation residue — unified root cause now has compositor-level
+evidence. NEXT: read the frame compositor (ovelo-ui surface/bufq +
+whoever drives per-frame drawing) and characterize clear semantics;
+probe whether the window background repaints each frame anywhere.
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on

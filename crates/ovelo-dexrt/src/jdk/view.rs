@@ -3227,6 +3227,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             };
         }
     }
+    if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("Button") && pseudo_get(vm, h, P_TCOLOR).is_some() {
+        static NP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if NP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+            eprintln!(
+                "[tcolordbg] h{h} {desc} P_TCOLOR direct={:?}",
+                pseudo_get(vm, h, P_TCOLOR)
+            );
+        }
+    }
     let text_size = match pseudo_get(vm, h, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
@@ -3259,7 +3268,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
             if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("Button") {
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
+                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
                     let xml = attr_find(vm, h, "textColor").map(|v| format!("{v:?}")).unwrap_or("-".into());
                     let sty = attr_find(vm, h, "style").map(|v| format!("{v:?}")).unwrap_or("-".into());
                     eprintln!(
