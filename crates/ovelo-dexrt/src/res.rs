@@ -2474,6 +2474,73 @@ mod chain_probe {
     }
 
     #[test]
+    fn libra_fab_chain_probe() {
+        // cont.1531: pin the floatingActionButtonStyle → style → backgroundTint
+        // → colorSecondary chain offline for libra.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/658ef0d5d36ac851d4b14804b2c19d9c4e1b20b8ea2abd8515033771344f0708");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[lfab] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let fab_attr = res.attr_id_named("floatingActionButtonStyle");
+        let tint_attr = res.attr_id_named("backgroundTint");
+        let sec_attr = res.attr_id_named("colorSecondary");
+        eprintln!("[lfab] fabStyleAttr={fab_attr:#x?} tintAttr={tint_attr:#x?} colorSecondary={sec_attr:#x?}");
+        // find the app theme and resolve the fab style attr
+        for (id, nm) in res.entry_names.iter() {
+            if nm.starts_with("AppTheme") || nm.contains("Theme.Libra") || nm == "Theme" {
+                eprintln!("[lfab] theme? {id:#x} {nm}");
+            }
+        }
+        // scan styles for floatingactionbutton items
+        // direct: the canonical FAB style + backgroundTint resolution
+        for (sid, style) in res.styles.iter() {
+            let nm = res.entry_name(*sid).unwrap_or("?").to_string();
+            if nm == "Widget.MaterialComponents.FloatingActionButton" {
+                eprintln!("[lfab] CANONICAL {sid:#x} {nm} items={}", style.items.len());
+                for (k, v) in style.items.iter() {
+                    let kn = res.entry_name(*k).unwrap_or("?").to_string();
+                    eprintln!("[lfab]   {k:#x} {kn} type={:#x} data={:#x}", v.data_type, v.data);
+                }
+            }
+        }
+        // what does the APP THEME bind for floatingActionButtonStyle + colorSecondary?
+        if let Some(fab_attr) = fab_attr {
+            if let Some(ev) = res.style_item(0x7f12000b, fab_attr) {
+                eprintln!("[lfab] AppTheme fabStyle -> type={:#x} data={:#x}", ev.data_type, ev.data);
+            } else { eprintln!("[lfab] AppTheme fabStyle ABSENT"); }
+        }
+        if let Some(sec) = res.attr_id_named("colorSecondary") {
+            if let Some(ev) = res.style_item(0x7f12000b, sec) {
+                eprintln!("[lfab] AppTheme colorSecondary -> type={:#x} data={:#x}", ev.data_type, ev.data);
+            } else { eprintln!("[lfab] AppTheme colorSecondary ABSENT"); }
+        }
+        let mut shown = 0;
+        for (sid, style) in res.styles.iter() {
+            let nm = res.entry_name(*sid).unwrap_or("?").to_string();
+            if nm.to_ascii_lowercase().contains("floatingaction") && shown < 5 {
+                eprintln!("[lfab] style {sid:#x} {nm} items={}", style.items.len());
+                for (k, v) in style.items.iter().take(12) {
+                    let kn = res.entry_name(*k).unwrap_or("?").to_string();
+                    eprintln!("[lfab]   {k:#x} {kn} type={:#x} data={:#x}", v.data_type, v.data);
+                }
+                shown += 1;
+            }
+        }
+        // resolve colorSecondary-ish colors directly
+        if let Some(sec) = sec_attr {
+            let _ = sec;
+        }
+        for (id, nm) in res.entry_names.iter() {
+            if nm.contains("colorSecondary") || nm.contains("colorAccent") {
+                if let Some(ev) = res.entry_value(*id) {
+                    eprintln!("[lfab] color {id:#x} {nm} type={:#x} data={:#010x}", ev.data_type, ev.data);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rpn_main_layout_probe() {
         // cont.1525: how is the stack display declared — width/height/orientation
         // context for the (0,0,8,629) measure transposition.

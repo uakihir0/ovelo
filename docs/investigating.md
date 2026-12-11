@@ -19071,13 +19071,34 @@ info.bg_color extraction treats backgroundTint today; (3) for the
 ctor-coverage gap, enumerate RippleDrawable init sigs hit in the probe
 log (ctordbg) and cover the material-used form. Banked; 659 green; pushed;
 context critical.
-||||||| 7f7696653
 
 ## cont.1427 LogPrinter println sink
 
 android.util.LogPrinter is the framework's Printer implementation —
 dumping a Looper/Handler writes through it. println now surfaces lines
 on the runtime log instead of stubbing (soundbored2 family).
+
+## cont.1530 — FAB bg lane census decisive: no backgroundTint in xml, defStyle chain unconsulted
+
+BGDBG probe on libra: FAB h1544 xml attrs carry NO backgroundTint — only
+id/layout/src/elevation family. The material FAB's fill comes from the
+DEFSTYLE chain: ctor defStyleAttr=floatingActionButtonStyle → theme item →
+Widget.MaterialComponents.FloatingActionButton style → backgroundTint=
+?attr/colorSecondary — pure resource resolution, obfuscation-proof. The bg
+resolution chain (view.rs:3340+) consults xml attrs, xml style, and ctor
+style inputs for SOME lanes but never resolves backgroundTint through the
+defStyleAttr style chain. THE FIX (general, cross-app for ALL material
+widgets — buttons/FABs/cards/chips on obfuscated apps): extend the bg chain
+with a defStyleStyle-backgroundTint arm: resolve the widget's defStyleAttr
+(from ctor emulation lane inputs — P_TA_DEF_ATTR family) → theme item →
+style → app-namespace backgroundTint item → color. Failing-first test:
+offline — resolve libra's floatingActionButtonStyle chain to colorSecondary
+in the apk resources (resource-level pin), then probe-level before/after.
+NEXT EXACT STEPS: (1) offline pin the libra FAB style chain values
+(floatingActionButtonStyle attr id in libra resources, style items); (2)
+implement the arm in the bg chain after the xmlstyle arm; (3) verify FAB
+circle paints + regression sweep on material apps (keepass FAB green
+pencil must stay). Banked; 659 green; pushed; context critical.
 
 ## cont.1428 ImageReader empty-queue contract
 
@@ -19108,3 +19129,25 @@ real androidx control flow) strongly suggests a throwing invoke
 resuming instead of unwinding in some path. Also in the same log:
 PackageManager.queryContentProviders(String,II) stubbed — androidx
 startup's discovery path itself.
+
+## cont.1531 — FAB style hop landed but STILL faint: theme chain gap is next suspect
+
+Landed: themed_widget_style_in now shadows material FABs to the library
+floatingActionButtonStyle (obfuscation-proof). 661 tests green. Probe:
+FAB STILL faint — because the lfab offline census already showed
+"AppTheme fabStyle ABSENT" / "AppTheme colorSecondary ABSENT": libra's
+AppTheme (0x7f12000b) does not bind floatingActionButtonStyle itself, so
+resolution depends on the theme PARENT chain reaching the material base
+theme that binds it. NEXT EXACT STEPS: (1) extend libra_fab_chain_probe
+to print AppTheme's parent chain and which ancestor (if any) binds
+floatingActionButtonStyle/colorSecondary — if NO ancestor binds them,
+the material library default style Widget.MaterialComponents.FAB must be
+consulted DIRECTLY as the defStyleRes fallback (AOSP ctor: defStyleRes
+parameter when the theme attr is absent — material lib passes its own
+default style); that is the likely true gap: the defStyleRes fallback of
+the FAB ctor family, obfuscation-proof since it is pure resource math;
+(2) verify bgdbg themed_widget_style output for the FAB in a fresh probe
+(does the hop even fire — desc string check). All infrastructure lanes
+(themed-style backgroundTint arm in the bg chain) already exist and are
+correct — only the style-id supply is missing. Banked; 661 green; pushed;
+context critical.
