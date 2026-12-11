@@ -19807,6 +19807,46 @@ funnel/impl mismatches in the giant dispatch? The diff both ways
 without gate names are dead code) is a grep-able audit worth doing
 once.
 
+## cont.1565 — drawTextRun arg-position + char-slice correctness; label root narrowed
+
+Continued the switch-label lane (the remaining piece of the fossify
+form, cont.1563): the label IS the compound button's TextView text —
+fossify's layout puts `android:text="@string/all_day"` on a
+match_parent MyMaterialSwitch, and appcompat SwitchCompat.onDraw calls
+super.onDraw (verified in androidx source, line 1316), so TextView's
+label painting is inside the same dex draw pass that successfully
+replays the track/thumb bitmaps. Yet the PAINTDBG probe shows ZERO
+[textop] lines for the entire EventActivity — not even empty-string
+records — and the census counting includes empty strings, so the
+canvas text arm is never reached AT ALL: the failure precedes
+recording, inside the TextView/Layout chain (prime suspect: mLayout
+never created dex-side — Layout construction runs in onMeasure/
+makeNewLayout, and the measurement/Layout chain or the MeasuredText
+dependency — entirely unimplemented in ovelo — is the narrowing
+target). MeasuredText being completely absent from the runtime is
+itself suspicious: modern Layout text drawing routes through it.
+
+Static audit of the text arm surfaced two objective spec violations,
+fixed as hardening even though they cannot create text that never
+arrives: (1) drawTextRun xy positions — every drawTextRun overload
+carries a four-int (index, count, contextIndex, contextCount) prefix,
+so the float pair sits at args (6,7), not the bounded-drawText (4,5)
+that was hardcoded — the context ints were reinterpreted as
+coordinates, scattering any Layout-driven run to noise positions;
+(2) char[] overload slicing — the extraction replayed the whole
+backing array, and the int pair there is (index, count), not
+(start, end). Both fixed by name/arity discrimination. Regression
+surface: fossify form unchanged (switch tint intact — the fix is
+upstream-neutral), 666+1 green.
+
+NEXT EXACT PROBE for the root: METHDBG-filtered boot watching whether
+TextView.onMeasure/makeNewLayout/Layout.<init>/draw execute for the
+switch — or TRACE_THROW on the form now that navigation reliability
+is understood. If mLayout is null because dex measurement skips
+compound custom views, the fix is in the measure dispatch; if Layout
+construction throws inside MeasuredText/StaticLayout deps, that
+dependency chain needs implementation.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
