@@ -18097,3 +18097,17 @@ noted). Any legacy TabActivity/ActivityGroup app benefits from the edge.
 ListAdapter.isEmpty dispatches getCount virtually per the Java-8 default (2 hits);
 GridView set/getColumnWidth roundtrip with XML attr fallback (6 hits). 647 tests pass.
 cont.1451 (2026-12-12): DETERMINISM VERDICT after all scan-order fixes (kpdda/b/c 3x harness, evidence keepassdx-navslot-nondeterminism-crops-kpdd.png): scan-ordering was NOT the root cause — nav slots still render different SEMANTIC content per run: run a: dash+lock, run b: lock+dark-square, run c: back-arrow+back-arrow (correct). The variance is cross-generation adoption: locks belong to group-list/unlock generations, arrows to entry-view — the foreground nav slots adopt bitmaps belonging to OTHER generations/activities. Deterministic ordering cannot fix this: the scan candidates themselves are wrong-generation objects. THE REAL DEFECT: the extraction scan (view.rs mIconResId lane + android.rs bitmap adoption lane) resolves content from the dex object graph at paint time, but scratch/evicted generations' drawables are still reachable through the live objects' field graphs (or vice versa — current objects still reference stale generation drawables because the appcompat rebind never landed). KEY QUESTION FOR NEXT: is the nav button's own drawable field correct in the dex (back arrow) with adoption scanning past it, or is the dex-side rebinding itself generation-dependent? DECISIVE PROBE: IMGDBG2 census of the nav-slot extraction — log which object handle/resid the scan adopts per run, and whether the adopted object belongs to a dead generation (cross-check against dex_live). If the dex-side field is correct: tighten the scan to prefer direct fields over BFS hits (precedence fix). If the dex-side binding varies: the generation race is upstream in appcompat rebinding — menu invalidation timing. All fixes pushed; 647+31 green; investigating.md current through here.
+||||||| cbeedb8b
+
+
+## cont.1383 onApplyThemeResource — legacy support-v7 chain (dsub)
+Legacy (pre-androidx) support-v7 AppCompatActivity super-calls the framework protected method
+onApplyThemeResource during onCreate; it had no host implementation anywhere, so resolution
+died unresolved and the whole activity chain collapsed. AOSP semantics: apply resid onto the
+context theme — in ovelo's receiver-keyed model that is exactly the setTheme recording.
+Verified on dsub: dex onCreate completes, zero crashes, and the app now progresses into real
+network operation (subsonic REST API calls visible). Every legacy support-v7 app benefits.
+Follow-up for the gfx lane: deep into dsub the process panics at gfx.rs:405 — index/len both
+1870270180 (garbage magnitude — probably a corrupt dimension feeding a buffer index). The
+runtime should clamp rather than panic even on corrupt input; recorded as evidence.
+

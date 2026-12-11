@@ -17040,6 +17040,20 @@ fn context_call(
             }
             Some(Some(t))
         }
+        // AOSP Activity.onApplyThemeResource(theme, resid, first) applies
+        // resid onto the theme object — in ovelo's receiver-keyed theme
+        // model that IS the theme recording, identical to setTheme with
+        // the same resid. Legacy support-v7 appcompat chains super-call
+        // this during onCreate; leaving it unresolved kills the whole
+        // activity (dsub chain).
+        "onApplyThemeResource" => {
+            if let (Some(V::Ref(cx)), Some(v)) = (args.first().copied(), args.get(2).copied()) {
+                if i32v(v) != 0 {
+                    pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
+                }
+            }
+            Some(None)
+        }
         "setTheme" => {
             // Android themes are per-context: record the override on the
             // receiver object instead of the global fallback, so a
