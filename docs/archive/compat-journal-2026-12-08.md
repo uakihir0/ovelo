@@ -22514,3 +22514,36 @@ the back-tap in the same run — if fully open pre-tap, the freeze is in the
 exit slide; if already half-open, the freeze is in the ENTER slide and the
 back-tap is noise. Also notable: cont.925's creation-editor capture shows the
 editor fully open, so the enter transition can complete in some runs.
+
+## cont.937 — AnkiDroid wiring leaf SOLVED to mechanism: fragment never associates with its FragmentManager (2026-12-11)
+
+TRACE_THROW census of the boot delivers the exact kill chain, matching the
+cont.935 hypothesis window precisely:
+
+```
+IllegalStateException: Fragment SetupCollectionFragment{41fa} (… id=0x7f0a02f7)
+  not associated with a fragment manager.
+thrown in Ly00;.o <- Landroidx/fragment/app/q;.getParentFragmentManager
+  <- Lea3;.b(Object;Lgc4;)   ← the vbpd binding delegate's getValue
+  <- SetupCollectionFragment.getBinding
+  <- SetupCollectionFragment.onViewCreated
+```
+
+The vbpd delegate internally needs the fragment's manager; the fragment's
+manager association field is null, so `getBinding` throws inside the FIRST
+binding access in `onViewCreated` and both `setOnClickListener` wiring lines
+never execute — exactly matching the zero-listener census. The insets line is
+exonerated (`setOnApplyWindowInsetsListener` fires 7× through the boot,
+including on the intro fragment root FrameLayout). Supporting cascade in the
+same boot — all one family: `FragmentManager has not been attached to a host`
+in performStart/performResume, `Can't access ViewModels from detached
+fragment` in performCreateView, and an NPE on `iput androidx/fragment/app/x;.t`
+inside the fragment's own onCreate. The leaf is the androidx fragment
+machinery's manager-attachment bookkeeping executing in ovelo: the fragment
+completes performAttach/onCreate/performCreateView/onViewCreated yet its
+manager reference is never (or wrongly) set. This is dex-internal machinery
+with no host-service gap in sight — meaning some host-interop surface the
+attach path depends on mis-executes silently. This leaf plausibly generalizes
+to every fragment-based app with viewbinding wiring. NEXT: trace the
+assignment of the fragment manager field (androidx FragmentStateManager
+attach path) — find where the attach chain diverges from real Android.
