@@ -546,3 +546,6 @@ bisected instead of rediscovered.
 | `com.mooneva.app` | 2026-12-10 | `af5d2dabd` | dense 1899 colors (assets/com.mooneva.app-wave204-af5d2dabd.png) |
 | `com.smorgasbork.hotdeath` | 2026-12-10 | `af5d2dabd` | dense 1740 colors (assets/com.smorgasbork.hotdeath-wave204-af5d2dabd.png) |
 | `org.schabi.newpipe.localserver` | 2026-12-10 | `af5d2dabd` | dense 1582 colors (assets/org.schabi.newpipe.localserver-wave204-af5d2dabd.png) |
+| `com.alaskalinuxuser.justchess` | 2026-12-10 | `0c63750fa` | dense 2697 colors (assets/com.alaskalinuxuser.justchess-wave205-0c63750fa.png) |
+| `app.subster` | 2026-12-10 | `0c63750fa` | dense 1471 colors (assets/app.subster-wave205-0c63750fa.png) |
+| `com.beemdevelopment.aegis` | 2026-12-10 | `0c63750fa` | dense 1428 colors (assets/com.beemdevelopment.aegis-wave205-0c63750fa.png) |

@@ -137,3 +137,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.iyps wave202: diff=0.329 ref_cov=0.533 cap_cov=0.264
 - com.kingalex.kingpong wave203: diff=0.317 ref_cov=0.160 cap_cov=0.172
 - org.fossify.contacts wave203: diff=0.545 ref_cov=0.294 cap_cov=0.343
+- app.subster wave205: diff=0.170 ref_cov=0.165 cap_cov=0.320

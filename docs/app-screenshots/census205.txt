@@ -1,0 +1,24 @@
+org.woheller69.TimeLapseCam 316
+eu.schmidt.systems.opensyncedlists 107
+com.anysoftkeyboard.languagepack.spain 644
+info.varden.hauk 107
+org.xphnx.iconsubmit 298
+net.tigr.soulcalc 139
+org.chickenhook.startflagexploit 187
+com.physphil.android.unitconverterultimate 379 wizard-unlocked
+io.github.silinote 252 wizard-unlocked
+org.rubenpgrady.dpcopycat 247
+org.asdtm.fas 380
+com.signalsense.app 913
+org.sensors2.osc 683
+com.thibaudperso.sonycamera 266
+org.openbanners.overlay 228
+app.subster 1471
+com.nathaniel.motus.umlclasseditor 400 wizard-unlocked
+com.beemdevelopment.aegis 1428
+com.tananaev.passportreader 379
+com.mbosse.gymloga 128
+com.giacomomensio.ricevapp 248
+org.osservatorionessuno.bugbane.beta 107
+com.alaskalinuxuser.justchess 2697
+com.greenaddress.abcore 366
