@@ -16790,3 +16790,17 @@ project scope; not a leaf.
 io.github.subhamtyagi.openinwhatsapp: TextView.setTextColor null
 receiver — findViewById miss chain, uninvestigated.
 cont.1351 (2026-12-11): menu-icon chain RESOLVED to content — root cause chain fully assembled: (1) androidx menu binding is dex-faithful end-to-end (getIcon hook never fires; hooks are shadowed by dex impls for this family); (2) the item view's mIcon drawable is a contentless bare host placeholder (resid=None slot=None) — the real content link is mIconResId on the dex MenuItemImpl, reachable from the item view's mItemData field; (3) LANDED: ActionMenuItemView extraction now scans instance fields one level deep (item view -> mItemData MenuItemImpl), trying res-range ints FIRST (precise mIconResId) then refs, skipping self-references — kpfn261: all three visible toolbar items scan-hit resids (0x7f080090/0x7f0800c1/0x7f0800c4) and the circled menu icon now PAINTS white in the toolbar row (previously nothing). False-positive fix within the lane: self-scan hits pre-empted the resid (the item view's own graph deepscans stray bitmaps) — resid-first ordering + self-exclusion. ALSO LANDED: xml parser now carries P_DRAWABLE_RESID + VectorDrawableCompat.inflate hook stamps rasterized content onto dex-inflated instances (inert so far — zero vecinflate fires: KeePassDX menu icons never inflate through that sig). REMAINING in this family: (a) position — the painting instance sits mid-toolbar instead of far-right (the position-freeze/orphan lane from cont.1343-1348); (b) pencil + overflow items scan-hit resids but do not visibly paint — either culled by position (offscreen/overlap) or separate; (c) the resid-scan extraction is a heuristic recovery lane — the principled fix remains making dex-side inflation produce contentful drawables, after which the scan lane should shrink or go.
+
+## cont.1313 — notally viewbinding field-null chain (open)
+
+com.omgodse.notally: MainActivity.onCreate reads the generated binding's
+`n4/a;->f` (NavigationView) field and NPEs in kotlin's intrinsic
+null-check (`Object.getClass` on an int-zero receiver). The layout
+containing the NavigationView exists in the apk; the binding inflate
+chain produces the binding object but the NavigationView child lookup/
+minting fails somewhere inside the generated `bind` walk. The
+`Object.getClass arg=I32(0)` signature is kotlin's compiled-in null
+check firing on a reference slot holding integer zero — the dex field
+read of a null object reference arriving as I32 rather than Ref is
+itself a presentation detail of the same null. Deep binding-inflation
+chain, recorded for the inflation lane.
