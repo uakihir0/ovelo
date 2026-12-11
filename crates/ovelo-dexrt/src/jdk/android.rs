@@ -2829,7 +2829,9 @@ pub(crate) fn call(
         // and last-known locations are absent. A stub here previously
         // made removeUpdates unhandled noise in the census.
         match name {
-            "getProviders" => Some(Some(host(
+            // getAllProviders is the unfiltered variant of the same
+            // query — the no-provider answer is the same empty list.
+            "getProviders" | "getAllProviders" => Some(Some(host(
                 vm,
                 "Ljava/util/ArrayList;",
                 HostState::List(Vec::new()),
