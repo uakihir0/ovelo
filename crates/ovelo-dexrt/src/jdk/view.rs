@@ -17050,8 +17050,14 @@ fn measure_child(
             // display strip, cont.1616).
             let cw2 = pint(vm, child, P_MEAS_W) & 0x00FF_FFFF;
             let ch2 = pint(vm, child, P_MEAS_H) & 0x00FF_FFFF;
+            // Convergent invalidation: mark_layout_requested clears the
+            // ancestors' memo entries, so invalidating on every pass
+            // reverts the correction into an infinite re-measure storm and
+            // the layout never sees a stable value (cont.1617). Only
+            // invalidate when this correction is NEW information.
+            let already = vm.measure_memo.get(&(child, ws, hs)).copied() == Some((cw2, ch2));
             vm.measure_memo.insert((child, ws, hs), (cw2, ch2));
-            if nw != measured || horizontal {
+            if !already && (nw != measured || horizontal) {
                 if crate::dbg_flag("OVELO_WDIST") {
                     eprintln!("[wdist] fillvp-correct child h{child} parent h{parent} pre={measured} post={nw}");
                 }

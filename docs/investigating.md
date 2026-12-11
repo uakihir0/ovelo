@@ -22045,3 +22045,16 @@ packed-switch multi-role listener pattern means several superficially
   hit writeback, (3) weight-lane re-measure, (4) fillvp correction itself.
   Bank before build: if context runs out, resume here.
 
+## cont.1618 — convergent-invalidation fix landed; strip persists (3 fixes in)
+
+- Landed convergent invalidation (only invalidate when correction is new
+  information) — removes the invalidation storm but the h30/h44 frames are
+  STILL 22 wide post-accept. The correction mechanism is now clean, so the
+  remaining suspect is structural: either the layout pass of the final frame
+  reads measurement state BEFORE the last measure cascade settles, or a lane
+  that bypasses measure_child re-measures the child. No more static guessing:
+  the P_MEAS_W write-instrumentation probe from cont.1617 is the only
+  remaining move. Cost-benefit note: this is one cosmetic residual in one
+  app (the keypad renders and the calculator is usable); consider parking
+  and working pcinpact sync population / libra FAB circle shape first.
+
