@@ -18342,3 +18342,5 @@ and the fast path died on null-receiver field reads. Excluded the
 Verified on robozzle: the fallback drives the standard annotation chain
 (the cont.1391/1392 work) end-to-end — crash 0, dispatch reached.
 Second ormlite patient validated after manman. 647 tests pass.
+cont.1487 (2026-12-12): flashlight root-caused as COMPOSE — treedbg shows the entire tree is obfuscated Lt1/... nodes (jetpack-compose layout classes) with correct full-screen frames but garbled/blank content: classic-view fixes do not apply, compose rendering is a separate axis. Deprioritized as compose-family (rpn scatter remains the most valuable classic-view open defect). Updating compat.md with the sweep tally.
+cont.1488 (2026-12-12): sweep extension 5 — gpslocker renders well (ENABLE GPS button/green checkbox correct, evidence gpslocker-main-sweep1.png); wavelines chrome correct (title/grid icon) with black content — live-wallpaper canvas-animation family, expected in static probes (evidence wavelines-chrome-sweep1.png). Continuing final batches: tinymusicplayer retry + anysoftkeyboard/applicationsinfo/shadereditor/triplecamel/hayago.
