@@ -20386,3 +20386,28 @@ ops print shows origin+size of every op-replaying group; if a big group
 replays ops containing RECT(0,0,360,724-ish) AFTER the FAB branch, it's
 (b); if no such replay exists, it's (a). All instrumentation committed;
 664 green; pushed; context exhausted — resume directly at this probe.
+
+## cont.1563 — discriminator RESULT: hypothesis (b) exonerated, (a) confirmed
+
+PAINTDBG probe: ZERO group custom-ops replays in the entire run — no
+capture replay paints the cover. Hypothesis (b) is dead. Confirmed (a):
+the FAB attaches in a host branch ordered BEFORE h1105's branch — the
+cover is h1105's own background painting as a later sibling. The fix is
+now unambiguous and fully specified: trace why the FAB (dex parent
+h1507 RelativeLayout inside CoordinatorLayout, where dex order puts the
+FAB AFTER the content h1105) lands in an earlier-painted host branch.
+Concrete next steps, in order: (1) viewdbg grep — does h1507
+materialize as GuestView::Group and does the FAB appear in its host
+children? (2) if not — because h1507 materialized before it had
+children, or because the FAB was bridged before dex inflation — fix the
+insertion so bridged instances still insert at their dex sibling index
+when the parent materializes/re-materializes (the kid_handles diff lane
+in the child loop already rebuilds children when the set changes —
+verify the FAB is in info.children of h1507 in that pass; if it is, the
+bug is purely positional and a one-line insertion-index fix; if it is
+not, the FAB is being consumed by the wrong parent — check the
+self.views reuse path). (3) failing-first regression: materialize a
+bridged leaf whose dex parent has later content siblings and assert
+host child ordering matches dex ordering. Everything needed is in this
+document; no re-probing required before implementing. 664 green;
+pushed; context exhausted.
