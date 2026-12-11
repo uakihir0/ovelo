@@ -5064,12 +5064,20 @@ pub(crate) fn call(
             "getRoot" | "getServiceComponent" | "getSessionToken" | "getExtras" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/security/KeyChain;" {
+        match name {
+            // The runtime keystore holds no hardware-bound keys — every
+            // algorithm answers unbound, matching a software-only device.
+            "isBoundKeyAlgorithm" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/KeyguardManager;" {
         match name {
-            // Unlocked interactive session — no keyguard is up.
-            "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked" => {
-                Some(Some(V::I32(0)))
-            }
+            // Unlocked interactive session — no keyguard is up, and a
+            // device with no lockscreen at all is neither locked nor
+            // secure: false is the exact answer for both families.
+            "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked"
+            | "isKeyguardSecure" | "isDeviceSecure" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/content/pm/InstallSourceInfo;" {

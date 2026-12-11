@@ -18747,3 +18747,10 @@ runtime's single-window model: the builder keeps the last-added intent
 activity-kind PendingIntent through the existing machinery so send()
 fires it, and startActivities fires through the same delivery path.
 fallasleep: stubs →0, uncaught 0, dispatch completes.
+
+## cont.1420 keyguard/keychain security-posture honesty + popup touch bean
+
+KeyguardManager.isKeyguardSecure/isDeviceSecure — exact false: a device
+with no lockscreen is neither locked nor secure. KeyChain.isBoundKeyAlgorithm
+— exact false: the software runtime holds no hardware-bound keys.
+PopupWindow.setTouchInterceptor joins the popup listener beans.

@@ -25832,7 +25832,7 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode" | "setAttachedInDecor"
         | "setWidth" | "setHeight" | "setBackgroundDrawable" | "setTouchable"
         | "setAnimationStyle" | "setClippingEnabled" | "setSplitTouchEnabled"
-        | "setIgnoreCheekPress" | "setOnDismissListener" => Some(None),
+        | "setIgnoreCheekPress" | "setOnDismissListener" | "setTouchInterceptor" => Some(None),
         _ => None,
     }
 }

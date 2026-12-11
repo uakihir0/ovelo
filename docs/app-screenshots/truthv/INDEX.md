@@ -187,3 +187,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.santiagorodriguez.countaway wave243: diff=0.310 ref_cov=0.158 cap_cov=0.439
 - com.plum0.jabralibre wave244: diff=0.248 ref_cov=0.141 cap_cov=0.389
 - de.kaffeemitkoffein.feinstaubwidget wave244: diff=0.177 ref_cov=0.854 cap_cov=0.665
+- org.secuso.privacyfriendlytapemeasure wave245: diff=0.555 ref_cov=0.297 cap_cov=0.484
