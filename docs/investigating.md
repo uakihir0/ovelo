@@ -22923,3 +22923,32 @@ the historical best — cold-boot marginality, no code regression. The
   non-empty. Also check the welcome screen note in compat — the loading
   screen may be past the welcome already.
 
+## cont.1641 — anki root-cause chain EXPOSED: fragment attach never writes the dex mFragmentManager field; framework/androidx type split blocks the structural fix
+
+Deep evidence chain from cont.1638's inert GET STARTED. Layer by
+layer: (1) TOUCHDBG shows the tap hit-test FINDS the MaterialButton
+but flags it `[-]` — no click listener, not clickable — dispatch
+falls through to CoordinatorLayout; (2) zero setOnClickListener
+invocations in the whole boot — wiring never happens; (3) TRACE_THROW
+decisive: SetupCollectionFragment.onViewCreated enters then
+immediately throws — the viewBinding delegate's getBinding chain hits
+`getParentFragmentManager` throwing IllegalStateException "Fragment
+not attached" — the exception propagates out of onViewCreated BEFORE
+the listener wiring lines; (4) root defect: host `fragment_attach`
+(android.rs) reimplements the fragment lifecycle host-side —
+onCreate/onCreateView/onViewCreated invoked directly — but records
+the manager relationship ONLY in host pseudo-fields, never writing
+the dex fragment object's own mFragmentManager field; every dex-side
+reader (vbpd delegates, androidx internals) sees null and throws.
+(5) Fix attempt with structural type-based field resolution
+(set_instance_field_typed using find_fields_by_type — the existing
+R8-resilient infrastructure) revealed the deeper architectural
+boundary: the host-side manager object is a FRAMEWORK
+`Landroid/app/FragmentManager;` while obfuscated androidx fragments
+need their androidx-typed (`Landroidx/fragment/app/w;`) manager —
+the type families don't intersect, structural writes correctly miss.
+The genuine fix requires the androidx dex FragmentManager instance
+(which must exist inside the activity) to be located and linked, or
+the dex transaction machinery itself to complete — multi-session
+architectural lane. Infrastructure shipped: set_instance_field_typed
+is correct for framework-type matches and inert otherwise.
