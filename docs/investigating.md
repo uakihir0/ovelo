@@ -21774,3 +21774,14 @@ links for the save flow, in order: the fossify positive-button lambda
 body (config pref write — `was_alarm_warning_shown` absent from
 Prefs.xml so far, timing-inconclusive) and `ensureBackgroundThread`
 coroutine execution of saveEvent. events.db still empty.
+
+## cont.1605 — positive-only invariant verified cross-app (kicker item 3 half)
+
+- update_dex_view positive-only fix landed; libra smoke probe AFTER the change:
+  FAB fully visible (teal px count 769 — up from 338 at the original fix, no
+  regression). Evidence: docs/evidence/libra-positive-only-verified-cont1605.png.
+  The invariant now holds in all three bg sync lanes (pump bridged, pump
+  dex_views, update_dex_view). Audit result banked: the only remaining
+  positive-only violation candidates are deliberate explicit-null resets,
+  which no current evidence requires.
+
