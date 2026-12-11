@@ -20,7 +20,7 @@ pub mod text;
 pub mod vulkan;
 
 pub use bufq::{ANativeWindow, BufferQueue, FrameId};
-pub use canvas::{Canvas, Paint};
+pub use canvas::{clear_frame_texts, frame_texts, Canvas, FrameText, Paint};
 pub use color::Color;
 pub use egl::{EglConfig, EglDisplay, CONFIG_RGBA8_ES2};
 pub use font::{FontSet, GlyphSource, TtfFont};
