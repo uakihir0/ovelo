@@ -2364,6 +2364,54 @@ mod chain_probe {
                 _ => break,
             };
         }
+        // T2b: walk the actionbar style chain — which attrs get bound where.
+        {
+            let mut cur = 0x7f120447u32;
+            for _ in 0..8 {
+                let nm = res.resource_name(cur).unwrap_or_else(|| "?".into());
+                let n = res.style_attrs(cur).len();
+                let has_d4 = res.style_attrs(cur).iter().any(|(a,_)| *a==0x010100d4);
+                eprintln!("[pc] abstyle {cur:#x} {nm} items={n} hasFwBg={has_d4}");
+                // print any item referencing colorPrimary-ish chains
+                for (a,v) in res.style_attrs(cur).iter() {
+                    if v.data == 0x7f04012c || (v.data_type==0x01 && v.data>>16==0x7f06) {
+                        eprintln!("[pc]   item attr={a:#x} type={:#x} data={:#x}", v.data_type, v.data);
+                    }
+                }
+                cur = match res.style_parent(cur) {
+                    Some(p) if p != 0 && p != cur => p,
+                    _ => break,
+                };
+            }
+        }
+        // T2 probe (cont.1504): actionbar style chain offline.
+        if let Some(abs_attr) = res.attr_id_named("actionBarStyle") {
+            eprintln!("[pc] actionBarStyle attr id={abs_attr:#x}");
+            if let Some(ev) = res.style_item(0x7f12016c, abs_attr) {
+                eprintln!("[pc] actionBarStyle value type={:#x} data={:#x}", ev.data_type, ev.data);
+                if ev.data_type == 0x01 {
+                    let sty = ev.data;
+                    let nm = res.resource_name(sty).unwrap_or_else(|| "?".into());
+                    eprintln!("[pc] actionBarStyle style={sty:#x} {nm}");
+                    if let Some(bg) = res.style_item(sty, 0x010100d4) {
+                        eprintln!("[pc] actionbar bg item type={:#x} data={:#010x}", bg.data_type, bg.data);
+                        // one hop if reference
+                        if bg.data_type == 0x01 {
+                            let bgnm = res.entry_name(bg.data).unwrap_or("?").to_string();
+                            if let Some(bg2) = res.entry_value(bg.data) {
+                                eprintln!("[pc] actionbar bg target {:#x} {} type={:#x} data={:#010x}", bg.data, bgnm, bg2.data_type, bg2.data);
+                            }
+                        }
+                    } else {
+                        eprintln!("[pc] actionbar bg item ABSENT in style");
+                    }
+                }
+            } else {
+                eprintln!("[pc] actionBarStyle ABSENT in theme chain");
+            }
+        } else {
+            eprintln!("[pc] actionBarStyle attr not named");
+        }
         // chase the appcompat colorPrimary/colorAccent slots to ground
         for attr in [0x7f04012cu32, 0x7f040109] {
             if let Some(ev) = res.style_item(0x7f12016c, attr) {
