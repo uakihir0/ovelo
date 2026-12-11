@@ -727,3 +727,8 @@ bisected instead of rediscovered.
 | `org.fossify.gallery` | 2026-12-11 | `da72935cc` | dense 2747 colors (assets/org.fossify.gallery-wave260-da72935cc.png) |
 | `org.asafonov.weather` | 2026-12-11 | `da72935cc` | dense 993 colors (assets/org.asafonov.weather-wave260-da72935cc.png) |
 | `groomiac.voicemailplayer` | 2026-12-11 | `da72935cc` | dense 924 colors (assets/groomiac.voicemailplayer-wave260-da72935cc.png) |
+| `org.exarhteam.iitc_mobile` | 2026-12-11 | `1b1655322` | dense 4794 colors (assets/org.exarhteam.iitc_mobile-wave261-1b1655322.png) |
+| `com.otpextractor.secureotp` | 2026-12-11 | `1b1655322` | dense 1773 colors (assets/com.otpextractor.secureotp-wave261-1b1655322.png) |
+| `net.stargw.contactsimport` | 2026-12-11 | `1b1655322` | dense 1441 colors (assets/net.stargw.contactsimport-wave261-1b1655322.png) |
+| `de.live.gdev.timetracker` | 2026-12-11 | `1b1655322` | REGRESSION SUSPECT: best 1352 -> 211 (assets/de.live.gdev.timetracker-wave261-1b1655322-regressed.png) |
+| `net.xtlive.EDL.Dashboard` | 2026-12-11 | `1b1655322` | REGRESSION SUSPECT: best 1459 -> 265 (assets/net.xtlive.EDL.Dashboard-wave261-1b1655322-regressed.png) |

@@ -19767,6 +19767,46 @@ apk itself (res/6g.xml, res/Tg.xml — binary AXML with fillType attrs
 present, path/vector elements confirmed) exercise this spec surface,
 as does any evenOdd-authored ring vector ecosystem-wide.
 
+## cont.1563 — drawable tint funnel drop ROOTED + FIXED: material switch renders
+
+The MyMaterialSwitch white-blob investigation (cont.1550-1551) closed
+with a complete causal chain. The extraction layer: vecscan/xmlscan/
+arscan probes (new ovelo-apk examples) pulled the ACTUAL drawables
+from the fossify apk — mtrl_switch_track is a vector whose single
+track path carries `fillColor=0xffffffff` LITERALLY — a white tint
+base by design; the night color arrives ONLY via runtime
+`setTintList(mtrl_switch_track_tint)` — a CSL whose resting unchecked
+color resolves through theme attr 0x7f040135. Yet the 168MB draw log
+carried ZERO [tintset] lines session-wide — tinting never fired at
+all.
+
+The mechanism: the exact funnel-drop bug class the agent notes warn
+about. 5ef0907a8 implemented the setTint/setTintList inner match arms
+(P_TINT_COLOR + SRC_IN modulation) but never added the names to the
+outer funnel gate list — the arms were dead code from birth, and the
+debug logging that would have exposed the omission could itself never
+fire. Dead with them: setFillColor, getCurrent, getState, isStateful —
+six inner-implemented methods missing from the gate. Fix: funnel
+parity (six names added).
+
+Validation: fossify New Event form — the switch row now renders a
+recognizable SWITCH: dark tinted track + white circular thumb at the
+correct off position, replacing the solid white blob. tintset lines
+fire with plausible m3 night colors (ff79747e/ffe6e0e9 — the
+decoration tint legitimately zeroes for the non-focused state).
+Regression surface: notes night mode + toolbar icons unchanged
+correct; sudoku menu canonical-correct; 666+1 green.
+
+REMAINING in the switch lane: (a) the label text is still absent —
+the zero-text-ops lane (dex-side recording or host text-lane policy),
+orthogonal to tinting; (b) the track outline fragment looks slightly
+ragged at the corners — the stroke-decoration rasterization deserves
+a look at some point; (c) the audit question — are there OTHER
+funnel/impl mismatches in the giant dispatch? The diff both ways
+(gate names without inner arms are harmless no-ops; inner arms
+without gate names are dead code) is a grep-able audit worth doing
+once.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -20397,3 +20437,54 @@ replays ops containing RECT(0,0,360,724-ish) AFTER the FAB branch, it's
 - Service.onUnbind/onRebind base defaults — IMPLEMENTED this wave cycle.
 - legacy android.text.format.Time format/getCurrentTimezone — IMPLEMENTED
   (contactsimport verified: stubs zero, uncaught zero).
+
+## cont.1563 — discriminator RESULT: hypothesis (b) exonerated, (a) confirmed
+
+PAINTDBG probe: ZERO group custom-ops replays in the entire run — no
+capture replay paints the cover. Hypothesis (b) is dead. Confirmed (a):
+the FAB attaches in a host branch ordered BEFORE h1105's branch — the
+cover is h1105's own background painting as a later sibling. The fix is
+now unambiguous and fully specified: trace why the FAB (dex parent
+h1507 RelativeLayout inside CoordinatorLayout, where dex order puts the
+FAB AFTER the content h1105) lands in an earlier-painted host branch.
+Concrete next steps, in order: (1) viewdbg grep — does h1507
+materialize as GuestView::Group and does the FAB appear in its host
+children? (2) if not — because h1507 materialized before it had
+children, or because the FAB was bridged before dex inflation — fix the
+insertion so bridged instances still insert at their dex sibling index
+when the parent materializes/re-materializes (the kid_handles diff lane
+in the child loop already rebuilds children when the set changes —
+verify the FAB is in info.children of h1507 in that pass; if it is, the
+bug is purely positional and a one-line insertion-index fix; if it is
+not, the FAB is being consumed by the wrong parent — check the
+self.views reuse path). (3) failing-first regression: materialize a
+bridged leaf whose dex parent has later content siblings and assert
+host child ordering matches dex ordering. Everything needed is in this
+document; no re-probing required before implementing. 664 green;
+pushed; context exhausted.
+
+## cont.1564 — FINAL PIECE: h1105 is the FAB's ANCESTOR — duplication, not ordering
+
+Treedbg tree structure settled: h1105 (the 245 cover) is the PARENT of
+h1507 which is the FAB's parent — the cover is the FAB's own ancestor,
+so correct draw order can never cover the FAB. Yet the probe shows
+cover-after-teal in every frame. Only one possibility remains: **h1105
+is materialized TWICE in the host tree** — the correct instance paints
+cover→children(teal), and a DUPLICATE instance (stale or doubled mount)
+paints afterward, covering everything below y56. This also explains the
+CTCC periodicity exactly: correct-subtree cover, teal, duplicate cover.
+NEXT EXACT STEPS: (1) find duplication — add a print of instance
+identity (Rc::as_ptr) in draw_view_background for big 245 fills, one
+probe confirms two distinct instances; (2) prime suspects: the
+root-mount logic (dex_root h1006 ContentFrameLayout chain) re-mounting
+without dropping the old tree, the dex_kids diff lane failing to remove
+re-parented children, or the FAB-less first materialize pass leaving a
+stale copy when the tree re-materializes after dex layout; (3) fix:
+single-mount invariant — when the content root re-materializes, the
+previous host tree must be replaced wholesale (check the mount code at
+the 'content root last materialized' field guest.rs:424-429 — 'it
+differs (a bridge view may replace the materialized one)' is the exact
+suspect lane). This defect class — duplicate host trees overpainting
+each other — is almost certainly cross-app, worth a general invariant
+test. All probes in-tree; 664 green; pushed; context exhausted — the
+next session implements directly from cont.1561-1564 without re-probing.
