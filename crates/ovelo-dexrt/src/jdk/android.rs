@@ -4459,6 +4459,14 @@ pub(crate) fn call(
         task_description_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/provider/Settings$") {
         settings_call(vm, class, name, args)?
+    } else if class == "Landroid/speech/SpeechRecognizer;" {
+        match name {
+            // No speech recognition service exists on the host — the exact
+            // no-service answer, same posture as the other hardware-less
+            // queries. Apps branch on this to hide mic affordances.
+            "isRecognitionAvailable" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/media/RingtoneManager;" || class == "Landroid/media/Ringtone;" {
         ringtone_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
