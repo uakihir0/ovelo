@@ -21728,7 +21728,7 @@ next untested link.
   investigate where that value comes from; a corrupted spec would explain the
   whole inner-chain collapse).
 
-## cont.1605 — aggregate-match dead space: tiered resolution + raster-text refinement; dialog buttons now tappable
+## cont.1620 — aggregate-match dead space: tiered resolution + raster-text refinement; dialog buttons now tappable
 
 Census harness fix with immediate validation. Continuing the cont.1604
 save-flow chain after the cont.1593 severance fix made dialogs render:
@@ -21932,3 +21932,50 @@ coroutine execution of saveEvent. events.db still empty.
   h72's width is correct but its LAYOUT of h86 uses the pre-correction
   measured width.
 
+||||||| 3a0a7309b
+
+## cont.1621 — fossify save flow COMPLETE end-to-end: dialog-button field overwrite + Message copy semantics (two linked root causes)
+
+The census save chain (cont.1604/1609) is fully closed: an event typed
+semantically into the New Event form is now in events.db
+(`1|Census probe|...` — sqlite3 ground truth, plus
+`was_alarm_warning_shown=true` persisted in shared_prefs). Two defects
+chained at the positive-button dispatch:
+
+1. **link_alert_controller_buttons overwrote populated dex fields**
+   (jdk/view.rs). The host dialog synthesis writes its synthetic panel
+   buttons into the AlertController's first two Button-typed fields —
+   designed for host-materialized dialogs whose dex ctor never ran. But
+   it fired unconditionally, and for dex-constructed dialogs (fossify's
+   ReminderWarningDialog) it REPLACED the correct inflated button
+   handles. Field forensics: `iput La6;.h <- Ref(33617913)` during
+   onCreate, then reads flipped to `Ref(33617618)` (the synthetic) the
+   moment dialog_show linked — no intervening dex write. The androidx
+   click dispatch compares `v == mButtonPositive` (verified in the
+   actual obfuscated bytecode via disasmq — packed-switch synthetic
+   listener Lr2, case at 002f) — the tapped real button never matched
+   the synthetic replacement, so the positive copy path never even
+   STARTED. Fix: only fill empty slots (absent/null), preserving the
+   host-materialized intent the link was built for.
+
+2. **Message.obtain(Message) copy overload was structurally broken**
+   (jdk/android.rs). The single-ref overload was treated as
+   obtain(Handler): the source message became the "target", and
+   what/arg1/arg2/obj were never copied. Even with the comparison fixed
+   the copy would dispatch to a Message object with no handleMessage —
+   silently swallowed. Fix: discriminate the copy overload by the
+   arg's host desc and copy target/obj/callback/what/arg1/arg2.
+
+Evidence chain closure (all in one boot): `Message;.obtain h33618808
+<- Lr2.onClick` (copy path fires, handle matches the setup-time
+prebuilt message), post-tap `putBoolean` from the fossify config write
+path, pref in the XML, row in the db. executeInsert never traces
+because Room's insertion path uses compileStatement+execute rather than
+SQLiteDatabase.insert — negative trace there is not a defect signal.
+
+Methodology notes: OVELO_TRACE_FIELD + MTRACEA handle forensics were
+the decisive tools — write/read handle mismatch on the same object+field
+pinned the overwrite without guessing. disasmq (ovelo-dex example)
+disassembles obfuscated androidx bytecode directly from the apk — the
+packed-switch multi-role listener pattern means several superficially
+"suspicious" code shapes are just switch cases for other widgets.
