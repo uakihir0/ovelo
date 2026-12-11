@@ -1166,6 +1166,7 @@ fn framework_color_document(res_id: u32) -> Option<Vec<Element>> {
             name: "selector".into(),
             attrs: vec![],
             depth: 0,
+            texts: vec![],
         },
         Element {
             name: "item".into(),
@@ -1178,6 +1179,7 @@ fn framework_color_document(res_id: u32) -> Option<Vec<Element>> {
                 },
             }],
             depth: 1,
+            texts: vec![],
         },
     ])
 }

@@ -543,3 +543,6 @@ bisected instead of rediscovered.
 | `com.jacquesb.planetario_a` | 2026-12-10 | `540afe026` | dense 16511 colors (assets/com.jacquesb.planetario_a-wave203-540afe026.png) |
 | `com.kingalex.kingpong` | 2026-12-10 | `540afe026` | dense 2288 colors (assets/com.kingalex.kingpong-wave203-540afe026.png) |
 | `org.fossify.contacts` | 2026-12-10 | `540afe026` | dense 1062 colors (assets/org.fossify.contacts-wave203-540afe026.png) |
+| `com.mooneva.app` | 2026-12-10 | `af5d2dabd` | dense 1899 colors (assets/com.mooneva.app-wave204-af5d2dabd.png) |
+| `com.smorgasbork.hotdeath` | 2026-12-10 | `af5d2dabd` | dense 1740 colors (assets/com.smorgasbork.hotdeath-wave204-af5d2dabd.png) |
+| `org.schabi.newpipe.localserver` | 2026-12-10 | `af5d2dabd` | dense 1582 colors (assets/org.schabi.newpipe.localserver-wave204-af5d2dabd.png) |

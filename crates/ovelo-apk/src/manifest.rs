@@ -120,6 +120,11 @@ pub struct Element {
     pub attrs: Vec<Attribute>,
     /// Depth in the document (root element is 0).
     pub depth: usize,
+    /// CDATA/text chunks directly inside this element, in document order.
+    /// Data-driven apps store corpora as compiled res/xml whose payload is
+    /// element text — dropping these chunks (the previous behavior) starved
+    /// every such parser (kanaquiz's AltAnswer question data).
+    pub texts: Vec<String>,
 }
 
 impl Element {
@@ -315,6 +320,7 @@ pub fn parse_axml(b: &[u8]) -> Result<Vec<Element>> {
     let mut res_map: Vec<u32> = Vec::new();
     let mut elements = Vec::new();
     let mut depth = 0usize;
+    let mut open: Vec<usize> = Vec::new();
 
     while let Some(chunk) = next_chunk(b, pos)? {
         pos = chunk.next;
@@ -405,11 +411,37 @@ pub fn parse_axml(b: &[u8]) -> Result<Vec<Element>> {
                         value,
                     });
                 }
-                elements.push(Element { name, attrs, depth });
+                open.push(elements.len());
+                elements.push(Element {
+                    name,
+                    attrs,
+                    depth,
+                    texts: Vec::new(),
+                });
                 depth += 1;
             }
-            RES_XML_END_ELEMENT_TYPE => depth = depth.saturating_sub(1),
-            RES_XML_START_NAMESPACE_TYPE | RES_XML_END_NAMESPACE_TYPE | RES_XML_CDATA_TYPE => {}
+            RES_XML_END_ELEMENT_TYPE => {
+                depth = depth.saturating_sub(1);
+                open.pop();
+            }
+            RES_XML_CDATA_TYPE => {
+                // ResXMLTree_cdataExt after the node header: u32 data
+                // string-pool index, then the typed Res_value. The pool
+                // string is authoritative for text content.
+                let mut r = R::new(chunk.body);
+                r.skip(4)?; // line number
+                r.skip(4)?; // comment
+                if let Ok(data_idx) = r.u32() {
+                    if let Some(text) = pool.get(data_idx) {
+                        if let Some(&top) = open.last() {
+                            if let Some(el) = elements.get_mut(top) {
+                                el.texts.push(text.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            RES_XML_START_NAMESPACE_TYPE | RES_XML_END_NAMESPACE_TYPE => {}
             _ => {} // ignore unknown chunk types
         }
     }

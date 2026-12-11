@@ -1,0 +1,24 @@
+ru.netstatus.app 107
+de.smasi.tickmate 227
+org.woheller69.dumpseeker 444
+app.reading.stoic.stoicreading2 253
+io.spaceapi.community.myhackerspace 605
+solar.orrery.android 13418 wizard-unlocked
+io.github.benoitduffez.cupsprint 225
+com.mooneva.app 1899
+com.vedroid.events 322
+de.buttercookie.simbadroid 498
+com.blueapps.egyptianwriter 926
+com.polar.nextcloudservices 455
+org.ghostrain 1153
+com.seeker.seekprivacy 0
+org.zephyrsoft.trackworktime 105
+com.vrem.wifianalyzer 455
+com.vecturagames.android.app.passwordmaster 428 wizard-unlocked
+com.fr3ts0n.ecu.gui.androbd 653
+org.schabi.newpipe.localserver 1582
+org.vi_server.red_screen 149
+com.smorgasbork.hotdeath 1740
+com.growse.android.io.github.hidroh.materialistic 276
+io.mrarm.irc 281
+org.windvolt 281
