@@ -21507,3 +21507,24 @@ hashing — the correct semantic for a representation-equality test).
 - fossify event-form appbar renders GREEN — unverified whether
   correct accent or a resolution defect; needs a real-device
   comparison before lane registration.
+
+## cont.1594 — VERTICAL STACKING FIXED; positions advance, keypad rows stack
+
+- Final-state treedbg after the dialog severance: keypad buttons now carry
+  proper grid positions with rows advancing vertically (y120/192/264) and the
+  weight distribution resolves. The y0-overlap collapse is GONE — kicker item
+  (1) root-caused and fixed through the chain: attach_at→requestLayout
+  (cont.1587) + popup-owned in-tree attach refusal (cont.1593). Evidence:
+  docs/evidence/rpn-dialog-severed-cont1593.png.
+- The copyright dialog now renders as an independent full-window overlay with
+  its buttons (y730-772) — plausibly correct first-run UI (needs real-device
+  confirmation whether it should be a centered floating dialog vs full-screen,
+  and whether it appears on EVERY cold boot or only true first run — deferred,
+  cosmetic).
+- REMAINING keypad defect: key columns span x0-440 — wider than the 360 window
+  (5 cols × 88px). Real devices fit keys to the window width; the
+  CalculatorKeyLayout dex measure lane must be misreading the available width
+  (440 = 5×88 — the key width constant is not being scaled to fit). This is
+  the kicker's residual keypad column placement item — next target.
+- Suite 667 green; all pushed.
+
