@@ -691,9 +691,17 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             changed = true;
         }
         let bg = info.bg_color.map(argb);
-        if v.background != bg {
-            v.background = bg;
-            changed = true;
+        // Positive-only write like the pump lanes (cont.1567): extraction
+        // can miss transiently through the mining feedback loop, and
+        // writing None here would clobber a background the other lanes
+        // already established — dex views that genuinely never have a
+        // background keep their default None either way. `bg` itself
+        // stays exact for the border/fallback logic below.
+        if let Some(c) = bg {
+            if v.background != Some(c) {
+                v.background = Some(c);
+                changed = true;
+            }
         }
         if v.bg_specified != info.bg_specified {
             v.bg_specified = info.bg_specified;
