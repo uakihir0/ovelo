@@ -3240,22 +3240,36 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
         Some(V::I32(c)) => Some(c),
         Some(v) => color_v(vm, v),
-        _ => attr_find(vm, h, "textColor")
-            .and_then(|v| color_v(vm, v))
-            .or_else(|| match attr_find(vm, h, "style") {
-                Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
-                _ => None,
-            })
-            .or_else(|| {
-                themed_widget_style_in(vm, &desc, view_theme(vm, h))
-                    .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
-            })
-            // TextView's default style takes its normal color from the
-            // theme when XML/runtime didn't set one. Legacy themes can
-            // override `android:textColor` directly; textColorPrimary is
-            // the Material-era fallback.
-            .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
-            .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
+        _ => {
+            let resolved = attr_find(vm, h, "textColor")
+                .and_then(|v| color_v(vm, v))
+                .or_else(|| match attr_find(vm, h, "style") {
+                    Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
+                    _ => None,
+                })
+                .or_else(|| {
+                    themed_widget_style_in(vm, &desc, view_theme(vm, h))
+                        .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
+                })
+                // TextView's default style takes its normal color from the
+                // theme when XML/runtime didn't set one. Legacy themes can
+                // override `android:textColor` directly; textColorPrimary is
+                // the Material-era fallback.
+                .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
+                .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
+            if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("Button") {
+                static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
+                    let xml = attr_find(vm, h, "textColor").map(|v| format!("{v:?}")).unwrap_or("-".into());
+                    let sty = attr_find(vm, h, "style").map(|v| format!("{v:?}")).unwrap_or("-".into());
+                    eprintln!(
+                        "[tcolordbg] h{h} {desc} resolved={:08x?} xmlattr={xml} style={sty}",
+                        resolved.map(|c| c as u32)
+                    );
+                }
+            }
+            resolved
+        }
     };
     let bgdbg = crate::dbg_flag("OVELO_BGDBG")
         && std::env::var("OVELO_BGDBG")

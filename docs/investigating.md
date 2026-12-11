@@ -17612,6 +17612,24 @@ style/themed-widget/theme 0x0101_0098/0x0101_0036) produces the near-
 white. Probe shape: log resolved color + which arm for Button class in
 view.rs:3239 chain. Small "+" artifacts at grid intersections remain
 uncharacterized (divider-related?).
+
+## cont.5497 — buttons bypass the host text lane entirely
+
+tcolordbg probe (logs resolved color + xml/style attrs for Button-class
+views in the view.rs:3239 chain): ZERO hits across a full boot — and no
+Button appears anywhere in the boot log. Combined with the compat.md note
+"materialize walk has no Button nodes": the framework Buttons never
+materialize into the host mirror at all. Their visible labels therefore
+render through a capture-synthesis lane (drawable_draw / text-synthesis
+in guest_draw_ops_impl), whose color resolution is a DIFFERENT chain than
+the host text lane's. The near-white ink is resolved there, not in
+view.rs:3239. NEXT: find the capture-time text synthesis color source —
+probe candidates: the text-synthesis code in gfx.rs guest_draw_ops_impl
+(fallback lanes after drawable_draw), attr_find textColor in capture
+context, theme resolution under the capture path. ALSO unexplained: why
+the buttons escape materialization while siblings (display TextView h603)
+materialize fine — this may itself be the root defect family (materialize
+walk completeness).
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
