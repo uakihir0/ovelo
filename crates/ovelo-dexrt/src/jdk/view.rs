@@ -26498,13 +26498,7 @@ pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
             // removal callback cascade tears down the nav/up button
             // (kpfn208 regression). MenuBuilder.size() is pure dex.
             let n = vm
-                .call_exact_direct(
-                    menu_h,
-                    "Landroidx/appcompat/view/menu/MenuBuilder;",
-                    "size",
-                    "()I",
-                    &[],
-                )
+                .call_virtual_sig(menu_h, "size", &[], &[])
                 .ok()
                 .flatten()
                 .map(i64v)
@@ -26778,11 +26772,14 @@ fn menu_add_entry(
         } else {
             "(IIILjava/lang/CharSequence;)Landroid/view/MenuItem;"
         };
-        let r0 = vm.call_exact_direct(
+        // Virtual sig-exact resolution: `call_exact_direct` keyed on the
+        // androidx class name, which R8 renames in shipped apps (arity's
+        // MenuBuilder is `Li/o;`) — every inflated item silently dropped
+        // and findItem returned null (cont.1465).
+        let r0 = vm.call_virtual_sig(
             menu_h,
-            "Landroidx/appcompat/view/menu/MenuBuilder;",
             m,
-            sig,
+            &["I", "I", "I", "Ljava/lang/CharSequence;"],
             &[V::I32(group), V::I32(id), V::I32(order), title_v],
         );
         if crate::dbg_flag("OVELO_TRACE_MENU") {

@@ -21265,3 +21265,18 @@ adjacency) and result-column layout questions remain open.
 
 org.ligi.passandroid (1602 -> 475): reprobe dispatches clean, uncaught
 zero — visual-depth/timing, not a semantic regression.
+
+## cont.1465 R8-obfuscated menu inflation — root-cause fix
+
+arity's onPrepareOptionsMenu findItem NPE: menu XML parsed fine and
+items were found in the document, but `menu_add_entry` called
+`call_exact_direct` keyed on the literal androidx class name
+`Landroidx/appcompat/view/menu/MenuBuilder;`. In R8-obfuscated shipped
+apps the class is renamed (arity: `Li/o;`), the exact lookup could never
+resolve, and every inflated item was silently dropped — findItem then
+returned null and the prepare pass NPE'd. Fixed by resolving virtual
+sig-exact against the receiver's actual hierarchy (`call_virtual_sig`
+with param types; `add(IIII)` vs `add(IIILjava/lang/CharSequence;)`
+can't be arity-disambiguated). Same fix for the repeat-inflation size()
+probe. Verified: arity menu items inflate, dex add ok, uncaught zero.
+Catalog-wide: every obfuscated app using appcompat menus.
