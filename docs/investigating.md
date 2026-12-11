@@ -18141,3 +18141,16 @@ response: parse/marshal-to-main/view-update, i.e. the scheduler-or-fragment fami
 are actively reshaping (scan-order determinism campaign). No recent my-lane change touches
 async dispatch; recorded with the network-200 evidence for lane pickup.
 cont.1456 (2026-12-12): segment checkpoint — imgdbg2 probe for the logo lane captured at /tmp/kplg1.log (75417 micon lines, no logo-specific prints — the logo AppCompatImageView does not emit imgdbg output, suggesting its extraction path bypasses the instrumented lanes entirely OR the attr/icon fallback never fires for it). NEXT SEGMENT START HERE: (1) grep kplg1 for the logo handle class 'AppCompatImageView' non-menu extraction evidence; (2) the measure-race fix is the top queue item per cont.1455 — invalidate_bitmap_users wiring; (3) then frame=None propagation, FAB tint, flag cleanup. All pushed; 647+31 green; tree clean.
+
+## cont.1387 nxbookmarks button verdict — genuine disabled state, not a fidelity bug
+Fair light-theme comparison: grid_diff 0.238 (nightmode mis-probe was 0.809 — protocol note:
+this app's reference is LIGHT themed, check before forcing OVELO_NIGHTMODE). Structure is
+correct: star, title, button position all match the reference. Remaining visible diffs:
+(a) the SSO button renders gray+white text vs reference blue — but dex evidence shows the app
+queries package presence at startup (getPackageManager query chain in LoginAcitivty.onCreate)
+and the reference device had the Nextcloud Files app installed while ovelo does not. The gray
+rendering is the CORRECT disabled-state rendering of an unavailable SSO flow — a state
+difference, not a fidelity defect (same family as dynamic-color refs). Dexrt-side resolution
+verified correct (bg_color=0xff006fac resolves at inflation). (b) button width clipped at the
+right edge — measurement/composition lane. Residual minor: disabled-state text color contrast
+(white-on-light-gray) may warrant a CSL disabled-state check later.
