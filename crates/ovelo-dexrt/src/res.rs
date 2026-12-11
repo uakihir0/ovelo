@@ -2447,6 +2447,71 @@ mod chain_probe {
         }
     }
 
+    #[test]
+    fn keepass_surface_color_census_probe() {
+        // cont.1512: is the pale-green 0xffe5f6e4 the CORRECT KeePassDX
+        // light-theme window background, or an over-adopted tint? Resolve
+        // windowBackground/colorBackground/colorSurface through the app
+        // theme chain offline.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[kpsc] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        eprintln!("[kpsc] opened; styles={} entries={}", res.styles.len(), res.entry_names.len());
+        // list a few style names containing theme/keePass
+        let mut shown = 0;
+        for (id, nm) in res.entry_names.iter() {
+            let l = nm.to_ascii_lowercase();
+            if (l.contains("theme") || l.contains("keepass")) && shown < 25 {
+                eprintln!("[kpsc] stylename {id:#x} {nm}");
+                shown += 1;
+            }
+        }
+        let chase = |label: &str, mut rid: u32| {
+            for _ in 0..6 {
+                let nm = res.entry_name(rid).unwrap_or("?").to_string();
+                match res.entry_value(rid) {
+                    Some(ev) => {
+                        eprintln!("[kpsc] {label} {rid:#x} {nm} type={:#x} data={:#010x}", ev.data_type, ev.data);
+                        if ev.data_type == 0x01 && ev.data != rid { rid = ev.data; continue; }
+                    }
+                    None => eprintln!("[kpsc] {label} {rid:#x} {nm} NO ENTRY"),
+                }
+                break;
+            }
+        };
+        // find the app theme: scan for the launcher theme by common names
+        for name in ["AppTheme", "Theme.KeePassDX", "KeePassDX"] {
+            if let Some(t) = res.typed_id_named(name, "style") {
+                eprintln!("[kpsc] theme {name} = {t:#x}");
+                for attr in [0x01010054u32, 0x01010031] {
+                    if let Some(ev) = res.style_item(t, attr) {
+                        eprintln!("[kpsc]   attr {attr:#x} type={:#x} data={:#x}", ev.data_type, ev.data);
+                        if ev.data_type == 0x01 {
+                            chase("winbg", ev.data);
+                        }
+                    } else {
+                        eprintln!("[kpsc]   attr {attr:#x} ABSENT");
+                    }
+                }
+            }
+        }
+        // direct: what color is 0xffe5f6e4-like entry — scan color entries matching e5f6e4
+        let mut hits = 0;
+        for (id, nm) in res.entry_names.iter().take(20000) {
+            if true {
+                if let Some(ev) = res.entry_value(*id) {
+                    if ev.data_type >= 0x1c && ev.data == 0xffe5f6e4 {
+                        eprintln!("[kpsc] EXACT-MATCH color {id:#x} {nm}");
+                        hits += 1;
+                    }
+                }
+            }
+            if hits > 3 { break; }
+        }
+    }
+
     fn theme_parent_chain_probe() {
         // cont.1045: is the style parent chain truncated? dump raw
         // parent links around the app theme and the appcompat base.

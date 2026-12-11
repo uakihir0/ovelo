@@ -21983,11 +21983,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // failed null and left every theme-colored surface
                     // (appcompat actionbar background family, cont.1507)
                     // painting in the window color.
-                    match if std::env::var_os("OVELO_NO_COLORTA").is_some() {
-                        None
-                    } else {
-                        view::resolve_ta_id(vm, res as u32)
-                    } {
+                    match view::resolve_ta_id(vm, res as u32) {
                         Some((rid, ev)) if matches!(ev.data_type, 0x1c..=0x1f) => {
                             let cd = host(
                                 vm,

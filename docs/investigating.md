@@ -18539,7 +18539,24 @@ the UTC instant through the calendar's own zone offset into the host
 ZonedDateTime local-wall representation. periodical: stubs 2→0,
 uncaught 0, dispatch completes.
 
+## cont.1512 — surface-tint census: pale green is a LITERAL resource, not over-application
 
+Kicker item 1 census result. TREEDBG final dump: root FrameLayout carries
+bg=0xffe5f6e4 explicitly. Offline census probe
+(`keepass_surface_color_census_probe` in res.rs) scanned all 8079 entries:
+EXACT match — **0x7f060113 forest_theme_light_surface = 0xffe5f6e4**.
+The pale green is not a computed tint/elevation artifact: it is the literal
+`surface` color of KeePassDX's forest palette in light mode (the apk ships
+sun/moon/reply/purple/classic/divine/simple/forest Material-You palette
+families). White-stays-white over-application as originally hypothesized is
+therefore REFUTED for the window root: the surface color comes straight
+from the resource table. Remaining open question (low value): which palette
+theme is the app's actual default when no user preference exists — if ovelo
+defaults to forest while a real device defaults elsewhere, light surfaces
+would differ in hue but both would be dex-faithful for their theme. That is
+a theme-selection question, not a tint bug. Deferred: determine default
+theme resolution chain (shared-prefs theme key initial value) — requires
+settings-store probing, not needed for correctness of the paint lane.
 ## cont.1413 ulogger compound-drawable NPE — lane handoff evidence
 
 net.fabiszewski.ulogger crashes in onPostResume: obfuscated helper
@@ -18625,3 +18642,55 @@ chars, was 8192) and parses — "Fetched seed version 2026040100 from
 BUILT_IN" in the app's own logcat. Affects every app bulk-copying text
 documents over 8KB (config files, seeds, network bodies through
 readers).
+
+## cont.1513 — pcinpact white band localized: NOT the actionbar
+
+Decisive pixel census (evidence pcinpact-whiteband-census-pcp1.png + TREEDBG
+final dump): the actionbar h728 (frame 0,0,360,56) carries correct
+bg=0xff212121 AND pixels at y<56 are not the white defect — the white band
+is y 56..~130 (rgba 250,250,250), i.e. the top of the CONTENT area, while
+list pixels at y>=150 are correctly dark (38,50,54). TREEDBG: the region
+contains h979 AppCompatTextView "Jamais synchronisé" (frame 0,0,360,20 in
+content coords) and the first list-row zone of h1013 ListView
+(bg=0xff263236 correct dark). Since the ListView itself is dark and rows
+further down paint dark, the white band is either (W1) the sync-status bar
+h979 plus the first row painting white (inverse-tint on row/sync-bar bg —
+same family as before but now localized to specific widgets), or (W2) the
+LinearLayout h971 (bg=None) showing through because the ListView host
+widget does not paint its dark bg behind empty/row areas. NEXT EXACT STEP:
+probe with per-widget bg census of h979 and the first row views (they are
+dex-inflated pcinpact row layouts — check whether row bg resolves through
+?attr/cardBackground family) and pixel-sample inside x<160 vs x>200 at y 90
+to separate row vs spinner coverage. The actionbar paint inch hypothesized
+in cont.1508 is REFUTED as the strip cause — the actionbar itself now
+paints correctly dark at y<56. Queue position after this: row/sync-bar
+inverse-tint (smaller surface), then determinism epoch lane.
+
+## cont.1514 — bisect-flag deletion landed (kicker item 6, first half)
+
+OVELO_NO_COLORTA / OVELO_NO_XMLSTYLE runtime gates removed — both lanes
+verified strict improvements (pcinpact resolution evidence cont.1507-1508,
+bisect exoneration cont.1510, KeePassDX ground truth cont.1511). 653 lib
+tests green. Remaining flag-family audit: compensating heuristics mentioned
+in kicker item 6 are the older guess-lanes — census next session.
+
+## cont.1515 — white band解剖: 最初のリスト行が白カード + teal ストリップ
+
+Pixel scan (pcp1.png, x=200 column): y62-128 pure white (255,255,255),
+y128-140 teal band (6,67,88)→(11,71,91) — pcinpact brand blue — then dark
+(38,50,54) from y146 down. INTERPRETATION: the white band IS the first
+list row painting as a white card (inverse-tint family on the row item bg)
+with the teal strip being the row's category/accent element (correctly
+colored!). Rows further down: the dark at y>=146 suggests either correct
+dark rows or bare list bg — rows do NOT appear in the final TREEDBG dex
+tree under h1013 (adapter rows either materialize host-side only or
+populate after the dump) — NEXT EXACT STEPS: (1) census whether ListView
+adapter rows ever enter the dex tree (TREEDBG late-frame diff) or are
+host-materialized via the adapter lane — grep the adapter/row
+materialization lane in guest.rs for how row bg is decided; (2) the row
+root layout in pcinpact resources — check its bg attr offline
+(list_item layout family) and whether it is a ?attr reference the host
+lane fails to resolve; (3) the white is NOT the window showing through
+(proven: rows paint white opaque). FIX DIRECTION depending on (1): if
+host-materialized, the row bg resolution must run the same resolve_ta_id
+chain as xml-inflated views. Banked at context-critical; 653 green; pushed.

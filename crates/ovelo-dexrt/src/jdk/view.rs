@@ -2190,8 +2190,7 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
 pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
     // Style ids in the app namespace share the 0x7f range with attrs —
     // distinguish by type: only `attr`-typed ids take the theme hop.
-    let is_attr = std::env::var_os("OVELO_NO_XMLSTYLE").is_none()
-        && vm
+    let is_attr = vm
         .apk_res
         .as_ref()
         .and_then(|r| r.type_name(sid))
