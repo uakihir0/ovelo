@@ -10009,7 +10009,7 @@ impl Vm {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
-                        if matches!(nm.as_str(), "attachController" | "attachHost" | "attach" | "noteStateNotSaved") {
+                        if matches!(nm.as_str(), "attachController" | "attachHost" | "attach" | "noteStateNotSaved" | "performDetach" | "performAttach" | "performCreate" | "initState") {
                             let cls = d.type_descriptor(mid.class_idx as u32).unwrap_or_else(|_| "?".into());
                             if cls.contains("ragment") {
                                 let recv = match args.first() {
