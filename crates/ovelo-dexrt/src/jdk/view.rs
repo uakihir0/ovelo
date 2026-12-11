@@ -4224,7 +4224,11 @@ fn tint_image(
         _ => None,
     };
     let dex_tint = pseudo_get(vm, view, P_IMAGE).and_then(|im| dex_object_tint(vm, im));
-    let tint = match view_tint.or(drawable_tint).or(dex_tint).or_else(|| xml_image_tint(vm, view)) {
+    let xml_t = xml_image_tint(vm, view);
+    if crate::dbg_flag("OVELO_TINTCENSUS") {
+        eprintln!("[tintlane] h{view} view={:?} drawable={:?} dex={:?} xml={:?}", view_tint.map(|c| format!("{c:08x}")), drawable_tint.map(|c| format!("{c:08x}")), dex_tint.map(|c| format!("{c:08x}")), xml_t.map(|c| format!("{c:08x}")));
+    }
+    let tint = match view_tint.or(drawable_tint).or(dex_tint).or(xml_t) {
         Some(t) => t,
         None => return image,
     };
