@@ -18923,3 +18923,13 @@ was dead code — the first arm carries the complete implementation;
 deleted. Audit method: `grep -o 'else if class == "L..."' | uniq -c` —
 any count > 1 is either a name-gated specializer (fine) or a shadowing
 bug. Added to the standing checklist.
+
+## cont.1425 RemoteViews storm surface
+
+500+ stub hits/wave family: addStableView, setViewLayoutWidth/Height,
+removeAllViews, setColorInt, setViewOutlinePreferredRadius,
+setColorStateList joined the existing action-recording group (same
+data-carrier contract). RemoteCollectionItems$Builder (API31) minted as
+a recording builder: addItem accumulates (id, RemoteViews) tuples,
+setHasStableIds/setViewTypeCount chainable, build transfers the list to
+the minted items object; getItemCount reads the recorded length.

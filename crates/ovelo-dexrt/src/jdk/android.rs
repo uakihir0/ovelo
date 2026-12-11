@@ -3270,7 +3270,10 @@ pub(crate) fn call(
             | "setImageViewBitmap" | "setProgressBar" | "setChronometer"
             | "setContentDescription" | "setBackgroundResource" | "setFloat"
             | "setDouble" | "setCharSequence" | "setRemoteAdapter" | "setEmptyView"
-            | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri" => {
+            | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri"
+            | "addStableView" | "setViewLayoutWidth" | "setViewLayoutHeight"
+            | "removeAllViews" | "setColorInt" | "setViewOutlinePreferredRadius"
+            | "setColorStateList" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
                     if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
                         let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
@@ -3288,6 +3291,64 @@ pub(crate) fn call(
             }
             "getLayoutId" => Some(Some(match args.first() {
                 Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            _ => None,
+        }
+    } else if class == "Landroid/widget/RemoteViews$RemoteCollectionItems$Builder;" {
+        // API31 collection-items builder — same data-carrier contract as
+        // RemoteViews itself: the item list is the payload, setters are
+        // chainable configuration.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                    pseudo_set(vm, h, P_RV_ACTIONS, list);
+                }
+                Some(None)
+            }
+            "addItem" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
+                        let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
+                        let arrv = arr(vm, "Ljava/lang/Object;", tup);
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list)
+                        {
+                            items.push(arrv);
+                        }
+                    }
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setHasStableIds" | "setViewTypeCount" => {
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => {
+                let out = host(vm, "Landroid/widget/RemoteViews$RemoteCollectionItems;", HostState::Empty);
+                if let (V::Ref(oh), Some(V::Ref(src))) = (out, args.first().copied()) {
+                    if let Some(items) = pseudo_get(vm, src, P_RV_ACTIONS) {
+                        pseudo_set(vm, oh, P_RV_ACTIONS, items);
+                    }
+                }
+                Some(Some(out))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/widget/RemoteViews$RemoteCollectionItems;" {
+        match name {
+            "getItemCount" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => match pseudo_get(vm, *h, P_RV_ACTIONS) {
+                    Some(V::Ref(list)) => match vm.heap.get(list) {
+                        Some(Obj::Host { state: HostState::List(items), .. }) => {
+                            V::I32(items.len() as i32)
+                        }
+                        _ => V::I32(0),
+                    },
+                    _ => V::I32(0),
+                },
                 _ => V::I32(0),
             })),
             _ => None,
