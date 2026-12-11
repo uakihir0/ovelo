@@ -4957,6 +4957,10 @@ pub(crate) fn call(
             // caches (KISS app-list indexing).
             "getSerialNumberForUser" => Some(Some(V::I64(10))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
+            // The runtime's single owner-profile user carries no
+            // restrictions — exactly what an unrestricted owner device
+            // answers for every restriction key.
+            "hasUserRestriction" | "hasUserRestrictionForUser" => Some(Some(V::I32(0))),
             // No multi-user or work-profile quiet mode exists on the
             // desktop — always-enabled is the truthful answer.
             "isQuietModeEnabled" => Some(Some(V::I32(0))),
@@ -5943,6 +5947,16 @@ pub(crate) fn call(
             "getAddress" => Some(Some(jstr(vm, "02:00:00:00:00:00"))),
             "getType" => Some(Some(V::I32(1))),
             "getBondState" => Some(Some(V::I32(10))), // BOND_NONE
+            _ => None,
+        }
+    } else if class == "Landroid/bluetooth/le/BluetoothLeScanner;" {
+        // No bluetooth hardware exists on the host — a scan that never
+        // delivers results is the honest semantic (exactly what a device
+        // with bluetooth disabled observes), but the calls themselves
+        // must succeed or scanning apps crash in their setup path.
+        match name {
+            "startScan" | "stopScan" => Some(None),
+            "flushPendingScanResults" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class.starts_with("Landroid/preference/")

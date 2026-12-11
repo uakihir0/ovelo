@@ -1,0 +1,24 @@
+koeln.mop.elpeefpe 299
+org.andstatus.todoagenda 271
+nya.kitsunyan.foxydroid 498
+fr.gaulupeau.apps.InThePoche 296
+com.akshayaap.touchdroid 485
+com.ei.bmicalc 290
+website.leifs.delta.foss 2407
+com.rascarlo.adaptive.brightness.tile 264
+com.matt.outfield 451
+org.secuso.privacyfriendlybackup 390
+com.notecryptpro 269
+com.cliambrown.pilltime 461
+org.secuso.privacyfriendlybattleship 625 wizard-unlocked
+com.internalpositioning.find3.find3app 422
+org.kvj.habtproxy.fdroid.release 270
+de.uwepost.android.deltacam 510
+crypto.o0o0o0o0o.games.blackjack 1122
+com.blueapps.egyptianwriter 1040
+com.best.deskclock 0
+v4lpt.vpt.c016.TPC 847
+app.fedilab.nitterizemelite 296
+edu.berkeley.boinc 279
+dev.cyberme0w.openbike 574
+io.github.installalogs 278

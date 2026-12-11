@@ -180,3 +180,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - xyz.cmcdaniel.localcrop wave238: diff=0.316 ref_cov=0.598 cap_cov=0.712
 - org.asafonov.accelerace wave239: diff=0.124 ref_cov=0.202 cap_cov=0.384
 - org.mhatta.rakkyo wave239: diff=0.673 ref_cov=0.149 cap_cov=0.409
+- com.blueapps.egyptianwriter wave240: diff=0.632 ref_cov=0.277 cap_cov=0.449
