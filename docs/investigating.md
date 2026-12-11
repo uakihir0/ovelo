@@ -17090,3 +17090,17 @@ with DynamicColors applied. Fidelity implication: truthv comparisons against fdr
 contaminated by the contributor device's dynamic-color state; a static-theme runtime cannot match
 unless dynamic color is implemented (deferred — needs wallpaper-derived monet palette synthesis).
 cont.1386 (2026-12-11): srcCompat resolution chain decoded further — the queries MISS because appcompat constructors only read srcCompat (app namespace) while the overflow style carries **android:src** (framework attr) — consumption of android:src belongs to the FRAMEWORK ImageView constructor, which ovelo host-binds — hence the ctor_image_src_emulation lane (Vm method, dexrt lib.rs): resolve defStyleAttr → theme → style → android:src through the style parent chain, seed P_IMAGE. actionOverflowButtonStyle = **0x7f040021** in the app namespace (NOT the framework 0x010102f6 — banked gotcha). kpfn289 verdict: ZERO ctorsrc hits — either the lane never fires (ctor invoke resolution still not reaching the host handler for the multi-arg sig — verify by adding an unconditional entry print FIRST next window before any resolution logic) or resolution legitimately yields nothing (theme chain for actionOverflowButtonStyle broken — the androguard offline verification of style items was inconclusive due to scan cost; cheaper: write a dexrt unit test that opens the keepassdx fixture apk (res.rs test pattern exists — copy_icon_path_dump) and asserts theme→0x7f040021→style→android:src resolution chain step by step — pinpoint which link breaks with zero probing). Everything else banked, pushed, 644+31 green. DO NOT trust the lane as verified — it is inert-but-correct-if-fired; the entry-print verification is step 1 next window.
+
+## cont.1343 annotation reflection service: java.lang.annotation carve-out + java.lang.reflect type-table edges
+Two catalog-wide reflection fixes: (1) annotation mirrors' member-read fallback excluded all
+Ljava/ classes, so JDK-owned annotation interfaces (Retention/Target/...) never served their
+declared elements — reflection-heavy libraries (guice/dagger/gson) interrogating meta-annotations
+got stub zeros. Carved Ljava/lang/annotation/ back in, exempting annotationType/equals/hashCode/
+toString which universal() serves genuinely (the fallback otherwise shadows them — caught by the
+unit test). (2) Constructor/Method/Field had NO type-table entries at all — check-cast Constructor
+-> AnnotatedElement died because AccessibleObject implements AnnotatedElement since Java 5 and the
+edges were absent. Added the full reflect hierarchy (AnnotatedElement/Member/AccessibleObject/
+Executable/Constructor/Method/Field). nusic (guice app): Retention.value stub storm gone, the
+AnnotatedElement cast fixed, chain advanced deeper into guice InjectableMethod internals
+(javax.inject vs com.google.inject annotation cross-cast — deeper guice control-flow analysis
+deferred, evidence in /tmp/nusic2.log).
