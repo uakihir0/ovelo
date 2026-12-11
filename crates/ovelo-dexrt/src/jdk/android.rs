@@ -2823,6 +2823,9 @@ pub(crate) fn call(
                 HostState::List(Vec::new()),
             ))),
             "isProviderEnabled" => Some(Some(V::I32(0))),
+            // System-wide location toggle — with no providers the honest
+            // answer is disabled, and callers gate their scan UIs on it.
+            "isLocationEnabled" => Some(Some(V::I32(0))),
             // No providers exist, so there is no "best" one — null is
             // the contract answer and callers branch on it.
             "getBestProvider" => Some(Some(V::Ref(0))),
