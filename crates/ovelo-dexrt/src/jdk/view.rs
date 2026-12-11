@@ -7481,6 +7481,9 @@ pub(crate) fn call(
                     }
                 }
             }
+            if crate::dbg_flag("OVELO_VIEWDBG") && class == WINDOW {
+                eprintln!("[viewdbg] window-findViewById {id:#x} -> h{hit} roots={} root0kids=", vm.view_roots.len());
+            }
             if hit == 0 && crate::dbg_flag("OVELO_VIEWDBG") {
                 let nm = vm
                     .apk_res
@@ -18809,8 +18812,22 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         if let Some(id) = el_id(vm, el) {
             pseudo_set(vm, h, P_VIEW_ID, V::I32(id));
         }
-        if let Some(Value::Str(t)) = el.android("tag") {
-            let v = jstr(vm, t);
+        // android:tag is usually a literal but @string references are
+        // legal and libraries use them (phonefield's required-tag lookup
+        // crashed openinwhatsapp inflation when the reference never
+        // resolved to the string).
+        let tag_xml: Option<String> = match el.android("tag") {
+            Some(Value::Str(t)) => Some(t.clone()),
+            Some(Value::Reference(id)) | Some(Value::Other { data: id, .. }) if *id != 0 => {
+                vm.apk_res
+                    .as_ref()
+                    .and_then(|r| r.entry_value(*id))
+                    .and_then(|e| e.string.clone())
+            }
+            _ => None,
+        };
+        if let Some(t) = tag_xml {
+            let v = jstr(vm, &t);
             pseudo_set(vm, h, P_TAG, v);
         }
         // `android:visibility` — the XML enum (0=visible, 1=invisible,
