@@ -19078,3 +19078,25 @@ context critical.
 android.util.LogPrinter is the framework's Printer implementation —
 dumping a Looper/Handler writes through it. println now surfaces lines
 on the runtime log instead of stubbing (soundbored2 family).
+
+## cont.1530 — FAB bg lane census decisive: no backgroundTint in xml, defStyle chain unconsulted
+
+BGDBG probe on libra: FAB h1544 xml attrs carry NO backgroundTint — only
+id/layout/src/elevation family. The material FAB's fill comes from the
+DEFSTYLE chain: ctor defStyleAttr=floatingActionButtonStyle → theme item →
+Widget.MaterialComponents.FloatingActionButton style → backgroundTint=
+?attr/colorSecondary — pure resource resolution, obfuscation-proof. The bg
+resolution chain (view.rs:3340+) consults xml attrs, xml style, and ctor
+style inputs for SOME lanes but never resolves backgroundTint through the
+defStyleAttr style chain. THE FIX (general, cross-app for ALL material
+widgets — buttons/FABs/cards/chips on obfuscated apps): extend the bg chain
+with a defStyleStyle-backgroundTint arm: resolve the widget's defStyleAttr
+(from ctor emulation lane inputs — P_TA_DEF_ATTR family) → theme item →
+style → app-namespace backgroundTint item → color. Failing-first test:
+offline — resolve libra's floatingActionButtonStyle chain to colorSecondary
+in the apk resources (resource-level pin), then probe-level before/after.
+NEXT EXACT STEPS: (1) offline pin the libra FAB style chain values
+(floatingActionButtonStyle attr id in libra resources, style items); (2)
+implement the arm in the bg chain after the xmlstyle arm; (3) verify FAB
+circle paints + regression sweep on material apps (keepass FAB green
+pencil must stay). Banked; 659 green; pushed; context critical.
