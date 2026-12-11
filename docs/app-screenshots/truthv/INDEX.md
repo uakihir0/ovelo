@@ -155,3 +155,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.tunefriend.app wave222: diff=0.245 ref_cov=0.379 cap_cov=0.208
 - de.varengold.activeTAN wave222: diff=0.435 ref_cov=0.399 cap_cov=0.417
 - xyz.blorpblorp.app wave223: diff=0.349 ref_cov=0.527 cap_cov=0.444
+- eu.siacs.conversations wave224: diff=0.494 ref_cov=0.232 cap_cov=0.488

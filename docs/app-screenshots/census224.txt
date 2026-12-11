@@ -1,0 +1,24 @@
+de.mlex.same 596
+com.sanskritbasics.memory 190
+org.sirekanyan.outline 434
+io.github.hathibelagal.eidetic 296
+com.workingagenda.devinettes 235
+com.chancehorizon.just24hoursplus 258
+net.pmarks.chromadoze 618
+org.nutritionfacts.dailydozen 321
+org.herac.tuxguitar.android.application 217
+app.hexodus.ios 705
+org.woheller69.browser 175
+com.abast.homebot 433
+com.darkempire78.opencalculator 330
+org.microg.nlp 189
+org.ligi.materialteatimer 34788
+name.lmj001.savetodevice 105
+eu.siacs.conversations 1784
+com.Sommerlichter.social 135
+com.msb.bluecheese 546
+com.mlkyh.hertz 660
+top.yztz.msggo 256 wizard-unlocked
+org.elijaxapps.androidxmrigminer 227
+nodo.crogers.exercisereminders 488 wizard-unlocked
+barilyuk.batterytemperature 749
