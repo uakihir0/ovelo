@@ -935,13 +935,15 @@ impl Drawable for TextView {
             };
             if dbg_flag("OVELO_POSDBG") && !shown.is_empty() {
                 eprintln!(
-                    "[posdbg] text {:?} view {},{} {:?} grav={:x} lines={} draw at {},{} size {} color={:08x} h{}",
+                    "[posdbg] text {:?} view {},{} {:?} grav={:x} lines={} sl={} ml={:?} draw at {},{} size {} color={:08x} h{}",
                     shown,
                     self.view.left,
                     self.view.top,
                     s,
                     self.gravity,
                     lines.len(),
+                    single_line,
+                    self.max_lines,
                     tx,
                     baseline,
                     self.text_size,
