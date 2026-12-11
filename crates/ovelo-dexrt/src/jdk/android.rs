@@ -3706,6 +3706,9 @@ pub(crate) fn call(
             "setBitmap" | "setStream" | "setResource" | "clear" | "setWallpaperOffsets"
             | "setWallpaperOffsetSteps" | "addOnColorsChangedListener"
             | "removeOnColorsChangedListener" => Some(None),
+            // No live wallpaper is ever set — the id query answers -1
+            // (AOSP's no-wallpaper sentinel) rather than stubbing.
+            "getWallpaperId" => Some(Some(V::I32(-1))),
             "getWallpaperInfo" => Some(Some(V::Ref(0))),
             // No live wallpaper surface on the host — null is the correct
             // answer exactly as on a device whose wallpaper exposes no
@@ -21813,10 +21816,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // AAPT DATA_NULL_EMPTY is 1; DATA_NULL_UNDEFINED (0)
                     // remains absent even to hasValueOrEmpty.
                     view::TaLookup::Null(data) => data == 1,
-                    view::TaLookup::Absent => {
-                        let set = pseudo_get(vm, h, view::P_TA_SET);
-                        !matches!(set, Some(V::Ref(s)) if s != 0)
-                    }
+                    // Same verdict as `hasValue` (cont.1307): absent is
+                    // absent. The theme-scoped always-true exception was
+                    // a legacy of the pre-arsc theme-resolution era and
+                    // made appcompat inflate menu resources that were
+                    // never declared.
+                    view::TaLookup::Absent => false,
                 }
             });
             Some(Some(V::I32(yes as i32)))
