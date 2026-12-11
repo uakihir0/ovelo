@@ -18737,3 +18737,29 @@ Implemented the AOSP adapter contract: a Callable whose call() runs the
 runnable and answers the fixed result — the host object carries both
 halves and "call" dispatches through virtual invocation. trellowidget:
 stubs →0, uncaught 0, dispatch completes.
+
+## cont.1517 — drawable resolved: NOT the row bg; W3 refuted at view-struct level
+
+pcinpact_row_drawable_probe: 0x7f0800af = `liste_articles_item_article_background_badge_abonne`
+— a subscriber-BADGE shape (solid literal color, rounded corners, white stroke)
+on one child TextView only; irrelevant to the row-wide white. The row root
+RelativeLayout carries NO bg/style — transparent by design, so rows should
+composite the dark ListView bg (0xff263236, verified in dex tree) behind
+them. Geometry decode: only row[0] populates (y76-130 white); y146+ is the
+EMPTY list area correctly painting the dark list bg — PROVING the ListView
+host widget paints its bg correctly. Therefore the white is specific to the
+row[0] region: the row host views must be painting white opaquely. W3 at
+view-struct level REFUTED: view.rs background defaults to None (transparent)
+— no white default fill in the view itself. REMAINING candidates: (W6) the
+row materialization path wraps rows in a host container with an implicit
+white fill (check the adapter-row host realization lane — array_adapter_get_view
+/inflate_res wrapper creation), (W7) the row IS in the dex tree in later
+frames with bg=Some(white-ish) — i.e. the dex-side bg resolution for the
+row views resolves a theme attr to WHITE where it should resolve dark —
+CHECK: the row TextView carries style=?attr(2130969972=0x7f0400xx) — if
+that style chain yields a light background through the inverse-tint family,
+the ROW ITSELF is dex-correctly-white only if the theme lookup is wrong.
+NEXT EXACT STEP: run pcinpact with TREEDBG and grep late frames for the row
+subtree (RelativeLayout rows under h1013 — they may appear in later dumps
+once the adapter populates) and read the row root/children bg values — this
+single probe distinguishes W6/W7 decisively. Banked; 653 green; pushed.
