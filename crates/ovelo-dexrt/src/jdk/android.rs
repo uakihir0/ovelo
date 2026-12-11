@@ -10218,6 +10218,27 @@ pub(crate) fn call(
             ))),
             _ => Some(None),
         }
+    } else if class == "Landroid/animation/Animator$AnimatorListener;" {
+        // API26 added the reverse-aware (Animator, boolean) overloads as
+        // interface DEFAULT methods that forward to the classic 1-arg
+        // callbacks. Dex implementors override only the 1-arg spellings,
+        // so the default lands here — forwarding through virtual
+        // dispatch is the exact AOSP default body.
+        match name {
+            "onAnimationStart" | "onAnimationEnd" | "onAnimationCancel" | "onAnimationRepeat" => {
+                if sig.contains("Z") {
+                    let listener = args.first().copied().unwrap_or(V::Ref(0));
+                    let animator = args.get(1).copied().unwrap_or(V::Ref(0));
+                    if let V::Ref(lh) = listener {
+                        if lh != 0 {
+                            let _ = vm.call_virtual(lh, name, &[animator]);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/animation/AnimatorListenerAdapter;" {
         // Empty default implementations — the adapter exists precisely
         // so listeners can override a subset. The animation pump calls
