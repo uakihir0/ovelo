@@ -21412,3 +21412,16 @@ tests green.
 - Note: cont.1588's popup-clearing in attach_at may need reverting depending
   on the chosen direction — evaluate when severing.
 
+## cont.1592 — next-step precision for the dialog-in-tree severance
+
+- The dialog content misattachment happens at or before `attach_at h39 <- h57`
+  (single occurrence, no re-attaches). Candidate lanes: (a) the dialog
+  setContentView/installContent path resolving the wrong parent, (b) the app
+  calling Activity.addContentView with the dialog-inflated view, (c) the
+  inflation lane attaching with the activity content frame as parent because
+  the dialog's own panel root is missing. Discriminating probe: print the
+  caller location in attach_at when ch=h39-like (a LinearLayout carrying
+  P_POPUP_ROOT) — one run tells which lane does the in-tree attach.
+  Instrument attach_at directly (mod.rs pseudo_set is too coarse — caller
+  location inside pseudo_set is itself).
+
