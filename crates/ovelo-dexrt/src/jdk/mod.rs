@@ -6585,14 +6585,20 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroid/widget/ImageButton;" => {
             &["Landroid/widget/ImageView;", "Landroid/view/View;", OBJ]
         }
+        "Landroid/widget/Checkable;" => &[OBJ],
         "Landroid/widget/CheckBox;" | "Landroid/widget/RadioButton;" => &[
             "Landroid/widget/CompoundButton;",
+            "Landroid/widget/Checkable;",
             "Landroid/widget/Button;",
             "Landroid/widget/TextView;",
             "Landroid/view/View;",
             OBJ,
         ],
+        // CompoundButton implements Checkable in AOSP — the cast surface
+        // every appcompat checkbox/radio relies on (hauk crashed on
+        // check-cast AppCompatCheckBox -> Checkable without this edge).
         "Landroid/widget/CompoundButton;" => &[
+            "Landroid/widget/Checkable;",
             "Landroid/widget/Button;",
             "Landroid/widget/TextView;",
             "Landroid/view/View;",
@@ -6600,6 +6606,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         ],
         "Landroid/widget/Switch;" => &[
             "Landroid/widget/CompoundButton;",
+            "Landroid/widget/Checkable;",
             "Landroid/widget/Button;",
             "Landroid/widget/TextView;",
             OBJ,
