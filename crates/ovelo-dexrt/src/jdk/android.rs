@@ -7473,37 +7473,72 @@ pub(crate) fn call(
                 // Runnable or the `obj` payload.
                 let m = host(vm, "Landroid/os/Message;", HostState::Empty);
                 if let V::Ref(mh) = m {
-                    let refs: Vec<u32> = args
-                        .iter()
-                        .filter_map(|a| if let V::Ref(h) = a { Some(*h) } else { None })
-                        .collect();
-                    if let Some(&t) = refs.first() {
-                        pseudo_set(vm, mh, P_MSG_TARGET, V::Ref(t));
-                    }
-                    if let Some(&o) = refs.get(1) {
-                        if args.len() == 2 {
-                            pseudo_set(vm, mh, P_MSG_CALLBACK, V::Ref(o));
-                        } else {
-                            pseudo_set(vm, mh, P_MSG_OBJ, V::Ref(o));
+                    // obtain(Message orig) — the COPY overload: the single
+                    // ref is a source Message, not a Handler. AOSP copies
+                    // what/arg1/arg2/obj/target wholesale; treating the
+                    // source as the target leaves the copy dispatching to
+                    // a Message object (no handleMessage), silently
+                    // swallowing androidx AlertDialog button callbacks
+                    // (fossify positive-button chain, cont.1621).
+                    let copy_src = if args.len() == 1 {
+                        match args.first() {
+                            Some(V::Ref(r)) if *r != 0 => match vm.heap.get(*r) {
+                                Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;" => {
+                                    Some(*r)
+                                }
+                                _ => None,
+                            },
+                            _ => None,
                         }
-                    }
-                    // Int args after the target are what/arg1/arg2.
-                    let after_target = args
-                        .iter()
-                        .position(|a| matches!(a, V::Ref(_)))
-                        .map(|i| &args[i + 1..])
-                        .unwrap_or(&[]);
-                    let mut ints = after_target
-                        .iter()
-                        .filter(|a| matches!(a, V::I32(_) | V::I64(_)));
-                    if let Some(&w) = ints.next() {
-                        pseudo_set(vm, mh, P_MSG_WHAT, w);
-                    }
-                    if let Some(&a1) = ints.next() {
-                        pseudo_set(vm, mh, P_MSG_ARG1, a1);
-                    }
-                    if let Some(&a2) = ints.next() {
-                        pseudo_set(vm, mh, P_MSG_ARG2, a2);
+                    } else {
+                        None
+                    };
+                    if let Some(orig) = copy_src {
+                        for k in [
+                            P_MSG_TARGET,
+                            P_MSG_OBJ,
+                            P_MSG_CALLBACK,
+                            P_MSG_WHAT,
+                            P_MSG_ARG1,
+                            P_MSG_ARG2,
+                        ] {
+                            if let Some(v) = pseudo_get(vm, orig, k) {
+                                pseudo_set(vm, mh, k, v);
+                            }
+                        }
+                    } else {
+                        let refs: Vec<u32> = args
+                            .iter()
+                            .filter_map(|a| if let V::Ref(h) = a { Some(*h) } else { None })
+                            .collect();
+                        if let Some(&t) = refs.first() {
+                            pseudo_set(vm, mh, P_MSG_TARGET, V::Ref(t));
+                        }
+                        if let Some(&o) = refs.get(1) {
+                            if args.len() == 2 {
+                                pseudo_set(vm, mh, P_MSG_CALLBACK, V::Ref(o));
+                            } else {
+                                pseudo_set(vm, mh, P_MSG_OBJ, V::Ref(o));
+                            }
+                        }
+                        // Int args after the target are what/arg1/arg2.
+                        let after_target = args
+                            .iter()
+                            .position(|a| matches!(a, V::Ref(_)))
+                            .map(|i| &args[i + 1..])
+                            .unwrap_or(&[]);
+                        let mut ints = after_target
+                            .iter()
+                            .filter(|a| matches!(a, V::I32(_) | V::I64(_)));
+                        if let Some(&w) = ints.next() {
+                            pseudo_set(vm, mh, P_MSG_WHAT, w);
+                        }
+                        if let Some(&a1) = ints.next() {
+                            pseudo_set(vm, mh, P_MSG_ARG1, a1);
+                        }
+                        if let Some(&a2) = ints.next() {
+                            pseudo_set(vm, mh, P_MSG_ARG2, a2);
+                        }
                     }
                 }
                 Some(Some(m))
