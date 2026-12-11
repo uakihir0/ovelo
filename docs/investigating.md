@@ -17672,3 +17672,11 @@ background sync and the unsynced one sometimes draws last; (b) re-materializatio
 transferred state. The widget-tree/sync layer is framework-lane adjacent — recorded for
 handoff. The gray IS the widget Button hardcoded default bg (widget.rs: Color::srgb(0xDD,
 0xDD,0xDD)) reached via the unwrap_or_else fallback when view.background is None.
+
+## cont.1363 Surface.lockHardwareCanvas direct-receiver coverage
+36 hits/wave from a single app (cofi). The bitmap-backed canvas mint existed but was gated
+to SurfaceHolder receivers only; AOSP exposes lockHardwareCanvas/lockCanvas/unlockCanvasAndPost
+directly on android/view/Surface too. Fix: owner-view linkage (P_TARGET) now propagates onto
+the Surface at mint time in getSurface, and the lock arm's gate widened to Surface receivers
+for the three lock verbs. cofi probe: lockHardwareCanvas stubs 36->0, zero uncaught, window
+renders (91 colors — compose timer app in early frame). 647 tests pass.

@@ -8178,6 +8178,13 @@ pub(crate) fn call(
                         return Ok(Some(Some(V::Ref(0))));
                     };
                     pseudo_set(vm, this, P_HOLDER_SURFACE, V::Ref(h));
+                    // Carry the owner-view linkage onto the Surface itself:
+                    // lockHardwareCanvas/lockCanvas invoked directly on the
+                    // Surface (AOSP allows both receiver types) sizes its
+                    // canvas bitmap from the same owner.
+                    if let Some(t) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                        pseudo_set(vm, h, crate::jdk::P_TARGET, t);
+                    }
                     h
                 }
             };
@@ -8223,7 +8230,10 @@ pub(crate) fn call(
         | "unlockCanvasAndPost"
         | "setKeepScreenOn"
             if class.contains("SurfaceHolder")
-                || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
+                || desc_is_a(class, "Landroid/view/SurfaceHolder;")
+                || ((name == "lockCanvas" || name == "lockHardwareCanvas" || name == "unlockCanvasAndPost")
+                    && (class == "Landroid/view/Surface;"
+                        || desc_is_a(class, "Landroid/view/Surface;"))) =>
         {
             if name.starts_with("lock") {
                 let owner = match pseudo_get(vm, this, crate::jdk::P_TARGET) {
