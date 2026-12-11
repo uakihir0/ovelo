@@ -19521,6 +19521,47 @@ gone; remaining tray throws are ItemNotFoundException — the NORMAL
 first-run absent-key path apps catch; the app reaches dispatch with
 ZERO uncaught crashes. tray is a library family (grandcentrix) shared
 across apps.
+## cont.1543 — fossify decorView background resolved-stored-extracted but never painted: the decor is not the composited render root — FIXED via window-base precedence
+
+The night-mode chain from cont.1542 turned out correct end-to-end up to
+the final inch: METHDBG shows fossify calling
+`window.decorView.setBackgroundColor(ff1a1b20)` — exactly
+system_neutral1_900 — on the decor object h3798. BGDBG then shows the
+dex extraction yielding P_BGCOLOR 0xff1a1b20 for h3798 on every sync
+pass, while every content view below (CoordinatorLayout,
+ConstraintLayout, SmartSwipeRefreshLayout, frames) resolves
+bg_color=None — transparent all the way down. Yet the window painted
+light (#fdf7fe). Two stacked defects hid the color:
+
+1. The framework `setBackgroundColor` override (guest.rs) had split
+   brain: in the host-materialized path it wrote the host view's
+   background directly but never stored P_BGCOLOR, so the next
+   update_dex_view sync — which rebuilds `background` from dex
+   extraction — silently reverted the manually-painted color. Fixed by
+   recording P_BGCOLOR (and clearing the drawable keys) in BOTH
+   materialization states before branching.
+
+2. The structural leaf: `refresh_dex_tree` composites
+   `activity_content(activity)` — the content frame or its child —
+   NEVER the decor itself. The decor view exists dex-side as a wrapper
+   above the render root; its background, however correctly stored,
+   had no paint path at all. In real Android the decor IS the window's
+   root view and paints over the window background everywhere. Fixed
+   by consulting the decor's explicit P_BGCOLOR first when computing
+   the host window base color, falling back to the theme
+   windowBackground/surface chain when unset — the exact AOSP visual
+   precedence. New `Vm::decor_root` accessor exposes the registered
+   decor handle.
+
+Validation: fossify calendar month grid renders #1a1b20 with every
+day number visible in light text, weekend Sat in blue, today in its
+accent circle, adjacent-month days correctly dimmed, FAB present —
+the previously-invisible grid (cont.1540) fully materializes. 661+1
+tests green. Regression surface: apps that never touch decorView
+backgrounds are unaffected (decor_bg None preserves the exact prior
+theme chain); apps that do now get correct Android visual precedence.
+Residual: the fossify toolbar still tints accent-blue rather than
+dark — a separate appbar color-resolution question, not window base.
 
 ## cont.1541 — canonical-sweep false-positive anatomy: intermediate window geometry stabilization
 
@@ -19582,3 +19623,28 @@ implement — every fossify app benefits (they ALL use
 updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
 mode the text should resolve dark-on-light and become visible even with
 the background defect — a clean discriminator for chain (b).
+
+## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
+
+Landed (dex-faithful, general, both strictly correct per AOSP):
+(1) capture lane guest_draw_ops_impl now invokes the background
+drawable's draw before onDraw; (2) the host onDraw arm in view.rs — the
+lane that verifiably paints the FAB's "+" — now invokes the background
+drawable's draw first, with zero-bounds rescue. STILL no circle in
+capture. Remaining hypotheses, in order: (a) the FAB's onDraw arm never
+fires in the composite pipeline at all — the "+" may paint through the
+synthesized image bitmap fallback in gfx.rs (the cont.1187 lane), which
+bypasses view.rs entirely; (b) ripple forward-fires but the
+MaterialShapeDrawable dex draw itself paints nothing in the interpreter
+(its Path/Paint state construction may throw or no-op — check
+TRACE_THROW); (c) the FAB is host-composited and none of the dex lanes
+matter. NEXT EXACT PROBES (pick cheapest first): OVELO_OPSDBG=1 grep
+fillmine-hook for the FAB handle — proves whether the onDraw arm fires;
+OVELO_DRAWDBG=1 grep bgdraw — proves the capture lane. The infrastructure
+landed this segment is independently valuable: selector xml lane,
+material fallback theme chain, LayerDrawable draw forwarding, capture-lane
+background drawing, host onDraw background drawing, extraction-fallback
+pump sync, bridged-view geometry rescue. Given diminishing returns on
+this single cosmetic defect, switching to the RPN measure chain and
+sweep items per queue order; circle back with the two probes above.
+Banked; tests green; pushing.
