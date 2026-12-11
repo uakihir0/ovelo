@@ -18882,3 +18882,24 @@ also check whether keypad buttons carry dex-correct frames at all (the
 scatter suggests frame=None fallback layout). This is a concrete, reprodizzle
 instance of the deferred URI-vertical-wrap family — fixing it here covers
 both. Banked; evidence committed; 653 green; pushed; context critical.
+
+## cont.1523 — RPN root causes refined: display measure transposition + newline insertion + button bg
+
+TREEDBG final dump decisive reads: (1) the stack display h86 TextView
+"0.00" frame=(0,0,8,629) — **8 wide, 629 tall** in a top strip that should
+be full-width short — a measure-spec transposition/ degeneracy smoking gun;
+(2) the ENTER key text is literally "E\nN\nT\nE\nR" IN THE DEX TEXT —
+newlines are embedded in the stored string, NOT a paint-time wrap: either
+the app resource genuinely carries them (verify offline — grep the apk
+strings for the enter key label) or a text lane inserts them (audit any
+wrap-aware newline insertion); "SET\nDP" is plausibly app-authored;
+(3) keypad tiling is CORRECT in the dex tree (5 columns x 88px, proper
+rows) — the scattered look is because every button bg=None: framework
+default button backgrounds (btn_default_material) never materialize, the
+same framework-default family as the EditText frame fallback (cont.615).
+NEXT EXACT STEPS in order: (a) offline-verify the enter label string in
+the rpn apk resources — if no newlines, hunt the insertion lane;
+(b) measure-transposition hunt for the display TextView (width/height spec
+swap in a horizontal chain); (c) framework default button background lane
+— biggest visual win, cross-app. Banked; 653 green; pushed; context
+critical.
