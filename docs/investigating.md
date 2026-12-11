@@ -22110,7 +22110,7 @@ packed-switch multi-role listener pattern means several superficially
   redirect following; the in-dex lane may not follow).
 
 ||||||| 9592cc770
-## cont.1622 — dialog button dedup: skip synthesis when dex content carries its own action row + getButton fallthrough
+## cont.1625 — dialog button dedup: skip synthesis when dex content carries its own action row + getButton fallthrough
 
 Followup to cont.1621: visual inspection of the fossify reminder dialog
 showed BOTH the dex-inflated appcompat action row (borderless
@@ -22158,7 +22158,6 @@ Host-materialized dialogs are structurally unaffected (no dex content
   never an article row.
 
 ## cont.1624 — RPN WIDTH STRIP FIXED: layout-time fillViewport enforcement
-
 - ROOT CAUSE FINAL: the measure cascade writes ascending values per pass
   (0 -> 22/40 -> 360 via fillvp correction) but a final re-measure at the
   original spec writes 22/40 back AFTER the correction, inside the same
@@ -22179,7 +22178,6 @@ Host-materialized dialogs are structurally unaffected (no dex content
   right-edge strip is the HSV scrollbar or a mispositioned background.
 
 ## cont.1625 — display text invisibility narrowed (post-width-fix residual)
-
 - vis=1 uniform across ALL views including rendering keypad buttons — the
   treedbg vis encoding is not Android INVISIBLE; dead end.
 - h44 TextView: text="\n0." present, frame right-aligned 22 wide, but
@@ -22191,9 +22189,7 @@ Host-materialized dialogs are structurally unaffected (no dex content
   real device the display digits are light-on-dark, so either the bg seed
   is spurious or the text color lane drops the light color. Compare the
   text-color pseudo state of h44 vs a rendering keypad button.
-
 ## cont.1626 — display TextView attrs ground truth + final residual identified
-
 - xmlscan ground truth for the display TextView: textColor=0xff000000
   BLACK, background=0xffeeeeee LIGHT-GRAY, gravity/layout_gravity=0x55,
   layout_width=MATCH_PARENT, typeface=monospace. The app design is a
@@ -22231,3 +22227,51 @@ Host-materialized dialogs are structurally unaffected (no dex content
   VERIFY with the rpn probe: h44 should go full-width, eeeeee bg fills the
   display, black "0.00" digits paint right-aligned.
 
+## cont.1623 — notes census: typing write-path VALIDATED in ViewPager-hosted EditText; persistence chain broken at lifecycle/autosave
+Census expansion probe (org.fossify.notes). Positive evidence: the
+main-view MyEditText inside a ViewPager page resolves semantically
+(tapview bare multi-word joining works; literal quotes in scripts
+become part of the match string — do not quote) and typing lands
+end-to-end (`[keydbg] getText -> "Census note"` len=11, sel tracking,
+focused_edit scan picks the right editable). The write path is thus
+app-independent, not just simple forms.
+Negative evidence: the note value never reaches notes.db even though
+the row exists empty. fossify notes saves exclusively via
+TextFragment.onPause -> saveText when autosaveNotes (default true) —
+no real-time save path exists. No `callback onPause` lifecycle trace
+ever fires in probe logs, and `key back` does not navigate: fossify
+routes back through androidx `OnBackPressedDispatcher` (BaseSimpleActivity
+registers an OnBackPressedCallback -> onBackPressedCompat), while
+ovelo injects KEYCODE_BACK as `call_virtual(activity, "onBackPressed")`.
+Whether the dex androidx dispatcher chain runs at all is unverified;
+the activity-side host arm (android.rs onBackPressed -> P_FINISHED)
+shortcircuits the lifecycle cascade when reached, skipping the dex
+onPause the save depends on. Prime suspects in order: (a) back never
+reaching the dex dispatcher chain, (b) finish shortcut bypassing the
+lifecycle cascade, (c) fragment lifecycle propagation gaps independent
+of back. Needs a dedicated lifecycle-tracing probe round.
+## cont.1624 — finish() lifecycle teardown cascade: onPause/onStop/onDestroy delivery closes the notes autosave chain
+Root-caused and fixed the notes persistence break from cont.1623.
+Evidence: fossify notes saves exclusively in TextFragment.onPause via
+the fragment cascade — but `pop_finished_activity` retired finishing
+activities with ZERO teardown callbacks: back-nav resumes the previous
+activity and retires the finished one with no onPause/onStop/onDestroy,
+and the root-exit path requested process exit with no cascade either.
+Additionally `run_activity_cbs` broke out of delivery whenever
+is_finishing — so even explicit teardown delivery would have been
+skipped. Three-part fix in ovelo-cli + dexrt: (1) teardown callbacks
+(onPause/onStop/onDestroy) bypass the is_finishing delivery break —
+startup/resume callbacks still correctly skip dying activities;
+(2) pop_finished_activity delivers onPause before the resumed
+activity's cascade and onStop/onDestroy after it, matching AOSP order;
+(3) the root-exit path runs the same cascade once per activity
+(P_TEARDOWN_DONE pseudo guards the tick loop's repeated visits).
+End-to-end validation (fossify notes): type "Census note" + key back
+→ `callback onPause/onStop/onDestroy (dex)` all fire and the sqlite
+ground truth shows `2|Census note` — the autosave chain
+(fragment onPause → saveText → NotesHelper.insertOrUpdateNote →
+ensureBackgroundThread → notesDB insert) completes in the frames
+before exit. Impact beyond notes: every Android app with pause-time
+state saves, fragment cleanup, or lifecycle-aware components
+(androidx Lifecycle observers!) depended on this cascade — the fix is
+architectural, not app-specific.
