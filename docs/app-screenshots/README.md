@@ -655,3 +655,6 @@ bisected instead of rediscovered.
 | `com.commit451.gitlab` | 2026-12-11 | `4e6b024a9` | dense 1607 colors (assets/com.commit451.gitlab-wave237-4e6b024a9.png) |
 | `dev.atajan.lingva_android` | 2026-12-11 | `4e6b024a9` | dense 1564 colors (assets/dev.atajan.lingva_android-wave237-4e6b024a9.png) |
 | `app.subster` | 2026-12-11 | `4e6b024a9` | dense 1561 colors (assets/app.subster-wave237-4e6b024a9.png) |
+| `com.k2040.escaagnellis` | 2026-12-11 | `7db31f2d3` | dense 1795 colors (assets/com.k2040.escaagnellis-wave238-7db31f2d3.png) |
+| `com.voyagerfiles` | 2026-12-11 | `7db31f2d3` | dense 1472 colors (assets/com.voyagerfiles-wave238-7db31f2d3.png) |
+| `xyz.cmcdaniel.localcrop` | 2026-12-11 | `7db31f2d3` | dense 1450 colors (assets/xyz.cmcdaniel.localcrop-wave238-7db31f2d3.png) |

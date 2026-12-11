@@ -5159,6 +5159,15 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
             }
         }
     }
+    // `/dev/urandom` (and its blocking sibling) are host device files,
+    // not guest state — bitcoin/crypto wallets seed their RNG by opening
+    // them directly through java.io, and sandboxing the path produced a
+    // FileNotFoundException that killed the chain (crescentcash,
+    // cont.1401). Read-only passthrough: the host device answers exactly
+    // what the guest would see on-device.
+    if guest == "/dev/urandom" || guest == "/dev/random" {
+        return std::path::PathBuf::from(guest);
+    }
     // External-storage aliases resolve against external_root — shared
     // media the app-private guest_root has no business holding.
     for pre in [

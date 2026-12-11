@@ -1,0 +1,24 @@
+com.pocket_plan.j7_003 270
+com.anysoftkeyboard.languagepack.spain 685 wizard-unlocked
+de.audioattack.openlink 273
+org.mult.daap 198
+com.yash.xpenc 202
+net.typeblog.shelter 319
+acr.browser.lightning 268
+com.signalsense.app 933
+com.lloydtorres.stately 479
+xyz.cmcdaniel.localcrop 1450
+hu.kadatsoft.smsreply 512
+eu.quelltext.coloring 1136
+systems.sieber.vscreensaver 327
+com.voyagerfiles 1472
+info.zamojski.soft.towercollector 544 wizard-unlocked
+de.k3b.android.calef 332
+us.spotco.ir_remote 352
+com.taotao.healthtracker 238
+org.tessoft.qonvert 619 wizard-unlocked
+com.reminimalism.materialslivewallpaper 611
+org.vi_server.red_screen 257
+com.lithium.leona.openstud 260
+com.k2040.escaagnellis 1795
+link.standen.michael.fatesheets 608
