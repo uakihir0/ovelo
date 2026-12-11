@@ -10402,6 +10402,11 @@ impl Vm {
                                         return Ok(Some(V::I32(same as i32)));
                                     }
                                 }
+                                if crate::dbg_flag("OVELO_SUPERDBG") {
+                                    if let Ok(ms) = self.method_sig(midx) {
+                                        eprintln!("[superdbg] builtin-fallback {}.{} {}", ms.0, ms.1, ms.2);
+                                    }
+                                }
                                 return self.call_builtin(midx, &args, true);
                             }
                         }
