@@ -1120,6 +1120,34 @@ pub(crate) fn call(
             // queue bounds, so rejection never triggers; the handler
             // only matters for saturation policy guests can't observe.
             "setRejectedExecutionHandler" | "setThreadFactory" => Some(None),
+            "getQueue" => {
+                // The work queue is a stable per-executor object — AOSP
+                // returns the same LinkedBlockingQueue for the executor's
+                // lifetime. Our executors drain inline, so the queue is
+                // legitimately empty, but the STABILITY matters: guests
+                // poll getQueue().isEmpty() in completion-wait loops and
+                // a fresh-or-null answer either spins forever or crashes
+                // (a_news_provider's million-hit poll loop).
+                let ex = args.first().copied().unwrap_or(V::Ref(0));
+                let cur = match ex {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 5305),
+                    _ => None,
+                };
+                Some(Some(match cur {
+                    Some(v @ V::Ref(q)) if q != 0 => v,
+                    _ => {
+                        let q = host(
+                            vm,
+                            "Ljava/util/concurrent/LinkedBlockingQueue;",
+                            HostState::List(vec![]),
+                        );
+                        if let (V::Ref(h), V::Ref(qh)) = (ex, q) {
+                            pseudo_set(vm, h, u32::MAX - 5305, V::Ref(qh));
+                        }
+                        q
+                    }
+                }))
+            }
             "shutdown" | "shutdownNow" | "awaitTermination" => {
                 if name == "shutdownNow" {
                     Some(Some(V::Ref(0)))
