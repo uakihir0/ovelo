@@ -22341,3 +22341,19 @@ architectural, not app-specific.
   host renderer honors it) and unit-test a bottom-right gravity single
   line in a tall box.
 
+## cont.1632 — prime suspect found: the dex_drew text-suppression gate
+
+- The host gravity lane is CORRECT (BOTTOM 0x50 / RIGHT 0x5 both properly
+  implemented in widget.rs). BUT the paint loop is gated:
+  `for line in if dex_drew && dex_ops_have_text { &[][..] } else { lines }`
+  — when the host believes the dex canvas ops already drew the text, it
+  paints NOTHING itself. If dex_drew is true for the display TextView but
+  the dex-side paint lane emits no actual glyphs for it (e.g. the ops are
+  recorded but hollow, or recorded at wrong coordinates/clips), the text
+  is invisible — matching the symptom exactly while keypad labels (dex
+  ops empty → host paints) render. NEXT: print the dex_drew /
+  dex_ops_have_text values + op count for h44's paint (POSDBG or a new
+  gate) — if dex_drew true, inspect what the dex canvas lane actually
+  emits for the display text (coordinates, clip, typeface) — likely
+  endgame for the RPN visual residuals.
+
