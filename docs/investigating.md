@@ -21689,3 +21689,28 @@ next untested link.
 - MTRACERET=getItemId-style resource verification plus aapt2 ground
   truth is a cheap decisive discriminator for id-mismatch hypotheses.
 - KEYDBG's len accumulation line is the write-path proof pattern.
+
+## cont.1603 — END-TO-END VERIFIED: license dialog renders + dismisses + calculator revealed
+
+- Evidence: docs/evidence/rpn-license-dialog-cont1603.png — the first-run GPL
+  license AlertDialog renders correctly (title, scrollable copyright text,
+  Accept/Refuse buttons) as an independent overlay. Input-script tap on
+  Accept dismisses it — dismissal semantics work end-to-end.
+- docs/evidence/rpn-after-accept-cont1603.png — the calculator behind:
+  keypad rows now stack vertically in a proper grid, the "0.00" display is
+  visible, ENTER renders vertically (app-authored, correct). MAJOR progress
+  from the pre-fix overlapping collapse.
+- REMAINING defects visible in the capture:
+  (a) keypad overlaps the display region — both render in the y0-336 band;
+  the keypad should start at y388 BELOW the display. Root cause already
+  scoped: `groupLayout parent h57 child h61 meas=360x0` — h61's P_MEAS_H is
+  STILL ZERO at layout time even after the dialog severance, so the vertical
+  cursor never advances before placing h95. The weight distribution either
+  never remeasures h61 or the remeasure collapses inside the HSV chain —
+  this is now THE single remaining RPN layout defect. Probe the weightdist
+  remeasure of h61 specifically (does the EXACTLY-388 remeasure happen, and
+  what does it produce?).
+  (b) display white box is narrow (width ~90px not full-width minus margins).
+  (c) small "+" glyph artifacts scattered at grid positions — possibly the
+  corner-dot artifacts or operator buttons misrendering.
+
