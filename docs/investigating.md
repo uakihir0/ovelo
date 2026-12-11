@@ -18625,3 +18625,26 @@ The downstream leaf is now a JSON parse failure ("No value for version"
 in Db$Seed.<init>) — the real menu.json DOES carry a top-level version
 key, so the input string reaching JSONObject is suspect (possibly the
 cache write/read path losing the body); investigation continues.
+
+## cont.1513 — pcinpact white band localized: NOT the actionbar
+
+Decisive pixel census (evidence pcinpact-whiteband-census-pcp1.png + TREEDBG
+final dump): the actionbar h728 (frame 0,0,360,56) carries correct
+bg=0xff212121 AND pixels at y<56 are not the white defect — the white band
+is y 56..~130 (rgba 250,250,250), i.e. the top of the CONTENT area, while
+list pixels at y>=150 are correctly dark (38,50,54). TREEDBG: the region
+contains h979 AppCompatTextView "Jamais synchronisé" (frame 0,0,360,20 in
+content coords) and the first list-row zone of h1013 ListView
+(bg=0xff263236 correct dark). Since the ListView itself is dark and rows
+further down paint dark, the white band is either (W1) the sync-status bar
+h979 plus the first row painting white (inverse-tint on row/sync-bar bg —
+same family as before but now localized to specific widgets), or (W2) the
+LinearLayout h971 (bg=None) showing through because the ListView host
+widget does not paint its dark bg behind empty/row areas. NEXT EXACT STEP:
+probe with per-widget bg census of h979 and the first row views (they are
+dex-inflated pcinpact row layouts — check whether row bg resolves through
+?attr/cardBackground family) and pixel-sample inside x<160 vs x>200 at y 90
+to separate row vs spinner coverage. The actionbar paint inch hypothesized
+in cont.1508 is REFUTED as the strip cause — the actionbar itself now
+paints correctly dark at y<56. Queue position after this: row/sync-bar
+inverse-tint (smaller surface), then determinism epoch lane.
