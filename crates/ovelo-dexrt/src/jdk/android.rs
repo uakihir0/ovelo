@@ -2454,12 +2454,18 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
+        // text classification is a no-op surface on this runtime — the
+        // setters are pure configuration, the classifier object itself
+        // only answers default/empty results. The setTextClassifier arm
+        // lived in a second class gate further down the chain that this
+        // one shadowed into dead code (cont.1321).
         match name {
             "getTextClassifier" | "createTextClassificationSession" => Some(Some(host(
                 vm,
                 "Landroid/view/textclassifier/TextClassifier;",
                 HostState::Empty,
             ))),
+            "setTextClassifier" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/content/RestrictionsManager;" {
@@ -5659,19 +5665,6 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
-    } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
-        // text classification is a no-op surface on this runtime — the
-        // setters are pure configuration, the classifier object itself
-        // only answers default/empty results.
-        match name {
-            "setTextClassifier" => Some(None),
-            "getTextClassifier" => Some(Some(args.first().copied().map(|_| host(
-                vm,
-                "Landroid/view/textclassifier/TextClassifier;",
-                HostState::Empty,
-            )).unwrap_or(V::Ref(0)))),
-            _ => None,
-        }
     } else if class == "Landroid/app/job/JobInfo;" {
         // JobInfo bean getters — the builder-written values; jobs never
         // run on this runtime but the info object round-trips state.

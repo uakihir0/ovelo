@@ -127,6 +127,9 @@ const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 const P_POPUP_BACKGROUND: u32 = u32::MAX - 5141;
+const P_DESCENDANT_FOCUSABILITY: u32 = u32::MAX - 5142;
+const P_TOOLTIP_TEXT: u32 = u32::MAX - 5143;
+const P_VIEW_ANIMATION: u32 = u32::MAX - 5144;
 /// Synthetic dialog button state: target dialog, button which, and marker.
 const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 5029;
 const P_DIALOG_BUTTON_WHICH: u32 = u32::MAX - 55;
@@ -7258,7 +7261,6 @@ pub(crate) fn call(
         | "setIntent"
         | "setAlphabeticShortcut"
         | "setNumericShortcut"
-        | "setTooltipText"
         | "setContentDescription"
         | "setGroupVisible"
             if is_menuitem(vm, this) =>
@@ -11834,6 +11836,34 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_NESTED_SCROLLING, V::I32(on));
             Some(None)
         }
+        "setDescendantFocusability" => {
+            pseudo_set(vm, this, P_DESCENDANT_FOCUSABILITY, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        // AOSP default is FOCUS_BEFORE_DESCENDANTS (0x20000).
+        "getDescendantFocusability" => Some(Some(
+            pseudo_get(vm, this, P_DESCENDANT_FOCUSABILITY).unwrap_or(V::I32(0x20000)),
+        )),
+        "setTooltipText" => {
+            pseudo_set(vm, this, P_TOOLTIP_TEXT, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(None)
+        }
+        "getTooltipText" => Some(Some(
+            pseudo_get(vm, this, P_TOOLTIP_TEXT).unwrap_or(V::Ref(0)),
+        )),
+        // The animation attachment is a property of the view even when the
+        // animation engine does not run it — clearAnimation must detach.
+        "setAnimation" | "startAnimation" => {
+            pseudo_set(vm, this, P_VIEW_ANIMATION, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(None)
+        }
+        "getAnimation" => Some(Some(
+            pseudo_get(vm, this, P_VIEW_ANIMATION).unwrap_or(V::Ref(0)),
+        )),
+        "clearAnimation" => {
+            pseudo_set(vm, this, P_VIEW_ANIMATION, V::Ref(0));
+            Some(None)
+        }
         "isNestedScrollingEnabled" => {
             Some(Some(match pseudo_get(vm, this, P_NESTED_SCROLLING) {
                 Some(V::I32(i)) => V::I32(i),
@@ -11844,7 +11874,6 @@ pub(crate) fn call(
         | "setShowDividers"
         | "setLongClickable"
         | "setWillNotDraw"
-        | "setDescendantFocusability"
         | "setClipToPadding"
         | "startNestedScroll"
         | "stopNestedScroll"
