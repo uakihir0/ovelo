@@ -18974,3 +18974,18 @@ should measure children with unspecified width and propagate the max child
 width upward instead of zero/min. Check how the existing ScrollView lane
 handles this (grep measure lanes for HorizontalScrollView / scroll in
 view.rs). Banked; 658 green; pushed; context critical.
+
+## cont.1526 — HSV measure lane already correct at the top level; the break is downstream
+
+view.rs:16766 — HorizontalScrollView children already measure with ws=0
+(UNSPECIFIED width), AOSP-correct. The display collapse is therefore
+downstream: vertical LinearLayout inside, match_parent TextView under an
+UNSPECIFIED parent spec — per the AOSP spec table the child should go
+UNSPECIFIED and self-measure to text width; instead it ends at 8px.
+Suspects: child_measure_spec's UNSPECIFIED/match_parent cell, or the
+LinearLayout width-used accumulation passing a non-zero residual spec.
+NEXT EXACT STEP: mcdbg probe on com.ath0.rpn filtered to the display
+chain (HorizontalScrollView h-family) — read ws/hs composition for the
+LinearLayout and the TextView, then pin child_measure_spec's table cell
+with a failing-first unit test (the function is pure and directly
+testable). Banked; 658 green; pushed; context critical.
