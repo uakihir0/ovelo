@@ -17350,7 +17350,14 @@ fn context_call(
             Some(Some(super::db::open_or_create(vm, &n)?))
         }
         "deleteFile" | "deleteDatabase" | "deleteSharedPreferences" => Some(Some(V::I32(0))),
-        "moveDatabaseFrom" | "moveSharedPreferencesFrom" => Some(Some(V::I32(0))),
+        // AOSP moves files between device-protected and default storage;
+        // ovelo has a single store, so the data is already in its only
+        // location — the move is trivially successful exactly as AOSP
+        // reports when no legacy files exist (empty move set -> true).
+        // Returning false here loops forever: callers log the failure,
+        // and the logging path itself reads preferences (deskclock
+        // StackOverflow chain, cont.1375).
+        "moveDatabaseFrom" | "moveSharedPreferencesFrom" => Some(Some(V::I32(1))),
         "startActivity"
         | "startActivities"
         | "startActivityForResult"
