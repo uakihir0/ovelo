@@ -6603,6 +6603,16 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Landroid/view/ViewParent;" | "Landroid/view/ViewManager;" => &[OBJ],
+        // LayoutParams hierarchy — dex-side layout-param classes
+        // (CoordinatorLayout$LayoutParams, LinearLayout$LayoutParams in
+        // androidx/appcompat) extend MarginLayoutParams across the
+        // dex/host boundary; without the host edges every widening
+        // check-cast to ViewGroup$LayoutParams dies.
+        "Landroid/view/ViewGroup$LayoutParams;" => &[OBJ],
+        "Landroid/view/ViewGroup$MarginLayoutParams;" => &[
+            "Landroid/view/ViewGroup$LayoutParams;",
+            OBJ,
+        ],
         "Landroid/widget/LinearLayout;" => {
             &["Landroid/view/ViewGroup;", "Landroid/view/View;", OBJ]
         }
