@@ -18870,3 +18870,43 @@ AOSP alpha-byte replacement ((color & 0xFFFFFF) | alpha << 24) applied
 to flat Slot colors, row-based color arrays (element-wise remap through
 a copied array so the source list is untouched), and scalar resting
 colors; state-spec rows pass through. newpipe family hit in wave247.
+
+## cont.1522 — RPN keypad census: vertical-text-wrap family resurfaces + key-grid scatter
+
+Evidence rpn-keypad-census-rpn1.png. Defects visible: (1) the ENTER key
+label renders VERTICALLY letter-by-letter — the same text-measure degeneracy
+family as the KeePassDX URI vertical wrap (kicker evidence-bar item): the
+key's measured text width collapses to one-character width so the label
+wraps per-char; (2) keypad keys render as small corner-dotted cells scattered
+across a grey field instead of full rectangular buttons — measure lane for
+the keypad button grid degenerates; (3) the bottom half is empty dark — the
+layout never fills. All three share ONE root suspect: width measure for
+button/text widgets inside the keypad table/grid degenerates (zero or
+min-width), matching the CL-solver/measure degeneracy family. NEXT EXACT
+STEP: TREEDBG probe on com.ath0.rpn — read the ENTER key node frame width
+vs its text; if frame width ~1-2 chars while text needs more, measure lane;
+also check whether keypad buttons carry dex-correct frames at all (the
+scatter suggests frame=None fallback layout). This is a concrete, reprodizzle
+instance of the deferred URI-vertical-wrap family — fixing it here covers
+both. Banked; evidence committed; 653 green; pushed; context critical.
+
+## cont.1523 — RPN root causes refined: display measure transposition + newline insertion + button bg
+
+TREEDBG final dump decisive reads: (1) the stack display h86 TextView
+"0.00" frame=(0,0,8,629) — **8 wide, 629 tall** in a top strip that should
+be full-width short — a measure-spec transposition/ degeneracy smoking gun;
+(2) the ENTER key text is literally "E\nN\nT\nE\nR" IN THE DEX TEXT —
+newlines are embedded in the stored string, NOT a paint-time wrap: either
+the app resource genuinely carries them (verify offline — grep the apk
+strings for the enter key label) or a text lane inserts them (audit any
+wrap-aware newline insertion); "SET\nDP" is plausibly app-authored;
+(3) keypad tiling is CORRECT in the dex tree (5 columns x 88px, proper
+rows) — the scattered look is because every button bg=None: framework
+default button backgrounds (btn_default_material) never materialize, the
+same framework-default family as the EditText frame fallback (cont.615).
+NEXT EXACT STEPS in order: (a) offline-verify the enter label string in
+the rpn apk resources — if no newlines, hunt the insertion lane;
+(b) measure-transposition hunt for the display TextView (width/height spec
+swap in a horizontal chain); (c) framework default button background lane
+— biggest visual win, cross-app. Banked; 653 green; pushed; context
+critical.
