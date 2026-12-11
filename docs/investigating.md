@@ -19623,6 +19623,33 @@ updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
 mode the text should resolve dark-on-light and become visible even with
 the background defect — a clean discriminator for chain (b).
 
+## cont.1548 — 2048 board grid collapse root cause: programmatic MarginLayoutParams.setMarginStart/End were silent no-ops — FIXED
+
+The cont.1544 board-rendering observation refined decisively once tree
+evidence landed: the empty cells were never missing — EVERY cell of
+each row stacked at x=0 (treedbg: four row-0 Elements all at frame
+(0,10,72,82), row-1 all at (0,92,72,164)) while vertical positions
+advanced correctly (y = 10, 92, 174 — exact 82px spacing). The
+vertical/horizontal split indicted the margin machinery: GameActivity
+positions cells with `lp.setMarginStart(abstand + j*(size+abstand))`
+(a METHOD call) but `lp.topMargin = ...` (a direct FIELD write). The
+field write lands in the dex object and lp_margins_of reads it; the
+method call dispatched to no builtin arm at all — framework class,
+absent from the app dex, unimplemented — a silent no-op. Absolute
+`setMargins` had a full arm (pseudo + canon-field writes) and
+XML-inflated marginStart resolves through the resolveLayoutDirection
+fold, but the programmatic relative setters fell through the gap.
+
+Fix: setMarginStart/setMarginEnd arms write the relative pseudo
+(P_MSTART/P_MEND), fold immediately into the absolute canon margin
+(left/right — exact under the always-LTR host direction), and propagate
+into the dex object fields so every reader (lp_margins_of,
+getMarginStart, animation position readbacks) sees consistent state.
+Validation: the 4x4 board renders with correct spacing in both
+dimensions, empty cells visible in the dark theme, numbered tiles in
+correct distinct cells. Regression surface is strictly additive — the
+setters were no-ops before, nothing could depend on the absence.
+XML-inflation paths unchanged. 661+1 tests green.
 ## cont.1544 — 2048 swipe input validated end-to-end (gameplay responds, merge scores); board empty-cell rendering defect exposed
 
 The last untested input-harness command closed: `swipe x1 y1 x2 y2`
