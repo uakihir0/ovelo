@@ -21295,3 +21295,19 @@ omweather, nxbookmarks, solovyev calculator wizard. Residual uncaught in
 6 probed apps are lane-owned chains (SavedStateRegistry x1, NavController
 x1, WebView x1) or small leaves (superfreeze listView inflation,
 meditationassistant, websdr).
+
+## cont.1467 dex-subclass receiver gates — Properties + io router
+
+i2p's NumberFormatException chain (empty properties parsing numbers)
+recurred: the receiver was `Lnet/i2p/util/OrderedProperties;` — a dex
+SUBCLASS of java.util.Properties. `map_call` keys its gates on the
+receiver's runtime class via `class_of`, and `desc_is_a` only consults
+the static host/builtin tables, so every Properties arm missed and
+getProperty stubbed — properties loaded empty, numeric reads threw.
+`assignable_desc` is a strict superset (static tables + dex hierarchy
+walk, memoized) and the replacement is verified: i2p stub gone, uncaught
+zero. The same hazard shape applies to declared-type router gates in
+io.rs (invoke-virtual through a dex subclass type misses the stream
+family gates); converted the 9 router-head gates. Safe direction: host
+dispatch only sees calls dex resolution didn't claim, so broadening can
+never shadow a genuine dex override.
