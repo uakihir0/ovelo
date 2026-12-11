@@ -15763,6 +15763,27 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                         // hands addressed packets to send(), so the connected
                         // state must win over the packet address (cont.902).
                         let connected = st.remote.is_some();
+                        // Family mismatch: the host socket is IPv4-only
+                        // (bound 0.0.0.0) and most machines have no v6
+                        // route — minidns's root-server list carries v6
+                        // literals that can never leave the host. A
+                        // silent no-op send costs a full receive timeout
+                        // per v6 server in the rotation (minutes per
+                        // iterative resolution); throwing the same error
+                        // the OS reports lets the dex error path skip the
+                        // dead server immediately.
+                        let family_mismatch = !connected
+                            && matches!(dest, Some(std::net::SocketAddr::V6(_)));
+                        if family_mismatch {
+                            if crate::dbg_flag("OVELO_NETDBG") {
+                                eprintln!("[udp] send skip v6-on-v4 dest={dest:?}");
+                            }
+                            drop(st);
+                            return Err(vm.throw_builtin(
+                                "Ljava/net/SocketException;",
+                                "sendto failed: EINVAL (address family not supported by socket)",
+                            ));
+                        }
                         let r = if connected {
                             sock.send(&bytes).map_err(|e| e.to_string())
                                 .map(|n| (n, "send-connected".to_string()))
@@ -15776,7 +15797,10 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                         if crate::dbg_flag("OVELO_NETDBG") {
                             match &r {
                                 Ok((n, how)) => eprintln!("[udp] {how} len={} sent={n}", bytes.len()),
-                                Err(e) => eprintln!("[udp] send error len={} err={e}", bytes.len()),
+                                Err(e) => eprintln!(
+                                    "[udp] send error len={} err={e} dest={dest:?} connected={connected} port={port}",
+                                    bytes.len()
+                                ),
                             }
                         }
                     }

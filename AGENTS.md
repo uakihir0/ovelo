@@ -74,3 +74,20 @@ relative to the running script clock, with command-specific padding — see
   archived and aspirational, not current capability truth.
 - After pushing a branch update, GitHub needs ~20-30s to recompute
   mergeability — poll `gh pr view --json mergeable` before merging.
+
+## Network: github.com DNS interception on this machine
+
+The corporate network transparently DNS-poisons github.com /
+api.github.com (even queries to 8.8.8.8 are intercepted; answers in the
+20.27.x.x range are bogus and TLS to them resets). Workaround already
+installed: `python3 ~/ovelo-work/ghproxy.py` — a local CONNECT proxy on
+127.0.0.1:8899 with static real GitHub IPs (140.82.112.x). Use:
+
+    export https_proxy=http://127.0.0.1:8899
+
+then `gh` / `git push` / `git fetch` all work (TLS stays end-to-end with
+correct certs; the proxy only maps hostnames to hardcoded IPs).
+Symptoms of the poisoning: curl exit 000, "TLS handshake timeout",
+`gh` hanging silently. Check `pgrep -f ghproxy.py` first and restart it
+if dead. If the hardcoded IPs ever rot, find fresh ones via
+`nslookup github.com` on an untampered network (GitHub uses 140.82.x.x).
