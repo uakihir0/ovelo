@@ -20734,3 +20734,27 @@ cont.1547 speccomp filter extension), one run shows intrinsic/text/ts
 for h86 and which lane executes. This is a one-probe-one-fix residual;
 all other RPN items (button bg seeded cont.1524, corner dots) are
 independent. Banked; 667 green; pushed; context exhausted.
+
+## cont.1572 — RPN h86: leaf lane DOES run; the spec sequence is the anomaly
+
+Probe corrections and hard data: (1) the leaf-measure print DOES fire
+for h86 — text_empty=false, intrinsic=None — so the fallback lane runs;
+the wrong-lane hypothesis is dead. (2) speccomp shows h86's parent is
+LinearLayout h72 (not the HSV directly) and lp_w=-1 MATCH_PARENT — the
+display is match_parent, not wrap! Two passes visible: an early pass
+with pw=0x0 (UNSPECIFIED-0 parent) → ws=0x0, and a later pass with
+pw=EXACTLY-360 lp_w=-1 → ws=EXACTLY-360. Under the final EXACTLY-360
+spec, resolve_size MUST yield measured width 360 — yet the frame is 8.
+Therefore one of: (a) a subsequent measure pass under ws=0x0 runs LAST
+and overwrites P_MEAS_W — in that pass desired collapses to padding-8
+(the zero available width kills the text estimation — CHECK: does the
+estimation fold desired against the spec width even under UNSPECIFIED?
+the wrap-fold logic uses avail=spec-size — under UNSPECIFIED-0 avail=0
+could zero the text width — read that exact math in the leaf lane);
+(b) the layout pass ignores P_MEAS_W — unlikely given other views lay
+out correctly. NEXT EXACT STEP: read the leaf lane's final resolve_size
+application (view.rs near 17560-17640 continued) — verify what avail is
+under UNSPECIFIED-0 and whether a late zero-spec pass is the last write
+(print P_MEAS_W per pass for h86 in the same mcdbg lane). The ordering
+question — why a zero-spec pass would run after the exact pass — is the
+core of the defect. Banked; 667 green; pushed; context exhausted.
