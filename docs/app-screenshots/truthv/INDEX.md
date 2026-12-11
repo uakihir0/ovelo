@@ -161,3 +161,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
 - in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
 - io.github.zk_haunt.twistcubee wave226: diff=0.278 ref_cov=0.394 cap_cov=0.455
+- app.solyto wave227: diff=0.599 ref_cov=0.159 cap_cov=0.306
+- com.kingalexgilbert.kingpost wave227: diff=0.318 ref_cov=0.455 cap_cov=0.223
