@@ -18083,3 +18083,12 @@ displayLanguage resolves to its default, zero uncaught through the whole lifecyc
 Follow-up: the app is a legacy TabActivity — after the chain fix it renders a blank window;
 legacy TabHost/TabWidget rendering is its own family (tab-label lane adjacency noted).
 cont.1450 (2026-12-12): DETERMINISTIC SCAN ORDER FIX LANDED — tint-resolution BFS field scan now sorts candidate refs by handle (allocation order) instead of hashbrown's randomly-seeded iteration order (foldhash is per-instance randomized — confirmed hashbrown::HashMap<u64,V> in value.rs Obj::Instance/Host). First-hit resolution is now reproducible across runs. 647+31 green. STILL OPEN (next segment, in order): (1) audit the same hazard in the other first-hit scan lanes — grep fields.values()/fields.iter() in jdk/view.rs/android.rs/vector.rs: resid recovery scan, menu-item mItemData scan, cfnew zero-value census — same sort-by-handle treatment (make a small shared helper sorted_refs(fields) to avoid duplication); (2) verify with the 3x determinism harness: kplean+NIGHTMODE x3, nav-slot glyph crop pixel-diff must be identical across runs — if stable-but-wrong (black key persists deterministically), precedence itself is wrong: implement explicit mTint/mTintList field lookup BEFORE the BFS walk (the real android.graphics.drawable tint contract) — the BFS should only be a fallback; (3) then resume the kicker queue remainder: frame=None propagation for TextFieldView rows (copy/eye icons), URI wrap, 96x96 white flood, OTP ring, FAB/copy-icon tint, obsolete-flag cleanup. All pushed; investigating.md current.
+
+## cont.1381 TabActivity type edge — legacy virtual resolution
+automation2 (a legacy TabActivity app) died with invoke.unresolved on setContentView/getIntent:
+the dex receiver's inherited framework methods could not resolve because Landroid/app/TabActivity;
+had NO type-table edge to Activity, breaking the superclass walk. Added the full AOSP chain.
+Verified: onCreate AND onResume both run their dex bodies to completion, zero crashes —
+previously the activity never got past its first framework call. Post-dispatch the window does
+not materialize content (measure/composition family on the legacy tab widgets — lane adjacency
+noted). Any legacy TabActivity/ActivityGroup app benefits from the edge.
