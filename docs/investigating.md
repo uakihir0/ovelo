@@ -22030,3 +22030,18 @@ packed-switch multi-role listener pattern means several superficially
   guard the writeback so a fillvp-corrected measurement wins. This is now a
   one-step discrimination with the mechanism essentially proven.
 
+## cont.1617 — memo-writeback fix INSUFFICIENT (still 22 wide)
+
+- Added memo-entry correction persistence (measure_memo.insert((child, ws,
+  hs), corrected)) — STILL reads 22/40 at layout. Conclusion: the overwrite
+  is NOT a memo hit; it is a genuine re-measure with the original spec that
+  bypasses the fillvp tail, or the layout ordering interleaves passes.
+- Key data point: layoutseq read meas=40 (not 22) — partial application.
+  The 22/40 distinction: 22 is the content-only first measure, 40 is a
+  later intermediate. NEXT probe (only path left): instrument EVERY write
+  to P_MEAS_W for children of HorizontalScrollView with the calling lane
+  id — one run identifies the exact overwriting lane. Instrument sites:
+  (1) measure builtin writeback in the interpreter/BuiltinHandler, (2) memo
+  hit writeback, (3) weight-lane re-measure, (4) fillvp correction itself.
+  Bank before build: if context runs out, resume here.
+

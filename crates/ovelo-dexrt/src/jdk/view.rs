@@ -17042,6 +17042,15 @@ fn measure_child(
             let nh = pint(vm, child, P_MEAS_H) & 0x00FF_FFFF;
             let (now_w, now_h) = if horizontal { (nw, 0) } else { (0, nh) };
             let _ = (now_w, now_h);
+            // Persist the correction into the memo entries for the specs
+            // this child was originally measured with — a later memo hit
+            // rewrites P_MEAS_W/H from the memo on every invocation, which
+            // silently reverted the correction before the layout pass and
+            // froze fillViewport content at its content width (rpn's
+            // display strip, cont.1616).
+            let cw2 = pint(vm, child, P_MEAS_W) & 0x00FF_FFFF;
+            let ch2 = pint(vm, child, P_MEAS_H) & 0x00FF_FFFF;
+            vm.measure_memo.insert((child, ws, hs), (cw2, ch2));
             if nw != measured || horizontal {
                 if crate::dbg_flag("OVELO_WDIST") {
                     eprintln!("[wdist] fillvp-correct child h{child} parent h{parent} pre={measured} post={nw}");
