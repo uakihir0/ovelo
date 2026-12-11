@@ -21814,3 +21814,39 @@ the precise boundary: resume-dispatches never re-enter suspended
 fetcher continuations; mechanism still open — needs scheduler-level
 analysis of how kotlinx CoroutineScheduler workers are hosted and
 woken in this runtime.
+
+## cont.894 — kotlinx scheduler is alive end-to-end; the leaf is inside the dispatch-to-resume link (2026-12-11)
+
+Final black-box evidence round on the autodiscovery leaf:
+
+- `CoroutineScheduler.dispatch` fires 217 times in the probe window —
+  tasks ARE dispatched into the kotlinx worker scheduler at scale
+- `CoroutineScheduler$Worker` runnables cycle correctly: enqueue →
+  run → unwind with `ovelo.park@mod` (the DESIGNED park mechanism —
+  not a crash) → re-enqueue on wake — 34 park cycles observed
+- unpark calls fire with thread args (74 in the window)
+- yet the fetcher continuations' invokeSuspend never re-fires
+  (cont.892) and XML parsing never starts
+
+Eliminated this arc: compose repost flood (REPOST_CAP=20 experiment
+negative), repost-cap dropping foreign runnables (cap is per-runnable),
+worker death by DexUnsupported (the errors are the designed unwind),
+execute-side VM-lock starvation (mitigated; also AsyncCall runs on
+okhttp's own threads), park/unpark machinery absence (fires
+throughout).
+
+What survives as the precise leaf: a task dispatched into the
+kotlinx scheduler for a suspended continuation never results in that
+continuation re-entering — while OTHER continuations (thousands per
+window, including fetcher initial launches) flow through the same
+machinery. The residue hypotheses require stepping the scheduler
+emulation itself: (a) the continuation's DispatchedTask is enqueued
+into a scheduler INSTANCE different from the one whose workers are
+alive (multiple CoroutineScheduler instances — IO vs Default vs
+custom — evidence shows both DefaultScheduler and CoroutineScheduler
+receivers), and the live workers scan a different queue; or (b) the
+resume path resolves the wrong continuation state so dispatch never
+targets the suspended one. Both need dex-level stepping rather than
+black-box probes. This is the same family as the tasks.org navigation
+leaf and represents the deepest open runtime defect — coroutine
+worker-scheduler resume semantics.
