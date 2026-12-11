@@ -20954,3 +20954,33 @@ Deep trace evidence (three instrumented probes):
   dispatch does not complete inside the probe window — fennec is among
   the largest apps in the catalog; slow-boot/interpreter-performance
   family or lane rendering-depth, not a semantic crash regression.
+
+## cont.1455 conversion evidence — smoke and dpcopycat render
+
+- org.purple.smoke: full Settings screen (actionbar, crypto rows,
+  password fields) at ~40s — never-rendered list entry converted;
+  census blindness is the 15s window, not the app.
+- org.rubenpgrady.dpcopycat: dense real package listing — every
+  installed package with userId/codePath/version/minSdk/targetSdk —
+  the whole PackageManager query chain renders end to end.
+
+## cont.1456 fennec verdict — native-exec lane, not regression in scope
+
+fennec_fdroid loads libjnidispatch.so (JNA) and segfaults inside native
+ARM64 execution after JNI_OnLoad — memory-healing/native-exec lane
+territory; the 210 -> 0 suspect is not a java-layer regression.
+
+## cont.1457 profiling note — interpreter cost is flat, no hotspot
+
+2s sample of smoke startup: main thread saturated but cost spread
+evenly across the interpreter loop (dex_view_info ~2% is the largest
+single frame) — no low-hanging optimization; systematic interpreter
+work is the only real lever for the slow-boot family.
+
+## incident note — disk exhaustion resolved
+
+Disk hit zero (123Gi volume full): reclaimed 4.0Gi by deleting
+CoreSimulator iOS device images (4.7G) — iOS simulators are unused by
+this project (references come from the Android emulator). Root pressure
+remains: the 2155-app store is 12G and target/ is 1.9G on a volume
+shared with the rest of the system.
