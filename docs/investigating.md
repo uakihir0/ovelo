@@ -21785,3 +21785,22 @@ coroutine execution of saveEvent. events.db still empty.
   positive-only violation candidates are deliberate explicit-null resets,
   which no current evidence requires.
 
+## cont.1606 — analysis thread for the weightdist silence (untested hypotheses)
+
+- weightdist h57 printed in pre-severance probes but not post — either probe
+  truncation (mcdbg is voluminous; check log size before trusting absence) or
+  the lane stopped running. Static re-read of the lane: the distribution
+  remeasures weighted children with EXACTLY-share regardless of parent_exact,
+  and a FrameLayout remeasured at EXACTLY-388 MUST report 388 through
+  resolve_size even if its children measure zero — so meas=360x0 at layout
+  implies the distribution never remeasures h61 at all. The most plausible
+  structural cause: child_layout_weight reads 0 for h61 in the post-dismissal
+  state (the lp object may be replaced/re-read after the dialog lanes touch
+  the tree — the lp lane uses lp_field on P_LP then attr fallback; if the
+  dex re-sets layout params during re-layout the weight attr could be lost).
+  FIRST probe for next session: print child_layout_weight for each child in
+  the weightdist child-iteration (the print already exists — check whether
+  h61 shows weight=1 or 0 post-dismissal; earlier logs showed weight=1 — if
+  it now shows 0, the lp-loss hypothesis is confirmed and the fix is in the
+  lp preservation lane).
+
