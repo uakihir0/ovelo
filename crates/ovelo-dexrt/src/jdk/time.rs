@@ -1503,6 +1503,17 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let p = formatter_pattern(vm, args[0]);
             Some(Some(jstr(vm, &p)))
         }
+        ("Ljava/time/temporal/TemporalAdjusters;", _) => {
+            // Static adjuster factories — the returned object is an
+            // opaque token carrying its factory tag; the `with` arms
+            // interpret the tag (lastDayOfMonth etc).
+            let tag = jstr(vm, name);
+            let h = host(vm, "Ljava/time/temporal/TemporalAdjuster;", HostState::Empty);
+            if let V::Ref(hh) = h {
+                pseudo_set(vm, hh, P_DATA, tag);
+            }
+            Some(Some(h))
+        }
         ("Ljava/time/LocalDate;" | "Ljava/time/chrono/ChronoLocalDate;", _) => {
             localdate_call(vm, name, args)?
         }
@@ -1885,6 +1896,73 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getMonth" => Some(Some(month_obj(vm, mo))),
         "getMonthValue" => Some(Some(V::I32(mo as i32))),
         "getDayOfMonth" => Some(Some(V::I32(d as i32))),
+        "withYear" | "withMonth" | "withDayOfMonth" => {
+            // Single-field civil replacement recombining through the
+            // epoch-day math — month-length clamping matches java.time's
+            // resolve-smart semantics (Feb 30 -> Feb 28/29).
+            let v = i64v(args.get(1).copied().unwrap_or(V::I64(1)));
+            let (mut ny, mut nmo, mut nd) = (y, mo, d);
+            match name {
+                "withYear" => ny = v,
+                "withMonth" => nmo = v,
+                _ => nd = v,
+            }
+            let leap = (ny % 4 == 0 && ny % 100 != 0) || ny % 400 == 0;
+            let ml = [
+                31,
+                if leap { 29 } else { 28 },
+                31,
+                30,
+                31,
+                30,
+                31,
+                31,
+                30,
+                31,
+                30,
+                31,
+            ][((nmo - 1).clamp(0, 11)) as usize];
+            if nd > ml {
+                nd = ml;
+            }
+            let ms2 = days_from_civil(ny, nmo, nd) * 86_400_000;
+            Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
+        }
+        "with" => {
+            // with(TemporalAdjuster) — the adjuster is an opaque host
+            // object carrying its factory tag; the common adjusters map
+            // to direct civil rewrites.
+            let adj = args.get(1).copied().unwrap_or(V::Ref(0));
+            let tag = match adj {
+                V::Ref(h) => pseudo_get(vm, h, P_DATA)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            if tag == "lastDayOfMonth" {
+                let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+                let ml = [
+                    31,
+                    if leap { 29 } else { 28 },
+                    31,
+                    30,
+                    31,
+                    30,
+                    31,
+                    31,
+                    30,
+                    31,
+                    30,
+                    31,
+                ][((mo - 1).clamp(0, 11)) as usize];
+                let ms2 = days_from_civil(y, mo, ml) * 86_400_000;
+                Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
+            } else {
+                // Unknown adjuster: identity is wrong but non-crashing;
+                // better to leave unresolved so the census surfaces it.
+                return Ok(None);
+            }
+        }
         "getDayOfYear" => Some(Some(V::I32(
             (ldate_days(ms) - days_from_civil(y, 1, 1) + 1) as i32,
         ))),

@@ -556,3 +556,6 @@ bisected instead of rediscovered.
 | `org.c_base.c_beam` | 2026-12-10 | `1446089dc` | dense 7046 colors (assets/org.c_base.c_beam-wave207-1446089dc.png) |
 | `com.zaelio.app` | 2026-12-10 | `1446089dc` | dense 942 colors (assets/com.zaelio.app-wave207-1446089dc.png) |
 | `com.fredhappyface.ewesticker` | 2026-12-10 | `1446089dc` | dense 832 colors (assets/com.fredhappyface.ewesticker-wave207-1446089dc.png) |
+| `app.vger.voyager` | 2026-12-10 | `df9aa892e` | dense 38225 colors (assets/app.vger.voyager-wave208-df9aa892e.png) |
+| `com.gurkenwerfer.calyx` | 2026-12-10 | `df9aa892e` | dense 2127 colors (assets/com.gurkenwerfer.calyx-wave208-df9aa892e.png) |
+| `org.herrlado.ask.languagepack.slovak` | 2026-12-10 | `df9aa892e` | dense 1094 colors (assets/org.herrlado.ask.languagepack.slovak-wave208-df9aa892e.png) |

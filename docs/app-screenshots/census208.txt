@@ -1,0 +1,24 @@
+com.aistra.hail 351
+io.github.munzzyy.liftmath 134
+com.zygisk_enc.notivault 530
+com.frabon.captainslog 218
+net.nhiroki.bluelineconsole 215
+de.lolo.rssreader 115
+de.antonarnold.android.xoverrideheadphonejackdetection 105
+org.secuso.privacyfriendlyyahtzeedicer 437
+info.schnatterer.nusic 116
+com.gurkenwerfer.calyx 2127
+org.fitchfamily.android.gsmlocation 436
+org.herrlado.ask.languagepack.slovak 1094
+gallery.memories 105
+net.gsantner.dandelior 206
+com.nitish.privacyindicator 247
+com.bote.app 226
+app.vger.voyager 38225
+fr.byped.bwarearea 659
+fr.xgouchet.packageexplorer 469
+com.github.muellerma.coffee 580
+com.mkulesh.onpc 489 wizard-unlocked
+ca.rmen.android.poetassistant 514
+org.wbftw.weil.sos_flashlight 338
+protect.rentalcalc 523

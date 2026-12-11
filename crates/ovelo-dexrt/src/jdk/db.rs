@@ -344,6 +344,29 @@ fn sqlv_to_v(vm: &mut Vm, c: SV) -> V {
 }
 
 /// Run `sql` with `binds`, materializing every row into a Cursor.
+/// `SELECT COUNT(*)` scalar for DatabaseUtils.queryNumEntries —
+/// shared entry so the android.rs gate doesn't duplicate the conn
+/// plumbing. `table` is quoted per the AOSP helper's contract.
+pub(crate) fn query_num_entries(vm: &mut Vm, db: V, table: &str) -> Result<i64, E> {
+    let h = match db {
+        V::Ref(h) => h,
+        _ => return Ok(0),
+    };
+    let sql = format!("SELECT COUNT(*) FROM {}", table);
+    let params: Vec<rusqlite::types::Value> = Vec::new();
+    let conn = conn_of(vm, h)?;
+    let d = conn.borrow();
+    let mut stmt = d.conn.prepare(&sql).map_err(|e| sql_err(vm, e))?;
+    let mut rows = stmt
+        .query(rusqlite::params_from_iter(params))
+        .map_err(|e| sql_err(vm, e))?;
+    if let Some(r) = rows.next().map_err(|e| sql_err(vm, e))? {
+        let v = r.get::<_, i64>(0).unwrap_or(0);
+        return Ok(v);
+    }
+    Ok(0)
+}
+
 fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     if crate::dbg_flag("OVELO_SQLDBG") {
         eprintln!("[sqldbg-run] {}", &sql[..sql.len().min(300)]);
