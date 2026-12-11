@@ -22969,3 +22969,17 @@ The genuine fix requires the androidx dex FragmentManager instance
 the dex transaction machinery itself to complete — multi-session
 architectural lane. Infrastructure shipped: set_instance_field_typed
 is correct for framework-type matches and inert otherwise.
+
+## cont.1652 — Applications Info substantially WORKS; enumeration lane exonerated cross-app
+
+- Fresh capture (docs/evidence/applicationsinfo-renders-cont1652.png): the
+  package list populates fully — icons, names, versions, dates, sdk
+  levels, alternating rows. This PROVES the package enumeration lane
+  works, shifting the pielauncher Loading… hang suspicion firmly onto the
+  loader/async-callback lane (cont.1650). Residual cosmetics here: row
+  text overlaps (title over version), truncated names — a legacy-list
+  row-layout measurement issue worth one probe later; possibly the same
+  match_parent/width lane family as the cont.1628 fix — re-verify whether
+  the overlap persists with the current binary, since 1628 landed after
+  the original sweep notes.
+
