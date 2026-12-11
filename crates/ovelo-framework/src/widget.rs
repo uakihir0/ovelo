@@ -716,7 +716,7 @@ impl Drawable for TextView {
         if std::env::var_os("OVELO_IMGDRAW").is_some() {
             if let Ok(target) = std::env::var("OVELO_HMEAS") {
                 if target.parse::<u32>().ok() == Some(self.view.dbgh) {
-                    eprintln!("[hmeas] dbgh{} textlen={} ts={} desired={}x{} wspec={:?}", self.view.dbgh, self.shown_text().len(), self.text_size, desired.w, desired.h, w);
+                    eprintln!("[hmeas] dbgh{} inst={:x} textlen={} ts={} desired={}x{} wspec={:?}", self.view.dbgh, self as *const _ as usize, self.shown_text().len(), self.text_size, desired.w, desired.h, w);
                 }
             }
         }

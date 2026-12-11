@@ -20952,3 +20952,28 @@ session (positive-only bg sync — libra FAB FIXED and verified, frame
 change-detection, provisional republish gates) are independent general
 wins regardless. Banked; pushed; context exhausted — resume at the
 instance probe.
+
+## cont.1580 — mechanism complete: circular reinforcement through layout clobbering measured
+
+Instance probe: ONE instance measures 8 then 40 in sequence — no
+instance split, and the bridged-lane publish print NEVER fires — the
+writes come from the dex_views lane. Yet every publish reads 8 despite
+the remeasure to 40 within the same instance. The only consistent
+mechanism: after the first 8px publish, the dex frame (0,0,8,629)
+feeds back into the host layout through the dex_frame positioning
+mechanism — the parent lays the child at its dex frame and layout
+CLOBBERS measured back to the frame width 8 — so each pump: measure
+computes 40 transiently, layout resets measured to 8, publish reads 8,
+republishes 8. Perfectly self-sustaining. THE FIX (now trivially
+precise): a host-published PROVISIONAL frame must not feed back into
+the child's layout extent — layout may position by it but must not
+resize measured to it; alternatively the publish lane should publish
+the measure-pass desired size (v.desired, which survives in the
+instance) rather than the layout-clobbered measured. Implementer
+notes: verify which clobber lane — grep layout() implementations for
+measured assignment from dex_frame in widget.rs; one-line gate on
+provisional frames. Success check: frametrace shows a write of w=40
+(or 360) after which the display widens on screen. This is the final
+inch of a fully-traced defect — eight successive hypotheses falsified
+by dedicated probes, each layer documented. Banked; 667 green;
+pushed; context exhausted.

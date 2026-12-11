@@ -2565,6 +2565,11 @@ impl GuestUi {
                 && legacy_decor;
             if s.w > 0 && s.h > 0 && (!vm.view_dex_layout_done(h) || vm.view_layout_published(h)) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
+                if std::env::var_os("OVELO_IMGDRAW").is_some() {
+                    if std::env::var("OVELO_HMEAS").ok().and_then(|v| v.parse::<u32>().ok()) == Some(h) {
+                        eprintln!("[hmeas] publish-bridged h{h} inst={:x} measured={}x{}", rc.borrow().view() as *const _ as usize, s.w, s.h);
+                    }
+                }
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
             if let Some(bg) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
