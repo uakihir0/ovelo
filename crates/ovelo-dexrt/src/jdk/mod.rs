@@ -3085,6 +3085,14 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
             }
         }
     }
+    if std::env::var_os("OVELO_CLSKEYDBG").is_some() {
+        if let V::Ref(kh9) = k {
+            if matches!(vm.heap.get(kh9), Some(Obj::Class { .. })) {
+                let d = crate::jdk::class_desc_of(vm, kh9).unwrap_or_default();
+                eprintln!("[clskey] get h{kh9} desc={d} hit={}", i.is_some());
+            }
+        }
+    }
     let i = i?;
     map_pairs_for_lookup(vm, h).get(i).map(|(_, v)| *v)
 }
@@ -3108,6 +3116,17 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
             let cn = class_of(vm, V::Ref(kh9));
             if cn.contains("ParserIndex") {
                 eprintln!("[keyput] insert={} class={cn}", pos.is_none());
+            }
+        }
+    }
+    // OVELO_CLSKEYDBG: class-keyed map operations — the JNA typeInfoMap
+    // byte-miss investigation needs store-vs-lookup handle identity
+    // (cont.5462). Log handle + mirror descriptor + hit outcome.
+    if std::env::var_os("OVELO_CLSKEYDBG").is_some() {
+        if let V::Ref(kh9) = k {
+            if matches!(vm.heap.get(kh9), Some(Obj::Class { .. })) {
+                let d = crate::jdk::class_desc_of(vm, kh9).unwrap_or_default();
+                eprintln!("[clskey] put h{kh9} desc={d} fresh={}", pos.is_none());
             }
         }
     }
