@@ -517,6 +517,11 @@ impl Surface {
                 }
                 let _ = std::fs::write(&path, &out);
                 eprintln!("[bmpdump] {path}");
+                if std::env::var_os("OVELO_BMPTRACE").is_some() {
+                    eprintln!("[bmptrace] src={src_w}x{src_h} dst={dw}x{dh} at {dx},{dy}
+{}",
+                        std::backtrace::Backtrace::force_capture());
+                }
             }
         }
         let clip = *self.clips.last().unwrap();
