@@ -1,0 +1,24 @@
+com.anysoftkeyboard.languagepack.greek 1136 wizard-unlocked
+pl.lebihan.authnkey 927
+dev.danjackson.speaker 267
+community.fairphone.checkup 267
+com.yacgroup.yacguide 257
+com.ghisguth.sun 0
+eu.radio_science_institute.smart_radio_telescope 256
+de.georgelsas.tuttocounter 423
+net.chlup.myshare 499
+com.mdiqentw.lifedots 464 wizard-unlocked
+io.github.jens_3.socialdeductiongame 42955
+com.tughi.aggregator 252 wizard-unlocked
+io.github.domi04151309.alwayson 730 wizard-unlocked
+com.geovnn.vapetools 213
+org.scotthamilton.trollslate 659
+com.ml.proximitysensorfix 828
+ch.mydoli.focal 288
+com.pierreduchemin.smsforward 1336
+com.thirtydegreesray.openhub 1023
+com.nathaniel.motus.umlclasseditor 557 wizard-unlocked
+com.gasperpintar.smokingtracker 219
+com.swim.abrechnung 215
+org.androidlabs.termuxvault 817
+ua.gardenapple.itchupdater 261
