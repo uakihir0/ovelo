@@ -1,0 +1,24 @@
+org.stendhalgame.client 205
+space.bm835.pb 0
+dev.ukanth.ufirewall 399
+org.quantumbadger.redreader 797
+nl.baasmail.weathergrid 443
+net.sylvek.itracing2 201
+org.nuntius35.wrongpinshutdown 448
+de.szalkowski.activitylauncher 392
+com.nicobrailo.pianoli 352
+dk.rpix.noter 1082
+com.buge.appmanager 684
+com.easwareapps.quoter 207 wizard-unlocked
+eu.veldsoft.vitosha.blackjack 816
+com.aerotoad.thud 36935
+com.example.timenotification 2059
+net.programmierecke.radiodroid2 404
+com.kaz.midnight 610 wizard-unlocked
+a2dp.Vol 371
+eu.dartstrainer.app.twa 213
+me.testcase.ognarviewer 522 wizard-unlocked
+com.meshkachoutility 2076
+com.callblocker 201
+org.girino.frac.android.foss 283
+luke.launcher 187

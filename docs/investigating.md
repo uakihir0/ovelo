@@ -21336,3 +21336,14 @@ in the obfuscated evaluator) or double-to-string formatting corrupts
 output. DecimalFormat unit tests pass, so evaluation semantics is the
 first suspect. Needs an in-process harness driving the evaluator class
 directly; deferred — catalog harvest priority.
+
+## cont.1470 wave269 suspect verdicts
+
+space.bm835.pb (1061 -> 0): NOT a regression — the root activity is
+`TurnOffActivity`, a power-toggle trampoline that legitimately finishes
+itself ("root activity finishing with no services"). The historical
+capture was a pre-exit frame; honest-exit timing, same family as the
+picker-cancel trampolines.
+org.stendhalgame.client (53010 -> 205): dispatches clean, onResume dex
+completes, window opens — GL game surface content depth (gfx lane);
+timing-sensitive boot, not a semantic crash regression.
