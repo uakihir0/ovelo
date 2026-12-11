@@ -1,0 +1,24 @@
+org.codeberg.scovillo.bubble 964
+bou.amine.apps.readerforselfossv2.android 261
+com.paranoid.privacylock 213
+com.terokarvinen.x54ask 367 wizard-unlocked
+com.kanedias.vanilla.coverfetch 11618
+de.phrogg.bg2banglejs 455 wizard-unlocked
+agrigolo.chubbyclick 239
+agrigolo.opendrummer 508
+com.futurice.android.reservator 201
+pl.ascendit.onetimealarm 369
+com.superproductivity.superproductivity 661
+x653.bullseye 9514
+org.billthefarmer.tuner 274
+de.dennisguse.opentracks 392
+org.billthefarmer.currency 597
+free.rm.skytube.legacy.oss 58191
+com.stypox.mastercom_workbook 301
+app.agneldev.kochitransitgo 682 wizard-unlocked
+com.mendhak.sheepyhorn 1130
+fr.byped.bwarearea 694 wizard-unlocked
+com.mattgmg.miracastwidget 0
+com.flauschcode.broccoli 241 wizard-unlocked
+io.github.domi04151309.home 7320
+barilyuk.batterytemperature 727 wizard-unlocked
