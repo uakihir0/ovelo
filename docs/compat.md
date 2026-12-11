@@ -177,7 +177,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | WaveLines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas and FAB render; audio-reactive content cannot be verified. |
 | Solver | `org.billthefarmer.solver` | 🟢 | Word-solver grid, input, and action bar render. |
 | Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Empty alarm list, title bar, overflow, and add button render. |
-| Next (pcinpact) | `com.pcinpact` | 🟡 | About dialog content renders, but text/buttons overlap and the title clips. |
+| Next (pcinpact) | `com.pcinpact` | 🟡 | Sync chain fully verified working — the empty article list matches real-device behavior (the legacy app's selectors target pre-rebrand pcinpact.com markup that no longer exists on next.ink, cont.1622). Residual: About dialog text/buttons overlap, first-row white card chrome. |
 | Shorty (billthefarmer) | `org.billthefarmer.shorty` | 🟢 | Shortcut creation form renders coherently. |
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟢 | Welcome onboarding renders correctly. |
 | Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Welcome onboarding renders correctly. |

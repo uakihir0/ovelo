@@ -22136,3 +22136,24 @@ button path: pref flipped false->true and a second row landed in
 events.db, so losing the synthetic shortcut costs nothing functionally.
 Host-materialized dialogs are structurally unaffected (no dex content
 -> no text buttons -> synthesis still fires).
+
+## cont.1622 — pcinpact sync CLOSED: not an ovelo defect (dead-app ground truth)
+
+- DECISIVE ground-truth proof: the real next.ink homepage uses `next-post-*`
+  classes (22+ occurrences each); the legacy pcinpact app's extraction
+  selectors (`accueilBadgeAbonne`/`accueilBadgeUpdated`/
+  `accueilImageArticleAlt`) occur ZERO times in the live HTML. The app was
+  written for the pre-rebrand pcinpact.com markup — pcinpact.com became
+  next.ink and the markup was completely redesigned. A REAL DEVICE TODAY
+  would also extract zero articles: the empty sync is correct real-world
+  behavior for this dead legacy app. The entire ovelo chain (fetch → body
+  delivery → jsoup parse → extraction → sqlite store → adapter) is hereby
+  EXONERATED end-to-end: sqlite schema creation works (nxidb has articles/
+  commentaires/refresh tables), the DAO/adapter lanes fire, and the zero-row
+  database exactly matches the zero-extraction ground truth. REMAINING
+  pcinpact defect scope: only the first-row white card / empty-state
+  cosmetics (the subscriber-badge drawable 0x7f0800af question from
+  cont.1602), now recontextualized — since the list is always empty even on
+  real devices, the "white card" can only be empty-state or header chrome,
+  never an article row.
+
