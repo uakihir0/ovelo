@@ -23235,3 +23235,33 @@ appcompat reflection miss benign: ViewUtils makeOptionalFitsSystemWindows
 does not exist (dex catches gracefully — "Oh well"). Tooling note:
 inputdbg tapview lines only print when the script event actually fires —
 zero output means harness starvation, not resolution failure.
+
+## cont.1657 — fragment double-ownership FIXED: deferral+dex-ownership yield — antennapod bottom-nav navigation works by default
+
+The fragment lane's central defect fell to a decisive experiment.
+antennapod bottom-navigation taps dispatched correctly and even ran
+loadFragment(Queue), yet nothing navigated. FRAGDBG+TOUCHDBG surfaced
+two exception families, both double-ownership symptoms: (1) host
+throwable IllegalStateException "Already attached" inside
+Fragment.performAttach — the host dynamic-scan drive and the dex
+androidx state machine both attached the same fragment, and (2)
+EventBusException "already registered" — double-delivered lifecycle
+re-registered subscribers. The OVELO_NO_DYNDRIVE experiment eliminated
+BOTH and navigation rendered perfectly (Subscriptions page, empty
+state, FAB) — the dex androidx machinery does the whole job when not
+raced. Default-behavior fix, two parts: (a) DEFERRAL — the scan only
+host-drives a fragment still stranded after three scan windows (~90
+frames, P_FRAG_SCAN_DEFER); live dex machinery attaches within a frame
+or two of commit, so host driving never fires for healthy apps, while
+genuinely dex-dormant fragments (Material Files family) still earn the
+backstop; (b) RACE-FREE OWNERSHIP — a dex-side non-null mHost/
+mFragmentManager marks the fragment dex-owned regardless of what
+mState/mView/P_PARENT read (late/host-bookkeeping signals that
+misclassified mid-attachment fragments and re-ran the host drive into
+the dex attach); ownership still runs the idempotent view-lifecycle
+insurance keepassdx's CREATED-stall fragments need (kp494). Validation
+matrix: antennapod navigation works by default with zero exceptions
+and zero host drives; aegis still boots clean post-#878; fossify
+contacts list→detail regression passes; 668+1 tests green (the
+pseudo-slot uniqueness test caught a P_DIALOG_PANEL collision during
+development — exactly what it exists for).

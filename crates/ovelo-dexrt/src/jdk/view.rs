@@ -124,6 +124,13 @@ const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
 /// Fragment whose onViewCreated completed cleanly at least once —
 /// until then the scan re-fires the view-half callbacks (kp502 ordering).
 const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
+/// Per-fragment count of consecutive dynamic-scan windows in which the
+/// fragment looked un-owned and un-attached. The dex androidx machinery
+/// attaches freshly-committed fragments within a frame or two, so a
+/// fragment still stranded after several scan windows is genuinely
+/// dex-dormant — only then may the host drive it (deferral gives the
+/// dex state machine priority without any static aliveness test).
+const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 const P_POPUP_BACKGROUND: u32 = u32::MAX - 5141;
@@ -14664,7 +14671,27 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // ran twice, double-populating the tab strip and toolbar
             // menu). P_FRAG_VIEW_READY only tracks HOST delivery, so the
             // old condition never skipped dex-owned fragments at all.
-            let dex_owns = state >= 2 && view_ok;
+            // Race-free ownership signal beyond the state/view reads:
+            // performAttach writes mHost first thing, so a dex-side
+            // non-null mHost/mFragmentManager means the dex machinery
+            // owns this fragment no matter what mState/mView/P_PARENT
+            // happen to read — those are late or host-bookkeeping
+            // signals and misclassify fragments mid-attachment, which
+            // re-ran the host drive into the dex attach and threw
+            // "Already attached" (antennapod). Ownership here still
+            // runs the idempotent view-lifecycle insurance below —
+            // keepassdx's CREATED-stall fragments (kp494) need it.
+            let host_now = vm
+                .get_object_field(frag, fdesc, "mHost")
+                .or_else(|| {
+                    vm.find_fields_by_type(fdesc, "Landroidx/fragment/app/FragmentHostCallback;", false)
+                        .first()
+                        .and_then(|f| vm.get_object_field_gidx(frag, *f))
+                });
+            let mgr_now = vm.get_object_field(frag, fdesc, "mFragmentManager");
+            let dex_attached = matches!(host_now, Some(V::Ref(h)) if h != 0)
+                || matches!(mgr_now, Some(V::Ref(h)) if h != 0);
+            let dex_owns = (state >= 2 && view_ok) || dex_attached;
             if dex_owns || (!needs_create && view_ok && pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1)) {
                 // Healthy-looking fragments still need their view-lifecycle
                 // advancement re-attempted: the dex FragmentManager drives
@@ -14675,6 +14702,25 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                 // flap guard only delivers strictly-ascending events), so
                 // re-running it for settled fragments is cheap insurance.
                 advance_fragment_view_lifecycle(vm, frag);
+                continue;
+            }
+            // Deferral gate: the dex FragmentManager attaches committed
+            // fragments within a frame or two when its machinery is
+            // alive. Driving immediately on first sight raced that
+            // attach — the loser's performAttach threw "Already
+            // attached" and double-delivered lifecycle re-registered
+            // EventBus subscribers (antennapod bottom-nav fragments).
+            // Only fragments still stranded after three scan windows
+            // (~90 frames) are genuinely dex-dormant (keepassdx's
+            // CREATED-stall family) and earn the host backstop.
+            let defer = pseudo_get(vm, frag, P_FRAG_SCAN_DEFER).map(i32v).unwrap_or(0) + 1;
+            pseudo_set(vm, frag, P_FRAG_SCAN_DEFER, V::I32(defer));
+            if defer < 3 {
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    eprintln!(
+                        "[fragdbg] dynamic frag h{frag} state={state} view_ok={view_ok} — defer {defer}/3 (dex priority window)"
+                    );
+                }
                 continue;
             }
             pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
