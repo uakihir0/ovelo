@@ -19953,3 +19953,27 @@ and reusable. Banked; pushed; 661 green. Queue state: RPN height-chain
 (hypothesis in cont.1546 — width possibly faithful), libra FAB
 architecture item (cont.1542 two directions mapped), sweep remainder,
 compensating-heuristic deletion — all banked with exact next steps.
+
+## cont.1550 — FAB attachments all verified healthy; residual is the shape draw itself
+
+viewdbg evidence chain: the FAB IS attached (addView h1507 <- h1544),
+measures correctly (builtin measure 56x56), and BOTH dispatchDraw and
+onDraw are invoked on it through the host-driven-view lane with Ok(None)
+— the entire invocation pipeline is healthy. Since the view.rs onDraw
+arm now paints backgrounds and the ripple forwards to content layers,
+the residual failure can only be INSIDE the content layer's own draw:
+the MaterialShapeDrawable dex draw either throws silently, no-ops on
+uninitialized paint/path state (ctor chain gaps), or paints with a
+transparent/unresolved fill color. NEXT EXACT PROBES in order of cost:
+(1) OVELO_TRACE_THROW=1 run libra, grep MaterialShape/floatingactionbutton
+for ctor/draw exceptions — cheapest and most discriminating; (2) add a
+one-off eprintln in the ripple forward lane printing the layer class and
+call result — confirms whether forwarding fires at all in this pipeline
+(NOTE: the forwarding is in the host Drawable.draw arm — for it to fire,
+the FAB's background must be drawn THROUGH that arm — the Ok(None) onDraw
+invocation chain suggests yes but unverified); (3) offline: disassemble
+MaterialShapeDrawable.draw in the libra apk (same probe pattern as
+pcinpact_actionbar_drawable_probe) and enumerate the canvas/paint calls
+it makes — then verify each against rec() coverage. The full evidence
+chain cont.1536-1550 narrows a multi-system defect to this single
+drawable's internals. Banked; 664 green; pushed; context critical.
