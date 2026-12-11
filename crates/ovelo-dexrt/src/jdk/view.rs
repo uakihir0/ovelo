@@ -4886,6 +4886,7 @@ const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
+const P_MOVEMENT_METHOD: u32 = u32::MAX - 830;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
@@ -12067,6 +12068,16 @@ pub(crate) fn call(
                 Some(V::I32(i)) => V::I32(i),
                 _ => V::I32(0),
             }))
+        }
+        "getMovementMethod" if class.contains("TextView") || vm.assignable_desc(class, "Landroid/widget/TextView;") => {
+            pseudo_get(vm, this, P_MOVEMENT_METHOD).map(Some).or(Some(Some(V::Ref(0))))
+        }
+        "setMovementMethod" if class.contains("TextView") || vm.assignable_desc(class, "Landroid/widget/TextView;") => {
+            // Bean roundtrip: the exact object comes back from the getter;
+            // link/scroll behavior itself rides on the movement method's
+            // own dispatch. Stored here so getMovementMethod never invents.
+            pseudo_set(vm, this, P_MOVEMENT_METHOD, args.get(1).copied().unwrap_or(V::Ref(0)));
+            None
         }
         "setElevation"
         | "setShowDividers"

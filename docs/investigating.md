@@ -17595,3 +17595,9 @@ crazyfliecontrol2 verifies: zero stub hits, zero crashes. Also landed: getSelect
 (AOSP INVALID_ROW_ID contract). upgradeall regression-suspect verdict: 100%-cpu startup spin
 reproduces with ALL fast-paths disabled — pre-existing interpreter-family issue, not this
 window's changes (bisection deferred as expensive; tracked in census).
+
+## cont.1356 TextView movement-method bean roundtrip
+setMovementMethod was in the shared no-op absorption list and getMovementMethod unresolved —
+LinkMovementMethod users (clickable spans) couldn't round-trip their own state. Now stored
+per-view (exact object returned). yacguide verifies clean. Skip-notes: MenuItem.setIconTintList
+and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hits).
