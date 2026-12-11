@@ -1314,7 +1314,10 @@ pub(crate) fn call(
         .map(Some)
     } else if class == "Ljava/net/URL;" || class == "Ljava/net/URI;" {
         url_call(vm, name, args)?
-    } else if class == "Ljava/net/InetAddress;" {
+    } else if class == "Ljava/net/InetAddress;"
+        || class == "Ljava/net/Inet4Address;"
+        || class == "Ljava/net/Inet6Address;"
+    {
         inet_address_call(vm, name, args)
     } else if class.starts_with("Lorg/apache/http/") {
         // Legacy Apache HttpClient (bundled on the Android boot
@@ -2004,9 +2007,18 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 ensure_urlconn_response(vm, this);
-                Some(Some(
-                    pseudo_get(vm, this, P_URLCONN_HEADERS).unwrap_or(V::Ref(0)),
-                ))
+                // Post-connection the headers map exists even when the
+                // response carried none — a null return NPEs every
+                // `entrySet` iteration over it (giggity's Fetcher).
+                let existing = pseudo_get(vm, this, P_URLCONN_HEADERS);
+                match existing {
+                    Some(v @ V::Ref(_)) => Some(Some(v)),
+                    _ => {
+                        let map = host(vm, "Ljava/util/LinkedHashMap;", HostState::Map(vec![]));
+                        pseudo_set(vm, this, P_URLCONN_HEADERS, map);
+                        Some(Some(map))
+                    }
+                }
             }
             _ => None,
         }
@@ -14950,7 +14962,7 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .unwrap_or_else(|| "localhost".into());
             Some(Some(host(
                 vm,
-                "Ljava/net/InetAddress;",
+                inet_desc_for(&host_name_s),
                 HostState::StrBuf(host_name_s),
             )))
         }
@@ -14960,7 +14972,8 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "localhost".into());
-            let one = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(host_name_s));
+            let one = host(vm, inet_desc_for(&host_name_s), HostState::StrBuf(host_name_s.clone()));
+            let _ = host_name_s;
             Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one])))
         }
         "getHostName" | "getHostAddress" | "toString" => {
@@ -14972,6 +14985,22 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(jstr(vm, &host)))
         }
         _ => None,
+    }
+}
+
+/// Versioned class descriptor for an InetAddress literal: numeric
+/// IPv4/IPv6 inputs must surface as Inet4Address/Inet6Address so guest
+/// instanceof checks (minidns InetAddressUtil.ipv4From — the K-9
+/// autodiscovery MX-lookup cascade, cont.897) pass. Hostnames stay
+/// base-typed — resolution happens at connect time.
+fn inet_desc_for(name: &str) -> &'static str {
+    let bare = name.trim_start_matches('[').trim_end_matches(']');
+    if bare.parse::<std::net::Ipv4Addr>().is_ok() {
+        "Ljava/net/Inet4Address;"
+    } else if bare.parse::<std::net::Ipv6Addr>().is_ok() {
+        "Ljava/net/Inet6Address;"
+    } else {
+        "Ljava/net/InetAddress;"
     }
 }
 
@@ -15466,6 +15495,26 @@ fn inet_addr_of(vm: &mut Vm, v: V) -> Option<std::net::IpAddr> {
             }
         }
     }
+    // Numeric-literal objects store only the hostname string (getByName
+    // defers resolution to connect time) — parse it directly or UDP
+    // endpoints like minidns's hardcoded 8.8.8.8 never connect and every
+    // query silently goes nowhere (cont.898).
+    if let Some(name) = s(vm, h) {
+        let bare = name.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(v4) = bare.parse::<std::net::Ipv4Addr>() {
+            return Some(std::net::IpAddr::V4(v4));
+        }
+        if let Ok(v6) = bare.parse::<std::net::Ipv6Addr>() {
+            return Some(std::net::IpAddr::V6(v6));
+        }
+        // Last resort for real hostnames: a synchronous lookup here is
+        // the same resolution the TCP connect path performs.
+        if let Ok(mut addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(bare, 0u16)) {
+            if let Some(sa) = addrs.next() {
+                return Some(sa.ip());
+            }
+        }
+    }
     None
 }
 
@@ -15653,34 +15702,34 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                                 // Java surfaces a closed in-flight receive as
                                 // SocketException; a timed-out one as
                                 // SocketTimeoutException.
-                                if s.borrow().closed {
+                                let e = if s.borrow().closed {
                                     vm.throw_builtin(
                                         "Ljava/net/SocketException;",
                                         "Socket closed",
-                                    );
+                                    )
                                 } else {
                                     vm.throw_builtin(
                                         "Ljava/net/SocketTimeoutException;",
                                         "Receive timed out",
-                                    );
-                                }
-                                break;
+                                    )
+                                };
+                                return Err(e);
                             }
                             Recv::Empty => {
                                 if s.borrow().closed {
-                                    vm.throw_builtin(
+                                    let e = vm.throw_builtin(
                                         "Ljava/net/SocketException;",
                                         "Socket closed",
                                     );
-                                    break;
+                                    return Err(e);
                                 }
                                 if let Some(d) = deadline {
                                     if now_ms() >= d {
-                                        vm.throw_builtin(
+                                        let e = vm.throw_builtin(
                                             "Ljava/net/SocketTimeoutException;",
                                             "Receive timed out",
                                         );
-                                        break;
+                                        return Err(e);
                                     }
                                 }
                                 // Suspend the worker for one slice; the drain

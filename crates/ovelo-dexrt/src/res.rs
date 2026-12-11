@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ovelo_apk::arsc::{parse_arsc, EntryValue};
-use ovelo_apk::manifest::{parse_axml, Element};
+use ovelo_apk::manifest::{parse_axml, Attribute, Element, Value};
 use ovelo_apk::zip::{parse_central_directory, read_entry, CentralEntry, ZipLimits};
 
 use crate::res_attrs::framework_attr_name;
@@ -508,7 +508,10 @@ impl ApkResources {
             return cached.clone();
         }
         let xml = self.read(self.file_path(res_id)?);
-        let out = xml.and_then(|xml| parse_axml(&xml).ok()).map(Rc::new);
+        let mut out = xml.and_then(|xml| parse_axml(&xml).ok()).map(Rc::new);
+        if out.is_none() {
+            out = framework_color_document(res_id).map(Rc::new);
+        }
         self.documents.borrow_mut().insert(res_id, out.clone());
         out
     }
@@ -1113,6 +1116,19 @@ pub fn typed_px(v: &EntryValue) -> f32 {
 /// resolution chain dead-ends unless the AOSP default-theme values are
 /// supplied here. Values are the light-framework-theme readings appcompat
 /// light/DayNight themes expect (mirrors the view.rs fw_color table).
+/// Framework theme attr → the canonical `android.R.color` resource the
+/// platform light theme references. AOSP's `resolveAttribute` reports
+/// the resourceId of the resource the value came from — material
+/// library code feeds it straight to `getColorStateList`, so a zero
+/// resourceId crashes every drawer/NavigationView inflation.
+pub fn framework_attr_color_res(attr_id: u32) -> Option<u32> {
+    match attr_id {
+        0x01010036 => Some(0x0106_0003), // textColorPrimary → primary_text_light
+        0x01010038 => Some(0x0106_0007), // textColorSecondary → secondary_text_light
+        _ => None,
+    }
+}
+
 pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
     match attr_id {
         0x01010030 => Some(0xff00_0000), // colorForeground
@@ -1129,6 +1145,41 @@ pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
         0x0101042b => Some(0xff96_968f), // colorControlActivated fallback
         _ => None,
     }
+}
+
+/// Framework `android.R.color` state lists as synthesized documents.
+/// androidx `ResourcesCompat.inflateColorStateList` inflates color
+/// resources manually through `Resources.getXml` even on new API levels,
+/// so merely answering `getColorStateList` host-side is not enough —
+/// the xml document itself must exist. AOSP's text color selectors carry
+/// a disabled-state item whose exact alpha is not part of the public
+/// contract; the single flat item here carries the documented default
+/// color exactly.
+fn framework_color_document(res_id: u32) -> Option<Vec<Element>> {
+    if !(0x0106_0000..0x0107_0000).contains(&res_id) {
+        return None;
+    }
+    let color = framework_color(res_id)?;
+    const ANDROID_NS: &str = "http://schemas.android.com/apk/res/android";
+    Some(vec![
+        Element {
+            name: "selector".into(),
+            attrs: vec![],
+            depth: 0,
+        },
+        Element {
+            name: "item".into(),
+            attrs: vec![Attribute {
+                name: "color".into(),
+                ns: ANDROID_NS.into(),
+                value: Value::Other {
+                    data_type: 0x1c,
+                    data: color,
+                },
+            }],
+            depth: 1,
+        },
+    ])
 }
 
 pub fn framework_color(res_id: u32) -> Option<u32> {

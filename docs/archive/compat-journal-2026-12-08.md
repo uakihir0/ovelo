@@ -21881,3 +21881,89 @@ Decisive probe sequence with the okhttp-fixed runtime:
   the same rate — compose resumes ride the main dispatcher (different
   path), so both hypotheses remain open; needs either a `tryResume`/
   `cancel` scoped trace or static verification of the atomic CAS chain
+
+## cont.896 — autodiscovery leaf SOLVED: fetcher coroutines cancelled by parent job mid-flight — the resume machinery is exonerated (2026-12-11)
+
+The resolution of the entire coroutine-resume leaf family:
+
+- The fetcher continuations DO re-enter invokeSuspend — with
+  `kotlin.Result.Failure` arguments. Earlier probes counted only the
+  initial launches; the resumptions were present in the traces all
+  along, misattributed because attention focused on missing
+  post-delivery fires
+- TRACE_THROW shows the failures precisely: `JobCancellationException:
+  Parent job is Cancelling` propagating through
+  `RealAutoconfigFetcher$fetchAutoconfig$1.invokeSuspend` at ~44% of
+  the run — the fetcher coroutines are CANCELLED mid-flight, long
+  before the network responses arrive (~65%)
+- Every piece of prior evidence is explained: the callback completes,
+  resumeWith fires on the continuation, dispatchResume runs, the task
+  is dispatched to AndroidUiDispatcher — and the resume no-ops because
+  the continuation was already cancelled. The kotlinx machinery —
+  scheduler, workers, dispatch, resume — is functionally CORRECT
+  end-to-end; the compose frame-flood drain evidence is a performance
+  pathology, not a correctness one
+- Open follow-up, now a PERFORMANCE question rather than correctness:
+  the fetches take 20-30s wall-clock from launch to response delivery
+  in the interpreter while the cancellation arrives ~14s after launch.
+  If the app imposes a wall-clock timeout (or the user-flow scope is
+  churned by the recomposition flood — 130 ForgottenCoroutineScope
+  exceptions in the window), the race outcome is a consequence of
+  execution speed, not a logic defect. Whether the cancellation is the
+  app's own timeout (legitimate behavior under slow execution) or a
+  spurious scope churn (a real defect) is the next discriminator —
+  check the fetcher dex for withTimeout and identify the parent job's
+  cancellation origin
+
+## cont.897 — root cause FIXED: InetAddress literals now type as Inet4/6Address — minidns clinit completes, cancellation cascade dead (2026-12-11)
+
+The full causal chain and its fix:
+
+- minidns `InetAddressUtil.ipv4From` (verified against upstream source):
+  `InetAddress.getByName` then `instanceof Inet4Address` — ovelo's host
+  getByName always minted base-typed `Ljava/net/InetAddress;` objects,
+  the instanceof failed, ipv4From threw IllegalArgumentException, and
+  DnsClient's clinit dropped every hardcoded fallback DNS server
+  (8.8.8.8 / v6 anycast). The lookup-mechanism path additionally
+  yielded nothing in ovelo, so every MX query died with
+  NoSuchElementException ("iterator exhausted" — empty server set),
+  which propagated through the MxLookupAutoconfigDiscovery orchestrator
+  and cancelled all fetcher siblings via structured concurrency
+- Fix: getByName/getByAddress/getAllByName now mint objects typed
+  `Ljava/net/Inet4Address;`/`Ljava/net/Inet6Address;` for numeric
+  literals (hostname strings stay base-typed — resolution still happens
+  at connect time), with the two classes added to the framework
+  hierarchy table and the io dispatch
+- Verified: clinit throws zero times, `Parent job is Cancelling` zero
+  times, minidns advances to real UDP queries — NetworkDataSource.
+  queryUdp now executes against live servers
+- Next leaf surfaced (smaller): queryUdp throws IdMismatch "Request:
+  62183, Response: 0" — the UDP response parses as all zeros, i.e.
+  DatagramSocket receive returns empty/zeroed buffers. The dexrt
+  DatagramSocket path is the next fix target
+- dexrt 640/640+1 green
+
+## cont.898 — UDP leaf fixed: fetcher continuations now resume with real responses, XML parsing starts (2026-12-11)
+
+Two concrete defects in the datagram path, both verified by probe:
+
+- `inet_addr_of` could never extract an address: it read pseudo slots
+  no construction path populates, while getByName objects carry only
+  the hostname string. UDP connect/send silently no-op'd — no query
+  ever reached a server. Now parses numeric literals from the string
+  and falls back to a real lookup for hostnames
+- `receive` dropped every timeout throw: `vm.throw_builtin(...)` return
+  values were discarded inside the poll loop, so a timed-out receive
+  returned "successfully" with a zero-filled buffer — minidns then
+  parsed an all-zeros DNS response (the IdMismatch "Response: 0"
+  symptom). Now propagates SocketTimeoutException/SocketException
+  properly
+
+Post-fix probe state: fetcher continuations resume at response time
+carrying `HttpFetchResult` success objects (4 of 5; the fifth is the
+genuine autoconfig.gmail.com DNS failure), `newPullParser`/`setInput`
+fire — XML parsing of the thunderbird autoconfig response begins.
+minidns itself now times out cleanly on UDP (the paced-receive path
+is slow but correct) and falls back to TCP — a performance refinement,
+not a correctness block: the app's parallel autoconfig strategies no
+longer depend on it.

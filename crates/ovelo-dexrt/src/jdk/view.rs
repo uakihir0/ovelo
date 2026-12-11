@@ -6417,6 +6417,10 @@ pub(crate) fn call(
             })))
         }
         "getHeight" if class == "Landroid/view/Display;" => Some(Some(V::I32(vm.window_size.1))),
+        // getOrientation is the deprecated pre-API-8 name of
+        // getRotation — AOSP implements it as the exact same query, so
+        // legacy apps reading it get the real rotation answer.
+        "getOrientation" if class == "Landroid/view/Display;" => Some(Some(V::I32(0))),
         "getRotation" | "getFlags" | "getRefreshRate" | "getState"
             if class == "Landroid/view/Display;" =>
         {
@@ -9426,6 +9430,20 @@ pub(crate) fn call(
         // Census-driven (cont.522): these hit the fallthrough in Material
         // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
         // isLaidOut 7x hardcoded false. Both have faithful sources.
+        // GridLayout.spec factories — the spec object carries the
+        // cell index/weight pair; layoutcode reads them back via the
+        // pseudo slots. `undefined` specs (no-arg) mark flexible cells.
+        "spec" if class == "Landroid/widget/GridLayout;" => {
+            let spec = host(vm, "Landroid/widget/GridLayout$Spec;", HostState::Empty);
+            if let V::Ref(h) = spec {
+                let start = args.get(1).copied().unwrap_or(V::I32(i32::MIN));
+                pseudo_set(vm, h, P_DATA, start);
+                if let Some(v) = args.get(2).copied() {
+                    pseudo_set(vm, h, P_DATA2, v);
+                }
+            }
+            Some(Some(spec))
+        }
         "getOrientation" if class == "Landroid/widget/LinearLayout;"
             || desc_is_a(class, "Landroid/widget/LinearLayout;")
             || vm.assignable_desc(class, "Landroid/widget/LinearLayout;")

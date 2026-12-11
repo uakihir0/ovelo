@@ -719,7 +719,7 @@ pub(crate) fn call(
                 pseudo_set(vm, h, P_DATA, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
                 return Ok(Some(None));
             }
-            "acquire" => {
+            "acquire" | "acquireUninterruptibly" => {
                 let need = if args.len() > 1 {
                     i32v(args[1])
                 } else {

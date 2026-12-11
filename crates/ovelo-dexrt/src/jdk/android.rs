@@ -3706,6 +3706,9 @@ pub(crate) fn call(
             "setBitmap" | "setStream" | "setResource" | "clear" | "setWallpaperOffsets"
             | "setWallpaperOffsetSteps" | "addOnColorsChangedListener"
             | "removeOnColorsChangedListener" => Some(None),
+            // No live wallpaper is ever set — the id query answers -1
+            // (AOSP's no-wallpaper sentinel) rather than stubbing.
+            "getWallpaperId" => Some(Some(V::I32(-1))),
             "getWallpaperInfo" => Some(Some(V::Ref(0))),
             // No live wallpaper surface on the host — null is the correct
             // answer exactly as on a device whose wallpaper exposes no
@@ -9157,6 +9160,11 @@ pub(crate) fn call(
                     // Empty capability set: no depth output, no raw — the
                     // virtual torch exposes flash only.
                     Some(Some(arr(vm, "I", vec![])))
+                } else if kn.contains("flash_info_available") {
+                    // FLASH_INFO_AVAILABLE is a Boolean key in AOSP — the
+                    // dex check-casts it (jrpie launcher TorchManager), so
+                    // an Integer here is a type-error crash.
+                    Some(Some(super::boxed_boolean(vm, true)))
                 } else {
                     Some(Some(super::boxed_integer(vm, 10)))
                 }
@@ -14939,6 +14947,12 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // No widgets are ever installed in the runtime — an empty array
         // is the correct answer, where the stub's null NPEd callers
         // iterating the result.
+        // No launcher exists to pin into — the honest unsupported answer
+        // gates the pin-offer UI off instead of crashing the settings
+        // screen that probes it.
+        ("Landroid/appwidget/AppWidgetManager;", "isRequestPinAppWidgetSupported") => {
+            Some(Some(V::I32(0)))
+        }
         ("Landroid/appwidget/AppWidgetManager;", "notifyAppWidgetViewDataChanged")
         | ("Landroid/appwidget/AppWidgetManager;", "updateAppWidget")
         | ("Landroid/appwidget/AppWidgetManager;", "partiallyUpdateAppWidget") => Some(None),
@@ -21813,10 +21827,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // AAPT DATA_NULL_EMPTY is 1; DATA_NULL_UNDEFINED (0)
                     // remains absent even to hasValueOrEmpty.
                     view::TaLookup::Null(data) => data == 1,
-                    view::TaLookup::Absent => {
-                        let set = pseudo_get(vm, h, view::P_TA_SET);
-                        !matches!(set, Some(V::Ref(s)) if s != 0)
-                    }
+                    // Same verdict as `hasValue` (cont.1307): absent is
+                    // absent. The theme-scoped always-true exception was
+                    // a legacy of the pre-arsc theme-resolution era and
+                    // made appcompat inflate menu resources that were
+                    // never declared.
+                    view::TaLookup::Absent => false,
                 }
             });
             Some(Some(V::I32(yes as i32)))
@@ -22219,7 +22235,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         if let Some(c) = resolved {
                             ev.data_type = 0x1d;
                             ev.data = c;
-                            res_id = 0;
+                            // AOSP reports the resourceId of the resource
+                            // the value came from — for framework attrs
+                            // that is the framework color resource, which
+                            // material library code feeds straight into
+                            // getColorStateList. Zero here crashes every
+                            // NavigationView inflation (daedalus cont.).
+                            res_id = if matches!(ev.data_type, 0x1d) {
+                                crate::res::framework_attr_color_res(cur).unwrap_or(0)
+                            } else {
+                                0
+                            };
+                            if res_id == 0 {
+                                res_id = crate::res::framework_attr_color_res(attr).unwrap_or(0);
+                            }
                         }
                     }
                     if crate::dbg_flag("OVELO_COLDBG") {
@@ -22227,6 +22256,21 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             "[coldbg] resolveAttribute attr={attr:#x} final type={:#x} data={:#x} res_id={res_id:#x}",
                             ev.data_type, ev.data
                         );
+                    }
+                    // When a framework text-color attr resolved to a
+                    // direct color through the fallback chain (the
+                    // platform theme boundary is invisible to the app
+                    // arsc walk), AOSP still reports the resourceId of
+                    // the framework color resource the value came from.
+                    // Material's NavigationView/menu code feeds
+                    // value.resourceId straight into
+                    // AppCompatResources.getColorStateList — zero there
+                    // throws NotFoundException mid-inflation and kills
+                    // every drawer layout (daedalus, cont.1315).
+                    if res_id == 0 && (0x1c..=0x1f).contains(&ev.data_type) {
+                        if let Some(fw) = crate::res::framework_attr_color_res(attr) {
+                            res_id = fw;
+                        }
                     }
                     if let Some(tv) = args.get(2).copied() {
                         fill_typed_value_ev(vm, tv, &ev, res_id);

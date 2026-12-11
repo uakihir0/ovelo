@@ -6212,6 +6212,15 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/net/ServerSocket;"
         | "Ljava/net/SocketAddress;"
         | "Ljava/net/Proxy;" => &[OBJ],
+        // minidns's InetAddressUtil.ipv4From/ipv6From instanceof-check
+        // the getByName result against the versioned subclasses — a
+        // base-typed object fails the check and minidns's DnsClient
+        // clinit drops every fallback DNS server, so the MX lookup in
+        // K-9 autodiscovery cascades into a structured-concurrency
+        // cancellation of all autoconfig fetchers (cont.897).
+        "Ljava/net/Inet4Address;" | "Ljava/net/Inet6Address;" => {
+            &["Ljava/net/InetAddress;", OBJ]
+        }
         "Ljava/net/Socket;" => &["Ljava/io/Closeable;", OBJ],
         "Ljavax/net/SocketFactory;" => &[OBJ],
         "Ljavax/net/ssl/SSLSocketFactory;" => &["Ljavax/net/SocketFactory;", OBJ],

@@ -1,0 +1,24 @@
+org.itxtech.daedalus 111
+org.xolatgames.burgers 116
+eu.rafareborn.biometricbypass 226
+com.anysoftkeyboard.languagepack.norwegian 1096 wizard-unlocked
+com.reteget 1118
+com.quaap.fishberserker 255
+com.anysoftkeyboard.languagepack.luxembourgish 1096
+com.matejdro.pebbledialer 674
+me.yardenac.comaphone 0
+com.blogspot.developersu.ns_usbloader 260
+org.xphnx.ameixamonochrome 225
+hu.tagsoft.ttorrent.search 404
+me.danb.retherm 831
+v4lpt.vpt.f005.rsd 905
+com.icesu.kinnaid 697
+com.anysoftkeyboard.languagepack.french 367
+de.ccc.events.badge.card10 227 wizard-unlocked
+com.emmanuelmess.simplecleanup 448
+com.anysoftkeyboard.languagepack.sinhala 1096
+io.github.saveastxt 233
+com.otpextractor.secureotp 1868
+it.danieleverducci.nextcloudmaps 432
+biz.binarysolutions.healthybatterycharging 756
+dev.cyberme0w.openbike 471

@@ -1,0 +1,24 @@
+de.duenndns.gmdice 1153
+com.knirirr.beecount 612 wizard-unlocked
+dev.scarf.gc 180
+com.tiwa.pl 226 wizard-unlocked
+com.stoutner.privacybrowser.standard 449
+com.palliser.nztides 479
+com.rouf.freeview 875
+com.tharunbirla.fetchit 551 wizard-unlocked
+com.mikifus.padland 610
+xyz.hisname.fireflyiii 619
+rocks.mucke 140
+pl.nkg.geokrety 229
+net.gaast.giggity 188
+com.redcoracle.episodes 208
+com.willie.mancala 218
+ch.gassenarbeit.bern.your.rights 105
+systems.sieber.vscreensaver 244
+de.devmil.paperlaunch 302
+org.playhex.twa 105
+org.asafonov.blockbuster 2887
+net.osmtracker 4364
+io.github.domi04151309.powerapp 223
+com.robertmengual.toberquizz 700
+com.nathaniel.motus.cavevin 276 wizard-unlocked

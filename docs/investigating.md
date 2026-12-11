@@ -16822,3 +16822,89 @@ cont.1358 (2026-12-11): ghost mechanism pinned — the pencil ghost at capture t
 cont.1359 (2026-12-11): TREEDBG host-tree evidence (kpfn266) — the duplication is REAL AND SIMULTANEOUS in the painted tree: menuview h50390031 frame=(159,4,360,60) carrying TWO items (h50389507 frame=(0,14,67,42), h50389174 frame=(67,14,113,42)) contains, NESTED DEEPER inside its own subtree, a second menuview h33601111 frame=(183,4,360,60) carrying item h83478 frame=(0,14,89,42); a third frameless h16828804 also present. A menuview nested inside a menuview is never legitimate Android structure — the presenter replaces, never nests — so ovelo's dex execution mis-handles the presenter re-setup: when the toolbar regenerates (theme re-eval across passes), the new menuview is added INTO the old one's subtree instead of replacing it in the toolbar — prime suspects: (a) removeView/detach of the old menuview not executing or resolving to the wrong parent in dex (ViewGroup.removeView hook gaps — index-vs-view overloads, removeAllViews, or the presenter's parent casting through interfaces), (b) addView attaching to a stale parent reference the presenter cached (mMenuView reuse semantics — androidx ActionMenuPresenter reuses the menuview host but ovelo re-creates), (c) the overflow-scrap mechanism: presenter moves non-action items into a scrap list whose host mirror stays attached. ALSO from the same dump: the two menu items in the OUTER menuview carry the correct overlapping frames for two action items — meaning BOTH generations partially work; the visible ghost/real mix is the superposition. INVESTIGATION ENTRY POINT next window: read androidx ActionMenuPresenter bytecode in /tmp/kpdex (classes*.dex) for setMenuView/updateMenuView/instantiateItemView parent handling and trace with METHDBG whether removeView/onDetachedFromWindow runs on regeneration; verify host-side whether detach(vm,...) fires for the old menuview handle. Evidence in /tmp/kpfn266.log; everything through cont.1358 committed, 640 green.
 
 cont.1360 (2026-12-11): LANDED — action menu item icon_only gate fix. Evidence chain: image-gate instrumentation proved final-generation ActionMenuItemViews DO reach extraction but with icon_only=false (text probe reads the stored title regardless of the AOSP display decision), and the scan lane's `if !icon_only return None` early-exit fired before the mIconResId recovery could run — final-gen items never painted icons. Fix: is_action_menu_item alone now suffices for icon_only (the compound-pseudo carve-out never fires for appcompat since setCompoundDrawables is dex-shadowed). kpfn269 verification: scan hits now fire for final-generation handles (resids 0x7f0800c3/0x7f0800c7 newly resolving) AND the x0 pencil ghost is gone from the capture — toolbar shows clean back-arrow + circled icon at correct position. REMAINING in this family: (a) the pencil action item still does not paint in the final generation — menuview final frame width 177 (x183-360) is too narrow for 2 items + overflow; suspect measure lane under-measures the menuview or the presenter moves pencil to overflow due to width — compare production where all three fit; (b) overflow ⋮ glyph still img=None; (c) scan-lane test debt: a unit test for the icon_only gate needs dex scaffolding with apk_res vector resources — deferred, noted here per the evidence-bar; instrumentation prints ([micon] scan-gate/image-gate) are env-gated debug-only. Next: measure-lane census of the final menuview width inputs.
+||||||| 3888429b
+
+
+## cont.1314 — openinwhatsapp findViewById null despite minted views (open, rich evidence)
+
+io.github.subhamtyagi.openinwhatsapp: onCreate NPEs on
+`TextView.setTextColor` with a null receiver, but VIEWDBG evidence shows
+every target view IS minted with the correct id: the layout (0x7f0b0036,
+10 elems) inflates fully, ids 0x7f08005c→h2764 (Button), 0x7f08005d→h2993
+(Button), 0x7f080104→h2732 (EditText), 0x7f080149→h2706 (PhoneInputLayout)
+are all tagged (P_VIEW_ID writes present) and attached into the tree
+(visible in TREEDBG dump). Yet the appcompat-path `findViewById` calls in
+onCreate (via obfuscated `Le/i;->findViewById`) return null and NO
+`[viewdbg] findViewById miss` lines appear — meaning either the lookup
+never reaches the instrumented View arm (receiver-class dispatch gap:
+the lookup may resolve to a dex-side or appcompat-delegate method that
+walks a stale/parallel tree), or it hits a wrong-root early-exit.
+Ordering is fine (crash at log line 2845, inflation complete by 2735).
+Also notable: the PhoneInputLayout dex ctor throws (uncaught inside
+inflation) and inflation correctly falls back to a host-stub mint — so
+ctor-failure resilience works; the leaf is purely in the lookup path.
+Next step: trace which method `Le/i;->findViewById` resolves to and what
+tree it walks. Possibly catalog-wide for appcompat-delegate lookups.
+
+## cont.1315 — framework-attr resourceId leaf: material NavigationView drawer inflation (FIXED)
+
+org.itxtech.daedalus (and the material drawer family): NavigationView's
+constructor resolves `android.R.attr.textColorSecondary` via
+`Theme.resolveAttribute(..., resolveRefs=true)` and blindly feeds
+`value.resourceId` into `AppCompatResources.getColorStateList`. AOSP
+reports the framework color resource id there (the platform theme binds
+the attr to `@android:color/secondary_text_light`); our resolution
+dead-ended at the platform boundary — appcompat base themes do NOT bind
+the framework text colors, they inherit them from the platform theme,
+which no apk packages — and the fallback chain produced a direct color
+with resourceId 0. androidx then manually inflates resource 0 through
+`Resources.getXml` → NotFoundException → constructor dies → presenter
+field null → first `getHeaderView` NPEs in onCreate.
+
+Fix, three parts:
+1. `resolveAttribute` now reports the canonical framework color resource
+   id (`framework_attr_color_res`: textColorPrimary→primary_text_light,
+   textColorSecondary→secondary_text_light) when a framework text-color
+   attr resolves through the fallback chain with no resource of its own.
+2. `ApkResources::document` synthesizes minimal `<selector><item
+   android:color/></selector>` documents for `android.R.color` entries —
+   androidx `ResourcesCompat.inflateColorStateList` manually inflates
+   through `getXml` even on new API levels, so the document itself must
+   exist. The disabled-state item alphas are not part of the documented
+   contract; the single flat item carries the documented default color
+   exactly.
+3. (already present) `framework_color` serves the actual color values.
+
+Verified: daedalus onCreate uncaught 1→0, window renders (app bar +
+hamburger + content frame). Note the coldbg print sits before the repair
+so it still shows the pre-repair zero — the repair itself is effective.
+
+## cont.1316 — appcompat-delegate findViewById null family (open, catalog-wide suspect)
+
+A recurring crash family across openinwhatsapp / ocelot / others:
+inflation completes, target views exist in the tree with correct ids
+(verified via TREEDBG + P_VIEW_ID write lines), yet the appcompat-path
+findViewById returns null and NO host-arm miss debug prints — meaning
+the lookup never reaches the instrumented View/Activity arms. The dex
+appcompat delegate resolves the lookup internally; the suspicion is its
+cached sub-decor/decor reference is null dex-side (parallel-tree or
+late-attach), so the walk never starts. cyclestreets post-fix evidence
+shows the same shape one layer deeper (Class.newInstance null in
+instantiateFragmentFor). Next step: trace which appcompat frames the
+lookup passes through with a hit/miss print inside the View arm itself
+(hit logging does not exist today — only misses print).
+
+## cont.1317 giggity — URLConnection.getHeaderFields null contract FIXED
+
+Crash: NPE `Map.entrySet` on null receiver in `Fetcher.<init>` — the dex reads response headers right after a successful connect.
+Leaf: `URLConnection.getHeaderFields()` returned null whenever the response carried no stored headers; post-connection the map exists even when empty. Fixed: mint and cache an empty LinkedHashMap fallback.
+Verification: uncaught 1→0, window renders app bar + title (docs/app-screenshots/net.gaast.giggity_1.png). Content area empty on first run — schedule fetch/parse chain is the next leaf (network-dependent).
+
+## cont.1318 lifecycle ordering — options menu prepared before onResume FIXED
+
+osmtracker crash: NPE `TrackListRVAdapter.getItemCount` null receiver in onPrepareOptionsMenu. Root cause was ordering, not the adapter: the CLI fired onCreateOptionsMenu/onPrepareOptionsMenu BEFORE dispatching onResume, but the app populates the adapter field inside onResume (setRecyclerView). In AOSP the options menu is created lazily when the window is first drawn — after onResume completes. Fixed in run_activity_cbs: menu create/prepare now runs after the onResume invocation. Verification: osmtracker uncaught 1→0; keepalive canary uncaught 0 and visually identical. Catalog-wide for apps reading onResume-state in menu callbacks.
+
+## cont.1319 CameraCharacteristics.get(FLASH_INFO_AVAILABLE) type contract FIXED
+
+jrpie launcher crash: check-cast Integer→Boolean in TorchManager.getCameraId — the dex reads `CameraCharacteristics.get(FLASH_INFO_AVAILABLE)` and check-casts to Boolean per the AOSP key type, but the surface answered boxed Integer for every scalar key. Fixed: flash_info_available now answers boxed Boolean true (the virtual torch exposes flash). Verification: uncaught 1→0, application onCreate completes, preferences migration chain runs to completion ("migration of preferences complete (-1 -> 101)"). Window open is slow on cold scan (label-scan perf family, cached on warm runs). Secondary effect confirmed: the app's own "Preferences have not yet been initialized" failure was downstream of the same crash (onCreate died before prefs init).
+

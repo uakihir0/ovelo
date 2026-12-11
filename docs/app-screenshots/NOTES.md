@@ -20,3 +20,4 @@
 - de.huepping.wortmuehle: word-game grid renders richly (wood-texture letter tiles, counters, buttons). INTERACTIVE: coordinate tap on "Mischen" shuffled the letter grid — game buttons functional.
 - org.primftpd radio fix: RadioButton affordance now ring+dot (AOSP) instead of square checkbox — see radio-fixed.png vs compare.png. Full settings structure renders: IP/protocol/user/storage sections all correct.
 - com.dozingcatsoftware.vectorcamera compare: control chrome pixel-close to truth (gear/shutter/HQ/flash/palette icons all correct); preview empty because no camera bridged — hardware leaf, not rendering.
+- org.itxtech.daedalus — uncaught 0, app bar + drawer renders — 0371d5e5e
