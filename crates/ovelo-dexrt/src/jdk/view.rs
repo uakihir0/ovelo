@@ -17024,6 +17024,9 @@ fn measure_child(
             )
         };
         let viewport = (spec + margin).max(0);
+        if crate::dbg_flag("OVELO_WDIST") {
+            eprintln!("[wdist] fillvp parent={parent_desc} child h{child} horizontal={horizontal} spec={spec} measured={measured} viewport={viewport} fire={}", measured < viewport);
+        }
         if measured < viewport {
             let fs = EXACTLY | viewport;
             let (rws, rhs) = if horizontal { (fs, hs) } else { (ws, fs) };

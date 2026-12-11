@@ -21897,3 +21897,22 @@ coroutine execution of saveEvent. events.db still empty.
   inside the fillViewport block (fire/no-fire + spec/measured/viewport
   values) — one run discriminates all three.
 
+## cont.1612 — fillViewport FIRES correctly but the correction doesn't stick
+
+- Probe verdict: the lane fires every pass with correct values (spec=360,
+  viewport=360, fire=true) and remeasures the child EXACTLY-360 — yet the
+  very next pass measures the child back at content width (measured=22 then
+  40 across passes) and the rendered strip stays ~40px. The correction is
+  written to P_MEAS_W but either (a) a later measure pass within the same
+  frame overwrites it after the correction point, or (b) the layout/frame
+  lane reads a stale measurement. Note the ordering inside measure_child:
+  the fillvp block is a TAIL correction — anything downstream that re-reads
+  or re-measures the child for the frame write must use the corrected
+  P_MEAS_W. NEXT: trace which value the HSV's own measured width becomes
+  (the HSV should itself measure at most 360 — if the HSV reports 40 wide
+  to ITS parent the whole chain collapses regardless of the child
+  correction — the HSV's own resolve_size may use the pre-correction child
+  width under its wrap/exact rules — CHECK whether the HSV remeasure of its
+  own width happens after the child correction inside the same measure
+  call).
+
