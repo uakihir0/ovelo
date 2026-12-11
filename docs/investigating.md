@@ -20984,3 +20984,11 @@ CoreSimulator iOS device images (4.7G) — iOS simulators are unused by
 this project (references come from the Android emulator). Root pressure
 remains: the 2155-app store is 12G and target/ is 1.9G on a volume
 shared with the rest of the system.
+
+## cont.1458 wave265 zero-drops are the disk-full artifact
+
+fossify.musicplayer (952->0), escapepod (132->0), bimba.czwek (343->0)
+all reprobe clean (uncaught zero, dispatch done). wave265 ran while the
+disk was at zero free — probe-time write failures collapse renders to
+zero. Infrastructure artifact, not regression; waves after the
+CoreSimulator cleanup should read true again.
