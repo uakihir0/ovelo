@@ -21586,3 +21586,15 @@ hashing — the correct semantic for a representation-equality test).
   verification (including the badge shape-fill question from cont.1596/1597).
   This is now the top pcinpact priority — contentless app otherwise.
 
+## cont.1599 — pcinpact sync: network layer INNOCENT, fetch succeeds
+
+- HTTPDBG probe: the app fetches `GET https://next.ink/?begin=...&end=...`
+  and receives **HTTP 200, 595392 bytes** — the download fully succeeds!
+  "Jamais synchronisé" persisting means the defect is downstream: response
+  parsing, the database/store write lane, or the async completion callback
+  never propagating to the UI. NEXT: trace what consumes the response —
+  likely JSON/XML parse into a content-provider/room store then a loader
+  callback. Probe candidates: methdbg-filtered parse exceptions
+  (OVELO_TRACE_THROW is the cheap first pass — a parse exception swallowing
+  the whole batch is the most probable shape).
+
