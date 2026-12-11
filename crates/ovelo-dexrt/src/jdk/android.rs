@@ -26532,7 +26532,16 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
                 return Some((*w, *h, rgba.clone()))
             }
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                for f in fields.values() {
+                // Deterministic scan order (cont.1449-1451): first-hit BFS
+                // over hashbrown's randomly-seeded iteration adopted a
+                // different bitmap per run — sort by handle so the scan
+                // is reproducible and precedence can be tuned deliberately.
+                let mut ordered: Vec<&V> = fields.values().collect();
+                ordered.sort_by_key(|v| match v {
+                    V::Ref(h) => *h,
+                    _ => 0,
+                });
+                for f in ordered {
                     // Never cross into shared app-infrastructure objects:
                     // once the scan steps through a Context/Resources back-
                     // reference it reaches the whole app object graph, and
