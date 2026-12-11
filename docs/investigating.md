@@ -22192,3 +22192,23 @@ Host-materialized dialogs are structurally unaffected (no dex content
   is spurious or the text color lane drops the light color. Compare the
   text-color pseudo state of h44 vs a rendering keypad button.
 
+## cont.1626 — display TextView attrs ground truth + final residual identified
+
+- xmlscan ground truth for the display TextView: textColor=0xff000000
+  BLACK, background=0xffeeeeee LIGHT-GRAY, gravity/layout_gravity=0x55,
+  layout_width=MATCH_PARENT, typeface=monospace. The app design is a
+  LIGHT-GRAY display box with black digits — the dark display region in the
+  capture is the parent chain's bg showing through because h44 only fills
+  22px at the right instead of the full width.
+- FINAL RESIDUAL IDENTIFIED: h44 is match_parent-width inside h30 (which
+  the fillvp layout fix correctly sized to 360), but h44 is never
+  re-measured/positioned to fill — the match_parent re-measure lane inside
+  the LinearLayout measure flow (the "starves the match_parent re-measure"
+  lane noted earlier) is the exact defect. NEXT FIX: in the LinearLayout
+  measure/layout, match_parent children must be re-measured at the parent's
+  content width once the parent size is known — this is standard AOSP
+  LinearLayout behavior (remeasure pass after weight distribution). The
+  fillvp correction cascades correctly only if this lane runs; with it the
+  eeeeee bg fills the display and black digits paint — closing the RPN
+  visual residual entirely.
+
