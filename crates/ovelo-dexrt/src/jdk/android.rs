@@ -9581,15 +9581,18 @@ pub(crate) fn call(
             "<init>" | "enableTransitionType" | "disableTransitionType" | "setDuration"
             | "setStartDelay" | "setAnimator" | "setInterpolator"
             | "setStagger" | "addChild" | "removeChild" | "addTransitionListener"
-            | "removeTransitionListener" | "setAnimateParentHierarchy" | "cancel"
-            // TimeAnimator listener bean: the animator never starts in
-            // practice (nothing drives the frame clock into it), so a
-            // stored-never-fired listener is the truthful behavior.
-            | "setTimeListener" | "start" | "end"
+            | "removeTransitionListener" | "setAnimateParentHierarchy"
                 if class == "Landroid/animation/LayoutTransition;" =>
             {
                 Some(None)
             }
+            // TimeAnimator listener bean + the shared animator lifecycle:
+            // the animator never starts in practice (nothing drives the
+            // frame clock into it), so a stored-never-fired listener and
+            // no-op start/end are the truthful behavior. These arms were
+            // trapped inside the LayoutTransition guard above, so every
+            // real Animator subclass stubbed them (cont.1327).
+            "setTimeListener" | "start" | "end" | "cancel" => Some(None),
             "isTransitionTypeEnabled" if class == "Landroid/animation/LayoutTransition;" => {
                 Some(Some(V::I32(0)))
             }
