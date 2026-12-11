@@ -17276,8 +17276,17 @@ cont.1396 (2026-12-11): zero-tint lane analysis — the view.rs image-tint lane 
 
 cont.1397 (2026-12-11): IconDrawableFactory disassembled — getIconDrawable(Resources,I,I,I) applies NO tint at all (only setFilterBitmap) — the factory is innocent; tint must arrive via (a) ImageView tint attrs, (b) the vector's own android:tint attr, or (c) SuperDrawable.tintable draw-time lane. CONTRADICTION flagged: cont.1294 census measured the expanded-header bg green 0xff43a047 (correct) yet kpfn299 screenshot still shows AMBER circle + black key — either the census read a different generation/view or a stale lane paints. NEXT WINDOW precise steps: (1) treedbg census the expanded-header icon in the FINAL pass — read its bg color + img content pixels + tint pseudos directly (the census ascii-art lane already exists); (2) if the bitmap itself has black key pixels, the generation lane is dex-canvas — census pathblit/srcin instrumentation from cont.1275/1290 (already landed, just re-run with the flags) — the earlier "0 blits" conclusion may have been generation-timing-dependent; (3) check IconImageDraw/VectorDrawableCompat tintable draw lane — SuperDrawable(tintable=true) implies the DRAWER tints at draw time — find who draws SuperDrawable with tint (grep dex for setTint calls near entry detail binding — disassemble the entry detail view holder binding, likely com.kunzisoft.keepass.adapters or activities.fragments — search invokers of setTint/DrawableCompat.setTint in entry-related classes). All banked, pushed, 645+31 green.
 
+## cont.1349 reflective primitive static reads — FIXED, catalog-wide (coloring renders)
+Field.getInt(null) and the other primitive static getters answered ZERO unconditionally —
+only the object-typed `get` had the static-table resolution path. Reflection-driven R-class
+scans (`R.drawable.class.getDeclaredFields` + getInt) read every resource id as 0, and the
+zero collapse poisoned everything downstream (coloring's ResourceImageDB built URIs for
+resource id 0x0 -> NotFoundException -> dead in Application/Activity onCreate). Now primitive
+getters share probe_static_named with type coercion. coloring: uncaught 1->0, renders logo +
+GO + version (evidence docs/app-screenshots/eu.quelltext.coloring-2026-12-11-rclass-reflection-fix.png).
+R-class reflection scanning is a common resource-enumeration idiom in older apps — broad impact.
+
 cont.1398 (2026-12-11): BLACK KEY GLYPH MECHANISM CONFIRMED END-TO-END + partial fix landed. Chain fully decoded: getBitmapFromIcon bytecode — rasterize vector → if tintable: PorterDuffColorFilter(tint, SRC_IN) → drawBitmap bakes tint into bitmap. cfnew census (pre-existing instrumentation, no probe needed): raw attr id 0x7f040103 (= attr/colorContainer, Material3 attr) passed AS the color value — as ARGB alpha=0x7f rgb≈black → the SRC_IN flood bakes the key bitmap dark. LANDED: colorfilter_call now resolves attr-range values through crate::theme_color before storing (kpfn301: passthrough dropped 2→1). REMAINING precise defects: (a) the one surviving passthrough means theme_color(colorContainer) returns None → fallback keeps raw — CORRECT FIX LOCATION: the attr should never reach the filter at all — the dex resolves via MaterialColors.getColor-style helpers with a FALLBACK color parameter; ovelo's resolution lane must return the fallback when the attr is unresolved instead of the raw attr id — grep MaterialColors/getColor in android.rs/view.rs and fix the unresolved-branch; (b) 0x0106000d ×9 — a FRAMEWORK COLOR resource (0x0106xxxx, not in apk) passed raw — needs framework color dereferencing (verified values only — candidate: framework color table from AOSP public.xml colors); (c) 87 zero-value filters — alpha-zero no-ops visually but indicate theme resolution yielding 0 somewhere upstream — census after (a) lands. Also: the amber circle bg 0xfffb8c00 tint — in production KeePassDX entry icons the circle color derives from the entry/database color — amber may actually be CORRECT for this fixture database (verify against production screenshot before 'fixing'). All banked, 645+31 green at last commit — the cfnew fix builds clean, NOT yet committed.
-||||||| 8b190c36
 
 ## cont.5489 — notes doubling: composition-layer census evidence
 
@@ -17323,3 +17332,46 @@ ops duplicate the item contents. File: widget.rs:377 paintdbg already
 prints count; extend to detail.
 
 cont.1399 (2026-12-11): refinement on the colorContainer passthrough — the resolution happens IN DEX (MaterialColors is not a host lane; the class runs its own bytecode using TypedArray/resolveAttribute), so the raw attr reaches the filter because a ta/resolve lane hands the attr id back as if it were the value. The dead-end repair lane at android.rs:22328 (cont.1323) already resolves 0x01/0x02 chains through framework_attr_color/framework_color — VERIFY NEXT whether the surviving 0x7f040103 case even passes through that lane: the attr is an APK attr (0x7f04xxxx), not framework — theme_attr_entry for it finds no binding anywhere (Material3 attr the libre theme may not define) — the chain then terminates and the lane must signal UNRESOLVED so the dex fallback logic engages — check what the lane returns in that case: if it returns the raw id with data_type intact, MaterialColors' `type == TYPE_INT_COLOR` checks would fail faithfully and the fallback engages — in which case the poison is elsewhere (maybe resolution succeeds partially through a wrong parent). Decisive cheap experiment: offline — open the apk in a test, run theme_attr_entry/theme_item resolution for 0x7f040103 under the KeePassDX activity theme and print the outcome (extend overflow_style_chain_probe pattern). Whatever it yields is the answer — no probe needed. All else banked, pushed, green.
+||||||| 87767edc
+
+## cont.5490 — compound measure+draw completed; calculator regression flagged
+
+### Banked (PR #820)
+Compound-icon measure width + draw text offset: host fallback measure
+now follows the AOSP compound contract (icon+padding+text), text start
+offsets by fitted icon width. notes action items render
+single-generation with correct ordering; the overflow affordance
+appeared.
+
+### REGRESSION FLAG RETRACTED — calculator pad is pre-existing
+compat.md already rated simplemobiletools calculator 🟡 "boots cleanly
+but no concrete UI/data" long before #819 — the missing pad is a
+pre-existing systemic lane (materialize walk shows NO Button-class
+nodes at all in a VIEWDBG boot — the pad views never enter materialize,
+pointing at inflation/attach rather than draw composition). The stable
+toolbar tearing, however, IS notable: it reproduces 2/2 boots byte-
+similar, making calculator the STABLE tearing reproducer (notes was
+flaky) — the best subject for the frame-consistency endgame.
+Original (incorrect) flag text preserved below for the audit trail.
+
+### ~~REGRESSION FLAG — calculator digit pad missing (stable, 2/2 boots)~~
+com.simplemobiletools.calculator post-#819/#820: digit pad does not
+render (only a bottom sliver + the 0 display), plus heavy stable
+stride-tearing across the toolbar title area. Two boots byte-similar —
+NOT flake. Suspects in order:
+(a) NOT the compound-measure change — digit buttons carry no image,
+    the measure path is unchanged for them;
+(b) #819 composition rule — if digit labels relied on dex-op replay
+    while host lanes carried an empty-but-present text or an image,
+    the ops are now suppressed and nothing paints. CHECK FIRST: probe
+    a digit button's host state (text/image/ops emptiness) — if
+    host_has_content true while the actual glyphs came from ops, the
+    inverse-priority rule mis-fires for this family — refine the gate
+    (e.g. only suppress ops when the host text lane will actually
+    paint non-empty glyphs at the right position);
+(c) pre-existing from #817 fragment-dedup or earlier — calculator was
+    'essentially perfect' many PRs ago; needs A/B against pre-#819.
+The toolbar tearing persisting stable in calculator (vs fixed in
+notes) also says the memo fix is not the whole story for the tearing
+family — the oscillation/frame-consistency endgame remains open.
+
