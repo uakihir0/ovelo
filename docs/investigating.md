@@ -22529,3 +22529,21 @@ artifact across all contacts captures: a white rounded pill at the
 right edge just below the search bar, invariant to list state —
 plausibly the fast-scroll thumb rendering always-visible with wrong
 color; uncontested minor visual defect, not yet investigated.
+
+## cont.1640 — ml=Some(1) CONFIRMED but origin unresolved — next steps scoped
+
+- POSDBG decisive values: sl=false ml=Some(1) — raw "\n0." layout
+  [empty,"0."] truncated to the empty first line by max_lines=1: nothing
+  paints. Xmlscan: NO lines/maxLines attrs on the TextView — ml comes from
+  the dex pseudo P_MAX_LINES (programmatic or extraction artifact), not
+  xml. OPEN QUESTIONS for next session in order: (1) who sets P_MAX_LINES
+  — probe PSEUDODBG or the setMaxLines/method lane during rpn boot —
+  candidate: the app itself calls setMaxLines(1) during digit-entry mode
+  and the REAL initial text is not "\n0." — i.e. the leading newline may
+  be the actual defect (string-building lane) and max_lines correct app
+  behavior; (2) verify against real-device behavior what the initial
+  display text is — if "0." or "0.00" WITHOUT a newline, the bug is in
+  the text construction lane upstream, NOT the paint lane; (3) the
+  paint-path truncation itself matches AOSP so do not "fix" max_lines
+  handling until the newline origin is resolved.
+
