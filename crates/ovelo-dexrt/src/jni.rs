@@ -1237,6 +1237,9 @@ fn find_field_id(clazz: u64, name_p: u64, sig_p: u64, is_static: bool) -> u64 {
                 .flatten()
         });
     if let Some(g) = ci.and_then(|ci| v.find_field_by_name(ci, &name, is_static, Some(&sig))) {
+        if crate::dbg_flag("OVELO_JNIDBG") && is_static {
+            eprintln!("[jni] GetStaticFieldID real {name}{sig}");
+        }
         v.jni_fids.push(g);
         return v.jni_fids.len() as u64;
     }
@@ -1960,6 +1963,11 @@ fn static_set_v(_clazz: u64, id: u64, val: u64) {
         None => V::I64(val as i64),
     };
     v.sput_pub(g, typed);
+    if crate::dbg_flag("OVELO_JNIDBG") {
+        let desc = v.field_type_desc(f).unwrap_or_default();
+        let named = g & GX_NAMED != 0;
+        eprintln!("[jni] sput#{id} named={named} type={desc} val={val:#x}");
+    }
 }
 
 macro_rules! getf {
