@@ -19781,3 +19781,20 @@ pushed; context critical.
   SELECT [DISTINCT] cols FROM mTables with WHERE/GROUP BY/HAVING/ORDER
   BY/LIMIT per AOSP. Verified on de.retujo.bierverkostung: stubs gone,
   reaches dispatch.
+
+## cont.1440 arity regression CONFIRMED — behavioral, needs bisection
+
+Archive evidence: the logs245-247 arity probe shows ZERO ln failures and
+a DIFFERENT, LATER crash (`does not have a NavController` — the
+navigation lane family) — meaning Calculator.<clinit> and the evaluator
+bootstrap SUCCEEDED back then and the app advanced much further. The
+ln-undefined clinit failure is therefore a genuine regression introduced
+in the wave248-256 window. arity's dex references androidx/startup, so
+the cont.1433 startup-chain fix is inside the suspect window alongside
+lane interpreter merges — however the failure mode (evaluator symbol
+table incomplete) has no obvious causal path from initialization-context
+correctness; a clinit-ordering or interpreter-semantics lane change is at
+least as plausible. Proper bisection deferred — the failure is
+deterministic and reproduces in seconds, so bisection is cheap when
+bandwidth allows. NOTE the old log also shows the app is multidex
+(`[I/MultiDex] Installing application`).
