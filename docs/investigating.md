@@ -19046,3 +19046,9 @@ cards). NEXT EXACT STEPS: (1) grep the drawable rasterize lane for ripple
 handling (vector.rs/drawable lane); (2) implement content-layer traversal;
 (3) verify on libra + regression-check KeePassDX copy icon still clean.
 Banked; 658 green; pushed; context critical.
+
+## cont.1427 LogPrinter println sink
+
+android.util.LogPrinter is the framework's Printer implementation —
+dumping a Looper/Handler writes through it. println now surfaces lines
+on the runtime log instead of stubbing (soundbored2 family).
