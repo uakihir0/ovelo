@@ -22547,3 +22547,21 @@ color; uncontested minor visual defect, not yet investigated.
   paint-path truncation itself matches AOSP so do not "fix" max_lines
   handling until the newline origin is resolved.
 
+## cont.1641 — RPN DISPLAY FIXED END-TO-END: maxLines=1 implies the single-line transformation
+
+- COMPLETE CAUSE CHAIN: the app's display text is "\n0." by design (the
+  newline is the empty upper stack line — digit taps evolve it to
+  "\n0.551" confirming the string lane is correct and app-intended). The
+  extraction yields max_lines=Some(1) and single_line=false, so the raw
+  two-line layout truncated to the EMPTY first line and nothing painted.
+  AOSP behavior: a maxLines==1 TextView applies the single-line
+  transformation (newlines -> spaces) exactly like singleLine — ovelo only
+  applied it for singleLine. FIX: singleline_transformed now keyed on
+  `single_line || max_lines == Some(1)` at both the measure and paint
+  sites. VERIFIED END-TO-END: digit taps 5,5,1 render "0.551"
+  bottom-right in the display exactly as a calculator should
+  (docs/evidence/rpn-display-digits-cont1641.png). Cross-app: every
+  maxLines=1 TextView with embedded newlines. RPN visual residuals are
+  hereby CLOSED; remaining rpn cosmetic: none known — keypad renders,
+  display renders, dialog renders/dismisses.
+
