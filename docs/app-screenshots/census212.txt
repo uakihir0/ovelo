@@ -1,0 +1,24 @@
+org.mazhuang.guanggoo 105
+us.spotco.ir_remote 116
+com.keithvassallo.ncmediaprovider 922
+org.mozilla.fennec_fdroid 0
+nightlock.peppercarrot 228
+timur.webrtc.check 7439
+org.glpi.inventory.agent 403 wizard-unlocked
+com.georgernstgraf.polishedrecognition 229
+com.thomaskuenneth.mintime 464
+de.storchp.fdroidbuildstatus 516 wizard-unlocked
+org.purple.smokestack 229
+org.sasehash.burgerwp 227
+fr.ralala.hexviewer 182
+com.sdcardstoryteller 115
+phone.vishnu.dialogmusicplayer 0
+com.shatteredpixel.shatteredpixeldungeon 115
+com.timenotclocks.bookcase 451 wizard-unlocked
+de.jugendhacker.xmppadmin 210
+com.yinmik.waterquality 107
+dudeofx.eval 201
+com.mystro256.autooffbluetooth 228
+eu.halaser.beamctrl 107
+net.tlfoxhuman.droidstress 227
+org.y20k.stayput 134
