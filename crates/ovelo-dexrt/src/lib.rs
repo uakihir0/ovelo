@@ -591,7 +591,7 @@ pub struct Vm {
     /// Roots of every inflated view tree — `findViewById` falls back to
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
-    pub(crate) view_roots: Vec<u32>,
+    pub view_roots: Vec<u32>,
     /// LayoutInflater Factory/Factory2 consulted per-node while an
     /// inflate is in flight (appcompat substitutes its widgets and wires
     /// VectorDrawableCompat through exactly this hook). Stacked around
