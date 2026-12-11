@@ -6726,7 +6726,18 @@ fn enum_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(Some(V::I32(d.signum() as i32)))
         }
-        "getDeclaringClass" => Some(Some(class_obj(vm, "Ljava/lang/Enum;".into()))),
+        "getDeclaringClass" => {
+            // JVM contract: the constant's declaring enum class, NOT
+            // java.lang.Enum — callers derive the enum type from a
+            // constant through this (flexmark BitFieldSet.of passes it
+            // straight into noneOf(Class), and the hardcoded Enum.class
+            // failed the isEnum check there, killing every flexmark
+            // renderer in clinit). Constant-specific class bodies can't
+            // exist in dex enums the compiler emits, so the receiver's
+            // own class is exact here.
+            let d = class_of(vm, args[0]);
+            Some(Some(class_obj(vm, d)))
+        }
         "valueOf" => {
             // Both `Enum.valueOf(Class,String)` (2 args) and the
             // compiler-generated `EnumType.valueOf(String)` (1 arg)

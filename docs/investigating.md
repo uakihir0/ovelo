@@ -21461,3 +21461,21 @@ lane territory. Handoff evidence: the consumer's single-shot wait means
 the producer must complete within one ~10ms interleave; making thread-
 start handshakes reliable needs either priority draining of freshly
 started threads or generation-aware waits that re-enter.
+
+## cont.1477 Enum.getDeclaringClass hardcoded java.lang.Enum — flexmark chain root cause
+
+markdown_widget died in clinit: flexmark's `BitFieldSet.of(Enum...)`
+derives the enum type via `getDeclaringClass()` and passes it into
+`noneOf(Class)`, which validates `isEnum()`. The host implementation
+returned a hardcoded `java.lang.Enum` class object — failing the check
+with the JVM's own "class java/lang/Enum not an enum" message (the
+string was a red herring pointing at reflection internals; the actual
+defect was the hardcode). Fixed to the receiver's own class, which is
+exact for dex-compiled enums (constant-specific class bodies don't
+survive the dex pipeline in the form javac emits them). Verified:
+markdown_widget uncaught 0, dispatch done. Catalog-wide for enum-heavy
+libraries — any code deriving the enum type from a constant (EnumSet
+construction patterns, bitfield sets, serialization) read the wrong
+type. Also this wave: Notification custom content view slots recorded
+per-contract, RemoteViews.addView joins the action recording,
+SyncRequest.Builder honest data-carrier.

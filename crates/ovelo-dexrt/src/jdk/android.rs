@@ -3415,7 +3415,7 @@ pub(crate) fn call(
             | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri"
             | "addStableView" | "setViewLayoutWidth" | "setViewLayoutHeight"
             | "removeAllViews" | "setColorInt" | "setViewOutlinePreferredRadius"
-            | "setColorStateList" => {
+            | "setColorStateList" | "addView" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
                     if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
                         let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
@@ -4460,6 +4460,24 @@ pub(crate) fn call(
         task_description_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/provider/Settings$") {
         settings_call(vm, class, name, args)?
+    } else if class == "Landroid/content/SyncRequest$Builder;" {
+        // Pure data carrier: setters configure, build() mints the
+        // request. Scheduled syncs never fire on this host — there is
+        // no sync adapter runtime — but dropping the builder contract
+        // kills setup paths before they can no-op honestly.
+        match name {
+            "<init>" => Some(None),
+            "build" => Some(Some(host(vm, "Landroid/content/SyncRequest;", HostState::Empty))),
+            _ if name.starts_with("set") || name == "syncOnce" || name == "syncPeriodic"
+                || name == "setExtras" || name == "setSyncAdapter" || name == "setExpedited"
+                || name == "setRequiresCharging" || name == "setRequiresDeviceIdle"
+                || name == "setRequiredNetwork" || name == "setDisallowMetered"
+                || name == "setIgnoreSettings" || name == "setIgnoreBackoff"
+                || name == "setManual" || name == "setNoRetry" || name == "setPriority"
+                || name == "setScheduler" || name == "requireDefaultSms" || name == "requireCharging"
+                || name == "requireDeviceIdle" => Some(Some(args[0])),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/LauncherUserInfo;" {
         match name {
             "getUserType" => {
@@ -13335,6 +13353,24 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
                     "setContentTitle" => view::P_NOTIF_TITLE,
                     "setContentText" => view::P_NOTIF_TEXT,
                     _ => view::P_NOTIF_TITLE,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, nh, key, v);
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "setCustomContentView" | "setCustomBigContentView"
+        | "setCustomHeadsUpContentView" => {
+            // API 24+ custom RemoteViews content — record per-slot like
+            // the title/text contract so the notification build carries
+            // it; silent void starved media/notification hybrids.
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let key = match name {
+                    "setCustomContentView" => view::P_NOTIF_CUSTOM_CONTENT,
+                    "setCustomBigContentView" => view::P_NOTIF_CUSTOM_BIG,
+                    _ => view::P_NOTIF_CUSTOM_HU,
                 };
                 if let Some(v) = args.get(1).copied() {
                     pseudo_set(vm, nh, key, v);
