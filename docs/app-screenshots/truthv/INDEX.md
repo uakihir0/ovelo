@@ -182,3 +182,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.mhatta.rakkyo wave239: diff=0.673 ref_cov=0.149 cap_cov=0.409
 - com.blueapps.egyptianwriter wave240: diff=0.632 ref_cov=0.277 cap_cov=0.449
 - com.debojit.wallapp wave241: diff=0.500 ref_cov=0.596 cap_cov=0.646
+- io.github.jeffin_v.apiflow wave242: diff=0.633 ref_cov=0.238 cap_cov=0.453
+- org.blitzortung.android.app wave242: diff=0.122 ref_cov=0.215 cap_cov=0.670
