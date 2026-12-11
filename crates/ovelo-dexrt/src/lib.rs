@@ -9119,6 +9119,27 @@ impl Vm {
             }
             r if r.starts_with('L') => {
                 let desc = r.to_string();
+                if std::env::var_os("OVELO_HOSTWATCH").is_some()
+                    && (desc == "Lcom/sun/jna/ToNativeConverter;"
+                        || desc == "Lcom/sun/jna/TypeMapper;"
+                        || desc == "Lcom/sun/jna/FromNativeConverter;")
+                {
+                    let recv = match args.first() {
+                        Some(V::Ref(h)) if *h != 0 => {
+                            let kind = match self.heap.get(*h) {
+                                Some(Obj::Host { state, .. }) => format!("host/{state:?}"),
+                                Some(Obj::Instance { .. }) => "instance".to_string(),
+                                Some(Obj::Class { .. }) => "classmirror".to_string(),
+                                Some(Obj::Str(_)) => "str".to_string(),
+                                Some(Obj::Array { .. }) => "array".to_string(),
+                                _ => "other/none".to_string(),
+                            };
+                            format!("{} {}", jdk::class_of(self, V::Ref(*h)), kind)
+                        }
+                        other => format!("{other:?}"),
+                    };
+                    eprintln!("[hostwatch] converter-stub from {class}.{name} receiver={recv}");
+                }
                 if std::env::var_os("OVELO_HOSTWATCH").is_some() && desc == "Ljava/lang/Class;" {
                     let recv = match args.first() {
                         Some(V::Ref(h)) if *h != 0 => jdk::class_of(self, V::Ref(*h)),

@@ -900,6 +900,8 @@ impl Heap {
                         Some("EMPTY-Class")
                     } else if desc == "Lcom/sun/jna/ToNativeConverter;" {
                         Some("host-IfConverter")
+                    } else if desc == "Ljava/lang/Object;" && matches!(state, crate::value::HostState::Empty) {
+                        Some("EMPTY-Object")
                     } else {
                         None
                     }
