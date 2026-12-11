@@ -19046,3 +19046,28 @@ cards). NEXT EXACT STEPS: (1) grep the drawable rasterize lane for ripple
 handling (vector.rs/drawable lane); (2) implement content-layer traversal;
 (3) verify on libra + regression-check KeePassDX copy icon still clean.
 Banked; 658 green; pushed; context critical.
+
+## cont.1529 — layer-descent lane landed but libra FAB still dark: obfuscation wall diagnosed
+
+Landed: mine_dex_fill_color now descends RippleDrawable/LayerDrawable
+P_LAYERS into the first non-mask content layer (cycle-guarded depth 4).
+659 lib tests green. Verification probe: FAB STILL bg=None —
+fillmine telemetry decisive: h1892 host RippleDrawable gets fillmine-try
+but getColor/getFillColor nomethod (expected for host) AND NO via-layer
+line — either P_LAYERS never populated for this instance (ctor sig
+mismatch — material may use a different RippleDrawable ctor form or xml
+inflation path) or the content layer itself fails mining. SECOND smoking
+gun: h1814 `com/google/android/material/floatingactionbutton/i$a` — the
+obfuscated MaterialShapeDrawable — fillmine-try but getFillColor/getColor
+NOMETHOD: R8 renamed the methods, so name-based mining can never hit
+them. THE OBFUSCATION WALL: name-based fill mining is structurally blind
+on obfuscated material apps. NEXT EXACT STEPS in order: (1) add fillmine
+telemetry prints for the layer-descent branch outcomes (layers-absent vs
+content-nomethod) — one probe distinguishes; (2) the backgroundTint lane:
+FAB xml carries app:backgroundTint=?attr/colorAccent-family — mining
+P_TINT_COLOR/backgroundTint off the VIEW (not the drawable) is
+obfuscation-proof since attr resolution is resource-driven — check how
+info.bg_color extraction treats backgroundTint today; (3) for the
+ctor-coverage gap, enumerate RippleDrawable init sigs hit in the probe
+log (ctordbg) and cover the material-used form. Banked; 659 green; pushed;
+context critical.
