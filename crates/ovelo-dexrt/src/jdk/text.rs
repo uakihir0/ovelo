@@ -540,6 +540,11 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "getGroupingSeparator" => Some(Some(V::I32(
             dfs_sep(vm, this, 0xFFFD_FF21u64, b',' as i64) as i32,
         ))),
+        // Monetary decimal separator — en-US shares the plain decimal
+        // separator ('.'); AOSP reads it from the same locale data.
+        "getMonetaryDecimalSeparator" => Some(Some(V::I32(
+            dfs_sep(vm, this, 0xFFFD_FF20u64, b'.' as i64) as i32,
+        ))),
         "getPercent" => Some(Some(V::I32(b'%' as i32))),
         "getMinusSign" => Some(Some(V::I32(b'-' as i32))),
         "setPercent" | "setMinusSign" | "setInfinity" | "setNaN" | "setDigit"
