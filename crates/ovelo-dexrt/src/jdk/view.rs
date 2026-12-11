@@ -11856,26 +11856,20 @@ pub(crate) fn call(
             Some(None)
         }
         "scrollTo" => {
-            pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
-            pseudo_set(vm, this, P_SCROLL_Y, V::I32(vint(args.get(2))));
+            let (sx, sy) = clamp_scroller_pos(vm, this, vint(args.get(1)), vint(args.get(2)));
+            pseudo_set(vm, this, P_SCROLL_X, V::I32(sx));
+            pseudo_set(vm, this, P_SCROLL_Y, V::I32(sy));
             bump_invalid_seq(vm, this);
             Some(None)
         }
         "scrollBy" => {
             let dx = vint(args.get(1));
             let dy = vint(args.get(2));
-            pseudo_set(
-                vm,
-                this,
-                P_SCROLL_X,
-                V::I32(pint(vm, this, P_SCROLL_X) + dx),
-            );
-            pseudo_set(
-                vm,
-                this,
-                P_SCROLL_Y,
-                V::I32(pint(vm, this, P_SCROLL_Y) + dy),
-            );
+            let nx = pint(vm, this, P_SCROLL_X) + dx;
+            let ny = pint(vm, this, P_SCROLL_Y) + dy;
+            let (sx, sy) = clamp_scroller_pos(vm, this, nx, ny);
+            pseudo_set(vm, this, P_SCROLL_X, V::I32(sx));
+            pseudo_set(vm, this, P_SCROLL_Y, V::I32(sy));
             bump_invalid_seq(vm, this);
             Some(None)
         }
@@ -24094,6 +24088,64 @@ fn vertical_scroll_range(vm: &mut Vm, h: u32) -> i32 {
         .map(|bottom| bottom + pad_b)
         .unwrap_or(0);
     height.max(content_bottom)
+}
+
+fn horizontal_scroll_range(vm: &mut Vm, h: u32) -> i32 {
+    let width = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT)).max(0);
+    let (_, _, pad_r, _) = view_padding(vm, h);
+    let content_right = children(vm, h)
+        .into_iter()
+        .filter_map(|child| match child {
+            V::Ref(c) if c != 0 && !view_is_gone(vm, c) => Some(pint(vm, c, P_RIGHT)),
+            _ => None,
+        })
+        .max()
+        .map(|right| right + pad_r)
+        .unwrap_or(0);
+    width.max(content_right)
+}
+
+/// AOSP `ScrollView`/`HorizontalScrollView` clamp `scrollTo` positions
+/// into the valid range — a scroller whose content fits the viewport
+/// must never scroll at all. The framework `scrollTo` here is shared
+/// with plain views (which scroll arbitrarily), so the clamp gates on
+/// the receiver extending one of the framework scrollers. Material
+/// Files' breadcrumb surfaced this: it scrolls to the end on every
+/// path change, the content fit the viewport, and the unconditional
+/// scroll shifted the whole strip offscreen (only the tail segment
+/// painted, at the wrong edge).
+fn clamp_scroller_pos(vm: &mut Vm, h: u32, x: i32, y: i32) -> (i32, i32) {
+    let desc = class_of(vm, V::Ref(h));
+    let horizontal = vm.extends_named(&desc, "HorizontalScrollView");
+    let vertical = !horizontal && vm.extends_named(&desc, "ScrollView");
+    if !horizontal && !vertical {
+        return (x, y);
+    }
+    // AOSP `clamp(n, my, child)`: pinned to 0 when the content fits or
+    // the position is negative, pinned to the end past the far edge.
+    fn clamp1(n: i32, viewport: i32, content: i32) -> i32 {
+        if viewport >= content || n < 0 {
+            0
+        } else if viewport + n > content {
+            content - viewport
+        } else {
+            n
+        }
+    }
+    let cx = if horizontal {
+        let viewport = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT)).max(0);
+        clamp1(x, viewport, horizontal_scroll_range(vm, h))
+    } else {
+        x
+    };
+    let cy = {
+        // Both scrollers clamp the vertical axis too — for a horizontal
+        // scroller the content height typically matches the viewport, so
+        // the range collapses to zero just like AOSP's.
+        let viewport = view_height(vm, h);
+        clamp1(y, viewport, vertical_scroll_range(vm, h))
+    };
+    (cx, cy)
 }
 
 fn can_scroll_vertically(vm: &mut Vm, h: u32, direction: i32) -> bool {
