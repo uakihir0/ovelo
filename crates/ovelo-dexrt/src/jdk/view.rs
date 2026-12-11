@@ -26863,15 +26863,13 @@ fn menu_item_show_as(vm: &mut Vm, ih: u32, flags: i32) {
 /// items expand through the same dex state the presenter reads.
 fn menu_item_action_view(vm: &mut Vm, ih: u32, view: V) {
     pseudo_set(vm, ih, P_MENU_ACTION_VIEW, view);
+    // Same R8-obfuscation hazard as menu inflation (cont.1465): resolve
+    // virtually against the receiver's actual hierarchy. The field-write
+    // fallback is also obfuscation-blind (mActionView is renamed in
+    // shipped apps), but harmless when the virtual call resolves.
     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. }))
         && vm
-            .call_exact_direct(
-                ih,
-                "Landroidx/appcompat/view/menu/MenuItemImpl;",
-                "setActionView",
-                "(Landroid/view/View;)Landroid/view/MenuItem;",
-                &[view],
-            )
+            .call_virtual_sig(ih, "setActionView", &["Landroid/view/View;"], &[view])
             .is_err()
     {
         vm.set_object_field(
