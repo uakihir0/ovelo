@@ -699,3 +699,6 @@ bisected instead of rediscovered.
 | `io.coinos.fdroid` | 2026-12-11 | `6a59b186b` | dense 2549 colors (assets/io.coinos.fdroid-wave251-6a59b186b.png) |
 | `at.tomtasche.reader` | 2026-12-11 | `6a59b186b` | dense 1076 colors (assets/at.tomtasche.reader-wave251-6a59b186b.png) |
 | `org.scoutant.rpn` | 2026-12-11 | `6a59b186b` | REGRESSION SUSPECT: best 570 -> 200 (assets/org.scoutant.rpn-wave251-6a59b186b-regressed.png) |
+| `org.moire.opensudoku` | 2026-12-11 | `9fed6b1bd` | dense 8792 colors (assets/org.moire.opensudoku-wave252-9fed6b1bd.png) |
+| `net.stargw.applist` | 2026-12-11 | `9fed6b1bd` | dense 3017 colors (assets/net.stargw.applist-wave252-9fed6b1bd.png) |
+| `com.app.missednotificationsreminder` | 2026-12-11 | `9fed6b1bd` | dense 1020 colors (assets/com.app.missednotificationsreminder-wave252-9fed6b1bd.png) |

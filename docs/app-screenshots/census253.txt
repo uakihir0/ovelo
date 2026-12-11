@@ -1,0 +1,24 @@
+com.anysoftkeyboard.languagepack.arabic 4992
+com.k2040.geojoystick 1751
+com.example.forgottenumbrella.cardboardmuseum 267
+souch.smp 562 wizard-unlocked
+eu.mirkodi.swatchbeatclock 649 wizard-unlocked
+io.github.munzzyy.magpie 217
+org.herrlado.ask.languagepack.czech 4971
+pl.hypeapp.endoscope 471
+app.clauncher 209
+net.ebt.muzei.miyazaki 1806
+app.pachli 184
+com.yassirh.digitalocean 407
+rodrigodavy.com.github.pixelartist 280
+com.webmini.app 722
+pl.kuben.progressapp 540
+name.seguri.android.isphoneencrypted 245
+fr.guillaumevillena.opendnsupdater 271
+com.ciphernotes.twa 211
+com.samebits.beacon.locator 388
+ca.rmen.android.poetassistant 618
+eu.tilk.cdlcplayer 263
+io.github.leonidius20.recorder.lite 253
+org.debian.eugen.headingcalculator 635
+dudeofx.eval 253

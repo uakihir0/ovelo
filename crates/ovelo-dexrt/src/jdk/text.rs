@@ -52,6 +52,7 @@ const P_DF_MAXFRAC: u64 = 0xFFFD_FF11;
 const P_DF_MININT: u64 = 0xFFFD_FF12;
 const P_DF_GROUPING: u64 = 0xFFFD_FF13;
 const P_DFS_SYM: u64 = 0xFFFD_FF14;
+const P_DF_SEP_ALWAYS: u64 = 0xFFFD_FF15;
 const P_DFS_MONTHS: u32 = u32::MAX - 1106;
 const P_DFS_SHORT_MONTHS: u32 = u32::MAX - 1107;
 const P_DFS_WEEKDAYS: u32 = u32::MAX - 1108;
@@ -394,6 +395,12 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
     if !fs.is_empty() {
         out.push(dec);
         out.push_str(&fs);
+    } else if pseudo_get(vm, this, P_DF_SEP_ALWAYS).map(i64v).unwrap_or(0) != 0
+        && pat.contains('.')
+    {
+        // AOSP: with the always-shown flag a pattern carrying a decimal
+        // point emits the separator even for integral values ("1.").
+        out.push(dec);
     }
     if pct {
         out.push('%');
@@ -491,6 +498,15 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             }
             Some(None)
         }
+        "setDecimalSeparatorAlwaysShown" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_SEP_ALWAYS, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "isDecimalSeparatorAlwaysShown" => Some(Some(V::I32(
+            (pseudo_get(vm, this, P_DF_SEP_ALWAYS).map(i64v).unwrap_or(0) != 0) as i32,
+        ))),
         "setGroupingSize" | "setRoundingMode" | "setParseIntegerOnly" | "setParseBigDecimal"
         | "setCurrency" | "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
         | "setNegativeSuffix" | "setMultiplier" => Some(None),
