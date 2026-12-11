@@ -17131,6 +17131,8 @@ for static members never ran/completed. Deep DI-framework semantics, deferred wi
 Net win assessment: annotation reflection service is catalog-wide correct now (mirror member reads,
 annotationType immunity, reflect type hierarchy); benefits dagger/guice/retrofit/moshi apps.
 
+cont.1391 (2026-12-11): OVERFLOW CHAIN RESOLUTION COMPLETE — full vertical slice landed: (1) framework_items gains actionOverflowButtonStyle (0x010102f6, public.xml-verified) → ovelo-internal style handle 0x0103_0f01; (2) that style seeds android:src → ovelo-internal drawable handle 0x0108_0f01 (both handles documented as host-internal: Widget.Material.ActionButton.Overflow and ic_menu_moreoverflow_material are AOSP-internal with no public ids, so no real-id collision is possible); (3) drawable_for_res_pkg_inner intercepts 0x0108_0f01 and rasterizes the EXACT AOSP vector geometry (three radius-2 dots at x=12, y=6/12/18, 24-unit viewport, white fill, 96px SS4 grid) into a BitmapDrawable with resid-stamp. kpfn295: 7× `src=0x1080f01 def_attr=0x7f040021` — the full chain app-attr → TYPE_ATTRIBUTE framework hop → framework style → android:src now resolves end-to-end for every regenerated overflow button. Verified against AOSP themes_material.xml + styles_material.xml + ic_menu_moreoverflow_material.xml. CAUTION kpfn296 screenshot: toolbar right side shows a circular-ish glyph overlapping "ve data" text — needs pixel census: is the ⋮ painting at the right slot, and is the overlap the known title-duplication/orphan lane rather than the overflow. NEXT: pixel-census the overflow slot (far-right toolbar), verify 24dp extent not 96px oversize (xml_intrinsic_size lane does not apply to the synthetic raster — measure may oversize the button), then kicker items 4-6. 645 dexrt green.
+
 
 ## cont.1345 nusic renders material chrome despite Application onCreate failure (evidence 184645bfc)
 Screenshot docs/app-screenshots/info.schnatterer.nusic-2026-12-11-guice-chain-184645bfc.png at 184645bfc:
@@ -17165,3 +17167,95 @@ the divergence is only whether the snackbar is constructed at startup (app-state
 v21->08c, v23->093, v28->098); res.rs wholesale best-bucket selection matches AOSP semantics
 (buckets don't merge — library re-parenting chains are designed around exactly this). No bug.
 New diagnostic: crates/ovelo-cli/examples/arscstyles.rs dumps per-config parent/items/keys.
+
+## cont.5487 — measure-memo integrity fix + notes "duplication" reframe
+
+### Banked fix (PR #818)
+The spec-keyed measure memo cached dims from dex onMeasure passes that
+aborted before setMeasuredDimension — freezing degenerate zeros that
+cyclic spec sequences re-served every other pass. notes' content root
+(h682 LinearLayout) oscillated 360x780 <-> 0,0,0,0 EVERY OTHER FRAME
+(framedbg census 28x/28x) — the diagonal stride-tearing artifact.
+Gated the memo write on P_MEAS_SETDIM: only genuinely completed
+measurements cache. Verified: tearing eliminated with memo ENABLED,
+645+1 tests green. Same PR: onCreatePanelMenu forwarding now clears
+the menu store before re-dispatching creation (platform rebuild
+contract; dex MenuBuilder.clear never executes — unproven as a
+duplication fix, contract-correct hardening).
+
+### The notes "menu duplication" is NOT duplication — reframe
+framedbg census of the action strip (post-fix boot):
+  h1046 ActionMenuView at 165,0,360,56 inside Toolbar h537
+  h2241 ActionMenuItemView 0,14,67,42   (search, 67px wide)
+  h2360 ActionMenuItemView 67,14,195,42 (add, 128px wide)
+Item COUNT is exactly correct — two items adjacent, no overlap, no
+duplicate views. Yet captures show two overlapping generations of
+icon+text offset by ~20-30px. Since the view tree is singular, the
+doubling is RENDER RESIDUE: ink from mid-oscillation frame states
+persists into the presented frame.
+
+### REFRAME OF THE WHOLE TEARING FAMILY (important)
+Oscillation between measure/layout passes is NORMAL — real Android
+runs several passes per frame. The artifact exists because ovelo's
+renderer paints continuously-mutating view state without frame
+consistency: a paint that occurs mid-pass captures half-collapsed
+frames, and ink from stale positions is never erased. The collapse
+events STILL FIRE post-fix (27x, meas=0x0, literal layout(0,0,0,0)
+calls) — yet rendering is clean — proving recovery writes now land
+before paint. THE CORRECT ENDGAME FIX: frame-consistent rendering —
+paint a snapshot of final per-frame state, or erase invalidated
+regions. Investigate the paint/invalidate pipeline next: does ink
+accumulate across frames without clearing?
+
+### Open mechanism question (secondary)
+Who calls layout(0,0,0,0) with literal zeros on h682 27x/boot —
+backtrace: host groupLayout fallback chain (view.rs:17882 ->
+10952 -> "layout" arm) meaning some pass computes child frames
+from meas=0x0 state. Transient zero-measure states still arise;
+they're now invisible but remain a correctness hazard for hit-testing.
+cont.1392 (2026-12-11): intrinsic-size fix landed — synthetic overflow drawable now stamps P_INTRINSIC_W/H=24 so wrap-content measure does not inflate to the 96px SS4 raster extent. kpfn297 screenshot: toolbar layout CHANGED vs kpfn296 — back arrow gone, title ellipsized "Nest…", circular-ish glyph overlapping "ve data" text top-right. Interpretation uncertain: (a) the overflow button now participates in measure and the menuview width lane (cont.1357 item C — menuview measured too narrow, 177px) squeezes everything — the menu lane measure is now the critical path; (b) the circular glyph may be the ⋮ raster painting at small scale or a leftover orphan. NEXT WINDOW: TREEDBG+tvblit census of the final-generation toolbar in one probe: menuview width, overflow button frame (expect ~48dp wide at far right), whether back arrow/nav h2904 still paints, and whether the ⋮ raster blits. The menuview measure lane (uses child measure widths — overflow button now reports 24+padding instead of 96) may need the measure width fix — check host measure of ActionMenuView: AOSP measures menu items with measureSpec AT_MOST and the overflow button gets item width 48dp (minWidth from style — NOT seeded in the ovelo overflow style — consider adding minWidth/padding items from AOSP values if measure comes out degenerate). 645+31 green, all pushed.
+
+cont.1393 (2026-12-11): OVERFLOW ⋮ GLYPH PAINTS — kicker item (3) DONE. Root cause of the final gap: image_drawable's wrap lane stored the raw I32 resid INTO P_BITMAP_SLOT (a scalar where a bitmap was expected) — census showed img=BitmapDrawable nobmp xfer-none. Fixed: raw resids in P_IMAGE now resolve through vector::drawable_for_res_pkg (the established lane) before wrapping. kpfn299 census: OverflowMenuButton img=BitmapDrawable rid0x1080f01 bmp96x96 nzalpha648 xfer96x96 — bitmap attached AND transferring; screenshot shows the three white dots crisp at the far-right toolbar slot (evidence: keepassdx-entry-overflow-glyph-kpfn299.png). REMAINING toolbar defects (all banked lanes): (a) two overlapping menu-item glyphs paint at top-LEFT where the nav back arrow belongs — the orphan/regeneration lane (kicker items 1-2) — those clipboard-ish icons belong to menu items painting at x0; (b) circular glyph + "ve data" text mid-toolbar — the menu item view showing text+icon overlapping, the menuview measure width lane; (c) key glyph still amber+black — kicker item 4 empty Color parse lane. NEXT: item 4 (empty <Color/> parse/fallback) is now the most tractable — StringUtil.toFormattedColorInt crash evidence is live (kpfn282) — NestedEntry xml carries <Color/> empty element, the parse produces an empty string and the dex formatting util crashes, the fallback never engages. Find the Color parse lane in res/xml parsing and make empty elements yield the attr default rather than empty string.
+
+
+## cont.5488 — notes doubling narrowed to intra-draw composition
+
+### Eliminated theories (evidence-backed)
+- NOT view-tree duplication: framedbg census shows exactly TWO
+  ActionMenuItemViews (h2241 search 67px, h2360 add 128px) adjacent
+  inside ONE ActionMenuView h1046 — correct count, correct positions.
+- NOT menu-model duplication: consistent with the correct count.
+- NOT temporal noise: two captures 3s apart in one boot are
+  byte-identical — the doubling is a STABLE deterministic composition.
+- NOT intermediate oscillation frames: item frames oscillate only
+  between correct and 0,0,0,0 — zero states paint nothing, so residue
+  cannot explain offset copies.
+
+### The surviving theory family
+Zoomed geometry: each item renders TWO full generations of icon+text
+offset by ~20px (search) / ~45px (add) — offsets proportional to item
+widths (67/128px), i.e. each copy sits at a different horizontal
+gravity/alignment position of the SAME content. Candidates:
+(a) content drawn once left-aligned and once centered — e.g. host
+    leaf-materialization PLUS dex-canvas recording both painting,
+    with different horizontal positioning logic;
+(b) the dex draw recording itself emits the content twice (appcompat
+    item measure-scrap pass leaking into the recorded ops).
+NEXT PROBE: OVELO_OPSDBG per-view op census — count Text/Bitmap ops in
+one item's capture. First attempt produced ZERO opsdbg lines at all —
+either the boot was flaky or captures serve from cache/empty; retry
+with OVELO_COMPOSE_REDRAW=1 to force uncached captures, verify the
+window appeared, and grep ActionMenuItem. If one capture contains
+both copies -> theory (b); if capture has one copy -> theory (a) and
+the second copy is host-side leaf materialization — then check
+guest.rs compose_view vs the leaf text/icon synthesis overlap for
+TextView-family views.
+
+### Probe infrastructure added this iteration
+- OVELO_COLLAPSEDBG: zero-frame-over-full-frame write detector with
+  backtrace + measured-dims dump (in frame_set). Revealed 27 collapse
+  events/boot on notes' h682 content root, all with meas=0x0 and
+  literal layout(0,0,0,0) args — persisting post-memo-fix but now
+  visually harmless (recovery writes land before paint).
+
+cont.1394 (2026-12-11): empty-Color lane bytecode analysis — toFormattedColorInt disassembled: FIRST op is charAt(0) with NO length guard — an empty input string throws StringIndexOutOfBounds on real Android too, so the throw in ovelo is dex-faithful. Therefore the black-glyph divergence is NOT in the util: it is upstream — either (a) the caller on real Android never passes "" (XmlPullParser nextText() returning null vs empty difference for `<Color/>` self-closed elements — CHECK what ovelo's XmlPullParser nextText returns for self-closed tags vs KXmlParser: real KXmlParser for `<Color/>` at START_TAG: nextText() sees immediate END_TAG, returns "" — hmm — same — BUT the caller may catch the exception type by exact class or superclass — verify the caller's catch: disassemble the entry-xml parsing caller (search invokers of toFormattedColorInt) and check catch type coverage — if the dex catches NumberFormatException|IllegalArgumentException broadly, ovelo's throw escaping means the catch type-matching or try-catch region mapping is broken — a RUNTIME bug family much bigger than icons), or (b) the caller catches Exception broadly and the key glyph blackness comes from a different lane entirely. NEXT WINDOW: disassemble callers of toFormattedColorInt (one androguard scan), map their try-catch regions, then probe TRACE_THROW to see if the throw is caught in-dex or escapes to host. If catches should absorb it but don't, the bug is exception-catch matching — inspect the catch resolution lane. ALSO keep in flight: kicker items 1-2 (presenter removeView trace + dead-generation culling — the two overlapping clipboard glyphs at top-left are the visible symptom), item 5+ evidence items.
