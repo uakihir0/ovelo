@@ -2050,7 +2050,17 @@ pub(crate) fn view_content_image(
                 // the resid only ever lives on the menu item).
                 let fields_of = |fh: u32| -> Vec<V> {
                     match vm.heap.get(fh) {
-                        Some(Obj::Instance { fields, .. }) => fields.values().copied().collect(),
+                        Some(Obj::Instance { fields, .. }) => {
+                            // Deterministic scan order (cont.1449-1451):
+                            // candidate first-hit order must not depend on
+                            // hashbrown's per-process random seeding.
+                            let mut vals: Vec<V> = fields.values().copied().collect();
+                            vals.sort_unstable_by_key(|v| match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            });
+                            vals
+                        }
                         _ => Vec::new(),
                     }
                 };
