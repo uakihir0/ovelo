@@ -29434,7 +29434,19 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             crate::jdk::pseudo_set(vm, frag, P_FRAG_HAS_MENU, V::I32((enabled != 0) as i32));
             Some(None)
         }
-        "setRetainInstance" | "setUserVisibleHint" => Some(None),
+        "setRetainInstance" => Some(None),
+        "setUserVisibleHint" => {
+            let hint = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            crate::jdk::pseudo_set(vm, frag, u32::MAX - 5309, V::I32((hint != 0) as i32));
+            Some(None)
+        }
+        // AOSP defaults the hint to true until setUserVisibleHint flips
+        // it — the deprecated visible-hint contract still gates fragment
+        // menu preparation in legacy apps.
+        "getUserVisibleHint" => Some(Some(match crate::jdk::pseudo_get(vm, frag, u32::MAX - 5309) {
+            Some(V::I32(i)) => V::I32(i),
+            _ => V::I32(1),
+        })),
         "startActivity" | "startActivityForResult" => {
             // Legacy Fragment.startActivity is not a no-op base method:
             // it forwards through the host Context/Activity. Detail
