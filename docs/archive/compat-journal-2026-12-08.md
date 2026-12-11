@@ -21942,3 +21942,28 @@ The full causal chain and its fix:
   DatagramSocket receive returns empty/zeroed buffers. The dexrt
   DatagramSocket path is the next fix target
 - dexrt 640/640+1 green
+
+## cont.898 — UDP leaf fixed: fetcher continuations now resume with real responses, XML parsing starts (2026-12-11)
+
+Two concrete defects in the datagram path, both verified by probe:
+
+- `inet_addr_of` could never extract an address: it read pseudo slots
+  no construction path populates, while getByName objects carry only
+  the hostname string. UDP connect/send silently no-op'd — no query
+  ever reached a server. Now parses numeric literals from the string
+  and falls back to a real lookup for hostnames
+- `receive` dropped every timeout throw: `vm.throw_builtin(...)` return
+  values were discarded inside the poll loop, so a timed-out receive
+  returned "successfully" with a zero-filled buffer — minidns then
+  parsed an all-zeros DNS response (the IdMismatch "Response: 0"
+  symptom). Now propagates SocketTimeoutException/SocketException
+  properly
+
+Post-fix probe state: fetcher continuations resume at response time
+carrying `HttpFetchResult` success objects (4 of 5; the fifth is the
+genuine autoconfig.gmail.com DNS failure), `newPullParser`/`setInput`
+fire — XML parsing of the thunderbird autoconfig response begins.
+minidns itself now times out cleanly on UDP (the paced-receive path
+is slow but correct) and falls back to TCP — a performance refinement,
+not a correctness block: the app's parallel autoconfig strategies no
+longer depend on it.
