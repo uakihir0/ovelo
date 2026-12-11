@@ -132,3 +132,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - net.osmtracker wave198: diff=0.247 ref_cov=0.076 cap_cov=0.376
 - org.asafonov.blockbuster wave198: diff=0.245 ref_cov=0.218 cap_cov=0.417
 - io.github.choganhq.chogan wave199: diff=0.529 ref_cov=0.208 cap_cov=0.405
+- com.bobek.compass wave201: diff=0.607 ref_cov=0.100 cap_cov=0.313
+- com.serwylo.babyphone wave201: diff=0.271 ref_cov=0.400 cap_cov=0.441

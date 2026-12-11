@@ -1,0 +1,24 @@
+com.bobek.compass 606
+com.tjk104.openfndds 249
+de.moekadu.metronome 247
+org.schabi.newpipe 209
+com.serwylo.babyphone 778
+com.simplemobiletools.flashlight 313
+org.andstatus.todoagenda 242 wizard-unlocked
+com.xnotes 110
+biz.binarysolutions.mindfulscale 229
+art.pegasko.yeeemp 183
+com.ktprograms.watertracker 336
+fr.hellpc.mirror 260
+uk.co.yahoo.p1rpp.secondsclock 225
+news.androidtv.launchonboot 296 wizard-unlocked
+es.ideotec.t16fling 223
+com.alexcantini.blockstv 88102
+net.basov.omn.fdroid 104
+com.rtneg.kyuubimask 877 wizard-unlocked
+org.segin.bfinterpreter 222 wizard-unlocked
+io.github.fvasco.pinpoi 227
+org.secuso.privacyfriendlyminesweeper 559 wizard-unlocked
+eu.auct.twitter2nitter 228
+de.t_dankworth.secscanqr 341
+de.kromke.andreas.unpopmusicplayerfree 256

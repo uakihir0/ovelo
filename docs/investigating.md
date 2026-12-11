@@ -16941,3 +16941,11 @@ sanskritbasics crash: NPE `URI.toString` null receiver in onCreate — chain was
 ## cont.1325 truthv state-matching protocol — night-mode measurement validated quantitatively
 
 ns_usbloader reference (F-Droid, dark-mode device) vs ovelo capture: day-mode capture grid_diff 0.613, night-mode (OVELO_NIGHTMODE=1) capture grid_diff **0.146** — the dominant "fidelity gap" was a device-state difference, not a resolution bug. Night resource resolution (night/notnight qualifier selection + DayNight theme chains) is measurably accurate. Protocol consequence: truth comparisons must capture in the reference's uiMode state — most F-Droid references are dark-mode, so truthv captures should default to OVELO_NIGHTMODE=1. Residual structural gap in night capture: bottom buttons render light-gray instead of the dark-themed button surface (white-on-light-gray contrast loss) — button background tint resolution chain in night mode is the next leaf.
+
+## cont.1326 newpipe j$.time unbundled-desugar family — deferred evidence
+
+`iget Lj$/time/ZoneOffset;.c` null receiver inside the host-emulated desugar mirror clinit. The apk does NOT bundle the j$/time implementation classes (0 hits in either dex) — it references j$.time.ZoneOffset expecting canonicalization, which mod.rs handles for METHOD dispatch (Lj$/→Ljava/), but the static-field/clinit surface of the mirror (ZoneOffset.UTC, the field layout `c`) has no dex object layout to bind against. Deferred: needs the desugar-mirror statics modeled, a rare packaging pattern (most desugared apps bundle the library). newpipe is high-value — worth a focused session.
+
+## cont.1327 animator arm guard misassignment FIXED
+
+`setTimeListener`/`start`/`end`/`cancel` were trapped inside the `if class == LayoutTransition` guard — the comment even documented the TimeAnimator listener bean but the guard made it dead for every real animator class. Every Animator/ValueAnimator/ObjectAnimator/TimeAnimator invocation of start/end/cancel/setTimeListener stubbed. Split the guard: LayoutTransition-only bean group vs the shared lifecycle no-op arm.

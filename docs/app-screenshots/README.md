@@ -533,3 +533,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.tuty.fruty.slot` | 2026-12-10 | `c64d48e37` | dense 26615 colors (assets/eu.veldsoft.tuty.fruty.slot-wave200-c64d48e37.png) |
 | `com.hos_dvk.easyphone.full` | 2026-12-10 | `c64d48e37` | dense 25249 colors (assets/com.hos_dvk.easyphone.full-wave200-c64d48e37.png) |
 | `com.gravityplay` | 2026-12-10 | `c64d48e37` | dense 3007 colors (assets/com.gravityplay-wave200-c64d48e37.png) |
+| `com.alexcantini.blockstv` | 2026-12-10 | `6a37130d7` | dense 88102 colors (assets/com.alexcantini.blockstv-wave201-6a37130d7.png) |
+| `com.serwylo.babyphone` | 2026-12-10 | `6a37130d7` | dense 778 colors (assets/com.serwylo.babyphone-wave201-6a37130d7.png) |
+| `com.bobek.compass` | 2026-12-10 | `6a37130d7` | dense 606 colors (assets/com.bobek.compass-wave201-6a37130d7.png) |
