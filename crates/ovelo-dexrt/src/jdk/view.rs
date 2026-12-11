@@ -31698,7 +31698,9 @@ mod tests {
             "()Landroid/graphics/Typeface;",
             &[V::Ref(view)],
         );
-        assert!(matches!(unset, Ok(Some(Some(V::Ref(0))))), "default typeface is null");
+        // AOSP never-null contract (c9afe2745): an unset typeface reads back as
+        // Typeface.DEFAULT, not null.
+        assert!(matches!(unset, Ok(Some(Some(V::Ref(h)))) if h != 0), "default typeface is Typeface.DEFAULT");
         let set = call(
             &mut vm,
             "Landroid/widget/TextView;",
