@@ -17719,3 +17719,11 @@ uncaught gone; trevin.todo canary clean. 647 tests pass. Every programmatic-back
 that reads back or mutates getBackground() is in the blast radius — positive.
 
 
+
+## cont.1367 DroidOSFOSSKeyboardTrackpad regression verdict (1030->256)
+Re-probe renders cleanly: setup-required screen — explanation card + 4 pill buttons
+(ALLOW RESTRICTED SETTINGS / ENABLE ACCESSIBILITY / GRANT SHIZUKU disabled-gray / LAUNCH APP),
+zero uncaught, zero stubs. The app gates its main UI behind system permissions the runtime
+cannot grant; best-1030 was a different wizard-depth state. State divergence, not a code
+regression — wave222 measured pre-fix binary anyway (getThumb/setBackgroundResource landed
+after wave start).
