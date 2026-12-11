@@ -10241,10 +10241,16 @@ impl Vm {
                 if let Some(filter) = METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() {
                     if !filter.is_empty() {
                         if let Ok(ms) = self.method_sig(midx) {
+                            let recv_method = if recv != 0 {
+                                format!("{}.{}", self.dbg_class_of(recv), ms.1)
+                            } else {
+                                String::new()
+                            };
                             if filter.split(',').any(|t| {
                                 !t.is_empty()
                                     && (ms.1.contains(t)
-                                        || format!("{}.{}", ms.0, ms.1).contains(t))
+                                        || format!("{}.{}", ms.0, ms.1).contains(t)
+                                        || recv_method.contains(t))
                             }) {
                                 static MDN: std::sync::atomic::AtomicU32 =
                                     std::sync::atomic::AtomicU32::new(0);
