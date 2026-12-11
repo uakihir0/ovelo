@@ -2303,7 +2303,31 @@ impl GuestUi {
             if vm.view_roots.contains(&h) || popup_roots.contains(&h) {
                 continue;
             }
-            if vm.dbg_view_parent(h) == 0 {
+            // A node the live materialization walk visits is in the
+            // foreground tree even when its P_PARENT back-chain is
+            // incomplete — menu rows reach the window through children
+            // arrays, not back-links (cont.1445 regression kpfn330).
+            if current.contains(&h) {
+                continue;
+            }
+            // Reachability, not mere parentlessness (cont.1445): orphans
+            // inside abandoned subtrees keep their parent links, so walk
+            // the chain — a view that cannot reach any window or popup
+            // root is invisible on Android and must not paint.
+            let mut cur = h;
+            let mut reaches = false;
+            for _ in 0..64 {
+                if vm.view_roots.contains(&cur) || popup_roots.contains(&cur) {
+                    reaches = true;
+                    break;
+                }
+                let p = vm.dbg_view_parent(cur);
+                if p == 0 || p == cur {
+                    break;
+                }
+                cur = p;
+            }
+            if !reaches {
                 pruned.insert(Rc::as_ptr(rc) as usize);
             }
         }
