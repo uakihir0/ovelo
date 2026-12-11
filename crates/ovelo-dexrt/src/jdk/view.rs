@@ -18007,7 +18007,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if total_weight > 0.0 {
             let base_total = axis_total - weighted_total;
             let distributable = (axis_size - axis_pad - base_total).max(0);
-            if crate::dbg_flag("OVELO_MCDBG") {
+            if crate::dbg_flag("OVELO_MCDBG") || crate::dbg_flag("OVELO_WDIST") {
                 eprintln!("[mcdbg] weightdist h{this} axis_total={axis_total} axis_size={axis_size} base_total={base_total} distributable={distributable} total_weight={total_weight} shares={}", shares.len());
                 for c in children(vm, this) {
                     if let V::Ref(ch) = c {

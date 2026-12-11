@@ -21819,3 +21819,23 @@ coroutine execution of saveEvent. events.db still empty.
   children are the same), or use a lighter targeted print instead of full
   mcdbg.
 
+## cont.1608 — two key discoveries: app computes kw=72 correctly; weightdist h57 NEVER runs
+
+- WDIST lightweight probe (new OVELO_WDIST flag, committed): the app's own dex
+  logs `kw = 72` / `kh = 72` — CalculatorKeyLayout correctly computes
+  360/5=72px keys! The rendered 88px stride contradicts the app's own layout
+  math — the positioning discrepancy is downstream of the dex layout writeback
+  (host lane using measured child widths instead of dex positions?) — NEW
+  prime suspect for the keypad column defect.
+- weightdist h57 NEVER prints even in quiet successful runs — the weight-
+  distribution lane does not run for the root LinearLayout at all. Prime
+  hypothesis: measure memoization — the first h57 measure runs before the
+  children's lp weights are readable (total_weight=0 at that instant) and
+  the memoized result is never invalidated afterwards, freezing the
+  zero-distribution forever. Verify: print total_weight unconditionally at
+  the lane entry (not just inside the >0 gate) or clear/invalidate memo and
+  watch it re-run. If confirmed, the fix is either weight-aware memo
+  invalidation or re-reading weights as an invalidation trigger.
+- stall note: mcdbg+accept deterministically truncates — avoid mcdbg for
+  this app; use WDIST.
+
