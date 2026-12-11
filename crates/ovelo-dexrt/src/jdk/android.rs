@@ -6590,6 +6590,52 @@ pub(crate) fn call(
                     _ => V::Ref(0),
                 }))
             }
+            "setValue" => {
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, u32::MAX - 5203, v);
+                }
+                Some(None)
+            }
+            "getValue" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, u32::MAX - 5203).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            // AOSP: entries[findIndexOfValue(getValue())] — the summary
+            // of a list preference shows the human entry for the stored
+            // value, so settings screens render blank summaries without
+            // the join. Index matching is by string equality against the
+            // entryValues array; a missing value or array yields null
+            // exactly like the platform.
+            "getEntry" => {
+                let h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let val = pseudo_get(vm, h, u32::MAX - 5203).and_then(|v| sv(vm, v));
+                let entries = match pseudo_get(vm, h, P_PREF_ENTRIES) {
+                    Some(V::Ref(eh)) => match vm.heap.get(eh) {
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let values = match pseudo_get(vm, h, P_PREF_ENTRY_VALUES) {
+                    Some(V::Ref(vh)) => match vm.heap.get(vh) {
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let idx = val.and_then(|want| {
+                    values.iter().position(|v| {
+                        sv(vm, *v).map(|s| s == want).unwrap_or(false)
+                    })
+                });
+                Some(Some(match idx {
+                    Some(i) if i < entries.len() => entries[i],
+                    _ => V::Ref(0),
+                }))
+            }
             "setKey" => {
                 // The key is the lookup identity for findPreference —
                 // it must not share a slot with title/summary text.
