@@ -2019,10 +2019,21 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let p = ps(vm, args);
             let text_arg = arg(args, 1);
             let is_char_arr = sig.contains("[C");
-            // Locate the (x, y) floats: after an optional (start, end)
-            // int pair on bounded overloads.
+            // Locate the (x, y) floats. drawTextRun overloads carry a
+            // four-int (index, count, contextIndex, contextCount) prefix —
+            // every drawTextRun sig is `IIIIFF`, so the floats sit at
+            // (6, 7), not the bounded-drawText (4, 5) — previously the
+            // context ints were read as coordinates, scattering every
+            // Layout-driven text run to noise positions (cont.1565).
+            let is_run = name == "drawTextRun";
             let bounded = sig.contains("IIFF") || is_char_arr;
-            let (xi, yi) = if bounded { (4, 5) } else { (2, 3) };
+            let (xi, yi) = if is_run {
+                (6, 7)
+            } else if bounded {
+                (4, 5)
+            } else {
+                (2, 3)
+            };
             let full = match text_arg {
                 V::Ref(h) if matches!(vm.heap.get(h), Some(Obj::Array { .. })) => {
                     match vm.heap.get(h) {
@@ -2039,6 +2050,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 let st = i32v(arg(args, 2)).max(0) as usize;
                 let en = i32v(arg(args, 3)).max(0) as usize;
                 full.chars().skip(st).take(en.saturating_sub(st)).collect()
+            } else if is_char_arr {
+                // char[] overloads pass (index, count), not (start, end) —
+                // slice the array window instead of replaying the whole
+                // backing buffer (cont.1565).
+                let idx = i32v(arg(args, 2)).max(0) as usize;
+                let cnt = i32v(arg(args, 3)).max(0) as usize;
+                full.chars().skip(idx).take(cnt).collect()
             } else {
                 full
             };
