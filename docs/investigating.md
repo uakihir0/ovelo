@@ -22541,6 +22541,24 @@ color; uncontested minor visual defect, not yet investigated.
   paint-path truncation itself matches AOSP so do not "fix" max_lines
   handling until the newline origin is resolved.
 
+## cont.1641 — RPN DISPLAY FIXED END-TO-END: maxLines=1 implies the single-line transformation
+
+- COMPLETE CAUSE CHAIN: the app's display text is "\n0." by design (the
+  newline is the empty upper stack line — digit taps evolve it to
+  "\n0.551" confirming the string lane is correct and app-intended). The
+  extraction yields max_lines=Some(1) and single_line=false, so the raw
+  two-line layout truncated to the EMPTY first line and nothing painted.
+  AOSP behavior: a maxLines==1 TextView applies the single-line
+  transformation (newlines -> spaces) exactly like singleLine — ovelo only
+  applied it for singleLine. FIX: singleline_transformed now keyed on
+  `single_line || max_lines == Some(1)` at both the measure and paint
+  sites. VERIFIED END-TO-END: digit taps 5,5,1 render "0.551"
+  bottom-right in the display exactly as a calculator should
+  (docs/evidence/rpn-display-digits-cont1641.png). Cross-app: every
+  maxLines=1 TextView with embedded newlines. RPN visual residuals are
+  hereby CLOSED; remaining rpn cosmetic: none known — keypad renders,
+  display renders, dialog renders/dismisses.
+
 ## cont.1638 — anki census: intro renders production-quality but GET STARTED is inert — fragment-result/permission hypotheses
 
 First large-app census target (com.ichi2.anki). Boot chain works:
@@ -22802,3 +22820,49 @@ landed; reprobe on the fixed binary renders content with zero uncaught.
 solar.orrery.android (1034 -> 271): reprobe at 2835 colors, far above
 the historical best — cold-boot marginality, no code regression. The
 15s probe window remains lossy for heavy apps (cont.1466).
+
+## cont.1642 — libra FAB circle-shape investigation state
+
+- corner_radius extraction lane mapped (view.rs view_corner_radius): gate
+  passes for FloatingActionButton; the shapeAppearance chain resolves
+  style -> shapeAppearance ref -> cornerSize (fraction 0.5 = circle/-1).
+  material FABs default to a circle shapeAppearance — with the material
+  library fallback resolution landed in cont.1534-1567 the chain SHOULD
+  resolve, but the rendered FAB shape was never re-verified after those
+  lanes landed. NEXT (cheap, one probe): run libra, capture, inspect the
+  FAB shape pixels — if still rectangular, print the extraction inputs for
+  the FAB (which chain link misses: style resolution / shapeAppearance
+  item / cornerSize type) with a targeted WDIST-style eprintln.
+
+## cont.1643 — libra FAB renders TEAL but SQUARE — circle-shape residual confirmed
+
+- Fresh probe (docs/evidence/libra-fab-square-cont1643.png): the app renders
+  correctly overall (Decisions title, gear, empty state) and the FAB is now
+  solid teal with correct + icon — color resolution fully working. Shape
+  residual confirmed: rectangular with tiny rounding, not the material
+  circle. The corner_radius chain misses — either themed_widget_style_in
+  does not resolve the FAB style through the material fallback, or the
+  material FAB style's shapeAppearance item lookup fails (material FABs
+  use shapeAppearanceOverlay en square circle theming — in the material
+  library the FAB style references shapeAppearanceSmallComponent or an
+  overlay with cornerSize 50%). NEXT: trace the extraction inputs for the
+  FAB class — print style id resolution + shapeAppearance/cornerSize item
+  lookups; then either extend the style resolution or mine the
+  cornerSize from the overlay style. NOTE the extraction only reads
+  shapeAppearance, not shapeAppearanceOverlay — material FAB actually
+  encodes the circle in the OVERLAY in newer material versions — check
+  the libra arsc offline for which one carries cornerSize.
+
+## cont.1644 — FAB circle location confirmed: ShapeAppearanceOverlay lane missing
+
+- libra arscan: `style/ShapeAppearanceOverlay.MaterialComponents.
+  FloatingActionButton [0x7f1201af]` exists — material FABs encode the
+  circle in shapeAppearanceOverlay, which view_corner_radius NEVER reads
+  (it only mines the shapeAppearance item). FIX (small): extend
+  view_corner_radius to fall back to the style's shapeAppearanceOverlay
+  item (attr 0x7f0403b0-family — resolve via res.attr_id_named(
+  "shapeAppearanceOverlay")) and mine cornerSize from THAT style when the
+  primary chain yields nothing. Failing-first test: FAB-class view with a
+  style carrying only the overlay must produce radius -1. Verify with the
+  libra probe — the FAB should render as a circle.
+

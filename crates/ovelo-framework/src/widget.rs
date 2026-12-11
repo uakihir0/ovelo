@@ -577,7 +577,7 @@ impl TextView {
 
     fn measure_text(&self, max_w: Option<i32>) -> Size {
         let single_line = self.single_line;
-        let transformed = singleline_transformed(self.shown_text(), single_line);
+        let transformed = singleline_transformed(self.shown_text(), single_line || self.max_lines == Some(1));
         let shown = transformed.as_ref();
         let box_w = if self.checked.is_some() {
             28 + if shown.is_empty() { 0 } else { 8 }
@@ -861,7 +861,7 @@ impl Drawable for TextView {
         }
         }
         let single_line = self.single_line;
-        let transformed = singleline_transformed(self.shown_text(), single_line);
+        let transformed = singleline_transformed(self.shown_text(), single_line || self.max_lines == Some(1));
         let shown = transformed.as_ref();
         // AOSP compound-drawable contract: the text starts after the
         // left compound icon plus the drawable padding. Safe now that
