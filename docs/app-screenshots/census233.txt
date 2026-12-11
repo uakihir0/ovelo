@@ -1,0 +1,24 @@
+org.eukalyptus.liquidrechner 108
+ca.farrelltonsolar.classic 1018
+amirz.rootless.nexuslauncher 105
+duress.keyboard 105
+com.hobbyone.HashDroid 228
+com.pixelpen.whereitwent.stable 0
+com.llamacorp.equate 255
+org.ligi.passandroid 444
+org.fossify.gallery 2883
+de.kromke.andreas.opus1musicplayer 350
+com.smartfind.app 1079
+com.oryanmat.trellowidget 222
+de.monocles.mail 237 wizard-unlocked
+org.primftpd 251
+com.example.forgottenumbrella.cardboardmuseum 229
+net.daverix.urlforward 610
+com.fsck.k9 724 wizard-unlocked
+com.vauth.salty 116
+com.dosse.clock31 0
+com.tistory.deque.previewmaker 331
+com.anysoftkeyboard.languagepack.romanian 644
+cc.calliope.mini 109
+com.deepanjanxyz.notepad 734
+com.etb.filemanager 623

@@ -10544,6 +10544,14 @@ impl Vm {
                         }
                     }
                 }
+                if crate::dbg_flag("OVELO_ANNDBG") {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "daoClass" {
+                            eprintln!("[anndbg] daoClass resolved code_off={:#x} class={}",
+                                rl.em.code_off, self.type_desc_of(rl.class_idx).unwrap_or_else(|_| "?".into()));
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_RSLVHIT") {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "dispatch" {
