@@ -18786,3 +18786,16 @@ PopupWindow.setTouchInterceptor joins the popup listener beans.
 
 Unfiltered variant of the same no-provider query — same honest empty
 list as getProviders.
+
+## cont.1518 — rows NEVER enter the dex tree: host-materialization lane confirmed
+
+Decisive scan across ALL 8 TREEDBG frames of pctd.log: zero rows ever
+appear under h1013 — adapter rows are entirely host-materialized (guest.rs
+adapter_row lane ~2847), never dex views. W7 REFUTED. The white card IS
+the host row realization compositing white — either the row host view
+family getting a white fill in the widget materialization (widget.rs) or
+the row's host container defaulting opaque-white. NEXT EXACT STEP: read the
+adapter_row host materialization lane end-to-end (guest.rs:2847 region +
+widget.rs row creation) and find where unbg-ed rows acquire white; the fix
+should make unbg-ed rows transparent so the dark list bg composites
+through. Banked; 653 green; pushed; context critical.
