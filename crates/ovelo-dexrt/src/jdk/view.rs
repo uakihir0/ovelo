@@ -7663,6 +7663,20 @@ pub(crate) fn call(
                 None => stub_ctx(vm),
             }))
         }
+        // AOSP ArrayAdapter.getContext answers the constructor's context —
+        // non-null for any real adapter. Dex subclasses inherit it, so the
+        // receiver class here is the dex adapter type, never a view/inflater
+        // (devinettes RiddleAdapter, 36 hits in one wave). The constructor
+        // already records P_ARRAYADAPTER_CONTEXT; older/bare adapters fall
+        // back to the generic context pseudo then a stub.
+        "getContext" if is_adapter_notify_desc(vm, class) => {
+            Some(Some(match pseudo_get(vm, this, P_ARRAYADAPTER_CONTEXT)
+                .or_else(|| pseudo_get(vm, this, P_CONTEXT))
+            {
+                Some(v) => v,
+                None => stub_ctx(vm),
+            }))
+        }
         "setFactory" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
                 pseudo_set(vm, this, u32::MAX - 980, v);
