@@ -15320,6 +15320,9 @@ impl Vm {
                     let want = self
                         .type_desc_of(gi(ins.idx.unwrap_or(0)))
                         .unwrap_or_else(|_| "?".to_string());
+                    if std::env::var_os("OVELO_CASTDBG").is_some() {
+                        eprintln!("[castdbg] FAIL h{h} have={have} want={want}");
+                    }
                     return Err(self.throw_builtin(
                         "Ljava/lang/ClassCastException;",
                         &format!("check-cast {have} -> {want}"),

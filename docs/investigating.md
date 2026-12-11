@@ -23283,3 +23283,29 @@ and zero host drives; aegis still boots clean post-#878; fossify
 contacts list→detail regression passes; 668+1 tests green (the
 pseudo-slot uniqueness test caught a P_DIALOG_PANEL collision during
 development — exactly what it exists for).
+
+## cont.1661 — pie cast: instanceof theory DEAD, backing lanes exonerated; control-flow divergence is the suspect
+
+- Full read of the collection backing lanes (mod.rs list_mut/
+  list_snapshot/backing_handle): per-handle backing minted lazily and
+  pseudo-keyed on the instance — NO sharing/key-confusion bug; the
+  List(Collection) copy constructor and add/addAll honor source
+  snapshots correctly. Lane exonerated.
+- instanceof false-positive theory is DEAD: check-cast failure path
+  evaluates is_instance → assignable(o0, u1) = false correctly, and the
+  SAME predicate backs instanceof — so no filter could have passed the
+  o0 object either. CONCLUSION: the o0 object genuinely enters the
+  menu list because ovelo's execution diverges in the CONTROL FLOW that
+  decides what fills menus on the first run (no cache): compileMenus/
+  getPrimaryMenu populate from a source that should be empty or
+  filtered. The constructor anatomy is now exact: o0(ComponentName,
+  String, Drawable) is the app-icon type (426 u1 / 378 o0 constructions
+  per run — both legitimate); u1(ComponentName, int) is the menu entry.
+- NEXT probes, ranked: (a) METHDBG the getPrimaryMenu/getSecondaryMenu
+  chain — filter is impossible on obfuscated names, so instrument
+  host-side: OVELO_ITERDBG-style add-watch on w1-typed receivers
+  printing the added value's class + caller frame — one probe pinpoints
+  the exact insertion site; (b) alternative: upstream pie v76 source
+  (the installed version — master has moved on) via jsdelivr tag pin,
+  then map obfuscated names through the dex string table.
+
