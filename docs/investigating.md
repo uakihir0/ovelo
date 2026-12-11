@@ -23167,3 +23167,30 @@ a one-command check.
   gfx.rs is the most probable shared root and deserves a dedicated
   investigation session.
 
+## cont.1659 — pie cast cascade: corrected facts + getUserForSerialNumber landed
+
+- CORRECTION to cont.1655/1654: the pie6 "zero exceptions after cache
+  clear" reading was a TIMING ARTIFACT (probe killed before the chain
+  ran). A fully-reset clean run (pieA) still throws the same
+  ClassCastException deterministically: the chain is the MENU-STORE
+  path — j0.run → q0.b(Context,Map) → g0.m(Context,String,List) →
+  x0.r(String,List) → w1.d()+0042 — `check-cast Lo0; -> Lu1;` while
+  SERIALIZING the menus, so menu files are never written and
+  `handler.post(updateApps)` never fires → isIndexing stuck → Loading…
+  forever. compileMenus itself does NOT throw on clean runs — the
+  wrong-type objects are inside the menu lists it built. From upstream:
+  menus hold CanvasPieMenu items while newApps values are AppIcon — the
+  item-type separation upstream relies on correct type behavior for
+  obfuscated classes u1(super Object)/o0(super r0); which lane mints
+  u1 instances at all is the next question — needs a dex-level method
+  scan of u1 constructors/factories (offline parse script exists; extend
+  it to method refs). Also verify instanceof results inside the menu
+  build with a METHDBG probe filtered on the menu chain.
+- LANDED regardless: UserManager.getUserForSerialNumber (inverse of the
+  existing serial mapping; owner user for serial 10, null otherwise) —
+  it was a hard stub on the indexing critical path.
+- DEBUG INFRA note for next time: clearing app_cache.db alone is NOT a
+  clean reset — the menu/hidden files live in files/; and single 25s
+  probes can finish before the indexing chain — always cross-check
+  throw counts against whether the chain even ran.
+
