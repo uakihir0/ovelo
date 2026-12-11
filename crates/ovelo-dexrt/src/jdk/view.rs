@@ -17539,7 +17539,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         });
         if crate::dbg_flag("OVELO_MCDBG") {
             let cd = class_of(vm, V::Ref(this));
-            if cd.contains("Button") || cd.contains("ActionMenu") {
+            if cd.contains("Button") || cd.contains("ActionMenu") || cd.contains("TextView") {
                 let img_desc = match pseudo_get(vm, this, P_IMAGE) {
                     Some(V::Ref(rh)) if rh != 0 => class_of(vm, V::Ref(rh)),
                     Some(v) => format!("{v:?}"),
@@ -17723,11 +17723,18 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 }
             }
         }
+        let resolved_w = resolve_size(desired_w, pw, true);
+        if crate::dbg_flag("OVELO_MCDBG") {
+            let cd2 = class_of(vm, V::Ref(this));
+            if cd2.contains("TextView") {
+                eprintln!("[mcdbg] resolve h{this} pw={pw:#x} desired_w={desired_w} -> {resolved_w}");
+            }
+        }
         pseudo_set(
             vm,
             this,
             P_MEAS_W,
-            V::I32(resolve_size(desired_w, pw, true)),
+            V::I32(resolved_w),
         );
         pseudo_set(
             vm,

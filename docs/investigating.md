@@ -20758,3 +20758,126 @@ through call_virtual_rt for dex instances — the failure would then be in
 resolution of THIS class's equals, not in the map layer. Bisect of the
 wave248-256 lane window remains the decisive but expensive step;
 deferred behind leaf pipeline.
+
+## cont.1572 — RPN h86: leaf lane DOES run; the spec sequence is the anomaly
+
+Probe corrections and hard data: (1) the leaf-measure print DOES fire
+for h86 — text_empty=false, intrinsic=None — so the fallback lane runs;
+the wrong-lane hypothesis is dead. (2) speccomp shows h86's parent is
+LinearLayout h72 (not the HSV directly) and lp_w=-1 MATCH_PARENT — the
+display is match_parent, not wrap! Two passes visible: an early pass
+with pw=0x0 (UNSPECIFIED-0 parent) → ws=0x0, and a later pass with
+pw=EXACTLY-360 lp_w=-1 → ws=EXACTLY-360. Under the final EXACTLY-360
+spec, resolve_size MUST yield measured width 360 — yet the frame is 8.
+Therefore one of: (a) a subsequent measure pass under ws=0x0 runs LAST
+and overwrites P_MEAS_W — in that pass desired collapses to padding-8
+(the zero available width kills the text estimation — CHECK: does the
+estimation fold desired against the spec width even under UNSPECIFIED?
+the wrap-fold logic uses avail=spec-size — under UNSPECIFIED-0 avail=0
+could zero the text width — read that exact math in the leaf lane);
+(b) the layout pass ignores P_MEAS_W — unlikely given other views lay
+out correctly. NEXT EXACT STEP: read the leaf lane's final resolve_size
+application (view.rs near 17560-17640 continued) — verify what avail is
+under UNSPECIFIED-0 and whether a late zero-spec pass is the last write
+(print P_MEAS_W per pass for h86 in the same mcdbg lane). The ordering
+question — why a zero-spec pass would run after the exact pass — is the
+core of the defect. Banked; 667 green; pushed; context exhausted.
+
+## cont.1573 — RPN final analysis: measure-pass ordering race is the core
+
+Leaf-lane math read end-to-end: under the final EXACTLY-360 match_parent
+spec, measured width MUST be 360 regardless of desired — yet the frame
+is 8. And even under the early UNSPECIFIED-0 pass, desired = real_w +
+pad_w where pad_w≈8 and real_w small-but-nonzero. The only consistent
+reading: the dex LAYOUT pass consumed the measurements of the EARLY
+zero-spec pass (width ≈ padding-dominated ≈8) and the later exact-pass
+remeasure never re-laid-out the view — a measure-pass ordering/settling
+race in the same family as the nav-slot race fixed in cont.1457. The
+fix direction: when a view is remeasured under a changed spec after
+layout, the dex layout pass must re-run (or the frame must track the
+latest P_MEAS). Concrete next steps: (1) confirm ordering — print
+P_MEAS_W + spec per pass for h86 with pass counter, verify the last
+measure is EXACTLY-360 while the frame stays 8 (one probe, decisive);
+(2) find where dex layout consumes P_MEAS (view.rs layout driver —
+view_set_frame callers) and gate re-layout on measure generation, or
+suppress the premature zero-spec measure for match_parent children
+(AOSP: a match_parent child in a zero-unspecified pass is remeasured
+once the parent size is known — the second pass EXISTS here but its
+result never reaches the frame). Secondary note: estimated_text_width
+depends on ts extraction — verify ts for h86 as a side-check. Banked;
+667 green; pushed; context exhausted — resume at probe (1).
+
+## cont.1574 — RPN DECISIVE: measure exonerated entirely — the 8px comes from layout/host-frame publish
+
+Full measure sequence for h86: pw=0x0→40, EXACTLY-40→40, EXACTLY-360
+→360 (correct!), and finally AT_MOST-360→40. NO pass ever produced 8 —
+yet the frame is (0,0,8,629). Measure is fully exonerated: the width-8
+originates in frame assignment, not measurement. Prime suspect now
+pinpointed: the host-frame publish-back lane (guest.rs:2566 area —
+when !view_dex_layout_done the host-measured rect is published into dex
+frames via view_set_frame): the host compositor's own measure of the
+scroll content collapses the display to padding-width and that host
+rect overwrites the dex layout. The AT_MOST-360 final pass is ALSO
+anomalous for a match_parent child (AOSP child_measure_spec gives
+EXACTLY — suggests a weight/scroll lane bypassing the table) but even
+it yields 40 not 8, so it is not the frame-width source. NEXT EXACT
+PROBE: trace view_set_frame writers for h86 — print handle+frame at
+each writer (one-line print in view_set_frame gated to a target handle
+env var) — one run shows whether the 8 arrives via host publish-back or
+dex layout; the fix then either corrects the host scroll-content
+measure or gates the publish-back when dex layout DID run. Banked; 667
+green; pushed; context exhausted — resume at this probe.
+
+## cont.1575 — RPN: frame writers identified — host publish-back is the sole width-8 source
+
+FRAMETRACE probe: view_set_frame for h86 fires exactly twice, both times
+already 0,0,8,629 — never any other width. Only three callers exist:
+lib.rs:5940 (root-level) and guest.rs:2568/2742 — BOTH the host
+publish-back lanes. There is NO dex-layout-driver caller of
+view_set_frame, so the dex layout never writes the display's frame
+through this path: **the host compositor measures the display at
+s.w=8 and the publish-back lane writes that host rect into the dex
+frame** — defect fully localized to the HOST-side measure of this
+TextView inside the scroll content. The dex measure is correct
+(40/360) but irrelevant — the host measure governs the frame. Why the
+host measures 8: the host TextView measure estimation — either the
+text never syncs into the host view (host text empty → padding-only
+width ≈8) or the host scroll-content measure lane collapses it.
+NEXT EXACT PROBE: the host TextView measure lane (widget.rs
+measure for the TextView variant) — print text len + measured for
+the host view at the publish moment (or check text sync: does the
+pump copy P_TEXT into the host view's text field? grep the sync
+lane — if text sync is missing for bridged/materialized views in
+scroll content, THAT is the one-lane fix, cross-app for every
+scroll-hosted TextView). Banked; 667 green; pushed; context
+exhausted — resume here.
+
+## cont.1576 — RPN root-cause candidate complete: self-seeding publish race
+
+Text sync verified present and thorough (update_dex_view copies
+text/size/color per pass). So the host measure should have "0.00" —
+yet publishes width 8. The remaining mechanism, and the code comments
+already describe its shape: the publish-back lane writes the host
+rect into the dex frame when !view_dex_layout_done, and once written
+"the dex layout driver preserves it as if it were parent-computed".
+If the first publish happens BEFORE the text sync lands (ordering
+within early passes: measure runs on a not-yet-texted host view —
+empty text measures padding-only ≈8 — publishes 8 — and the dex
+layout then treats 8 as authoritative forever), the defect is a
+self-seeding race, same family as the bg flapping: a transient early
+value becomes permanent through a preservation invariant. TWO fix
+directions, both general: (a) re-publish when the host measure
+CHANGES — the lane currently fires per pass already (both callers are
+in the pump), so the real question becomes why later wider measures
+do not overwrite — check the lane's gate: `!view_dex_layout_done` —
+once the dex layout driver consumes the published frame it may mark
+layout-done, closing the gate forever after one bad write — THE fix:
+the gate should also open when the host measured size changed or when
+the dex frame was host-published in the first place (a host-published
+frame must never close the gate); (b) ordering: sync text before first
+measure — fragile, (a) is correct. NEXT EXACT STEP: read the gate and
+the layout-done setter interaction (jdk::view::dex_layout_done and
+its writers); the fix is likely a few lines in the publish condition.
+Regression: unit-testable once written — a published-then-remeasured
+view must converge to the later measure. Banked; 667 green; pushed;
+context exhausted — resume directly at the gate read.
