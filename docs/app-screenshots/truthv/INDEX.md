@@ -147,3 +147,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.debojitsantra.backlogtracker wave214: diff=0.276 ref_cov=0.688 cap_cov=0.490
 - dev.steamy.bitcointicker wave214: diff=0.419 ref_cov=0.423 cap_cov=0.233
 - com.imi.smartedge.sidebar.panel wave216: diff=0.433 ref_cov=0.245 cap_cov=0.331
+- com.kolloware.hypezigapp wave217: diff=0.429 ref_cov=0.342 cap_cov=0.384
+- com.uli.bokyfivavahana2 wave218: diff=0.286 ref_cov=0.513 cap_cov=0.611

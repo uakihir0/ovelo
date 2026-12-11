@@ -1,0 +1,24 @@
+org.dyndns.warenix.web2pdf 222
+org.thosp.yourlocalweather 1199
+aah.mozart.usagedirectplus 416
+com.uli.bokyfivavahana2 1359
+com.github.gianlucanitti.expreval 224
+org.fossify.keyboard 319
+acr.browser.lightning 198
+com.drejo.androidvideoplayer.fdroid 239
+exe.bbllw8.anemo 105
+com.kunzisoft.keyboard.switcher 1054 wizard-unlocked
+com.appmindlab.nano 966 wizard-unlocked
+com.digitalfishfun.openshift 219
+m.co.rh.id.a_news_provider 247
+rocks.poopjournal.metadataremover 261
+opencontacts.open.com.opencontacts 233 wizard-unlocked
+com.willbsp.habits 387
+com.trianguloy.numericriddlegenerator 210
+com.anysoftkeyboard.languagepack.hebrew 227
+io.github.leonidius20.recorder.lite 134
+nl.asymmetrics.droidshows 221
+com.codedead.deadhash 246
+de.k3b.android.geo2articlesmap 229
+org.materialos.icons 446
+eu.roggstar.luigithehunter.batterycalibrate 566

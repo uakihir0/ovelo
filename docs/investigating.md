@@ -17583,3 +17583,28 @@ cont.1420 (2026-12-11): mChildFragmentManager census (kpfn311) — all 7 constru
 cont.1421 (2026-12-11): FULL ROOT-CAUSE CHAIN DECODED. Evidence chain (kpfn309 TRACE_THROW census + bytecode): performAttach+0023 NPE ← attachController+003f ← getChildNonConfig+0000 NPE. Bytecode: attachController assigns mNonConfig LAST (+0042 child path / +0054 host-ViewModelStore path / +005e fallback); for child managers it first reads `mParent.mFragmentManager` (+003c) and calls `parentManager.getChildNonConfig(child)` which at +0000 reads the PARENT MANAGER's OWN mNonConfig and +0002 invokes on it — so a child manager's attach requires the parent manager's attachController to have COMPLETED. Recursive bootstrapping up to the activity-level manager, whose mParent==null path goes through +0046 instance-of ViewModelStoreOwner → +004c getViewModelStore → +0050 FragmentManagerViewModel.getInstance. THE ROOT: kpfn309 throw census shows ViewModelProvider.<init> throwing 2×/run + SavedStateHandlesProvider.performRestore 2× — if the ACTIVITY manager's attachController dies inside FragmentManagerViewModel.getInstance/ViewModelProvider, the root manager never gets mNonConfig and EVERY child manager cascades: their attachController throws in getChildNonConfig → their mNonConfig stays null → noteStateNotSaved NPEs ×12 — EXACTLY the observed census. This also explains kpfn312: all noteStateNotSaved-receiving managers WERE attachController-receivers — attach STARTS for all of them but ABORTS mid-body before the mNonConfig iput (the kpfn310 iput census only counts COMPLETED assignments). NEXT: decode why ViewModelProvider.<init> throws — pull its bytecode + the exact throw pc/type from a TRACE_THROW probe; suspects: ViewModelStore host lane, the factory NewInstanceFactory reflection, or SavedStateHandle machinery. Also note performDetach count is ZERO — the re-creation theory dead; initState 0 — no restoration; the whole cascade is one root failure in the activity-level attach. All banked, pushed, 646+31 green.
 
 cont.1422 (2026-12-11): ROOT-CAUSE FIXED — the entire fragment lifecycle cascade was ONE field-descriptor bug. Evidence chain: kpfn313 chronological interleave showed every performAttach immediately triggering the child manager's attachController, and the getChildNonConfig NPE happening BEFORE its first iget — the receiver (`mParent.mFragmentManager`) was null. The host static-fragment wiring lane (jdk/view.rs:13230-13256) writes mFragmentManager/mHost keyed by the CONCRETE Impl types ("Landroidx/fragment/app/FragmentManagerImpl;" etc.) while the dex declares them against the ABSTRACT types (verified via androguard: Fragment.mFragmentManager is `Landroidx/fragment/app/FragmentManager;`, mHost is `Landroidx/fragment/app/FragmentHostCallback;`) — field_keys_named exact-matched on (name,type) and resolved ZERO keys, so every write silently dropped. THE FIX: field_keys_named now falls back to name-only matching when the exact type match is empty (lib.rs, with regression test field_keys_named_falls_back_to_name_when_type_misses — 647 dexrt tests green). VERIFICATION kpfn314: noteStateNotSaved NPEs 12→0, getChildNonConfig throws→0, attachController throws→0; screenshot shows transformative visual healing — white-circle artifacts GONE, eye/copy icons correctly positioned in credential rows, green pencil FAB rendering, Username/Password rows laying out properly (docs/evidence/keepassdx-entry-fragment-fieldfix-kpfn314.png). Remaining visible defects: "Save data" title duplication in toolbar, overflow glyph position review. Follow-up lanes: (1) audit ALL other host write lanes for the same Impl-vs-abstract mismatch pattern — the fallback covers them now but the census is worth one pass; (2) re-evaluate the frameless-node/frame-propagation theory — fragments now complete their lifecycles so frames may propagate correctly on their own; re-run the framedbg correlation; (3) the backfill_manager_nonconfig compensating heuristic may now be partially obsolete — evaluate for deletion per the kicker's item 6. All banked, pushed, 647+1 green.
+||||||| 44d30c50
+
+
+## cont.1354 wave217 regression suspects — verdicts
+mhgendatabase (1382->277): first appearance in any wave since the 1xx series — the crash
+(obfuscated c/c$f$a null static receiver) can't be attributed to this window's changes;
+recorded as unverifiable suspect. upgradeall (532->0): silent 100%-cpu spin during startup
+before ANY lifecycle callback — never reaches dispatch; reproduces consistently. Cannot be
+the ChmGet fast-path removal (that change only restores dex bodies); spin family suspect
+recorded for bisection when a cheap window appears.
+
+## cont.1355 KeyEvent.keyCodeFromString + MotionEvent.axisFromString lookup tables
+AOSP-exact symbolic lookup with optional KEYCODE_/AXIS_ prefix stripping — settings and
+keybinding preference parsers (16+12 hits in waves 21x) resolve user remaps through these.
+crazyfliecontrol2 verifies: zero stub hits, zero crashes. Also landed: getSelectedItemId
+(AOSP INVALID_ROW_ID contract). upgradeall regression-suspect verdict: 100%-cpu startup spin
+reproduces with ALL fast-paths disabled — pre-existing interpreter-family issue, not this
+window's changes (bisection deferred as expensive; tracked in census).
+
+## cont.1356 TextView movement-method bean roundtrip
+setMovementMethod was in the shared no-op absorption list and getMovementMethod unresolved —
+LinkMovementMethod users (clickable spans) couldn't round-trip their own state. Now stored
+per-view (exact object returned). yacguide verifies clean. Skip-notes: MenuItem.setIconTintList
+and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hits).
+
