@@ -2368,7 +2368,19 @@ impl GuestUi {
                         rect: (l + pl, t + pt, r + pl, b + pt),
                     })
                 }
-                None => Box::new(SharedView(orc)),
+                // A frameless overlay root has nowhere legitimate to
+                // draw — Android positions every shown popup. Compositing
+                // it unpositioned dropped scratch menu hierarchies at the
+                // window origin (cont.1362-1363: the (0,20) ghost item —
+                // the presenter measure-scrap menuview composites as a
+                // frameless overlay after appcompat propagation tags the
+                // toolbar internals as popup roots).
+                None => {
+                    if viewdbg() {
+                        eprintln!("[viewdbg] overlay root h{overlay_root} frameless — skipped");
+                    }
+                    continue;
+                }
             };
             overlays.push(view);
         }
@@ -2781,6 +2793,20 @@ impl GuestUi {
             if viewdbg() {
                 let why = if !info.visible { "own" } else { "ancestor" };
                 eprintln!("[viewdbg] skip-invisible {} h{h} why={why} alpha={}", info.desc, info.alpha);
+            }
+            return None;
+        }
+        // Presenter scratch menu items never receive a dex frame in any
+        // pass — materializing them inserts a host-measured bare widget
+        // that paints its icon at the parent origin (cont.1362-1363: the
+        // (0,20) ghost measured 24x56 vs the pinned Nx28 of real items;
+        // the child-loop variant of this cull checked the PARENT's desc
+        // and never matched). Real action items always end up framed, so
+        // an unframed item view is scratch by construction. Frame arrival
+        // is per-pass, so the instance materializes normally once framed.
+        if info.frame.is_none() && info.desc.contains("ActionMenuItemView") {
+            if viewdbg() {
+                eprintln!("[viewdbg] skip-scratch-amiv h{h}");
             }
             return None;
         }
