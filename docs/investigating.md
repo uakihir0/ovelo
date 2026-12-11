@@ -18656,3 +18656,24 @@ verified strict improvements (pcinpact resolution evidence cont.1507-1508,
 bisect exoneration cont.1510, KeePassDX ground truth cont.1511). 653 lib
 tests green. Remaining flag-family audit: compensating heuristics mentioned
 in kicker item 6 are the older guess-lanes — census next session.
+
+## cont.1515 — white band解剖: 最初のリスト行が白カード + teal ストリップ
+
+Pixel scan (pcp1.png, x=200 column): y62-128 pure white (255,255,255),
+y128-140 teal band (6,67,88)→(11,71,91) — pcinpact brand blue — then dark
+(38,50,54) from y146 down. INTERPRETATION: the white band IS the first
+list row painting as a white card (inverse-tint family on the row item bg)
+with the teal strip being the row's category/accent element (correctly
+colored!). Rows further down: the dark at y>=146 suggests either correct
+dark rows or bare list bg — rows do NOT appear in the final TREEDBG dex
+tree under h1013 (adapter rows either materialize host-side only or
+populate after the dump) — NEXT EXACT STEPS: (1) census whether ListView
+adapter rows ever enter the dex tree (TREEDBG late-frame diff) or are
+host-materialized via the adapter lane — grep the adapter/row
+materialization lane in guest.rs for how row bg is decided; (2) the row
+root layout in pcinpact resources — check its bg attr offline
+(list_item layout family) and whether it is a ?attr reference the host
+lane fails to resolve; (3) the white is NOT the window showing through
+(proven: rows paint white opaque). FIX DIRECTION depending on (1): if
+host-materialized, the row bg resolution must run the same resolve_ta_id
+chain as xml-inflated views. Banked at context-critical; 653 green; pushed.
