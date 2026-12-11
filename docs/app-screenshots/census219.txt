@@ -1,0 +1,17 @@
+free.rm.skytube.legacy.oss 75597
+org.herrlado.ask.languagepack.lithuanian 252 wizard-unlocked
+com.tacticmaster 511
+com.nickspatties.timeclock 253
+de.markusfisch.android.binaryeye 378
+com.torrents_csv_android 303
+com.theskillapp.skillapp 373
+starcom.snd 1944
+io.github.rickymohk.opendefault 132
+com.danilkinkin.buckwheat 107
+app.murinelauncher 105
+org.ligi.ipfsdroid 231
+com.pcinpact 350 wizard-unlocked
+org.andstatus.app 115
+com.anysoftkeyboard.languagepack.serbian_oss 1096 wizard-unlocked
+pl.hypeapp.endoscope 358
+com.anysoftkeyboard.languagepack.icelandic 538

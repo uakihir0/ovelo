@@ -17601,3 +17601,7 @@ setMovementMethod was in the shared no-op absorption list and getMovementMethod 
 LinkMovementMethod users (clickable spans) couldn't round-trip their own state. Now stored
 per-view (exact object returned). yacguide verifies clean. Skip-notes: MenuItem.setIconTintList
 and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hits).
+
+## cont.1357 recorder.lite regression-suspect verdict — navigation lane, not this window
+The 538->134 degradation is a NavHostFragment null receiver in onCreate — androidx
+Navigation/fragment-lifecycle lane territory, uncontaminated by this window's leaf fixes.
