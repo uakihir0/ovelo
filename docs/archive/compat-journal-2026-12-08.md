@@ -22547,3 +22547,27 @@ attach path depends on mis-executes silently. This leaf plausibly generalizes
 to every fragment-based app with viewbinding wiring. NEXT: trace the
 assignment of the fragment manager field (androidx FragmentStateManager
 attach path) — find where the attach chain diverges from real Android.
+
+## cont.938 — fragment-manager leaf deepened: the paradox and the unifying-root candidate (2026-12-11)
+
+Ground-truth reading of androidx FragmentStateManager.attach(): the fragment's
+performAttach (which the census confirms RAN for SetupCollectionFragment) is
+invoked from attach() AFTER `mFragment.mHost = mFragment.mFragmentManager
+.getHost()` — so mFragmentManager was demonstrably NON-NULL during attach,
+yet null when the vbpd delegate reads it in onViewCreated. Therefore either
+(a) something nulls the field between attach and onViewCreated (a spurious
+detach/unwind — consistent with the sibling exceptions `FragmentManager has
+not been attached to a host` in performStart/performResume, which indicate
+the manager/host-controller attachment is itself broken and the machinery
+partially unwinds), or (b) the activity-side FragmentHostCallback/controller
+chain is defective from the start and attach() itself died mid-way in a path
+that still reached performAttach. Field-level instrumentation will decide
+directly — POST-GATES PROBE: `OVELO_TRACE_FIELD` on the fragment's manager
+field to log every write (assignment, and crucially any null-write) plus
+every throw in the attach window. UNIFYING-ROOT CANDIDATE: tasks.org's edit
+screen is very likely a BottomSheetDialogFragment-driven compose host — if
+the fragment lifecycle unwinds spuriously, its dismiss animation state machine
+loses continuation exactly the way cont.932-933 observe. Both flagship leaves
+may share the fragment-machinery root. Also: the bottom-sheet freeze and the
+AnkiDroid wiring leaf are the same family — dex-internal machinery depending
+on lifecycle ordering that some host-interop seam disturbs.
