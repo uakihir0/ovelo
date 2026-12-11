@@ -15337,6 +15337,19 @@ impl Vm {
                     V::Ref(h) => h != 0 && self.is_instance(h, gi(ins.idx.unwrap_or(0))),
                     v => self.scalar_is_instance(v, gi(ins.idx.unwrap_or(0))),
                 };
+                if std::env::var_os("OVELO_IODBG").is_some() {
+                    if let V::Ref(h) = r(1)? {
+                        if h != 0 {
+                            let want = self
+                                .type_desc_of(gi(ins.idx.unwrap_or(0)))
+                                .unwrap_or_else(|_| "?".into());
+                            eprintln!(
+                                "[iodbg] h{h} {} instanceof {want} = {res}",
+                                self.dbg_class_of(h)
+                            );
+                        }
+                    }
+                }
                 set!(regs[0], V::I32(res as i32));
             }
             0x21 => {

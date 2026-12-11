@@ -23320,3 +23320,30 @@ stubs in the log at all: this is either legitimate heavy computation
 (rule-database compilation at startup) or a coroutine wait-loop burning
 budget. Distinct from the executor getQueue family (already fixed);
 needs a hot-instruction histogram to discriminate spin vs real work.
+
+## cont.1662 — pie cast: bytecode-verified facts + the remaining control-flow question
+
+- DECISIVE facts now established: (1) the failing instruction at
+  w1.d()+0042 is genuinely `check-cast v6, Lu1;` — no type-resolution
+  bug (raw dex decode, typeidx 300=Lu1 verified). (2) LISTWATCH shows
+  the menu list (single w1 instance) is populated by exactly 8 add
+  calls, ALL o0 app-icon objects, first-added h1180 being the exact
+  handle that later fails the cast. (3) IODBG shows the app never uses
+  instanceof on the o0/u1 pair — the type separation is pure
+  construction-site control flow. (4) constructor anatomy: o0 =
+  (ComponentName, String label, Drawable icon) the app-icon type;
+  u1 = (ComponentName, int flags) the menu-entry type.
+- REMAINING QUESTION, now precisely framed: which dex control-flow
+  branch decides between constructing u1 vs adding raw o0 into the
+  menu list — candidate inputs: menu-cache contents, prefs state,
+  pinned-shortcut injection. Since the same adds happen on a clean
+  run, the divergence is upstream of serialization, in the menu
+  POPULATION loop. NEXT: LISTWATCH already pinpoints the adds; extend
+  it one frame — capture the caller method by printing the current
+  dex frame's method at add time (the vm has the frame stack; add it
+  to the listwatch line) — one probe names the exact population method,
+  then the branch inputs can be traced with targeted field watches.
+- Debug instrumentation landed this segment (all env-gated, off by
+  default): OVELO_CASTDBG (cast-failure handle+types), OVELO_LISTWATCH
+  (dex-instance list add watch), OVELO_IODBG (instanceof verdicts).
+
