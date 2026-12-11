@@ -196,3 +196,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.cinocinorob.gruzzolo wave255: diff=0.318 ref_cov=0.662 cap_cov=0.722
 - io.github.patrickric.connectfourstudio wave255: diff=0.400 ref_cov=0.558 cap_cov=0.699
 - app.vger.voyager wave256: diff=0.419 ref_cov=0.693 cap_cov=0.704
+- com.babytouchlock wave257: diff=0.614 ref_cov=0.167 cap_cov=0.465

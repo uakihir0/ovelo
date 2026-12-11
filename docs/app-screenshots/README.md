@@ -715,3 +715,6 @@ bisected instead of rediscovered.
 | `org.ligi.materialteatimer` | 2026-12-11 | `9877961ea` | dense 36508 colors (assets/org.ligi.materialteatimer-wave256-9877961ea.png) |
 | `com.jacquesb.planetario_a` | 2026-12-11 | `9877961ea` | dense 16562 colors (assets/com.jacquesb.planetario_a-wave256-9877961ea.png) |
 | `org.woheller69.arity` | 2026-12-11 | `9877961ea` | REGRESSION SUSPECT: best 1205 -> 267 (assets/org.woheller69.arity-wave256-9877961ea-regressed.png) |
+| `dev.alexjyong.babbypaint` | 2026-12-11 | `1e93b44fa` | dense 1968 colors (assets/dev.alexjyong.babbypaint-wave257-1e93b44fa.png) |
+| `com.quaap.phonefonefun` | 2026-12-11 | `1e93b44fa` | dense 1694 colors (assets/com.quaap.phonefonefun-wave257-1e93b44fa.png) |
+| `com.babytouchlock` | 2026-12-11 | `1e93b44fa` | dense 1524 colors (assets/com.babytouchlock-wave257-1e93b44fa.png) |

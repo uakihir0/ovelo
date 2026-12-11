@@ -19623,6 +19623,33 @@ updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
 mode the text should resolve dark-on-light and become visible even with
 the background defect — a clean discriminator for chain (b).
 
+## cont.1548 — 2048 board grid collapse root cause: programmatic MarginLayoutParams.setMarginStart/End were silent no-ops — FIXED
+
+The cont.1544 board-rendering observation refined decisively once tree
+evidence landed: the empty cells were never missing — EVERY cell of
+each row stacked at x=0 (treedbg: four row-0 Elements all at frame
+(0,10,72,82), row-1 all at (0,92,72,164)) while vertical positions
+advanced correctly (y = 10, 92, 174 — exact 82px spacing). The
+vertical/horizontal split indicted the margin machinery: GameActivity
+positions cells with `lp.setMarginStart(abstand + j*(size+abstand))`
+(a METHOD call) but `lp.topMargin = ...` (a direct FIELD write). The
+field write lands in the dex object and lp_margins_of reads it; the
+method call dispatched to no builtin arm at all — framework class,
+absent from the app dex, unimplemented — a silent no-op. Absolute
+`setMargins` had a full arm (pseudo + canon-field writes) and
+XML-inflated marginStart resolves through the resolveLayoutDirection
+fold, but the programmatic relative setters fell through the gap.
+
+Fix: setMarginStart/setMarginEnd arms write the relative pseudo
+(P_MSTART/P_MEND), fold immediately into the absolute canon margin
+(left/right — exact under the always-LTR host direction), and propagate
+into the dex object fields so every reader (lp_margins_of,
+getMarginStart, animation position readbacks) sees consistent state.
+Validation: the 4x4 board renders with correct spacing in both
+dimensions, empty cells visible in the dark theme, numbered tiles in
+correct distinct cells. Regression surface is strictly additive — the
+setters were no-ops before, nothing could depend on the absence.
+XML-inflation paths unchanged. 661+1 tests green.
 ## cont.1544 — 2048 swipe input validated end-to-end (gameplay responds, merge scores); board empty-cell rendering defect exposed
 
 The last untested input-harness command closed: `swipe x1 y1 x2 y2`
@@ -19800,7 +19827,6 @@ the HSV xml attrs for fillViewport; if present, implement/verify the
 fillViewport measure lane (child measured EXACTLY viewport width when
 fillViewport+match_parent) — that single lane likely resolves the whole
 RPN display geometry. Banked; 661 green; pushed; context critical.
-||||||| eb41f690d
 
 ## cont.1439 leaf batch — Matrix.setRotateEulerM / dialog list beans / SQLiteQueryBuilder
 
@@ -19817,6 +19843,32 @@ RPN display geometry. Banked; 661 green; pushed; context critical.
   SELECT [DISTINCT] cols FROM mTables with WHERE/GROUP BY/HAVING/ORDER
   BY/LIMIT per AOSP. Verified on de.retujo.bierverkostung: stubs gone,
   reaches dispatch.
+
+## cont.1440 arity regression CONFIRMED — behavioral, needs bisection
+
+Archive evidence: the logs245-247 arity probe shows ZERO ln failures and
+a DIFFERENT, LATER crash (`does not have a NavController` — the
+navigation lane family) — meaning Calculator.<clinit> and the evaluator
+bootstrap SUCCEEDED back then and the app advanced much further. The
+ln-undefined clinit failure is therefore a genuine regression introduced
+in the wave248-256 window. arity's dex references androidx/startup, so
+the cont.1433 startup-chain fix is inside the suspect window alongside
+lane interpreter merges — however the failure mode (evaluator symbol
+table incomplete) has no obvious causal path from initialization-context
+correctness; a clinit-ordering or interpreter-semantics lane change is at
+least as plausible. Proper bisection deferred — the failure is
+deterministic and reproduces in seconds, so bisection is cheap when
+bandwidth allows. NOTE the old log also shows the app is multidex
+(`[I/MultiDex] Installing application`).
+
+## cont.1441 Writer base-class receiver routing
+
+46 hits/wave for `Ljava/io/Writer;.append` — the canonical base-class
+receiver shape from AGENTS.md: guest bytecode invokes inherited methods
+through the DECLARED type, and the router only covered PrintWriter/
+PrintStream families. The sink machinery (print_call's write/append)
+already drives the general writer shapes — routed the base Writer class
+to it. Verified on town.robin.toadua: 46 -> 0, uncaught zero.
 
 ## cont.1546 — fillViewport refuted for RPN; narrow-width may be app-faithful
 
