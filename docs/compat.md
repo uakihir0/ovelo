@@ -166,7 +166,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Buses (billthefarmer) | `org.billthefarmer.buses` | 🟢 | Live OpenStreetMap tiles and map chrome render correctly. |
 | Scope (billthefarmer) | `org.billthefarmer.scope` | 🟢 | Oscilloscope graticule and controls render; waveform input is silent because AudioRecord capture is unimplemented. |
 | Print (billthefarmer) | `org.billthefarmer.print` | 🟢 | Formatted help text renders correctly. |
-| RPN Calculator | `com.ath0.rpn` | 🟢 | First-run license dialog renders and dismisses correctly; keypad rows stack and the display paints after acceptance (cont.1603). Residual: keypad/display vertical ordering overlap, narrow display box |
+| RPN Calculator | `com.ath0.rpn` | 🟢 | First-run license dialog renders and dismisses correctly; keypad stacks in a proper bottom grid and the display paints after acceptance (cont.1610). Residual: display renders as a narrow left-edge strip (measure-correction reverts before layout — cont.1618) |
 | Signal Generator | `org.billthefarmer.siggen` | 🟡 | Controls draw, but proportions remain wrong with oversized knob and overlapping labels. |
 | Hayago | `com.biotstoiq.hayago` | 🟢 | Dual timer digits and control strip render; minor middle-row overlap remains. |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu art and Play button render. |
