@@ -12791,6 +12791,63 @@ impl Vm {
         (cg, out)
     }
 
+    /// Per-field annotation set — the field half of the annotations
+    /// directory, keyed by dex-local field index exactly like the method
+    /// table. ormlite's entity scan (`field.getAnnotation(DatabaseField)`)
+    /// is the canonical consumer (manman, cont.1391).
+    pub(crate) fn field_annotation_items(
+        &self,
+        fidx: GIdx,
+    ) -> (GIdx, Vec<ovelo_dex::AnnotationItem>) {
+        let fallback = (0, Vec::new());
+        let fidx = self.canon_field(fidx);
+        let owner_type = {
+            let Some(d) = self.dex_of(fidx) else {
+                return fallback;
+            };
+            let Ok(f) = d.field(gl(fidx)) else {
+                return fallback;
+            };
+            gx(gd(fidx), f.class_idx as u32)
+        };
+        let Some((cg, def)) = self.def_loc_of(owner_type) else {
+            return fallback;
+        };
+        let Some(d) = self.dex_of(cg) else {
+            return fallback;
+        };
+        let Ok(dir) = d.annotations_directory(def) else {
+            return (cg, Vec::new());
+        };
+        let items = dir
+            .field_annotations
+            .iter()
+            .find(|(fi, _)| *fi == gl(fidx))
+            .and_then(|(_, off)| d.annotation_set(*off).ok())
+            .unwrap_or_default();
+        (cg, items)
+    }
+
+    /// `Field.getAnnotation(Class)`: the declared annotation whose type
+    /// descriptor matches, minted through the same mirror path as the
+    /// method/class variants.
+    pub(crate) fn field_annotation(&mut self, fidx: GIdx, annot_desc: &str) -> V {
+        let (cg, items) = self.field_annotation_items(fidx);
+        for it in &items {
+            if self
+                .dex_of(cg)
+                .and_then(|d| d.type_descriptor(it.type_idx).ok())
+                .as_deref()
+                == Some(annot_desc)
+            {
+                return self
+                    .annotation_mirror(cg, it.type_idx, &it.elements)
+                    .unwrap_or(V::Ref(0));
+            }
+        }
+        V::Ref(0)
+    }
+
     /// `Method.getAnnotation(Class)`: the declared annotation whose
     /// type descriptor matches, minted on demand.
     pub(crate) fn method_annotation(&mut self, midx: GIdx, annot_desc: &str) -> V {
@@ -12952,9 +13009,27 @@ impl Vm {
             {
                 continue;
             }
+            // DEX spec: the AnnotationDefault class annotation carries a
+            // single `value` element holding a NESTED VALUE_ANNOTATION
+            // whose elements are the (method-name, default) pairs. The
+            // flat scan below is kept for dexen that inline elements
+            // directly — ormlite's `daoClass` default (void.class) only
+            // exists inside the nest, and missing it made every ormlite
+            // table config wrong (manman, cont.1391).
             for (ni, ev) in &it.elements {
                 if self.dex_of(cg).and_then(|d| d.string(*ni).ok()).as_deref() == Some(name) {
                     return self.encoded_to_v(cg, ev);
+                }
+                if self.dex_of(cg).and_then(|d| d.string(*ni).ok()).as_deref() == Some("value") {
+                    if let ovelo_dex::EncodedValue::Annotation { elements, .. } = ev {
+                        for (ni2, ev2) in elements {
+                            if self.dex_of(cg).and_then(|d| d.string(*ni2).ok()).as_deref()
+                                == Some(name)
+                            {
+                                return self.encoded_to_v(cg, ev2);
+                            }
+                        }
+                    }
                 }
             }
         }

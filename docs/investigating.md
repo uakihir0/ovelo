@@ -18237,3 +18237,34 @@ cont.1471 (2026-12-12): sweep extended — tinyweatherforecastgermany onboarding
 cont.1472 (2026-12-12): BISECT-FLAG AUDIT RESULT — no dead weight worth removal: COMPOSE_REDRIVE/INTEROP_REDRIVE/PAGERDRIVE/MEAS_RATE are default-ON escape hatches for the measure/redrive lanes (useful for future bisection), VECFORCEHOST/NOCORPUS are investigation toggles, the rest are env-gated print instrumentation with negligible cost. Item (5) of the queue resolved as audited-and-kept; the genuinely obsolete bisect flags were already removed in earlier segments. NEXT: tint_argb census probe for the key-glyph lane — note kpreg3 shows the key glyph MISSING inside the orange circle (not black) — need to determine whether the glyph ever paints in current builds (variance vs regression): run OVELO_TINTCENSUS=1 + TREEDBG kplean and census the key-image node extraction.
 cont.1473 (2026-12-12): BLACK-KEY-GLYPH ROOT CAUSE NARROWED TO EXTRACTION — treedbg census of the key ImageView (h16834057, frame 164,68-196,100): bg=fb8c00 shape Drawable (the orange circle) + img=BitmapDrawable 32x32 with census opaque246/1024 nzalpha336 white0 dom#000000x246 — the extracted bitmap IS the key shape but in UNTINTED BLACK. So the tint lane never reaches this BitmapDrawable's extraction. Two mysteries remain: (1) why the correct tint never applies — the key vector is tinted by the dex through tint-list lanes that this BitmapDrawable extraction path does not consult (the bitmap was materialized from the vector BEFORE/without the tint — likely the vector-to-bitmap bake lane at gfx.rs:2292 region, which TINTCENSUS shows NEVER fires: the bake is happening through a different lane entirely — census which lane produces bmp32x32#a4e733040: grep treedbg for the bitmap id across dumps and correlate with vecinflate/vecdbg lines); (2) why the black key is invisible in the render even though 336 nonzero-alpha pixels exist — composite/alpha lane suspicion, OR it actually paints but the dominant-black is so dark it reads as part of the shadow — NO: orange bg, black would contrast. Check whether the bitmap paints AT ALL by pixel-sampling the circle interior in kpreg3/4 (crop analysis shows pure orange interior — so the img is NOT painting despite being attached: the paint lane for bg+img combination on ImageView may drop the img when bg is a shape drawable — compare kpfin1 where the WHOLE key was orange and no circle: in kpfin1 the img bitmap itself must have been the orange-tinted key and the bg shape never painted! So variance: whether bg or img paints is itself nondeterministic/fragile — the two lanes race). NEXT EXACT: (a) census the imgdraw/host-blit lines for h16834057's host widget in an IMGDRAW probe — does the img blit fire? (b) trace the tint-list binding for the key vector in the dex (ImageView setImageTintList lane) and check whether the extraction-time tint lookup covers BitmapDrawable (vs VectorDrawable-only coverage). 647+32 green; all committed.
 cont.1474 (2026-12-12): DECISIVE — the key bitmap NEVER blits: zero 32x32 blits in an entire IMGDRAW kplean run, despite the live ImageView (h16834057 in treedbg probe) carrying img=BitmapDrawable 32x32. So the empty orange circle is because the img paint lane never fires for this widget — NOT a compositing/positioning issue. The blits that do fire near (168,88) are 24x24 measured=48x48 menu-lane icons (h27069/h27088 low handles), unrelated. NEXT EXACT: trace the paint lane decision for a plain AppCompatImageView with text=None img=BitmapDrawable — grep the imgdraw/tvblit emission site conditions in guest.rs/widget.rs: which gate suppresses the blit (candidates: the icon_only gate over-firing now that the AMIV suppression emits text=Some("") — WAIT: the empty-string suppression change landed in the same era! If the blit gate is text-empty => image-only lane and something in that lane skips BitmapDrawable-vs-VectorDrawable, the regression window matches kpfin1(correct)->kpreg3(broken). CHECK FIRST: git log the era boundary and test whether reverting JUST the suppression-to-empty-string restores the key blit — cheap decisive experiment. Alternative gate candidate: measured=48x48 vs frame 32x32 mismatch means the blit uses desired-size not frame — the key widget may fail a size gate). This is the hottest lead in the tint/paint family — the orange-key in kpfin1 proves the lane CAN work.
+
+## cont.1392 — nested AnnotationDefault + field-level annotations (ormlite bootstrap completes)
+
+Two follow-on gaps in the annotation chain, both verified on manman:
+
+1. `annotation_default_element` scanned the AnnotationDefault class
+   annotation FLAT, but the dex spec nests the (method-name, default)
+   pairs inside a single `value` element holding a VALUE_ANNOTATION.
+   ormlite's `daoClass` default (void.class) only exists in the nest.
+   Descend into the nest; flat scan kept for degenerate dexen.
+2. Field-level annotation reading did not exist at all —
+   `field.getAnnotation(DatabaseField)` always answered null because
+   only method/class annotation items were implemented. Added
+   `field_annotation_items`/`field_annotation` reading the directory's
+   field table, and the reflection getAnnotation arm now falls to the
+   field index (P_DATA) when the receiver isn't a method mirror.
+
+Result: manman's application onCreate completes end-to-end — ormlite
+extracts table configs, scans entity fields, builds DAOs. The window
+renders ("Man Man" title). Remaining throws are downstream UI leaves
+(SearchView findViewById null in the search fragment, CoordinatorLayout
+behavior chain) — different families. 647 tests pass.
+
+Evidence detail: pre-fix the chain died in `DaoManager.createDao` with
+"Could not find public constructor with ConnectionSource and optional
+Class parameters" — because `daoClass()`'s stubbed null made ormlite
+skip BaseDaoImpl substitution, and the empty-Class stub shell (minted
+for class-valued returns) has no constructors. Post-fix the failure
+moved to `BaseDaoImpl.initialize`: "No fields have a DatabaseField
+annotation" — the field-annotation gap — and after the field fix the
+application bootstrap completes.

@@ -642,3 +642,7 @@ bisected instead of rediscovered.
 | `com.maze_squirrel` | 2026-12-11 | `fbe0e04fc` | dense 6824 colors (assets/com.maze_squirrel-wave232-fbe0e04fc.png) |
 | `com.anysoftkeyboard.languagepack.hindi` | 2026-12-11 | `fbe0e04fc` | dense 1094 colors (assets/com.anysoftkeyboard.languagepack.hindi-wave232-fbe0e04fc.png) |
 | `com.akylas.enforcedoze` | 2026-12-11 | `fbe0e04fc` | dense 618 colors (assets/com.akylas.enforcedoze-wave232-fbe0e04fc.png) |
+| `org.fossify.gallery` | 2026-12-11 | `97cc2dda7` | dense 2883 colors (assets/org.fossify.gallery-wave233-97cc2dda7.png) |
+| `com.smartfind.app` | 2026-12-11 | `97cc2dda7` | dense 1079 colors (assets/com.smartfind.app-wave233-97cc2dda7.png) |
+| `ca.farrelltonsolar.classic` | 2026-12-11 | `97cc2dda7` | dense 1018 colors (assets/ca.farrelltonsolar.classic-wave233-97cc2dda7.png) |
+| `org.ligi.passandroid` | 2026-12-11 | `97cc2dda7` | REGRESSION SUSPECT: best 1602 -> 444 (assets/org.ligi.passandroid-wave233-97cc2dda7-regressed.png) |
