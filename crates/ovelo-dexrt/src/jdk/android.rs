@@ -27750,9 +27750,13 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getView" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW).unwrap_or(V::Ref(0)),
         )),
-        "getActivity" => Some(Some(
-            crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0)),
-        )),
+        "getActivity" => {
+            let out = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] getActivity frag h{} -> {:?}", frag, out);
+            }
+            Some(Some(out))
+        }
         "getContext" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0)),
         )),
