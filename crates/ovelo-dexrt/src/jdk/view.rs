@@ -166,6 +166,9 @@ const P_PICKER_VIEW: u32 = u32::MAX - 839;
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5070;
 /// DialogInterface.OnDismissListener carried from builder to dialog.
 const P_DIALOG_DISMISS_LISTENER: u32 = u32::MAX - 5160;
+const P_DIALOG_ITEMS: u32 = u32::MAX - 5162;
+const P_DIALOG_ITEMS_LISTENER: u32 = u32::MAX - 5163;
+const P_DIALOG_CHECKED: u32 = u32::MAX - 5164;
 pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 5046;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 5018;
@@ -27926,6 +27929,24 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             );
             Some(Some(V::Ref(this)))
         }
+        // List-dialog configuration — AOSP setters are pure builders:
+        // they store the items/checked state/listener for create() to
+        // transfer onto the alert panel. Recording is the contract;
+        // the panel side reads the same keys when it materializes.
+        "setItems" | "setAdapter" => {
+            pseudo_set(vm, this, P_DIALOG_ITEMS, args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, this, P_DIALOG_ITEMS_LISTENER, args.get(2).copied().unwrap_or(V::Ref(0)));
+            Some(Some(V::Ref(this)))
+        }
+        "setSingleChoiceItems" | "setMultiChoiceItems" => {
+            // These overloads carry the checked item/state in arg2 and
+            // the click listener in arg3 — the slots are disjoint from
+            // the plain-items shape, so the keys never conflate.
+            pseudo_set(vm, this, P_DIALOG_ITEMS, args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, this, P_DIALOG_CHECKED, args.get(2).copied().unwrap_or(V::I32(-1)));
+            pseudo_set(vm, this, P_DIALOG_ITEMS_LISTENER, args.get(3).copied().unwrap_or(V::Ref(0)));
+            Some(Some(V::Ref(this)))
+        }
         "setNegativeButton" => {
             pseudo_set(
                 vm,
@@ -27992,6 +28013,9 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                 P_DIALOG_MESSAGE,
                 P_DIALOG_CANCELABLE,
                 P_DIALOG_DISMISS_LISTENER,
+                P_DIALOG_ITEMS,
+                P_DIALOG_ITEMS_LISTENER,
+                P_DIALOG_CHECKED,
                 P_IMAGE,
             ] {
                 if let Some(v) = pseudo_get(vm, this, key) {
