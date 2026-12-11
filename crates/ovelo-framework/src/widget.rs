@@ -199,7 +199,7 @@ impl Drawable for View {
         if std::env::var_os("OVELO_IMGDRAW").is_some() {
             static N2: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             if N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
-                eprintln!("[imgdraw] leaf-draw enter at={},{} measured={}x{} image={} vis={} pad={:?}", self.left, self.top, self.measured.w, self.measured.h, self.image.is_some(), self.visibility, self.padding);
+                eprintln!("[imgdraw] leaf-draw enter at={},{} measured={}x{} image={} vis={} pad={:?} alpha={} bg={:?}", self.left, self.top, self.measured.w, self.measured.h, self.image.is_some(), self.visibility, self.padding, self.alpha, self.background);
             }
         }
         c.multiply_alpha(self.alpha);

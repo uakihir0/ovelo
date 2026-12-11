@@ -19705,6 +19705,41 @@ architecture lane but for shape/tint rather than selector content.
 Reproduce: boot org.fossify.calendar, tap (316,736), inspect the
 all-day row under the description divider.
 
+## cont.1551 — MyMaterialSwitch corruption anatomy at op level: track fill rasterizes solid white; text never enters either lane
+
+DRAWDBG/OPSDBG probe of the fossify event form (cont.1550 target)
+settles the corruption anatomy precisely. The switch view (h52793,
+284x32 match_parent) records exactly 6 ops — 4 Bitmap + 2 other,
+texts=0. The bitmap stream on its canvas:
+
+```
+B dst(0,0,52x32) src52x32 nz1498/1664 opaq1436 white1436  ← track fill:
+   correct stadium size, but every opaque pixel is pure white
+B dst(0,0,52x32) src52x32 nz284/1664 opaq121 white0        ← track stroke
+   layer — 121 non-white opaque pixels, plausibly correct outline
+B dst(0,0,32x32) src32x32 nz383/1024 opaq310 white310  ×2  ← thumb
+```
+
+The visible blob is exactly this: a solid white stadium (the zoomed
+arc is its left cap). So shape/geometry rasterization is fine; the
+leaf is COLOR — the track fill rasterizes opaque white where the
+material3 night OFF state wants near-transparent fill over surface.
+The stroke layer carrying correct non-white pixels means per-layer
+color resolution partially works — the fill layer's tint chain
+(ColorStateList state selection or the rasterize-time color pick)
+lands on white. This is the same shape-draw-internals family the
+libra FAB lane (cont.1550 concurrent) converged on, now with
+op-level proof and a color-not-geometry classification.
+
+Second independent defect exposed: "All day" text never renders —
+the dex op stream carries zero text ops AND the host text lane is
+suppressed because dex_drew=true requires host content absence.
+Either the dex SwitchCompat.onDraw never emits the text (mid-draw
+failure after the bitmaps, or Layout null), or host extraction of
+the compound button text fails. Either way the text falls through
+the lane crack — worth its own probe: OPSDBG text-op census on a
+known-good compound (checkbox in a legacy app) vs this switch.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -20134,3 +20169,48 @@ with self.alpha — if alpha is 0 the fix is alpha initialization for
 bridge-created views (one-liner family); if 1.0, the z-order/overlay
 hunt begins with a layer-trace of what paints the light card pixels at
 that rect. Banked; 664 green; pushed; context critical.
+
+## cont.1556 — SMOKING GUN: draw executes with everything correct, pixels never arrive
+
+Extended imgdraw: the FAB leaf draws TWICE — first with bg=None (pre-
+sync), then with `bg=Some(teal) alpha=1 measured=56x56 at=(284,704)`
+— every input to the paint is verifiably correct: right color, right
+size, right position, full alpha, in the walk. Yet no teal pixel exists.
+The only remaining explanation is compositor-level: something paints the
+light-gray content surface OVER the FAB's rect AFTER its draw. Since
+group draw order is bg→ops→children, a covering parent is impossible —
+the cover must be a LATER-PAINTED SIBLING or overlay surface. Structural
+suspect: the FAB is a BRIDGED view in self.views — its host-tree
+attachment may place it in a branch painted BEFORE the dex-materialized
+content branch whose capture/image surface covers the lower-right
+region. NEXT EXACT STEP (final, architectural): read root.rs / the
+compositor traversal entry — how do self.views (bridged), dex_views
+(materialized), overlays and capture surfaces interleave in paint order?
+The answer determines where bridged-view pixels rank, and the fix is to
+either attach bridged views inside the materialized tree at their dex
+position or hoist their paint above the capture surface. This is the
+last inch of a fully-mapped defect — every other layer has been verified
+end-to-end with probes. Banked; 664 green; pushed; context critical.
+
+## cont.1557 — clipping EXONERATED; ancestor-alpha accumulation is the final suspect
+
+NO_CLIP=1 probe: still ZERO teal pixels — parent-bounds clipping is not
+the killer. The elimination logic is now airtight: leaf-draw executes
+with bg=teal, alpha=1, correct geometry, clipping disabled, in a posted
+frame — yet zero pixels. The only remaining mechanism in the paint path:
+`c.multiply_alpha(self.alpha)` ACCUMULATES down the tree — if any
+ANCESTOR of the FAB carries alpha≈0 the leaf's own alpha=1 is
+irrelevant. This fits every observation including why even the image
+doesn't paint from the host view. And there is a plausible dex cause:
+material FABs are alpha-animated on entrance (setAlpha(0) then animate
+to 1); the FAB itself shows alpha=1 (the dex animation end-state syncs),
+but an ancestor in the BRIDGED host chain (never dex-measured, perhaps
+never alpha-synced) may hold a stale/default 0 — or the dex entrance
+animation ran on a container. NEXT EXACT PROBE (one print, one run):
+in View::draw or multiply_alpha, when alpha<1 print class/position —
+or simpler: extend imgdraw leaf print with the canvas's accumulated
+alpha if exposed, else walk ch.alpha of the FAB's host ancestors in the
+TRAVDBG tree print. If confirmed, fix is alpha-sync in the pump loop
+(sync dex P_ALPHA onto bridged/materialized host views — possibly
+already exists for materialized but not bridged) — a few-line general
+lane. Banked; 664 green; pushed; context critical.
