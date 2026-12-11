@@ -1874,6 +1874,9 @@ pub(crate) fn class_obj(vm: &mut Vm, desc: String) -> V {
     if let Some(ci) = vm.type_index_of(&desc) {
         return V::Ref(vm.class_mirror(ci));
     }
+    if crate::dbg_flag("OVELO_CLSKEYDBG") {
+        eprintln!("[clskey] hostform-mint desc={desc:?}");
+    }
     host(vm, "Ljava/lang/Class;", HostState::StrBuf(desc))
 }
 
@@ -1958,6 +1961,19 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                         // `new String(x)` and other P_DATA-backed mirrors
                         // keep their real text in the field table — s()
                         // reads it; the identity string is the last resort.
+                        // A java.lang.Class object never renders as bare
+                        // identity — JNA-style `"x " + cls` diagnostics
+                        // must name the represented type (the translator
+                        // lane's "Unsupported type" was unidentifiable
+                        // until this landed, cont.5463).
+                        if desc == "Ljava/lang/Class;" {
+                            if let Some(td) = class_desc_of(vm, h) {
+                                return format!(
+                                    "class {}",
+                                    td.trim_start_matches('L').trim_end_matches(';')
+                                );
+                            }
+                        }
                         s(vm, h).unwrap_or_else(|| {
                             let d = desc.trim_start_matches('L').trim_end_matches(';');
                             if crate::dbg_flag("OVELO_SHALLOWDBG") {
@@ -3087,9 +3103,22 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
     }
     if std::env::var_os("OVELO_CLSKEYDBG").is_some() {
         if let V::Ref(kh9) = k {
-            if matches!(vm.heap.get(kh9), Some(Obj::Class { .. })) {
+            let iscls = matches!(vm.heap.get(kh9), Some(Obj::Class { .. }))
+                || matches!(vm.heap.get(kh9), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Class;");
+            if iscls {
                 let d = crate::jdk::class_desc_of(vm, kh9).unwrap_or_default();
-                eprintln!("[clskey] get h{kh9} desc={d} hit={}", i.is_some());
+                let form = if matches!(vm.heap.get(kh9), Some(Obj::Class { .. })) { "mirror" } else { "host" };
+                eprintln!("[clskey] get h{kh9} desc={d} hit={} form={form}", i.is_some());
+                if form == "host" {
+                    if let Some(obj) = vm.heap.get(kh9) {
+                        let st = match obj {
+                            Obj::Host { state, .. } => format!("{state:?}").chars().take(100).collect::<String>(),
+                            _ => "nonhost".into(),
+                        };
+                        let pd = crate::jdk::pseudo_get(vm, kh9, crate::jdk::P_DATA);
+                        eprintln!("[clskey] hostkey-detail h{kh9} state={st} pdata={pd:?}");
+                    }
+                }
             }
         }
     }
@@ -3124,9 +3153,12 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
     // (cont.5462). Log handle + mirror descriptor + hit outcome.
     if std::env::var_os("OVELO_CLSKEYDBG").is_some() {
         if let V::Ref(kh9) = k {
-            if matches!(vm.heap.get(kh9), Some(Obj::Class { .. })) {
+            let iscls = matches!(vm.heap.get(kh9), Some(Obj::Class { .. }))
+                || matches!(vm.heap.get(kh9), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Class;");
+            if iscls {
                 let d = crate::jdk::class_desc_of(vm, kh9).unwrap_or_default();
-                eprintln!("[clskey] put h{kh9} desc={d} fresh={}", pos.is_none());
+                let form = if matches!(vm.heap.get(kh9), Some(Obj::Class { .. })) { "mirror" } else { "host" };
+                eprintln!("[clskey] put h{kh9} desc={d} fresh={} form={form}", pos.is_none());
             }
         }
     }
