@@ -19108,3 +19108,25 @@ newInstance/getSurface succeed so camera capture pipelines set up
 cleanly; acquire* answer null — AOSP's exact response for an empty
 queue, which is the honest permanent state on a host with no camera
 producer. cofi: ImageReader stub storm 36→0.
+
+## cont.1531 — FAB style hop landed but STILL faint: theme chain gap is next suspect
+
+Landed: themed_widget_style_in now shadows material FABs to the library
+floatingActionButtonStyle (obfuscation-proof). 661 tests green. Probe:
+FAB STILL faint — because the lfab offline census already showed
+"AppTheme fabStyle ABSENT" / "AppTheme colorSecondary ABSENT": libra's
+AppTheme (0x7f12000b) does not bind floatingActionButtonStyle itself, so
+resolution depends on the theme PARENT chain reaching the material base
+theme that binds it. NEXT EXACT STEPS: (1) extend libra_fab_chain_probe
+to print AppTheme's parent chain and which ancestor (if any) binds
+floatingActionButtonStyle/colorSecondary — if NO ancestor binds them,
+the material library default style Widget.MaterialComponents.FAB must be
+consulted DIRECTLY as the defStyleRes fallback (AOSP ctor: defStyleRes
+parameter when the theme attr is absent — material lib passes its own
+default style); that is the likely true gap: the defStyleRes fallback of
+the FAB ctor family, obfuscation-proof since it is pure resource math;
+(2) verify bgdbg themed_widget_style output for the FAB in a fresh probe
+(does the hop even fire — desc string check). All infrastructure lanes
+(themed-style backgroundTint arm in the bg chain) already exist and are
+correct — only the style-id supply is missing. Banked; 661 green; pushed;
+context critical.

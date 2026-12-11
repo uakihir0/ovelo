@@ -2172,6 +2172,19 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
             }
         }
     }
+    // MaterialComponents FloatingActionButton extends ImageButton but its
+    // constructor defStyleAttr is the library `floatingActionButtonStyle` —
+    // without this hop the FAB resolves the framework imageButtonStyle and
+    // the backgroundTint fill (colorSecondary family) never applies
+    // (libra faint-FAB, cont.1528-1530). Obfuscation-proof: resource names
+    // survive R8 even when class/method names do not.
+    if desc.contains("FloatingActionButton") {
+        if let Some(fattr) = res.attr_id_named("floatingActionButtonStyle") {
+            if let Some(m) = theme_style_ref(res, theme, fattr) {
+                out = Some(m);
+            }
+        }
+    }
     if crate::dbg_flag("OVELO_BGDBG") {
         static TWS_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(u32, u32, u32)>>> =
             std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
