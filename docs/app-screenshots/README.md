@@ -636,3 +636,6 @@ bisected instead of rediscovered.
 | `ch.joshuah.bibleverseapp` | 2026-12-11 | `aa8a3b8b5` | REGRESSION SUSPECT: best 786 -> 239 (assets/ch.joshuah.bibleverseapp-wave230-aa8a3b8b5-regressed.png) |
 | `com.atr.hiit` | 2026-12-11 | `aa8a3b8b5` | REGRESSION SUSPECT: best 534 -> 126 (assets/com.atr.hiit-wave230-aa8a3b8b5-regressed.png) |
 | `top.stevezmt.calsync` | 2026-12-11 | `aa8a3b8b5` | REGRESSION SUSPECT: best 1534 -> 611 (assets/top.stevezmt.calsync-wave230-aa8a3b8b5-regressed.png) |
+| `com.burhanrashid52.photoediting` | 2026-12-11 | `6cf504d5d` | dense 40025 colors (assets/com.burhanrashid52.photoediting-wave231-6cf504d5d.png) |
+| `com.saiga.find.messagefinder` | 2026-12-11 | `6cf504d5d` | dense 8172 colors (assets/com.saiga.find.messagefinder-wave231-6cf504d5d.png) |
+| `com.npes87184.s2tdroid.donate` | 2026-12-11 | `6cf504d5d` | dense 3959 colors (assets/com.npes87184.s2tdroid.donate-wave231-6cf504d5d.png) |
