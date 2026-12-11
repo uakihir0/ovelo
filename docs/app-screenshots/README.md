@@ -612,3 +612,8 @@ bisected instead of rediscovered.
 | `org.ligi.materialteatimer` | 2026-12-10 | `f464b1d7d` | dense 34788 colors (assets/org.ligi.materialteatimer-wave224-f464b1d7d.png) |
 | `eu.siacs.conversations` | 2026-12-10 | `f464b1d7d` | dense 1784 colors (assets/eu.siacs.conversations-wave224-f464b1d7d.png) |
 | `barilyuk.batterytemperature` | 2026-12-10 | `f464b1d7d` | dense 749 colors (assets/barilyuk.batterytemperature-wave224-f464b1d7d.png) |
+| `com.anysoftkeyboard.languagepack.catalan` | 2026-12-10 | `4e95ded24` | dense 5497 colors (assets/com.anysoftkeyboard.languagepack.catalan-wave225-4e95ded24.png) |
+| `ai.agent1c.hitomi.open` | 2026-12-10 | `4e95ded24` | dense 1085 colors (assets/ai.agent1c.hitomi.open-wave225-4e95ded24.png) |
+| `in.sunilpaulmathew.ashell` | 2026-12-10 | `4e95ded24` | dense 643 colors (assets/in.sunilpaulmathew.ashell-wave225-4e95ded24.png) |
+| `in.sunilpaulmathew.ashell` | 2026-12-10 | `4e95ded24` | REGRESSION SUSPECT: best 1842 -> 643 (assets/in.sunilpaulmathew.ashell-wave225-4e95ded24-regressed.png) |
+| `org.olgsoft.apipepanic` | 2026-12-10 | `4e95ded24` | REGRESSION SUSPECT: best 1020 -> 107 (assets/org.olgsoft.apipepanic-wave225-4e95ded24-regressed.png) |
