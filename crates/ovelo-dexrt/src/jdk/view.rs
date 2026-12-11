@@ -22586,7 +22586,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         let desc = class_of(vm, V::Ref(h));
         // Editable fields are tap targets even without a click listener —
         // focusing them is the point of tapping them — and their visible
-        // label while empty is the HINT, not the text (cont.1591: the
+        // label while empty is the HINT, not the text (cont.1603: the
         // fossify event form's title field was untargetable for both
         // reasons).
         let interactive = desc.contains("Button")
@@ -22688,7 +22688,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         // On-screen band uses the live logical window — the hardcoded
         // 640 predates the 780-tall geometry and deprioritized every
         // bottom-band target (FAB centers sit at y~736), letting scrap
-        // duplicates win the match (cont.1591).
+        // duplicates win the match (cont.1603).
         let (ww, wh) = vm.window_size;
         let in_band = |c: (i32, i32)| c.0 >= 0 && c.0 < ww && c.1 >= 0 && c.1 < wh;
         let onscreen = in_band(c);
