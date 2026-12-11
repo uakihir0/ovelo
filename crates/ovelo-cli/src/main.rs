@@ -1762,6 +1762,26 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
     if !vm.is_finishing(*this) {
         return false;
     }
+    // AOSP finish() threads the teardown lifecycle through the finishing
+    // activity before it is destroyed: onPause first, the resumed
+    // activity's cascade second, then onStop/onDestroy. Without this
+    // delivery the dex fragment cascade never runs — fragment autosave
+    // chains (fossify notes TextFragment.onPause -> saveText) and any
+    // dex-side cleanup silently never execute (cont.1623). Runs once per
+    // activity; the tick loop revisits finishing roots every frame.
+    let finished_now = *this;
+    let first_pass =
+        ovelo_dexrt::pseudo_get(vm, finished_now, ovelo_dexrt::P_TEARDOWN_DONE).is_none();
+    if first_pass {
+        ovelo_dexrt::pseudo_set(
+            vm,
+            finished_now,
+            ovelo_dexrt::P_TEARDOWN_DONE,
+            ovelo_dexrt::V::I32(1),
+        );
+        let pause = ["onPause".to_string()];
+        run_activity_cbs(vm, finished_now, &pause);
+    }
     while let Some(prev) = vm.activity_back.pop() {
         if !vm.is_finishing(prev) {
             let finished = *this;
@@ -1806,9 +1826,25 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
                     ovelo_dexrt::mark_layout_requested(vm, root);
                 }
             }
+            // AOSP order: the resumed activity is up before the finishing
+            // one's onStop/onDestroy land.
+            let teardown = ["onStop".to_string(), "onDestroy".to_string()];
+            run_activity_cbs(vm, finished, &teardown);
+            vm.set_activity(prev);
             vm.retire_activity(finished);
             return true;
         }
+    }
+    // No prior activity to return to — the root is finishing and the
+    // process exits. Android still delivers the full teardown cascade
+    // before death, and the autosave/db-write chains it kicks off are
+    // exactly what must not be skipped (the queued writes drain in the
+    // frames before the exit request is acted on). First pass only —
+    // the tick loop revisits the finishing root every frame until the
+    // exit lands, and onDestroy must not re-run.
+    if first_pass {
+        let teardown_rest = ["onStop".to_string(), "onDestroy".to_string()];
+        run_activity_cbs(vm, finished_now, &teardown_rest);
     }
     false
 }
@@ -1824,7 +1860,12 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
     }
     vm.set_activity(this);
     for cb in callbacks {
-        if vm.is_finishing(this) {
+        // Startup/resume callbacks must not reach a dying activity, but
+        // the teardown cascade itself is exactly what finish() needs:
+        // without onPause/onStop/onDestroy delivery, fragment autosave
+        // chains (fossify notes) and dex cleanup never run (cont.1623).
+        let teardown = matches!(cb.as_str(), "onPause" | "onStop" | "onDestroy");
+        if vm.is_finishing(this) && !teardown {
             break;
         }
         if std::env::var("OVELO_CBDBG").is_ok() && cb == "onCreate" {
