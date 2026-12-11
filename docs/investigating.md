@@ -16776,3 +16776,19 @@ cont.5460 (2026-12-11): FFIType.get Unsupported-type lane — deep analysis bank
 
 cont.5461 (2026-12-11): initIDs writes ALL land — FFITypes fully populated, lane re-sharpened. OVELO_JNIDBG probe (sput/GetStaticFieldID tracing, in tree on the jnidbg-probe branch) shows every `ffi_type_*` static resolving REAL (named=false) and written with proper Pointer refs (val=0x2b2, 0x2b3… sequential live handles). So: null-guard passes, ffiTypeInfo map populates, clinit plausibly completes — YET the primitive-byte lookup in FFIType.get still misses the typeInfoMap cache. Refined suspect list: (1) host WeakHashMap put/get round-trip keyed on interned primitive class mirrors — hash_inner has NO Obj::Class content arm visible; what identity/content hash a class mirror produces and what equality the map backing uses is UNVERIFIED — write a unit test replicating put(class_mirror(byte), v) → get(same) directly against the host machinery; (2) the lookup key at fault being a NON-interned mirror — e.g. reflective field.getType() minting fresh objects for primitives (check primitive getType path vs class_mirror interning); (3) typeInfoMap values being null at store time — ffiTypeInfo.get keyed by POINTER equality — the Pointer objects as HashMap keys — pointer hashCode/equals semantics — the same class of host-map fidelity issue. RESUME with the WeakHashMap unit test — it bisects (1) vs everything else in one step.
 
+
+## cont.1312 — temperature SensorStorage bad_this + openinwhatsapp/memetro verdicts
+
+com.gmail.jiwopene.temperature: onCreate dies in SensorStorage.rescan
+with `dexrt.bad_this: read` — a VM receiver-type mismatch on some io
+read call inside the /sys/class/thermal scanning loop (the sysfs paths
+do not exist on macOS, but the crash is a type error not IOException).
+The ListView.setAdapter null in onResume is downstream fallout (the
+findViewById assignment never ran). Narrow single-app chain, deferred.
+
+com.memetro.android: uses EncryptedSharedPreferences (androidx security
+→ Tink) for its dagger-provided prefs — the Tink family deferred per
+project scope; not a leaf.
+
+io.github.subhamtyagi.openinwhatsapp: TextView.setTextColor null
+receiver — findViewById miss chain, uninvestigated.
