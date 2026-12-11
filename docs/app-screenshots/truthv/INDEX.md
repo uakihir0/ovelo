@@ -134,3 +134,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.choganhq.chogan wave199: diff=0.529 ref_cov=0.208 cap_cov=0.405
 - com.bobek.compass wave201: diff=0.607 ref_cov=0.100 cap_cov=0.313
 - com.serwylo.babyphone wave201: diff=0.271 ref_cov=0.400 cap_cov=0.441
+- com.iyps wave202: diff=0.329 ref_cov=0.533 cap_cov=0.264

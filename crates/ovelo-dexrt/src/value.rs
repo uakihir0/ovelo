@@ -888,6 +888,35 @@ impl Heap {
 
     /// Allocate; returns the handle (1-based; 0 is reserved for null).
     pub fn alloc(&mut self, o: Obj) -> u32 {
+        // Provenance hunt (cont.5468): the translator/JNA failure keys on an
+        // opaque host-backed Class object with EMPTY state — no represented
+        // type anywhere. Host-form Class objects are only ever minted with
+        // StrBuf state via class_obj, so an Empty one is corruption or a raw
+        // allocation site. Catch it at the central funnel with a backtrace.
+        if std::env::var_os("OVELO_HOSTWATCH").is_some() {
+            let wd = match &o {
+                Obj::Host { desc, state, .. } => {
+                    if desc == "Ljava/lang/Class;" && matches!(state, crate::value::HostState::Empty) {
+                        Some("EMPTY-Class")
+                    } else if desc == "Lcom/sun/jna/ToNativeConverter;" {
+                        Some("host-IfConverter")
+                    } else {
+                        None
+                    }
+                }
+                // An INSTANCE typed as a bare interface is impossible in
+                // valid dex — catching its birth names the fabrication
+                // site directly (cont.5468 cascaded-stub hunt).
+                Obj::Instance { class_idx, .. } if *class_idx != u64::MAX => None,
+                _ => None,
+            };
+            if let Some(tag) = wd {
+                eprintln!(
+                    "[hostwatch] {tag} alloc\n{}",
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
+        }
         // Allocation-kind census (cont.200 decision input): what churns
         // through the heap decides whether the flat-slot redesign's
         // allocation/GC-side payoff is real. Instance-heavy churn

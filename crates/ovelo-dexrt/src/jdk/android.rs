@@ -5907,6 +5907,24 @@ pub(crate) fn call(
             "setOnPreferenceClickListener" | "setOnPreferenceChangeListener"
             | "setSingleLineTitle" | "setIconSpaceReserved" | "setFragment"
             | "setDependency" | "setPositiveButtonText" | "setNegativeButtonText" => Some(None),
+            "setEntries" | "setEntryValues" => {
+                // ListPreference arrays round-trip as object references —
+                // overloaded (CharSequence[] | int resId); the array object
+                // is stored either way, resource arrays materialize through
+                // the caller first in practice.
+                let key = if name == "setEntries" { P_PREF_ENTRIES } else { P_PREF_ENTRY_VALUES };
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, key, v);
+                }
+                Some(None)
+            }
+            "getEntries" | "getEntryValues" => {
+                let key = if name == "getEntries" { P_PREF_ENTRIES } else { P_PREF_ENTRY_VALUES };
+                Some(Some(match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, key).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                }))
+            }
             "setKey" => {
                 // The key is the lookup identity for findPreference —
                 // it must not share a slot with title/summary text.
@@ -26508,6 +26526,8 @@ const P_AB_NAVMODE: u32 = u32::MAX - 942;
 // keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;
 const P_PREF_KEY: u32 = u32::MAX - 991;
+const P_PREF_ENTRIES: u32 = u32::MAX - 5201;
+const P_PREF_ENTRY_VALUES: u32 = u32::MAX - 5202;
 const P_PREF_TEXT: u32 = u32::MAX - 1190;
 const P_PREF_CHILDREN: u32 = u32::MAX - 1191;
 const P_PREF_CTX: u32 = u32::MAX - 1196;

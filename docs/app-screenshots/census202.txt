@@ -1,0 +1,24 @@
+com.jellodog.chat 1195
+org.cuberite.android 324
+truewatcher.tower 2115
+website.leifs.delta.foss 361
+fr.s13d.photobackup 291
+io.github.lufte.lona 105
+org.darknetcrawler.mobile 1567
+com.mirfatif.noorulhuda 223
+com.noprestige.kanaquiz 198
+com.github.rahul_gill.attendance 323
+com.jpwolfso.privdnsqt 225
+com.iyps 133
+io.github.acidefluorhydrique.carrot 1078
+ru.zxalexis.ugaday 220
+git.gay.gloocannon.forgetmenot 245 wizard-unlocked
+org.schabi.stethox 227
+org.tamanegi.atmosphere 204
+com.nononsenseapps.wanidoku 229
+net.diffengine.romandigitalclock 115
+com.k2040.geojoystick 1647
+rodrigodavy.com.github.pixelartist 238
+io.keepalive.lite.android 842
+com.arduia.expense 108
+us.spotco.extirpater 454
