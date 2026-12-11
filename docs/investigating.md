@@ -20714,3 +20714,23 @@ measured desired for h86 — one run decides. Note the height 629 is
 correct-ish for the fill viewport, so only width is defective. Also
 h86 bg=0xffeeeeee IS extracted — the display panel paints. Banked;
 667 green; pushed.
+
+## cont.1571 — RPN width-8 anatomy: padding-only collapse — text-width contribution is zero
+
+Reading the leaf-measure lane: measured width 8 exactly matches
+horizontal-padding-only (pad_l+pad_r) with ZERO contribution from text
+or image — since h86 is a TextView with live text "0.00" and the
+is_text_leaf lane would force at least estimated_text_width(hint) even
+when empty, EITHER the estimation lane is never reached for h86 (the
+measure proceeds through a different path — dex-side framework measure
+chain or the HSV ws=0 lane bypassing group_measure_fallback) OR
+estimated_text_width returns 0 (ts extraction broken — view_text_size
+reads P_TSIZE/attrs with default 16; a zero/negative would still max(1)
+giving ≥2px/char, so ts is unlikely to produce exactly 0 — strengthens
+the wrong-lane hypothesis). NEXT EXACT PROBE: MCDBG leaf print filter
+already covers Button/ActionMenu only — extend the class filter with
+TextView (one-line change at the mcdbg leaf print, same pattern as the
+cont.1547 speccomp filter extension), one run shows intrinsic/text/ts
+for h86 and which lane executes. This is a one-probe-one-fix residual;
+all other RPN items (button bg seeded cont.1524, corner dots) are
+independent. Banked; 667 green; pushed; context exhausted.
