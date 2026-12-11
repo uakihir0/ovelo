@@ -205,3 +205,15 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - net.stargw.contactsimport wave261: diff=0.176 ref_cov=0.626 cap_cov=0.666
 - net.xtlive.EDL.Dashboard wave261: diff=0.684 ref_cov=0.154 cap_cov=0.412
 - org.exarhteam.iitc_mobile wave261: diff=0.246 ref_cov=0.532 cap_cov=0.671
+- org.vinaygopinath.launchchat wave265: diff=0.604 ref_cov=0.131 cap_cov=0.392
+- com.debojitsantra.backlogtracker wave266: diff=0.283 ref_cov=0.688 cap_cov=0.565
+- com.supershopaholic wave266: diff=0.224 ref_cov=0.167 cap_cov=0.222
+- de.cyberit.wasgeht wave268: diff=0.388 ref_cov=0.674 cap_cov=0.531
+- me.lecaro.breakout wave268: diff=0.436 ref_cov=0.250 cap_cov=0.225
+- com.example.timenotification wave269: diff=0.282 ref_cov=0.445 cap_cov=0.488
+- v4lpt.vpt.pwg wave270: diff=0.134 ref_cov=0.426 cap_cov=0.638
+- com.atr.hiit wave271: diff=0.798 ref_cov=0.077 cap_cov=0.358
+- in.sunilpaulmathew.izzyondroid wave271: diff=0.189 ref_cov=0.046 cap_cov=0.391
+- com.github.muellerma.nfcreader wave272: diff=0.549 ref_cov=0.173 cap_cov=0.418
+- org.tengel.timescale wave273: diff=0.294 ref_cov=0.338 cap_cov=0.495
+- in.sunilpaulmathew.ashell wave274: diff=0.448 ref_cov=0.539 cap_cov=0.621

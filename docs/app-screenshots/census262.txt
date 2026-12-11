@@ -1,0 +1,24 @@
+wseemann.media.romote 205
+io.github.munzzyy.liftmath 244
+com.trianguloy.numericriddlegenerator 264
+com.github.ashutoshgngwr.tenbitclockwidget 267 wizard-unlocked
+com.trianguloy.urlchecker 377 wizard-unlocked
+org.xphnx.ameixamonochrome 262
+biz.binarysolutions.mindfulnessmeditation 396
+com.denytheflowerpot.scrunch 244
+bombvault.halleluja.design 220
+de.huttersoft.mightyalarmclock 552
+net.stargw.fok 2010
+livio.rssreader 430
+ru.zxalexis.ugaday 345
+pc.javier.actualizadoropendns 422
+com.anysoftkeyboard.languagepack.hawaiian 480
+com.workingagenda.devinettes 274
+com.germainz.identiconizer 253
+tkj.android.homecontrol.mythmote 254
+com.example.journal 295 wizard-unlocked
+com.example.poleidoscope 250 wizard-unlocked
+fr.bux.rollingdashboard 453 wizard-unlocked
+com.oF2pks.classyshark3xodus 0
+io.github.z3r0c00l_2k.aquadroid 369
+xyz.hisname.fireflyiii 662
