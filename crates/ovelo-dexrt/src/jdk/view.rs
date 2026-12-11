@@ -13958,13 +13958,31 @@ fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
 /// vanish into single letters in obfuscated builds) but cannot rename
 /// the declared field TYPES — the dex type references are semantic.
 /// Walk the value's class ancestry and the target's class hierarchy,
-/// writing the first field whose declared type exactly matches one of
-/// the value's ancestor types. androidx Fragment declares exactly one
-/// FragmentManager-typed field, so the structural resolution is
-/// unambiguous where every name-based write silently dropped
-/// (anki: getParentFragmentManager read the never-written obfuscated
-/// field and threw, killing onViewCreated before listener wiring).
+/// writing the field whose declared type exactly matches one of the
+/// value's ancestor types.
+///
+/// Field selection must disambiguate same-typed siblings: older
+/// androidx Fragment declares BOTH `mChildFragmentManager` (declared
+/// first) and `mFragmentManager` typed `FragmentManagerImpl`, and the
+/// constructor initializes the child with its own manager instance.
+/// Writing the parent manager into the first hit aliased parent==child,
+/// and `noteStateNotSaved`'s child-manager recursion became infinite
+/// (aegis: StackOverflowError in onStart/onResume). The attach target
+/// is definitionally empty pre-attach, so a hit already holding a
+/// DIFFERENT non-null instance is never the target — skip it. Among
+/// the rest prefer the exact unobfuscated name when given, then the
+/// last candidate (declared order places the parent-manager field
+/// after the child across androidx versions).
 pub(crate) fn set_instance_field_typed(vm: &mut Vm, target: u32, value: u32) -> bool {
+    set_instance_field_typed_named(vm, target, value, "")
+}
+
+pub(crate) fn set_instance_field_typed_named(
+    vm: &mut Vm,
+    target: u32,
+    value: u32,
+    prefer_name: &str,
+) -> bool {
     let mut vchain = Vec::new();
     let mut vd = class_of(vm, V::Ref(value));
     while !vd.is_empty() && vd != "Ljava/lang/Object;" && vchain.len() < 16 {
@@ -13982,9 +14000,35 @@ pub(crate) fn set_instance_field_typed(vm: &mut Vm, target: u32, value: u32) -> 
     while !td.is_empty() && td != "Ljava/lang/Object;" && depth < 16 {
         for vt in &vchain {
             let hits = vm.find_fields_by_type(&td, vt, false);
-            if let Some(f) = hits.first() {
+            // A hit occupied by a different non-null instance holds its
+            // own object (constructor-initialized child manager) — the
+            // attach write must never evict it.
+            let writable: Vec<crate::GIdx> = hits
+                .iter()
+                .copied()
+                .filter(|f| {
+                    !matches!(
+                        vm.get_object_field_gidx(target, *f),
+                        Some(V::Ref(h)) if h != 0 && h != value
+                    )
+                })
+                .collect();
+            if writable.is_empty() {
+                continue;
+            }
+            let suffix = format!(".{prefer_name}");
+            let named = if prefer_name.is_empty() {
+                None
+            } else {
+                writable
+                    .iter()
+                    .copied()
+                    .find(|f| vm.describe_field(*f).ends_with(&suffix))
+            };
+            let chosen = named.or_else(|| writable.last().copied());
+            if let Some(f) = chosen {
                 if let Some(fields) = fields_mut(vm, target) {
-                    fields.insert(*f, V::Ref(value));
+                    fields.insert(f, V::Ref(value));
                     return true;
                 }
                 return false;
@@ -14231,9 +14275,10 @@ fn inflate_static_fragment(
         // Obfuscated builds rename the field itself — the structural
         // write resolves it by declared type instead (anki fragment
         // attachment, cont.1638 family).
-        let typed = set_instance_field_typed(vm, frag, manager);
+        let typed =
+            set_instance_field_typed_named(vm, frag, manager, "mFragmentManager");
         if host != 0 {
-            let _ = set_instance_field_typed(vm, frag, host);
+            let _ = set_instance_field_typed_named(vm, frag, host, "mHost");
         }
         if std::env::var_os("OVELO_FRAGDBG").is_some() {
             eprintln!("[fragdbg] typed manager write frag={frag} hit={typed}");

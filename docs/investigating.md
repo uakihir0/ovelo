@@ -23000,6 +23000,37 @@ is correct for framework-type matches and inert otherwise.
   the overlap persists with the current binary, since 1628 landed after
   the original sweep notes.
 
+## cont.1654 — Pie Launcher: LauncherApps.getActivityList real enumeration LANDED; residual is a dex check-cast failure cascade
+
+- Root-caused the permanent "Loading…": Pie Launcher renders the loading
+  tip while `apps.isIndexing()` (AppPieView.java:618), and indexing never
+  completed. First cause: `LauncherApps.getActivityList` always returned
+  an EMPTY list. LANDED: real enumeration — scan_apk_filters now keeps
+  categories (`=`-prefixed entries in the action vec, cache bumped to
+  intentscan-v2.txt), `launcher_activity_entries` walks the install
+  store's MAIN+LAUNCHER activities, `mint_launcher_activity_info` +
+  a full LauncherActivityInfo method arm (getComponentName/getLabel/
+  getApplicationInfo/getIcon/getBadgedIcon/getUser). METHDBG proof the
+  lane fires end-to-end: getActivityList called, then 378 hits each on
+  LauncherActivityInfo.getLabel/getComponentName/getBadgedIcon — the
+  app's indexer consumes the list (cross-app: every LauncherApps
+  consumer, KISS included).
+- RESIDUAL, now precisely evidenced: OVELO_TRACE_THROW shows repeated
+  `ClassCastException: check-cast Lo0; -> Lu1;` AND the mirror
+  `check-cast Lu1; -> Lo0;` inside the app's own indexing/menu chain
+  (q0.k = compileMenus-ish, x0.r = MenuStorage.store, w1.d cache read,
+  j0/l0 = the executor runnables). Objects are pure dex app classes —
+  no host involvement — so either (a) ovelo's check-cast/instanceof
+  lane mis-resolves these obfuscated classes (multidex confusion?
+  interface walk gap?), or (b) an upstream lane produces wrong-type
+  objects. BOTH directions failing hints at (a). The exception escapes
+  runIndex before `handler.post(updateApps)` → indexing never clears →
+  Loading… forever. NEXT: reproduce the assignability failure — write
+  a probe printing type_index_of/assignable for the pair, or disassemble
+  the two classes' hierarchy (dex parse script half-written in /tmp —
+  multidex: classes are NOT in classes.dex, iterate all dexes).
+- Evidence: docs/evidence/pielauncher-loading-after-enum-cont1654.png.
+
 
 ## cont.1653 — k9 census: COMPOSE TEXT INPUT validated end-to-end; deep navigation chain works in a modern androidx-compose app
 
@@ -23036,3 +23067,73 @@ findViewById needs the SearchView's INTERNAL child hierarchy
 not carry. Real devices inflate the framework search layout with its
 children. Healing needs framework-widget internal inflation — lane-
 adjacent view-inflation depth. Parked.
+
+## cont.1655 — pie check-cast cascade: class hierarchy facts (offline dex parse)
+
+- Dex class-def facts (single classes.dex): `o0` extends `r0`;
+  `u1` extends Object; `w1` extends java/util/ArrayList;
+  `h0` extends java/util/HashMap; x0/j0/l0/g0/p0 extend Object.
+  w1/h0 are the app's type-specialized collections (the menus list /
+  AppSnapshot). The failing casts are app-internal: objects retrieved
+  from those collections are the wrong runtime class in ovelo's heap —
+  in BOTH directions — so either object CREATION mints the wrong class
+  somewhere (cloning/copy-constructor/reflection lanes are prime
+  suspects: AppSnapshot copy, cache restore, MenuStorage round-trip) or
+  check-cast mis-evaluates. NEXT probes: (a) METHDBG the constructors of
+  o0/u1/r0 during indexing to see which objects are actually minted;
+  (b) inspect how ovelo runs `new`+`<init>` for collection subclass
+  instances — esp. whether host ArrayList/HashMap state for dex
+  subclasses corrupts element identity; (c) if those are clean, add a
+  check-cast DEBUG print of object handle + actual class + target +
+  the assignable() verdict path. Note the interface-list parse in the
+  offline script was garbage (type_list misalignment) — only superclass
+  facts above are trustworthy.
+
+## cont.1654 — aegis boot FIXED: typed-write same-type sibling aliasing — parent manager written into mChildFragmentManager, infinite noteStateNotSaved recursion
+
+Regression class introduced by the #875 structural write, exposed by
+the first unobfuscated-androidx boot probe. com.beemdevelopment.aegis
+crashed every boot with StackOverflowError in onStart/onResume.
+SOFDBG chain: pure self-recursion in FragmentManagerImpl
+noteStateNotSaved. Static disassembly showed the recursion edge: the
+method iterates fragments and recurses into each fragment's
+mChildFragmentManager. fieldscan of the aegis dex: Fragment declares
+TWO FragmentManagerImpl-typed instance fields — mChildFragmentManager
+(idx 4505, first) and mFragmentManager (idx 4513) — and the Fragment
+constructor initializes mChildFragmentManager with its own child
+manager instance (iput at 001a in <init>). The #875 typed write took
+hits.first() — the child field — aliasing parent==child, so the
+child-manager recursion never terminated. Live confirmation: FRAGDBG
+typed-write lines targeted EntryListView with the parent manager
+value. Fix in set_instance_field_typed: a hit already holding a
+DIFFERENT non-null instance is never the attach target (the attach
+slot is definitionally empty pre-attach); among remaining candidates
+prefer the exact unobfuscated name (new prefer_name parameter, callers
+pass mFragmentManager/mHost), then the last candidate since declared
+order places the parent-manager field after the child across androidx
+versions. Validation: zero StackOverflowError in boot, onStart/
+onResume complete as clean dex callbacks, aegis onboarding renders
+(welcome screen, vector logo, import button, pager dots/FAB).
+Tooling: new crates/ovelo-dex/examples/fieldscan.rs dumps instance
+fields in declared order — same-type sibling layout questions are now
+a one-command check.
+
+## cont.1656 — damper-removal experiment: inconclusive on file-picker, REVERTED pending TIL-chain evidence
+
+- Flipped the measure oscillation damper to opt-in and probed KeePass
+  file-picker both ways in one binary (damper off vs OVELO_MEAS_DAMPEN_ON=1):
+  captures are pixel-equivalent — same full-height rows, same pre-existing
+  row-text-overlaps-dropdown defect, same mangled bottom CREATE button.
+  Evidence: docs/evidence/keepass-damper-{off,on}-cont1656.png. So the
+  damper is NOT load-bearing on this screen — but it was built for the
+  TIL entry-form chain (cont.1128), which this probe does not reach.
+  Decision: REVERTED to on-by-default; deletion stays gated on an
+  entry-form before/after (navigate: open keepass.kdbx fixture db —
+  credentials/preset needed, check tools/input-harness for existing
+  keepass scripts; the kpnav* evidence suggests scripted entry-form
+  navigation existed before). Also NOTE the damper-spec test
+  measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec
+  must be deleted/adjusted in the same commit as the removal.
+- Separately confirmed: the file-picker row overlap + bottom-button
+  mangle are damper-independent defects worth their own probe.
+

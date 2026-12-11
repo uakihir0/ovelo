@@ -6795,7 +6795,18 @@ pub(crate) fn call(
             // Never null per the platform contract. A single-guest runtime
             // has no other installed apps to enumerate, but launchers
             // iterate the result unconditionally (KISS onResume cascade).
-            "getActivityList" | "getProfiles" => Some(Some(host(
+            "getActivityList" => {
+                // Real enumeration: every installed apk's MAIN+LAUNCHER
+                // activities, one LauncherActivityInfo each — launchers
+                // (KISS, Pie Launcher) render exactly this list, and the
+                // install store already enumerates for package inspectors.
+                let vals: Vec<V> = launcher_activity_entries(vm)
+                    .into_iter()
+                    .map(|(pkg, cl)| mint_launcher_activity_info(vm, &pkg, &cl))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vals))))
+            }
+            "getProfiles" => Some(Some(host(
                 vm,
                 "Ljava/util/ArrayList;",
                 HostState::List(vec![]),
@@ -6815,6 +6826,60 @@ pub(crate) fn call(
                 }
                 Some(Some(info))
             }
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/LauncherActivityInfo;" {
+        // Backed by the pseudo pair P_COMPONENT (package) / P_DATA (class)
+        // that mint_launcher_activity_info fills — same linkage the
+        // PackageItemInfo family uses.
+        let recv = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let pseudo_str = |vm: &Vm, key: u32| -> Option<String> {
+            match pseudo_get(vm, recv, key) {
+                Some(V::Ref(sh)) if sh != 0 => vm.heap.str_val(sh).map(|v| v.to_string()),
+                _ => None,
+            }
+        };
+        let pkg = pseudo_str(vm, P_COMPONENT);
+        let cls = pseudo_str(vm, P_DATA);
+        match name {
+            "getComponentName" => Some(Some(component_name_for(vm, pkg, cls))),
+            "getName" => Some(Some(match cls {
+                Some(c) => jstr(vm, &c),
+                None => V::Ref(0),
+            })),
+            "getLabel" | "getBadgedLabel" => {
+                let label = pkg
+                    .as_deref()
+                    .and_then(|p| package_label_for_package(vm, p))
+                    .or(cls.clone())
+                    .unwrap_or_else(|| "app".to_string());
+                Some(Some(jstr(vm, &label)))
+            }
+            "getApplicationInfo" => Some(Some(match pkg.as_deref() {
+                Some(p) => app_info_for_package(vm, p),
+                None => V::Ref(0),
+            })),
+            "getIcon" | "getBadgedIcon" => {
+                let d = pkg
+                    .as_deref()
+                    .and_then(|p| super::vector::package_icon_drawable(vm, p));
+                Some(Some(d.unwrap_or_else(|| host(
+                    vm,
+                    "Landroid/graphics/drawable/Drawable;",
+                    HostState::Empty,
+                ))))
+            }
+            // Single-user host: the owner user, same shape UserHandle
+            // mints elsewhere (slot-carried zero).
+            "getUser" => Some(Some(host(
+                vm,
+                "Landroid/os/UserHandle;",
+                HostState::Slot(V::I32(0)),
+            ))),
+            "getFirstInstallTime" | "getLastUpdateTime" => Some(Some(V::I64(0))),
             _ => None,
         }
     } else if class == "Landroid/content/pm/PackageManager$ResolveInfoFlags;" {
@@ -21432,7 +21497,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 ///
 /// Parsing two thousand manifests on first use is far too slow for a
 /// startup-window query, so the filter tables persist in a flat cache
-/// file under the install store (`intentscan-v1.txt`), keyed by apk
+/// file under the install store (`intentscan-v2.txt`), keyed by apk
 /// path + byte size. Only never-seen or resized apks are parsed; the
 /// steady-state query is a single small-file read.
 fn query_corpus(vm: &mut Vm, action: &str, kind: &str) -> Vec<V> {
@@ -21458,7 +21523,7 @@ fn query_corpus(vm: &mut Vm, action: &str, kind: &str) -> Vec<V> {
     let cache_path = std::env::var("HOME")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from("/tmp"))
-        .join(".ovelo/store/intentscan-v1.txt");
+        .join(".ovelo/store/intentscan-v2.txt");
     let map = SCAN.with(|c| {
         let mut slot = c.borrow_mut();
         if slot.is_none() {
@@ -21564,13 +21629,51 @@ fn scan_apk_filters(path: &std::path::Path) -> Vec<(u8, String, Vec<String>)> {
             (b'a', &info.activity_intent_filters),
         ] {
             for f in list {
-                rows.push((k, f.activity.clone(), f.actions.clone()));
+                // Categories travel in the same vec with a `=` prefix —
+                // no real action/category-free query ever matches them,
+                // while launcher enumeration can test them in place.
+                let mut acts = f.actions.clone();
+                for c in &f.categories {
+                    acts.push(format!("={c}"));
+                }
+                rows.push((k, f.activity.clone(), acts));
             }
         }
         Some(())
     };
     let _ = scan();
     rows
+}
+
+/// Enumerate (package, activity-class) pairs declaring MAIN+LAUNCHER
+/// across the install store — the same corpus queryIntentActivities
+/// scans, filtered down to what a launcher home screen lists.
+fn launcher_activity_entries(vm: &Vm) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (pkg, path) in &vm.installed_apk_paths {
+        for (k, cl, acts) in scan_apk_filters(path) {
+            if k == b'a'
+                && acts.iter().any(|a| a == "android.intent.action.MAIN")
+                && acts.iter().any(|a| a == "=android.intent.category.LAUNCHER")
+            {
+                out.push((pkg.clone(), cl));
+            }
+        }
+    }
+    out
+}
+
+/// Mint a LauncherActivityInfo backed by the P_COMPONENT/P_DATA pseudo
+/// pair — the method arm above reads exactly these slots.
+fn mint_launcher_activity_info(vm: &mut Vm, pkg: &str, class_name: &str) -> V {
+    let lai = host(vm, "Landroid/content/pm/LauncherActivityInfo;", HostState::Empty);
+    if let V::Ref(h) = lai {
+        let pv = jstr(vm, pkg);
+        pseudo_set(vm, h, P_COMPONENT, pv);
+        let cv = jstr(vm, class_name);
+        pseudo_set(vm, h, P_DATA, cv);
+    }
+    lai
 }
 
 /// Mint a ResolveInfo whose activityInfo/serviceInfo carries the real
@@ -28244,7 +28347,7 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     // obfuscated builds so name-based writes silently drop (anki's
     // SetupCollectionFragment threw exactly this way and its click
     // listeners never wired).
-    let mgr_typed = view::set_instance_field_typed(vm, frag, fm);
+    let mgr_typed = view::set_instance_field_typed_named(vm, frag, fm, "mFragmentManager");
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg]   dex mFragmentManager typed write hit={mgr_typed}");
     }
