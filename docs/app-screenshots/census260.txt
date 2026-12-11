@@ -1,0 +1,24 @@
+com.digitalfishfun.openshift 253
+com.nima.guessthatpokemon 209
+ru.henridellal.dialer 348
+com.serwylo.babyphone 783 wizard-unlocked
+com.mikifus.padland 780
+groomiac.voicemailplayer 924
+org.microg.nlp 282
+org.fossify.gallery 2747
+de.wellenvogel.bonjourbrowser 330
+com.wordtracer.app 835
+io.mrarm.irc 362
+de.k4ever.k4android 245
+com.miroir 720
+com.xtreak.notificationdictionary 500
+org.asafonov.weather 993
+me.murks.feedwatcher 350 wizard-unlocked
+org.studip.unofficial_app 0
+fr.mobdev.goblim 341
+com.vecturagames.android.app.passwordmaster 474 wizard-unlocked
+org.freedombox.freedombox 668
+com.alxgnon.postwriter 247
+com.nbossard.packlist 369
+fr.hellpc.mirror 324
+ca.littlesvr.everyonestimetable 323 wizard-unlocked
