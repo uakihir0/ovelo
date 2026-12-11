@@ -16920,3 +16920,7 @@ Re-probed twice (uncaught 0, lifecycle completes): current capture is a black ca
 ## cont.1321 TextClassificationManager shadowed duplicate gate FIXED
 
 86 hits/wave of `setTextClassifier` stubs: two separate `class == TextClassificationManager` gates existed in the android.rs else-if chain — the early one (getTextClassifier/createTextClassificationSession only) shadowed the later one holding setTextClassifier, which was dead code. Merged into the early gate. Another instance of the three-dimensional shadowing trap.
+
+## cont.1322 File.toURI/toURL null stub FIXED — local-html WebView apps
+
+sanskritbasics crash: NPE `URI.toString` null receiver in onCreate — chain was `File.toURI()` (explicitly answered null) → `.toString()` → `WebView.loadUrl`. Implemented AOSP's RFC2396 percent-encoding `file:///<abspath>` spec (slashes preserved, non-legal chars %-encoded). Verification: uncaught 1→0, lifecycle completes through onPostResume. Remaining gap is the WebView family itself (excluded lane) — the app's whole UI is a local-html WebView, so visual completeness waits on that lane. Catalog-wide for every local-file WebView/loadUrl caller and any consumer of File.toURI.
