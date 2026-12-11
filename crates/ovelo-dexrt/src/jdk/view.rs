@@ -27756,10 +27756,23 @@ fn link_alert_controller_buttons(
     let buttons = declared_button_fields(vm, h);
     if buttons.len() >= 3 {
         if let Some(fields) = fields_mut(vm, h) {
-            if positive != 0 {
+            // Only fill EMPTY slots: a dex-constructed AlertDialog runs
+            // setupButtons and populates mButtonPositive/Negative with the
+            // real inflated views. Overwriting those with the synthetic
+            // handles corrupts the androidx click dispatch — its listener
+            // compares `v == mButtonPositive` and the tapped dex button
+            // never matches the synthetic replacement, so the positive
+            // callback silently never fires (fossify save flow, cont.1621).
+            // Host-materialized dialogs never run the dex ctor, leaving the
+            // slots null — exactly the case this link exists for.
+            let pos_empty =
+                matches!(fields.get(&buttons[0]), None | Some(V::Ref(0)) | Some(V::I32(0)));
+            let neg_empty =
+                matches!(fields.get(&buttons[1]), None | Some(V::Ref(0)) | Some(V::I32(0)));
+            if positive != 0 && pos_empty {
                 fields.insert(buttons[0], V::Ref(positive));
             }
-            if negative != 0 {
+            if negative != 0 && neg_empty {
                 fields.insert(buttons[1], V::Ref(negative));
             }
         }
