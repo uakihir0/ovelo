@@ -4613,6 +4613,15 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/nfc/NfcManager;" {
+        match name {
+            // Same posture as the adapter arm: hand out the adapter so
+            // isEnabled() == false answers the real no-hardware truth.
+            "getDefaultAdapter" => {
+                Some(Some(host(vm, "Landroid/nfc/NfcAdapter;", HostState::Empty)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/nfc/NfcAdapter;" {
         match name {
             // No NFC hardware — but hand out an adapter object so callers
