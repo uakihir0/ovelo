@@ -5456,6 +5456,14 @@ pub(crate) fn call(
         }
         "Landroid/graphics/Path;" => path_call(vm, name, args),
         "Landroid/graphics/PathMeasure;" => pathmeasure_call(vm, name, args),
+        "Landroid/graphics/drawable/AnimatedVectorDrawable;" => Ok(match name {
+            // No animation clock drives vector animations on this runtime;
+            // start/stop absorb and the drawable rests in its first frame,
+            // which is exactly the state a stopped animation presents.
+            "start" | "stop" | "reset" | "<init>" => Some(None),
+            "isRunning" => Some(Some(V::I32(0))),
+            _ => None,
+        }),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {
             rendernode_call(vm, name, args)
         }

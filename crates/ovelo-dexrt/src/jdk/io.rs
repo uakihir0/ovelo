@@ -26,7 +26,7 @@ pub(crate) fn call(
 ) -> Rt<Option<Option<V>>> {
     Ok(if class.starts_with("Ljava/nio/file/") {
         nio_file_call(vm, class, name, args)?
-    } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
+    } else if vm.assignable_desc(class, "Ljava/io/PrintStream;") || vm.assignable_desc(class, "Ljava/io/PrintWriter;")
     {
         print_call(vm, name, sig, args)
     } else if class == "Ljava/io/Writer;" {
@@ -1269,7 +1269,7 @@ pub(crate) fn call(
             }
         }
         Some(None)
-    } else if desc_is_a(class, "Ljava/io/FilterInputStream;") && name == "<init>" {
+    } else if vm.assignable_desc(class, "Ljava/io/FilterInputStream;") && name == "<init>" {
         // Guest subclasses read the wrapped stream straight out of the
         // `in` field — the java ctor would have stored it.
         if let Some(V::Ref(this)) = args.first() {
@@ -1296,7 +1296,7 @@ pub(crate) fn call(
             "Ljava/io/FileDescriptor;",
             HostState::Bytes(bytes, pos),
         )))
-    } else if desc_is_a(class, "Ljava/io/InputStream;")
+    } else if vm.assignable_desc(class, "Ljava/io/InputStream;")
         || class.ends_with("InputStream;")
         || class.ends_with("Reader;")
         || class.ends_with("OutputStream;")
@@ -1309,8 +1309,8 @@ pub(crate) fn call(
         pattern_call(vm, name, args)
     } else if class == "Ljava/util/regex/Matcher;" {
         matcher_call(vm, name, args)?
-    } else if desc_is_a(class, "Ljava/text/SimpleDateFormat;")
-        || desc_is_a(class, "Ljava/text/DateFormat;")
+    } else if vm.assignable_desc(class, "Ljava/text/SimpleDateFormat;")
+        || vm.assignable_desc(class, "Ljava/text/DateFormat;")
         || class.starts_with("Landroid/icu/text/")
         || class == "Ljava/text/Format;"
         || class == "Ljava/text/NumberFormat;"
@@ -1759,7 +1759,7 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/InetSocketAddress;" {
         inet_socket_address_call(vm, name, args)
-    } else if class == "Ljava/net/ServerSocket;" || desc_is_a(class, "Ljava/net/ServerSocket;") {
+    } else if class == "Ljava/net/ServerSocket;" || vm.assignable_desc(class, "Ljava/net/ServerSocket;") {
         server_socket_call(vm, name, args)?
     } else if class == "Ljava/net/CookieHandler;" {
         // The default handler is process-global state in the JDK; apps
@@ -2026,7 +2026,7 @@ pub(crate) fn call(
             }
             _ => return Ok(None),
         }
-    } else if class == "Ljava/net/URLConnection;" || desc_is_a(class, "Ljava/net/URLConnection;") {
+    } else if class == "Ljava/net/URLConnection;" || vm.assignable_desc(class, "Ljava/net/URLConnection;") {
         match name {
             "setRequestMethod" => {
                 let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
@@ -2274,7 +2274,7 @@ pub(crate) fn call(
             }
             _ => None,
         }
-    } else if desc_is_a(class, "Ljava/nio/charset/Charset;")
+    } else if vm.assignable_desc(class, "Ljava/nio/charset/Charset;")
         || class == "Ljava/nio/charset/StandardCharsets;"
         || class == "Ljava/nio/charset/CharsetDecoder;"
         || class == "Ljava/nio/charset/CharsetEncoder;"
@@ -2282,7 +2282,7 @@ pub(crate) fn call(
         || class == "Ljava/nio/charset/CodingErrorAction;"
     {
         charset_call(vm, class, name, args)
-    } else if desc_is_a(class, "Ljava/nio/Buffer;") || class.starts_with("Ljava/nio/") {
+    } else if vm.assignable_desc(class, "Ljava/nio/Buffer;") || class.starts_with("Ljava/nio/") {
         nio_call(vm, class, name, args)
     } else if class == "Ljava/util/Base64;"
         || class == "Ljava/util/Base64$Encoder;"

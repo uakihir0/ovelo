@@ -1,0 +1,24 @@
+freemap.hikar 322
+com.supershopaholic 4739
+org.fossify.paint 278
+ch.pocketpc.nearbyglasses 989 wizard-unlocked
+app.tally.expenses 2281
+com.vanaccess.bms 892
+com.foxdebug.acode 224
+org.microg.nlp.backend.apple 242
+com.remotephone 1039
+com.google.android.diskusage 260 wizard-unlocked
+ch.abertschi.adfree 384
+ch.seto.kanjirecog 307
+com.debojitsantra.backlogtracker 4224
+danielmeek32.compass 255
+org.tlhInganHol.android.klingonassistant 392
+com.yahyaoui.prayermode 522
+de.kaffeemitkoffein.imagepipe 588
+com.plusplay.app 415
+cx.vmx.sdcontacts 637
+fr.ign.geoportail 14658
+org.ligi.passandroid 475
+com.example.harisont.librery 261
+org.fitchfamily.android.dejavu 0
+com.aradar.vibecheck 2241

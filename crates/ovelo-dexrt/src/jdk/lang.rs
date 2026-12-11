@@ -2444,7 +2444,34 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
         }
         "insert" => {
             let off = i32v(args[1]);
-            let add = v_to_s(vm, *args.get(2).unwrap_or(&V::Ref(0)));
+            // Type discrimination matters exactly like append: insert(IC)
+            // passes the char as an int slot, and v_to_s renders it as
+            // decimal digits — arity's number formatter inserted '.'
+            // (char 46) and every fraction printed as its ascii code
+            // ("2.5" -> "2465", cont.1471). Same for the primitive
+            // overloads: Z spells true/false, I/J digits, F/D the fp
+            // rendering, C the character.
+            let p = params(sig);
+            let raw = *args.get(2).unwrap_or(&V::Ref(0));
+            let add = match p.get(1).copied().unwrap_or("") {
+                "C" => char::from_u32(i32v(raw) as u32)
+                    .map(|c| c.to_string())
+                    .unwrap_or_default(),
+                "Z" => (i32v(raw) != 0).to_string(),
+                "B" | "S" | "I" => i32v(raw).to_string(),
+                "J" => i64v(raw).to_string(),
+                "F" => fmt_f32(match raw {
+                    V::F32(f) => f,
+                    V::F64(f) => f as f32,
+                    other => i64v(other) as f32,
+                }),
+                "D" => fmt_f64(match raw {
+                    V::F64(f) => f,
+                    V::F32(f) => f as f64,
+                    other => i64v(other) as f64,
+                }),
+                _ => v_to_s(vm, raw),
+            };
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
@@ -6699,7 +6726,18 @@ fn enum_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(Some(V::I32(d.signum() as i32)))
         }
-        "getDeclaringClass" => Some(Some(class_obj(vm, "Ljava/lang/Enum;".into()))),
+        "getDeclaringClass" => {
+            // JVM contract: the constant's declaring enum class, NOT
+            // java.lang.Enum — callers derive the enum type from a
+            // constant through this (flexmark BitFieldSet.of passes it
+            // straight into noneOf(Class), and the hardcoded Enum.class
+            // failed the isEnum check there, killing every flexmark
+            // renderer in clinit). Constant-specific class bodies can't
+            // exist in dex enums the compiler emits, so the receiver's
+            // own class is exact here.
+            let d = class_of(vm, args[0]);
+            Some(Some(class_obj(vm, d)))
+        }
         "valueOf" => {
             // Both `Enum.valueOf(Class,String)` (2 args) and the
             // compiler-generated `EnumType.valueOf(String)` (1 arg)

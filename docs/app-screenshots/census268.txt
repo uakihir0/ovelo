@@ -1,0 +1,24 @@
+hsware.neo 534
+com.emacberry.uuid0xfd6fscan 840 wizard-unlocked
+net.i2p.android.router 547
+org.billthefarmer.buses 575 wizard-unlocked
+de.cyberit.wasgeht 2470
+com.easyfitness 9615
+net.nitroshare.android 640
+me.lecaro.breakout 3043
+org.disrupted.rumble 416
+com.martinmimigames.tinymusicplayer 0
+com.danefinlay.ttsutil 235
+org.sorz.lab.tinykeepass 433
+com.polar.nextcloudservices 719
+com.example.TTime 539
+com.apk.editor 941
+site.leos.apps.lespas 908
+de.monocles.translator 359
+com.forrestguice.suntimeswidget 252
+co.garmax.materialflashlight 1151
+org.poul.bits.android 440
+swimminsparrow.ricordamelo 471
+com.iyps 216
+org.proninyaroslav.opencomicvine 240
+com.offlinecurrencyconverter.app 1154 wizard-unlocked
