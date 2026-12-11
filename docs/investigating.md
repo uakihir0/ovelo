@@ -22923,3 +22923,20 @@ the historical best — cold-boot marginality, no code regression. The
   non-empty. Also check the welcome screen note in compat — the loading
   screen may be past the welcome already.
 
+## cont.1651 — local store inventory ≠ sweep list; sweep retarget needed
+
+- The 22-app sweep targets in compat.md (BMI/2048/Snakes/Bouncy/Camera/
+  OpenKeychain/Fossify/Mod DH) are NOT INSTALLED in this machine's store —
+  probes fail PKG_INVALID. Locally installed: SNAKE, alarmclock, aegis,
+  hayago, chessclock, k9, gps_locker, HashDroid, anki, tusky, keepass,
+  littlemusicplayer, simplefileexplorer, tinymusicplayer, textpad,
+  anysoftkeyboard, applicationsinfo, orgzlyrevived, pcinpact,
+  simpledecredwidget, flashlight, signboard, tinyweather, binaryeye,
+  libra, pielauncher, shadereditor, wavelines, rpn, triplecamel. NEXT:
+  probe the locally-installed apps with known-bad compat rows
+  (applicationsinfo 🟡, and check the rows for the markusfisch family,
+  simplemobiletools, beemdevelopment.aegis etc), or install the sweep
+  apks if their hashes/urls are recorded. The pielauncher Loading…
+  investigation (cont.1650) continues — enumeration lanes are implemented,
+  suspect the loader/async callback chain.
+
