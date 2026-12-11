@@ -5677,6 +5677,13 @@ impl Vm {
     /// `layout()` call, so `getWidth()`/`getHeight()` would read 0
     /// (Korge's GL view NaN'd its ortho matrix exactly so).
     pub fn view_set_frame(&mut self, h: u32, l: i32, t: i32, r: i32, b: i32) {
+        if std::env::var_os("OVELO_MCDBG").is_some() {
+            if let Ok(target) = std::env::var("OVELO_FRAMETRACE") {
+                if target.parse::<u32>().ok() == Some(h) {
+                    eprintln!("[frametrace] h{h} set_frame {l},{t},{r},{b} w={}", r - l);
+                }
+            }
+        }
         if h != 0 {
             jdk::view::frame_set(self, h, l, t, r, b);
             jdk::pseudo_set(self, h, jdk::view::P_LAYOUT_PUBLISHED, V::I32(1));

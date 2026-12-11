@@ -20812,3 +20812,27 @@ env var) — one run shows whether the 8 arrives via host publish-back or
 dex layout; the fix then either corrects the host scroll-content
 measure or gates the publish-back when dex layout DID run. Banked; 667
 green; pushed; context exhausted — resume at this probe.
+
+## cont.1575 — RPN: frame writers identified — host publish-back is the sole width-8 source
+
+FRAMETRACE probe: view_set_frame for h86 fires exactly twice, both times
+already 0,0,8,629 — never any other width. Only three callers exist:
+lib.rs:5940 (root-level) and guest.rs:2568/2742 — BOTH the host
+publish-back lanes. There is NO dex-layout-driver caller of
+view_set_frame, so the dex layout never writes the display's frame
+through this path: **the host compositor measures the display at
+s.w=8 and the publish-back lane writes that host rect into the dex
+frame** — defect fully localized to the HOST-side measure of this
+TextView inside the scroll content. The dex measure is correct
+(40/360) but irrelevant — the host measure governs the frame. Why the
+host measures 8: the host TextView measure estimation — either the
+text never syncs into the host view (host text empty → padding-only
+width ≈8) or the host scroll-content measure lane collapses it.
+NEXT EXACT PROBE: the host TextView measure lane (widget.rs
+measure for the TextView variant) — print text len + measured for
+the host view at the publish moment (or check text sync: does the
+pump copy P_TEXT into the host view's text field? grep the sync
+lane — if text sync is missing for bridged/materialized views in
+scroll content, THAT is the one-lane fix, cross-app for every
+scroll-hosted TextView). Banked; 667 green; pushed; context
+exhausted — resume here.
