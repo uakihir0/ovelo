@@ -193,3 +193,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - at.tomtasche.reader wave251: diff=0.591 ref_cov=0.321 cap_cov=0.483
 - com.anysoftkeyboard.languagepack.arabic wave253: diff=0.358 ref_cov=0.574 cap_cov=0.675
 - org.herrlado.ask.languagepack.czech wave253: diff=0.367 ref_cov=0.648 cap_cov=0.618
+- io.github.cinocinorob.gruzzolo wave255: diff=0.318 ref_cov=0.662 cap_cov=0.722
+- io.github.patrickric.connectfourstudio wave255: diff=0.400 ref_cov=0.558 cap_cov=0.699

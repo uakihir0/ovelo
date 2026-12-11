@@ -1505,13 +1505,22 @@ impl GuestUi {
                     Some(V::I32(c)) => *c,
                     _ => return Err(crate::err("guest.arg.type")),
                 };
-                let Some(rc) = ui.views.get(&this).cloned() else {
-                    // Dex-inflated view — record so dex_view_info sees it.
-                    ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BGCOLOR, V::I32(raw));
-                    return Ok(None);
-                };
+                // Record regardless of materialization state: the direct
+                // host write below is otherwise reverted by the next
+                // update_dex_view sync, which rebuilds `background` from
+                // dex extraction (P_BGCOLOR) — with the store missing, the
+                // manually-painted color silently reverted to none
+                // (fossify decorView night background, cont.1543).
+                ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BGCOLOR, V::I32(raw));
+                // AOSP: setting a plain color replaces any drawable/xml
+                // background. Clear in both materialization states — the
+                // dex extraction consults these keys when P_BGCOLOR is
+                // later overwritten absent.
                 ovelo_dexrt::pseudo_remove(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE);
                 ovelo_dexrt::pseudo_remove(vm, this, ovelo_dexrt::P_BGRES);
+                let Some(rc) = ui.views.get(&this).cloned() else {
+                    return Ok(None);
+                };
                 let color = argb(raw);
                 rc.borrow_mut().view_mut().background = Some(color);
                 rc.borrow_mut().view_mut().invalidate();
@@ -2414,7 +2423,22 @@ impl GuestUi {
         // (fossify's color settings) re-tints without a remount.
         // `windowBackground` may point at a platform drawable the APK
         // doesn't carry — fall back through the app's own color attrs.
-        let win_bg = ovelo_dexrt::theme_color_apk(vm, 0x0101_0054)
+        // The decor view's own explicitly-set background outranks the
+        // theme window background: in Android the decor is the window's
+        // root view and paints over it, while here the composited render
+        // root is the activity content BELOW the decor — without this the
+        // programmatic color never reaches the screen at all (fossify's
+        // night-mode `decorView.setBackgroundColor`, cont.1543).
+        let decor_bg = vm
+            .decor_root(activity)
+            .and_then(|d| ovelo_dexrt::pseudo_get(vm, d, ovelo_dexrt::P_BGCOLOR))
+            .and_then(|v| match v {
+                ovelo_dexrt::V::I32(c) => Some(c as u32),
+                _ => None,
+            });
+        let win_bg = match decor_bg {
+            Some(c) => Some(c),
+            None => ovelo_dexrt::theme_color_apk(vm, 0x0101_0054)
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorSurface"))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorBackground"))
             // No real Android theme paints its window in colorPrimaryDark —
@@ -2422,7 +2446,8 @@ impl GuestUi {
             // miss, the framework default (dark/light) is what AOSP's
             // screen_background actually resolves to (quicktiles cont:
             // purple windows came exactly from this fallback ordering).
-            .or_else(|| ovelo_dexrt::theme_color(vm, 0x0101_0054));
+            .or_else(|| ovelo_dexrt::theme_color(vm, 0x0101_0054)),
+        };
         if let Some(argb) = win_bg {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
         }

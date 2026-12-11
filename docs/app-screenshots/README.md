@@ -708,3 +708,6 @@ bisected instead of rediscovered.
 | `com.smorgasbork.hotdeath` | 2026-12-11 | `72b8f0710` | dense 1974 colors (assets/com.smorgasbork.hotdeath-wave254-72b8f0710.png) |
 | `com.cookiegames.smartcookie` | 2026-12-11 | `72b8f0710` | dense 1838 colors (assets/com.cookiegames.smartcookie-wave254-72b8f0710.png) |
 | `io.gitlab.listentogether` | 2026-12-11 | `72b8f0710` | dense 1572 colors (assets/io.gitlab.listentogether-wave254-72b8f0710.png) |
+| `io.github.acidefluorhydrique.geminiassist` | 2026-12-11 | `bb16863b1` | dense 46615 colors (assets/io.github.acidefluorhydrique.geminiassist-wave255-bb16863b1.png) |
+| `io.github.cinocinorob.gruzzolo` | 2026-12-11 | `bb16863b1` | dense 17779 colors (assets/io.github.cinocinorob.gruzzolo-wave255-bb16863b1.png) |
+| `io.github.patrickric.connectfourstudio` | 2026-12-11 | `bb16863b1` | dense 2211 colors (assets/io.github.patrickric.connectfourstudio-wave255-bb16863b1.png) |
