@@ -17080,3 +17080,14 @@ cont.1340 (pixellwp regression suspect — FALSE POSITIVE): wallpaper-app launch
 
 cont.1341 (java float literal suffix — FIXED, catalog-wide): JLS FloatingPointLiteral accepts one trailing f/F/d/D suffix but Rust's from_str rejects it — Float/Double parse/valueOf threw NumberFormatException on "0.0f"-style strings from XML-declared dimensions and serialized state. efis.pfd.ink onResume uncaught 1->0; renders the PFD instrument layout structure (attitude indicator/tapes visible) though owner-drawn colors wash out — separate gfx-layer leaf. java_f64 helper now central: parseFloat/parseDouble/Float.valueOf/Double.valueOf all delegate.
 
+
+## cont.1342 material3 button tint = 0xff004f3e resolved correctly; pink-vs-green is likely dynamic-color state difference
+openinwhatsapp truthv divergence anatomy: MaterialButton themed_widget_style resolves
+materialButtonStyle->0x7f110370 (Widget.Material3.Button), whose backgroundTint=0x7f050068
+(m3_button_background_color_selector.xml color state list) -> resolves to 0xff004f3e dark teal.
+colorPrimary chain: theme 0x7f11000b colorPrimary=0x7f050306. The dark teal IS the app's static
+WhatsApp-brand theme — strongly suggests the F-Droid reference screenshot used Material You
+DYNAMIC color (wallpaper-derived pink) which overrides the static theme on Android 12+ devices
+with DynamicColors applied. Fidelity implication: truthv comparisons against fdref captures are
+contaminated by the contributor device's dynamic-color state; a static-theme runtime cannot match
+unless dynamic color is implemented (deferred — needs wallpaper-derived monet palette synthesis).
