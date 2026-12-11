@@ -20109,3 +20109,28 @@ equivalently painting capture ops UNDER host views per AOSP z-order);
 (c) if it never draws, the view is not in the compositor walk and the
 attachment direction (cont.1542-A) is the fix. One probe decides the
 final architectural direction. Banked; 664 green; pushed.
+
+## cont.1555 — leaf-draw FIRES yet paints nothing: the last discrepancy isolated
+
+IMGDRAW probe: `leaf-draw enter at=284,704 measured=56x56 image=true
+vis=0` — the FAB host view ENTERS the draw walk with correct size and
+image present. Yet a fresh capture shows uniformly light pixels over the
+exact draw rect (284-340, 704-760): neither the teal background NOR even
+the image paints. The visible "+" at ~(368,805) is OUTSIDE the host
+rect — confirming it comes from the capture lane at scaled dex coords,
+not from this host view. So the host leaf draw executes but its pixels
+never reach the screen. Remaining candidates, now fully enumerated:
+(a) z-order cover: a later-painted layer (parent capture / window
+surface) overwrites the region — but the group draw order is
+background→ops→children so a CHILD should win; therefore the covering
+layer must be a SIBLING/overlay painted later, not the parent; (b)
+alpha: multiply_alpha with alpha≈0 (e.g. dex alpha never initialized to
+1.0 for this view — the print does not show alpha — CHECK FIRST, it is
+the cheapest: add alpha to the imgdraw print); (c) the host coords are
+in a different space than the compositor's scale and the rect lands
+outside the visible canvas (but other content at similar coords renders
+fine — weakens this). NEXT EXACT PROBE: extend the imgdraw leaf print
+with self.alpha — if alpha is 0 the fix is alpha initialization for
+bridge-created views (one-liner family); if 1.0, the z-order/overlay
+hunt begins with a layer-trace of what paints the light card pixels at
+that rect. Banked; 664 green; pushed; context critical.
