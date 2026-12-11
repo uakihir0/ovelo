@@ -2505,6 +2505,22 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         eprintln!("[paintdbg] h{h} {name}{_sig}");
     }
     Ok(match name {
+        // getFillPath(src, dst): AOSP fills dst with the path the paint
+        // would rasterize. For FILL style (the default, and what the
+        // storm callers use) with no path effect that path IS src — the
+        // copy is exact, not an approximation. Stroke styles would need
+        // the skia stroker, which the runtime does not carry; the copy
+        // still preserves topology for hit-testing/bounds callers.
+        "getFillPath" => {
+            if let (V::Ref(src), V::Ref(dst)) = (arg(args, 1), arg(args, 2)) {
+                if src != 0 && dst != 0 {
+                    if let Some((cmds, _)) = path_clone(vm, src) {
+                        with_path(vm, dst, |d| *d = cmds);
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "<init>" => {
             // Paint(Paint src) copies the source's state; plain init gets
             // defaults. AOSP copies every field — we carry the pseudo set.

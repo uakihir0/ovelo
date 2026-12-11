@@ -18515,3 +18515,12 @@ factories (ofFloat/ofInt/ofObject) but must mint PropertyValuesHolder
 objects, not animators — added a class-discriminated arm ahead of the
 animator factory arm per the three-dimensional shadowing discipline.
 mobilizon: stubs 4→0, uncaught 0, dispatch completes.
+
+## cont.1411 Paint.getFillPath — the wave243 storm (1142 hits)
+
+`Paint.getFillPath` was completely missing and storming at 1142 hits in
+a single wave (reverb). AOSP fills dst with the path the paint would
+rasterize; for FILL style with no path effect that path IS src, so the
+copy is exact. Stroke styles would need the skia stroker the runtime
+does not carry — documented in place. Verified with PAINTDBG: 986
+calls now execute through the implementation with zero stub lines.
