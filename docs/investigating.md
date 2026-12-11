@@ -20836,3 +20836,33 @@ lane — if text sync is missing for bridged/materialized views in
 scroll content, THAT is the one-lane fix, cross-app for every
 scroll-hosted TextView). Banked; 667 green; pushed; context
 exhausted — resume here.
+
+## cont.1576 — RPN root-cause candidate complete: self-seeding publish race
+
+Text sync verified present and thorough (update_dex_view copies
+text/size/color per pass). So the host measure should have "0.00" —
+yet publishes width 8. The remaining mechanism, and the code comments
+already describe its shape: the publish-back lane writes the host
+rect into the dex frame when !view_dex_layout_done, and once written
+"the dex layout driver preserves it as if it were parent-computed".
+If the first publish happens BEFORE the text sync lands (ordering
+within early passes: measure runs on a not-yet-texted host view —
+empty text measures padding-only ≈8 — publishes 8 — and the dex
+layout then treats 8 as authoritative forever), the defect is a
+self-seeding race, same family as the bg flapping: a transient early
+value becomes permanent through a preservation invariant. TWO fix
+directions, both general: (a) re-publish when the host measure
+CHANGES — the lane currently fires per pass already (both callers are
+in the pump), so the real question becomes why later wider measures
+do not overwrite — check the lane's gate: `!view_dex_layout_done` —
+once the dex layout driver consumes the published frame it may mark
+layout-done, closing the gate forever after one bad write — THE fix:
+the gate should also open when the host measured size changed or when
+the dex frame was host-published in the first place (a host-published
+frame must never close the gate); (b) ordering: sync text before first
+measure — fragile, (a) is correct. NEXT EXACT STEP: read the gate and
+the layout-done setter interaction (jdk::view::dex_layout_done and
+its writers); the fix is likely a few lines in the publish condition.
+Regression: unit-testable once written — a published-then-remeasured
+view must converge to the later measure. Banked; 667 green; pushed;
+context exhausted — resume directly at the gate read.
