@@ -3079,6 +3079,7 @@ impl GuestUi {
                             gv.view_mut().dbgh = this;
                             g.views.insert(this, Rc::new(RefCell::new(gv)));
                         }
+                        _vm.ctor_image_src_emulation(this, a);
                         Ok(None)
                     },
                 )) as HostCall,

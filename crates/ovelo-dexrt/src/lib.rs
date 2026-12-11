@@ -5573,6 +5573,68 @@ impl Vm {
         }
     }
 
+    /// AOSP constructor emulation for image widgets: the framework
+    /// `ImageView.<init>` resolves `android:src` through
+    /// obtainStyledAttributes(attrs, defStyleAttr, defStyleRes). The
+    /// constructor is host-bound, so nothing else performs that
+    /// resolution — appcompat overflow buttons carry their icon only as
+    /// android:src in the defStyleAttr style (cont.1385/1386).
+    pub fn ctor_image_src_emulation(&mut self, this: u32, args: &[V]) {
+        let Some(desc) = self.class_descriptor_of(this) else {
+            return;
+        };
+        if !self.extends_named(&desc, "ImageView") {
+            return;
+        }
+        if jdk::pseudo_get(self, this, jdk::view::P_IMAGE).is_some() {
+            return;
+        }
+        let ints: Vec<i32> = args
+            .iter()
+            .skip(3)
+            .filter_map(|v| match v {
+                V::I32(i) => Some(*i),
+                _ => None,
+            })
+            .collect();
+        let def_attr = ints.first().copied().unwrap_or(0) as u32;
+        let def_res = ints.get(1).copied().unwrap_or(0) as u32;
+        const ANDROID_SRC: u32 = 0x0101_0119;
+        let mut src: Option<u32> = None;
+        if let Some(res) = self.apk_res.as_ref() {
+            let mut style = 0u32;
+            if def_attr != 0 {
+                if let Some(ev) = crate::theme_style_item(self, def_attr) {
+                    if ev.data_type == 0x01 {
+                        style = ev.data;
+                    }
+                }
+            }
+            if style == 0 {
+                style = def_res;
+            }
+            let mut cur = style;
+            for _ in 0..6 {
+                if cur == 0 {
+                    break;
+                }
+                if let Some(ev) = res.style_item(cur, ANDROID_SRC) {
+                    if ev.data_type == 0x01 {
+                        src = Some(ev.data);
+                        break;
+                    }
+                }
+                cur = res.style_parent(cur).unwrap_or(0);
+            }
+        }
+        if let Some(r) = src {
+            jdk::pseudo_set(self, this, jdk::view::P_IMAGE, V::I32(r as i32));
+            if crate::dbg_flag("OVELO_IMGDBG2") {
+                eprintln!("[ctorsrc] h{this} src={r:#x} def_attr={def_attr:#x}");
+            }
+        }
+    }
+
     /// Whether dex `layout()` owns this view's frame — host layout
     /// size pushes must not stomp it.
     pub fn view_layout_done(&self, h: u32) -> bool {
