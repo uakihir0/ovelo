@@ -2013,17 +2013,28 @@ pub(crate) fn view_content_image(
                 if !class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
                     return None;
                 }
-                let ci = match vm.heap.get(h) {
-                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                // Scan the instance fields for drawable-typed refs rather
+                // than resolving `mIcon` by name: field-id resolution
+                // through the multi-dex tables is fragile, and the item
+                // view's only drawable member IS the icon (cont.1350:
+                // name-keyed reads came back null while methdbg proved
+                // setIcon ran with a real drawable).
+                let refs: Vec<V> = match vm.heap.get(h) {
+                    Some(Obj::Instance { fields, .. }) => fields.values().copied().collect(),
                     _ => return None,
                 };
-                let fid = vm.find_field_by_name(ci, "mIcon", false, None)?;
-                let v = match vm.heap.get(h) {
-                    Some(Obj::Instance { fields, .. }) => {
-                        fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                let v = refs.into_iter().find(|f| {
+                    matches!(f, V::Ref(fh) if *fh != 0
+                        && vm.extends_named(&class_of(vm, V::Ref(*fh)), "Drawable"))
+                })?;
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    if let V::Ref(vh) = v {
+                        eprintln!("[micon] h{h} fieldscan hit h{vh} cls={} resid={:?} slot={:?}",
+                            class_of(vm, V::Ref(vh)),
+                            pseudo_get(vm, vh, crate::jdk::P_DRAWABLE_RESID).map(|x| format!("{x:?}")),
+                            pseudo_get(vm, vh, P_BITMAP_SLOT).map(|x| format!("{x:?}")));
                     }
-                    _ => return None,
-                };
+                }
                 image_pixels(vm, v)
             })
             .or_else(|| attr_find(vm, h, "icon").and_then(|v| image_pixels(vm, v)))
