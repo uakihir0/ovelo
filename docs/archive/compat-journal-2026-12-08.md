@@ -22491,3 +22491,26 @@ hierarchy divergence. Distinguishing probe (post-gates): boot with
 plus `OVELO_TRACE_THROW` and read which side of the window execution dies on.
 If (a) — implement/bridge the insets listener surface; if (b) — findViewById
 recursion on the inflated fragment root is the leaf.
+
+## cont.936 — ground truth unifies the tasks.org leaf: save rides on viewmodel onCleared, which rides on the transition completing (2026-12-11)
+
+Upstream tasks.org `ui/TaskEditViewModel.kt` (master, close to shipped
+15.14.1): `save()` is `suspend` with `withContext(NonCancellable)`, edits are
+NOT auto-saved on keystroke, and persistence happens in
+`override fun onCleared() { … save() }` plus the back-button-saves preference
+path. Therefore the entire save chain is: back/up → finish → edit screen
+destroyed → viewmodel onCleared → suspend save coroutine → Room. The missing
+writes (cont.934) need no separate explanation: the frozen bottom-sheet
+transition (cont.932-933) means the edit screen is never destroyed, onCleared
+never fires, and no insert/update ever executes. ONE leaf, not two: why the
+compose-driven slide transition freezes mid-flight. Corollary sharpening of
+the frame-chain evidence: the chain died exactly when the transition's
+animation continuation stopped re-posting — and the post-tap silence (only
+two CoroutineScheduler$Worker activations, zero main continuations) means the
+tap itself likely hit nothing interactive (in the frozen half-open position
+the up-button is displaced); the freeze precedes and causes the back-noop, not
+the reverse. Decisive experiment queued post-gates: capture the editor BEFORE
+the back-tap in the same run — if fully open pre-tap, the freeze is in the
+exit slide; if already half-open, the freeze is in the ENTER slide and the
+back-tap is noise. Also notable: cont.925's creation-editor capture shows the
+editor fully open, so the enter transition can complete in some runs.
