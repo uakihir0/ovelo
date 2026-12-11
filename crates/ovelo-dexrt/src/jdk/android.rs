@@ -24390,6 +24390,42 @@ fn graphics_call(
             let Some(canvas) = args.get(1).copied() else {
                 return Ok(Some(None));
             };
+            // AOSP LayerDrawable.draw: children paint in order. The host
+            // arm below only knows bitmaps and flat fills — without
+            // forwarding, a RippleDrawable's content layer (typically a
+            // dex MaterialShapeDrawable circle — the libra FAB,
+            // cont.1539-1540) never paints at all. Forward to non-mask
+            // layers first; the generic fill/bitmap path below then adds
+            // anything the wrapper itself carries. Recursion is safe:
+            // dex layers dispatch into the interpreter, host layers
+            // re-enter this arm with a strictly smaller layer tree.
+            if let Some(V::Ref(dh)) = args.first().copied() {
+                let is_layered = pseudo_get(vm, dh, P_LAYERS).is_some();
+                if is_layered {
+                    let layers = pseudo_get(vm, dh, P_LAYERS).and_then(|v| match v {
+                        V::Ref(a) => match vm.heap.get(a) {
+                            Some(Obj::Array { data, .. }) => Some(data.clone()),
+                            _ => None,
+                        },
+                        _ => None,
+                    }).unwrap_or_default();
+                    for layer in layers {
+                        let V::Ref(lh) = layer else { continue };
+                        if lh == 0 || lh == dh { continue; }
+                        if matches!(pseudo_get(vm, lh, P_RIPPLE_MASK), Some(V::I32(1))) {
+                            continue;
+                        }
+                        let lcls = crate::jdk::class_of(vm, layer);
+                        let _ = crate::jdk::call(
+                            vm,
+                            &lcls,
+                            "draw",
+                            "(Landroid/graphics/Canvas;)V",
+                            &[layer, canvas],
+                        );
+                    }
+                }
+            }
             // ColorDrawable carries no bitmap by contract — but the
             // breadth-first wrapper scan walks every reference field of
             // the object graph and happily surfaces an unrelated bitmap
