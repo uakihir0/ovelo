@@ -34206,6 +34206,54 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
             Err(_) => if fm { eprintln!("[fillmine-finderr] h{dh} {name}"); },
         }
     }
+    // RippleDrawable/LayerDrawable topology: the visible rest-state is the
+    // CONTENT layer, not the ripple itself — descend into the first non-mask
+    // layer and mine it. Material FABs wrap their circle this way; without
+    // the descent the circle never paints (libra faint-FAB, cont.1528).
+    // Depth-capped recursion guards cyclic layer graphs.
+    // Cycle guard: layer graphs can be cyclic in degenerate dex code;
+    // cap total recursion depth for the layer descent.
+    use std::cell::Cell;
+    thread_local! {
+        static FILLMINE_DEPTH: Cell<u32> = const { Cell::new(0) };
+    }
+    let depth = FILLMINE_DEPTH.with(|d| d.get());
+    if depth >= 4 {
+        return;
+    }
+    FILLMINE_DEPTH.with(|d| d.set(depth + 1));
+    struct DepthGuard;
+    impl Drop for DepthGuard {
+        fn drop(&mut self) {
+            FILLMINE_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+        }
+    }
+    let _guard = DepthGuard;
+    for _ in 0..1u32 {
+        let layers = match pseudo_get(vm, dh, P_LAYERS) {
+            Some(V::Ref(a)) if a != 0 => a,
+            _ => break,
+        };
+        let first = (0..4)
+            .filter_map(|r| super::list_get(vm, layers, r))
+            .find_map(|v| match v {
+                V::Ref(h) if h != 0 && pseudo_get(vm, h, P_RIPPLE_MASK).is_none() => Some(h),
+                _ => None,
+            });
+        match first {
+            Some(content) if content != dh => {
+                mine_dex_fill_color(vm, content);
+                if let Some(c) = pseudo_get(vm, content, P_DRAW_COLOR) {
+                    pseudo_set(vm, dh, P_DRAW_COLOR, c);
+                    if fm {
+                        eprintln!("[fillmine] h{dh} via-layer h{content} -> {c:?}");
+                    }
+                }
+                break;
+            }
+            _ => break,
+        }
+    }
 }
 
 #[cfg(test)]
