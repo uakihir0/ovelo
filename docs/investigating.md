@@ -17760,6 +17760,24 @@ NEXT concrete steps:
    221 must come from somewhere specific — grep host widget/chrome
    defaults for 0xDD and audit the mirror fallback faces
 3. uiMode/night-mode forwarding check — Configuration uiMode resolution
+
+## cont.5503 — calculator contrast CLOSED: bg_specified plumbing, pixel-consistent dark theme
+
+The final mechanism: host macOS is legitimately dark-mode, ovelo forwards
+the uiMode night bit, simplemobiletools' engine correctly chooses dark-
+theme light ink — and every host-mirror button painted the hardcoded
+0xDDDDDD legacy chrome because the mirror could not distinguish a themed
+ripple background (unresolvable to a color) from no background at all.
+Fix: bg_specified bit threaded DexViewInfo -> guest mirror -> widget face
+logic; explicit background ownership (object/res/xml/style item even when
+colorless) suppresses legacy chrome. Result: calculator is pixel-consistent
+— crisp digits, correct dark surfaces, intersection artifacts gone.
+Reality check on the whole saga: nearly every intermediate theory
+(stride, stretch, ghosting, alpha, color resolution) was eliminated by
+probe evidence in sequence — the final defect was a one-bit semantic gap
+in the mirror contract. notes regression-checked unchanged; 646+1 green.
+Branch devin/colordrawable-fill carries this + the ColorDrawable fix +
+probe infrastructure; PR-merge pending network.
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
