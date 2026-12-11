@@ -2302,6 +2302,10 @@ pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
     if key == view::P_VIEW_ID as u64 && crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!("[viewdbg] P_VIEW_ID h{h} <- {v:?}");
     }
+    if key == view::P_POPUP_ROOT as u64 && crate::dbg_flag("OVELO_VIEWDBG") {
+        let loc = std::panic::Location::caller();
+        eprintln!("[viewdbg] POPUP_ROOT h{h} <- {v:?} at {}:{}", loc.file().rsplit('/').next().unwrap_or(""), loc.line());
+    }
     if let Some(f) = fields_mut(vm, h) {
         // Re-writing the same value (deterministic layout passes do this
         // every pass) must not dirty the tree — the render/layout

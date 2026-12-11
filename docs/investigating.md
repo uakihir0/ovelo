@@ -21388,3 +21388,27 @@ tests green.
   direction — verify before reverting).
 - Suite 667 green; everything pushed.
 
+## cont.1591 — ROOT CAUSE FOUND: h39 is an AlertDialog content view
+
+- POPUP_ROOT provenance probe (pseudo_set instrumented): h39 is marked popup
+  with owner h29, and h29 is **Landroid/app/AlertDialog** — the copyright
+  scroller is the app's About/first-run copyright DIALOG. Its presence at
+  startup is plausibly correct (first-run copyright notice; ovelo always cold-
+  boots with no persisted state, so every run is a first run).
+- THE ACTUAL DEFECT: the dialog's content view is ALSO attached into the
+  activity root h57's child list (attach_at h39 <- h57), corrupting the main
+  layout — a dialog content root must live only in the dialog's own window,
+  never in the activity view tree. Because it sits in h57 measuring 640px, it
+  starves the weighted display h61 (distributable=0) AND because it carries
+  P_POPUP_ROOT the layout skips it — the worst of both worlds.
+- NEXT: find where the AlertDialog lane attaches content into the activity
+  tree (android.rs:29161/29202 area and the dialog show lane) and sever the
+  in-tree attach — the dialog should render as an overlay root only. Verify
+  with treedbg: h57 should then have exactly two children (h61, h95) and the
+  weight distribution should give h61 its 388px share, resolving the whole
+  vertical-stack collapse. ALSO verify the dialog overlay itself renders
+  (it may be legitimate first-run UI the user must dismiss — check what
+  real-device first-run behavior is; the dialog has buttons h45/h48).
+- Note: cont.1588's popup-clearing in attach_at may need reverting depending
+  on the chosen direction — evaluate when severing.
+
