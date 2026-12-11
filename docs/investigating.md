@@ -17534,3 +17534,33 @@ for the nav button that should be small even when filled — so the
 360-wide fill ALSO needs the button mis-measured; both defects compound.
 Intrinsic-from-bitmap is correct regardless and likely turns the
 artifact into a small centered icon even when the view over-measures.
+
+## cont.5494 — calculator shear CLOSED: ColorDrawable bitmap-scan poisoning
+
+Multi-session investigation resolved. Evidence chain in order:
+1. recbt probe at the rec() funnel: op `dst=360x56 src=24x24` recorded
+   through dex execution reaching the host `Drawable.draw` builtin
+   (android.rs:23993) — the draw arm for *Drawable classes.
+2. fitdbg: owner view h426 ActionBarContainer carries drawable
+   androidx/appcompat/widget/b in a scanned field; intrinsic fix works
+   (iw=24) yet the op stayed 360x56 — contradiction.
+3. dbounds inside the draw arm: the object being drawn full-size is a
+   **ColorDrawable** — the toolbar BACKGROUND — whose 360x56 bounds are
+   CORRECT. But bitmap_pixels' breadth-first wrapper scan surfaced an
+   unrelated 24x24 bitmap (the nav arrow) from the reference graph, so
+   the arm took the bitmap branch instead of the fill branch. 15x/2.3x
+   non-uniform upscale of the arrow's diagonal strokes = the parallel
+   shear streaks. No stride bug ever existed.
+Fixes landed (PR #825):
+- ColorDrawable descendants skip the bitmap scan by type contract.
+- drawable_draw field scan restricted to real Drawable descendants —
+  every View has draw(Canvas); the scan previously redrew whole parent
+  layouts inside content frames (h416 ContentFrameLayout drew the
+  ActionBarOverlayLayout!) — a composite-poisoning class now closed.
+- bitmap-backed intrinsic dims feed fit computation.
+Visual: calculator toolbar clean — crisp title, solid background,
+action icons correct. 646+1 tests green.
+Follow-up candidates: GradientDrawable has no bitmap by contract either
+but may rely on the scan until shape rendering exists — audit before
+extending the guard; bitmap_pixels scan remains type-blind for other
+non-bitmap drawables (ripple/shape/vector hosts).
