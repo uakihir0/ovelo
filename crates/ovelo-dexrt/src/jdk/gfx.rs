@@ -2295,6 +2295,9 @@ fn bitmap_blit_affine(
             // (cont.1279: dex icon compositing lost every draw-time tint).
             let (sr, sg, sb, sa) = match paint.tint_argb {
                 Some(tint) => {
+                    if crate::dbg_flag("OVELO_TINTCENSUS") {
+                        eprintln!("[tintcensus] bake tint={tint:08x}");
+                    }
                     let ta = ((tint as u32) >> 24) & 0xff;
                     let eff_a = ta * a / 255;
                     (
@@ -2378,6 +2381,9 @@ fn bitmap_blit(
             }
             let (sr, sg, sb, sa) = match paint.tint_argb {
                 Some(tint) => {
+                    if crate::dbg_flag("OVELO_TINTCENSUS") {
+                        eprintln!("[tintcensus] bake tint={tint:08x}");
+                    }
                     let ta = ((tint as u32) >> 24) & 0xff;
                     let eff_a = ta * a / 255;
                     (
