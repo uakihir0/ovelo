@@ -21598,3 +21598,16 @@ hashing — the correct semantic for a representation-equality test).
   (OVELO_TRACE_THROW is the cheap first pass — a parse exception swallowing
   the whole batch is the most probable shape).
 
+## cont.1600 — no parse-exception smoking gun; async-completion lane suspect
+
+- TRACE_THROW probe: only benign optional-dependency throws (bouncycastle,
+  kotlin-reflect, appcompat optionals) — no parse/db exception. The defect
+  shape is more likely the async completion never reaching the UI layer:
+  okhttp's callback dispatch, the coroutine resumption, or the room/store
+  write lane silently no-oping. NEXT probes in order: (1) check whether the
+  okhttp callback executes at all post-delivery (http.rs delivered/done
+  prints exist — verify a callback-into-dex print or add one); (2) if the
+  callback fires, the store write lane (sqlite/contentprovider lanes); (3)
+  the kotlin-reflect ClassNotFound is a long shot but cheap to test if the
+  app uses kotlinx.serialization with reflection.
+
