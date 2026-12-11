@@ -17500,3 +17500,25 @@ wrapper lacks the probe; coverage gap documented for the next probe.
 Move the stretchcap probe into guest_draw_ops_impl itself (covers both
 raw and non-raw) and log the view handle — confirms the owner is the
 nav button and its measured width at capture time.
+
+## cont.5493b — synthesize path eliminated as stretch source
+
+The ImageView lightweight synthesize path (gfx.rs:5861) is center-fit
+NEVER-UPSCALE (fit.min(1.0)) — a 24x24 bitmap can never become 360 wide
+there. The stretch op therefore comes from the dex-executing
+drawable_draw canvas recording (gfx.rs:5889+) where the drawable bounds
+are written before draw — OR from a dex BitmapDrawable.draw execution
+recording real bounds. The bounds-writing code at gfx.rs:5895-5960 mints
+an empty Rect when P_BOUNDS is absent and then fit-computes dw/dh from
+the scale type — for scale_type==FIT_XY(1) or intrinsic<=0 it uses the
+FULL content rect (cw, ch) — with host-backed drawables reporting
+intrinsic -1 ALWAYS (they don't override getIntrinsicWidth in dex),
+this branch is the default — THE fill behavior is structural, not
+measure-dependent! The correct fix is becoming clear: host-backed bitmap
+drawables should answer intrinsic dimensions from their bitmap pixels,
+making the fit branch compute proper aspect-preserving sizes instead of
+filling. AND the capture view dims w/h are the view's measured size —
+for the nav button that should be small even when filled — so the
+360-wide fill ALSO needs the button mis-measured; both defects compound.
+Intrinsic-from-bitmap is correct regardless and likely turns the
+artifact into a small centered icon even when the view over-measures.
