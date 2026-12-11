@@ -17331,3 +17331,10 @@ kinds + text/bitmap positions) — one boot answers whether the group
 ops duplicate the item contents. File: widget.rs:377 paintdbg already
 prints count; extend to detail.
 
+
+## cont.1350 Build.USER missing from builtin statics — fixed; ir_remote chrome renders
+Build.USER was absent from the builtin static table (HOST/TYPE/etc were all covered — USER
+is a rarely-read sibling). ir_remote's isCyanogen read it and died on toLowerCase(null).
+Chain advanced past it into the drawer setup (null-activity findViewById — fragment/decor
+lane-adjacent). Also this window: NotFoundException messages now carry the queried id
+(format 0x…) — every future resource-resolution investigation gets the key evidence free.
