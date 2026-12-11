@@ -673,3 +673,7 @@ bisected instead of rediscovered.
 | `trailence.org` | 2026-12-11 | `134e9ee78` | dense 21615 colors (assets/trailence.org-wave243-134e9ee78.png) |
 | `com.santiagorodriguez.countaway` | 2026-12-11 | `134e9ee78` | dense 7012 colors (assets/com.santiagorodriguez.countaway-wave243-134e9ee78.png) |
 | `com.rabbitcompany.passky` | 2026-12-11 | `134e9ee78` | dense 1576 colors (assets/com.rabbitcompany.passky-wave243-134e9ee78.png) |
+| `de.kaffeemitkoffein.feinstaubwidget` | 2026-12-11 | `aef9a0f30` | dense 21070 colors (assets/de.kaffeemitkoffein.feinstaubwidget-wave244-aef9a0f30.png) |
+| `cz.kyblsoft.meshcore.signaltester` | 2026-12-11 | `aef9a0f30` | dense 3179 colors (assets/cz.kyblsoft.meshcore.signaltester-wave244-aef9a0f30.png) |
+| `com.plum0.jabralibre` | 2026-12-11 | `aef9a0f30` | dense 1209 colors (assets/com.plum0.jabralibre-wave244-aef9a0f30.png) |
+| `com.katsuyamaki.DroidOSFOSSKeyboardTrackpad` | 2026-12-11 | `aef9a0f30` | REGRESSION SUSPECT: best 1030 -> 296 (assets/com.katsuyamaki.DroidOSFOSSKeyboardTrackpad-wave244-aef9a0f30-regressed.png) |

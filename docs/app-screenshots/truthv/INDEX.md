@@ -185,3 +185,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.jeffin_v.apiflow wave242: diff=0.633 ref_cov=0.238 cap_cov=0.453
 - org.blitzortung.android.app wave242: diff=0.122 ref_cov=0.215 cap_cov=0.670
 - com.santiagorodriguez.countaway wave243: diff=0.310 ref_cov=0.158 cap_cov=0.439
+- com.plum0.jabralibre wave244: diff=0.248 ref_cov=0.141 cap_cov=0.389
+- de.kaffeemitkoffein.feinstaubwidget wave244: diff=0.177 ref_cov=0.854 cap_cov=0.665

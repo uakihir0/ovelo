@@ -1,0 +1,24 @@
+net.tlfoxhuman.droidstress 267
+de.qwerty287.ftpclient 489
+com.akylas.aard2 0
+com.plum0.jabralibre 1209
+de.kaffeemitkoffein.feinstaubwidget 21070
+S.N.A.K.E 185
+xyz.numerus 257
+de.duenndns.gmdice 1204
+org.dystopia.email 271
+com.anysoftkeyboard.languagepack.rusyn 1136 wizard-unlocked
+com.xargsgrep.portknocker 431
+com.nicolasbrailo.vlcfreemote 530
+org.crazydan.studio.app.ime.kuaizi 523
+cz.kyblsoft.meshcore.signaltester 3179
+com.anysoftkeyboard.languagepack.italian 287 wizard-unlocked
+dev.corruptedark.diditakemymeds 675
+com.gorden.dayexam 492
+net.gaast.giggity 293
+com.katsuyamaki.DroidOSFOSSKeyboardTrackpad 296
+com.gabm.screenrotationcontrol 412
+ws.xsoh.etar 226
+rs.ltt.android 213
+com.metalshard.projectwave 236
+com.edward.studytracker 239

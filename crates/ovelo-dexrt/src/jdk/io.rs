@@ -3832,6 +3832,19 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
     }
     // Char-backed readers (StringReader & friends): real char reads.
+    // The read(char[]) cap must be computed before the mutable heap
+    // borrow below — it only depends on the argument array.
+    let read_dst_len: usize = if name == "read" {
+        match args.get(1) {
+            Some(&V::Ref(bh)) => match vm.heap.get(bh) {
+                Some(Obj::Array { data, .. }) => data.len(),
+                _ => 0,
+            },
+            _ => 0,
+        }
+    } else {
+        0
+    };
     if let Some(Obj::Host {
         state: HostState::Chars(data, pos, mark),
         ..
@@ -3848,7 +3861,13 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         V::I32(-1)
                     })));
                 }
-                // read(char[]) / read(char[], off, len)
+                // read(char[]) / read(char[], off, len). The Reader
+                // contract caps the transfer at the DESTINATION buffer:
+                // read(char[]) is exactly read(buf, 0, buf.length).
+                // Returning more than the buffer holds makes bulk-copy
+                // loops (commons-io IOUtils.copy) believe the copy
+                // completed while every out-of-range char silently
+                // dropped — truncating large documents at one buffer.
                 let buf = match args.get(1) {
                     Some(&V::Ref(h)) => h,
                     _ => 0,
@@ -3858,6 +3877,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     off = i64v(args[2]).max(0) as usize;
                     want = i64v(args[3]).max(0) as usize;
                 }
+                want = want.min(read_dst_len.saturating_sub(off));
                 let avail = data.len() - *pos;
                 if avail == 0 && want != 0 {
                     return Ok(Some(Some(V::I32(-1))));
@@ -7978,6 +7998,13 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     Ok(match name {
         "<init>" => {
             if let Some(src) = args.get(1).and_then(|v| sv(vm, *v)) {
+                if std::env::var("OVELO_JSONDBG").is_ok() {
+                    eprintln!(
+                        "[jsondbg] JSONObject init len={} head={:?}",
+                        src.chars().count(),
+                        src.chars().take(80).collect::<String>()
+                    );
+                }
                 let b: Vec<char> = src.chars().collect();
                 let mut i = 0;
                 if let Some(V::Ref(parsed)) = json_value(vm, &b, &mut i, 0) {
