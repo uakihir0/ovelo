@@ -496,7 +496,7 @@ fn ctor_view_for(vm: &Vm, ui: &GuestUi, make: &CtorMake, this: u32) -> GuestView
                     Color::srgb(0x20, 0x20, 0x20),
                     ui.fonts.clone(),
                 ));
-            } else if vm.extends_named(&desc, "TextView") {
+            } else if vm.extends_named(&desc, "TextView") || vm.extends_named(&desc, "ImageView") {
                 gv = GuestView::Text(TextView::new(
                     "",
                     16.0,
@@ -1064,7 +1064,11 @@ impl GuestUi {
                 Size::default(),
             ))
         });
-        for cls in ["Landroid/widget/TextView;", "Landroid/widget/EditText;"] {
+        for cls in [
+            "Landroid/widget/TextView;",
+            "Landroid/widget/EditText;",
+            "Landroid/widget/ImageView;",
+        ] {
             Self::ctor(ui, vm, cls, |ui| {
                 GuestView::Text(TextView::new(
                     "",
