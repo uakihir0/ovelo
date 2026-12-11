@@ -3183,8 +3183,28 @@ impl GuestUi {
         // rebuilt as a Group or its kids stay dropped forever.
         let web_text = (info.desc.contains("WebView") || vm.extends_named(&info.desc, "WebView"))
             && info.text.as_deref().is_some_and(|t| !t.is_empty());
+        // Plain-kind correction: host constructor hooks classify by the
+        // framework class that happens to bottom out first (`View.<init>`
+        // runs before `TextView.<init>` in the dex super chain), and custom
+        // dex widgets can stay Plain when the upgrade path never fires.
+        // make_dex_view's classification is authoritative — any widget it
+        // would not build as Plain must be rebuilt or compound/text content
+        // loses its rendering path (the material switch label, cont.1587).
+        let plain_miskind = matches!(&*g, GuestView::Plain(_))
+            && (info.desc.contains("CompoundButton")
+                || info.desc.contains("CheckBox")
+                || info.desc.contains("RadioButton")
+                || info.desc.contains("Switch")
+                || info.desc.contains("Button")
+                || info.desc.contains("TextView")
+                || info.desc.contains("EditText")
+                || vm.extends_named(&info.desc, "CompoundButton")
+                || vm.extends_named(&info.desc, "Button")
+                || vm.extends_named(&info.desc, "TextView")
+                || info.text.is_some());
         if (web_text && !matches!(&*g, GuestView::Text(_)))
             || (!web_text && info.is_group && !matches!(&*g, GuestView::Group(_)))
+            || plain_miskind
         {
             *g = make_dex_view(vm, &info, &fonts);
         }

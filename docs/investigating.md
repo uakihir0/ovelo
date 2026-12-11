@@ -21216,6 +21216,19 @@ or host-fallback; the stacking math lives in whichever owns them.
 This is a fresh thread independent of the width fix. Banked; 667
 green; pushed; context exhausted.
 
+## cont.1463 openFileInput/openFileOutput honest file backing — arity fixed
+
+Context.openFileInput minted an empty stream unconditionally — AOSP
+throws FileNotFoundException for absent files, and versioned-cache apps
+depend on catching exactly that to regenerate. An empty stream instead
+EOF'd the first primitive read and crashed arity's onCreate. Both paths
+now open real backing files under the app-private store (MODE_APPEND
+honored). Verified: arity boots past cache regeneration, compiles its
+example expressions, renders the full calculator UI (expression display,
+example list with ln(e^100)/e^(i*pi)/sqrt(pi)/complex forms, numeric
+keypad). Residual: onPrepareOptionsMenu findItem miss (menu inflation
+adjacency) and result-column layout questions remain open.
+
 ## cont.1586 — RPN vertical stacking root-caused to the weight lane (kicker item 1)
 
 - DECISIVE offline ground truth (tools xmlscan on res/layout/main.xml): root
@@ -21264,3 +21277,63 @@ green; pushed; context exhausted.
   over-consuming h39 sibling) AND the nested weight chain h72/h86 never resolves
   (meas=40x0 — width 40 is the rescued display width but height stays 0).
 
+||||||| c650cf6d5
+## cont.1587 — fossify switch label ROOT CAUSE: custom compound widgets materialize Plain and lose all text rendering — kind-correction fix + host/dex text composition
+Multi-probe evidence chain for the missing "All-day" label next to the
+(finally tint-correct) material switch in fossify calendar's New Event
+form, after #859 fixed the white-blob control. Probes used
+TEXTDBG/POSDBG/VIEWDBG eprintln tracers (flush-safe) with semantic
+navigation now reliable (see the contentDescription wiring below).
+
+Extraction exonerated first: `dex_view_info` for the MyMaterialSwitch
+yields `final=Some("All-day")` — the compiled layout really does carry
+`text=ref:0x7f11003f` (verified in the apk with xmlscan; arscan resolves
+it to string/all_day "All-day") and the attr-fallback chain resolves it
+correctly. Yet zero `[posdbg]` lines ever printed for the label — the
+host TextView draw never ran for the switch at all.
+
+Root cause — a materialization-kind funnel: host widgets for inflated
+views are created by constructor hooks in insertion order —
+`View.<init>` bottoms out FIRST in the dex super chain and registers a
+Plain widget; the TextView/Button hooks that fire later are supposed to
+upgrade it (ctor_view_for), but for this custom dex class chain the
+upgrade never happens (the switch reaches the tree as Plain and stays).
+The sync walk then finds the handle already present in `self.views` and
+make_dex_view — the ONLY place with correct compound classification —
+never runs for it. update_dex_view syncs text into the Plain widget
+faithfully, but Plain has no text rendering; its draw replays the
+captured control bitmaps (track/thumb) and the label is simply never
+painted by anyone. Observed directly: `switch-update kind=Plain
+text=Some("ALL-DAY")`.
+
+Fix (guest.rs): extend the existing kind-correction in the sync walk
+(already used for late-arriving is_group) with a Plain-miskind rebuild —
+when the widget is Plain but make_dex_view's authoritative
+classification (desc/ancestry/text predicates) would not produce Plain,
+rebuild. After the fix the switch materializes Text and the label
+paints. REMAINING GEOMETRY DEFECT: the label overlaps the control —
+both paint at the row's left; a real switch end-aligns its control.
+The dex capture carries the control at the coordinates dex measurement
+produced (tiny width, left-aligned) — the dex-side measure/layout width
+for the compound is wrong, a measurement-chain followup lane.
+
+Composition fix (widget.rs): the either/or suppression assumed any dex
+capture duplicates the host text — but the material switch capture
+carries ONLY control bitmaps, never text (zero Text ops in the census).
+Carve-out: when the capture has no Text ops and the host's only content
+is text, replay the control AND paint the label. Captures that carry
+text keep the suppression (notes double-generation guard). compound_w
+affordance offset suppressed when composing — the control is not at the
+text start in that world.
+
+contentDescription inflation wiring (view.rs): the harness reason this
+investigation was so expensive — fixed-coordinate FAB taps are
+geometry-race flaky, and tapview could not resolve the FAB semantically
+because inflation never extracted contentDescription (only text/
+visibility/checked/images were special-cased). Inflation now populates
+P_CDESC from Str or Reference attrs; `tapview "New Event"` resolves the
+fossify FAB deterministically (Some((316,736)) every boot), making
+form-reaching probes reliable for the first time. Validated: notes
+lavender/light regression present on clean main too (concurrent-main
+measurement work in flight, cont.1569 lane — NOT this change); 667+1
+tests green.
