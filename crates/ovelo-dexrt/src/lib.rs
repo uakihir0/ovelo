@@ -9441,6 +9441,10 @@ impl Vm {
                 }
             }
         }
+        let mtrace_recv = match args.first() {
+            Some(V::Ref(h)) if *h != 0 => Some(*h),
+            _ => None,
+        };
         let out = self.invoke_inner(midx, args, kind, false);
         // OVELO_MTRACERET=<comma-substrings>: post-invocation result trace —
         // the read-side visibility probe: what a state read actually returns.
@@ -9460,7 +9464,10 @@ impl Vm {
                         Ok(None) => "void/null".to_string(),
                         Err(_) => "ERR".to_string(),
                     };
-                    eprintln!("[mtraceret] {td} -> {rs}");
+                    let recv = mtrace_recv
+                        .map(|h| format!("recv=h{h} "))
+                        .unwrap_or_default();
+                    eprintln!("[mtraceret] {td} {recv}-> {rs}");
                 }
             }
         }
