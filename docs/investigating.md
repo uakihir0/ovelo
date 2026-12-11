@@ -18474,7 +18474,6 @@ stub 死していた(simpledecredwidget)。TabActivity(cont.1381)と同族。両
 exhaustive flat list で追加 — simpledecredwidget でスタブ・uncaught 共にゼロを検証
 (同アプリは widget-only で honest exit)。レガシー設定画面を持つ全アプリに波及。
 cont.1509 (2026-12-12): REGRESSION WATCH — kpreg4 (evidence committed) after the cont.1507-1508 fixes: KeePassDX entry screen changed significantly — toolbar bg lost its amber (now pale/white-green), window background now pale green tint everywhere, bottom bar and FAB still correct. HYPOTHESES: (H1) the TypedArray.getDrawable color-terminal lane now materializes ColorDrawables where callers previously got null/rasterized — some surfaces that correctly painted white now adopt a theme green (colorSurface/backgroundTint family chain over-adoption); (H2) the KeePassDX amber toolbar previously resolved through a FALLBACK guess lane because its style reference was unresolved — with resolve_xml_style the lookup now proceeds but the style's bg item is absent/different and the guess no longer fires. DECISIVE NEXT STEP: OVELO_BGDBG probe on keepassdx focusing the toolbar node — compare the resolution trace before/after; specifically whether h-toolbar xmlstyle arm now resolves and what the appcompat-background arm yields. pcinpact remaining paint inch unchanged (cont.1508). NOTE for the regression-fix prioritization: the pcinpact resolution chain is now provably correct in the dex tree (bg=0xff212121 on the container) — if the getDrawable lane must be narrowed, gate the color-terminal materialization to TYPE_REFERENCE chains only (never bare attr ids) and re-probe both apps. 652 dexrt lib tests green. All banked; all pushed; segment context exhausted.
-||||||| 1fbc3951f
 
 
 
@@ -18487,3 +18486,47 @@ pair. Added verbatim store/readback under P key 5131 mirroring the
 content-type contract — the apache entity keeps whatever the caller
 handed it. minedmonero: stubs 4→0, uncaught 0, dispatch completes.
 cont.1510 (2026-12-12): REGRESSION BISECT COMPLETE — BOTH cont.1507-1508 FIXES EXONERATED. Runtime-gated both lanes (OVELO_NO_COLORTA skips the getDrawable color-terminal resolution; OVELO_NO_XMLSTYLE skips resolve_xml_style): KeePassDX toolbar/content pale-green (229,246,228) persists with EITHER flag alone AND with BOTH simultaneously — the pale-green shift is NOT caused by my changes. The shift arrived via the concurrent session's interleaved trunk commits (BasicHttpEntity/UserManager/type-table-edges/scan-lifecycle batch landed in the same window). OPEN QUESTION banked for continuation: whether pale-green is even wrong — real KeePassDX entry screen is light-themed with green accents, so the surface tint may be partially-correct theming while the toolbar amber loss is the true regression; needs a ground-truth comparison against the physical app. The gates are TEMPORARY bisect flags — delete once the concurrent-session interaction is understood (kicker item 6). My fixes verified correct-isolated: pcinpact content dark-theme + actionbar dex-tree bg=0xff212121 stand. 652 lib tests green. All banked; all pushed. SEGMENT CONTEXT EXHAUSTED — continuation: (1) ground-truth the KeePassDX toolbar color, (2) if regression confirmed, bisect the concurrent batch c3b378f10/89672b857/fc839a336, (3) then the pcinpact paint-inch (cont.1508) and the inverse-tint family.
+||||||| 6d67d1d87
+
+
+
+
+
+## cont.1408 gridwallpaper regression suspect EXONERATED — trampoline honesty
+
+cxa.gridwallpaper (best 206 -> now 0): ACTDBG shows the launcher
+activity fires `startActivity(CHANGE_LIVE_WALLPAPER)` then finish()es —
+the standard live-wallpaper trampoline pattern. The runtime cannot host
+the system wallpaper picker, so the honest outcome is exactly what a
+device without wallpaper support does: the bounce goes nowhere and the
+activity exits. Zero uncaught, zero stubs. Same family as the
+picker-launcher honesty verdict (cont.1402); the historical 206-color
+capture was the brief trampoline window before exit. Not a regression.
+
+## cont.1409 wave242 zero-uncaught milestone
+
+wave242's 24-app rotating sample produced ZERO uncaught crashes — the
+first fully clean wave. The crash-leaf frontier in the rotating catalog
+is effectively exhausted; remaining work concentrates in visual fidelity,
+interpreter performance (slow-boot never-rendered family), and
+content-population depth.
+
+
+## cont.1410 PropertyValuesHolder static factories
+
+`PropertyValuesHolder.ofKeyframe` was stubbed (4 hits in wave243,
+mobilizon). The factories share method names with the animator
+factories (ofFloat/ofInt/ofObject) but must mint PropertyValuesHolder
+objects, not animators — added a class-discriminated arm ahead of the
+animator factory arm per the three-dimensional shadowing discipline.
+mobilizon: stubs 4→0, uncaught 0, dispatch completes.
+
+## cont.1411 Paint.getFillPath — the wave243 storm (1142 hits)
+
+`Paint.getFillPath` was completely missing and storming at 1142 hits in
+a single wave (reverb). AOSP fills dst with the path the paint would
+rasterize; for FILL style with no path effect that path IS src, so the
+copy is exact. Stroke styles would need the skia stroker the runtime
+does not carry — documented in place. Verified with PAINTDBG: 986
+calls now execute through the implementation with zero stub lines.
+

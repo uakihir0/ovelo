@@ -667,3 +667,6 @@ bisected instead of rediscovered.
 | `com.debojit.wallapp` | 2026-12-11 | `fc839a336` | dense 31251 colors (assets/com.debojit.wallapp-wave241-fc839a336.png) |
 | `com.tripperdee.salmontracker` | 2026-12-11 | `fc839a336` | dense 1402 colors (assets/com.tripperdee.salmontracker-wave241-fc839a336.png) |
 | `v4lpt.vpt.i018.vpc` | 2026-12-11 | `fc839a336` | dense 1061 colors (assets/v4lpt.vpt.i018.vpc-wave241-fc839a336.png) |
+| `io.github.jeffin_v.apiflow` | 2026-12-11 | `4adb706f1` | dense 1944 colors (assets/io.github.jeffin_v.apiflow-wave242-4adb706f1.png) |
+| `org.blitzortung.android.app` | 2026-12-11 | `4adb706f1` | dense 1191 colors (assets/org.blitzortung.android.app-wave242-4adb706f1.png) |
+| `com.benarmstead.simplecooking` | 2026-12-11 | `4adb706f1` | dense 890 colors (assets/com.benarmstead.simplecooking-wave242-4adb706f1.png) |

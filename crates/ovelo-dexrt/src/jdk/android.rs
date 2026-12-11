@@ -9794,6 +9794,20 @@ pub(crate) fn call(
             }
             "areAnimatorsEnabled" => Some(Some(V::I32(1))),
             "getDurationScale" => Some(Some(V::F32(1.0))),
+            // PropertyValuesHolder static factories — these share method
+            // names with the animator factories below, so the class
+            // discrimination must come first (three-dimensional
+            // shadowing). Holders are pure value carriers: minting a
+            // live object keeps the animator wiring intact.
+            "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofKeyframe" | "ofMultiFloat"
+                if class == "Landroid/animation/PropertyValuesHolder;" =>
+            {
+                Some(Some(host(
+                    vm,
+                    "Landroid/animation/PropertyValuesHolder;",
+                    HostState::Empty,
+                )))
+            }
             "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofPropertyValuesHolder" => {
                 let desc = if class == "Landroid/animation/AnimatorSet;" {
                     "Landroid/animation/AnimatorSet;"
