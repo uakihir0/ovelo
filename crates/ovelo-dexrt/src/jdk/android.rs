@@ -2870,6 +2870,26 @@ pub(crate) fn call(
             return Ok(Some(Some(V::I32(1))));
         }
         return Ok(None);
+    } else if class.starts_with("Landroid/media/ImageReader") {
+        // A host machine has no camera producer, so the reader's queue
+        // is honestly empty forever: construction and surface access
+        // succeed (the capture pipeline sets up cleanly) but acquire
+        // always reports no image available — AOSP's exact answer for
+        // an empty queue.
+        match name {
+            "newInstance" => {
+                Some(Some(host(vm, "Landroid/media/ImageReader;", HostState::Empty)))
+            }
+            "getSurface" => {
+                let surf = host(vm, "Landroid/view/Surface;", HostState::Empty);
+                Some(Some(surf))
+            }
+            "acquireLatestImage" | "acquireNextImage" => Some(Some(V::Ref(0))),
+            "setOnImageAvailableListener" | "close" | "discardFreeBuffers" => Some(None),
+            "getMaxImages" => Some(Some(args.first().map(|_| V::I32(1)).unwrap_or(V::I32(1)))),
+            "getWidth" | "getHeight" | "getImageFormat" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/util/Printer;" || class == "Landroid/util/LogPrinter;" {
         // Printer is a sink interface — LogPrinter writes lines to the
         // platform log. The runtime's log surface is stderr, matching

@@ -19052,3 +19052,10 @@ Banked; 658 green; pushed; context critical.
 android.util.LogPrinter is the framework's Printer implementation —
 dumping a Looper/Handler writes through it. println now surfaces lines
 on the runtime log instead of stubbing (soundbored2 family).
+
+## cont.1428 ImageReader empty-queue contract
+
+newInstance/getSurface succeed so camera capture pipelines set up
+cleanly; acquire* answer null — AOSP's exact response for an empty
+queue, which is the honest permanent state on a host with no camera
+producer. cofi: ImageReader stub storm 36→0.
