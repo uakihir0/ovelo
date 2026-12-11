@@ -4816,7 +4816,10 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     match args.first() {
                         Some(V::Ref(h)) => match vm.heap.get(*h) {
                             Some(Obj::Class { .. }) => "objclass".to_string(),
-                            Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
+                            Some(Obj::Host { desc, state, .. }) => format!("host:{desc} state={}", match state {
+                                HostState::StrBuf(x) => format!("strbuf:{x:?}"),
+                                other => format!("{:?}", std::mem::discriminant(other)),
+                            }),
                             Some(Obj::Instance { .. }) => format!("instance:{}", class_of(vm, V::Ref(*h))),
                             Some(_) => "other".to_string(),
                             None => "dead".to_string(),
@@ -6977,11 +6980,25 @@ fn reflect_call(
             Some(Some(arr(vm, "Ljava/lang/annotation/Annotation;", items)))
         }
         "getAnnotation" | "getDeclaredAnnotation" => {
+            // Method mirrors carry P_METH, field mirrors P_DATA — ormlite's
+            // entity scan reads `field.getAnnotation(DatabaseField)` through
+            // exactly this arm (manman, cont.1391).
             let v = match (meth_idx(vm, h), args.get(1)) {
                 (Some(m), Some(V::Ref(c))) => class_desc_of(vm, *c)
                     .map(|d| vm.method_annotation(m, &d))
                     .unwrap_or(V::Ref(0)),
-                _ => V::Ref(0),
+                _ => {
+                    let fidx = match pseudo_get(vm, h, P_DATA) {
+                        Some(V::I64(x)) => Some(x as crate::GIdx),
+                        _ => None,
+                    };
+                    match (fidx, args.get(1)) {
+                        (Some(f), Some(V::Ref(c))) => class_desc_of(vm, *c)
+                            .map(|d| vm.field_annotation(f, &d))
+                            .unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    }
+                }
             };
             Some(Some(v))
         }
