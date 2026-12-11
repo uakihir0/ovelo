@@ -19817,3 +19817,24 @@ RPN display geometry. Banked; 661 green; pushed; context critical.
   SELECT [DISTINCT] cols FROM mTables with WHERE/GROUP BY/HAVING/ORDER
   BY/LIMIT per AOSP. Verified on de.retujo.bierverkostung: stubs gone,
   reaches dispatch.
+
+## cont.1546 — fillViewport refuted for RPN; narrow-width may be app-faithful
+
+Checked: the HSV element declares NO fillViewport attr — hypothesis dead
+(the fillViewport lane itself already exists at view.rs:16962). Deeper
+analysis of the circular measure: real Android hits the SAME circle
+(match_parent TextView in wrap-width LinearLayout in HSV — the child
+self-measures to content width) — the narrow display may actually be
+dex-faithful for the initial "0" state, since the HSV exists precisely
+to scroll long numbers horizontally. The REAL defect is probably only
+the height: frame h=629 (full window) vs one text line — the height
+chain: TextView layout_height=dimen(type5,data=1≈0dp) weight=1.0 inside
+LinearLayout[height=-1] inside HSV[height=-2 wrap] — circular height
+resolution landing at viewport height instead of one line. NEXT EXACT
+STEP: verify against real-device ground truth — fetch the F-Droid
+com.ath0.rpn screenshot (f-droid.org/en/packages/com.ath0.rpn/) and
+compare the initial display geometry: if the real display is one line
+high and narrow/left, then ONLY the height lane is broken and the width
+was never a defect — the fix target becomes the weighted-height circular
+resolution inside HSV wrap-height. This reframing would close two of
+the three RPN items as non-defects. Banked; pushed; context critical.
