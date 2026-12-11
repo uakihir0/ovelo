@@ -122,14 +122,14 @@ for a in $apps; do
             # strip — cont.319) — wipe the whole data dir so the pinned
             # capture is the deterministic pristine first-run editor.
             rm -rf ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/shared_prefs 2>/dev/null
-            # Pin updated post rendering-lane convergence (cont.912): the
-            # themed green appbar render is deterministic across runs and
-            # objectively closer to device truth than the old unthemed
-            # first-run pin. Residual known defect in the pinned render:
-            # the Search action item's label is truncated ("Searc") and
-            # overlaps the magnifier icon by a few px — cosmetic only,
-            # tracked as lane follow-up. Re-pin when that lands.
-            check org.fossify.notes 7c280de3e029e7c8039b7ddaf4aa9fc2 42 ;;
+            # Pin updated post lane icon-suppression fix (cont.916): the
+            # previous pin's appbar was the SAME menu item double-rendered
+            # as icon + truncated text (the magnifier+"Searc" overlap and
+            # the "+"/"Create a new note" pair were each one item); proper
+            # AMIV icon suppression collapses them to icon-only, matching
+            # AOSP action bar semantics. Stability pair was byte-identical
+            # (cb3d2f57 twice in one sweep run).
+            check org.fossify.notes cb3d2f57940e52a8cd66e1e8544bf3ab 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done

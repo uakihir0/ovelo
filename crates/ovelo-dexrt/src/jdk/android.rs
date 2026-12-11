@@ -5444,10 +5444,14 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/database/Observable;"
         || class == "Landroid/database/DataSetObservable;"
+        || class == "Landroid/database/ContentObservable;"
+        || desc_is_a(class, "Landroid/database/Observable;")
     {
         // androidx `AdapterDataObservable` et al. extend this framework
         // class that ships no dex — without the ctor `mObservers` stays
-        // null and every notify NPEs inside `add`.
+        // null and every notify NPEs inside `add`. ContentObservable
+        // (content-provider change watchers, foxydroid) is the same
+        // framework machinery under another exact receiver type.
         match name {
             "<init>" => {
                 let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
