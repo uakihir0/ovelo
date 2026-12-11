@@ -2042,6 +2042,41 @@ mod chain_probe {
     }
 
     #[test]
+    fn libra_material_shape_probe() {
+        // cont.1550: does libra's material copy keep MaterialShapeDrawable
+        // unobfuscated, and what does its draw invoke? Obfuscation renamed
+        // the fill getters (cont.1533) — establish the exact surface.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/658ef0d5d36ac851d4b14804b2c19d9c4e1b20b8ea2abd8515033771344f0708");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        let mut found = false;
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("shape/MaterialShapeDrawable") {
+                    continue;
+                }
+                found = true;
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if ["draw", "getFillColor", "getColor", "setFillColor", "a", "b", "c"].contains(&mname.as_ref()) || mname.len() <= 2 {
+                    eprintln!("[lms] {}.{}", cname, mname);
+                }
+            }
+        }
+        if !found {
+            eprintln!("[lms] MaterialShapeDrawable class name NOT present unobfuscated");
+        }
+    }
+
+    #[test]
     fn libra_fab_selector_chain_resolves() {
         // Regression pin (cont.1532-1536): the material FAB backgroundTint
         // chain must resolve end-to-end through the app's own resources —

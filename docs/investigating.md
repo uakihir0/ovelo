@@ -19977,3 +19977,20 @@ pcinpact_actionbar_drawable_probe) and enumerate the canvas/paint calls
 it makes — then verify each against rec() coverage. The full evidence
 chain cont.1536-1550 narrows a multi-system defect to this single
 drawable's internals. Banked; 664 green; pushed; context critical.
+
+## cont.1551 — MaterialShapeDrawable fully R8-renamed in libra; interpreter path unaffected
+
+libra_material_shape_probe (landed): the class name does NOT exist
+unobfuscated — the whole material shape family is R8-renamed. Critical
+implication split: name-based lanes (mining, class_of matching) are
+structurally blind, BUT the dex interpreter executes the renamed
+bytecode regardless of names — so IF the ripple forward lane invokes the
+content layer's draw, painting should still work through canvas calls.
+Since nothing paints, the failure is narrowed to exactly one of: (a) the
+forward lane never fires in the hdv pipeline (unverified — needs the
+one-off print in the forward lane), or (b) the renamed draw executes but
+its paint color resolves transparent/never initializes because the
+ctor-chain attr resolution for the shape's fill references misses
+(obfuscation-proof resource chain SHOULD cover this via the new selector
+lane — unverified end-to-end). Both are one-probe-apart verifications.
+Banked; 664 green; pushed; context critical.
