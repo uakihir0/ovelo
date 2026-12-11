@@ -2813,6 +2813,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     }
     let ui2 = ui.clone();
     let mut dex_frame = 0u32;
+    let mut wvdbg_last = std::time::Instant::now();
     let mut last_layout_pass = std::time::Instant::now();
     let mut layout_gen_seen: u64 = 0;
     let mut layout_gen_last_move = std::time::Instant::now();
@@ -3587,7 +3588,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             let webview_visible = webview
                 .as_ref()
                 .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(*h)));
-            if std::env::var_os("OVELO_WVDBG").is_some() && dex_frame.is_multiple_of(120) {
+            // Frame-count pacing is useless when the app is dex-bound —
+            // kotlin-heavy boots advance only a handful of frames in 15s
+            // and the probe never fires. Wall-clock pacing (~4s) keeps the
+            // evidence flowing regardless of frame rate.
+            let wvdbg_tick = std::env::var_os("OVELO_WVDBG").is_some() && {
+                let tick = std::time::Instant::now();
+                let due = wvdbg_last.elapsed().as_secs() >= 4;
+                if due { wvdbg_last = tick; }
+                let _ = tick;
+                due
+            };
+            if std::env::var_os("OVELO_WVDBG").is_some() && (wvdbg_tick || dex_frame == 120) {
                 eprintln!("[wvdbg] frame={dex_frame} primary={:?} visible={webview_visible} cur_act={}", webview.as_ref().map(|(h, u)| (*h, u.clone())), vm.current_activity());
             }
             let frame = webview.and_then(|(h, _)| vm.view_abs_frame(h));
