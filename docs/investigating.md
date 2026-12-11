@@ -18315,3 +18315,16 @@ cont.1483 (2026-12-12): sweep extension — hashdroid essentially perfect (tabs/
    Verified weewxweather 2→0.
 cont.1484 (2026-12-12): sweep extension 2 — simplefileexplorer excellent (path bar/filter/orange folder icons/file rows/storage stats all correct, evidence fileexplorer-main-sweep1.png); libra good (Decisions title/gear correct/empty-state correct; faint FAB plus residual, evidence libra-main-sweep1.png). The post-fix sweep is consistently strong across classic-view apps — the remaining defects are the same small family everywhere: faint-FAB/faint-ghost (generation-overpaint residuals), occasional tint nuances. The structural fixes this arc (lifecycle cascade, bidirectional culling, vector-internal tint exclusion, framework attr defaults) generalized broadly. Continuing queue: overpaint residual generation-counter design, fill-resolution probe, FAB bg lane, sweep remaining apps.
 cont.1485 (2026-12-12): sweep extension 3 — littlemusicplayer perfect (evidence littlemusicplayer-main-sweep1.png), signboard correct (evidence signboard-main-sweep1.png), pielauncher BLACK — launcher-replacement app (home-screen proxy expects wallpaper transparency chain; edge case, deprioritized as launcher-class apps are out of the core compat target, evidence pielauncher-black-sweep1.png). Sweep tally across 15 apps this arc: 11 essentially-perfect/good, 1 fixed-from-broken (tusky), 1 fixed-artifact (textpad), 2 residual-defect (pcinpact ghost, libra faint-FAB), 1 edge-case-black (pielauncher). Remaining store apps for future sweeps: S.N.A.K.E, triplecamel, gps_locker, anysoftkeyboard, applicationsinfo, simpledecredwidget, flashlight, tinyweatherforecast (done), binaryeye (done), rpn, alarmclock (done), wavelines, shadereditor, tinymusicplayer. Queue unchanged otherwise. All committed; 647+32 green.
+
+## cont.1395 — new-array now throws OutOfMemoryError past the heap-budget cap
+
+Memory-probe loops (allocate doubling sizes until OOM, catch it, size
+caches accordingly) never converged: arrays always "succeeded", the size
+index overflowed negative, and the loop died as NegativeArraySize —
+robozzle's lowMemoryCheck crashed onCreate every boot. Android's real
+contract: allocation failure throws OutOfMemoryError. new-array now
+throws it past a cap keyed to host representation cost (~16 bytes/entry,
+len > 16M entries ≈ what no device heap serves either). Verified:
+robozzle onCreate survives the probe loop and reaches dispatch; the
+remaining crash is a downstream null-receiver leaf in different family.
+647 tests pass.
