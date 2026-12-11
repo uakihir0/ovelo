@@ -3122,6 +3122,68 @@ mod chain_probe {
     }
 
     #[test]
+    fn overflow_style_chain_probe() {
+        // Offline resolution audit for the overflow-icon lane (cont.1386):
+        // does any theme bind actionOverflowButtonStyle (0x7f040021), to
+        // which style, and does that style carry android:src?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        const OVERFLOW_ATTR: u32 = 0x7f040021;
+        const ANDROID_SRC: u32 = 0x0101_0119;
+        let mut bound = 0;
+        for id in 0x7f100000u32..0x7f140000 {
+            let Some(ev) = res.style_item(id, OVERFLOW_ATTR) else { continue };
+            bound += 1;
+            if bound <= 3 {
+                let nm = res.entry_name(id).unwrap_or("?");
+                eprintln!("theme/style {id:#x} {nm} binds overflow-attr -> dt={:#x} data={:#x}", ev.data_type, ev.data);
+                if ev.data_type == 0x01 {
+                    let st = ev.data;
+                    let snm = res.entry_name(st).unwrap_or("?");
+                    eprintln!("  style {st:#x} {snm} parent={:?}", res.style_parent(st).map(|p| format!("{p:#x}")));
+                    let mut cur = st;
+                    for _ in 0..6 {
+                        if cur == 0 { break; }
+                        if let Some(sev) = res.style_item(cur, ANDROID_SRC) {
+                            eprintln!("  android:src in {cur:#x} -> dt={:#x} data={:#x} ({})", sev.data_type, sev.data, res.entry_name(sev.data).unwrap_or("?"));
+                            break;
+                        }
+                        cur = res.style_parent(cur).unwrap_or(0);
+                    }
+                }
+            }
+        }
+        eprintln!("total styles binding actionOverflowButtonStyle: {bound}");
+        // Chase the TYPE_ATTRIBUTE hop: 0x7f040021 -> ?android:actionOverflowButtonStyle
+        // (0x010102f6) — what binds the framework attr downstream?
+        const FW_OVERFLOW: u32 = 0x0101_02f6;
+        let mut fwbound = 0;
+        for id in 0x7f100000u32..0x7f140000 {
+            if let Some(ev) = res.style_item(id, FW_OVERFLOW) {
+                fwbound += 1;
+                if fwbound <= 3 {
+                    eprintln!("style {id:#x} {} binds fw-overflow -> dt={:#x} data={:#x} ({})", res.entry_name(id).unwrap_or("?"), ev.data_type, ev.data, res.entry_name(ev.data).unwrap_or("?"));
+                    if ev.data_type == 0x01 {
+                        let mut cur = ev.data;
+                        for _ in 0..6 {
+                            if cur == 0 { break; }
+                            if let Some(sev) = res.style_item(cur, ANDROID_SRC) {
+                                eprintln!("  android:src in {cur:#x} -> dt={:#x} data={:#x} ({})", sev.data_type, sev.data, res.entry_name(sev.data).unwrap_or("?"));
+                                break;
+                            }
+                            cur = res.style_parent(cur).unwrap_or(0);
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("styles binding fw overflow attr: {fwbound}");
+    }
+
+    #[test]
     fn copy_icon_path_dump() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

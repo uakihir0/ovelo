@@ -5589,6 +5589,9 @@ impl Vm {
         if jdk::pseudo_get(self, this, jdk::view::P_IMAGE).is_some() {
             return;
         }
+        if crate::dbg_flag("OVELO_IMGDBG2") {
+            eprintln!("[ctorsrc] h{this} enter desc={desc}");
+        }
         let ints: Vec<i32> = args
             .iter()
             .skip(3)
@@ -5604,9 +5607,22 @@ impl Vm {
         if let Some(res) = self.apk_res.as_ref() {
             let mut style = 0u32;
             if def_attr != 0 {
-                if let Some(ev) = crate::theme_style_item(self, def_attr) {
-                    if ev.data_type == 0x01 {
-                        style = ev.data;
+                // The binding may itself be a `?attr` forward (appcompat
+                // delegates actionOverflowButtonStyle to the framework
+                // attr — cont.1387): chase TYPE_ATTRIBUTE hops through
+                // the theme chain before accepting a style reference.
+                let mut attr = def_attr;
+                for _ in 0..8 {
+                    let Some(ev) = crate::theme_style_item(self, attr) else {
+                        break;
+                    };
+                    match ev.data_type {
+                        0x01 => {
+                            style = ev.data;
+                            break;
+                        }
+                        0x02 => attr = ev.data,
+                        _ => break,
                     }
                 }
             }
