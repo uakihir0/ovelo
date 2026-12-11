@@ -18344,3 +18344,23 @@ Verified on robozzle: the fallback drives the standard annotation chain
 Second ormlite patient validated after manman. 647 tests pass.
 cont.1487 (2026-12-12): flashlight root-caused as COMPOSE — treedbg shows the entire tree is obfuscated Lt1/... nodes (jetpack-compose layout classes) with correct full-screen frames but garbled/blank content: classic-view fixes do not apply, compose rendering is a separate axis. Deprioritized as compose-family (rpn scatter remains the most valuable classic-view open defect). Updating compat.md with the sweep tally.
 cont.1488 (2026-12-12): sweep extension 5 — gpslocker renders well (ENABLE GPS button/green checkbox correct, evidence gpslocker-main-sweep1.png); wavelines chrome correct (title/grid icon) with black content — live-wallpaper canvas-animation family, expected in static probes (evidence wavelines-chrome-sweep1.png). Continuing final batches: tinymusicplayer retry + anysoftkeyboard/applicationsinfo/shadereditor/triplecamel/hayago.
+
+## cont.1397 — /data/data/<pkg>/databases パス不統一(bilketa アセット db コピー消失)
+
+bilketa は初回起動時にバンドルした sqlite db(assets/databases/zerozabor.db、deflate 圧縮)を
+**アプリ独自の copyDataBase** で `/data/data/<pkg>/databases/zerozabor.db` に手動コピーする定型
+パターン(getReadableDatabase で空db+親dir作成 → FileOutputStream で上書き)。実機ではこのパスは
+sqlite が開くファイルそのものだが、ovelo は sqlite 接続を合成論理パス
+`/data/local/ovelo/databases/<name>` にキーしていたため、コピーは無関係のサブツリーに落ち、
+sqlite は空ファイルを新規作成 — 全テーブルクエリが失敗していた。
+fspath で `/data/data/<pkg>/databases/`・`/data/user/0/…`・`/data/user_de/0/…` を sqlite 論理
+パスに写像して統一。修復後: 38912 バイト完全コピー・全7テーブル(aukerak/egunak/hizkuntzak/
+zaborrak/egun_antolaketa/herriak/zabor_motak)復元。手動コピー定型を持つレガシーアプリ全般に波及。
+
+## cont.1398 — getBaseContext の null base 契約(bilketa Settings 連鎖)
+
+`Settings.setToSelectedLocale(getBaseContext())` で NPE — アクティビティの P_CONTEXT に
+**Ref(0) が格納済み**でフィルタを素通りし null が返っていた。実機でアタッチ済みアクティビティの
+base が null になることはないため、格納された null は常にアーティファクト — 不在として扱い
+ContextImpl シングルトンにフォールバックする契約修復。bilketa は onCreate 完走・クラッシュゼロ・
+スタブゼロで描画(ロゴ+4アイコンボタン)に到達。

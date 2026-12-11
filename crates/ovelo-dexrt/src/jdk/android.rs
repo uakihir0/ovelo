@@ -16960,7 +16960,11 @@ fn context_call(
                     V::Ref(h) => pseudo_get(vm, *h, view::P_CONTEXT),
                     _ => None,
                 })
-                .filter(|r| r != args.first().unwrap_or(&V::I32(0)))
+                // A stored null base is never valid on-device — treat it
+                // as absent rather than handing the guest a null it will
+                // dereference (bilketa Settings.setToSelectedLocale chain,
+                // cont.1398).
+                .filter(|r| r != args.first().unwrap_or(&V::I32(0)) && *r != V::Ref(0))
                 .unwrap_or_else(|| fw_singleton(vm, "Landroid/app/ContextImpl;"));
             if crate::dbg_flag("OVELO_BASEDBG") {
                 let tc = class_of(vm, args[0]);
