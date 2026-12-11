@@ -12,6 +12,7 @@ use crate::E;
 const P_SCR_START_X: u32 = u32::MAX - 300;
 const P_SCR_START_Y: u32 = u32::MAX - 301;
 const P_SCR_FINAL_X: u32 = u32::MAX - 302;
+const P_LAUNCHER_USER_TYPE: u32 = u32::MAX - 3070;
 const P_SCR_FINAL_Y: u32 = u32::MAX - 303;
 const P_SCR_CURR_X: u32 = u32::MAX - 304;
 const P_SCR_CURR_Y: u32 = u32::MAX - 305;
@@ -2736,6 +2737,35 @@ pub(crate) fn call(
         // apps coordinate-parse in tight loops — wave158 x18873).
         match name {
             "<init>" => Some(None),
+            "distanceBetween" => {
+                // AOSP: Vincenty inverse on the WGS84 ellipsoid — the
+                // exact algorithm android.location uses, not a spherical
+                // approximation. results[0]=distance m, [1]=initial
+                // bearing, [2]=final bearing (when present).
+                let f64a = |i: usize| -> f64 {
+                    match args.get(i).copied().unwrap_or(V::F64(0.0)) {
+                        V::F64(f) => f,
+                        V::F32(f) => f as f64,
+                        other => i64v(other) as f64,
+                    }
+                };
+                let (lat1, lon1, lat2, lon2) = (f64a(0), f64a(1), f64a(2), f64a(3));
+                let (dist, init_brng, final_brng) = vincenty_inverse(lat1, lon1, lat2, lon2);
+                if let Some(V::Ref(rh)) = args.get(4).copied() {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(rh) {
+                        if !data.is_empty() {
+                            data[0] = V::F32(dist as f32);
+                        }
+                        if data.len() > 1 {
+                            data[1] = V::F32(init_brng as f32);
+                        }
+                        if data.len() > 2 {
+                            data[2] = V::F32(final_brng as f32);
+                        }
+                    }
+                }
+                Some(None)
+            }
             "convert" => {
                 let raw = sv(vm, args.get(1).copied().unwrap_or(args.first().copied().unwrap_or(V::Ref(0))))
                     .unwrap_or_default();
@@ -2838,7 +2868,10 @@ pub(crate) fn call(
             "getElapsedRealtimeUncertaintyNanos" => Some(Some(V::F64(0.0))),
             "getExtras" => Some(Some(V::Ref(0))),
             "setElapsedRealtimeNanos" | "removeAccuracy" | "removeSpeed" | "removeBearing"
-            | "removeAltitude" | "setAccuracy" | "setSpeed" | "setBearing" | "setExtras" => {
+            | "removeAltitude" | "setAccuracy" | "setSpeed" | "setBearing" | "setExtras"
+            | "setVerticalAccuracyMeters" | "setSpeedAccuracyMetersPerSecond"
+            | "setBearingAccuracyDegrees" | "setElapsedRealtimeUncertaintyNanos"
+            | "setHorizontalAccuracyMeters" | "setProvider" | "setMock" => {
                 Some(None)
             }
             "getProvider" => Some(Some(jstr(vm, "gps"))),
@@ -3414,7 +3447,7 @@ pub(crate) fn call(
             | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri"
             | "addStableView" | "setViewLayoutWidth" | "setViewLayoutHeight"
             | "removeAllViews" | "setColorInt" | "setViewOutlinePreferredRadius"
-            | "setColorStateList" => {
+            | "setColorStateList" | "addView" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
                     if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
                         let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
@@ -4459,6 +4492,53 @@ pub(crate) fn call(
         task_description_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/provider/Settings$") {
         settings_call(vm, class, name, args)?
+    } else if class == "Landroid/content/SyncRequest$Builder;" {
+        // Pure data carrier: setters configure, build() mints the
+        // request. Scheduled syncs never fire on this host — there is
+        // no sync adapter runtime — but dropping the builder contract
+        // kills setup paths before they can no-op honestly.
+        match name {
+            "<init>" => Some(None),
+            "build" => Some(Some(host(vm, "Landroid/content/SyncRequest;", HostState::Empty))),
+            _ if name.starts_with("set") || name == "syncOnce" || name == "syncPeriodic"
+                || name == "setExtras" || name == "setSyncAdapter" || name == "setExpedited"
+                || name == "setRequiresCharging" || name == "setRequiresDeviceIdle"
+                || name == "setRequiredNetwork" || name == "setDisallowMetered"
+                || name == "setIgnoreSettings" || name == "setIgnoreBackoff"
+                || name == "setManual" || name == "setNoRetry" || name == "setPriority"
+                || name == "setScheduler" || name == "requireDefaultSms" || name == "requireCharging"
+                || name == "requireDeviceIdle" => Some(Some(args[0])),
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/LauncherUserInfo;" {
+        match name {
+            "getUserType" => {
+                let h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, h, P_LAUNCHER_USER_TYPE).unwrap_or(V::Ref(0)),
+                ))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/util/TimingLogger;" {
+        // Debug-only timing instrumentation: the timings have no
+        // guest-visible effect, so splits absorb and the dump is a no-op.
+        // The constructor must resolve or users die in <init> chains.
+        match name {
+            "<init>" | "reset" | "addSplit" | "dumpToLog" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/speech/SpeechRecognizer;" {
+        match name {
+            // No speech recognition service exists on the host — the exact
+            // no-service answer, same posture as the other hardware-less
+            // queries. Apps branch on this to hide mic affordances.
+            "isRecognitionAvailable" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/media/RingtoneManager;" || class == "Landroid/media/Ringtone;" {
         ringtone_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
@@ -4610,6 +4690,15 @@ pub(crate) fn call(
                 } else {
                     Some(Some(V::Ref(this)))
                 }
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/nfc/NfcManager;" {
+        match name {
+            // Same posture as the adapter arm: hand out the adapter so
+            // isEnabled() == false answers the real no-hardware truth.
+            "getDefaultAdapter" => {
+                Some(Some(host(vm, "Landroid/nfc/NfcAdapter;", HostState::Empty)))
             }
             _ => None,
         }
@@ -6627,6 +6716,21 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::List(vec![]),
             ))),
+            // Single-user host: the only user is the owner. API 35's
+            // LauncherUserInfo is a plain bean — the runtime stores the
+            // serial/type as pseudo slots on the object.
+            "getLauncherUserInfo" => {
+                let info = host(
+                    vm,
+                    "Landroid/content/pm/LauncherUserInfo;",
+                    HostState::Empty,
+                );
+                if let V::Ref(ih) = info {
+                    let t = jstr(vm, "android.os.usertype.full.SYSTEM");
+                    pseudo_set(vm, ih, P_LAUNCHER_USER_TYPE, t);
+                }
+                Some(Some(info))
+            }
             _ => None,
         }
     } else if class == "Landroid/content/pm/PackageManager$ResolveInfoFlags;" {
@@ -13323,6 +13427,24 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(Some(args[0]))
         }
+        "setCustomContentView" | "setCustomBigContentView"
+        | "setCustomHeadsUpContentView" => {
+            // API 24+ custom RemoteViews content — record per-slot like
+            // the title/text contract so the notification build carries
+            // it; silent void starved media/notification hybrids.
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let key = match name {
+                    "setCustomContentView" => view::P_NOTIF_CUSTOM_CONTENT,
+                    "setCustomBigContentView" => view::P_NOTIF_CUSTOM_BIG,
+                    _ => view::P_NOTIF_CUSTOM_HU,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, nh, key, v);
+                }
+            }
+            Some(Some(args[0]))
+        }
         "addAction" => {
             let notification = notification_target(vm, args[0]);
             if let V::Ref(nh) = notification {
@@ -19253,6 +19375,20 @@ fn context_call(
             }
             Some(None)
         }
+        "managedQuery" => {
+            // Deprecated Activity API: AOSP implements it as
+            // getContentResolver().query(uri, projection, selection,
+            // selectionArgs, sortOrder) plus cursor lifecycle tracking.
+            // Absorbing it void starved every legacy caller — ttorrent's
+            // search activity died unwrapping the missing cursor.
+            let resolver = host(vm, "Landroid/content/ContentResolver;", HostState::Empty);
+            let mut qargs = vec![resolver];
+            qargs.extend_from_slice(&args[1..]);
+            match call(vm, "Landroid/content/ContentResolver;", "query", sig, &qargs)? {
+                Some(v) => Some(v),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         "setIntent"
         | "requestWindowFeature"
         | "setVisible"
@@ -19268,7 +19404,6 @@ fn context_call(
         | "showDialog"
         | "dismissDialog"
         | "removeDialog"
-        | "managedQuery"
         | "startManagingCursor"
         | "stopManagingCursor"
         | "requestDragAndDropPermissions"
@@ -26384,6 +26519,70 @@ pub(crate) fn rect_edges(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
         read("right", P_RECT_R),
         read("bottom", P_RECT_B),
     )
+}
+
+/// Vincenty inverse solution on WGS84 — the algorithm AOSP's
+/// Location.distanceBetween uses, translated without approximation.
+/// Returns (distance_m, initial_bearing_deg, final_bearing_deg).
+pub(crate) fn vincenty_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f64, f64, f64) {
+    const A: f64 = 6378137.0;
+    const B: f64 = 6356752.314245;
+    const F: f64 = 1.0 / 298.257223563;
+    let rad = std::f64::consts::PI / 180.0;
+    let (lat1, lon1, lat2, lon2) = (lat1 * rad, lon1 * rad, lat2 * rad, lon2 * rad);
+    let l = lon2 - lon1;
+    let u1 = ((1.0 - F) * lat1.tan()).atan();
+    let u2 = ((1.0 - F) * lat2.tan()).atan();
+    let (sin_u1, cos_u1) = u1.sin_cos();
+    let (sin_u2, cos_u2) = u2.sin_cos();
+    let mut lambda = l;
+    let mut iter = 0;
+    let (mut sin_sigma, mut cos_sigma, mut sigma, mut sin_alpha, mut cos2_alpha, mut cos2sigmam) =
+        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    loop {
+        let (sin_l, cos_l) = lambda.sin_cos();
+        sin_sigma = ((cos_u2 * sin_l).powi(2) + (cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_l).powi(2)).sqrt();
+        if sin_sigma == 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+        cos_sigma = sin_u1 * sin_u2 + cos_u1 * cos_u2 * cos_l;
+        sigma = sin_sigma.atan2(cos_sigma);
+        sin_alpha = cos_u1 * cos_u2 * sin_l / sin_sigma;
+        cos2_alpha = 1.0 - sin_alpha * sin_alpha;
+        cos2sigmam = if cos2_alpha != 0.0 {
+            cos_sigma - 2.0 * sin_u1 * sin_u2 / cos2_alpha
+        } else {
+            0.0
+        };
+        let c = F / 16.0 * cos2_alpha * (4.0 + F * (4.0 - 3.0 * cos2_alpha));
+        let prev = lambda;
+        lambda = l
+            + (1.0 - c) * F * sin_alpha
+                * (sigma
+                    + c * sin_sigma
+                        * (cos2sigmam + c * cos_sigma * (-1.0 + 2.0 * cos2sigmam * cos2sigmam)));
+        iter += 1;
+        if (lambda - prev).abs() < 1e-12 || iter >= 100 {
+            break;
+        }
+    }
+    let u2sq = cos2_alpha * (A * A - B * B) / (B * B);
+    let big_a = 1.0 + u2sq / 16384.0 * (4096.0 + u2sq * (-768.0 + u2sq * (320.0 - 175.0 * u2sq)));
+    let big_b = u2sq / 1024.0 * (256.0 + u2sq * (-128.0 + u2sq * (74.0 - 47.0 * u2sq)));
+    let delta = big_b
+        * sin_sigma
+        * (cos2sigmam
+            + big_b / 4.0
+                * (cos_sigma * (-1.0 + 2.0 * cos2sigmam * cos2sigmam)
+                    - big_b / 6.0
+                        * cos2sigmam
+                        * (-3.0 + 4.0 * sin_sigma * sin_sigma)
+                        * (-3.0 + 4.0 * cos2sigmam * cos2sigmam)));
+    let dist = B * big_a * (sigma - delta);
+    let deg = 180.0 / std::f64::consts::PI;
+    let init_b = (cos_u2 * l.sin()).atan2(cos_u1 * sin_u2 - sin_u1 * cos_u2 * l.cos()) * deg;
+    let final_b = (cos_u1 * l.sin()).atan2(-(sin_u1 * cos_u2) + cos_u1 * sin_u2 * l.cos()) * deg;
+    (dist, init_b, final_b)
 }
 
 pub(crate) fn rect_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) {

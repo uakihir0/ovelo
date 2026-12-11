@@ -5313,6 +5313,9 @@ pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 5062;
 pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 5063;
 pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 5064;
 pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 5065;
+pub(crate) const P_NOTIF_CUSTOM_CONTENT: u32 = u32::MAX - 5300;
+pub(crate) const P_NOTIF_CUSTOM_BIG: u32 = u32::MAX - 5301;
+pub(crate) const P_NOTIF_CUSTOM_HU: u32 = u32::MAX - 5302;
 pub(crate) const P_NOTIF_CONTENT_INTENT: u32 = u32::MAX - 1039;
 pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
 pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
@@ -8755,7 +8758,27 @@ pub(crate) fn call(
             } else if name == "isCreating" {
                 Some(Some(V::I32(0)))
             } else if name == "getSurfaceFrame" {
-                Some(Some(V::Ref(0)))
+                // AOSP hands out the surface's rect — null is never legal
+                // (kotlin callers intrinsically null-check it and die, e.g.
+                // paintroid's DrawingSurface.surfaceChanged). Sized to the
+                // owner view's frame, same derivation lockCanvas uses.
+                let owner = match pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => 0,
+                };
+                let (mut sw, mut sh) = if owner != 0 {
+                    frame_size(vm, owner)
+                } else {
+                    (0, 0)
+                };
+                if sw <= 0 || sh <= 0 {
+                    (sw, sh) = (360, 640);
+                }
+                let rect = host(vm, "Landroid/graphics/Rect;", HostState::Empty);
+                if let V::Ref(rh) = rect {
+                    crate::jdk::android::rect_write(vm, rh, 0, 0, sw, sh);
+                }
+                Some(Some(rect))
             } else {
                 Some(None)
             }
@@ -26713,13 +26736,7 @@ pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
             // removal callback cascade tears down the nav/up button
             // (kpfn208 regression). MenuBuilder.size() is pure dex.
             let n = vm
-                .call_exact_direct(
-                    menu_h,
-                    "Landroidx/appcompat/view/menu/MenuBuilder;",
-                    "size",
-                    "()I",
-                    &[],
-                )
+                .call_virtual_sig(menu_h, "size", &[], &[])
                 .ok()
                 .flatten()
                 .map(i64v)
@@ -26993,11 +27010,14 @@ fn menu_add_entry(
         } else {
             "(IIILjava/lang/CharSequence;)Landroid/view/MenuItem;"
         };
-        let r0 = vm.call_exact_direct(
+        // Virtual sig-exact resolution: `call_exact_direct` keyed on the
+        // androidx class name, which R8 renames in shipped apps (arity's
+        // MenuBuilder is `Li/o;`) — every inflated item silently dropped
+        // and findItem returned null (cont.1465).
+        let r0 = vm.call_virtual_sig(
             menu_h,
-            "Landroidx/appcompat/view/menu/MenuBuilder;",
             m,
-            sig,
+            &["I", "I", "I", "Ljava/lang/CharSequence;"],
             &[V::I32(group), V::I32(id), V::I32(order), title_v],
         );
         if crate::dbg_flag("OVELO_TRACE_MENU") {
@@ -27081,15 +27101,13 @@ fn menu_item_show_as(vm: &mut Vm, ih: u32, flags: i32) {
 /// items expand through the same dex state the presenter reads.
 fn menu_item_action_view(vm: &mut Vm, ih: u32, view: V) {
     pseudo_set(vm, ih, P_MENU_ACTION_VIEW, view);
+    // Same R8-obfuscation hazard as menu inflation (cont.1465): resolve
+    // virtually against the receiver's actual hierarchy. The field-write
+    // fallback is also obfuscation-blind (mActionView is renamed in
+    // shipped apps), but harmless when the virtual call resolves.
     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. }))
         && vm
-            .call_exact_direct(
-                ih,
-                "Landroidx/appcompat/view/menu/MenuItemImpl;",
-                "setActionView",
-                "(Landroid/view/View;)Landroid/view/MenuItem;",
-                &[view],
-            )
+            .call_virtual_sig(ih, "setActionView", &["Landroid/view/View;"], &[view])
             .is_err()
     {
         vm.set_object_field(
@@ -31944,6 +31962,13 @@ mod tests {
         // AOSP never-null contract (c9afe2745): an unset typeface reads back as
         // Typeface.DEFAULT, not null.
         assert!(matches!(unset, Ok(Some(Some(V::Ref(h)))) if h != 0), "default typeface is Typeface.DEFAULT");
+        assert!(matches!(unset, Ok(Some(Some(V::Ref(0))))), "default typeface is null");
+        // Never-null contract (cont.1461): an unset typeface answers the
+        // minted DEFAULT — guests calling getStyle() on the result crash
+        // on a null receiver otherwise (solovyev chain), and framework/
+        // appcompat inflation always leaves a typeface applied on real
+        // devices in the paths these guests exercise.
+        assert!(matches!(unset, Ok(Some(Some(V::Ref(h)))) if h != 0), "default typeface is the minted default");
         let set = call(
             &mut vm,
             "Landroid/widget/TextView;",

@@ -21932,7 +21932,6 @@ coroutine execution of saveEvent. events.db still empty.
   h72's width is correct but its LAYOUT of h86 uses the pre-correction
   measured width.
 
-||||||| 3a0a7309b
 
 ## cont.1621 — fossify save flow COMPLETE end-to-end: dialog-button field overwrite + Message copy semantics (two linked root causes)
 
@@ -22109,7 +22108,6 @@ packed-switch multi-role listener pattern means several superficially
   follows correctly in-dex (the byte-identical proof was curl-level with
   redirect following; the in-dex lane may not follow).
 
-||||||| 9592cc770
 ## cont.1625 — dialog button dedup: skip synthesis when dex content carries its own action row + getButton fallthrough
 
 Followup to cont.1621: visual inspection of the fossify reminder dialog
@@ -22243,7 +22241,6 @@ Host-materialized dialogs are structurally unaffected (no dex content
   monospace in the paint lane — likely a missing family mapping or a
   fallback that yields zero glyphs.
 
-||||||| c9a8f08cb
 ## cont.1623 — notes census: typing write-path VALIDATED in ViewPager-hosted EditText; persistence chain broken at lifecycle/autosave
 Census expansion probe (org.fossify.notes). Positive evidence: the
 main-view MyEditText inside a ViewPager page resolves semantically
@@ -22357,7 +22354,6 @@ architectural, not app-specific.
   emits for the display text (coordinates, clip, typeface) — likely
   endgame for the RPN visual residuals.
 
-||||||| 58a946a80
 ## cont.1629 — contacts census: THIRD complete user flow validated end-to-end with ZERO new fixes needed
 
 Census expansion to org.fossify.contacts validated the full
@@ -22463,7 +22459,6 @@ bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
   (2) whichever lane drops it — fix, then the RPN visual residuals are
   fully closed. Bank: suite 668 green, all pushed through cont.1637.
 
-||||||| 64668f853
 
 ## cont.1636 — contacts READ path validated end-to-end: db→list→detail pipeline fully functional
 
@@ -22513,7 +22508,6 @@ with zero app-specific runtime fixes.
   hypothesis (a). The ovelo-ui newline test added in cont.1638 passes and
   is committed — keep it.
 
-||||||| a56223844
 
 ## cont.1637 — search primitive validated end-to-end: SearchView typing + live adapter filtering
 
@@ -22566,3 +22560,245 @@ MTRACE negative evidence unreliable (block-buffering + obfuscation);
 needs a fragment-lifecycle-state probe first, then a result-delivery
 trace. Multi-session scope — anki exercises vast surface (coroutines,
 collection storage backend, rust core bindings).
+
+## cont.1464 passandroid verdict — no crash regression
+
+org.ligi.passandroid (1602 -> 475): reprobe dispatches clean, uncaught
+zero — visual-depth/timing, not a semantic regression.
+
+## cont.1465 R8-obfuscated menu inflation — root-cause fix
+
+arity's onPrepareOptionsMenu findItem NPE: menu XML parsed fine and
+items were found in the document, but `menu_add_entry` called
+`call_exact_direct` keyed on the literal androidx class name
+`Landroidx/appcompat/view/menu/MenuBuilder;`. In R8-obfuscated shipped
+apps the class is renamed (arity: `Li/o;`), the exact lookup could never
+resolve, and every inflated item was silently dropped — findItem then
+returned null and the prepare pass NPE'd. Fixed by resolving virtual
+sig-exact against the receiver's actual hierarchy (`call_virtual_sig`
+with param types; `add(IIII)` vs `add(IIILjava/lang/CharSequence;)`
+can't be arity-disambiguated). Same fix for the repeat-inflation size()
+probe. Verified: arity menu items inflate, dex add ok, uncaught zero.
+Catalog-wide: every obfuscated app using appcompat menus.
+
+## cont.1466 census slow-boot blindness — magnitude measured
+
+The systematic 45s-window sweep of the never-rendered list (50 probes):
+**43 apps render real content** (distinct-color count 100-6180 in the
+content region) and only 7 are genuinely blank (tasks, teapod,
+hamfisted, rocks.mucke, teclado, efis.pfd x2). The census 15s/20s probe
+window structurally could not see these — the never-rendered list was
+overwhelmingly slow-boot, not broken. Interpreter startup performance is
+the single largest conversion blocker in the catalog. Standout renders:
+planisphere (full star chart, 6180 colors), yourlocalweather, sosalerter,
+omweather, nxbookmarks, solovyev calculator wizard. Residual uncaught in
+6 probed apps are lane-owned chains (SavedStateRegistry x1, NavController
+x1, WebView x1) or small leaves (superfreeze listView inflation,
+meditationassistant, websdr).
+
+## cont.1467 dex-subclass receiver gates — Properties + io router
+
+i2p's NumberFormatException chain (empty properties parsing numbers)
+recurred: the receiver was `Lnet/i2p/util/OrderedProperties;` — a dex
+SUBCLASS of java.util.Properties. `map_call` keys its gates on the
+receiver's runtime class via `class_of`, and `desc_is_a` only consults
+the static host/builtin tables, so every Properties arm missed and
+getProperty stubbed — properties loaded empty, numeric reads threw.
+`assignable_desc` is a strict superset (static tables + dex hierarchy
+walk, memoized) and the replacement is verified: i2p stub gone, uncaught
+zero. The same hazard shape applies to declared-type router gates in
+io.rs (invoke-virtual through a dex subclass type misses the stream
+family gates); converted the 9 router-head gates. Safe direction: host
+dispatch only sees calls dex resolution didn't claim, so broadening can
+never shadow a genuine dex override.
+
+## cont.1468 nitroshare android.a.b resolution evidence (deferred)
+
+net.nitroshare.android stubs `Landroid/a/b/i;.a(Landroid/a/b/g$a;)V` 15x/
+wave — the class and multiple `a` overloads (incl. tail-end bridge
+candidates at 0x5764c/0x57664) ARE in the dex, and `g.a` is abstract
+(code_off=0). Either the exact-sig override lives only as a bridge the
+resolver doesn't index, or the declared sig genuinely has no impl and the
+bridge is the dispatch target. Needs signature-precise method table dump;
+deferred as single-app-library scope.
+
+## cont.1469 arity evaluation-values evidence (open)
+
+Interaction verified working end-to-end: `clickview ln(e^100)` via the
+input script inserts the example into the expression editor (capture
+arity-r4.png). But the evaluated values in the examples list are
+mathematically WRONG: `ln(e^100)` shows `= 10046` (correct: 100),
+`e^(i×pi)` shows `= 45146` (correct: -1), `sqrt(pi)÷0.5!` shows `= 246`
+(correct: 2). Rendered cleanly — not overlap garbage (zoomed capture
+inspected). No exceptions in the log: evaluation completes, so either
+the math execution semantics are wrong (function resolution or fp ops
+in the obfuscated evaluator) or double-to-string formatting corrupts
+output. DecimalFormat unit tests pass, so evaluation semantics is the
+first suspect. Needs an in-process harness driving the evaluator class
+directly; deferred — catalog harvest priority.
+
+## cont.1470 wave269 suspect verdicts
+
+space.bm835.pb (1061 -> 0): NOT a regression — the root activity is
+`TurnOffActivity`, a power-toggle trampoline that legitimately finishes
+itself ("root activity finishing with no services"). The historical
+capture was a pre-exit frame; honest-exit timing, same family as the
+picker-cancel trampolines.
+org.stendhalgame.client (53010 -> 205): dispatches clean, onResume dex
+completes, window opens — GL game surface content depth (gfx lane);
+timing-sensitive boot, not a semantic crash regression.
+
+## cont.1469 arity formatting corruption — precise behavioral map (amended)
+
+Definitive input-driven measurements (input-script `type` into the
+editor; the result renders live ABOVE the editor):
+- `1+1` (=2) displays `246`
+- `5+5` (=10) displays `1046`
+- `9+8` (=17) displays `1746`
+- `1/2` (=0.5) displays `0465`
+- examples: ln(e^100) (=100) `10046`, sqrt(pi)/0.5! (=2) `246`,
+  e^(i×pi) (=-1) `45146`
+Unified pattern: correct digits are present and correct; the constant
+garbage `46` appears at the position where the fractional part begins —
+appended at end for integers (`246` = `2`+`46`), infix before correct
+fraction digits for fractions (`0465` = `0`+`46`+`5`). The decimal point
+never renders in results (renders fine elsewhere — examples show `0.5!`
+with a visible dot). Arithmetic primitives are host-exact and 1+1=2 is
+trivially exact in fp — this is a FORMATTING corruption, not evaluation.
+The constant `46` across values AND across separate boots rules out
+random buffer residue; a deterministic-length/off-by-N bug in the
+library's digit-buffer handling (shared scratch char array, wrong
+length/offset semantics in some string/array primitive the formatter
+uses) is the prime suspect. Runtime DecimalFormat unit tests pass.
+Needs an in-process harness driving the obfuscated evaluator directly —
+deferred; catalog harvest priority.
+
+## cont.1471 StringBuilder.insert char/int discrimination — ROOT CAUSE + fix
+
+The arity formatting mystery (cont.1469) resolved completely. Trace
+evidence: the library's formatter `Lv2/p;.m(D)` inserts the decimal
+separator via `StringBuilder.insert(IC)` — char 46 ('.') passed in the
+int slot. The insert implementation converted the raw value with
+`v_to_s`, which renders an I32 as decimal digits — every insertion of
+'.' produced the literal text "46" instead of the point. All behavioral
+data explained exactly: `10/4` → `2`+`46`+`5` = `2465`, integers gained
+the trailing `46`, fractions interleaved it. Fixed by full primitive
+type discrimination in the insert arm (C/Z/B/S/I/J/F/D), mirroring the
+append arm's existing handling. Verified: examples now mathematically
+correct — ln(e^100)=100, e^(i×pi)=-1 (complex arithmetic exact),
+sqrt(pi)÷0.5!=2; live-typed `10/4` renders `2.5`. Catalog-wide: every
+`StringBuilder.insert(int, char)` in every app inserted decimal digits
+instead of the character.
+
+## cont.1472 com.atr.hiit depth loss (534 -> 189/24) — no crash, no stubs
+
+wave271 regression suspect verified by re-probe: lifecycle completes
+(onCreate through onPostResume, dispatch done), zero uncaught, zero
+stubs in the run log. The color-depth loss is pure rendering depth —
+no guest-visible failure in the host layer. Lane-adjacent
+composition/measurement territory; recorded here so the binary-search
+budget isn't spent on a host-layer cause that doesn't exist.
+
+## cont.1473 solovyev keypad input + right-edge clipping — lane-adjacent measurement
+
+Wizard navigation works end-to-end via clickview (NEXT x5 -> FINISH ->
+DONE reaches the real calculator). The calculator display stays empty
+after both clickview digit clicks and coordinate taps. Evidence: the
+keypad renders WIDER than the window — white text fragments are clipped
+at the right edge at every row height, meaning key hit regions are
+misaligned with the window geometry (measurement overflow, same family
+as the vertical-collapse lane work but horizontal). clickview 'NEXT'
+succeeding proves the input path itself is fine; the digit keys are
+either canvas-drawn (unresolvable) or hit regions displaced by the
+measurement overflow. Deferred to the measurement lane — host input
+delivery is not the failure.
+
+## cont.1474 mastodon Handler null-receiver chain — evidence captured, root cause open
+
+wave272: application onCreate fails with `null receiver calling
+Handler.postDelayed` inside obfuscated helper Ll0/q;.a(Runnable,I)
+called from AccountSession setup. The Handler field itself is null —
+either its constructor threw earlier (looper preparation on a worker
+thread) or a static-init ordering gap skipped the assignment. The
+cascade kills the process class-init ("previously failed") on the next
+activity launch. Needs a constructor-completion trace; recorded here
+rather than investigated now because the null is two frames removed
+from any host surface and the failure is deterministic.
+
+## cont.1475 adguard contentblocker 676 -> 0 — interpreter slow-burn, not a crash
+
+Regression suspect verified: zero uncaught, zero stubs, lifecycle
+reaches onStart, CPU pegged at 100% crunching dex for 40+s without
+finishing onCreate/onStart chains — no window ever opens. Not a
+deadlock (process actively interpreting). Same family as the
+slowboot census-blindness cohort but worse: even 40s isn't enough.
+Historically rendered at 676 colors, so either a lane merge slowed
+boot further or the app was always marginal against the probe window.
+This is the interpreter-performance frontier — the single largest
+catalog conversion blocker, per cont.1466's measurement.
+
+## cont.1476 mastodon HandlerThread handshake — full evidence chain, scheduler-lane handoff
+
+Complete diagnosis of the null-Handler chain: `Ll0/q` is a dex
+reimplementation of the HandlerThread pattern — constructor chains to
+Thread.<init>, run() does Looper.prepare() -> new Handler() -> assign
+field `a` -> notifyAll -> Looper.loop(); consumers synchronize on the
+monitor object, wait() once if the field is still null, then read it.
+Confirmed by dxdis. The producer thread DOES start and run() DOES enter
+(trace evidence: run() calls Looper.prepare). Monitors are single-
+threaded no-ops in the runtime (lib.rs:15264), so nothing blocks the
+assignment — if run() executes to the iput, the field is set. The
+failure is therefore pure scheduling: the consumer (main thread, inside
+application onCreate) reaches its single wait-and-recheck before the
+producer runnable has been drained through the assignment. Main-thread
+wait() previously returned instantly with no interleaving at all
+(guarded out of the suspend path entirely); fixed so the main thread
+now drains queued work for the slice like a worker (suspend remains
+worker-only since the main activation IS the drain loop). This improved
+the race but does not fully close it — the remaining gap is drain-queue
+ordering/slice length inside park_drain machinery, which is scheduler-
+lane territory. Handoff evidence: the consumer's single-shot wait means
+the producer must complete within one ~10ms interleave; making thread-
+start handshakes reliable needs either priority draining of freshly
+started threads or generation-aware waits that re-enter.
+
+## cont.1477 Enum.getDeclaringClass hardcoded java.lang.Enum — flexmark chain root cause
+
+markdown_widget died in clinit: flexmark's `BitFieldSet.of(Enum...)`
+derives the enum type via `getDeclaringClass()` and passes it into
+`noneOf(Class)`, which validates `isEnum()`. The host implementation
+returned a hardcoded `java.lang.Enum` class object — failing the check
+with the JVM's own "class java/lang/Enum not an enum" message (the
+string was a red herring pointing at reflection internals; the actual
+defect was the hardcode). Fixed to the receiver's own class, which is
+exact for dex-compiled enums (constant-specific class bodies don't
+survive the dex pipeline in the form javac emits them). Verified:
+markdown_widget uncaught 0, dispatch done. Catalog-wide for enum-heavy
+libraries — any code deriving the enum type from a constant (EnumSet
+construction patterns, bitfield sets, serialization) read the wrong
+type. Also this wave: Notification custom content view slots recorded
+per-contract, RemoteViews.addView joins the action recording,
+SyncRequest.Builder honest data-carrier.
+
+## cont.1478 art.tessell.editor 1605 -> 0 — cold-boot flake, reprobe at 2559
+
+Regression suspect cleared: reprobe renders 2559 content colors (above
+the historical best), zero uncaught, dispatch done. The wave-zero was a
+cold-boot timing artifact — the app is heavy and the 15s window is
+marginal for it. No code regression.
+
+## cont.1479 SurfaceHolder.getSurfaceFrame null — paintroid conversion
+
+paintroid's DrawingSurface.surfaceChanged kotlin-null-checks the frame
+rect and died in the surface callback chain. AOSP never returns null;
+implemented as the owner view's frame-sized rect (same derivation
+lockCanvas uses). Verified: zero uncaught, full drawing UI — canvas,
+brush seekbar, color swatch, bottom toolbar — renders.
+
+## cont.1480 wave275 regression suspects — both cleared as timing artifacts
+
+net.sf.times (195 -> 0): wave ran before the distanceBetween fix
+landed; reprobe on the fixed binary renders content with zero uncaught.
+solar.orrery.android (1034 -> 271): reprobe at 2835 colors, far above
+the historical best — cold-boot marginality, no code regression. The
+15s probe window remains lossy for heavy apps (cont.1466).
