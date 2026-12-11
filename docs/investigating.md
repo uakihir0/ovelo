@@ -18096,3 +18096,14 @@ noted). Any legacy TabActivity/ActivityGroup app benefits from the edge.
 ## cont.1382 adapter isEmpty default + GridView column width
 ListAdapter.isEmpty dispatches getCount virtually per the Java-8 default (2 hits);
 GridView set/getColumnWidth roundtrip with XML attr fallback (6 hits). 647 tests pass.
+
+## cont.1383 onApplyThemeResource — legacy support-v7 chain (dsub)
+Legacy (pre-androidx) support-v7 AppCompatActivity super-calls the framework protected method
+onApplyThemeResource during onCreate; it had no host implementation anywhere, so resolution
+died unresolved and the whole activity chain collapsed. AOSP semantics: apply resid onto the
+context theme — in ovelo's receiver-keyed model that is exactly the setTheme recording.
+Verified on dsub: dex onCreate completes, zero crashes, and the app now progresses into real
+network operation (subsonic REST API calls visible). Every legacy support-v7 app benefits.
+Follow-up for the gfx lane: deep into dsub the process panics at gfx.rs:405 — index/len both
+1870270180 (garbage magnitude — probably a corrupt dimension feeding a buffer index). The
+runtime should clamp rather than panic even on corrupt input; recorded as evidence.
