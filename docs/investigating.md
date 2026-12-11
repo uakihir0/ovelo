@@ -17435,3 +17435,19 @@ desc_is_a. Verification: com.polar.nextcloudservices renders the full settings s
 dead in onCreate at the cast. Evidence: docs/app-screenshots/com.polar.nextcloudservices-2026-12-11-httpsurlconnection-fix.png
 
 ## cont.1350 (restate) wave214: ever-rendered 2083, no regressions.
+
+## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
+THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
+monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
+the desugared ConcurrentHashMap.get and re-implements the table walk with HARDCODED obfuscated
+field names (table=`a`, node hash/key/val/next = `a`/`b`/`c`/`d`). r8 obfuscation assigns these
+per build, so in apps whose assignment differs the walk misreads fields: when types coincidentally
+match (two refs + one int among node fields) the chain walk produces a false Miss — get returns
+null for a key putIfAbsent just stored, and j$.time's ZoneOffset cache clinit dies on the iget.
+Evidence chain: default crashes (iget z.c null @002b in z.d0); OVELO_NO_SWTFAST clean; per-gate
+bisect isolates SFC; kanaquiz dex has NONE of the other SFC kinds' owner classes — only ChmGet
+can fire. Fix: kind-12 disabled (unreachable). NOTE: the tabAt `k` fast-path (line ~11185) is
+the same structurally-fragile pattern (obfuscated name+sig keyed); no corruption proven yet —
+kanaquiz bisect showed NO_TABAT alone did not fix, so it stays pending evidence. Lesson recorded:
+fast-paths keyed on obfuscated dex names are never safe — only exact library signatures whose
+bytecode is version-pinned can support them.
