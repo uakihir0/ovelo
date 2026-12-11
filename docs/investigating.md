@@ -21714,3 +21714,19 @@ next untested link.
   (c) small "+" glyph artifacts scattered at grid positions — possibly the
   corner-dot artifacts or operator buttons misrendering.
 
+## cont.1604 — probe notes for the h61-zero-measure thread
+
+- mcdbg probe post-accept: weightdist lines only appear for h30 (dialog-adjacent
+  container), NONE for h57 — the root LinearLayout's weight-distribution lane
+  may not be running at all in the post-dialog phase, or the probe window was
+  too short (log truncated at 19KB — mcdbg is heavy; use 45s+ and grep before
+  kill). NEXT concrete steps in order: (1) longer mcdbg probe confirming
+  whether weightdist h57 runs post-dismissal; (2) if it runs with
+  distributable>0 but h61 still measures 0, the collapse is inside the
+  FrameLayout→HSV→LL chain — check the fillViewport remeasure lane
+  (fillViewport=true IS set on h68 in the xml) and whether the HSV passes a
+  sane height spec to h72 (the earlier `ph=107374182` print — 0x06666666 —
+  looks like a CORRUPTED spec value, mode bits neither EXACTLY nor AT_MOST —
+  investigate where that value comes from; a corrupted spec would explain the
+  whole inner-chain collapse).
+
