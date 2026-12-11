@@ -508,3 +508,6 @@ bisected instead of rediscovered.
 | `org.afrikalan.tuxmath` | 2026-12-10 | `7e63636a0` | dense 50666 colors (assets/org.afrikalan.tuxmath-wave192-7e63636a0.png) |
 | `io.github.ukpratik.lanternsudoku` | 2026-12-10 | `7e63636a0` | dense 1295 colors (assets/io.github.ukpratik.lanternsudoku-wave192-7e63636a0.png) |
 | `com.daemon.ssh` | 2026-12-10 | `7e63636a0` | dense 972 colors (assets/com.daemon.ssh-wave192-7e63636a0.png) |
+| `com.santiagorodriguez.countaway` | 2026-12-10 | `0ca101dc5` | dense 6897 colors (assets/com.santiagorodriguez.countaway-wave193-0ca101dc5.png) |
+| `com.gianlu.dnshero` | 2026-12-10 | `0ca101dc5` | dense 913 colors (assets/com.gianlu.dnshero-wave193-0ca101dc5.png) |
+| `com.opensetlist.app` | 2026-12-10 | `0ca101dc5` | dense 820 colors (assets/com.opensetlist.app-wave193-0ca101dc5.png) |
