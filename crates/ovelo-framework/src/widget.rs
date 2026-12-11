@@ -739,9 +739,31 @@ impl Drawable for TextView {
         // The dex replay stays canonical only for content the host
         // cannot render: views with neither text nor image (custom
         // onDraw content — progress spinners, canvases).
-        let host_has_content = !self.shown_text().is_empty() || self.view.image.is_some();
+        let host_has_text = !self.shown_text().is_empty();
+        let host_has_content = host_has_text || self.view.image.is_some();
         let dex_ops = self.view.custom_ops.clone();
-        let dex_drew = dex_ops.as_ref().is_some_and(|ops| !ops.is_empty()) && !host_has_content;
+        // A dex capture with no Text ops cannot duplicate the label:
+        // compound widgets (the material switch family) draw ONLY their
+        // control through the dex canvas — the label is TextView
+        // territory with no dex-side implementation in this runtime
+        // (framework TextView is host-modeled; androidx reads mText/
+        // mLayout dex fields nothing populates, cont.1587).
+        let dex_ops_have_text = dex_ops.as_ref().is_some_and(|ops| {
+            ops.iter()
+                .any(|o| matches!(o, ovelo_dexrt::CanvasOp::Text { .. }))
+        });
+        let dex_drew_base = dex_ops.as_ref().is_some_and(|ops| !ops.is_empty()) && !host_has_content;
+        // Composition carve-out: when the host's only offering is the
+        // label text and the capture carries no text of its own, the
+        // control rendering (track/thumb bitmaps) is dex-only content —
+        // replay it AND keep the label rather than choosing either/or.
+        // Captures that carry text keep the either/or suppression —
+        // the notes double-generation regression guard.
+        let compound_compose = dex_ops.as_ref().is_some_and(|ops| !ops.is_empty())
+            && !dex_ops_have_text
+            && host_has_text
+            && self.view.image.is_none();
+        let dex_drew = dex_drew_base || compound_compose;
         if dex_drew {
             if let Some(ops) = dex_ops {
                 c.save_barrier();
@@ -855,7 +877,11 @@ impl Drawable for TextView {
         } else {
             0
         };
-        let compound_w = if self.checked.is_some() && !shown.is_empty() {
+        // The affordance offset only applies when the host paints the
+        // affordance itself — composing with a dex-drawn control the
+        // control sits elsewhere (the switch track is end-aligned) and
+        // the label starts at the text padding.
+        let compound_w = if self.checked.is_some() && !shown.is_empty() && !dex_drew {
             36
         } else {
             0
@@ -895,7 +921,7 @@ impl Drawable for TextView {
             _ => self.view.top + pt,
         };
         let mut baseline = vy + t.ascent;
-        for line in if dex_drew { &[][..] } else { lines } {
+        for line in if dex_drew && dex_ops_have_text { &[][..] } else { lines } {
             let seg = &shown[line.range.0..line.range.1];
             // Horizontal gravity: 1 center, 5 right/end, else left.
             // Centering happens in the text area after the compound
