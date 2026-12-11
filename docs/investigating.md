@@ -19623,6 +19623,30 @@ updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
 mode the text should resolve dark-on-light and become visible even with
 the background defect — a clean discriminator for chain (b).
 
+## cont.1544 — 2048 swipe input validated end-to-end (gameplay responds, merge scores); board empty-cell rendering defect exposed
+
+The last untested input-harness command closed: `swipe x1 y1 x2 y2`
+drives real 2048 gameplay in org.secuso.privacyfriendly2048. Script:
+tapview START NEW GAME (resolved (180,608) via the view-text index,
+correct down/up pairing), then right-swipe 60,330 → 300,330 and
+left-swipe back. Post-swipe capture shows unambiguous game response:
+scoreboard Points 4 / Record 4 (exactly one 2+2 merge), tiles restacked
+into the leftmost column after the left swipe, tile count/values
+consistent with spawn-per-valid-move rules. The swipe parser's
+down + 8 interpolated move + up sequence is semantically consumed by
+the game's touch listener — direction-consistent tile migration is not
+explainable by composition noise. Input-harness validation matrix now
+complete: tap, tapview (views + compose), clickview, type, key, swipe.
+
+Exposed rendering defect (separate lane): the in-game board paints
+only occupied tiles — the 4x4 grid frame and empty cells never render
+(the right three columns are bare dark window). Tiles are correctly
+sized/spaced for a 4-column board, so this is the board background /
+empty-cell layer missing rather than a layout collapse. Same family
+suspect as other custom-view drawable layers. Reproduce: boot
+org.secuso.privacyfriendly2048, tapview START NEW GAME, capture —
+the grid enclosure absent behind the tiles.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -19705,6 +19729,22 @@ next step is extending the print with the actual spec mode/size pairs at
 view.rs:16708 and diffing the chain for the 8px collapse). Banked; all
 pushed; 661 green.
 
+## cont.1438 nxtremotecontrol — appcompat theme-feature validation evidence
+
+Full throw: `AppCompat does not support the current theme features:
+{ windowActionBar: false, windowActionBarOverlay: false,
+android:windowIsFloating: false, windowActionModeOverlay: true,
+windowNoTitle: false }` in AppCompatDelegateImpl.createSubDecor. The
+androidx dex throws when BOTH windowActionBar and windowNoTitle resolve
+false — an impossible combination on device where the theme declares one
+true. Most androidx apps pass this check in the runtime, so resolution of
+the parent-chain/indirection feeding THIS app's theme misses something
+(style parent chains or attr indirection — `?attr` references through
+intermediate styles). windowActionModeOverlay=true is the only non-default
+bit that did resolve — evidence partial resolution reaches the theme.
+Next step: diff this app's theme chain against a passing appcompat app's
+using styleprobe.
+
 ## cont.1544 — RPN display measure: spec IN is healthy, collapse is downstream
 
 mcdbg speccomp (now covering TextView/ScrollView — filter extended and
@@ -19760,3 +19800,20 @@ the HSV xml attrs for fillViewport; if present, implement/verify the
 fillViewport measure lane (child measured EXACTLY viewport width when
 fillViewport+match_parent) — that single lane likely resolves the whole
 RPN display geometry. Banked; 661 green; pushed; context critical.
+||||||| eb41f690d
+
+## cont.1439 leaf batch — Matrix.setRotateEulerM / dialog list beans / SQLiteQueryBuilder
+
+- Matrix.setRotateEulerM: exact AOSP ZYX Euler composition (angles in
+  degrees, the documented constant matrix, column-major). 6 hits/wave —
+  GLES math is pure, no GL involvement.
+- AlertDialog$Builder list configuration: setItems/setSingleChoiceItems/
+  setMultiChoiceItems/setAdapter record items/checked/listener under
+  disjoint keys (the overloads' arg slots never conflate) and create()
+  transfers them to the dialog — AOSP builders are pure configuration
+  stores, so recording IS the setter contract; panel materialization
+  reads the same keys.
+- SQLiteQueryBuilder.setDistinct + buildQuery: exact SQL construction —
+  SELECT [DISTINCT] cols FROM mTables with WHERE/GROUP BY/HAVING/ORDER
+  BY/LIMIT per AOSP. Verified on de.retujo.bierverkostung: stubs gone,
+  reaches dispatch.
