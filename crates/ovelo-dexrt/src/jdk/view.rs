@@ -8602,6 +8602,25 @@ pub(crate) fn call(
                 // freezes narrow widths forever — programmatically-set
                 // labels never re-measure (kp942: the unlock form rows'
                 // intrinsic-width collapse circular chain).
+                if name == "setTitle" && vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar") {
+                    let tv = ensure_toolbar_title_view(vm, this);
+                    if let Some(stored) = pseudo_get(vm, this, P_TEXT) {
+                        let resolved = match stored {
+                            V::Ref(th) if th != 0 => s(vm, th),
+                            V::I32(id) if id > 0 => vm
+                                .apk_res
+                                .as_ref()
+                                .and_then(|r| r.string_of(id as u32))
+                                .map(|x| x.to_string()),
+                            _ => None,
+                        };
+                        if let Some(txt) = resolved {
+                            let jv = jstr(vm, &txt);
+                            pseudo_set(vm, tv, P_TEXT, jv);
+                            pseudo_set(vm, tv, P_TEXT_DISPLAY, jv);
+                        }
+                    }
+                }
                 mark_layout_requested(vm, this);
             }
             Some(None)
@@ -16721,8 +16740,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         || desc.contains("ListView")
         || desc.contains("GridView")
         || vm.extends_named(&desc, "LinearLayout")
-        || vm.extends_named(&desc, "AdapterView");
-    let linear_v = linear && linear_vertical(vm, this);
+        || vm.extends_named(&desc, "AdapterView")
+        || vm.extends_named(&desc, "Toolbar");
+    let linear_v = linear && linear_vertical(vm, this) && !vm.extends_named(&desc, "Toolbar");
     let linear_h = linear && !linear_v;
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
     let grid = !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout"));
@@ -17092,7 +17112,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // minHeight=180dp precisely so the collapsing toolbar expands;
     // without the floor the CTL collapses to the bare toolbar height.
     let self_w = resolve_size((cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth")), pw, true).max(0);
-    let self_h = resolve_size((chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight")), ph, true).max(0);
+    // The framework Toolbar default style carries
+    // `minHeight=?attr/actionBarSize` — host-materialized toolbars skip
+    // style resolution entirely, so seed the same 56px floor or a
+    // wrap_content bar collapses to its content strip (foxydroid 23px).
+    let tb_floor = if vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar") { 56 } else { 0 };
+    let self_h = resolve_size((chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight")).max(tb_floor), ph, true).max(0);
     // Negative extents (e.g. 0-height child with negative margins)
     // must not be stored — getMeasuredHeight masks to 24 bits and a
     // negative would read back as ~16M px.
@@ -17669,8 +17694,9 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         || desc.contains("ListView")
         || desc.contains("GridView")
         || vm.extends_named(&desc, "LinearLayout")
-        || vm.extends_named(&desc, "AdapterView");
-    let linear_h = linear && !linear_vertical(vm, this);
+        || vm.extends_named(&desc, "AdapterView")
+        || vm.extends_named(&desc, "Toolbar");
+    let linear_h = (linear && !linear_vertical(vm, this)) || vm.extends_named(&desc, "Toolbar");
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
         return;
@@ -23995,6 +24021,37 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     mark_layout_requested(vm, root);
+}
+
+/// Framework `android.widget.Toolbar` carries no dex machinery — its
+/// AOSP title TextView must be synthesized host-side or the bar measures
+/// padding-only and renders empty (foxydroid cont.5482). Lazily create
+/// the title child and memoize it on the toolbar; measure/layout/render
+/// then flow through the ordinary leaf machinery.
+fn ensure_toolbar_title_view(vm: &mut Vm, tb: u32) -> u32 {
+    if let Some(V::Ref(h)) = pseudo_get(vm, tb, P_AB_TITLE_VIEW) {
+        if h != 0 {
+            return h;
+        }
+    }
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_TSIZE, V::F32(18.0));
+    pseudo_set(vm, h, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+    pseudo_set(vm, h, P_SINGLE_LINE, V::I32(1));
+    pseudo_set(vm, h, P_GRAVITY, V::I32(0x10));
+    pseudo_set(vm, tb, P_AB_TITLE_VIEW, V::Ref(h));
+    // AOSP's toolbar default style carries contentInsetStart=16dp and
+    // center-vertical content gravity — the framework object here has
+    // no style resolution, so seed both when the XML didn't.
+    if attr_find(vm, tb, "paddingStart").is_none() && attr_find(vm, tb, "paddingLeft").is_none() {
+        pseudo_set(vm, tb, P_PAD_L, V::I32(16));
+    }
+    if pseudo_get(vm, tb, P_GRAVITY).is_none() {
+        pseudo_set(vm, tb, P_GRAVITY, V::I32(0x10));
+    }
+    attach(vm, tb, V::Ref(h));
+    h
 }
 
 fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32) -> u32 {
