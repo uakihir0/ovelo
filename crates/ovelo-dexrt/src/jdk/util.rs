@@ -976,7 +976,36 @@ pub(crate) fn call(
                         "toList" => {
                             Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
                         }
-                        "toArray" => Some(Some(arr(vm, "Ljava/lang/Object;", items))),
+                        "toArray" => {
+                            // toArray(IntFunction) — the generator carries the
+                            // RUNTIME element type (`String[]::new`); answering
+                            // Object[] fails every downstream check-cast, which
+                            // is exactly how enum-name mapping statics die in
+                            // their <clinit> (nextcloud sso chain).
+                            let gen = args.get(1).copied();
+                            if let Some(V::Ref(gh)) = gen {
+                                if gh != 0 && args.len() > 1 {
+                                    let n = items.len();
+                                    let sized = vm
+                                        .call_virtual_rt(gh, "apply", &[V::I32(n as i32)])?
+                                        .unwrap_or(V::Ref(0));
+                                    if let V::Ref(ah) = sized {
+                                        if ah != 0 {
+                                            let fills = matches!(vm.heap.get(ah), Some(Obj::Array { data, .. }) if data.len() >= n);
+                                            if fills {
+                                                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                                                    for (i, v) in items.iter().enumerate() {
+                                                        data[i] = *v;
+                                                    }
+                                                }
+                                                return Ok(Some(Some(V::Ref(ah))));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Some(Some(arr(vm, "Ljava/lang/Object;", items)))
+                        }
                         "findFirst" | "findAny" => {
                             let v = items.first().copied().unwrap_or(V::Ref(0));
                             Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(v))))

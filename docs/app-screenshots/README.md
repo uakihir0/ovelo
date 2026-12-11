@@ -567,3 +567,9 @@ bisected instead of rediscovered.
 | `com.meshkachoutility` | 2026-12-10 | `805a62fc0` | dense 1931 colors (assets/com.meshkachoutility-wave210-805a62fc0.png) |
 | `org.andstatus.game2048` | 2026-12-10 | `805a62fc0` | REGRESSION SUSPECT: best 378 -> 116 (assets/org.andstatus.game2048-wave210-805a62fc0-regressed.png) |
 | `com.ciphernotes.twa` | 2026-12-10 | `805a62fc0` | REGRESSION SUSPECT: best 516 -> 107 (assets/com.ciphernotes.twa-wave210-805a62fc0-regressed.png) |
+| `wtf.chihuahua.huallet` | 2026-12-10 | `109d2d4b3` | dense 1647 colors (assets/wtf.chihuahua.huallet-wave211-109d2d4b3.png) |
+| `anonvpn.anon_next.android` | 2026-12-10 | `109d2d4b3` | dense 1343 colors (assets/anonvpn.anon_next.android-wave211-109d2d4b3.png) |
+| `de.wivewa.android` | 2026-12-10 | `109d2d4b3` | dense 838 colors (assets/de.wivewa.android-wave211-109d2d4b3.png) |
+| `timur.webrtc.check` | 2026-12-10 | `f8f8b1a84` | dense 7439 colors (assets/timur.webrtc.check-wave212-f8f8b1a84.png) |
+| `com.keithvassallo.ncmediaprovider` | 2026-12-10 | `f8f8b1a84` | dense 922 colors (assets/com.keithvassallo.ncmediaprovider-wave212-f8f8b1a84.png) |
+| `com.thomaskuenneth.mintime` | 2026-12-10 | `f8f8b1a84` | dense 464 colors (assets/com.thomaskuenneth.mintime-wave212-f8f8b1a84.png) |

@@ -1,0 +1,24 @@
+org.kore.kolabnotes.android 115
+de.dotwee.micropinner 180
+ca.mudar.fairphone.peaceofmind 797
+de.wuapps.moredays 204 wizard-unlocked
+com.dev.xavier.tempusromanum 411 wizard-unlocked
+eu.jonahbauer.qed.fdroid 171
+com.lembra.app 247
+de.sirjofri.fingerlist 243
+dev.vulcanlauncher 0
+com.asksakis.freegate 353
+org.quicksc0p3r.discordtimestamp 135
+wtf.chihuahua.huallet 1647
+org.schabi.nxbookmarks 212
+com.vadimfrolov.duorem 615
+com.firebirdberlin.nightdream.noGms 461 wizard-unlocked
+anonvpn.anon_next.android 1343
+org.jsl.wfwt 209
+de.jonasbernard.tudarmstadtmoodlewrapper 231
+com.series.anlight 203
+shortcut.healthconnect 0
+de.adminforge.app.fdroid 115
+com.anysoftkeyboard.languagepack.hungarian_oss 1097 wizard-unlocked
+de.wivewa.android 838
+it.collideorscopeapps.codename_hippopotamos 258

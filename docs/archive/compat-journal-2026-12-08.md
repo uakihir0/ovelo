@@ -22126,3 +22126,16 @@ and non-fatal, but costs timeout cycles; plus the overall pacing cost
 of the interpreter making wall-clock timeouts expensive. Account
 completion beyond the OAuth screen requires real Google credentials —
 human-deferred.
+
+### cont.902 addendum — deferred leaves
+
+- UDP retransmission EINVAL: the second send of a query sometimes fails
+  with os error 22 despite the connected-send precedence fix — the
+  socket is NOT in connected state (remote unset), so the cause is
+  elsewhere (possibly packet-endpoint reuse semantics after receive
+  overwrites P_DP_PORT). Non-fatal: resolution still completes via
+  retransmission rounds and TCP escalation. Performance cost only.
+- DNS pacing: wall-clock timeouts (5s per UDP attempt) multiplied by
+  interpreter-slow suspension slices make the full iterative resolution
+  take minutes. Correct but slow — a real-time-scheduling refinement,
+  not a correctness defect.
