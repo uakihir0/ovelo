@@ -17628,7 +17628,6 @@ measurement lane-adjacent. Next step when picked up: dump the xml enabled value 
 state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
 
 cont.1425 (2026-12-11): (1) Overlay compositing lane now owner-filtered — guest.rs:2185 switched popup_view_roots() → popup_view_roots_for(activity), matching the pruning lane at 2325; dead-activity popup roots can no longer composite (kicker item 2 partial; the map-pruning side remains open). 647+31 green, no visual regression. (2) NONDETERMINISTIC TINT confirmed as a live defect family: pencil glyph pixel census across three consecutive identical probes — kpfn315 light=108 (white pencil), kpfn316 light=12 (black pencil), kpfn317 light=49 — same binary, same script. The tint resolution outcome varies run-to-run — since dex execution is single-threaded per coroutine but kotlinx runs coroutines on multiple threads, the theme/tint resolution ordering is timing-dependent. This is the same family as the black-key-glyph (cont.1396-1401) AND a determinism violation — the highest-value open lane: find WHERE the menu/pencil icon tint is resolved (value-selection lane — selector color resource vs theme item, kicker item 3 remainder) and why it sometimes yields zero/black. Concrete next: cfnew census comparison across a light-run vs dark-run — diff which colorfilter argb values differ for the same resid chain; the zero-value filter census (87/run) is the prime suspect — capture WHICH attrs produce zero in dark runs. All banked, pushed, 647+31 green.
-||||||| 30ce67e5
 
 
 
@@ -17643,3 +17642,16 @@ the reader in xml.rs. Synthesized attrs carry their true ids where known
 no uncaught, window opens. 647 tests pass.
 
 cont.1426 (2026-12-11): cfnew census is DETERMINISTIC across consecutive runs (96 zero-argb of 148 total in both) — colorfilter CREATION does not vary, so the pencil tint variance (108/12/49 light-px across kpfn315/316/317) lives DOWNSTREAM of creation: either (a) generation-overlap painting — a dead-generation untinted pencil and the live tinted pencil BOTH paint at the same position and composite ordering decides which lands on top (the overlay owner-filter at cont.1425 covers only popup roots, NOT the main-tree dead-generation widgets — the doubly-nested duplicate MenuView lanes from cont.1357-1364 remain the unculled family), or (b) paint-order/thread-timing variance in coroutine-driven invalidation. NOTE the alarmingly high zero-argb share — 96/148 filters are pure black-transparent-zero: even in the best case most tint resolution is yielding zero; the zero-value attrs census (which attrs) is still the key missing measurement. Next ordered lanes: (1) cfnew-with-attr census — extend the cfnew print with the source attr/resid when known, one probe, group zero values by attr — decides whether 96 zeros are legitimate (many colors genuinely transparent/black in Material3 night) or resolution failure; (2) dead-generation main-tree culling (kicker item 2 remainder) — the map-pruning + unparenting lane in guest.rs:2257-2275 region; (3) the title duplication lane — check whether KeePassDX inflates its own expanded-title TextView (then the CTL toolbar title must hide while expanded — OnOffsetChanged lane) by dumping the entry layout XML hierarchy. All banked, pushed, 647+31 green.
+||||||| b408e0eb
+
+
+
+## cont.1360 AdapterView visible-range + checked-state leaves
+getLastVisiblePosition (6 hits/wave) implemented as max attached-row position scan
+(AOSP mFirstPosition + childCount - 1 equivalent under lazy materialization).
+isItemChecked/setItemChecked roundtrip (4 hits/wave): exact for CHOICE_MODE_SINGLE —
+single tracked position pseudo P_LISTVIEW_CHECKED_POS (MAX-840); multi-mode remains
+unsupported (same as before, not an approximation of it). x54ask probe: dispatch done,
+no uncaught. 647 tests pass.
+
+

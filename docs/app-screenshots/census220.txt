@@ -1,0 +1,24 @@
+ml.vivekthazhathattil.chalachithram 638 wizard-unlocked
+mf.asciitext.lite 387 wizard-unlocked
+com.chessclock.android 1638 wizard-unlocked
+ar.kevinroberts.nicotind.tv 17872
+com.streamplayer.app 977
+ru.glesik.wifireminders 199
+dev.corruptedark.openchaoschess 644
+eu.veldsoft.hungarian.rings 5351
+com.neumorphic.calculator 105
+com.terokarvinen.x54ask 384
+com.cliambrown.easynoise 212 wizard-unlocked
+com.emmanuelmess.tictactoe 0
+de.huepping.wortmuehle 1896
+me.sujanpoudel.playdeals 116
+org.quicksc0p3r.simplecounter 107
+org.moire.opensudoku 8694
+de.taymaerz.cubit 145
+ir.mrahimy.conceal 488 wizard-unlocked
+org.baitmooth.snow 33871
+com.pierreduchemin.smsforward 105
+ir.remote.edifier.rc18a 255
+hu.vmiklos.plees_tracker 723
+mkg20001.net.samremote 405
+com.StudyDesk.app 3360
