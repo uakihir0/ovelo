@@ -1,0 +1,24 @@
+com.qralarm.app 832
+io.github.lydavid.musicsearch 999
+com.github.premnirmal.tickerwidget 306
+com.bbzone.isitprime 560
+eth.matteljay.mastermindy 350
+it.livetempo.app 708
+io.github.poretsky.tuningfork 264
+net.stargw.applist 3017
+askanimus.arbeitszeiterfassung2 294
+com.southerntemp.thermocouples 349
+net.backslasher.dndtoggle 266
+org.videolan.vlc 776
+com.trianguloy.clipboardeditor 262 wizard-unlocked
+com.app.missednotificationsreminder 1020
+com.fredhappyface.brainf 902 wizard-unlocked
+github.paroj.dsub2000 693
+io.github.domi04151309.batterytool 318
+com.tomatodev.timerdroid 290
+site.aroy.phosphor 913
+info.aario.mywifipasswords 420
+de.drmaxnix.birthdaycountdown 750
+com.anysoftkeyboard.languagepack.coptic 323
+com.github.whyrising.flashyalarm 241
+org.moire.opensudoku 8792
