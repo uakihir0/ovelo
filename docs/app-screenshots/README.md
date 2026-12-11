@@ -584,3 +584,7 @@ bisected instead of rediscovered.
 | `io.github.nyxar77.pulse` | 2026-12-10 | `4c4d590e1` | dense 1521 colors (assets/io.github.nyxar77.pulse-wave215-4c4d590e1.png) |
 | `com.imi.smartedge.sidebar.panel` | 2026-12-10 | `f76ced88c` | dense 2369 colors (assets/com.imi.smartedge.sidebar.panel-wave216-f76ced88c.png) |
 | `com.tomer.poke.notifier` | 2026-12-10 | `f76ced88c` | dense 633 colors (assets/com.tomer.poke.notifier-wave216-f76ced88c.png) |
+| `app.tally.expenses` | 2026-12-10 | `03f87210b` | dense 2183 colors (assets/app.tally.expenses-wave217-03f87210b.png) |
+| `com.ashkanrafiee.libresmsbackup` | 2026-12-10 | `03f87210b` | dense 2102 colors (assets/com.ashkanrafiee.libresmsbackup-wave217-03f87210b.png) |
+| `com.kolloware.hypezigapp` | 2026-12-10 | `03f87210b` | dense 909 colors (assets/com.kolloware.hypezigapp-wave217-03f87210b.png) |
+| `com.ghstudios.android.mhgendatabase` | 2026-12-10 | `03f87210b` | REGRESSION SUSPECT: best 1382 -> 277 (assets/com.ghstudios.android.mhgendatabase-wave217-03f87210b-regressed.png) |

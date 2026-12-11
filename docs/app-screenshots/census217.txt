@@ -1,0 +1,24 @@
+org.woheller69.eggtimer 515
+org.purple.smoke 227
+com.servoz.appsdisabler 115
+info.zamojski.soft.towercollector 454 wizard-unlocked
+net.xzos.upgradeall 0
+com.cointrend 442
+com.vincent_falzon.discreetlauncher 216
+ch.tiim.markdown_widget 227
+com.jovial.jrpn 253
+org.poul.bits.android 203
+straw.berry 275
+com.ahorcado 105
+com.ashkanrafiee.libresmsbackup 2102
+io.github.devhyper.openvideoeditor 107
+com.ghstudios.android.mhgendatabase 277
+com.yacgroup.yacguide 220
+biz.binarysolutions.stress 231
+com.manuelmaly.hn 207
+de.felixnuesse.timedsilence 892
+app.tally.expenses 2183
+net.tjado.usbgadget 474
+com.danhasting.radar 352 wizard-unlocked
+org.secuso.privacyfriendlycircuittraining 564
+com.kolloware.hypezigapp 909
