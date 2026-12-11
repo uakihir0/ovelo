@@ -599,3 +599,6 @@ bisected instead of rediscovered.
 | `ar.kevinroberts.nicotind.tv` | 2026-12-10 | `a1b3ce015` | dense 17872 colors (assets/ar.kevinroberts.nicotind.tv-wave220-a1b3ce015.png) |
 | `org.moire.opensudoku` | 2026-12-10 | `a1b3ce015` | dense 8694 colors (assets/org.moire.opensudoku-wave220-a1b3ce015.png) |
 | `me.sujanpoudel.playdeals` | 2026-12-10 | `a1b3ce015` | REGRESSION SUSPECT: best 719 -> 116 (assets/me.sujanpoudel.playdeals-wave220-a1b3ce015-regressed.png) |
+| `nl.devluuk.sleepywifi` | 2026-12-10 | `2408f1fbf` | dense 3139 colors (assets/nl.devluuk.sleepywifi-wave221-2408f1fbf.png) |
+| `io.github.patrickric.connectfourstudio` | 2026-12-10 | `2408f1fbf` | dense 2059 colors (assets/io.github.patrickric.connectfourstudio-wave221-2408f1fbf.png) |
+| `com.oriondev.moneywallet` | 2026-12-10 | `2408f1fbf` | dense 1435 colors (assets/com.oriondev.moneywallet-wave221-2408f1fbf.png) |

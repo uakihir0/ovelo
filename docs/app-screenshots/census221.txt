@@ -1,0 +1,24 @@
+com.mustupid.pitch_pipe 217
+com.stypox.mastercom_workbook 373
+com.fr3ts0n.androbd.plugin.mqtt 226
+org.andresoviedo.dddmodel2 117
+com.feko.generictabletoprpg 135
+org.bitbatzen.wlanscanner 107
+com.oriondev.moneywallet 1435
+espero.jiofibatterynotifier 1007
+com.nomadlabs.labcoat.deeplinks 258
+vocabletrainer.heinecke.aron.vocabletrainer 199 wizard-unlocked
+com.afollestad.nocknock 218
+de.dennisguse.opentracks.playstore 391
+com.example.TTime 258
+com.mzhang.cleantimer 244
+com.prayertimemuter 714
+eu.mirkodi.swatchbeatclock 538 wizard-unlocked
+com.gatheringhallstudios.mhworlddatabase 434
+nl.devluuk.sleepywifi 3139
+tw.com.daxia.virtualsoftkeys 456
+com.nazmar.dicegainz 122
+io.github.patrickric.connectfourstudio 2059
+quest.faraday.tip_calculator 227
+io.paperterm.app 252
+com.omelan.cofi 882
