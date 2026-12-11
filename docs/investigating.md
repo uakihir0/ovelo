@@ -21084,3 +21084,35 @@ check whether h57/h39 LinearLayouts are dex-laid-out (P_LAYOUT_DONE)
 or host-fallback; the stacking math lives in whichever owns them.
 This is a fresh thread independent of the width fix. Banked; 667
 green; pushed; context exhausted.
+
+## cont.1586 — RPN vertical stacking root-caused to the weight lane (kicker item 1)
+
+- DECISIVE offline ground truth (tools xmlscan on res/layout/main.xml): root
+  vertical LinearLayout has exactly TWO xml children — FrameLayout h61
+  (height=0dp, layout_weight=1 — the display container) and CalculatorKeyLayout
+  h95 (height=wrap, weight=0). **h39/h32/h33 (the copyright scroll) are NOT in
+  main.xml** — they are inserted programmatically at runtime (separate inflation),
+  which means the real app either hides/removes them or the divergence is in the
+  visibility/inflation lane, NOT the layout arithmetic.
+- Runtime census: h57 children measure h39=640 (weight 0), h61=0 (weight 1),
+  h95=336 (weight 0); axis_total=976 > axis_size=724 → distributable=0 → the
+  weighted display h61 gets a zero share and the whole stack renders wrong.
+  NOTE 336+388=724 exactly: intended design is keypad(336)+display(388) filling
+  the screen, i.e. the copyright scroll should occupy ZERO height in the steady
+  state — h39 measuring 640 is the anomaly to explain next.
+- The inner display chain also depends on weight resolution: h86 TextView is
+  height=0dp weight=1 inside h72 (vertical LL, height=fill) inside HSV h68
+  (fillViewport=true) — so even after h61 gets height, the nested
+  weight-in-scrollchain resolution must deliver it to h86 (the deferral gate
+  `parent_exact` in the weight lane likely starves this — unverified).
+- ENTER vertical text: xmlscan shows the resource DOES contain embedded newlines
+  (text=str:E\nN\nT\nE\nR) — the kicker premise was WRONG, cont.1525 was
+  right: vertical ENTER is app-authored, NOT a defect. Closed.
+- NEXT: (1) determine how the real app handles the copyright scroll — check the
+  dex for addView/removeView/setVisibility calls around the copyright container
+  (probably a tap-to-dismiss splash — if so, ovelo rendering it IS correct and
+  the only fix needed is h39 not starving h61 — verify what real Android does
+  when wrap-content siblings over-consume: AOSP measureVertical negative-space
+  clamping); (2) probe h72's measure of h86 with mcdbg to see the exact spec
+  modes in the nested weight chain.
+

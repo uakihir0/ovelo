@@ -18003,6 +18003,16 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if total_weight > 0.0 {
             let base_total = axis_total - weighted_total;
             let distributable = (axis_size - axis_pad - base_total).max(0);
+            if crate::dbg_flag("OVELO_MCDBG") {
+                eprintln!("[mcdbg] weightdist h{this} axis_total={axis_total} axis_size={axis_size} base_total={base_total} distributable={distributable} total_weight={total_weight} shares={}", shares.len());
+                for c in children(vm, this) {
+                    if let V::Ref(ch) = c {
+                        if ch != 0 {
+                            eprintln!("[mcdbg]   child h{ch} {} weight={} meas_h={}", class_of(vm, c), child_layout_weight(vm, ch), pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF);
+                        }
+                    }
+                }
+            }
             let wsum = attr_find(vm, this, "weightSum")
                 .map(|v| match v {
                     V::F32(f) => f,
