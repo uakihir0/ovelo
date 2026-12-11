@@ -21611,3 +21611,15 @@ hashing — the correct semantic for a representation-equality test).
   the kotlin-reflect ClassNotFound is a long shot but cheap to test if the
   app uses kotlinx.serialization with reflection.
 
+## cont.1601 — response build verified clean; failure is inside dex parse/store
+
+- Post-fetch trace: body 595392 bytes read fully (fnv=b3485be273610479),
+  content-type **text/html** (not json — either the API genuinely returns
+  html for this endpoint or the accept-header lane is wrong — worth one
+  offline check of what next.ink returns for that query with the app's UA),
+  response object builds ok=true with field writeback nav+hdrs. Everything
+  host-side is clean — the drop is inside dex parsing, the store write, or
+  the loader-notify lane. NEXT: methdbg trace filtered to the app's parse/
+  store package (com.pcinpact.*) around the post-delivery window, or diff
+  coroutine-resumption counts before/after delivery.
+
