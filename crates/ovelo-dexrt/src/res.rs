@@ -2504,6 +2504,34 @@ mod chain_probe {
                 }
             }
         }
+        // cont.1536: what color does the material colorSecondary reference resolve to?
+        for cid in [2131099725u32, 2131099712] {
+            eprintln!("[lfab] matcolor {cid:#x} {:?}", res.entry_name(cid));
+            if let Some(ev) = res.entry_value(cid) {
+                eprintln!("[lfab]   entry type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            }
+        }
+        // cont.1535: does the material library base theme bind colorSecondary/colorOnSurface?
+        if let Some(sec) = res.attr_id_named("colorSecondary") {
+            for base in ["Base.Theme.MaterialComponents.Light", "Base.Theme.MaterialComponents", "Theme.MaterialComponents.Light"] {
+                if let Some(bid) = res.typed_id_named(base, "style") {
+                    let ev = res.style_item(bid, sec);
+                    eprintln!("[lfab] {base} colorSecondary -> {:?}", ev.map(|e| (e.data_type, e.data)));
+                } else {
+                    eprintln!("[lfab] {base} NOT FOUND in apk");
+                }
+            }
+            // where DOES any style bind colorSecondary — scan
+            let mut hits = 0;
+            for (sid, st) in res.styles.iter() {
+                if st.items.iter().any(|(k, _)| *k == sec) && hits < 6 {
+                    let nm = res.entry_name(*sid).unwrap_or("?").to_string();
+                    let v = st.items.iter().find(|(k, _)| *k == sec).map(|(_, v)| (v.data_type, v.data));
+                    eprintln!("[lfab] secbind-site {sid:#x} {nm} = {v:?}");
+                    hits += 1;
+                }
+            }
+        }
         // cont.1533: print AppTheme parent chain and colorSecondary binding site
         let mut cur = 0x7f12000bu32;
         for _ in 0..12 {

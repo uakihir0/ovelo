@@ -1581,6 +1581,49 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
                 _ => break,
             }
         }
+        // MaterialComponents widgets theme-wrap themselves with the library
+        // theme at construction — attrs like colorSecondary/colorOnSurface
+        // resolve through the LIBRARY theme even when the app theme is
+        // appcompat-only and never binds them (libra FAB, cont.1533-1534:
+        // real device paints the black-filled circle). Resolve the attr
+        // against the material base theme bundled in the apk resources;
+        // values come straight from the app's own material library copy —
+        // nothing is invented here.
+        for base in [
+            "Base.Theme.MaterialComponents.Light",
+            "Base.Theme.MaterialComponents",
+            "Theme.MaterialComponents.Light",
+            "Theme.MaterialComponents",
+        ] {
+            let Some(base_id) = res.typed_id_named(base, "style") else {
+                continue;
+            };
+            let mut cur = attr_id;
+            for _ in 0..8 {
+                let Some(ev) = res.style_item(base_id, cur) else {
+                    break;
+                };
+                match ev.data_type {
+                    0x02 => cur = ev.data,
+                    0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
+                    0x01 => {
+                        if let Some(c) = jdk::vector::resolve_ref_color(
+                            jdk::vector::RCtx {
+                                res,
+                                theme: base_id,
+                                depth: 0,
+                            },
+                            ev.data,
+                        ) {
+                            return Some(c);
+                        }
+                        break;
+                    }
+                    0x03 => return ev.string.as_deref().and_then(jdk::vector::parse_color),
+                    _ => break,
+                }
+            }
+        }
     }
     None
 }

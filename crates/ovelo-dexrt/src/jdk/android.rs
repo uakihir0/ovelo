@@ -17175,7 +17175,16 @@ fn context_call(
             }
             Some(None)
         }
-        "getApplicationContext" | "getApplication" => Some(Some(app_object(vm))),
+        "getApplicationContext" | "getApplication" => {
+            if crate::dbg_flag("OVELO_ACTXDBG") {
+                let recv = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => vm.dbg_class_of(*h),
+                    other => format!("{other:?}"),
+                };
+                eprintln!("[actxdbg] getApplicationContext recv={recv} app_h={} -> {}", vm.app_h, vm.app_h != 0);
+            }
+            Some(Some(app_object(vm)))
+        }
         "getBaseContext" => {
             // The unwrap idiom `while (c instanceof ContextWrapper)
             // c = c.getBaseContext()` terminates only because the base is

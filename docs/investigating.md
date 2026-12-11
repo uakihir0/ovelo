@@ -19173,7 +19173,6 @@ if present, else defer as needs-ground-truth). The selector-color-xml
 resolution lane + FAB style shadow + ripple content descent all landed
 and are correct general infrastructure regardless of this app's outcome.
 661 tests green. Banked; pushed; context critical.
-||||||| 2a0e30d20
 
 ## cont.1430 Paint.hasGlyph font coverage
 
@@ -19253,7 +19252,6 @@ regression-pin offline (libra selector chain resolves to a dark color).
 All infrastructure already landed: FAB style shadow, themed-style tint arm,
 selector xml resolution, ripple content descent. 661 green. Banked;
 pushed; context critical.
-||||||| 7fcc9eb3b
 
 ## cont.1431 rpn blank-render verdict
 
@@ -19288,3 +19286,21 @@ mContext. This is the deepest currently-known interpreter-semantics
 suspect — if (a) or (b) the blast radius is catalog-wide, yet most apps
 work, so the trigger condition is narrow. dxdis usage note: string/meth
 columns are garbage in R8 dexes but opcode/register flow is valid.
+
+## cont.1536 — material fallback chain landed; residual break at design_default_color_secondary
+
+Landed: theme_color_apk now falls back to the material library base theme
+bundled in the apk when the app chain misses (Base.Theme.MaterialComponents
+family — values come from the app's own material copy, nothing invented).
+Offline verified: base themes DO bind colorSecondary → reference
+2131099725 = design_default_color_secondary. BUT entry_value() for that
+color resource returns NOTHING — the color resource itself fails table
+lookup: it is either a CSL xml or stored in a form the table walker
+misses. THIS is the residual break in the whole chain (vm-side lanes all
+verified correct: FAB style shadow fires, themed tint arm fires,
+style_attr_color finds the reference, selector xml resolution exists).
+NEXT EXACT STEP: census how design_default_color_secondary is stored in
+the apk (color xml? type-spec edge?) — print document() for it in the
+lfab probe; if it is a plain xml color file, the 0x03 string arm or a
+document parse resolves it; then verify FAB pixel goes dark. One-hop fix
+expected. Banked; 661 green; pushed; context critical.
