@@ -21574,3 +21574,15 @@ hashing — the correct semantic for a representation-equality test).
   lane defect is confirmed and the fill lane (xml shape → solid color in the
   drawable paint path) is the fix target.
 
+## cont.1598 — pcinpact sync failure is itself the blocker (not environmental)
+
+- Host network is fine (curl pcinpact.com → 301). STUBDBG probe: only benign
+  TrafficStats.getThreadStatsTag stub — no blocking stub. The sync tap DID
+  register (toolbar back-arrow state changed) yet articles never populate in
+  up to 100s. NEXT: OVELO_METHDBG-filtered or inputdbg probe tracing the sync
+  flow — check whether the HTTP fetch is even attempted (grep for
+  HttpURLConnection/okhttp dex calls in a trace) — the failure is inside the
+  runtime's network or coroutine lane, and it blocks ALL pcinpact content
+  verification (including the badge shape-fill question from cont.1596/1597).
+  This is now the top pcinpact priority — contentless app otherwise.
+
