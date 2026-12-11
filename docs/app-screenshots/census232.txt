@@ -1,0 +1,24 @@
+com.akylas.enforcedoze 618
+de.tobiasbielefeld.solitaire 321
+link.standen.michael.phonesaver 418
+org.fossify.clock 430
+io.mkg20001.arubanetworkslogin 231
+org.vinaygopinath.launchchat 569
+com.anysoftkeyboard.languagepack.hindi 1094
+com.groce.app 252
+com.geekorum.ttrss.free 289
+de.eknoes.inofficialgolem 209 wizard-unlocked
+fr.rhaz.ipfs.sweet 229
+com.anysoftkeyboard.languagepack.tamazight 473
+com.theworld.help.cbtandroid 262
+org.sufficientlysecure.keychain 414 wizard-unlocked
+com.github.librerandonaut.librerandonaut 381
+xdsopl.robot36 441
+com.maze_squirrel 6824
+com.dimtion.shaarlier 261
+io.bmaupin.pitchpipe 422
+com.goodecho.app 248
+com.codedead.advancedportchecker 231
+com.adonai.manman 165
+de.rochefort.childmonitor 229
+me.lucky.clipeus 0
