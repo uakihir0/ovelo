@@ -18567,6 +18567,21 @@ fn context_call(
                     _ => 0,
                 };
                 let menu = args.get(2).copied().unwrap_or(V::Ref(0));
+                // Android rebuilds the panel menu from scratch: the
+                // delegate clears the MenuBuilder before re-dispatching
+                // the creation callback, so an invalidate+recreate cycle
+                // never accumulates duplicate items. The dex-side clear
+                // never executes in this runtime (mtraceret evidence —
+                // notes inflates its menu 4x with zero clears, visibly
+                // duplicating every action item), so enforce the same
+                // contract at the forwarding point: the first creation
+                // clears an empty menu (no-op), rebuilds drop the stale
+                // generation exactly like the platform.
+                if let V::Ref(mh) = menu {
+                    if mh != 0 {
+                        view::menu_clear_items(vm, mh);
+                    }
+                }
                 match vm.call_virtual_rt(this, "onCreateOptionsMenu", &[menu]) {
                     Ok(Some(v)) => return Ok(Some(Some(v))),
                     Ok(None) => return Ok(Some(Some(V::I32(1)))),
