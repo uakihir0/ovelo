@@ -641,8 +641,11 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
     }
 }
 
-fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
+fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) {
     let mut changed = false;
+    if dh != 0 {
+        g.view_mut().dbgh = dh;
+    }
     if let GuestView::Btn(b) = g {
         // Stadium encoding: half the measured height at draw time; the
         // renderer clamps larger radii anyway, so a large constant serves.
@@ -904,7 +907,8 @@ impl GuestUi {
                 .map(|rc| matches!(*rc.borrow(), GuestView::Plain(_)))
                 .unwrap_or(false);
             if upgrade || !self.views.contains_key(&this) {
-                let gv = ctor_view_for(vm, self, &make, this);
+                let mut gv = ctor_view_for(vm, self, &make, this);
+                gv.view_mut().dbgh = this;
                 self.views.insert(this, Rc::new(RefCell::new(gv)));
             }
         }
@@ -2916,7 +2920,7 @@ impl GuestUi {
         }
         // `g` borrows the view object while `self.materialize_dex`
         // recurses into children — different cells, no aliasing.
-        update_dex_view(&mut g, &info);
+        update_dex_view(&mut g, &info, h);
         if let Some((raw_ops, ops, recaptured)) = ops {
             let dl_gen = vm.display_list_gen();
             let display_stale = !recaptured && cached_nested && cached_display_gen != dl_gen;
@@ -3051,7 +3055,8 @@ impl GuestUi {
                         .map(|rc| matches!(*rc.borrow(), GuestView::Plain(_)))
                         .unwrap_or(false);
                     if upgrade || !g.views.contains_key(&this) {
-                        let gv = ctor_view_for(_vm, &g, &make, this);
+                        let mut gv = ctor_view_for(_vm, &g, &make, this);
+                        gv.view_mut().dbgh = this;
                         g.views.insert(this, Rc::new(RefCell::new(gv)));
                     }
                     Ok(None)
@@ -4175,7 +4180,7 @@ mod tests {
             compound_checked: None,
             adapter_row: false,
         };
-        update_dex_view(&mut v, &info);
+        update_dex_view(&mut v, &info, 0);
         let d = v.view().desired;
         assert_eq!((d.w, d.h), (96, 96), "wrap/wrap image leaf desired = bitmap dims");
     }
