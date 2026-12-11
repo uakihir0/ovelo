@@ -526,3 +526,7 @@ bisected instead of rediscovered.
 | `net.osmtracker` | 2026-12-10 | `c236d6cdd` | dense 4364 colors (assets/net.osmtracker-wave198-c236d6cdd.png) |
 | `org.asafonov.blockbuster` | 2026-12-10 | `c236d6cdd` | dense 2887 colors (assets/org.asafonov.blockbuster-wave198-c236d6cdd.png) |
 | `de.duenndns.gmdice` | 2026-12-10 | `c236d6cdd` | dense 1153 colors (assets/de.duenndns.gmdice-wave198-c236d6cdd.png) |
+| `io.github.choganhq.chogan` | 2026-12-10 | `1aeae19d3` | dense 1502 colors (assets/io.github.choganhq.chogan-wave199-1aeae19d3.png) |
+| `org.sosalerter.app` | 2026-12-10 | `1aeae19d3` | dense 1183 colors (assets/org.sosalerter.app-wave199-1aeae19d3.png) |
+| `org.esupportail.esupnfctagdroid` | 2026-12-10 | `1aeae19d3` | dense 835 colors (assets/org.esupportail.esupnfctagdroid-wave199-1aeae19d3.png) |
+| `zatrit.skinbread` | 2026-12-10 | `1aeae19d3` | REGRESSION SUSPECT: best 346 -> 127 (assets/zatrit.skinbread-wave199-1aeae19d3-regressed.png) |

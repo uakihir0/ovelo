@@ -1,0 +1,24 @@
+com.wian.kidorb 103
+co.garmax.materialflashlight 1018 wizard-unlocked
+org.esupportail.esupnfctagdroid 835
+de.ferreum.pto 169
+org.sosalerter.app 1183
+com.androidscreentuner.extreme 227
+dev.x56.verify 142
+com.openear.www 421
+com.plexer0.nitter 595
+com.example.spokennumbers 254 wizard-unlocked
+com.yacgroup.yacguide.dev 226
+com.piotv.keytab 557
+cc.occm.app 104
+io.github.pic38.veilleuse 743
+de.jrpie.android.launcher 105
+rocks.tbog.tblauncher 315 wizard-unlocked
+com.fencing.scores 501
+com.apk.editor 721
+host.stjin.anonaddy 522
+eu.veldsoft.kechi 624
+com.martinmimigames.simplefileexplorer 237
+org.lichess.mobileV2 107
+io.github.choganhq.chogan 1502
+zatrit.skinbread 127
