@@ -21999,3 +21999,17 @@ packed-switch multi-role listener pattern means several superficially
   may worsen). NOTE: verify binary freshness first — this negative needs a
   timestamp check (ls showed both binaries same minute but confirm).
 
+## cont.1615 — session state wrap for the width-strip thread
+
+- Suite 667 green, everything pushed, binary timestamps verified fresh. The
+  layout-invalidation fix landed but insufficient (cont.1614). Static analysis
+  dead-ends on ordering — the measure cascade should complete before layout,
+  yet at layout time the child width reads 22/40 not 360, implying either a
+  re-measure after correction within the same pass or interleaved
+  measure/layout per subtree. EMPIRICAL next step (only remaining path):
+  instrument BOTH the fillvp correction and the HSV's group_layout_fallback
+  child read with timestamps/pass-counters in one run and diff the order —
+  OVELO_WDIST prints already exist for the correction side; add one at the
+  groupLayout cw read site. This is a one-probe discrimination and the fix
+  follows mechanically from whichever ordering appears.
+
