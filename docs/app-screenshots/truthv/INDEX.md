@@ -217,3 +217,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.github.muellerma.nfcreader wave272: diff=0.549 ref_cov=0.173 cap_cov=0.418
 - org.tengel.timescale wave273: diff=0.294 ref_cov=0.338 cap_cov=0.495
 - in.sunilpaulmathew.ashell wave274: diff=0.448 ref_cov=0.539 cap_cov=0.621
+- com.kolloware.hypezigapp wave276: diff=0.530 ref_cov=0.343 cap_cov=0.461

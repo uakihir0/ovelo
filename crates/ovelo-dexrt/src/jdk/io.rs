@@ -1340,6 +1340,31 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
+} else if class == "Landroid/net/http/X509TrustManagerExtensions;" {
+        match name {
+            // AOSP returns the validated chain in the order presented.
+            // Host TLS already validated the connection upstream of any
+            // guest-side double check, so the success path is the input
+            // chain echoed back as a List — failure would throw
+            // CertificateException, which never arises on a connection
+            // the host stack already established.
+            "checkServerTrusted" => {
+                let certs: Vec<V> = match args.get(1).copied() {
+                    Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        Some(Obj::Host {
+                            state: HostState::List(l),
+                            ..
+                        }) => l.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(certs))))
+            }
+            "isUserAddedCertificate" | "isSameConfiguration" => Some(Some(V::I32(0))),
+            _ => None,
+        }
 } else if class == "Ljavax/net/ssl/TrustManagerFactory;" {
         match name {
             // OkHttp's Platform requires exactly one default trust
