@@ -578,17 +578,108 @@ pub(crate) fn call(
         || class == "Ljava/nio/channels/Selector;"
     {
         match name {
-            // No registered channels ever become ready — the empty-key
-            // contract with a zero event count. selectNow/select(long)
-            // share the answer since nothing asynchronous exists here.
-            "select" | "selectNow" => Some(Some(V::I32(0))),
+            // No registered channels ever become ready — the zero event
+            // count is correct — but blocking select must still WAIT:
+            // the JDK contract parks the caller until a key is ready,
+            // the timeout expires, or wakeup() arrives. Returning 0
+            // immediately turns every selector event loop into a
+            // full-speed spin — ktor CIO's selector manager iterates
+            // `while(true) { select() }` at ~1560 loops/sec on k9,
+            // which was the permanent ~64%-cpu coroutine dispatch
+            // storm (investigating.md cont.1532). The honest emulation
+            // of a selector whose channels never fire is to wait out
+            // the deadline; selectNow keeps the non-blocking contract.
+            "select" => {
+                const P_SEL_LATCH: u32 = u32::MAX - 1210;
+                const P_SEL_PARKED: u32 = u32::MAX - 1211;
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                // A latched wakeup makes the next select return
+                // immediately regardless of blocking state.
+                if this != 0
+                    && matches!(pseudo_get(vm, this, P_SEL_LATCH), Some(V::I32(1)))
+                {
+                    pseudo_set(vm, this, P_SEL_LATCH, V::I32(0));
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let timeout_ms = if args.len() >= 2 {
+                    let t = i64v(*args.last().unwrap()).max(0);
+                    // select() with no timeout waits indefinitely —
+                    // select(0) shares that contract per the JDK spec.
+                    if t == 0 { i64::MAX } else { t }
+                } else {
+                    i64::MAX
+                };
+                if timeout_ms > 0
+                    && vm.cur_runnable != 0
+                    && vm.cur_thread != 0
+                    && vm.cur_thread != vm.main_thread_h
+                    && vm.worker_yielders.contains_key(&vm.cur_runnable)
+                {
+                    let due = if timeout_ms == i64::MAX {
+                        u64::MAX
+                    } else {
+                        now_ms().saturating_add(timeout_ms) as u64
+                    };
+                    vm.sleep_until.insert(vm.cur_runnable, due);
+                    vm.park_waiters.insert(vm.cur_runnable);
+                    vm.parked_thread_runnable
+                        .insert(vm.cur_thread, vm.cur_runnable);
+                    if this != 0 {
+                        pseudo_set(vm, this, P_SEL_PARKED, V::I32(vm.cur_runnable as i32));
+                    }
+                    if crate::jdk::suspend_worker_until(vm, due) {
+                        vm.unpark_permits.remove(&vm.cur_thread);
+                        vm.park_waiters.remove(&vm.cur_runnable);
+                        vm.parked_thread_runnable.remove(&vm.cur_thread);
+                        if this != 0 {
+                            pseudo_set(vm, this, P_SEL_PARKED, V::I32(0));
+                        }
+                        // Timed-out or woken — either way zero keys are
+                        // ready; the latch is consumed on entry next time.
+                        return Ok(Some(Some(V::I32(0))));
+                    }
+                    vm.sleep_until.remove(&vm.cur_runnable);
+                    vm.park_waiters.remove(&vm.cur_runnable);
+                    vm.parked_thread_runnable.remove(&vm.cur_thread);
+                }
+                if timeout_ms > 0 {
+                    // Callers that cannot suspend in place (main thread,
+                    // nested drain chains) still must not spin: yield a
+                    // bounded slice so the loop rate is capped.
+                    let slice = if timeout_ms == i64::MAX {
+                        20
+                    } else {
+                        (timeout_ms as u64).min(20) as u64
+                    };
+                    std::thread::sleep(std::time::Duration::from_millis(slice.max(1)));
+                }
+                Some(Some(V::I32(0)))
+            }
+            "selectNow" => Some(Some(V::I32(0))),
             "keys" | "selectedKeys" => Some(Some(host(
                 vm,
                 "Ljava/util/HashSet;",
                 HostState::List(Vec::new()),
             ))),
             "isOpen" => Some(Some(V::I32(1))),
-            "wakeup" => Some(Some(args[0])),
+            "wakeup" => {
+                const P_SEL_LATCH: u32 = u32::MAX - 1210;
+                const P_SEL_PARKED: u32 = u32::MAX - 1211;
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if this != 0 {
+                        pseudo_set(vm, this, P_SEL_LATCH, V::I32(1));
+                        if let Some(V::I32(r)) = pseudo_get(vm, this, P_SEL_PARKED) {
+                            if r != 0 {
+                                vm.wake_runnable(r as u32);
+                            }
+                        }
+                    }
+                }
+                Some(Some(args[0]))
+            }
             "close" | "<init>" => Some(None),
             "provider" => Some(Some(host(
                 vm,
