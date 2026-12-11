@@ -582,3 +582,5 @@ bisected instead of rediscovered.
 | `com.github.trivialloop.scorehub` | 2026-12-10 | `4c4d590e1` | dense 18081 colors (assets/com.github.trivialloop.scorehub-wave215-4c4d590e1.png) |
 | `com.wirelessalien.android.bhagavadgita` | 2026-12-10 | `4c4d590e1` | dense 12364 colors (assets/com.wirelessalien.android.bhagavadgita-wave215-4c4d590e1.png) |
 | `io.github.nyxar77.pulse` | 2026-12-10 | `4c4d590e1` | dense 1521 colors (assets/io.github.nyxar77.pulse-wave215-4c4d590e1.png) |
+| `com.imi.smartedge.sidebar.panel` | 2026-12-10 | `f76ced88c` | dense 2369 colors (assets/com.imi.smartedge.sidebar.panel-wave216-f76ced88c.png) |
+| `com.tomer.poke.notifier` | 2026-12-10 | `f76ced88c` | dense 633 colors (assets/com.tomer.poke.notifier-wave216-f76ced88c.png) |
