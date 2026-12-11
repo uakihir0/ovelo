@@ -18853,3 +18853,22 @@ backdrop or a host fallback rect. LOWER PRIORITY REASSESSMENT: this is a
 the determinism epoch lane and the nav-slot race which affect ALL apps.
 RECOMMENDATION: deprioritize in favor of kicker items (3)/(4). Banked;
 653 green; pushed; context critical.
+
+## cont.1522 — RPN keypad census: vertical-text-wrap family resurfaces + key-grid scatter
+
+Evidence rpn-keypad-census-rpn1.png. Defects visible: (1) the ENTER key
+label renders VERTICALLY letter-by-letter — the same text-measure degeneracy
+family as the KeePassDX URI vertical wrap (kicker evidence-bar item): the
+key's measured text width collapses to one-character width so the label
+wraps per-char; (2) keypad keys render as small corner-dotted cells scattered
+across a grey field instead of full rectangular buttons — measure lane for
+the keypad button grid degenerates; (3) the bottom half is empty dark — the
+layout never fills. All three share ONE root suspect: width measure for
+button/text widgets inside the keypad table/grid degenerates (zero or
+min-width), matching the CL-solver/measure degeneracy family. NEXT EXACT
+STEP: TREEDBG probe on com.ath0.rpn — read the ENTER key node frame width
+vs its text; if frame width ~1-2 chars while text needs more, measure lane;
+also check whether keypad buttons carry dex-correct frames at all (the
+scatter suggests frame=None fallback layout). This is a concrete, reprodizzle
+instance of the deferred URI-vertical-wrap family — fixing it here covers
+both. Banked; evidence committed; 653 green; pushed; context critical.
