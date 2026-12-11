@@ -17564,6 +17564,25 @@ Follow-up candidates: GradientDrawable has no bitmap by contract either
 but may rely on the scan until shape rendering exists — audit before
 extending the guard; bitmap_pixels scan remains type-blind for other
 non-bitmap drawables (ripple/shape/vector hosts).
+
+## cont.5495 — calculator pads: recharacterized — they RENDER; contrast is the defect
+
+The "missing pads" framing is obsolete: post-shear-fix captures show the
+full pad grid — rows `%^√C`, `789÷` — with correct layout, plus the "0"
+display. The live defects:
+1. label ink is extremely faint light-gray on the light-gray pad —
+   uniform faintness across all buttons suggests either alpha modulation
+   (frozen mid-fade-in capture?) or wrong color resolution; digits never
+   reach the text-recording lane (textdbg census: only "Calculator" and
+   the "0" display) — buttons draw through dex captures
+2. small "+" artifacts at grid intersections (minor)
+Investigation friction: dead-boot family dominates — 169-line/157-
+chainwalk-dead boots paint nothing dex-side and yield empty probes;
+the good boot must be caught by retry. chainwalk-dead root cause is now
+the top investigation-infrastructure lever (every lane doubles in speed).
+Network note: api.github.com HTTPS unreachable this session (TLS reset,
+ssh connects but no key) — #825 merge pending; work chained on
+devin/colordrawable-fill locally.
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
