@@ -11,6 +11,60 @@ use crate::color::Color;
 use crate::font::FontSet;
 use crate::surface::{Rect, Surface};
 
+/// One text run rasterized into the window surface during the latest
+/// frame, in absolute logical coordinates. Input tooling uses these as
+/// an OCR-free semantic index: compose content never enters the android
+/// View pseudo-text tree, but every label it renders passes through
+/// here — the tap targets of modern UIs become searchable by their
+/// visible text.
+#[derive(Debug, Clone)]
+pub struct FrameText {
+    /// The drawn string (one `drawText` call — compose usually emits a
+    /// full label per call, but fragmentation into words/glyphs happens).
+    pub text: String,
+    /// Absolute pen-start x (logical px).
+    pub x: i32,
+    /// Absolute baseline y (logical px).
+    pub baseline: i32,
+    /// Sum of glyph advances — the horizontal extent of the run.
+    pub width: f32,
+    /// Em size in px — approximates the run's vertical extent.
+    pub size: f32,
+}
+
+/// The latest frame's text runs. Cleared at the start of every surface
+/// re-draw; frames that skip drawing (clean tree) leave it untouched,
+/// which exactly mirrors what the screen still shows.
+static FRAME_TEXTS: std::sync::Mutex<Vec<FrameText>> = std::sync::Mutex::new(Vec::new());
+
+/// Snapshot the current frame-text index.
+pub fn frame_texts() -> Vec<FrameText> {
+    FRAME_TEXTS.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
+/// Reset the frame-text index — called by the frame renderer when a
+/// surface re-draw begins.
+pub fn clear_frame_texts() {
+    if let Ok(mut v) = FRAME_TEXTS.lock() {
+        v.clear();
+    }
+}
+
+fn record_frame_text(text: &str, x: i32, baseline: i32, width: f32, size: f32) {
+    if text.trim().is_empty() {
+        return;
+    }
+    if let Ok(mut v) = FRAME_TEXTS.lock() {
+        v.push(FrameText {
+            text: text.to_string(),
+            x,
+            baseline,
+            width,
+            size,
+        });
+    }
+}
+
 /// A paint bundle: color only for now (style/AA flags come with the
 /// Paint class surface).
 #[derive(Debug, Clone, Copy)]
@@ -415,7 +469,8 @@ impl<'a> Canvas<'a> {
             self.erase_with_mask(|mc| mc.draw_text(text, x, baseline, Paint { clear: false, ..p }));
             return;
         }
-        let mut pen = (x.saturating_add(self.dx)) as f32;
+        let pen_start = (x.saturating_add(self.dx)) as f32;
+        let mut pen = pen_start;
         let base = baseline.saturating_add(self.dy);
         if let Some(run) = self.fonts.shaped_run(text, p.text_size) {
             for g in run {
@@ -424,6 +479,7 @@ impl<'a> Canvas<'a> {
                 self.blit_glyph(&g.bmp, gx, gy, p.color);
                 pen += g.x_adv;
             }
+            record_frame_text(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size);
             return;
         }
         for c in text.chars() {
@@ -444,6 +500,7 @@ impl<'a> Canvas<'a> {
                 }
             }
         }
+        record_frame_text(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size);
     }
 
     /// Coverage-blend one glyph bitmap with its top-left at `(gx, gy)`.

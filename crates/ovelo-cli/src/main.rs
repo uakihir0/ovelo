@@ -34,6 +34,39 @@ fn cli_dbg_flag(name: &'static str) -> bool {
     })
 }
 
+/// Frame-text semantic fallback for tapview: locate a rendered text run
+/// containing the needle and return the center of the matched portion in
+/// logical coordinates. Covers pure-compose UIs, whose content never
+/// enters the android View pseudo-text tree but always rasterizes
+/// through the frame canvas. Among containing runs prefer the shortest —
+/// a button label is a tighter target than a paragraph embedding the
+/// same words.
+fn frame_text_center(needle: &str) -> Option<(i32, i32)> {
+    let needle_lc = needle.to_ascii_lowercase();
+    if needle_lc.is_empty() {
+        return None;
+    }
+    let mut best: Option<(i32, i32, usize)> = None;
+    for ft in ovelo_ui::frame_texts() {
+        let hay = ft.text.to_ascii_lowercase();
+        let Some(pos) = hay.find(&needle_lc) else {
+            continue;
+        };
+        // Center of the matched substring within the run, assuming
+        // roughly uniform per-char advance.
+        let chars = ft.text.chars().count().max(1) as f32;
+        let start_frac = ft.text[..pos].chars().count() as f32 / chars;
+        let len_frac = needle.chars().count() as f32 / chars;
+        let cx = ft.x + (ft.width * (start_frac + len_frac / 2.0)) as i32;
+        let cy = ft.baseline - (ft.size * 0.35) as i32;
+        let run_len = ft.text.len();
+        if best.is_none_or(|(_, _, bl)| run_len < bl) {
+            best = Some((cx, cy, run_len));
+        }
+    }
+    best.map(|(x, y, _)| (x, y))
+}
+
 /// The default install store root: `~/.ovelo/store`.
 fn store_root() -> Result<PathBuf, OveloError> {
     let home = std::env::var_os("HOME").ok_or_else(|| err("cli.home.missing"))?;
@@ -3145,7 +3178,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     drop(r);
                 } else if kind == 3 {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
-                    let center = vm.view_center_by_text(&needle);
+                    // Compose-content fallback: pure-compose UIs expose no
+                    // android View text, but every rendered label passes
+                    // through the raster canvas — the frame-text index
+                    // recovers semantic targeting for them (cont.1539).
+                    let center = vm
+                        .view_center_by_text(&needle)
+                        .or_else(|| frame_text_center(&needle));
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
                         eprintln!("[inputdbg] tapview {needle:?} -> {center:?} a{act}");
                     }

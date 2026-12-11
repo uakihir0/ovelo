@@ -123,6 +123,10 @@ impl ViewRootImpl {
         {
             let mut c = Canvas::new(surf, &self.fonts);
             c.draw_color(self.bg);
+            // The surface is being repainted wholesale — the frame-text
+            // index rebuilds from this draw. Frames that skip drawing
+            // leave it untouched, mirroring what the screen still shows.
+            ovelo_ui::clear_frame_texts();
             c.clip_rect(Rect::new(0, 0, self.w, self.h));
             if trav {
                 eprintln!("[trav] measure");
@@ -196,6 +200,10 @@ impl ViewRootImpl {
         if let Some(v) = &mut self.content {
             let mut c = Canvas::new(surf, &self.fonts);
             c.draw_color(self.bg);
+            // The surface is being repainted wholesale — the frame-text
+            // index rebuilds from this draw. Frames that skip drawing
+            // leave it untouched, mirroring what the screen still shows.
+            ovelo_ui::clear_frame_texts();
             c.clip_rect(Rect::new(0, 0, self.w, self.h));
             v.measure(
                 MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
