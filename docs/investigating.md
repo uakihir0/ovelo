@@ -18035,3 +18035,9 @@ fix and one open lane:
   or inflater miss); the NPE log-and-continue itself is suspicious —
   real Java crashes here, so whatever catches and continues is masking
   the construction death.
+
+## cont.1376 small surface beans batch
+getExtendedPaddingTop/Bottom alias compound padding per AOSP's unclipped answer (12 hits);
+ScrollView.fullScroll performs the edge jump through the existing scroll-range helper and
+reports movement per contract (5 hits); MenuItem.setShortcut writes both shortcut slots as
+MenuItemImpl does (6 hits). 647 tests pass.

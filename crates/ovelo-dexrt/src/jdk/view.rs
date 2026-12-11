@@ -5012,6 +5012,8 @@ const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
 /// Window feature bitmask recorded by requestFeature (AOSP mFeatures).
 const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
 const P_HINT_COLORSL: u32 = u32::MAX - 842;
+const P_MENU_ALPHA_SHORTCUT: u32 = u32::MAX - 843;
+const P_MENU_NUMERIC_SHORTCUT: u32 = u32::MAX - 844;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -7552,6 +7554,13 @@ pub(crate) fn call(
             let v = if key == P_TEXT { menu_title(vm, v) } else { v };
             pseudo_set(vm, this, key, v);
             // AOSP item mutators return the item for chaining.
+            Some(Some(V::Ref(this)))
+        }
+        // AOSP MenuItemImpl.setShortcut writes BOTH shortcut slots in
+        // one call — the individual setters write one each.
+        "setShortcut" if is_menuitem(vm, this) => {
+            pseudo_set(vm, this, P_MENU_ALPHA_SHORTCUT, args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(vm, this, P_MENU_NUMERIC_SHORTCUT, args.get(2).copied().unwrap_or(V::I32(0)));
             Some(Some(V::Ref(this)))
         }
         "setOnMenuItemClickListener" | "setOnActionExpandListener" if is_menuitem(vm, this) => {
@@ -11565,6 +11574,11 @@ pub(crate) fn call(
         "getCompoundPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
         "getCompoundPaddingRight" => Some(Some(V::I32(view_padding(vm, this).2))),
         "getCompoundPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
+        // AOSP getExtendedPaddingTop/Bottom equal the compound padding
+        // unless the view is line-clipped and scrolled past its edges;
+        // compound padding is the unclipped answer.
+        "getExtendedPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
+        "getExtendedPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
         "setPadding" | "setPaddingRelative" => {
             set_padding_state(
                 vm,
@@ -11637,6 +11651,27 @@ pub(crate) fn call(
             );
             bump_invalid_seq(vm, this);
             Some(None)
+        }
+        // AOSP ScrollView.fullScroll: jump to the end edge for
+        // FOCUS_DOWN(130)/FORWARD(2) and the start edge otherwise; the
+        // return reports whether the scroll position actually changed.
+        "fullScroll" => {
+            let direction = vint(args.get(1));
+            let range = vertical_scroll_range(vm, this);
+            let extent = view_height(vm, this);
+            let max_scroll = (range - extent).max(0);
+            let cur = pint(vm, this, P_SCROLL_Y);
+            let target = if direction == 130 || direction == 2 {
+                max_scroll
+            } else {
+                0
+            };
+            let moved = target != cur;
+            pseudo_set(vm, this, P_SCROLL_Y, V::I32(target));
+            if moved {
+                bump_invalid_seq(vm, this);
+            }
+            Some(Some(V::I32(moved as i32)))
         }
         "getMinimumWidth" => Some(Some(V::I32(min_dim(vm, this, P_MINW, "minWidth")))),
         "getMinimumHeight" => Some(Some(V::I32(min_dim(vm, this, P_MINH, "minHeight")))),
