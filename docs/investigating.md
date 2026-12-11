@@ -19674,6 +19674,37 @@ suspect as other custom-view drawable layers. Reproduce: boot
 org.secuso.privacyfriendly2048, tapview START NEW GAME, capture —
 the grid enclosure absent behind the tiles.
 
+## cont.1550 — fossify interaction census #1: FAB → New Event opens correctly; MyMaterialSwitch dex-replay corruption pinned
+
+First semantic-input census flow after the input-harness matrix
+completed (cont.1544): fossify calendar month view, coordinate tap on
+the FAB (316,736 logical — bottom-right FAB slot). The New Event form
+opens and renders largely correct: themed app bar with back/save,
+Title/Description fields, start/end rows "December 12 (Sat) 03:00 AM"
+in readable night text, reminder row with icon, repetition row —
+the night-mode chain from cont.1543 holds across a second fossify
+screen. FAB navigation itself works end-to-end.
+
+Exposed defect — the all-day row's MyMaterialSwitch renders as a
+corrupted blob: a solid white rectangle overlapping a circular arc
+fragment, with the "All day" label text absent. Layout truth
+(activity_event.xml): ic_clock_outline_vector icon left (renders
+CORRECTLY), the switch is match_parent inside event_all_day_holder.
+Materialization analysis: CompoundButton/Switch ancestry materializes
+as GuestView::Text with a checked flag, but the host compound glyph
+lane is suppressed whenever the dex view carries custom ops — and
+MaterialSwitch draws its track/thumb dex-side through material
+drawables, so the corruption lives in the DEX-DRAWABLE REPLAY path:
+the track stadium fills solid white (tint/color extraction or
+rounded-geometry loss) and the thumb arc renders unclipped. NEXT
+EXACT STEP: PAINTDBG/vector-probe the switch's track drawable during
+event-form inflation — does GradientDrawable/ripple extraction yield
+the tint, and does the track geometry survive into the raster op
+stream. This is the same family as the cont.1541-1542 FAB drawable
+architecture lane but for shape/tint rather than selector content.
+Reproduce: boot org.fossify.calendar, tap (316,736), inspect the
+all-day row under the description divider.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
