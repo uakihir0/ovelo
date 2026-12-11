@@ -23137,6 +23137,23 @@ a one-command check.
 - Separately confirmed: the file-picker row overlap + bottom-button
   mangle are damper-independent defects worth their own probe.
 
+
+cont.1483 — a_news_provider executor chain depth (partial heal): the
+million-hit getQueue spin is fixed (stable empty queue, the inline-drain
+executor truth). The app now progresses into its concurrent_utils library
+and dies on a check-cast of the executor/queue object to a library dex
+type — the host-minted executor objects are not instances of the library's
+custom executor subclasses. Healing requires constructor-routed executor
+objects (guest ThreadPoolExecutor subclass instances carrying the real
+work queue passed to their constructor) — the same dex-subclass-receiver
+family as the Properties gate fix but constructor-deep. Parked as
+medium-cost; the spin heal stands alone as a boot-performance win for
+the polling-loop family.
+
+cont.1484 — oversec keystore depth (parked): after the
+getRunningAppProcesses heal the app reaches OversecKeystore2 init and
+dies inside the waspdb NoSQL library — spongycastle crypto-adjacent
+chain, excluded territory. 414 colors render regardless.
 ## cont.1657 — Anki intro renders substantially; two specific defects isolated
 
 - Fresh capture (docs/evidence/anki-intro-cont1657.png): headline, body

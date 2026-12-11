@@ -22673,3 +22673,25 @@ frame-clock-starvation hypothesis for the sheet transition specifically.
 Note: row-tap detail navigation (compose NavHost) works fine post-quantum-fix
 (cont.922) — this leaf is specific to the FAB create-editor sheet transition.
 Persists through lane merge aba30d4d0 (#875 fragment typed attach).
+
+## cont.943 — tasks.org freeze: frame chain dies after ~7 post-tap doFrames; double-registration anomaly
+
+STEPDBG on the frozen boot: after the FAB tap processing burst (+12M steps),
+total_steps goes flat — every coroutine parked, nothing ever wakes. Sample of
+the frozen process: main thread mostly idle in the event loop — NOT a dex
+stall. But DRAINDBG+INPUTDBG contradicts simple clock starvation: post-tap
+there ARE 7 doFrame executions of `AndroidUiDispatcher$dispatchCallback$1`
+(step counts 1.9k..1.2M — real animation frames advancing), then pushes stop
+and the drain passes settle into `fcb=0 sleepers=10` forever. The final event
+is a `push framecb` whose doFrame never comes — the chain dies mid-transition.
+
+Anomaly spotted in the tail: the same callback object h23673 is BOTH enqueued
+as a main-queue runnable (`enqueue h23673 main=true`, then `ran h=23673
+main=true`) AND pushed as a frame callback. If compose's dispatch callback
+fires once in the wrong mode (main-queue rather than frame pulse), the frame
+re-post invariant can break — the leading mechanism hypothesis for the chain
+death. The flood of `CoroutineScheduler$Worker err=ovelo.park@mod` lines is
+benign control-flow noise (the park unwinding mechanism), not failures.
+
+Evidence: /tmp/tasks-drain2.log (2002 lines), /tmp/tasks-step.log,
+/tmp/tasks-sample-full.txt. binary 14:49 incl. lane #875.
