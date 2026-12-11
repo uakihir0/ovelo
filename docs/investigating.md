@@ -18557,3 +18557,13 @@ setCompoundDrawables/getCompoundDrawables API surface itself exists and
 round-trips. sos_flashlight's onCreate crash is androidx Navigation
 findNavController — lane-owned.
 
+
+## cont.1414 permission rationale + dialog dismiss chain
+
+`Activity.shouldShowRequestPermissionRationale` — exact false: the
+runtime's user grants everything asked, so no permission is ever in
+AOSP's denied-once state. `AlertDialog$Builder.setOnDismissListener` —
+full store/transfer/fire chain: builder stores the listener, create/show
+transfers it to the dialog (alongside the other builder beans), and
+dialog_dismiss fires onDismiss as AOSP does during teardown. Both
+verified on autonotify: stubs →0, uncaught 0, dispatch completes.
