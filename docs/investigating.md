@@ -21528,3 +21528,19 @@ hashing — the correct semantic for a representation-equality test).
   the kicker's residual keypad column placement item — next target.
 - Suite 667 green; all pushed.
 
+## cont.1595 — keypad column width analysis (next target after stacking fix)
+
+- CalculatorKeyLayout receives the CORRECT input spec (EXACTLY-360 width) yet
+  lays out keys at stride 88 (5 cols × 88 = 440 > 360 window). The 88 stride
+  is the buttons' own measured width (min-width from the framework button
+  style?) not width/cols=72. Either the dex onMeasure reads its width as 440
+  (circular content-width readback) or the key layout positions by child width
+  and the children should have been measured at EXACTLY-72 by dex code that
+  computes keyWidth from the measure spec. NEXT: instrument the
+  CalculatorKeyLayout dex measure entry/exit widths (speccomp h95 prints) —
+  if the dex measure returns 440 wide while fed EXACTLY-360, the guest
+  onMeasure is reading a stale/wrong width field (P_WIDTH vs spec) — a
+  framework lane bug; if it returns 360, the positioning is app-faithful and
+  the real device genuinely clips/scrolls the keypad (verify against real-
+  device screenshots before touching anything).
+
