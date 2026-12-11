@@ -18837,3 +18837,15 @@ pcinpact activity layout for the emptyView structure (activity_liste*
 layouts) and check for a white-bg empty placeholder element; verify by
 VIEWDBG what node covers the y56-146 band. Banked; 653 green; pushed;
 context critical.
+
+## cont.1422 instruction budget 20M -> 100M — joda-init apps survive boot
+
+baldphone died in application onCreate with InternalError "instruction
+budget exceeded" inside joda-time's timezone-data initialisation:
+STALLDBG shows the resource loader running legitimate dense dex loops
+past 35M instructions at a tight pc loop — real work a JITed device
+simply executes fast. Verified the init completes within 100M; the
+default cap is now 100M (env-override unchanged). Worker suspensions
+still reset the counter; a truly wedged main thread is a dead app with
+or without the cap, so the liveness cost is bounded while every
+joda-carrying app converts from dead-on-boot to slow-boot.

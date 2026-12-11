@@ -14534,13 +14534,19 @@ impl Vm {
         // Compose's gapbuffer SlotWriter null-fills freshly grown slot
         // arrays one element per dex op — a big composition legitimately
         // clears the 20M default, so the cap is env-overrideable for
-        // diagnosis/throughput trade-offs.
+        // diagnosis/throughput trade-offs. The 100M default is measured
+        // against joda-time's timezone-data initialisation (baldphone):
+        // its resource loader runs legitimate dense dex loops in the
+        // 35M-100M-instruction range — real work a JITed device simply
+        // executes fast — so the 20M cap killed every joda-carrying app
+        // in onCreate. Worker suspensions still reset the counter, and a
+        // truly wedged main thread is a dead app with or without the cap.
         static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let budget: u64 = *BUDGET.get_or_init(|| {
             std::env::var("OVELO_BUDGET")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(20_000_000)
+                .unwrap_or(100_000_000)
         });
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
         let ffidbg = crate::dbg_flag("OVELO_FFIDBG");

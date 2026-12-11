@@ -680,3 +680,6 @@ bisected instead of rediscovered.
 | `org.secuso.privacyfriendlytapemeasure` | 2026-12-11 | `f2b3f9adc` | dense 7080 colors (assets/org.secuso.privacyfriendlytapemeasure-wave245-f2b3f9adc.png) |
 | `com.mooneva.app` | 2026-12-11 | `f2b3f9adc` | dense 2007 colors (assets/com.mooneva.app-wave245-f2b3f9adc.png) |
 | `dev.lutergs.sgaod` | 2026-12-11 | `f2b3f9adc` | dense 636 colors (assets/dev.lutergs.sgaod-wave245-f2b3f9adc.png) |
+| `eu.veldsoft.tuty.fruty.slot` | 2026-12-11 | `e64d46479` | dense 26657 colors (assets/eu.veldsoft.tuty.fruty.slot-wave246-e64d46479.png) |
+| `org.disroot.disrootapp` | 2026-12-11 | `e64d46479` | dense 1500 colors (assets/org.disroot.disrootapp-wave246-e64d46479.png) |
+| `page.ooooo.geoshare` | 2026-12-11 | `e64d46479` | dense 1312 colors (assets/page.ooooo.geoshare-wave246-e64d46479.png) |
