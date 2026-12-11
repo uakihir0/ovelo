@@ -20791,3 +20791,24 @@ once the parent size is known — the second pass EXISTS here but its
 result never reaches the frame). Secondary note: estimated_text_width
 depends on ts extraction — verify ts for h86 as a side-check. Banked;
 667 green; pushed; context exhausted — resume at probe (1).
+
+## cont.1574 — RPN DECISIVE: measure exonerated entirely — the 8px comes from layout/host-frame publish
+
+Full measure sequence for h86: pw=0x0→40, EXACTLY-40→40, EXACTLY-360
+→360 (correct!), and finally AT_MOST-360→40. NO pass ever produced 8 —
+yet the frame is (0,0,8,629). Measure is fully exonerated: the width-8
+originates in frame assignment, not measurement. Prime suspect now
+pinpointed: the host-frame publish-back lane (guest.rs:2566 area —
+when !view_dex_layout_done the host-measured rect is published into dex
+frames via view_set_frame): the host compositor's own measure of the
+scroll content collapses the display to padding-width and that host
+rect overwrites the dex layout. The AT_MOST-360 final pass is ALSO
+anomalous for a match_parent child (AOSP child_measure_spec gives
+EXACTLY — suggests a weight/scroll lane bypassing the table) but even
+it yields 40 not 8, so it is not the frame-width source. NEXT EXACT
+PROBE: trace view_set_frame writers for h86 — print handle+frame at
+each writer (one-line print in view_set_frame gated to a target handle
+env var) — one run shows whether the 8 arrives via host publish-back or
+dex layout; the fix then either corrects the host scroll-content
+measure or gates the publish-back when dex layout DID run. Banked; 667
+green; pushed; context exhausted — resume at this probe.
