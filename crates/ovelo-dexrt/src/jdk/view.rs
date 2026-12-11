@@ -5040,6 +5040,7 @@ const P_COMPOUND_TINT_LIST: u32 = u32::MAX - 846;
 const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
 const P_BG_TINT_LIST: u32 = u32::MAX - 848;
 const P_BG_TINT_MODE: u32 = u32::MAX - 849;
+const P_GRIDVIEW_COLW: u32 = u32::MAX - 850;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -6448,6 +6449,18 @@ pub(crate) fn call(
         }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
+        }
+        // ListAdapter.isEmpty is a Java-8 interface default delegating
+        // to getCount — dispatch getCount virtually so dex overrides
+        // answer for their own data rather than the host's guess.
+        "isEmpty" if is_adapter_notify_desc(vm, class) || class.contains("Adapter") => {
+            let count = vm
+                .call_virtual(this, "getCount", &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or_else(|| array_adapter_count(vm, this));
+            Some(Some(V::I32((count == 0) as i32)))
         }
         "getItem" if is_adapter_notify_desc(vm, class) => {
             let pos = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
@@ -11687,6 +11700,21 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
+        // GridView column width: app-set value wins, then the XML attr,
+        // else 0 (AOSP leaves mColumnWidth 0 until either is supplied).
+        "setColumnWidth" => {
+            pseudo_set(vm, this, P_GRIDVIEW_COLW, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "getColumnWidth" => Some(Some(V::I32(
+            match pseudo_get(vm, this, P_GRIDVIEW_COLW) {
+                Some(V::I32(w)) => w,
+                _ => attr_find(vm, this, "columnWidth")
+                    .and_then(|v| lp_px(vm, v))
+                    .unwrap_or(0),
+            },
+        ))),
         // AOSP ScrollView.fullScroll: jump to the end edge for
         // FOCUS_DOWN(130)/FORWARD(2) and the start edge otherwise; the
         // return reports whether the scroll position actually changed.

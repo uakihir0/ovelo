@@ -18092,3 +18092,7 @@ Verified: onCreate AND onResume both run their dex bodies to completion, zero cr
 previously the activity never got past its first framework call. Post-dispatch the window does
 not materialize content (measure/composition family on the legacy tab widgets — lane adjacency
 noted). Any legacy TabActivity/ActivityGroup app benefits from the edge.
+
+## cont.1382 adapter isEmpty default + GridView column width
+ListAdapter.isEmpty dispatches getCount virtually per the Java-8 default (2 hits);
+GridView set/getColumnWidth roundtrip with XML attr fallback (6 hits). 647 tests pass.

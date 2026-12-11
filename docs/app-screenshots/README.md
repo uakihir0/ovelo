@@ -623,3 +623,6 @@ bisected instead of rediscovered.
 | `app.solyto` | 2026-12-11 | `d3f6ee141` | dense 4230 colors (assets/app.solyto-wave227-d3f6ee141.png) |
 | `com.kingalexgilbert.kingpost` | 2026-12-11 | `d3f6ee141` | dense 4110 colors (assets/com.kingalexgilbert.kingpost-wave227-d3f6ee141.png) |
 | `com.quaap.dodatheexploda` | 2026-12-11 | `d3f6ee141` | dense 4024 colors (assets/com.quaap.dodatheexploda-wave227-d3f6ee141.png) |
+| `io.github.digitalvalut.logos` | 2026-12-11 | `71eee36a6` | dense 11731 colors (assets/io.github.digitalvalut.logos-wave228-71eee36a6.png) |
+| `com.example.wiprober` | 2026-12-11 | `71eee36a6` | dense 1064 colors (assets/com.example.wiprober-wave228-71eee36a6.png) |
+| `v4lpt.vpt.f012.ryp` | 2026-12-11 | `71eee36a6` | dense 738 colors (assets/v4lpt.vpt.f012.ryp-wave228-71eee36a6.png) |
