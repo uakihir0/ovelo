@@ -21277,7 +21277,6 @@ adjacency) and result-column layout questions remain open.
   over-consuming h39 sibling) AND the nested weight chain h72/h86 never resolves
   (meas=40x0 — width 40 is the rescued display width but height stays 0).
 
-||||||| c650cf6d5
 ## cont.1587 — fossify switch label ROOT CAUSE: custom compound widgets materialize Plain and lose all text rendering — kind-correction fix + host/dex text composition
 Multi-probe evidence chain for the missing "All-day" label next to the
 (finally tint-correct) material switch in fossify calendar's New Event
@@ -21446,7 +21445,6 @@ tests green.
   app-intended behavior, not a defect.
 - Suite 667 green throughout.
 
-||||||| 6fe833f28
 ## cont.1603 — semantic form-input validation: editable hint targeting + stale onscreen band
 
 Census lane advance — the first real-form text input validated

@@ -63,6 +63,17 @@ relative to the running script clock, with command-specific padding — see
 
 ## Git/docs workflow notes
 
+- `docs/investigating.md` conflicts constantly under concurrent sessions.
+  Union-resolution must handle diff3-style conflicts: the `||||||| base`
+  marker and its base section sit BETWEEN `<<<<<<< HEAD` and `=======` —
+  a resolver that keys only on the three classic markers commits orphan
+  `|||||||` lines and duplicated base content into main (cleaned in
+  cont-era sweep; verify with `grep -cE '^(<|\||=|>)' after resolving).
+- Scan the journal tail for the highest cont.N immediately before
+  choosing a new entry number — the number space is contended and
+  collisions force renumber PRs.
+
+
 - `docs/compat.md` is a curated snapshot, not an append-only journal.
   Do not add chronological `cont.N` investigation entries there; keep table
   rows short and put long evidence chains in a scoped investigation note.
