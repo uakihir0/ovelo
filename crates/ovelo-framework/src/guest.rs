@@ -3029,40 +3029,57 @@ impl GuestUi {
         let ui2 = ui.clone();
         let pending = ui.borrow().ctor_pending.clone();
         let make: CtorMake = Rc::new(make);
-        let _ = vm.register_host(
-            class,
-            "<init>",
+        // All four AOSP constructor shapes must resolve: the one-arg
+        // form is what inflation and programmatic `new` hit, but dex
+        // super-chains (every appcompat widget constructor) invoke-direct
+        // the AttributeSet/defStyleAttr/defStyleRes forms — an
+        // unresolved super-call aborts the dex constructor body before
+        // any of its own logic runs (cont.1380: zero styleable queries
+        // across whole runs — the constructors died at the super-call).
+        for proto in [
             "(Landroid/content/Context;)V",
-            Rc::new(RefCell::new(
-                move |_vm: &mut Vm, a: &[V]| -> Result<Option<V>> {
-                    let this = ref_arg(a, 0)?;
-                    let Ok(mut g) = ui2.try_borrow_mut() else {
-                        // Guest draw/measure callbacks can construct views
-                        // while the UI bridge is already borrowed. Defer the
-                        // binding instead of dropping it: programmatically
-                        // created embedded views (notably nested Compose
-                        // views) may never pass through dex materialization.
-                        pending.borrow_mut().push_back((this, make.clone()));
-                        return Ok(None);
-                    };
-                    // A subclass super-call can fire a LESS specific ctor
-                    // first (`View.<init>` binding Plain before
-                    // `ViewGroup.<init>` would bind Group) — Plain is the
-                    // weakest kind, so a later specific ctor upgrades it.
-                    let upgrade = g
-                        .views
-                        .get(&this)
-                        .map(|rc| matches!(*rc.borrow(), GuestView::Plain(_)))
-                        .unwrap_or(false);
-                    if upgrade || !g.views.contains_key(&this) {
-                        let mut gv = ctor_view_for(_vm, &g, &make, this);
-                        gv.view_mut().dbgh = this;
-                        g.views.insert(this, Rc::new(RefCell::new(gv)));
-                    }
-                    Ok(None)
-                },
-            )) as HostCall,
-        );
+            "(Landroid/content/Context;Landroid/util/AttributeSet;)V",
+            "(Landroid/content/Context;Landroid/util/AttributeSet;I)V",
+            "(Landroid/content/Context;Landroid/util/AttributeSet;II)V",
+        ] {
+            let ui2 = ui2.clone();
+            let pending = pending.clone();
+            let make = make.clone();
+            let _ = vm.register_host(
+                class,
+                "<init>",
+                proto,
+                Rc::new(RefCell::new(
+                    move |_vm: &mut Vm, a: &[V]| -> Result<Option<V>> {
+                        let this = ref_arg(a, 0)?;
+                        let Ok(mut g) = ui2.try_borrow_mut() else {
+                            // Guest draw/measure callbacks can construct views
+                            // while the UI bridge is already borrowed. Defer the
+                            // binding instead of dropping it: programmatically
+                            // created embedded views (notably nested Compose
+                            // views) may never pass through dex materialization.
+                            pending.borrow_mut().push_back((this, make.clone()));
+                            return Ok(None);
+                        };
+                        // A subclass super-call can fire a LESS specific ctor
+                        // first (`View.<init>` binding Plain before
+                        // `ViewGroup.<init>` would bind Group) — Plain is the
+                        // weakest kind, so a later specific ctor upgrades it.
+                        let upgrade = g
+                            .views
+                            .get(&this)
+                            .map(|rc| matches!(*rc.borrow(), GuestView::Plain(_)))
+                            .unwrap_or(false);
+                        if upgrade || !g.views.contains_key(&this) {
+                            let mut gv = ctor_view_for(_vm, &g, &make, this);
+                            gv.view_mut().dbgh = this;
+                            g.views.insert(this, Rc::new(RefCell::new(gv)));
+                        }
+                        Ok(None)
+                    },
+                )) as HostCall,
+            );
+        }
     }
 
     /// `on` variant for handlers that dispatch guest code (attach and
