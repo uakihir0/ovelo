@@ -19370,3 +19370,19 @@ entirely (check how the "+" image renders — that path is the key).
 Also note: real-device FAB is BLACK but dex-faithful chain yields teal
 0xff03dac6 — possibly the correct item is the stateless colorOnSurface
 default or libra overrides in code — verify AFTER paint works.
+
+## cont.1434 tray provider-resolution chain (next biglybt layer)
+
+After the cont.1433 startup fix, biglybt advances into the activity
+lifecycle; the next root is TrayRuntimeException "Could not find the
+provider" inside AppPreferences.<init> — net.grandcentrix.tray (the
+content-provider-backed preferences library) resolves its provider via
+PackageManager.resolveContentProvider/queryContentProviders, both of
+which answer null/empty in the runtime. The provider IS instantiated by
+the CLI loop and its authority is registered in vm.provider_authorities,
+so an honest resolveContentProvider can be built: look the authority up
+there, mint a ProviderInfo carrying the authority, the app package, and
+the provider class recovered from the registered handle. Note the same
+shape serves queryContentProviders(String,II). The deeper data path
+(ContentResolver query routing to guest providers) needs assessment
+after the resolution chain is honest.
