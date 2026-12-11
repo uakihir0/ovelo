@@ -18910,3 +18910,16 @@ the rpn apk resources — if no newlines, hunt the insertion lane;
 swap in a horizontal chain); (c) framework default button background lane
 — biggest visual win, cross-app. Banked; 653 green; pushed; context
 critical.
+
+## cont.1424 duplicate-arm shadow consolidation audit
+
+Two live instances of the documented duplicate-arm shadow trap found
+and fixed: (1) MediaBrowserService had TWO exact-class arms — the
+first lacked onCreate/onDestroy while the second (unreachable) had the
+correct empty-lifecycle implementation; merged into the first arm.
+newpipe's media browser service chain was dying on the stubbed
+super.onCreate call. (2) TextClassification$Request$Builder second arm
+was dead code — the first arm carries the complete implementation;
+deleted. Audit method: `grep -o 'else if class == "L..."' | uniq -c` —
+any count > 1 is either a name-gated specializer (fine) or a shadowing
+bug. Added to the standing checklist.

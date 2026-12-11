@@ -2454,17 +2454,6 @@ pub(crate) fn call(
             n if n.starts_with("set") => Some(None),
             _ => None,
         }
-    } else if class == "Landroid/view/textclassifier/TextClassification$Request$Builder;" {
-        match name {
-            "build" => Some(Some(host(
-                vm,
-                "Landroid/view/textclassifier/TextClassification$Request;",
-                HostState::Empty,
-            ))),
-            "<init>" => Some(None),
-            n if n.starts_with("set") => Some(None),
-            _ => None,
-        }
     } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
         // text classification is a no-op surface on this runtime — the
         // setters are pure configuration, the classifier object itself
@@ -4444,6 +4433,9 @@ pub(crate) fn call(
         match name {
             "setSessionToken" | "notifyChildrenChanged" => Some(None),
             "getSessionToken" => Some(Some(V::Ref(0))),
+            // Service lifecycle base implementations are empty extension
+            // points in the framework.
+            "onCreate" | "onDestroy" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/view/textservice/TextServicesManager;" {
@@ -4458,13 +4450,6 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            _ => None,
-        }
-    } else if class == "Landroid/service/media/MediaBrowserService;" {
-        match name {
-            // Service lifecycle base implementations are empty extension
-            // points in the framework.
-            "onCreate" | "onDestroy" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/os/Vibrator;" {

@@ -683,3 +683,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.tuty.fruty.slot` | 2026-12-11 | `e64d46479` | dense 26657 colors (assets/eu.veldsoft.tuty.fruty.slot-wave246-e64d46479.png) |
 | `org.disroot.disrootapp` | 2026-12-11 | `e64d46479` | dense 1500 colors (assets/org.disroot.disrootapp-wave246-e64d46479.png) |
 | `page.ooooo.geoshare` | 2026-12-11 | `e64d46479` | dense 1312 colors (assets/page.ooooo.geoshare-wave246-e64d46479.png) |
+| `org.schabi.newpipe` | 2026-12-11 | `12894666b` | dense 34547 colors (assets/org.schabi.newpipe-wave247-12894666b.png) |
+| `eu.veldsoft.fish.rings` | 2026-12-11 | `12894666b` | dense 5914 colors (assets/eu.veldsoft.fish.rings-wave247-12894666b.png) |
+| `com.daemon.ssh` | 2026-12-11 | `12894666b` | dense 906 colors (assets/com.daemon.ssh-wave247-12894666b.png) |
