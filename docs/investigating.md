@@ -19207,3 +19207,14 @@ steady-state performance defect for compose apps — every compose app
 paying a permanent ~1-core tax leaves no interpreter capacity for
 actual work (k9 never idles = canonical sweep timeouts; compose apps
 feel glacial even with the fairness quantum).
+
+## cont.1431 rpn blank-render verdict
+
+org.scoutant.rpn 570→200 regression suspect verdict: NOT attributable —
+the package last rotated through census66 (~185 waves ago), so the
+"best" predates nearly the entire measurement/widget pipeline era.
+Current state: full lifecycle (dex onCreate/onResume) completes with
+zero stubs and zero crashes, dispatch done, window opens — but content
+is a blank dark surface (117 colors after 75s wait, so not slowness).
+No dex error of any kind — the silent no-content shape belongs to the
+widget-tree/measurement lane family. Recorded for the lane.
