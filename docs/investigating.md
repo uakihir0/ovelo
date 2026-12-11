@@ -19484,3 +19484,20 @@ surface-colored value — a color-resolution leaf in the same family the
 FAB chain (cont.1533-1538) hunts, but for text rather than background.
 Reproduce: boot org.fossify.calendar, waitidle, OVELO_PAINTDBG textop
 lines. Positions are logical coords in the current 360x780 geometry.
+
+## cont.1541 — canonical-sweep false-positive anatomy: intermediate window geometry stabilization
+
+The re-pinned sweep (cont.846-era) still FAILed sudoku/calculator with
+deterministic double-identical hashes — but the captures render
+CORRECTLY at 812x1716 instead of the pinned 944x1848. The window passes
+through an intermediate boot geometry before reaching its final size;
+under load the resize lands after the stability pair, and a
+byte-identical pair at the intermediate size is stable-but-wrong — the
+stability discriminator cannot tell it apart from a settled screen.
+Evidence chain: calendar boot captured 812x1716 then settled to
+944x1848 in the same session; sudoku/calculator pins mismatch
+deterministically with correct content at the smaller size. Hardening:
+the stability loop now requires capture dimensions == canonical
+reference dimensions before accepting stability, and retries longer.
+Gate-infra lesson: byte-stability is necessary but not sufficient —
+geometry is part of the canonical state.
