@@ -17201,3 +17201,43 @@ backtrace: host groupLayout fallback chain (view.rs:17882 ->
 from meas=0x0 state. Transient zero-measure states still arise;
 they're now invisible but remain a correctness hazard for hit-testing.
 cont.1392 (2026-12-11): intrinsic-size fix landed — synthetic overflow drawable now stamps P_INTRINSIC_W/H=24 so wrap-content measure does not inflate to the 96px SS4 raster extent. kpfn297 screenshot: toolbar layout CHANGED vs kpfn296 — back arrow gone, title ellipsized "Nest…", circular-ish glyph overlapping "ve data" text top-right. Interpretation uncertain: (a) the overflow button now participates in measure and the menuview width lane (cont.1357 item C — menuview measured too narrow, 177px) squeezes everything — the menu lane measure is now the critical path; (b) the circular glyph may be the ⋮ raster painting at small scale or a leftover orphan. NEXT WINDOW: TREEDBG+tvblit census of the final-generation toolbar in one probe: menuview width, overflow button frame (expect ~48dp wide at far right), whether back arrow/nav h2904 still paints, and whether the ⋮ raster blits. The menuview measure lane (uses child measure widths — overflow button now reports 24+padding instead of 96) may need the measure width fix — check host measure of ActionMenuView: AOSP measures menu items with measureSpec AT_MOST and the overflow button gets item width 48dp (minWidth from style — NOT seeded in the ovelo overflow style — consider adding minWidth/padding items from AOSP values if measure comes out degenerate). 645+31 green, all pushed.
+
+## cont.5488 — notes doubling narrowed to intra-draw composition
+
+### Eliminated theories (evidence-backed)
+- NOT view-tree duplication: framedbg census shows exactly TWO
+  ActionMenuItemViews (h2241 search 67px, h2360 add 128px) adjacent
+  inside ONE ActionMenuView h1046 — correct count, correct positions.
+- NOT menu-model duplication: consistent with the correct count.
+- NOT temporal noise: two captures 3s apart in one boot are
+  byte-identical — the doubling is a STABLE deterministic composition.
+- NOT intermediate oscillation frames: item frames oscillate only
+  between correct and 0,0,0,0 — zero states paint nothing, so residue
+  cannot explain offset copies.
+
+### The surviving theory family
+Zoomed geometry: each item renders TWO full generations of icon+text
+offset by ~20px (search) / ~45px (add) — offsets proportional to item
+widths (67/128px), i.e. each copy sits at a different horizontal
+gravity/alignment position of the SAME content. Candidates:
+(a) content drawn once left-aligned and once centered — e.g. host
+    leaf-materialization PLUS dex-canvas recording both painting,
+    with different horizontal positioning logic;
+(b) the dex draw recording itself emits the content twice (appcompat
+    item measure-scrap pass leaking into the recorded ops).
+NEXT PROBE: OVELO_OPSDBG per-view op census — count Text/Bitmap ops in
+one item's capture. First attempt produced ZERO opsdbg lines at all —
+either the boot was flaky or captures serve from cache/empty; retry
+with OVELO_COMPOSE_REDRAW=1 to force uncached captures, verify the
+window appeared, and grep ActionMenuItem. If one capture contains
+both copies -> theory (b); if capture has one copy -> theory (a) and
+the second copy is host-side leaf materialization — then check
+guest.rs compose_view vs the leaf text/icon synthesis overlap for
+TextView-family views.
+
+### Probe infrastructure added this iteration
+- OVELO_COLLAPSEDBG: zero-frame-over-full-frame write detector with
+  backtrace + measured-dims dump (in frame_set). Revealed 27 collapse
+  events/boot on notes' h682 content root, all with meas=0x0 and
+  literal layout(0,0,0,0) args — persisting post-memo-fix but now
+  visually harmless (recovery writes land before paint).
