@@ -1901,6 +1901,14 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
+                // getHeaderField is overloaded on the argument: String
+                // keys by name (case-insensitive), int indexes into the
+                // response header order. The same dispatch serves both.
+                if name == "getHeaderField" {
+                    if let Some(V::I32(idx)) = args.get(1).copied() {
+                        return Ok(Some(Some(urlconn_header_index(vm, this, idx, false))));
+                    }
+                }
                 let header_name = if name == "getHeaderField" {
                     sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
                 } else if name == "getContentType" {
@@ -1913,6 +1921,14 @@ pub(crate) fn call(
                     Some(v) => jstr(vm, v),
                     None => V::Ref(0),
                 }))
+            }
+            "getHeaderFieldKey" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let idx = args.get(1).copied().map(i32v).unwrap_or(-1);
+                Some(Some(urlconn_header_index(vm, this, idx, true)))
             }
             "getRequestProperty" => {
                 let this = match args.first() {
@@ -2205,6 +2221,42 @@ fn ensure_urlconn_response(vm: &mut Vm, h: u32) {
     }
     let map = host(vm, "Ljava/util/LinkedHashMap;", HostState::Map(entries));
     pseudo_set(vm, h, P_URLCONN_HEADERS, map);
+}
+
+/// The nth response header in stored order — key or value. Index 0 in
+/// AOSP's implementation is the status line whose key is null; our stored
+/// map holds real headers only, so indexing is direct and an out-of-range
+/// index answers null exactly like the exhausted enumeration.
+fn urlconn_header_index(vm: &mut Vm, h: u32, idx: i32, key: bool) -> V {
+    ensure_urlconn_response(vm, h);
+    let Some(V::Ref(map)) = pseudo_get(vm, h, P_URLCONN_HEADERS) else {
+        return V::Ref(0);
+    };
+    let entries = match vm.heap().get(map) {
+        Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) => entries.clone(),
+        _ => return V::Ref(0),
+    };
+    let Some((k, vals)) = entries.get(idx as usize) else {
+        return V::Ref(0);
+    };
+    if key {
+        return jstr(vm, &sv(vm, *k).unwrap_or_default());
+    }
+    if let V::Ref(list) = vals {
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap().get(*list)
+        {
+            if let Some(first) = items.first() {
+                return *first;
+            }
+        }
+    }
+    V::Ref(0)
 }
 
 fn urlconn_header_values(vm: &mut Vm, h: u32, name: &str) -> Vec<String> {
