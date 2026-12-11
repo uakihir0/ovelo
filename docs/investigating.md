@@ -23436,3 +23436,63 @@ theme family, not universal dialog handling.
   VALUES, but v76 predates that refactor — the installed apk is the
   ground truth either way.
 
+## cont.1665 — w1.d() IDENTIFIED: MenuItems.snapshotKeys() — cast is type-erasure on keys iterators
+
+- versionName of the installed apk IS 1.29.0 — upstream sources are exact.
+- w1=MenuItems (extends ArrayList<AppIcon>, sibling fields storedOrder/
+  unavailable/visibleSlots). w1.d() = `snapshotKeys()`: iterates the menu
+  building `visible` keys via `new LauncherItemKey(icon.componentName,
+  icon.userHandle)` (the new-instance u1 inside d!), then iterates
+  `storedOrder`/`visible` merging — the iterator.next() type-erasure
+  casts compile to `check-cast u1` (the +0042 cast). So the failing
+  object must come out of a KEYS-ONLY list (`visible` or `storedOrder`)
+  — yet the victim h1180 is provably an o0 icon added to the menu.
+- Narrowed mystery: `visible` and `storedOrder` are plain host
+  ArrayLists — no backing-scan exposure — so either (a) the host
+  iterator over a host list returns wrong elements (backing confusion
+  ACROSS host lists — highest-order cross-app defect), or (b) the u1
+  constructor aborts/leaves the wrong object in the list (construction
+  and add interleaving), or (c) the victim list is neither — d() reads
+  `this` (the menu) somewhere I mis-decoded.
+- NEXT PROBE (precise): LISTWATCH already prints every list-add with
+  value class — run with CASTDBG and grep whether ANY single list
+  handle receives BOTH u1 and o0 objects; if yes, the cross-
+  contamination is visible directly with the receiving list's class,
+  pinning which lane mints it. If no list ever mixes, the iterator
+  itself is unfaithful to its backing (iterator lane defect).
+
+## cont.1666 — BREAKTHROUGH: symmetric cross-contamination — backing-scan mechanism shaped
+
+- New probe captured BOTH cast directions in one run:
+  `FAIL h414 have=Lu1; want=Lo0;` AND `FAIL h1096 have=Lo0; want=Lu1;`.
+  The want=o0 failure is the FIRST loop of snapshotKeys
+  (`for (AppIcon icon : this)` — type-erasure cast on the MENU
+  iterator): the menu iterator yields a u1 KEY where an icon belongs.
+  The want=u1 failure is the keys-side loop yielding an o0 ICON.
+  Symmetric contamination — keys in the menu list, icons in key lists.
+- MECHANISM (strongly shaped): MenuItems is an ArrayList SUBCLASS with
+  sibling COLLECTION fields (storedOrder:ArrayList, unavailable:HashSet,
+  visibleSlots:HashMap) on the same guest instance. Iterating `this`
+  resolves backing through guest_list_backing's FIELD SCAN, which
+  collects every Ref-valued field as a backing candidate — the sibling
+  collections are perfect candidates. When the scan picks storedOrder,
+  menu iteration yields KEYS (want=o0 failure). The scan's density/
+  window heuristics are ambiguous exactly for this shape. This is a
+  cross-app defect class: ANY guest collection subclass with sibling
+  collection fields can iterate the wrong backing (launcher menus,
+  adapter lists, json-ish models).
+- NOTE: listwatch showed ZERO adds in this run while casts still
+  failed — the contaminating populations do not flow through the host
+  `add` lane being instrumented (restore/copy-constructor/array-write
+  lanes instead) — instrumentation gap to remember.
+- FIX DIRECTION: for instances whose class descends from a HOST-
+  implemented collection (java.util.ArrayList et al — mutations already
+  flow through the host lane's P_LIST_BACKING mutation store), never
+  fall back to the field scan; the scan exists for GUEST-implemented
+  collections (nanojson JsonObject etc). Gate: if is_guest_collection
+  but the nearest collection ancestor is host-implemented, prefer the
+  minted store (mint on demand) over scanning instance fields. Failing-
+  first test: guest ArrayList subclass instance with sibling ArrayList/
+  HashSet fields — iterate after adds — elements must be the added
+  ones, never the siblings'.
+
