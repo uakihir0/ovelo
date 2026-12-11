@@ -1393,6 +1393,21 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 month_of(vm, args[0]) as i64 + s * i64v(args.get(1).copied().unwrap_or(V::I64(0))),
             )))
         }
+        // WeekFields — the locale-sensitive week definition. The runtime
+        // models one locale; en_US convention is Sunday-first (ISO
+        // DayOfWeek value 7), matching the host locale posture used by
+        // the calendar arms. of(Locale)/SUNDAY_START/MONDAY_START mint
+        // the singleton shell; the field accessors answer the US
+        // convention constants.
+        ("Ljava/time/temporal/WeekFields;", "of") => Some(Some(host(
+            vm,
+            "Ljava/time/temporal/WeekFields;",
+            HostState::Empty,
+        ))),
+        ("Ljava/time/temporal/WeekFields;", "getFirstDayOfWeek") => {
+            Some(Some(day_of_week_obj(vm, 7)))
+        }
+        ("Ljava/time/temporal/WeekFields;", "getMinimalDaysInFirstWeek") => Some(Some(V::I32(1))),
         ("Ljava/time/DayOfWeek;", "getValue") => Some(Some(V::I32(day_of_week_of(vm, args[0])))),
         ("Ljava/time/DayOfWeek;", "of") => Some(Some(day_of_week_obj(
             vm,

@@ -22910,6 +22910,23 @@ the historical best — cold-boot marginality, no code regression. The
   is share-target/tile/launcher-only before treating blank content as an
   ovelo defect — same class as Sleep Timer (cont.1648).
 
+
+cont.1481 — websdr settings seeding deadlock (parked): ru.natsuru.websdr
+crashes in onCreate with NPE at JSONArray.getJSONObject(0) — the persisted
+settings.json contains literally `[]` (2 bytes). Evidence chain: deleting
+the file does NOT change the crash and NO FileNotFoundException is ever
+traced, yet the file reappears as `[]` after the run — so the app writes
+the empty state BEFORE the read (or the write ordering in the runtime
+differs from real devices). openFileInput's honest FNF contract is in
+place and verified elsewhere (arity chain). Working theory: on real
+devices the first-run seed path populates non-empty defaults before the
+save, and that seed path itself is broken in a way not yet identified —
+possibly resource/asset parsing of a bundled defaults file. NOT the
+lenient JSONArray constructor: even real Android would throw
+JSONException on an empty-array getJSONObject(0), so the empty state
+itself is the anomaly. Parked as app-specific deep chain; the
+JSONArray-throws-vs-null contract leaf is noted as a correctness
+improvement but cannot heal this app by itself.
 ## cont.1650 — Pie Launcher: stuck at "Loading..." — app-enumeration lane suspect
 
 - Fresh capture (docs/evidence/pielauncher-loading-cont1650.png): chrome
@@ -23014,3 +23031,39 @@ is correct for framework-type matches and inert otherwise.
   multidex: classes are NOT in classes.dex, iterate all dexes).
 - Evidence: docs/evidence/pielauncher-loading-after-enum-cont1654.png.
 
+
+## cont.1653 — k9 census: COMPOSE TEXT INPUT validated end-to-end; deep navigation chain works in a modern androidx-compose app
+
+First compose-app census (com.fsck.k9 — real-world complex email
+client). Boot renders production-quality (vector logo, material3
+theming exact). Semantic navigation validates through a TWO-deep
+chain: tapview "Get started" → Add Account screen (animated logo
+transition completes), tapview "Add an email account" → account
+setup form (Sign-in/QR buttons, outlined field, Back/Next all
+correct). Typing decisive: tapview "Email address" focuses the
+compose text field and the full string lands — visual ground truth
+shows "census@probe.dev" with the Material outlined-label float
+state correct. Input path evidence: keydbg shows commitText firing
+on androidx.compose NullableInputConnection through
+AndroidComposeView dispatch — the compose input connection machinery
+is genuinely engaged. Important measurement caveat: the keydbg
+focused_edit scan reads View-system EditTexts only — it reports None
+under compose even when input works perfectly; visual or
+commitText-trace evidence is required for compose fields. Contrast
+with anki: k9 navigates fine because it uses single-activity
+compose navigation, not the fragment-result machinery anki dies on.
+Next unexplored: the Next button hits server-settings lookup —
+the NIO networking lane boundary.
+
+cont.1482 — boilr SearchView child-hierarchy depth (parked, lane-adjacent):
+mobi.boilr.boilr crashes in onCreateOptionsMenu — null receiver
+ImageView.setImageResource. Chain decoded: menu item actionViewClass
+inflates fine (host-minted shell), then the app does
+getIdentifier("android:id/search_button", null, null) — the qualified-name
+parsing leaf WAS missing and is now fixed (AOSP parses package:type/name
+out of the first arg when the qualifiers are null) — but the downstream
+findViewById needs the SearchView's INTERNAL child hierarchy
+(search_button/search_plate/...), which a host-minted empty shell does
+not carry. Real devices inflate the framework search layout with its
+children. Healing needs framework-widget internal inflation — lane-
+adjacent view-inflation depth. Parked.

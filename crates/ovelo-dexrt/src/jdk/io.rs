@@ -1323,7 +1323,7 @@ pub(crate) fn call(
     } else if class == "Lorg/json/JSONTokener;" {
         json_tokener(vm, name, args)?
     } else if class == "Lorg/json/JSONArray;" {
-        json_arr(vm, name, args)
+        json_arr(vm, name, args)?
         } else if class == "Ljavax/net/ssl/KeyManagerFactory;" {
         match name {
             // PKIX/X509 is the platform default on every Android —
@@ -8350,12 +8350,12 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     .map(Some))
 }
 
-fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let h = match args.first() {
         Some(V::Ref(h)) => *h,
-        _ => return None,
+        _ => return Ok(None),
     };
-    match name {
+    Ok(match name {
         "<init>" => {
             // JSONArray(String) parses the source; JSONArray(Collection)
             // copies elements. Both land in the object's List state.
@@ -8400,7 +8400,7 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // None — unhandled — and the constructor fell through to
             // the ancestor-retry chain, re-running the parse side
             // effects once per ancestor before stubbing.
-            return Some(None);
+            return Ok(Some(None));
         }
         "put" => {
             if let Some(l) = list_mut(vm, h) {
@@ -8409,12 +8409,39 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(V::Ref(h))
         }
         "get" | "opt" | "getJSONObject" | "getJSONArray" => {
+            // AOSP failure contract: opt* answers null for out-of-range,
+            // get* THROWS JSONException — guests drive first-run seeding
+            // and cache regeneration through the catch of exactly that
+            // throw, so a lenient null corrupts the control flow they
+            // were written against (websdr empty-settings chain).
             let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
-            Some(
-                list_ref(vm, h)
-                    .and_then(|l| l.get(i).copied())
-                    .unwrap_or(V::Ref(0)),
-            )
+            let v = list_ref(vm, h)
+                .and_then(|l| l.get(i).copied())
+                .unwrap_or(V::Ref(0));
+            if name.starts_with("get") {
+                if matches!(v, V::Ref(0)) {
+                    return Err(vm.throw_builtin(
+                        "Lorg/json/JSONException;",
+                        &format!("Value at {i} is null."),
+                    ));
+                }
+                if name != "get" {
+                    let want_arr = name.ends_with("JSONArray");
+                    let ok = matches!(v, V::Ref(vh) if matches!(
+                        vm.heap.get(vh),
+                        Some(Obj::Host { desc, .. })
+                            if (want_arr && desc == "Lorg/json/JSONArray;")
+                                || (!want_arr && desc == "Lorg/json/JSONObject;")
+                    ));
+                    if !ok {
+                        return Err(vm.throw_builtin(
+                            "Lorg/json/JSONException;",
+                            &format!("Value at {i} is not an object."),
+                        ));
+                    }
+                }
+            }
+            Some(v)
         }
         // opt* differ from get* only in failure mode: null instead of
         // throwing. The runtime's list indexing already yields null for
@@ -8444,10 +8471,15 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getInt" | "optInt" | "getLong" | "optLong" | "getDouble" | "optDouble" | "getBoolean"
         | "optBoolean" => {
             let i = i32v(args[1]) as usize;
+            let v = list_ref(vm, h).and_then(|l| l.get(i).copied());
+            if name.starts_with("get") && v.is_none() {
+                return Err(vm.throw_builtin(
+                    "Lorg/json/JSONException;",
+                    &format!("Value at {i} is null."),
+                ));
+            }
             Some(
-                list_ref(vm, h)
-                    .and_then(|l| l.get(i).copied())
-                    .map(|v| json_unbox(vm, v))
+                v.map(|x| json_unbox(vm, x))
                     .unwrap_or_else(|| args.get(2).copied().unwrap_or(V::I32(0))),
             )
         }
@@ -8474,9 +8506,9 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(v)
         }
         "toString" => Some(jstr(vm, &json_dump_v(vm, V::Ref(h)))),
-        _ => return None,
+        _ => return Ok(None),
     }
-    .map(Some)
+    .map(Some))
 }
 
 // ---------------------------------------------------------------------
@@ -17918,7 +17950,7 @@ mod regex_matcher_tests {
         let src = vm.heap.intern_str("[1,2]");
         let r = json_arr(&mut vm, "<init>", &[V::Ref(jh), V::Ref(src)]);
         assert!(
-            matches!(r, Some(None)),
+            matches!(r, Ok(Some(None))),
             "ctor must answer handled-void, not collapse to unhandled"
         );
     }
