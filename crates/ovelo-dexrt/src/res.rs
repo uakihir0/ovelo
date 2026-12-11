@@ -1446,6 +1446,12 @@ fn seed_framework_styles(res: &mut ApkResources) {
         (0x0101_007e, reference(0x0103_001a)), // radioButtonStyle → Widget.CompoundButton.RadioButton
         (0x0101_0081, reference(0x0103_0028)), // spinnerStyle → Widget.Spinner
         (0x0101_0084, reference(0x0103_0022)), // textViewStyle → Widget.TextView
+        // actionOverflowButtonStyle → Widget.Material.ActionButton.Overflow
+        // (AOSP themes_material.xml). The style itself is *internal* — no
+        // public.xml entry — so 0x0103_0f01 is an ovelo-internal handle in
+        // the framework style space, NOT an AOSP id; guest code can never
+        // reference real internal ids, so no collision is possible.
+        (0x0101_02f6, reference(0x0103_0f01)),
     ];
     let mut missing: Vec<u32> = res
         .styles
@@ -1469,6 +1475,15 @@ fn seed_framework_styles(res: &mut ApkResources) {
             items: Vec::new(),
         });
     }
+    // Widget.Material.ActionButton.Overflow — content verified against
+    // AOSP styles_material.xml: android:src = @drawable/ic_menu_moreoverflow_material
+    // (also internal — 0x0108_0f01 is the ovelo-internal handle for it).
+    res.styles.entry(0x0103_0f01).or_insert(StyleDef {
+        parent: 0,
+        items: vec![
+            (0x0101_0119, reference(0x0108_0f01)), // android:src → overflow drawable
+        ],
+    });
 
     // Framework WIDGET style items the generic theme-items filler cannot
     // supply: appcompat/material chains terminate at platform widget styles

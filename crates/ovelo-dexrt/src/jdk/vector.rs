@@ -767,6 +767,61 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
 }
 
 fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
+    // ovelo-internal handle for android's internal ic_menu_moreoverflow_material
+    // (the ⋮ overflow glyph) — no apk carries it, the content below is the
+    // exact AOSP vector geometry (three radius-2 dots at x=12, y=6/12/18 in a
+    // 24-unit viewport, white fill — tint lanes apply colorControlNormal
+    // downstream just as they do for the platform tint attribute).
+    if res_id == 0x0108_0f01 {
+        let (w, h) = (96u32, 96u32); // 24dp viewport × SS=4, matching vector rasters
+        let scale = 4.0f32;
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        for cy in [6.0f32, 12.0, 18.0] {
+            let (cx, r) = (12.0f32, 2.0f32);
+            let (pcx, pcy, pr) = (cx * scale, cy * scale, r * scale);
+            let x0 = (pcx - pr - 1.0).max(0.0) as u32;
+            let x1 = ((pcx + pr + 1.0) as u32).min(w - 1);
+            let y0 = (pcy - pr - 1.0).max(0.0) as u32;
+            let y1 = ((pcy + pr + 1.0) as u32).min(h - 1);
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    let dx = x as f32 + 0.5 - pcx;
+                    let dy = y as f32 + 0.5 - pcy;
+                    let d = (dx * dx + dy * dy).sqrt();
+                    let cov = (pr + 0.5 - d).clamp(0.0, 1.0);
+                    if cov <= 0.0 {
+                        continue;
+                    }
+                    let i = ((y * w + x) * 4) as usize;
+                    let a = (cov * 255.0) as u8;
+                    if a > px[i + 3] {
+                        px[i] = 0xff;
+                        px[i + 1] = 0xff;
+                        px[i + 2] = 0xff;
+                        px[i + 3] = a;
+                    }
+                }
+            }
+        }
+        let d = host(
+            vm,
+            "Landroid/graphics/drawable/BitmapDrawable;",
+            HostState::Empty,
+        );
+        if let V::Ref(dh) = d {
+            let bmp = vm.alloc_host(
+                "Landroid/graphics/Bitmap;",
+                HostState::Bitmap {
+                    w,
+                    h,
+                    rgba: std::rc::Rc::new(px),
+                },
+            );
+            pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bmp));
+            pseudo_set(vm, dh, crate::jdk::P_DRAWABLE_RESID, V::I32(res_id as i32));
+        }
+        return d;
+    }
     // `?attr/x` backgrounds (selectableItemBackground family) arrive here
     // as raw attr ids when the inflation lane passes the reference through
     // unresolved — without the theme rewrite the lookup falls to the
