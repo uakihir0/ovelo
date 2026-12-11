@@ -18485,6 +18485,10 @@ io.rs covered content-type/length/content beans but never the encoding
 pair. Added verbatim store/readback under P key 5131 mirroring the
 content-type contract — the apache entity keeps whatever the caller
 handed it. minedmonero: stubs 4→0, uncaught 0, dispatch completes.
+cont.1510 (2026-12-12): REGRESSION BISECT COMPLETE — BOTH cont.1507-1508 FIXES EXONERATED. Runtime-gated both lanes (OVELO_NO_COLORTA skips the getDrawable color-terminal resolution; OVELO_NO_XMLSTYLE skips resolve_xml_style): KeePassDX toolbar/content pale-green (229,246,228) persists with EITHER flag alone AND with BOTH simultaneously — the pale-green shift is NOT caused by my changes. The shift arrived via the concurrent session's interleaved trunk commits (BasicHttpEntity/UserManager/type-table-edges/scan-lifecycle batch landed in the same window). OPEN QUESTION banked for continuation: whether pale-green is even wrong — real KeePassDX entry screen is light-themed with green accents, so the surface tint may be partially-correct theming while the toolbar amber loss is the true regression; needs a ground-truth comparison against the physical app. The gates are TEMPORARY bisect flags — delete once the concurrent-session interaction is understood (kicker item 6). My fixes verified correct-isolated: pcinpact content dark-theme + actionbar dex-tree bg=0xff212121 stand. 652 lib tests green. All banked; all pushed. SEGMENT CONTEXT EXHAUSTED — continuation: (1) ground-truth the KeePassDX toolbar color, (2) if regression confirmed, bisect the concurrent batch c3b378f10/89672b857/fc839a336, (3) then the pcinpact paint-inch (cont.1508) and the inverse-tint family.
+
+
+
 
 
 ## cont.1408 gridwallpaper regression suspect EXONERATED — trampoline honesty
@@ -18531,3 +18535,4 @@ Java 8 bridge carrying the calendar instant into java.time — converts
 the UTC instant through the calendar's own zone offset into the host
 ZonedDateTime local-wall representation. periodical: stubs 2→0,
 uncaught 0, dispatch completes.
+
