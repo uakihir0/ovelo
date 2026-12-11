@@ -16937,3 +16937,7 @@ sanskritbasics crash: NPE `URI.toString` null receiver in onCreate — chain was
 
 `getHeaderFieldKey(int)`/indexed `getHeaderField(int)` were unresolved (the name-keyed arm only served the String overload). Implemented order-indexed lookup over the stored response header map — out-of-range answers null per the exhausted-enumeration contract.
 
+
+## cont.1325 truthv state-matching protocol — night-mode measurement validated quantitatively
+
+ns_usbloader reference (F-Droid, dark-mode device) vs ovelo capture: day-mode capture grid_diff 0.613, night-mode (OVELO_NIGHTMODE=1) capture grid_diff **0.146** — the dominant "fidelity gap" was a device-state difference, not a resolution bug. Night resource resolution (night/notnight qualifier selection + DayNight theme chains) is measurably accurate. Protocol consequence: truth comparisons must capture in the reference's uiMode state — most F-Droid references are dark-mode, so truthv captures should default to OVELO_NIGHTMODE=1. Residual structural gap in night capture: bottom buttons render light-gray instead of the dark-themed button surface (white-on-light-gray contrast loss) — button background tint resolution chain in night mode is the next leaf.
