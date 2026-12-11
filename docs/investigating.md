@@ -22423,3 +22423,43 @@ bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
   the extraction or set_text lane that treats a leading-newline string as
   empty — check `set_text` in widget.rs first (cheapest: read it).
 
+## cont.1636 — ROOT CAUSE: explicit newlines only split when wrapping
+
+- POSDBG grep missed it because the text prints with a literal `
+` escape:
+  the display DOES enter the paint loop: `text "\n0." view 0,56 Size{w:
+  360,h:388} grav=55 lines=1 draw at 352,436 color=ff000000`. ANOMALY:
+  lines=1 for a text with a leading newline, while ENTER's "E\nN\nT\nE\nR"
+  correctly shows lines=5. Difference: keypad buttons are single-line
+  (split on \n always), the display is multi-line WITH a wrap width —
+  "0." fits in 360 so no wrap is needed and the wrap lane NEVER SPLITS ON
+  THE EXPLICIT NEWLINE. The whole "\n0." is one shaped line containing a
+  control glyph, which rasterizes invisible/empty. FIX: in the
+  ovelo_ui::layout wrap path, split on explicit newlines FIRST (per AOSP
+  Layout), then wrap each segment — one targeted change with a
+  failing-first unit test (multi-line text with embedded newline that fits
+  the width must produce 2 lines). This closes the LAST RPN visual
+  residual and the defect class hits every multi-line TextView with
+  embedded newlines that fit their width.
+
+## cont.1637 — endgame analysis: the surviving line is EMPTY, "0." never paints
+
+- posdbg escaping verified (ENTER log bytes contain literal backslash — the
+  print escapes real newlines). Static trace of ovelo_ui::layout for
+  "\n0." says it SHOULD produce 2 lines (empty + "0."), yet posdbg shows
+  exactly ONE print per paint with draw-x consistent with line.width=0
+  (tx = 360 - pr - 0 ≈ 352). CONCLUSION: the painted line is the EMPTY
+  first line — the "0." segment never reaches the paint loop. Either the
+  layout drops the final segment (contradicting the static read — verify
+  with a unit test of layout("\n0.", Some(360)) — 5 minutes, decisive),
+  or the paint loop's max_lines/lines slicing drops it. NEXT SESSION —
+  exact steps: (1) cargo test harness in ovelo-ui: layout("\n0.", w=Some)
+  must yield 2 lines with the second non-empty — if it yields 2, the drop
+  is in widget.rs's lines handling; if 1, the layout hard-break path has
+  an off-by-one when the newline is at byte 0 (seg_start=i+1 skips the
+  newline char but the loop increments may double-skip — CHECK: after
+  `seg_start = i + 1; i += 1; continue;` the newline char index i is
+  skipped correctly, but note the empty-line push used e=s=0 — fine).
+  (2) whichever lane drops it — fix, then the RPN visual residuals are
+  fully closed. Bank: suite 668 green, all pushed through cont.1637.
+
