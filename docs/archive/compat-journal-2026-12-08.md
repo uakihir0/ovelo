@@ -21797,3 +21797,20 @@ park implementation is heavily evolved with many encoded lessons
 history). Park/unpark activity IS observed in CORDBG traces including
 post-delivery — workers wake — yet the fetcher continuations never
 re-enter. Next: deep drain trace (PARKDBG/SUSPENDDBG/DRAINDBG) analysis.
+
+## cont.893 — drain-flood analysis; repost-cap experiment negative (2026-12-11)
+
+DRAINDBG/SUSPENDDBG traces of the autodiscovery stall window show the
+main queue saturated by AndroidUiDispatcher reposts (n=1138 posts of
+the same dispatch callback, repost-cap drops firing) — the infinite
+progress animation drives continuous frame reposting. However the cap
+is per-runnable (default 400) and does not drop foreign runnables, and
+the queue is FIFO at 3-4ms wall per frame, so main-queue starvation is
+at most a delay, not the leaf. Direct experiment: OVELO_REPOST_CAP=20
+changes nothing — the flood is NOT the mechanism. Park/unpark activity
+continues post-delivery but no PARKDBG/PARKREG registrations fire in
+the stall window. The kotlinx-worker resume leaf (cont.892) stands as
+the precise boundary: resume-dispatches never re-enter suspended
+fetcher continuations; mechanism still open — needs scheduler-level
+analysis of how kotlinx CoroutineScheduler workers are hosted and
+woken in this runtime.
