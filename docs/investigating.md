@@ -22910,3 +22910,16 @@ the historical best — cold-boot marginality, no code regression. The
   is share-target/tile/launcher-only before treating blank content as an
   ovelo defect — same class as Sleep Timer (cont.1648).
 
+## cont.1650 — Pie Launcher: stuck at "Loading..." — app-enumeration lane suspect
+
+- Fresh capture (docs/evidence/pielauncher-loading-cont1650.png): chrome
+  renders (pie-menu circles, bottom +/settings/check bar) but the center
+  stays at "Loading..." — the installed-apps enumeration never completes.
+  In ovelo's one-app-per-window model the enumeration should return a
+  small/empty list quickly, not hang. NEXT: trace the package-manager
+  query lane — queryInstalledPackages/getInstalledApplications with the
+  probes already in the stub lane; likely a never-completing async
+  callback or a query that returns nothing where the app waits for
+  non-empty. Also check the welcome screen note in compat — the loading
+  screen may be past the welcome already.
+
