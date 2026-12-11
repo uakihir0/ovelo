@@ -8378,7 +8378,9 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "openConnection" => Some(Some(host(
             vm,
-            if t.starts_with("http:") || t.starts_with("https:") {
+            if t.starts_with("https:") {
+                "Ljavax/net/ssl/HttpsURLConnection;"
+            } else if t.starts_with("http:") {
                 "Ljava/net/HttpURLConnection;"
             } else {
                 "Ljava/net/URLConnection;"

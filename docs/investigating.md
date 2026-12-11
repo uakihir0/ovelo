@@ -17424,3 +17424,14 @@ app renders clean — plausibly a different mechanism than calculator's
 stable streaks (calculator title bar may host a nav/up affordance that
 notes' main screen lacks). Both lanes now have precise reproducers.
 
+
+## cont.1351 HttpsURLConnection minting — fixed; nextcloudservices fully renders
+URL.openConnection minted plain HttpURLConnection even for https: URLs, killing the
+universal `(HttpsURLConnection) url.openConnection()` cast idiom (2 census hits:
+nextcloudservices, ieftsched/currencies/cratesio in earlier waves). Type-table edges
+existed; only the mint type was wrong. Method dispatch was already correct via
+desc_is_a. Verification: com.polar.nextcloudservices renders the full settings screen
+(login/connection/service/polling sections) with zero uncaught crashes — previously
+dead in onCreate at the cast. Evidence: docs/app-screenshots/com.polar.nextcloudservices-2026-12-11-httpsurlconnection-fix.png
+
+## cont.1350 (restate) wave214: ever-rendered 2083, no regressions.
