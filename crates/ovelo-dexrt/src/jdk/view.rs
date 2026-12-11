@@ -2069,10 +2069,18 @@ pub(crate) fn view_content_image(
                     })
                     .next()
                 };
+                // The ref fallback accepts only drawable-typed objects:
+                // unrestricted dereference scanning reached unrelated
+                // low-handle heap objects and painted cross-item garbage
+                // (cont.1361: a padlock glyph in the pencil slot — the
+                // resid lane is the precise binding, drawable refs are
+                // the legitimate secondary, everything else is noise).
+                let drawable_ref = |c: &V| matches!(c, V::Ref(fh) if *fh != 0
+                    && vm.extends_named(&class_of(vm, V::Ref(*fh)), "Drawable"));
                 let hit = tryhit(Box::new(candidates.iter().filter(|c| is_resid(c) && not_self(c))))
                     .or_else(|| {
                         tryhit(Box::new(candidates.iter().filter(|c| {
-                            !is_resid(c) && not_self(c)
+                            !is_resid(c) && not_self(c) && drawable_ref(c)
                         })))
                     });
                 if hit.is_none() && crate::dbg_flag("OVELO_IMGDBG2") {
