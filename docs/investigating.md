@@ -17155,4 +17155,49 @@ static Provider — circular bootstrap that real Android resolves because static
 first. Why it doesn't run here is the next leaf (guice internals, deferred with evidence).
 cont.5486 (2026-12-11): **fragment lifecycle double-fire ROOT-CAUSED AND FIXED for foxydroid — dex-ownership skip**. Complete mechanism chain (mtraceret receiver-correlated census): (1) host fragment_attach exonerated — fires only for ReportFragment; (2) TWO FragmentStateAdapter instances materialize per boot (createFragment recv=h13521 then h16299) — proving TabsFragment.onViewCreated genuinely executes twice; (3) the duplicate source is drive_dynamic_fragments (30-frame cadence scan driving lifecycle host-side) PLUS the live dex androidx FragmentManager machinery delivering the same lifecycle itself; the driver's P_FRAG_VIEW_READY idempotence only guards its own fires; (4) suppression experiment (OVELO_NO_DYNDRIVE) produced a PIXEL-PERFECT single-population foxydroid render — tabs evenly spaced, title+icons correct — proving the dex FM is self-sufficient there; (5) FIX: the scan's skip condition now treats mState>=VIEW_CREATED(2) with an attached view as dex-owned — the dex FM can only reach VIEW_CREATED by delivering onCreateView/onViewCreated itself — host stands down (the idempotent advance_fragment_view_lifecycle insurance still runs); fragments stuck below VIEW_CREATED keep the full host drive (kp502/kp494 behavior preserved). VALIDATED: foxydroid renders perfectly WITHOUT suppression; 645+1 tests green. KNOWN FOLLOW-UP: notes title bar shows pairwise-duplicated action items (search/add note) — the tearing 'stride artifact' long blamed on drawing is likely THIS SAME double-population family rendering offset generations; the cont.5480 'clean' capture was likely flaky-timing luck. The duplication survives the dex-owns fix in notes — notes uses androidx appcompat where menu inflation is presenter-driven, so either (a) dex fires but state never reaches VIEW_CREATED at scan time (partial dex advancement — detection signal gap), or (b) inflation duplicates inside the appcompat presenter path itself. ALSO: framework-toolbar synthesis (title child + action items + horizontal measure/layout + right-edge packing) is now scoped to NON-appcompat hierarchies — androidx.appcompat.widget.Toolbar extends the framework class and was receiving double materialization. RESUME: probe notes onCreateOptionsMenu/menu-inflation counts per boot; if single, the duplication is presenter-side (ActionMenuView item view materialization); extend mtraceret receiver methodology.
 
+## cont.5487 — measure-memo integrity fix + notes "duplication" reframe
+
+### Banked fix (PR #818)
+The spec-keyed measure memo cached dims from dex onMeasure passes that
+aborted before setMeasuredDimension — freezing degenerate zeros that
+cyclic spec sequences re-served every other pass. notes' content root
+(h682 LinearLayout) oscillated 360x780 <-> 0,0,0,0 EVERY OTHER FRAME
+(framedbg census 28x/28x) — the diagonal stride-tearing artifact.
+Gated the memo write on P_MEAS_SETDIM: only genuinely completed
+measurements cache. Verified: tearing eliminated with memo ENABLED,
+645+1 tests green. Same PR: onCreatePanelMenu forwarding now clears
+the menu store before re-dispatching creation (platform rebuild
+contract; dex MenuBuilder.clear never executes — unproven as a
+duplication fix, contract-correct hardening).
+
+### The notes "menu duplication" is NOT duplication — reframe
+framedbg census of the action strip (post-fix boot):
+  h1046 ActionMenuView at 165,0,360,56 inside Toolbar h537
+  h2241 ActionMenuItemView 0,14,67,42   (search, 67px wide)
+  h2360 ActionMenuItemView 67,14,195,42 (add, 128px wide)
+Item COUNT is exactly correct — two items adjacent, no overlap, no
+duplicate views. Yet captures show two overlapping generations of
+icon+text offset by ~20-30px. Since the view tree is singular, the
+doubling is RENDER RESIDUE: ink from mid-oscillation frame states
+persists into the presented frame.
+
+### REFRAME OF THE WHOLE TEARING FAMILY (important)
+Oscillation between measure/layout passes is NORMAL — real Android
+runs several passes per frame. The artifact exists because ovelo's
+renderer paints continuously-mutating view state without frame
+consistency: a paint that occurs mid-pass captures half-collapsed
+frames, and ink from stale positions is never erased. The collapse
+events STILL FIRE post-fix (27x, meas=0x0, literal layout(0,0,0,0)
+calls) — yet rendering is clean — proving recovery writes now land
+before paint. THE CORRECT ENDGAME FIX: frame-consistent rendering —
+paint a snapshot of final per-frame state, or erase invalidated
+regions. Investigate the paint/invalidate pipeline next: does ink
+accumulate across frames without clearing?
+
+### Open mechanism question (secondary)
+Who calls layout(0,0,0,0) with literal zeros on h682 27x/boot —
+backtrace: host groupLayout fallback chain (view.rs:17882 ->
+10952 -> "layout" arm) meaning some pass computes child frames
+from meas=0x0 state. Transient zero-measure states still arise;
+they're now invisible but remain a correctness hazard for hit-testing.
 cont.1392 (2026-12-11): intrinsic-size fix landed — synthetic overflow drawable now stamps P_INTRINSIC_W/H=24 so wrap-content measure does not inflate to the 96px SS4 raster extent. kpfn297 screenshot: toolbar layout CHANGED vs kpfn296 — back arrow gone, title ellipsized "Nest…", circular-ish glyph overlapping "ve data" text top-right. Interpretation uncertain: (a) the overflow button now participates in measure and the menuview width lane (cont.1357 item C — menuview measured too narrow, 177px) squeezes everything — the menu lane measure is now the critical path; (b) the circular glyph may be the ⋮ raster painting at small scale or a leftover orphan. NEXT WINDOW: TREEDBG+tvblit census of the final-generation toolbar in one probe: menuview width, overflow button frame (expect ~48dp wide at far right), whether back arrow/nav h2904 still paints, and whether the ⋮ raster blits. The menuview measure lane (uses child measure widths — overflow button now reports 24+padding instead of 96) may need the measure width fix — check host measure of ActionMenuView: AOSP measures menu items with measureSpec AT_MOST and the overflow button gets item width 48dp (minWidth from style — NOT seeded in the ovelo overflow style — consider adding minWidth/padding items from AOSP values if measure comes out degenerate). 645+31 green, all pushed.
