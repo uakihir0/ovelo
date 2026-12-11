@@ -123,3 +123,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.gianlu.dnshero wave193: diff=0.287 ref_cov=0.227 cap_cov=0.401
 - com.opensetlist.app wave193: diff=0.619 ref_cov=0.058 cap_cov=0.351
 - com.santiagorodriguez.countaway wave193: diff=0.323 ref_cov=0.158 cap_cov=0.356
+- org.billthefarmer.print wave194: diff=0.421 ref_cov=0.341 cap_cov=0.531
+- com.debojit.wallapp wave195: diff=0.334 ref_cov=0.596 cap_cov=0.672

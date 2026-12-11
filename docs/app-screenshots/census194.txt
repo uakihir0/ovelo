@@ -1,0 +1,24 @@
+com.gitlab.dibdib.dib2calc 651
+io.github.jherforth.plungetracker 389 wizard-unlocked
+be.knars.netflixtoimdb 20148
+net.cyclestreets 123
+org.billthefarmer.specie 355
+ca.rmen.android.frenchcalendar 231
+info.metadude.android.cccamp.schedule 304 wizard-unlocked
+eu.roggstar.getmitokens 221
+io.github.dorumrr.privacyflip 105
+com.orpheusdroid.sqliteviewer 233
+com.tortel.syslog 559
+io.github.deweyreed.timer.other 263
+org.billthefarmer.print 752
+org.openhab.habdroid 696
+org.fossify.musicplayer 1028 wizard-unlocked
+com.taotao.healthtracker 132
+com.maforn.timedshutdown 222
+com.angrydoughnuts.android.alarmclock 223
+app.olauncher 115
+de.uwepost.android.deltacam 443
+kiwi.root.an2linuxclient 225
+com.omgodse.notally 204
+io.github.wandomium.viewcarousel 370
+com.mrbimc.selinux 227
