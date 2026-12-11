@@ -2306,6 +2306,16 @@ pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
         let loc = std::panic::Location::caller();
         eprintln!("[viewdbg] POPUP_ROOT h{h} <- {v:?} at {}:{}", loc.file().rsplit('/').next().unwrap_or(""), loc.line());
     }
+    if key == view::P_MEAS_W as u64 && crate::dbg_flag("OVELO_WDIST") {
+        if let V::I32(wv) = v {
+            let cls = crate::jdk::class_of(vm, V::Ref(h));
+            if cls.contains("LinearLayout") || cls.contains("TextView") {
+                static MWSEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = MWSEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                eprintln!("[wdist] measw#{n} h{h} {} <- {wv}", &cls[1..cls.len().min(40)]);
+            }
+        }
+    }
     if let Some(f) = fields_mut(vm, h) {
         // Re-writing the same value (deterministic layout passes do this
         // every pass) must not dirty the tree — the render/layout

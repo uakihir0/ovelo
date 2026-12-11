@@ -18892,8 +18892,29 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         } else {
             (0, 0, 0, 0)
         };
-        let cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
-        let chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+        let mut cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
+        let mut chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+        // AOSP ScrollView fillViewport, enforced at layout time: the
+        // measure-time correction races the rest of the measure cascade —
+        // a later re-measure inside the same pass overwrites it, so the
+        // layout read kept seeing the pre-correction width (rpn's display
+        // chain reverting 360 -> 40/22 before the layout pass, cont.1623).
+        // The layout is the last writer, so the viewport fill belongs here.
+        let fillvp_layout = matches!(attr_find(vm, this, "fillViewport"), Some(V::I32(v)) if v != 0)
+            && (desc.contains("ScrollView")
+                || vm.extends_named(&desc, "ScrollView")
+                || vm.extends_named(&desc, "HorizontalScrollView"));
+        if fillvp_layout {
+            let horizontal = desc.contains("HorizontalScrollView")
+                || vm.extends_named(&desc, "HorizontalScrollView");
+            let vw = (r - _l - pad_l - pad_r).max(0);
+            let vh = (b - _t - pad_t - pad_b).max(0);
+            if horizontal {
+                if cw < vw { cw = vw; }
+            } else if chh < vh {
+                chh = vh;
+            }
+        }
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] glf h{this} child h{ch} mh={chh} cur_t={cur_t}");
         }

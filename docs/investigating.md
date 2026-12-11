@@ -22157,3 +22157,24 @@ Host-materialized dialogs are structurally unaffected (no dex content
   real devices, the "white card" can only be empty-state or header chrome,
   never an article row.
 
+## cont.1624 — RPN WIDTH STRIP FIXED: layout-time fillViewport enforcement
+
+- ROOT CAUSE FINAL: the measure cascade writes ascending values per pass
+  (0 -> 22/40 -> 360 via fillvp correction) but a final re-measure at the
+  original spec writes 22/40 back AFTER the correction, inside the same
+  pass — the last writer before layout always wins, and it is never the
+  correction. Proven by the measw write-sequence probe:
+  `0,40,360,360,fillvp,360,40 ... layout-read(40)`.
+- FIX: enforce the fillViewport viewport fill in group_layout_fallback
+  itself (the layout is the true last writer) — children of fillViewport
+  ScrollView/HorizontalScrollView fill the viewport extent when their
+  measured size is smaller. VERIFIED: h30 LinearLayout frame now
+  0,0,360,480 full width; keypad renders as a proper bottom grid
+  (docs/evidence/rpn-width-fixed-cont1624.png vs -before-).
+- RESIDUAL (small): the display TextView h44 is 22 wide right-aligned at
+  x=338 (gravity end — plausibly correct calculator behavior) but its text
+  is not visibly painting in the capture; a light strip at the display's
+  right edge is unexplained. NEXT: check the text paint color/visibility
+  lane for the display TextView (white-on-white?) and whether the
+  right-edge strip is the HSV scrollbar or a mispositioned background.
+
