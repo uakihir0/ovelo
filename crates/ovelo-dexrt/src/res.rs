@@ -1501,21 +1501,47 @@ fn seed_framework_styles(res: &mut ApkResources) {
         data,
         string: None,
     };
+    // Framework button background: AOSP Widget.Material.Button declares
+    // android:background = @drawable/btn_default_material — a ripple whose
+    // content is a rounded rect filled with colorButtonNormal
+    // (button_material_light #ffd6d7d7). The ripple must never flatten
+    // (cont. ripple regression pin), so the seed carries the flat fill color
+    // directly: the TypedArray color-terminal lane materializes it as a
+    // ColorDrawable and buttons paint the material grey fill instead of
+    // nothing (framework-only apps like com.ath0.rpn rendered naked key
+    // glyphs, cont.1523). Value documented as approximation of the AOSP
+    // colorButtonNormal light-rest color.
+    let btncol = |data: u32| EntryValue {
+        data_type: 0x1c,
+        data,
+        string: None,
+    };
     for (id, gravity) in [
         (0x0103_0014u32, 0x11u32), // Widget.Button
         (0x0103_0258, 0x11),       // Widget.Material.Button (appcompat base parent id, observed in chains)
         (0x0103_0023, 0x10),       // Widget.EditText
     ] {
+        let is_button = id != 0x0103_0023;
         res.styles
             .entry(id)
             .and_modify(|s| {
                 if !s.items.iter().any(|(k, _)| *k == 0x0101_00af) {
                     s.items.push((0x0101_00af, intdec(gravity)));
                 }
+                if is_button && !s.items.iter().any(|(k, _)| *k == 0x0101_00d4) {
+                    s.items.push((0x0101_00d4, btncol(0xffd6d7d7)));
+                }
             })
             .or_insert(StyleDef {
                 parent: 0,
-                items: vec![(0x0101_00af, intdec(gravity))],
+                items: if is_button {
+                    vec![
+                        (0x0101_00af, intdec(gravity)),
+                        (0x0101_00d4, btncol(0xffd6d7d7)),
+                    ]
+                } else {
+                    vec![(0x0101_00af, intdec(gravity))]
+                },
             });
     }
 
@@ -2442,6 +2468,66 @@ mod chain_probe {
             for theme in [0x7f12016cu32, 0x7f1202db] {
                 if let Some(ev) = res.style_item(theme, attr) {
                     eprintln!("[pc] theme {theme:#x} attr {attr:#x} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn framework_button_background_seed_resolves() {
+        // Regression pin for the cont.1524 seed: Widget.Material.Button and
+        // Widget.Button must carry an android:background item resolving to
+        // the material fill color so framework-only buttons paint.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/bd0c35b0b57f0659c876194f0a3c9ec8c83b29d3d1d492240a20b7f12f4d19aa");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("rpn apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for style in [0x0103_0014u32, 0x0103_0258] {
+            let hit = res.style_item(style, 0x0101_00d4);
+            assert_eq!(
+                hit.map(|v| (v.data_type, v.data)),
+                Some((0x1c, 0xffd6d7d7)),
+                "framework button style {style:#x} must seed the material fill background"
+            );
+        }
+    }
+
+    #[test]
+    fn rpn_button_chain_probe() {
+        // cont.1524: (a) does the rpn apk carry appcompat button styles or
+        // framework-only? (b) does the ENTER key label really embed newlines
+        // in the string resource?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/bd0c35b0b57f0659c876194f0a3c9ec8c83b29d3d1d492240a20b7f12f4d19aa");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[rpn] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut abc = 0;
+        for (_, nm) in res.entry_names.iter() {
+            if nm.starts_with("abc_") || nm.contains("AppCompat") { abc += 1; }
+        }
+        eprintln!("[rpn] appcompat-ish entries = {abc}");
+        // string scan: find strings containing newline-rich ENTER-like text
+        let mut shown = 0;
+        for (id, nm) in res.entry_names.iter() {
+            let l = nm.to_ascii_lowercase();
+            if (l.contains("enter") || l.contains("key")) && shown < 15 {
+                if let Some(ev) = res.entry_value(*id) {
+                    eprintln!("[rpn] str {id:#x} {nm} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                    shown += 1;
+                }
+            }
+        }
+        // also any string equal to E\nN\nT\nE\nR pattern
+        for (id, nm) in res.entry_names.iter() {
+            if let Some(ev) = res.entry_value(*id) {
+                if let Some(st) = &ev.string {
+                    if st.contains('\n') && st.len() < 20 {
+                        eprintln!("[rpn] newline-string {id:#x} {nm} = {:?}", st);
+                    }
                 }
             }
         }
