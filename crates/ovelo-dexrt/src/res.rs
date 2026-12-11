@@ -3137,6 +3137,34 @@ mod chain_probe {
     }
 
     #[test]
+    #[test]
+    fn color_container_resolution_probe() {
+        // Offline resolution audit for the black-key-glyph lane (cont.1399):
+        // attr/colorContainer (0x7f040103) reaches PorterDuffColorFilter raw
+        // when resolution fails. Audit: does ANY theme bind it, and with
+        // what value type — and does the entry-detail theme chain resolve it?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        const CC: u32 = 0x7f040103;
+        let mut bound = 0;
+        for id in 0x7f100000u32..0x7f140000 {
+            if let Some(ev) = res.style_item(id, CC) {
+                bound += 1;
+                if bound <= 5 {
+                    let nm = res.entry_name(id).unwrap_or("?");
+                    eprintln!("[ccprobe] {id:#x} {nm} binds colorContainer -> dt={:#x} data={:#x} ({})", ev.data_type, ev.data, res.entry_name(ev.data).unwrap_or("?"));
+                }
+            }
+        }
+        eprintln!("[ccprobe] total binders: {bound}");
+        // Is colorContainer itself declared, and what type does the apk
+        // think 0x0106000d-family references are?
+        eprintln!("[ccprobe] attr name: {:?}", res.entry_name(CC));
+    }
+
     fn overflow_style_chain_probe() {
         // Offline resolution audit for the overflow-icon lane (cont.1386):
         // does any theme bind actionOverflowButtonStyle (0x7f040021), to
