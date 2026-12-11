@@ -21447,7 +21447,7 @@ tests green.
 - Suite 667 green throughout.
 
 ||||||| 6fe833f28
-## cont.1591 — semantic form-input validation: editable hint targeting + stale onscreen band
+## cont.1603 — semantic form-input validation: editable hint targeting + stale onscreen band
 
 Census lane advance — the first real-form text input validated
 end-to-end, plus two harness/runtime correctness fixes that were
@@ -21630,3 +21630,62 @@ hashing — the correct semantic for a representation-equality test).
   similar), store write, or loader-notify lane inside dex-land is definitively
   where articles die. All network hypotheses closed for pcinpact.
 
+## cont.1604 — census save-flow: input pipeline fully validated; blocker is invisible ReminderWarningDialog
+
+First complete user-flow census with semantic input, fossify calendar
+New Event → title type → save. Every layer of the input and menu
+chains validated intact; the flow blocker is a DIALOG that invokes
+show() but never renders — the active dialog-positioning lane family
+(cont.1591/1593).
+
+### Evidence chain (probe-validated link by link)
+
+1. `tapview New Event` → EventActivity starts (FAB, cdesc targeting).
+2. `tapview Title` resolves the MyEditText by its hint; `type Census
+   probe` lands — KEYDBG proof the dex editable accumulates: `edit
+   h53087 sel=Some(0)/Some(0) len=1` progressing to len=6 across
+   keystrokes, beforeTextChanged/onTextChanged watcher chain firing.
+   The text INPUT write-path is fully intact for framework widgets.
+3. `clickview Save` → `hit=true` — performClick reaches the
+   ActionMenuItemView. NOTE: tapview cannot target it — the menu item
+   view's frame reads `0,1,0,0` (zero-size) so its center computes to
+   (0,0) — same positioning-defect family, hit-test bypass is required.
+4. MTRACE proof the menu dispatch chain is intact:
+   `Lj83;.onMenuItemClick h55570 <- Lrq1;.f(Ltq1;Landroid/view/MenuItem;)Z`
+   — fossify's toolbar listener fires.
+5. MTRACERET proof the item id is correct: `getItemId -> I32(2131297250)`
+   = 0x7f0903e2, and aapt2 ground truth confirms `0x7f0903e2 id/save`.
+   The when-branch matches; itemId mismatch hypothesis dead.
+6. Zero toasts fire after the click (MTRACE makeText/Toast silent) —
+   saveEvent's validation bail-outs never execute because saveEvent
+   never runs: fossify routes saves through `saveCurrentEvent`, which
+   on first run with any reminder set (default "10 minutes before" —
+   confirmed in the form; `was_alarm_warning_shown` absent from
+   Prefs.xml) shows `ReminderWarningDialog` FIRST and only saves in
+   its confirmation callback.
+7. MTRACE proof the dialog chain executes:
+   `Landroid/app/Dialog;.show h33619321 <- Lr4;.T(...)` fires once per
+   click — the dialog IS constructed and shown dex-side.
+8. Capture at click+3s: NO dialog visible, no dim, form untouched.
+   events.db `events` table stays empty.
+
+### Conclusion
+
+No defect exists in the input pipeline, menu dispatch, resource ids,
+or the fossify save logic path down to Dialog.show. The user-visible
+failure "save does nothing" reduces entirely to: ALERT DIALOGS DO NOT
+RENDER. This is exactly the family concurrent cont.1591/1593 are
+fixing (AlertDialog content view positioning / severance). Once
+dialogs render, this flow needs a dialog-button tap (`tapview OK` or
+whatever the confirm label is) and the save should complete — at
+which point `ensureBackgroundThread` coroutine execution becomes the
+next untested link.
+
+### Harness lessons
+
+- clickview (hit-test bypass) is mandatory for toolbar action items
+  while their frames are broken; tapview remains correct for
+  well-positioned content.
+- MTRACERET=getItemId-style resource verification plus aapt2 ground
+  truth is a cheap decisive discriminator for id-mismatch hypotheses.
+- KEYDBG's len accumulation line is the write-path proof pattern.
