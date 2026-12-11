@@ -5952,6 +5952,17 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            // AOSP: Preference.getSharedPreferences() is the preference
+            // manager's shared preferences — the default file — not a
+            // per-preference store. Programmatic screens read/write keys
+            // through it expecting the same file SettingsActivity edits.
+            "getSharedPreferences" => {
+                let name = format!(
+                    "{}_preferences",
+                    vm.guest_package.as_deref().unwrap_or("app")
+                );
+                Some(Some(prefs_file(vm, &name)))
+            }
             "getContext" => Some(Some(
                 args.first()
                     .copied()
@@ -27793,6 +27804,32 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         return Some(Some(vm.instantiate(&desc).map(V::Ref).unwrap_or(V::Ref(0))));
     }
     match name {
+        // PreferenceFragment routes here through the legacy-fragment gate,
+        // which shadows the later preference funnel — the screen accessors
+        // must live on this side of the gate or they never fire (three-
+        // dimensional shadowing; wave235 stub census x4, cont.1394).
+        // Receiver pseudo-state keyed, so plain fragments are unaffected.
+        "getPreferenceScreen" => {
+            let out = pseudo_get(vm, frag, P_PREF_SCREEN);
+            match out {
+                Some(v @ V::Ref(x)) if x != 0 => Some(Some(v)),
+                _ => {
+                    let scr = host(vm, "Landroid/preference/PreferenceScreen;", HostState::Empty);
+                    if let V::Ref(sh) = scr {
+                        if sh != 0 && frag != 0 {
+                            pseudo_set(vm, frag, P_PREF_SCREEN, V::Ref(sh));
+                        }
+                    }
+                    Some(Some(scr))
+                }
+            }
+        }
+        "setPreferenceScreen" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, frag, P_PREF_SCREEN, v);
+            }
+            Some(None)
+        }
         // visibility hint is advisory — the host fragment host has no
         // menu-invalidation semantics to feed it into. (setHasOptionsMenu
         // / setUserVisibleHint / setRetainInstance already have arms
