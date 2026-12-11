@@ -16733,6 +16733,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // LinearLayout` stacks vertically even when its name doesn't say
     // so (matches the layout-side check below).
     let desc = class_of(vm, V::Ref(this));
+    if vm.extends_named(&desc, "Toolbar") {
+        sync_toolbar_action_items(vm, this);
+    }
     let linear = desc.contains("LinearLayout")
         || desc.contains("RadioGroup")
         || desc.contains("AdapterView")
@@ -17711,6 +17714,19 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     // its own position a second time.
     let parent_gravity = view_gravity(vm, this);
     let mut axis_total = 0i32;
+    // Toolbar action items pack against the end edge like AOSP's
+    // ActionMenuView rather than flowing after the title. Walk them
+    // right-to-left with a dedicated cursor; the normal flow skips them.
+    let tb_layout = vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar");
+    let mut action_cursor = r - pad_r;
+    if tb_layout {
+        for c in children(vm, this) {
+            let V::Ref(ch) = c else { continue };
+            if pseudo_get(vm, ch, P_MENU_ITEM_OBJ).is_some() {
+                action_cursor -= pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
+            }
+        }
+    }
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
@@ -17801,7 +17817,13 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         };
         let width = r - _l;
         let height = b - _t;
-        let (cl, ct) = if linear_h {
+        let is_action_item = tb_layout && pseudo_get(vm, ch, P_MENU_ITEM_OBJ).is_some();
+        let (cl, ct) = if is_action_item {
+            (
+                action_cursor,
+                gravity_y(gravity, pad_t, pad_b, height, chh, mt, mb),
+            )
+        } else if linear_h {
             (
                 cur_l + ml,
                 gravity_y(gravity, pad_t, pad_b, height, chh, mt, mb),
@@ -17861,8 +17883,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 }
             }
         }
-        cur_t = ct + chh + mb;
-        cur_l = cl + cw + mr;
+        if is_action_item {
+            action_cursor += cw + mr;
+        } else {
+            cur_t = ct + chh + mb;
+            cur_l = cl + cw + mr;
+        }
     }
     if let Some(pos_v) = pseudo_get(vm, this, P_ADAPTERVIEW_SCROLL_POS) {
         let height = (b - _t).max(0);
@@ -24028,6 +24054,56 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
 /// padding-only and renders empty (foxydroid cont.5482). Lazily create
 /// the title child and memoize it on the toolbar; measure/layout/render
 /// then flow through the ordinary leaf machinery.
+/// Materialize the toolbar menu's action items as real child views.
+/// FoxyDroid builds its framework-toolbar menu programmatically
+/// (`menu.add`/`setIcon`/`setShowAsAction` — the apk ships no menu
+/// xml), so nothing ever turns those items into renderable, clickable
+/// children. Each visible item carrying an icon becomes a 40px
+/// ImageView tagged with P_MENU_ITEM_OBJ — the existing click dispatch
+/// then routes taps into onOptionsItemSelected exactly like the legacy
+/// action bar's items. Idempotent: keyed on the item handle.
+fn sync_toolbar_action_items(vm: &mut Vm, tb: u32) {
+    let menu = match pseudo_get(vm, tb, P_MENU) {
+        Some(V::Ref(m)) if m != 0 => m,
+        _ => return,
+    };
+    for item in menu_items(vm, menu) {
+        let V::Ref(ih) = item else { continue };
+        if ih == 0 || pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
+            continue;
+        }
+        let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
+        if show_as & 0x3 == 0 {
+            continue;
+        }
+        let icon = pseudo_get(vm, ih, P_IMAGE)
+            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+        let existing = children(vm, tb).iter().find_map(|c| {
+            if let V::Ref(ch) = c {
+                if pseudo_get(vm, *ch, P_MENU_ITEM_OBJ) == Some(V::Ref(ih)) {
+                    return Some(*ch);
+                }
+            }
+            None
+        });
+        let Some(icon) = icon else { continue };
+        if let Some(ch) = existing {
+            pseudo_set(vm, ch, P_IMAGE, icon);
+            continue;
+        }
+        let h = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, h, P_IMAGE, icon);
+        pseudo_set(vm, h, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+        pseudo_set(vm, h, P_WIDTH_EXACT, V::I32(40));
+        pseudo_set(vm, h, P_HEIGHT_EXACT, V::I32(40));
+        pseudo_set(vm, h, P_PAD_L, V::I32(8));
+        pseudo_set(vm, h, P_PAD_R, V::I32(8));
+        attach(vm, tb, V::Ref(h));
+    }
+}
+
 fn ensure_toolbar_title_view(vm: &mut Vm, tb: u32) -> u32 {
     if let Some(V::Ref(h)) = pseudo_get(vm, tb, P_AB_TITLE_VIEW) {
         if h != 0 {
