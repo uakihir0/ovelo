@@ -1058,6 +1058,14 @@ pub struct Vm {
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
+    /// Depth of `<clinit>` executions in flight. Class initialization is
+    /// atomic in the cooperative model: a quantum preemption mid-init
+    /// parks the initializer with the class stuck in state 1, and any
+    /// other worker touching the class then reads half-initialized
+    /// statics (Material Files' 26k-unit mime-table clinit surfaced this
+    /// as a transient null-map NPE storm). While nonzero the quantum
+    /// branch must not suspend.
+    pub(crate) clinit_depth: u32,
     /// Runnables whose delayed queue slot is their coroutine sleep wake.
     pub(crate) coroutine_sleepers: HashMap<u32, u64>,
     /// Sleeping coroutine runnables whose wake slot reached the front of
@@ -1870,6 +1878,7 @@ impl Vm {
             worker_resume_gen: HashMap::new(),
             worker_scan_cache: HashMap::new(),
             worker_yielders: HashMap::new(),
+            clinit_depth: 0,
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             animators: HashMap::new(),
@@ -8187,14 +8196,17 @@ impl Vm {
             for m in &cd.direct_methods {
                 let mid = d.method(m.method_idx).map_err(E::Vm)?;
                 if d.string(mid.name_idx).map_err(E::Vm)? == "<clinit>" {
-                    if let Err(e) = self.exec(
+                    self.clinit_depth += 1;
+                    let r = self.exec(
                         Loc {
                             class_idx,
                             midx: gx(di, m.method_idx),
                             em: *m,
                         },
                         Vec::new(),
-                    ) {
+                    );
+                    self.clinit_depth -= 1;
+                    if let Err(e) = r {
                         return fail(self, e);
                     }
                     break;
@@ -14602,12 +14614,15 @@ impl Vm {
             } else {
                 budget
             };
-            if steps > quantum {
+            if steps > quantum && self.clinit_depth == 0 {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
                 // `run()` activation, so the budget is a timeslice there —
                 // not a fatal error. Main-thread/deep synchronous activations
                 // still fail loudly because they cannot resume in place.
+                // The suspension is refused while a `<clinit>` is in flight:
+                // initialization must complete atomically or concurrent
+                // readers observe the class stuck half-initialized.
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
                     steps = 0;
                     continue;

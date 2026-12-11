@@ -1,0 +1,24 @@
+eu.veldsoft.fish.rings 5914
+org.hollowbamboo.chordreader2 274
+link.standen.michael.phonesaver 458
+com.github.vgaj.proxy 271
+org.schabi.newpipe 34547
+org.michaelevans.nightmodeenabler 266
+com.luncher.launcher 481
+kiwi.root.an2linuxclient 260
+com.openear.www 461
+com.atul.musicplayer 320
+org.eagsoftware.rowmate 480
+com.dosse.speedtest 703 wizard-unlocked
+com.adgad.kboard 206
+com.vonglasow.michael.voltagedrop 288
+org.booncode.bluepass4 493
+com.zfdang.touchhelper 277
+de.maniac103.squeezeclient 550
+org.gnu.itsmoroto.midandpad 255
+io.github.austriancanvassociety.firehoseremote 334
+com.daemon.ssh 906
+de.baumann.browser 368
+com.retekey 267
+com.dozingcatsoftware.dodge 489
+de.deftk.openww.android 413 wizard-unlocked

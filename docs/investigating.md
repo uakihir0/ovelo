@@ -18864,6 +18864,13 @@ the determinism epoch lane and the nav-slot race which affect ALL apps.
 RECOMMENDATION: deprioritize in favor of kicker items (3)/(4). Banked;
 653 green; pushed; context critical.
 
+## cont.1423 ColorStateList.withAlpha
+
+AOSP alpha-byte replacement ((color & 0xFFFFFF) | alpha << 24) applied
+to flat Slot colors, row-based color arrays (element-wise remap through
+a copied array so the source list is untouched), and scalar resting
+colors; state-spec rows pass through. newpipe family hit in wave247.
+
 ## cont.1522 — RPN keypad census: vertical-text-wrap family resurfaces + key-grid scatter
 
 Evidence rpn-keypad-census-rpn1.png. Defects visible: (1) the ENTER key
@@ -18923,3 +18930,27 @@ are TYPE_BOOLEAN not strings; the vertical stack is either genuine app
 behavior for the tall 88x144 key or a text lane artifact — unresolved,
 low priority. Display measure transposition (0,0,8,629) still open — next
 target along with the corner-dot artifacts (possible divider/grid markers).
+||||||| 5fd6c3be4
+
+## cont.1424 duplicate-arm shadow consolidation audit
+
+Two live instances of the documented duplicate-arm shadow trap found
+and fixed: (1) MediaBrowserService had TWO exact-class arms — the
+first lacked onCreate/onDestroy while the second (unreachable) had the
+correct empty-lifecycle implementation; merged into the first arm.
+newpipe's media browser service chain was dying on the stubbed
+super.onCreate call. (2) TextClassification$Request$Builder second arm
+was dead code — the first arm carries the complete implementation;
+deleted. Audit method: `grep -o 'else if class == "L..."' | uniq -c` —
+any count > 1 is either a name-gated specializer (fine) or a shadowing
+bug. Added to the standing checklist.
+
+## cont.1425 RemoteViews storm surface
+
+500+ stub hits/wave family: addStableView, setViewLayoutWidth/Height,
+removeAllViews, setColorInt, setViewOutlinePreferredRadius,
+setColorStateList joined the existing action-recording group (same
+data-carrier contract). RemoteCollectionItems$Builder (API31) minted as
+a recording builder: addItem accumulates (id, RemoteViews) tuples,
+setHasStableIds/setViewTypeCount chainable, build transfers the list to
+the minted items object; getItemCount reads the recorded length.

@@ -2454,17 +2454,6 @@ pub(crate) fn call(
             n if n.starts_with("set") => Some(None),
             _ => None,
         }
-    } else if class == "Landroid/view/textclassifier/TextClassification$Request$Builder;" {
-        match name {
-            "build" => Some(Some(host(
-                vm,
-                "Landroid/view/textclassifier/TextClassification$Request;",
-                HostState::Empty,
-            ))),
-            "<init>" => Some(None),
-            n if n.starts_with("set") => Some(None),
-            _ => None,
-        }
     } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
         // text classification is a no-op surface on this runtime — the
         // setters are pure configuration, the classifier object itself
@@ -3281,7 +3270,10 @@ pub(crate) fn call(
             | "setImageViewBitmap" | "setProgressBar" | "setChronometer"
             | "setContentDescription" | "setBackgroundResource" | "setFloat"
             | "setDouble" | "setCharSequence" | "setRemoteAdapter" | "setEmptyView"
-            | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri" => {
+            | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri"
+            | "addStableView" | "setViewLayoutWidth" | "setViewLayoutHeight"
+            | "removeAllViews" | "setColorInt" | "setViewOutlinePreferredRadius"
+            | "setColorStateList" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
                     if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
                         let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
@@ -3299,6 +3291,64 @@ pub(crate) fn call(
             }
             "getLayoutId" => Some(Some(match args.first() {
                 Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            _ => None,
+        }
+    } else if class == "Landroid/widget/RemoteViews$RemoteCollectionItems$Builder;" {
+        // API31 collection-items builder — same data-carrier contract as
+        // RemoteViews itself: the item list is the payload, setters are
+        // chainable configuration.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                    pseudo_set(vm, h, P_RV_ACTIONS, list);
+                }
+                Some(None)
+            }
+            "addItem" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
+                        let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
+                        let arrv = arr(vm, "Ljava/lang/Object;", tup);
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list)
+                        {
+                            items.push(arrv);
+                        }
+                    }
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setHasStableIds" | "setViewTypeCount" => {
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => {
+                let out = host(vm, "Landroid/widget/RemoteViews$RemoteCollectionItems;", HostState::Empty);
+                if let (V::Ref(oh), Some(V::Ref(src))) = (out, args.first().copied()) {
+                    if let Some(items) = pseudo_get(vm, src, P_RV_ACTIONS) {
+                        pseudo_set(vm, oh, P_RV_ACTIONS, items);
+                    }
+                }
+                Some(Some(out))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/widget/RemoteViews$RemoteCollectionItems;" {
+        match name {
+            "getItemCount" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => match pseudo_get(vm, *h, P_RV_ACTIONS) {
+                    Some(V::Ref(list)) => match vm.heap.get(list) {
+                        Some(Obj::Host { state: HostState::List(items), .. }) => {
+                            V::I32(items.len() as i32)
+                        }
+                        _ => V::I32(0),
+                    },
+                    _ => V::I32(0),
+                },
                 _ => V::I32(0),
             })),
             _ => None,
@@ -4444,6 +4494,9 @@ pub(crate) fn call(
         match name {
             "setSessionToken" | "notifyChildrenChanged" => Some(None),
             "getSessionToken" => Some(Some(V::Ref(0))),
+            // Service lifecycle base implementations are empty extension
+            // points in the framework.
+            "onCreate" | "onDestroy" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/view/textservice/TextServicesManager;" {
@@ -4458,13 +4511,6 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            _ => None,
-        }
-    } else if class == "Landroid/service/media/MediaBrowserService;" {
-        match name {
-            // Service lifecycle base implementations are empty extension
-            // points in the framework.
-            "onCreate" | "onDestroy" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/os/Vibrator;" {
@@ -22416,6 +22462,56 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             _ => V::I32(0),
         })),
+        // withAlpha(alpha): AOSP replaces the alpha byte of every
+        // color in the list ((color & 0xFFFFFF) | alpha << 24). Flat
+        // valueOf lists re-mint through the same Slot representation;
+        // row-based lists remap each row color through the shared
+        // colors array the matcher reads.
+        ("Landroid/content/res/ColorStateList;", "withAlpha") => {
+            let alpha = i64v(args.get(1).copied().unwrap_or(V::I32(0))).clamp(0, 255) as i32;
+            let apply = |c: i32| (c & 0x00FF_FFFF) | (alpha << 24);
+            let out = host(vm, class, HostState::Empty);
+            if let (V::Ref(oh), V::Ref(src)) = (out, args[0]) {
+                if let Some(flat) = slot_of(vm, src) {
+                    if let V::I32(c) = flat {
+                        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(oh) {
+                            *state = HostState::Slot(V::I32(apply(c)));
+                        }
+                    }
+                }
+                for key in [P_CSL_STATES, P_CSL_COLORS, P_CSL_RESTING] {
+                    if let Some(v) = pseudo_get(vm, src, key) {
+                        // Remap integer color arrays element-wise; pass
+                        // state-spec rows and scalar resting colors through.
+                        let remapped = match v {
+                            V::Ref(arr) => match vm.heap.get(arr) {
+                                Some(Obj::Array { data, .. })
+                                    if key == P_CSL_COLORS
+                                        && data.iter().all(|d| matches!(d, V::I32(_))) =>
+                                {
+                                    let nd: Vec<V> = data
+                                        .iter()
+                                        .map(|d| match d {
+                                            V::I32(c) => V::I32(apply(*c)),
+                                            other => *other,
+                                        })
+                                        .collect();
+                                    V::Ref(vm.heap.alloc(Obj::Array {
+                                        elem: "I".to_string(),
+                                        data: nd,
+                                    }))
+                                }
+                                _ => v,
+                            },
+                            V::I32(c) if key == P_CSL_RESTING => V::I32(apply(c)),
+                            other => other,
+                        };
+                        pseudo_set(vm, oh, key, remapped);
+                    }
+                }
+            }
+            Some(Some(out))
+        }
         ("Landroid/content/res/ColorStateList;", "getDefaultColor") => Some(Some(match args[0] {
             V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
             v => v,
