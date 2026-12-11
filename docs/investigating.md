@@ -21446,3 +21446,64 @@ tests green.
   app-intended behavior, not a defect.
 - Suite 667 green throughout.
 
+||||||| 6fe833f28
+## cont.1591 — semantic form-input validation: editable hint targeting + stale onscreen band
+
+Census lane advance — the first real-form text input validated
+end-to-end, plus two harness/runtime correctness fixes that were
+blocking it.
+
+### Defect 1 — tapview scan skipped editable fields and hints
+
+`tapview "Title"` on the fossify event form never resolved. Ground
+truth from the fossify layout (`activity_event.xml`): `event_title`
+is a `MyEditText` with `android:hint="@string/title"` — the visible
+label of an empty field is its HINT, not its text. The scan had two
+gaps: (a) editable views were not "clickableish" (no Button in the
+class name, no click listener, clickable not pseudo-set), so they
+were never even considered as tap targets; (b) hints were never
+scanned at all. Both fixed in `view_center_by_text`'s scan:
+`is_edit_text` (already existing, ancestry-aware) now counts as
+interactive, and empty-text editables match through `raw_view_hint`
+(which already resolves P_HINT, attr hints, and TextInputLayout dex
+fields). `view_click_by_text`'s duplicated scan got the same
+treatment so the two never disagree. Evidence post-fix:
+`tapview-match h53087 Lorg/fossify/commons/views/MyEditText;
+frame=16,16,344,112` → `Some((180, 128))`.
+
+### Defect 2 — stale 640px onscreen band
+
+`view_center_by_text` deprioritized matches whose center fell outside
+`y < 640` — a leftover from the pre-780 geometry (the README documents
+360x780 as current). FAB centers sit at y~736, so every bottom-band
+target was treated as offscreen and could lose to scrap/hidden
+duplicates. Now uses the live `vm.window_size`.
+
+### Validation — first semantic form-input chain
+
+Script: waitidle → `tapview New Event` (FAB, via contentDescription
+from cont.1587's wiring) → `tapview Title` (hint match) →
+`type Dentist appointment`. Capture shows the typed text fully landed
+in the event form's title field — semantic-targeted real-form text
+input works end-to-end for the first time. Navigation variance
+remains boot-to-boot (one of three boots failed to navigate despite
+correct resolution+coordinates) — redundant `tapview` lines in the
+script are a cheap mitigation; the underlying down/up collapse is the
+input-timing lane.
+
+### Incidental: main test-compile breakage repaired
+
+`9f2af790c` (never-cache lookup-key hashes) added a `cache_ok` param
+to `key_hash` but missed the two test call sites at mod.rs:8144-8145 —
+main did not compile tests at all. Repaired with `false` (fresh
+hashing — the correct semantic for a representation-equality test).
+
+### Surfaced while validating (not mine, lane-registered)
+
+- The lavender EditText background fill (cont.1587's notes
+  regression, already proven to be concurrent-main measurement work)
+  is visible in fossify's form fields too — it is a global editable
+  background defect, not app-specific.
+- fossify event-form appbar renders GREEN — unverified whether
+  correct accent or a resolution defect; needs a real-device
+  comparison before lane registration.
