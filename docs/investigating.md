@@ -21562,3 +21562,15 @@ hashing — the correct semantic for a representation-equality test).
   vertical stacking FIXED (cont.1594); keypad width analysis banked
   (cont.1595).
 
+## cont.1597 — pcinpact badge probe INCONCLUSIVE (sync never populates in probe)
+
+- Two probes (34s and 75s) both stuck at the "Jamais synchronisé" empty state —
+  no article rows render, so the orange-pixel test is vacuous (orange:0 means
+  nothing without rows; white:2669 was window chrome). Earlier sessions DID
+  see rows, so sync works at least sometimes — possibly needs longer, a
+  manual sync trigger (the refresh icon tap), or network was flaky. NEXT:
+  probe with an input-script tap on the sync action + 90s wait, then run the
+  orange-pixel census; if rows appear with zero orange, the shape solid-fill
+  lane defect is confirmed and the fill lane (xml shape → solid color in the
+  drawable paint path) is the fix target.
+
