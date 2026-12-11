@@ -21881,3 +21881,36 @@ Decisive probe sequence with the okhttp-fixed runtime:
   the same rate — compose resumes ride the main dispatcher (different
   path), so both hypotheses remain open; needs either a `tryResume`/
   `cancel` scoped trace or static verification of the atomic CAS chain
+
+## cont.896 — autodiscovery leaf SOLVED: fetcher coroutines cancelled by parent job mid-flight — the resume machinery is exonerated (2026-12-11)
+
+The resolution of the entire coroutine-resume leaf family:
+
+- The fetcher continuations DO re-enter invokeSuspend — with
+  `kotlin.Result.Failure` arguments. Earlier probes counted only the
+  initial launches; the resumptions were present in the traces all
+  along, misattributed because attention focused on missing
+  post-delivery fires
+- TRACE_THROW shows the failures precisely: `JobCancellationException:
+  Parent job is Cancelling` propagating through
+  `RealAutoconfigFetcher$fetchAutoconfig$1.invokeSuspend` at ~44% of
+  the run — the fetcher coroutines are CANCELLED mid-flight, long
+  before the network responses arrive (~65%)
+- Every piece of prior evidence is explained: the callback completes,
+  resumeWith fires on the continuation, dispatchResume runs, the task
+  is dispatched to AndroidUiDispatcher — and the resume no-ops because
+  the continuation was already cancelled. The kotlinx machinery —
+  scheduler, workers, dispatch, resume — is functionally CORRECT
+  end-to-end; the compose frame-flood drain evidence is a performance
+  pathology, not a correctness one
+- Open follow-up, now a PERFORMANCE question rather than correctness:
+  the fetches take 20-30s wall-clock from launch to response delivery
+  in the interpreter while the cancellation arrives ~14s after launch.
+  If the app imposes a wall-clock timeout (or the user-flow scope is
+  churned by the recomposition flood — 130 ForgottenCoroutineScope
+  exceptions in the window), the race outcome is a consequence of
+  execution speed, not a logic defect. Whether the cancellation is the
+  app's own timeout (legitimate behavior under slow execution) or a
+  spurious scope churn (a real defect) is the next discriminator —
+  check the fetcher dex for withTimeout and identify the parent job's
+  cancellation origin
