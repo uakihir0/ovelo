@@ -2180,4 +2180,39 @@ mod tests {
         let ecount = events.iter().filter(|e| matches!(e, TextXmlEvent::End(_))).count();
         assert_eq!(scount, ecount, "balanced start/end");
     }
+
+    #[test]
+    fn parse_text_xml_gmail_autoconfig_shape() {
+        let xml = r#"<clientConfig version="1.1">
+  <emailProvider id="googlemail.com">
+    <domain>gmail.com</domain>
+    <!-- MX, for Google Apps -->
+    <domain>google.com</domain>
+    <displayName>Google Mail</displayName>
+    <incomingServer type="imap">
+      <hostname>imap.gmail.com</hostname>
+      <port>993</port>
+      <socketType>SSL</socketType>
+      <authentication>OAuth2</authentication>
+    </incomingServer>
+    <outgoingServer type="smtp">
+      <hostname>smtp.gmail.com</hostname>
+    </outgoingServer>
+  </emailProvider>
+</clientConfig>"#;
+        let events = parse_text_xml(xml);
+        assert!(matches!(events.last(), Some(TextXmlEvent::EndDocument)), "last event must be EndDocument, got {:?}", events.last().map(|e| match e { TextXmlEvent::EndDocument => "EndDocument", TextXmlEvent::Start(_) => "Start", TextXmlEvent::End(_) => "End", TextXmlEvent::Text(_) => "Text", _ => "other" }));
+        // simulate the dex consume loop: advance with text_advance semantics
+        let mut pos = 0usize;
+        let mut steps = 0;
+        loop {
+            if pos + 1 < events.len() { pos += 1; }
+            let ev = events.get(pos);
+            steps += 1;
+            if steps > 10000 { panic!("livelock: never reaches EndDocument"); }
+            if matches!(ev, Some(TextXmlEvent::EndDocument)) { break; }
+        }
+        assert!(steps < 200, "event walk should terminate quickly, took {steps}");
+    }
+
 }
