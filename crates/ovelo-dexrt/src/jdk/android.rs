@@ -12,6 +12,7 @@ use crate::E;
 const P_SCR_START_X: u32 = u32::MAX - 300;
 const P_SCR_START_Y: u32 = u32::MAX - 301;
 const P_SCR_FINAL_X: u32 = u32::MAX - 302;
+const P_LAUNCHER_USER_TYPE: u32 = u32::MAX - 3070;
 const P_SCR_FINAL_Y: u32 = u32::MAX - 303;
 const P_SCR_CURR_X: u32 = u32::MAX - 304;
 const P_SCR_CURR_Y: u32 = u32::MAX - 305;
@@ -4459,6 +4460,19 @@ pub(crate) fn call(
         task_description_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/provider/Settings$") {
         settings_call(vm, class, name, args)?
+    } else if class == "Landroid/content/pm/LauncherUserInfo;" {
+        match name {
+            "getUserType" => {
+                let h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, h, P_LAUNCHER_USER_TYPE).unwrap_or(V::Ref(0)),
+                ))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/util/TimingLogger;" {
         // Debug-only timing instrumentation: the timings have no
         // guest-visible effect, so splits absorb and the dump is a no-op.
@@ -6652,6 +6666,21 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::List(vec![]),
             ))),
+            // Single-user host: the only user is the owner. API 35's
+            // LauncherUserInfo is a plain bean — the runtime stores the
+            // serial/type as pseudo slots on the object.
+            "getLauncherUserInfo" => {
+                let info = host(
+                    vm,
+                    "Landroid/content/pm/LauncherUserInfo;",
+                    HostState::Empty,
+                );
+                if let V::Ref(ih) = info {
+                    let t = jstr(vm, "android.os.usertype.full.SYSTEM");
+                    pseudo_set(vm, ih, P_LAUNCHER_USER_TYPE, t);
+                }
+                Some(Some(info))
+            }
             _ => None,
         }
     } else if class == "Landroid/content/pm/PackageManager$ResolveInfoFlags;" {

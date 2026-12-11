@@ -21398,3 +21398,17 @@ stubs in the run log. The color-depth loss is pure rendering depth —
 no guest-visible failure in the host layer. Lane-adjacent
 composition/measurement territory; recorded here so the binary-search
 budget isn't spent on a host-layer cause that doesn't exist.
+
+## cont.1473 solovyev keypad input + right-edge clipping — lane-adjacent measurement
+
+Wizard navigation works end-to-end via clickview (NEXT x5 -> FINISH ->
+DONE reaches the real calculator). The calculator display stays empty
+after both clickview digit clicks and coordinate taps. Evidence: the
+keypad renders WIDER than the window — white text fragments are clipped
+at the right edge at every row height, meaning key hit regions are
+misaligned with the window geometry (measurement overflow, same family
+as the vertical-collapse lane work but horizontal). clickview 'NEXT'
+succeeding proves the input path itself is fine; the digit keys are
+either canvas-drawn (unresolvable) or hit regions displaced by the
+measurement overflow. Deferred to the measurement lane — host input
+delivery is not the failure.
