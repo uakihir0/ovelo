@@ -10064,6 +10064,16 @@ pub(crate) fn call(
                 .unwrap_or(i32::MAX);
             Some(Some(V::I32(n)))
         }
+        "isSingleLine" => {
+            // AOSP reads the mSingleLine flag — set by setSingleLine or
+            // the inflation attribute, defaulting to false.
+            let sl = match pseudo_get(vm, this, P_SINGLE_LINE) {
+                Some(V::I32(n)) => n != 0,
+                None => attr_single_line(vm, this),
+                _ => false,
+            };
+            Some(Some(V::I32(sl as i32)))
+        }
         "getMinLines" => {
             // Symmetric with getMaxLines: AOSP's default when neither
             // setMinLines nor the attr applied is 1 (mMinLines inits
