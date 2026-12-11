@@ -17340,7 +17340,18 @@ offsets by fitted icon width. notes action items render
 single-generation with correct ordering; the overflow affordance
 appeared.
 
-### REGRESSION FLAG — calculator digit pad missing (stable, 2/2 boots)
+### REGRESSION FLAG RETRACTED — calculator pad is pre-existing
+compat.md already rated simplemobiletools calculator 🟡 "boots cleanly
+but no concrete UI/data" long before #819 — the missing pad is a
+pre-existing systemic lane (materialize walk shows NO Button-class
+nodes at all in a VIEWDBG boot — the pad views never enter materialize,
+pointing at inflation/attach rather than draw composition). The stable
+toolbar tearing, however, IS notable: it reproduces 2/2 boots byte-
+similar, making calculator the STABLE tearing reproducer (notes was
+flaky) — the best subject for the frame-consistency endgame.
+Original (incorrect) flag text preserved below for the audit trail.
+
+### ~~REGRESSION FLAG — calculator digit pad missing (stable, 2/2 boots)~~
 com.simplemobiletools.calculator post-#819/#820: digit pad does not
 render (only a bottom sliver + the 0 display), plus heavy stable
 stride-tearing across the toolbar title area. Two boots byte-similar —
