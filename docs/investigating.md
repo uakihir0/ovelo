@@ -23117,3 +23117,23 @@ onResume complete as clean dex callbacks, aegis onboarding renders
 Tooling: new crates/ovelo-dex/examples/fieldscan.rs dumps instance
 fields in declared order — same-type sibling layout questions are now
 a one-command check.
+
+## cont.1656 — damper-removal experiment: inconclusive on file-picker, REVERTED pending TIL-chain evidence
+
+- Flipped the measure oscillation damper to opt-in and probed KeePass
+  file-picker both ways in one binary (damper off vs OVELO_MEAS_DAMPEN_ON=1):
+  captures are pixel-equivalent — same full-height rows, same pre-existing
+  row-text-overlaps-dropdown defect, same mangled bottom CREATE button.
+  Evidence: docs/evidence/keepass-damper-{off,on}-cont1656.png. So the
+  damper is NOT load-bearing on this screen — but it was built for the
+  TIL entry-form chain (cont.1128), which this probe does not reach.
+  Decision: REVERTED to on-by-default; deletion stays gated on an
+  entry-form before/after (navigate: open keepass.kdbx fixture db —
+  credentials/preset needed, check tools/input-harness for existing
+  keepass scripts; the kpnav* evidence suggests scripted entry-form
+  navigation existed before). Also NOTE the damper-spec test
+  measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec
+  must be deleted/adjusted in the same commit as the removal.
+- Separately confirmed: the file-picker row overlap + bottom-button
+  mangle are damper-independent defects worth their own probe.
+
