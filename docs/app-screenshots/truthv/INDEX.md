@@ -201,3 +201,7 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.simplelogin.android.fdroid wave258: diff=0.604 ref_cov=0.169 cap_cov=0.506
 - org.asafonov.weather wave260: diff=0.151 ref_cov=0.131 cap_cov=0.407
 - org.fossify.gallery wave260: diff=0.447 ref_cov=0.722 cap_cov=0.425
+- com.otpextractor.secureotp wave261: diff=0.527 ref_cov=0.269 cap_cov=0.464
+- net.stargw.contactsimport wave261: diff=0.176 ref_cov=0.626 cap_cov=0.666
+- net.xtlive.EDL.Dashboard wave261: diff=0.684 ref_cov=0.154 cap_cov=0.412
+- org.exarhteam.iitc_mobile wave261: diff=0.246 ref_cov=0.532 cap_cov=0.671

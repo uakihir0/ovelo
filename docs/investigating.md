@@ -20427,6 +20427,17 @@ replays ops containing RECT(0,0,360,724-ish) AFTER the FAB branch, it's
 (b); if no such replay exists, it's (a). All instrumentation committed;
 664 green; pushed; context exhausted — resume directly at this probe.
 
+## cont.1445 identified leaves (queued, not yet implemented)
+
+- NetworkInterface.getInterfaceAddresses (28 hits/wave): the honest
+  implementation enumerates host interfaces through libc getifaddrs
+  (netmask present per address); the runtime's current single-address
+  model can't derive prefix/broadcast without it. Apps use it for
+  local-network discovery (kdeconnect/ftp/dlna families).
+- Service.onUnbind/onRebind base defaults — IMPLEMENTED this wave cycle.
+- legacy android.text.format.Time format/getCurrentTimezone — IMPLEMENTED
+  (contactsimport verified: stubs zero, uncaught zero).
+
 ## cont.1563 — discriminator RESULT: hypothesis (b) exonerated, (a) confirmed
 
 PAINTDBG probe: ZERO group custom-ops replays in the entire run — no
@@ -20495,3 +20506,23 @@ If the latter: suspect lanes — the kid_handles re-wrap lane inserting
 without removing, or a host-backed tree where a dex child was inserted
 into BOTH the bridged parent and the materialized parent. Raw probe
 logs: /tmp/libimg6.log. 664 green; all pushed; context exhausted.
+||||||| da2664d3d
+
+## cont.1446 timetracker regression-suspect verdict — ButterKnife view-lookup chain
+
+de.live.gdev.timetracker 1352 -> 211 reproduces: ButterKnife.createBinding
+dies instantiating MainActivity_ViewBinding because `web_view` (id
+2131296463) is absent from the inflated content tree. The bind-time view
+lookup is inflation-depth territory (lane-adjacent) — the app is a
+gsantner webapp wrapper whose entire UI is one WebView. Whether the
+missing web_view is an inflation regression or a long-standing inflation
+gap newly surfaced needs lane cross-check; recorded, not attributed.
+net.xtlive.EDL.Dashboard (1459 -> 265) verification pending.
+
+## cont.1447 EDL.Dashboard verdict — no crash regression
+
+net.xtlive.EDL.Dashboard 1459 -> 265: re-probe shows uncaught zero and
+dispatch reached — the collapse is render-depth/timing (slow-boot family
+or partial rendering), not a crash regression. The colors drop without a
+crash may still reflect a visual regression in the lanes — flagged for
+the lane-facing record rather than attributed.
