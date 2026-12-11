@@ -23543,3 +23543,51 @@ theme family, not universal dialog handling.
   populated, then add via the host lane and iterate — assert iteration
   yields the added items only. Then implement (a) or (c) per evidence.
 
+
+### cont.1668 — dialog sizing: popup-sweep rescue measure fought layout_dialog_root (phyphox full-screen dialog FIXED; button-bar measurement lane exposed)
+
+**Symptom**: phyphox first-run warning dialog rendered full-screen with
+its OK button invisible — user-blocking (dialog is non-cancelable).
+
+**Evidence chain**:
+1. OVELO_LAYOUTDBG: `layout h3084` alternated `0,0,288,460` (correct,
+   layout_dialog_root) vs `0,0,360,780` (full-screen stomp) — exactly
+   295/295 alternating, a frame-for-frame FIGHT between two measure
+   drivers.
+2. layout_dialog_root computed correct values throughout (FRAGDBG:
+   `dialog measured 288x460`) — the stomp came from elsewhere.
+3. The stomper: the popup frame sweep in lib.rs rescue-measures ANY
+   P_POPUP_ROOT root when unframed/layout-req — with AT_MOST full-window
+   specs. Decor chains with a match-parent link inflate to fill the
+   offer. phyphox invalidates perpetually (documented waitidle-cap
+   starvation) → layout_req set every sweep → rescue re-measured and
+   re-laid-out the dialog full-screen every frame.
+4. The sweep comment already said "dialogs have layout_dialog_root" —
+   but the rescue branch never EXCLUDED them. Dialog roots carry
+   P_POPUP_OWNER_ACT (set only in layout_dialog_root); compose popups
+   self-tag P_POPUP_ROOT and have no other measure driver.
+5. Fix: skip rescue measure for roots tagged P_POPUP_OWNER_ACT.
+   Result: zero stomps (LAYOUTDBG), treedbg shows the dialog correctly
+   centered (36,160,324,620 = 288x460) with proportioned decor chain
+   (title 44, content strip, 56-tall button strip).
+
+**Remaining defect exposed (next lane)**: the ButtonBarLayout inside the
+56-tall button-strip ScrollView still measures 440 tall — buttons
+bottom-anchor outside the strip viewport → OK button still invisible.
+MEASDBG evidence: the strip passes correct UNSPECIFIED height (hs=0x0),
+the bar's measure ENTRY runs, but `setMeasuredDimension` is NEVER called
+on h2162 or the button h2786 across the entire boot — the dex
+LinearLayoutCompat.measureVertical chain starts (children DO get measure
+calls) but never completes, silently (no exceptions in TRACE_THROW).
+The host measure pre-seeds P_MEAS_W/H from spec sizes, so layout spreads
+whatever it has. This is a dex-measure-completion defect in measurement
+lane territory — deepest evidence: measure specs correct, zero throws,
+zero setMeasured on the whole button strip.
+
+**Regression matrix**: 668+1 green; fossify calendar boots perfect
+(events persist, FAB speed-dial overlay positions correctly, New Event
+form activity full-renders); contacts boot no panics; aegis untested
+this round.
+
+**Tooling note**: the h3084 panel = synthetic host panel from dialog_show
+wrapping the real dex decor (phyphox uses real appcompat AlertDialog).

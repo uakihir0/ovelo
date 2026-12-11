@@ -6126,7 +6126,19 @@ impl Vm {
             // origin; the P_POPUP_XY translation below positions the
             // result. Rescue-only: a root with a valid frame is left to
             // the dex/compose measure machinery undisturbed.
-            if matches!(jdk::pseudo_get(self, r, jdk::view::P_POPUP_ROOT), Some(V::Ref(o)) if o != 0)
+            // Dialog roots carry P_POPUP_ROOT too, but their measure is
+            // owned by layout_dialog_root — capped to a fraction of the
+            // window and centered. Rescue-measuring them here offers the
+            // full window AT_MOST, and decor chains with a match-parent
+            // link inflate to fill it: churning apps (phyphox's perpetual
+            // invalidation) re-entered this branch every sweep and fought
+            // layout_dialog_root frame-for-frame, full-screening the
+            // dialog panel and pushing the button strip's content outside
+            // its own viewport. P_POPUP_OWNER_ACT is the dialog tag.
+            let is_dialog_root =
+                jdk::pseudo_get(self, r, jdk::view::P_POPUP_OWNER_ACT).is_some();
+            if !is_dialog_root
+                && matches!(jdk::pseudo_get(self, r, jdk::view::P_POPUP_ROOT), Some(V::Ref(o)) if o != 0)
             {
                 // Re-measure not only when unframed but whenever the
                 // popup itself requests layout: the first rescue pass
