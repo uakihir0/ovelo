@@ -6125,6 +6125,29 @@ pub(crate) fn call(
         {
             pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS).map(Some)
         }
+        "getSelectedItemId"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            // AOSP: getItemIdAtPosition(mSelectedPosition) — the adapter's
+            // getItemId when a valid selection exists, INVALID_ROW_ID (-1)
+            // otherwise. Adapters with stable ids drive re-selection state
+            // restoration through this exact value.
+            let pos = pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS)
+                .map(i32v)
+                .unwrap_or(-1);
+            let id = match pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER) {
+                Some(V::Ref(adapter)) if adapter != 0 && pos >= 0 => vm
+                    .call_virtual(adapter, "getItemId", &[V::I32(pos)])
+                    .ok()
+                    .flatten()
+                    .map(i64v)
+                    .unwrap_or(-1),
+                _ => -1,
+            };
+            Some(Some(V::I64(id)))
+        }
         "getItemAtPosition" | "getSelectedItem"
             if class.contains("AdapterView")
                 || class.contains("Spinner")

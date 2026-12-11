@@ -1,0 +1,24 @@
+com.rama.txori 143
+ro.ciubex.dscautorename 292
+atm.nasaimages 230
+net.seqular.network 105
+miccah.mpvremote 203
+com.xmission.trevin.android.todo 237
+com.github.muellerma.stopwatch 226
+eu.veldsoft.vitosha.poker.odds 221
+io.github.tjg1.nori 159
+me.hackerchick.raisetoanswer 0
+org.voidsink.anewjkuapp 587 wizard-unlocked
+eu.veldsoft.no.thanks 228
+nodomain.freeyourgadget.tpmsmonitor 226
+com.tomer.poke.notifier 633
+ooo.akito.webmon 105
+com.enjoyingfoss.om 225
+com.foxdebug.acode 107
+de.monocles.browser 438 wizard-unlocked
+com.callblocker 107
+com.imi.smartedge.sidebar.panel 2369
+org.equeim.tremotesf 105
+com.grmasa.soundtoggle 386
+com.absinthe.libchecker 0
+me.zakharenka.sudoku 1234 wizard-unlocked
