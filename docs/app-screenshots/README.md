@@ -785,3 +785,6 @@ bisected instead of rediscovered.
 | `com.smartfind.app` | 2026-12-11 | `4a5217499` | dense 1132 colors (assets/com.smartfind.app-wave276-4a5217499.png) |
 | `com.kolloware.hypezigapp` | 2026-12-11 | `4a5217499` | dense 942 colors (assets/com.kolloware.hypezigapp-wave276-4a5217499.png) |
 | `com.burhanrashid52.photoediting` | 2026-12-11 | `4a5217499` | REGRESSION SUSPECT: best 40025 -> 429 (assets/com.burhanrashid52.photoediting-wave276-4a5217499-regressed.png) |
+| `de.HS_Aalen.don` | 2026-12-11 | `fb4231be9` | dense 12305 colors (assets/de.HS_Aalen.don-wave277-fb4231be9.png) |
+| `org.strawberryforum.argentum` | 2026-12-11 | `fb4231be9` | dense 8710 colors (assets/org.strawberryforum.argentum-wave277-fb4231be9.png) |
+| `io.kuenzler.whatsappwebtogo` | 2026-12-11 | `fb4231be9` | dense 5331 colors (assets/io.kuenzler.whatsappwebtogo-wave277-fb4231be9.png) |
