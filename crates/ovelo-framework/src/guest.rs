@@ -800,10 +800,14 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         if tv.hint != hint {
             tv.set_hint(hint);
         }
-        if let Some(t) = &info.text {
-            if tv.text != *t {
-                tv.set_text(t.clone());
-            }
+        // Mirror semantics: the dex-side text is authoritative. When the
+        // ActionMenuItemView suppression yields None (icon present), the
+        // host text must CLEAR — skipping the write on None froze the
+        // pre-icon title into the widget forever (orgzly 'Searc' in the
+        // toolbar, cont.1463).
+        let t = info.text.clone().unwrap_or_default();
+        if tv.text != t {
+            tv.set_text(t);
         }
         if let Some(s) = info.text_size {
             if tv.text_size != s {
