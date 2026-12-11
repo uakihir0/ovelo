@@ -23000,3 +23000,26 @@ is correct for framework-type matches and inert otherwise.
   the overlap persists with the current binary, since 1628 landed after
   the original sweep notes.
 
+
+## cont.1653 — k9 census: COMPOSE TEXT INPUT validated end-to-end; deep navigation chain works in a modern androidx-compose app
+
+First compose-app census (com.fsck.k9 — real-world complex email
+client). Boot renders production-quality (vector logo, material3
+theming exact). Semantic navigation validates through a TWO-deep
+chain: tapview "Get started" → Add Account screen (animated logo
+transition completes), tapview "Add an email account" → account
+setup form (Sign-in/QR buttons, outlined field, Back/Next all
+correct). Typing decisive: tapview "Email address" focuses the
+compose text field and the full string lands — visual ground truth
+shows "census@probe.dev" with the Material outlined-label float
+state correct. Input path evidence: keydbg shows commitText firing
+on androidx.compose NullableInputConnection through
+AndroidComposeView dispatch — the compose input connection machinery
+is genuinely engaged. Important measurement caveat: the keydbg
+focused_edit scan reads View-system EditTexts only — it reports None
+under compose even when input works perfectly; visual or
+commitText-trace evidence is required for compose fields. Contrast
+with anki: k9 navigates fine because it uses single-activity
+compose navigation, not the fragment-result machinery anki dies on.
+Next unexplored: the Next button hits server-settings lookup —
+the NIO networking lane boundary.
