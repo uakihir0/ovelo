@@ -175,3 +175,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.hathibelagal.mykanji wave234: diff=0.560 ref_cov=0.140 cap_cov=0.374
 - com.cax.pmk.ext wave236: diff=0.309 ref_cov=0.448 cap_cov=0.493
 - com.noirgym.app wave236: diff=0.682 ref_cov=0.233 cap_cov=0.722
+- app.subster wave237: diff=0.181 ref_cov=0.165 cap_cov=0.404

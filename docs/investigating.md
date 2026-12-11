@@ -18381,3 +18381,15 @@ print_call のゲート(desc_is_a PrintStream/PrintWriter)を通らず write/new
 HTTP リクエスト連鎖で newLine スタブ 26→0 を検証(残りのクラッシュは androidx Navigation
 連鎖=レーン管轄)。ソケット/ファイルへの文字出力を行う全アプリに波及。
 cont.1496 (2026-12-12): pcinpact ghost-duplication CENSUSED — final treedbg tree shows TWO coexisting visible toolbars: h615 Landroid/widget/Toolbar (framework!) frame=(0,0,360,56) bg=0xff212121 AND h737 Landroidx/appcompat/widget/Toolbar same frame — and the title 'Next Actualités' exists twice (h2175 framework TextView at (12,5) inside the framework toolbar branch, h861 AppCompatTextView at (72,18) inside the appcompat toolbar). Both toolbars are legitimately parented in DIFFERENT subtrees of the final dex tree — so this is NOT a host-culling hole: the dex execution itself is building duplicate toolbar hierarchies. KEY ANOMALY: a plain android/widget/Toolbar should never exist in an appcompat app — the framework Toolbar is the tell. HYPOTHESIS: the app uses appcompat Toolbar via xml inflation; the framework Toolbar appears because the xml inflater or a theme/bride lane instantiates the base class INSTEAD of or IN ADDITION to the appcompat one — i.e. a constructor/inflation duplication (both the host-framework view AND the dex appcompat view get created and both inserted). The framework toolbar carries bg=0xff212121 and a framework TextView title — looks like a host-side inflation artifact. NEXT EXACT STEP: grep the inflation lane for android/widget/Toolbar creation sites (guest.rs/xml inflation) and check whether xml <Toolbar> tags or theme actionBarWidgetTheme instantiate framework Toolbar as a fallback when the appcompat class resolution fails — pcinpact's layout likely references androidx.appcompat.widget.Toolbar and if the dex class lookup misses, a framework fallback may be silently substituted while the dex ALSO inflates the real one. Also relevant to title-duplication evidence-bar item. Banked; pushed; 647+32 green.
+
+## cont.1400 — トランポリン型 startup アプリの exit 族(mundraub/seekprivacy/unifiednlp.trains, 調査中)
+
+未描画アプリの複数が「起動アクティビティが finish → 即 exit」で描画に至らない共通族。
+mundraub の解剖: StartupActivity.onResume は boolean フィールドが非ゼロなら finish する
+トランポリンで、起動判断は `AsyncTask.execute` に委譲される設計。startActivity/forResult の
+メソッドトレースは両方ゼロヒット(ただし METHDBG stdout フラッシュ罠の可能性あり)。
+仮説: (a) AsyncTask が ovelo で同期的に走り onResume 前にフラグが立つタイミング差、
+(b) startActivity のキューが exit チェックに反映されない(exitdbg は pending_activity を
+見ていない — ただし drain は exit チェックより先に走るため通常は吸収されるはず)。
+次の一手: AsyncTask.execute のスケジューリングセマンティクス(実機では onPostExecute は
+onResume 後のメインスレッド)と ovelo の実行タイミングの比較。

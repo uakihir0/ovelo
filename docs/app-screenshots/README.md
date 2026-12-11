@@ -652,3 +652,6 @@ bisected instead of rediscovered.
 | `com.noirgym.app` | 2026-12-11 | `179a94cdb` | dense 18660 colors (assets/com.noirgym.app-wave236-179a94cdb.png) |
 | `com.ashkanrafiee.libresmsbackup` | 2026-12-11 | `179a94cdb` | dense 2208 colors (assets/com.ashkanrafiee.libresmsbackup-wave236-179a94cdb.png) |
 | `com.cax.pmk.ext` | 2026-12-11 | `179a94cdb` | dense 1277 colors (assets/com.cax.pmk.ext-wave236-179a94cdb.png) |
+| `com.commit451.gitlab` | 2026-12-11 | `4e6b024a9` | dense 1607 colors (assets/com.commit451.gitlab-wave237-4e6b024a9.png) |
+| `dev.atajan.lingva_android` | 2026-12-11 | `4e6b024a9` | dense 1564 colors (assets/dev.atajan.lingva_android-wave237-4e6b024a9.png) |
+| `app.subster` | 2026-12-11 | `4e6b024a9` | dense 1561 colors (assets/app.subster-wave237-4e6b024a9.png) |
