@@ -784,26 +784,11 @@ impl Drawable for TextView {
         let single_line = self.single_line;
         let transformed = singleline_transformed(self.shown_text(), single_line);
         let shown = transformed.as_ref();
-        // AOSP compound-drawable contract: the text starts after the
-        // left compound icon plus the drawable padding — otherwise the
-        // icon blit and the first glyphs overlap (notes' action items
-        // rendered "Search" with the magnifier over the S).
-        let icon_w = if !dex_drew && !shown.is_empty() {
-            match &self.view.image {
-                Some((iw, ih, _)) if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 => {
-                    let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
-                    (*iw as f32 * fit) as i32 + 8
-                }
-                _ => 0,
-            }
-        } else {
-            0
-        };
         let compound_w = if self.checked.is_some() && !shown.is_empty() {
             36
         } else {
             0
-        } + icon_w;
+        };
         let avail = (s.w - self.view.padding.0 - self.view.padding.2 - compound_w).max(0);
         let owned;
         let shown = if single_line && self.ellipsize != 0 {
