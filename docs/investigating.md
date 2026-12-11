@@ -20616,3 +20616,13 @@ the alternation is timing-dependent and lives in the interactive pump —
 pinned by the evidence artifacts and the libra compat row; a unit test
 of the pump lane requires a VM harness that does not exist yet (noted
 as harness debt). compat.md updated. 664 green; pushed.
+
+## cont.1448 NetworkInterface.getInterfaceAddresses implemented
+
+28 hits/wave leaf closed: InterfaceAddress rows now carry the real inet
+address plus the HOST's own prefix length and broadcast resolved through
+libc getifaddrs (never invented; loopback fallback yields /8). macOS
+ifaddrs overlays broadcast onto ifa_dstaddr, valid only when IFF_BROADCAST
+is set — implemented accordingly. In-process unit test exercises the
+unsafe enumeration (667 tests passing). Apps in the kdeconnect/ftp/dlna
+local-discovery families unblock.
