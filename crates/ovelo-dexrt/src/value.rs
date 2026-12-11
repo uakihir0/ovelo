@@ -894,13 +894,27 @@ impl Heap {
         // StrBuf state via class_obj, so an Empty one is corruption or a raw
         // allocation site. Catch it at the central funnel with a backtrace.
         if std::env::var_os("OVELO_HOSTWATCH").is_some() {
-            if let Obj::Host { desc, state, .. } = &o {
-                if desc == "Ljava/lang/Class;" && matches!(state, crate::value::HostState::Empty) {
-                    eprintln!(
-                        "[hostwatch] EMPTY Class host alloc\n{}",
-                        std::backtrace::Backtrace::force_capture()
-                    );
+            let wd = match &o {
+                Obj::Host { desc, state, .. } => {
+                    if desc == "Ljava/lang/Class;" && matches!(state, crate::value::HostState::Empty) {
+                        Some("EMPTY-Class")
+                    } else if desc == "Lcom/sun/jna/ToNativeConverter;" {
+                        Some("host-IfConverter")
+                    } else {
+                        None
+                    }
                 }
+                // An INSTANCE typed as a bare interface is impossible in
+                // valid dex — catching its birth names the fabrication
+                // site directly (cont.5468 cascaded-stub hunt).
+                Obj::Instance { class_idx, .. } if *class_idx != u64::MAX => None,
+                _ => None,
+            };
+            if let Some(tag) = wd {
+                eprintln!(
+                    "[hostwatch] {tag} alloc\n{}",
+                    std::backtrace::Backtrace::force_capture()
+                );
             }
         }
         // Allocation-kind census (cont.200 decision input): what churns
