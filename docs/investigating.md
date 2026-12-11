@@ -19720,3 +19720,24 @@ intermediate styles). windowActionModeOverlay=true is the only non-default
 bit that did resolve — evidence partial resolution reaches the theme.
 Next step: diff this app's theme chain against a passing appcompat app's
 using styleprobe.
+
+## cont.1544 — RPN display measure: spec IN is healthy, collapse is downstream
+
+mcdbg speccomp (now covering TextView/ScrollView — filter extended and
+landed): the display TextView h33 inside ScrollView h32 receives
+ws=0x800000f8 (EXACTLY 248) — a perfectly healthy width spec — yet the
+final frame is (0,0,8,629). Conclusion: the 8px collapse is NOT in
+child_measure_spec nor in the parent chain; it happens either (a) inside
+the host TextView measure execution (spec ignored/misread — check the
+host measure implementation for TextView against EXACTLY specs), or (b)
+in the layout pass overwriting measured width. Note the spec itself is
+arguably wrong per AOSP (wrap_content under AT_MOST-248 should be
+AT_MOST-248 not EXACTLY-248 — verify the child_measure_spec table arm
+for (AT_MOST, wrap)) but even the EXACTLY variant would yield a 248-wide
+frame, so it cannot explain 8px. NEXT EXACT STEP: read the host TextView
+onMeasure lane (grep 'TextView' measure in view.rs) and check whether
+EXACTLY width specs are honored; add MEASDBG print of the measured
+output for h33-class views. Also unexplained: height 629 — fillViewport
+or a match_parent height override lane forcing viewport height — check
+the ScrollView fillViewport handling exists at all. Banked; 661 green;
+pushed; context critical.

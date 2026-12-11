@@ -16706,9 +16706,10 @@ fn measure_child(
     // Child dims/margins come from its LayoutParams; AOSP's
     // default LP is (WRAP, WRAP, 0 margins). `None` = field absent;
     // -2 can be a real WRAP_CONTENT, not a miss.
-    if crate::dbg_flag("OVELO_MCDBG") {
+    let mcdbg = crate::dbg_flag("OVELO_MCDBG");
+    if mcdbg {
         eprintln!(
-            "[mcdbg] measure_child parent={} child={} vis={:?} popup={}",
+            "[mcdbg] measure_child parent={} child={} vis={:?} popup={} pw={pw} ph={ph}",
             class_of(vm, V::Ref(parent)),
             class_of(vm, V::Ref(child)),
             pseudo_get(vm, child, P_VIS),
@@ -16886,7 +16887,7 @@ fn measure_child(
     if crate::dbg_flag("OVELO_MCDBG") {
         let cdc = class_of(vm, V::Ref(child));
         let pcd = class_of(vm, V::Ref(parent));
-        if cdc.contains("ConstraintLayout") || vm.extends_named(&cdc, "ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("LinearLayout") || cdc.contains("Credential") || cdc.contains("CardView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
+        if cdc.contains("ConstraintLayout") || vm.extends_named(&cdc, "ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("LinearLayout") || cdc.contains("Credential") || cdc.contains("CardView") || cdc.contains("TextView") || cdc.contains("ScrollView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
             eprintln!(
                 "[mcdbg] speccomp h{child} p= h{parent} child={cdc} pcls={pcd} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
             );
