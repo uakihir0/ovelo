@@ -199,3 +199,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.babytouchlock wave257: diff=0.614 ref_cov=0.167 cap_cov=0.465
 - de.beisteiners.spieleblock wave258: diff=0.401 ref_cov=0.382 cap_cov=0.362
 - io.simplelogin.android.fdroid wave258: diff=0.604 ref_cov=0.169 cap_cov=0.506
+- org.asafonov.weather wave260: diff=0.151 ref_cov=0.131 cap_cov=0.407
+- org.fossify.gallery wave260: diff=0.447 ref_cov=0.722 cap_cov=0.425
