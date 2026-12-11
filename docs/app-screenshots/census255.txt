@@ -1,0 +1,24 @@
+com.example.regis_cat 236
+com.maxistar.textpad 449 wizard-unlocked
+com.oasisfeng.island.fdroid 559 wizard-unlocked
+io.github.patrickric.connectfourstudio 2211
+live.fourthepeople.keeply 234
+io.github.cinocinorob.gruzzolo 17779
+org.fossify.calendar 759
+io.github.stardomains3.oxproxion 481
+ca.andries.portknocker 367
+es.ideotec.t16fling 267
+com.anysoftkeyboard.languagepack.belarusian 276
+com.beemdevelopment.aegis 1535
+com.ktprograms.ohmsnow 267
+io.github.acidefluorhydrique.geminiassist 46615
+com.tss.android 731
+com.pcinpact 545
+com.wbpxre150.unjumbleapp 283
+eu.roggstar.luigithehunter.dsaassistent 955
+org.sensorkraken 467
+org.ligi.survivalmanual 448
+com.iboalali.sysnotifsnooze 393
+dev.linwood.butterfly 211
+io.github.hathibelagal.eidetic 280
+com.vermont.possin 911
