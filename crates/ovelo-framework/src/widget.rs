@@ -1043,6 +1043,15 @@ impl Drawable for Button {
                 self.bg
             }
         });
+        if std::env::var_os("OVELO_BTNDRAW").is_some() {
+            static NBD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if NBD.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
+                eprintln!(
+                    "[btndraw] text={:?} viewbg={:?} face={:?}",
+                    self.tv.text, self.tv.view.background, face
+                );
+            }
+        }
         c.draw_round_rect(
             Rect::new(self.tv.view.left, self.tv.view.top, s.w, s.h),
             self.radius,

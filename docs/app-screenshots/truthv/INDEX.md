@@ -150,3 +150,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.kolloware.hypezigapp wave217: diff=0.429 ref_cov=0.342 cap_cov=0.384
 - com.uli.bokyfivavahana2 wave218: diff=0.286 ref_cov=0.513 cap_cov=0.611
 - starcom.snd wave219: diff=0.436 ref_cov=0.263 cap_cov=0.386
+- com.oriondev.moneywallet wave221: diff=0.298 ref_cov=0.521 cap_cov=0.518
+- io.github.patrickric.connectfourstudio wave221: diff=0.414 ref_cov=0.557 cap_cov=0.819

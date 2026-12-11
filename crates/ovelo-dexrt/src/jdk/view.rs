@@ -4939,6 +4939,8 @@ const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
+/// Window feature bitmask recorded by requestFeature (AOSP mFeatures).
+const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -8178,6 +8180,13 @@ pub(crate) fn call(
                         return Ok(Some(Some(V::Ref(0))));
                     };
                     pseudo_set(vm, this, P_HOLDER_SURFACE, V::Ref(h));
+                    // Carry the owner-view linkage onto the Surface itself:
+                    // lockHardwareCanvas/lockCanvas invoked directly on the
+                    // Surface (AOSP allows both receiver types) sizes its
+                    // canvas bitmap from the same owner.
+                    if let Some(t) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                        pseudo_set(vm, h, crate::jdk::P_TARGET, t);
+                    }
                     h
                 }
             };
@@ -8223,7 +8232,10 @@ pub(crate) fn call(
         | "unlockCanvasAndPost"
         | "setKeepScreenOn"
             if class.contains("SurfaceHolder")
-                || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
+                || desc_is_a(class, "Landroid/view/SurfaceHolder;")
+                || ((name == "lockCanvas" || name == "lockHardwareCanvas" || name == "unlockCanvasAndPost")
+                    && (class == "Landroid/view/Surface;"
+                        || desc_is_a(class, "Landroid/view/Surface;"))) =>
         {
             if name.starts_with("lock") {
                 let owner = match pseudo_get(vm, this, crate::jdk::P_TARGET) {
@@ -11803,9 +11815,24 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_THUMB, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
-        "getThumb" => Some(Some(
-            pseudo_get(vm, this, P_THUMB).unwrap_or(V::Ref(0)),
-        )),
+        "getThumb" => {
+            // AOSP SeekBar inflates the thumb from the default style —
+            // real devices never answer null after inflation, and apps
+            // tint it unconditionally (`getThumb().setColorFilter(...)`:
+            // virtualsoftkeys wave221). Materialize a plain host drawable
+            // when nothing explicit was set; explicit setThumb(null) is
+            // honored as null by AOSP too, so only the never-set case
+            // mints.
+            let v = match pseudo_get(vm, this, P_THUMB) {
+                Some(v) => v,
+                None => {
+                    let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+                    pseudo_set(vm, this, P_THUMB, d);
+                    d
+                }
+            };
+            Some(Some(v))
+        }
         "setThumbOffset" => {
             pseudo_set(
                 vm,
@@ -12327,7 +12354,39 @@ pub(crate) fn call(
         | "setBlurBehindRadius"
         | "setHideOverlayWindows"
         | "setDecorFitsSystemWindows" => Some(None),
-        "isFloating" | "isActive" | "hasFeature" => Some(Some(V::I32(0))),
+        // AOSP Window feature flags: requestFeature must precede
+        // setContentView and is a pure bitmask record — hasFeature /
+        // getFeatures read it back. FEATURE_NO_TITLE (5) and the action-bar
+        // family gate decor inflation in real Android; apps branch on the
+        // roundtrip when adapting their own chrome.
+        "requestFeature" => {
+            if let (Some(V::Ref(this)), Some(fid)) = (args.first().copied(), args.get(1).copied().map(i32v)) {
+                if (0..64).contains(&fid) {
+                    let cur = pseudo_get(vm, this, P_WINDOW_FEATURES).map(i32v).unwrap_or(0);
+                    pseudo_set(vm, this, P_WINDOW_FEATURES, V::I32(cur | 1i32.wrapping_shl(fid as u32)));
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
+        "hasFeature" => {
+            let fid = args.get(1).copied().map(i32v).unwrap_or(0);
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            let mask = match this {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, P_WINDOW_FEATURES).map(i32v).unwrap_or(0),
+                _ => 0,
+            };
+            let has = (0..64).contains(&fid) && (mask & 1i32.wrapping_shl(fid as u32)) != 0;
+            Some(Some(V::I32(has as i32)))
+        }
+        "getFeatures" => {
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            let mask = match this {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, P_WINDOW_FEATURES).map(i32v).unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(mask)))
+        }
+        "isFloating" | "isActive" => Some(Some(V::I32(0))),
         // WindowMetrics carries a Rect of the display bounds — androidx
         // (WindowInsetsAnimationCompat$Impl30's <clinit>, BottomSheet)
         // reads it for inset math. Both forms reflect the runtime window;

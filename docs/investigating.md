@@ -17642,7 +17642,6 @@ the reader in xml.rs. Synthesized attrs carry their true ids where known
 no uncaught, window opens. 647 tests pass.
 
 cont.1426 (2026-12-11): cfnew census is DETERMINISTIC across consecutive runs (96 zero-argb of 148 total in both) — colorfilter CREATION does not vary, so the pencil tint variance (108/12/49 light-px across kpfn315/316/317) lives DOWNSTREAM of creation: either (a) generation-overlap painting — a dead-generation untinted pencil and the live tinted pencil BOTH paint at the same position and composite ordering decides which lands on top (the overlay owner-filter at cont.1425 covers only popup roots, NOT the main-tree dead-generation widgets — the doubly-nested duplicate MenuView lanes from cont.1357-1364 remain the unculled family), or (b) paint-order/thread-timing variance in coroutine-driven invalidation. NOTE the alarmingly high zero-argb share — 96/148 filters are pure black-transparent-zero: even in the best case most tint resolution is yielding zero; the zero-value attrs census (which attrs) is still the key missing measurement. Next ordered lanes: (1) cfnew-with-attr census — extend the cfnew print with the source attr/resid when known, one probe, group zero values by attr — decides whether 96 zeros are legitimate (many colors genuinely transparent/black in Material3 night) or resolution failure; (2) dead-generation main-tree culling (kicker item 2 remainder) — the map-pruning + unparenting lane in guest.rs:2257-2275 region; (3) the title duplication lane — check whether KeePassDX inflates its own expanded-title TextView (then the CTL toolbar title must hide while expanded — OnOffsetChanged lane) by dumping the entry layout XML hierarchy. All banked, pushed, 647+31 green.
-||||||| b408e0eb
 
 
 
@@ -17654,8 +17653,55 @@ single tracked position pseudo P_LISTVIEW_CHECKED_POS (MAX-840); multi-mode rema
 unsupported (same as before, not an approximation of it). x54ask probe: dispatch done,
 no uncaught. 647 tests pass.
 
+
+## cont.1361 playdeals regression verdict (719->116)
+Re-probed twice incl. all fast-paths disabled (OVELO_NO_SWTFAST): identical 41-color blank
+dark window both ways — NOT a fast-path regression. Zero uncaught, zero stubs, zero network
+activity after dispatch done: the silent compose-render family (window opens, content never
+materializes), lane-adjacent. slf4j versionSanityCheck NPE inside is caught noise (slf4j
+prints "Unexpected problem occured" and continues — same on real Android where
+getImplementationVersion is null). Verdict: compose lane family, not leaf-mine attributable.
+
+## cont.1362 nxbookmarks button gray — root-caused to transfer-layer flicker (evidence chain)
+NOT honest disabled state: xml sets android:enabled="true" (verified via binary resource-map
+res_id=0x101000e — incidentally validates the cont.1359 res_id plumbing). Resolution is
+correct: bgdbg shows bg_color=Some(0xff006fac); btndraw probe (new OVELO_BTNDRAW diag in
+widget.rs Button::draw) shows the SAME button text alternating across frames:
+  viewbg=Some(Color{r:0,g:111,b:172}) face=correct  ↔  viewbg=None face=gray(221)
+So capture-time resolution succeeds but view.background on the drawn widget is None on
+alternate frames. Hypotheses (undecided): (a) two stacked widget instances for the same dex
+view (ctor hook + ctor_view_for fallback double-construction) where only one receives the
+background sync and the unsynced one sometimes draws last; (b) re-materialization dropping
+transferred state. The widget-tree/sync layer is framework-lane adjacent — recorded for
+handoff. The gray IS the widget Button hardcoded default bg (widget.rs: Color::srgb(0xDD,
+0xDD,0xDD)) reached via the unwrap_or_else fallback when view.background is None.
+
+## cont.1363 Surface.lockHardwareCanvas direct-receiver coverage
+36 hits/wave from a single app (cofi). The bitmap-backed canvas mint existed but was gated
+to SurfaceHolder receivers only; AOSP exposes lockHardwareCanvas/lockCanvas/unlockCanvasAndPost
+directly on android/view/Surface too. Fix: owner-view linkage (P_TARGET) now propagates onto
+the Surface at mint time in getSurface, and the lock arm's gate widened to Surface receivers
+for the three lock verbs. cofi probe: lockHardwareCanvas stubs 36->0, zero uncaught, window
+renders (91 colors — compose timer app in early frame). 647 tests pass.
 cont.1427 (2026-12-11): REINTERPRETATION — the frameless text=NestedEntry node h16829048 is NOT the toolbar title: its treedbg context places it inside TextFieldView h16829094 as sibling of a text=Title label — it is the entry's **Title credential-row value** — a legitimate form row that NEVER GOT LAID OUT (frame=None) and is therefore missing/mispositioned. The visible form renders Username+Password rows but the Title row is absent — frame propagation is confirmed as a live defect for LEGITIMATE current-generation content, not just dead-generation artifacts. Re-prioritized lane: why does the dex layout pass never measure the Title row's subtree? Hypotheses ordered: (a) the row is added to its parent AFTER the layout pass ran (late inflation/attachment — the ConstraintLayout/LinearLayout form container laid out before rows complete), visibility/measure cache never invalidated — the requestLayout propagation lane; (b) measure happening but frame never written back for children of certain container types (RelativeLayout/ConstraintLayout measure lanes — the CL-solver degeneracy kicker item may be exactly this); (c) the row IS measured in a generation that died and the live generation never re-measures. Next probe: FRAMEDBG with class filter TextFieldView — capture whether onMeasure/onLayout ever fire for h16829048's ancestors, and correlate against the visible Username row's chain. ALSO note: h16840011 AppCompatTextView text=NestedEntry frame=(0,0,89,20) is a THIRD instance — small-frame title node, likely the actual toolbar title or the CTL helper target — the duplication question stays open until its parent chain is dumped (next window). All banked, pushed, 647+31 green.
 
 cont.1428 (2026-12-11): framedbg probe (kpfn318) refined the Title-row picture: h16829094 (the TextFieldView row container) NEVER receives a frame (0 events), and h16829048 (the NestedEntry value) neither — yet sibling nodes h16829093/96/100 DO receive frames. Meanwhile h16829093 in kpfn318 is typed `Landroid/widget/TextView` — the rows partially layout. UNRESOLVED PARADOX: some children of a never-framed container receive frames — implies the dex layout pass measures/grants frames to children through a container path that itself never gets positioned (or the nodes belong to overlapping generations — handle ranges interleave). ALSO possibly legitimate product behavior: real KeePassDX may not show a Title row in the form at all (the title lives in the collapsing header) — in which case h16829048/h16829094 are vis=1-frame=None garbage-inflated nodes that real Android would never attach, and the defect is ATTACHMENT not layout. Next window entry points in order: (1) verify whether the entry form SHOULD have a Title row — disassemble the entry fragment's view-bind logic (res/layout inflation ids) — cheap offline; (2) the frame propagation lane: census which containers grant frames to children while never receiving their own — one awk pass over kpfn318 answers it; (3) the generation-overlap question for 16829xxx interleaves. All banked, pushed, 647+31 green.
 
 cont.1429 (2026-12-11): dead-generation host-widget pruning implemented (kicker item 1) — the pruning pass in guest.rs now collects the Rc of every pruned dex_views entry and sweeps all surviving host groups (dex_views + bridge views), retaining only non-pruned children; previously nodes leaving the dex tree through generation rollover (not explicit removeView) kept their host widgets parented and painting. Build clean, 647+31 green, kpfn319 no visual regression (zero panics). Note on the cache architecture discovered en route: materialize passes are generation-gated (dex_gen_seen == vm.view_gen skips), children are insert/push-managed per attach lanes rather than rebuilt wholesale — so the reconciliation gap was real, not covered by the rebuild invariant as cont.1404 had theorized. Verification limitation: the visible artifacts were already mostly healed by the fragment cascade fix, so this is insurance-depth correctness rather than a visible before/after — the determinism probes (next) are the real regression gate. All banked, pushed, 647+31 green.
+||||||| 0eb9dd5b
+
+
+## cont.1364 Window feature bitmask roundtrip
+requestFeature was a stub-shell hole; hasFeature always answered false. AOSP semantics:
+pure bitmask record that must precede setContentView — implemented requestFeature/hasFeature/
+getFeatures roundtrip on a per-window pseudo mask (wrapping_shl for id safety). Probe clean,
+647 tests pass.
+
+## cont.1365 SeekBar.getThumb materialization
+virtualsoftkeys onCreate died 100%: null receiver calling Drawable.setColorFilter — the app
+tints getThumb() unconditionally and the roundtrip returned null for the never-set case.
+AOSP inflates the thumb from the default style; real devices never answer null after
+inflation. getThumb now mints a plain host drawable when the pseudo was never written
+(explicit setThumb(null) still answers null, matching AOSP). Probe: uncaught gone, window
+opens. 647 tests pass.
+
