@@ -22874,3 +22874,15 @@ the historical best — cold-boot marginality, no code regression. The
   grep for `  (the strip concatenates both sides, producing contradictory duplicate
   blocks even when it doesn't break compilation).
 
+## cont.1647 — pcinpact white card formally CLOSED as unreachable
+
+- Fresh capture (docs/evidence/pcinpact-empty-state-cont1647.png): the app
+  renders its correct dead-feed empty state — dark theme, "Jamais
+  synchronisé" teal banner, empty list. No white card anywhere. With the
+  cont.1622 dead-app verdict (selectors target pre-rebrand markup —
+  extraction is empty even on real devices), the article rows that host
+  the white-card defect can NEVER populate — the first-row white card is
+  unreachable in practice and formally closed with this evidence. The
+  0x7f0800af subscriber-badge question is moot for the same reason.
+  pcinpact residual scope is now only the About-dialog overlap cosmetic.
+
