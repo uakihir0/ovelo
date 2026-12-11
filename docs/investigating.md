@@ -17730,6 +17730,36 @@ painting — does the mirror paint 0xDD anywhere for text widgets;
 (3) ink resolution — which theme step yields 0xEEEEEE for button text
 (textColorPrimary of a dark theme?) — if the app theme is dark overall,
 the correct fix is the pad surface, not the ink.
+
+## cont.5502 — ink is CORRECT app behavior; the defect is the pad surface entirely
+
+Unblinded tcolordbg census (obfuscation had defeated the Button filter —
+the views are androidx/appcompat/widget/f):
+- h632 (digit button): P_TCOLOR direct = -1118482 = 0xFFEEEEEE — the ink
+  color is set PROGRAMMATICALLY via setTextColor, not theme fallback!
+  simplemobiletools' runtime theming engine executes and chooses light
+  ink — the same code on a real device in the same environment would
+  produce the same value. The ink was never wrong.
+- containers (ViewGroup h373, FrameLayout h374, ActionBarOverlayLayout)
+  all resolve 0xEEEEEE through the fallback chain — consistent with a
+  DARK theme contract app-wide
+- h373 carries programmatic P_BGCOLOR 0xff424242 — the app paints its
+  own dark surfaces programmatically
+CONCLUSION: the defect is exclusively the light 221 pad surface — either
+(a) a container the app paints dark fails to paint in ovelo, or
+(b) the hardcoded host chrome/window surface bleeds where the app's
+dark surface should be, or (c) uiMode forwarding makes the app pick
+dark theme while host surfaces stay light — with (a)/(b) the prime
+suspects. simplemobiletools themes are auto light/dark — check what
+uiMode ovelo reports to the app.
+NEXT concrete steps:
+1. frame census: does h373 (dark) span only the display zone? find the
+   pad container sibling and whether a programmatic setBackgroundColor
+   was ever called on it (probe the setBackgroundColor arm)
+2. audit what the host paints 221 with: the root window bg is white —
+   221 must come from somewhere specific — grep host widget/chrome
+   defaults for 0xDD and audit the mirror fallback faces
+3. uiMode/night-mode forwarding check — Configuration uiMode resolution
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on

@@ -3227,7 +3227,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             };
         }
     }
-    if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("Button") && pseudo_get(vm, h, P_TCOLOR).is_some() {
+    if crate::dbg_flag("OVELO_TCOLORDBG") && pseudo_get(vm, h, P_TCOLOR).is_some() {
         static NP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         if NP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
             eprintln!(
@@ -3266,7 +3266,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 // the Material-era fallback.
                 .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
                 .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
-            if crate::dbg_flag("OVELO_TCOLORDBG") && desc.contains("Button") {
+            if crate::dbg_flag("OVELO_TCOLORDBG") {
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
                     let xml = attr_find(vm, h, "textColor").map(|v| format!("{v:?}")).unwrap_or("-".into());
