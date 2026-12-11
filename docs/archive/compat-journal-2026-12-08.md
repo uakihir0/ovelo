@@ -21988,3 +21988,39 @@ fact healthy. The suite was restarted with the inet_addr_of fix
 included. Lesson: check wall-clock deltas against the actual current
 time before declaring a hang, and check what the gate script actually
 does before treating missing log lines as evidence.
+
+## cont.900 — XML parse machinery exonerated; DatagramPacket address-capture defect found and fixed (2026-12-11)
+
+The autodiscovery investigation continued past cont.898 with the
+spinner never completing. Methodical isolation:
+
+1. **XML parse fully works.** RAFDBG next() tracing shows the entire
+   thunderbird autoconfig document walking cleanly — clientConfig →
+   emailProvider → domain/text/end through EndDocument (216 events) —
+   zero exceptions. A unit regression test with the real gmail.com
+   autoconfig shape (comments, nested servers) passes. K-9's parse
+   loop contract (readElement using getEventType/getDepth/getName)
+   is satisfied by the host implementations.
+2. **UDP DNS was broken by a defect PAIR.** cont.897 typed numeric
+   literals as Inet4Address/Inet6Address — correct for minidns's
+   instanceof clinit — but the DatagramPacket constructor captured
+   the packet address with a `contains("InetAddress")` substring
+   check, and the digit in "Inet4Address" breaks that substring —
+   P_DP_ADDR stayed unset, sends fell into the connected-send branch
+   and died with os error 39, no query ever hit the wire. Fixed:
+   capture accepts all three descriptors; the port scan handles both
+   addressed constructor shapes.
+3. **Post-fix evidence**: `send_to 8.8.8.8:53 len=37 sent=37` then
+   `recv data n=12 from=8.8.8.8:53` — real UDP DNS round trip. The
+   12-byte response is the classical truncation signal (header only);
+   minidns correctly escalates to TCP, where the query EOFs — the
+   TCP DNS framing/write path is the next network leaf.
+4. **CPU 100% is NOT diagnostic.** The spinning progress indicator is
+   a live compose animation; on the interpreter its frames cost
+   everything. Livelock hypotheses must be proven logically, not
+   from CPU usage.
+
+Open: the discovery spinner persists minutes after parse completion —
+either the MX-lookup retry chain genuinely takes that long in
+interpreter time (bounded-but-glacial) or the orchestration never
+completes. Under observation.

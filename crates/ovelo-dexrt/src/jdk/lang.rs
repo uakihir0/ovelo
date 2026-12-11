@@ -4834,10 +4834,20 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // Missing field → NoSuchFieldException: reflective probes
             // (kotlinx.serialization's Companion/INSTANCE lookup) branch
             // on the throw, not on null. Host classes (`sun.misc.Unsafe`)
-            // have no dex field table — always mirror them.
-            if !fname.is_empty()
-                && vm.is_dex_class(&owner)
-                && vm.field_index_of(&owner, &fname).is_none()
+            // have no dex field table — always mirror them. Primitive and
+            // array class mirrors have NO fields at all: `is_dex_class` is
+            // false for them, so without the explicit arm every probe
+            // mirrored a phantom Field whose `get` then fabricated an
+            // opaque placeholder — JNA's lookupField(TYPE_MAPPER) on
+            // `long.class` poisoned the whole Structure layout chain this
+            // way (cont.5478).
+            let fieldless_mirror = owner.len() == 1
+                && matches!(owner.as_bytes()[0], b'B' | b'C' | b'D' | b'F' | b'I' | b'J' | b'S' | b'Z' | b'V')
+                || owner.starts_with('[');
+            if fieldless_mirror
+                || (!fname.is_empty()
+                    && vm.is_dex_class(&owner)
+                    && vm.field_index_of(&owner, &fname).is_none())
             {
                 if crate::dbg_flag("OVELO_REFDBG") {
                     eprintln!("[refdbg] NoSuchField {owner}.{fname}");
@@ -8019,7 +8029,7 @@ mod parse_strictness_tests {
 #[cfg(test)]
 mod reference_queue_tests {
     use super::*;
-    use ovelo_dex::testdex::{build, C};
+    use ovelo_dex::testdex::{build, C, M};
     use ovelo_dex::DexFile;
 
     // Reference.enqueue was constant-0 — explicit enqueues never
@@ -9344,7 +9354,7 @@ mod type_variable_tests {
 #[cfg(test)]
 mod unicode_block_tests {
     use super::*;
-    use ovelo_dex::testdex::{build, C};
+    use ovelo_dex::testdex::{build, C, M};
     use ovelo_dex::DexFile;
 
     fn vm() -> crate::Vm {
@@ -9355,7 +9365,18 @@ mod unicode_block_tests {
             ifaces: &[],
             sfields: &[],
             ifields: &[],
-            methods: vec![],
+            methods: vec![M {
+                name: "primCarrier",
+                lits: &[],
+                ret: "J",
+                params: &["[I"],
+                is_virtual: false,
+                regs: 0,
+                ins: 0,
+                outs: 0,
+                insns: vec![],
+                tries: vec![],
+            }],
         }]);
         crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap()
     }
@@ -9396,6 +9417,42 @@ mod unicode_block_tests {
             matches!((got, want), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b),
             "Greek and Coptic must use Java's historical GREEK constant"
         );
+    }
+
+    // Translator/JNA root cause (cont.5478): primitive and array class
+    // mirrors have no fields at all — `long.class.getField("TYPE_MAPPER")`
+    // must throw NoSuchFieldException, or JNA's lookupField probe pattern
+    // reads a fabricated phantom value instead of taking its catch path.
+    #[test]
+    fn primitive_class_mirror_getfield_throws_no_such_field() {
+        let mut vm = vm();
+        let tidx = vm.type_index_of("J").expect("primitive long type resolves");
+        let mirror = vm.class_mirror(tidx);
+        let fname = crate::jdk::jstr(&mut vm, "TYPE_MAPPER");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getField",
+            "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;",
+            &[V::Ref(mirror), fname],
+        );
+        assert!(r.is_err(), "primitive mirrors must throw NoSuchFieldException");
+    }
+
+    #[test]
+    fn array_class_mirror_getfield_throws_no_such_field() {
+        let mut vm = vm();
+        let tidx = vm.type_index_of("[I").expect("int array type resolves");
+        let mirror = vm.class_mirror(tidx);
+        let fname = crate::jdk::jstr(&mut vm, "TYPE_MAPPER");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getField",
+            "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;",
+            &[V::Ref(mirror), fname],
+        );
+        assert!(r.is_err(), "array mirrors must throw NoSuchFieldException");
     }
 
     #[test]
