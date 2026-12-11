@@ -1,0 +1,24 @@
+org.secuso.privacyfriendlysketching 643
+com.powerje.nyan 239
+app.hexodus.ios 753 wizard-unlocked
+uk.ac.swansea.eduroamcat 565
+com.jim.sharetocomputer 378
+com.commit451.gitlab 1607
+com.chesire.nekome 1251
+com.autismprime.animationmaker 265
+dev.atajan.lingva_android 1564
+fr.ac_versailles.dane.xiaexpress 598
+org.eagsoftware.laundrynotes 479 wizard-unlocked
+v4lpt.vpt.f006.yxn 845
+com.vauth.salty 234
+de.micmun.android.deufeitage 293 wizard-unlocked
+com.gitlab.cyberghost13337.socialthreadmarkdown 241
+team.swing.pendulums 215
+com.mschlauch.comfortreader 295
+com.github.muellerma.mute_reminder 751
+org.fossify.filemanager 585
+app.subster 1561
+com.androidscreentuner.extreme 267
+com.arduia.expense 211 wizard-unlocked
+com.greenaddress.abcore 412
+com.decred.decredaddressscanner 411 wizard-unlocked
