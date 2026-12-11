@@ -20907,3 +20907,21 @@ view whose dbgh == target — one run decides all three. Banked; 667
 green; pushed; context exhausted — this thread has falsified five
 successive hypotheses with dedicated probes and is one probe from the
 end.
+
+## cont.1451 never-rendered list is partially slow-boot, not broken
+
+org.purple.smoke (485 rotations, top of the never-rendered list) renders
+a complete Settings screen (actionbar, crypto rows, password fields)
+when given ~35-45s — the census 15s/20s probe window simply expires
+before slow-boot apps finish starting. jedentageinset and dpcopycat
+dispatch clean as well. The never-rendered residual is now mostly (a)
+lane rendering territory, (b) interpreter-performance slow-boot family,
+or (c) excluded chains (sensorkraken = NavController). Census windows
+cannot see slow-boot renders — the conversion count is understated.
+
+## cont.1452 timetracker refinement — wrong-TYPE not missing
+
+Full ButterKnife message: view web_view exists but "was of the wrong
+type" (ClassCastException) — inflation mints a non-WebView-typed object
+for the WebView tag. Inflation-depth / lane territory, not a missing
+view.
