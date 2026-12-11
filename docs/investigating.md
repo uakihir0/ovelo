@@ -22058,3 +22058,17 @@ packed-switch multi-role listener pattern means several superficially
   app (the keypad renders and the calculator is usable); consider parking
   and working pcinpact sync population / libra FAB circle shape first.
 
+## cont.1619 — pcinpact sync probe: no stub/throw smoking gun
+
+- STUBDBG+TRACE_THROW probe: zero stubdbg lines (no unimplemented framework
+  surface fires), throws are all benign-optional (BouncyCastle, kotlin
+  reflect, appcompat locales, emoji2 loader). The parse/store/loader failure
+  leaves no exception trace — suspect SILENT wrong-value returns (a stub
+  that returns 0/null instead of throwing) in the XML pull parse lane or the
+  Room/loader lane. NEXT: the app is an RSS reader — check offline whether
+  it uses org.xmlpull/android.util.Xml or a bundled library (kotlinx/kxml);
+  grep the dex for XmlPullParser usage, then trace that lane with METHDBG
+  filtered to the parser class. ALSO verify the response BODY actually
+  reaches the dex (not just the fetch bytes) — the byte-identical proof was
+  at the curl level, not the in-dex delivery level.
+
