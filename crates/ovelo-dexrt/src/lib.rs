@@ -10012,7 +10012,11 @@ impl Vm {
                         if matches!(nm.as_str(), "attachController" | "attachHost" | "attach" | "noteStateNotSaved") {
                             let cls = d.type_descriptor(mid.class_idx as u32).unwrap_or_else(|_| "?".into());
                             if cls.contains("ragment") {
-                                eprintln!("[fragdbg] invoke {cls}.{nm}");
+                                let recv = match args.first() {
+                                    Some(V::Ref(h)) => format!("h{h}"),
+                                    _ => "-".into(),
+                                };
+                                eprintln!("[fragdbg] invoke {cls}.{nm} recv={recv}");
                             }
                         }
                     }
