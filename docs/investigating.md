@@ -21027,3 +21027,23 @@ wrap/match_text view inside a scroll container whose content syncs
 late hit the same freeze. Regression coverage: frametrace evidence
 banked; unit-test harness for the pump still absent (harness debt
 noted in cont.1567). 667 green; pushed.
+
+## cont.1583 — post-fix triage: height dimension of the same class is the next RPN item
+
+Post-fix capture analysis: keypad rows now render in a correct grid
+(7/8/9, 4/5/6, 1/2/3, 0 — the cont.1524 button-bg seed visible) but the
+DISPLAY renders mid-screen below the keypad — inverted vertical
+arrangement. The republished frames show width converged (40) but
+heights of 388/480 — far beyond the 23px desired line height — the
+height dimension of the same measure/publish family: the AT_MOST-fill
+in the base measure resolves height to the spec (huge scroll-content
+spec), and/or the match_parent-weight chain in the vertical column.
+NEXT: same probe pattern as the width thread but reading the height
+spec chain — mcdbg speccomp already prints ph — check which spec the
+final pass applies and whether the dex layout or host publish owns the
+height. Cross-check: on real Android the display tops the column and
+the keypad fills below; here the column order appears inverted which
+may alternatively be a LinearLayout weight/direction lane issue.
+pcinpact regression smoke after the publish-lane changes: clean (dark
+theme, toolbar, sync bar intact). Banked; 667 green; pushed; context
+exhausted.
