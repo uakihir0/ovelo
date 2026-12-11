@@ -22584,10 +22584,16 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
             return;
         }
         let desc = class_of(vm, V::Ref(h));
-        let clickableish = desc.contains("Button")
+        // Editable fields are tap targets even without a click listener —
+        // focusing them is the point of tapping them — and their visible
+        // label while empty is the HINT, not the text (cont.1591: the
+        // fossify event form's title field was untargetable for both
+        // reasons).
+        let interactive = desc.contains("Button")
+            || is_edit_text(vm, h)
             || pseudo_get(vm, h, P_LISTENER).is_some()
             || pseudo_get(vm, h, P_CLICKABLE).map(i32v) == Some(1);
-        if clickableish {
+        if interactive {
             let txt = pseudo_get(vm, h, P_TEXT)
                 .or_else(|| pseudo_get(vm, h, P_TEXT_DISPLAY))
                 .or_else(|| attr_find(vm, h, "text"))
@@ -22595,6 +22601,13 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
                 .unwrap_or_default();
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
                 out.push(h);
+            }
+            if is_edit_text(vm, h) {
+                if let Some(hint) = raw_view_hint(vm, h) {
+                    if !hint.is_empty() && hint.to_ascii_lowercase().contains(needle) {
+                        out.push(h);
+                    }
+                }
             }
             // Icon-only buttons (FABs, toolbar actions) carry their label
             // in contentDescription — the probe harness otherwise cannot
@@ -22672,13 +22685,17 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
     let mut best: Option<(u32, (i32, i32))> = None;
     for m in matches.iter().copied() {
         let c = center_of(vm, m);
-        let onscreen = c.0 >= 0 && c.0 < 360 && c.1 >= 0 && c.1 < 640;
+        // On-screen band uses the live logical window — the hardcoded
+        // 640 predates the 780-tall geometry and deprioritized every
+        // bottom-band target (FAB centers sit at y~736), letting scrap
+        // duplicates win the match (cont.1591).
+        let (ww, wh) = vm.window_size;
+        let in_band = |c: (i32, i32)| c.0 >= 0 && c.0 < ww && c.1 >= 0 && c.1 < wh;
+        let onscreen = in_band(c);
         let better = match best {
             None => true,
             Some((_, bc)) => {
-                (onscreen && !(bc.0 >= 0 && bc.0 < 360 && bc.1 >= 0 && bc.1 < 640))
-                    || (onscreen == (bc.0 >= 0 && bc.0 < 360 && bc.1 >= 0 && bc.1 < 640)
-                        && c.1 < bc.1)
+                (onscreen && !in_band(bc)) || (onscreen == in_band(bc) && c.1 < bc.1)
             }
         };
         if better {
@@ -22721,6 +22738,7 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
         }
         let desc = class_of(vm, V::Ref(h));
         let clickableish = desc.contains("Button")
+            || is_edit_text(vm, h)
             || pseudo_get(vm, h, P_LISTENER).is_some()
             || pseudo_get(vm, h, P_CLICKABLE).map(i32v) == Some(1);
         if clickableish {
@@ -22733,6 +22751,14 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
                 out.push(h);
                 matched = true;
+            }
+            if !matched && is_edit_text(vm, h) {
+                if let Some(hint) = raw_view_hint(vm, h) {
+                    if !hint.is_empty() && hint.to_ascii_lowercase().contains(needle) {
+                        out.push(h);
+                        matched = true;
+                    }
+                }
             }
             // Icon-only buttons (FABs, toolbar actions) carry their label
             // in contentDescription — the probe harness otherwise cannot
