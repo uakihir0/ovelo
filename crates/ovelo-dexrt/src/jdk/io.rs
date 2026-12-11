@@ -15045,6 +15045,46 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "isLoopbackAddress" => Some(Some(V::I32(1))),
         "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
         "getByName" | "getByAddress" => {
+            // getByAddress takes a byte[]: 4 bytes is an Inet4Address, 16 an
+            // Inet6Address — real Java semantics, and minidns's DnsRootServer
+            // check-casts the result to Inet4Address, so the versioned typing
+            // is load-bearing (the MX-lookup ClassCastException cascade,
+            // cont.902). Storing the dotted-quad as the hostname string makes
+            // every downstream consumer (connect, send, inet_addr_of) work
+            // through the existing literal-parsing path.
+            if name == "getByAddress" {
+                if let Some(&V::Ref(bh)) = args.get(1) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                        let bytes: Vec<u8> = data
+                            .iter()
+                            .filter_map(|v| match v {
+                                V::I32(b) => Some(*b as i8 as u8),
+                                _ => None,
+                            })
+                            .collect();
+                        if bytes.len() == 4 {
+                            let dotted = format!("{}.{}.{}.{}", bytes[0], bytes[1], bytes[2], bytes[3]);
+                            return Some(Some(host(
+                                vm,
+                                "Ljava/net/Inet4Address;",
+                                HostState::StrBuf(dotted),
+                            )));
+                        }
+                        if bytes.len() == 16 {
+                            let mut groups = [0u16; 8];
+                            for i in 0..8 {
+                                groups[i] = ((bytes[i * 2] as u16) << 8) | bytes[i * 2 + 1] as u16;
+                            }
+                            let v6 = std::net::Ipv6Addr::from(groups);
+                            return Some(Some(host(
+                                vm,
+                                "Ljava/net/Inet6Address;",
+                                HostState::StrBuf(v6.to_string()),
+                            )));
+                        }
+                    }
+                }
+            }
             let host_name_s = args
                 .first()
                 .copied()
@@ -15716,7 +15756,15 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                         .map(|ip| std::net::SocketAddr::new(ip, port as u16));
                     let st = s.borrow();
                     if let Some(sock) = st.sock.as_ref() {
-                        let r = if let Some(d) = dest {
+                        // A connected UDP socket rejects send_to with EINVAL
+                        // on macOS — minidns connects the socket yet still
+                        // hands addressed packets to send(), so the connected
+                        // state must win over the packet address (cont.902).
+                        let connected = st.remote.is_some();
+                        let r = if connected {
+                            sock.send(&bytes).map_err(|e| e.to_string())
+                                .map(|n| (n, "send-connected".to_string()))
+                        } else if let Some(d) = dest {
                             sock.send_to(&bytes, d).map_err(|e| e.to_string())
                                 .map(|n| (n, format!("send_to {d}")))
                         } else {

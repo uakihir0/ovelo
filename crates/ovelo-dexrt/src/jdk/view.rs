@@ -2618,6 +2618,26 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
         || pint(vm, h, P_RIGHT) != r
         || pint(vm, h, P_BOTTOM) != b
         || pseudo_get(vm, h, P_RIGHT).is_none();
+    if changed
+        && r - l == 0
+        && b - t == 0
+        && old_w > 100
+        && crate::dbg_flag("OVELO_COLLAPSEDBG")
+    {
+        // The frame war smoking-gun probe: a view that was correctly
+        // laid out gets a degenerate zero frame written over it —
+        // capture who does it. notes' content tree oscillates between
+        // full frames and 0,0,0,0 every other pass (framedbg census),
+        // which paints stride-tearing artifacts as generations of ink
+        // overlap.
+        let cd = class_of(vm, V::Ref(h));
+        let mw = pint(vm, h, P_MEAS_W);
+        let mh = pint(vm, h, P_MEAS_H);
+        eprintln!(
+            "[collapsedbg] h{h} {cd} {old_w}x{old_h} meas={mw}x{mh} args={l},{t},{r},{b} -> zero\n{}",
+            std::backtrace::Backtrace::force_capture()
+        );
+    }
     if changed {
         if crate::dbg_flag("OVELO_FRAMEDBG") {
             let par = match pseudo_get(vm, h, P_PARENT) {
@@ -10754,7 +10774,19 @@ pub(crate) fn call(
                     );
                 }
             }
-            if !measuring && dex_ran && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
+            // Never memoize a measurement the dex never genuinely
+            // completed: an onMeasure pass that aborts before
+            // setMeasuredDimension (exception, unsupported-span death,
+            // half-run chain) leaves degenerate/preseeded dims standing,
+            // and caching them replays the corruption on every later pass
+            // at the same spec — notes' content root oscillated between
+            // full frames and 0,0,0,0 every other frame, the visible
+            // stride-tearing artifact, because an early aborted measure
+            // got memoized and the cyclic spec sequence kept re-serving
+            // it. Genuine zero measurements (GONE/empty views) DO call
+            // setMeasuredDimension, so they still cache.
+            let setdim_ok = pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) == Some(1);
+            if !measuring && dex_ran && setdim_ok && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
                 let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 vm.measure_memo
@@ -25214,6 +25246,23 @@ fn menu_sub_add(vm: &mut Vm, menu_h: u32, group: i32, id: i32) -> V {
 /// The object holding a menu's item list: a host `Menu` is its own
 /// store; a dex `MenuBuilder`/`SubMenuBuilder` gets a backing
 /// `HostState::Map` remembered under `P_MENU_STORE`.
+/// Empty the menu's backing store — the shared core of the `clear`
+/// arm and the panel-rebuild semantics: Android clears the options
+/// menu before re-running the creation callback, so an invalidation
+/// rebuild never accumulates duplicates.
+pub(crate) fn menu_clear_items(vm: &mut Vm, menu_h: u32) {
+    let Some(store) = menu_store_of(vm, menu_h) else {
+        return;
+    };
+    if let Some(Obj::Host {
+        state: HostState::Map(items),
+        ..
+    }) = vm.heap.get_mut(store)
+    {
+        items.clear();
+    }
+}
+
 fn menu_store_of(vm: &Vm, h: u32) -> Option<u32> {
     match vm.heap.get(h) {
         Some(Obj::Host {

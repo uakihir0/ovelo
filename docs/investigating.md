@@ -17155,6 +17155,94 @@ static Provider — circular bootstrap that real Android resolves because static
 first. Why it doesn't run here is the next leaf (guice internals, deferred with evidence).
 cont.5486 (2026-12-11): **fragment lifecycle double-fire ROOT-CAUSED AND FIXED for foxydroid — dex-ownership skip**. Complete mechanism chain (mtraceret receiver-correlated census): (1) host fragment_attach exonerated — fires only for ReportFragment; (2) TWO FragmentStateAdapter instances materialize per boot (createFragment recv=h13521 then h16299) — proving TabsFragment.onViewCreated genuinely executes twice; (3) the duplicate source is drive_dynamic_fragments (30-frame cadence scan driving lifecycle host-side) PLUS the live dex androidx FragmentManager machinery delivering the same lifecycle itself; the driver's P_FRAG_VIEW_READY idempotence only guards its own fires; (4) suppression experiment (OVELO_NO_DYNDRIVE) produced a PIXEL-PERFECT single-population foxydroid render — tabs evenly spaced, title+icons correct — proving the dex FM is self-sufficient there; (5) FIX: the scan's skip condition now treats mState>=VIEW_CREATED(2) with an attached view as dex-owned — the dex FM can only reach VIEW_CREATED by delivering onCreateView/onViewCreated itself — host stands down (the idempotent advance_fragment_view_lifecycle insurance still runs); fragments stuck below VIEW_CREATED keep the full host drive (kp502/kp494 behavior preserved). VALIDATED: foxydroid renders perfectly WITHOUT suppression; 645+1 tests green. KNOWN FOLLOW-UP: notes title bar shows pairwise-duplicated action items (search/add note) — the tearing 'stride artifact' long blamed on drawing is likely THIS SAME double-population family rendering offset generations; the cont.5480 'clean' capture was likely flaky-timing luck. The duplication survives the dex-owns fix in notes — notes uses androidx appcompat where menu inflation is presenter-driven, so either (a) dex fires but state never reaches VIEW_CREATED at scan time (partial dex advancement — detection signal gap), or (b) inflation duplicates inside the appcompat presenter path itself. ALSO: framework-toolbar synthesis (title child + action items + horizontal measure/layout + right-edge packing) is now scoped to NON-appcompat hierarchies — androidx.appcompat.widget.Toolbar extends the framework class and was receiving double materialization. RESUME: probe notes onCreateOptionsMenu/menu-inflation counts per boot; if single, the duplication is presenter-side (ActionMenuView item view materialization); extend mtraceret receiver methodology.
 
+## cont.5487 — measure-memo integrity fix + notes "duplication" reframe
+
+### Banked fix (PR #818)
+The spec-keyed measure memo cached dims from dex onMeasure passes that
+aborted before setMeasuredDimension — freezing degenerate zeros that
+cyclic spec sequences re-served every other pass. notes' content root
+(h682 LinearLayout) oscillated 360x780 <-> 0,0,0,0 EVERY OTHER FRAME
+(framedbg census 28x/28x) — the diagonal stride-tearing artifact.
+Gated the memo write on P_MEAS_SETDIM: only genuinely completed
+measurements cache. Verified: tearing eliminated with memo ENABLED,
+645+1 tests green. Same PR: onCreatePanelMenu forwarding now clears
+the menu store before re-dispatching creation (platform rebuild
+contract; dex MenuBuilder.clear never executes — unproven as a
+duplication fix, contract-correct hardening).
+
+### The notes "menu duplication" is NOT duplication — reframe
+framedbg census of the action strip (post-fix boot):
+  h1046 ActionMenuView at 165,0,360,56 inside Toolbar h537
+  h2241 ActionMenuItemView 0,14,67,42   (search, 67px wide)
+  h2360 ActionMenuItemView 67,14,195,42 (add, 128px wide)
+Item COUNT is exactly correct — two items adjacent, no overlap, no
+duplicate views. Yet captures show two overlapping generations of
+icon+text offset by ~20-30px. Since the view tree is singular, the
+doubling is RENDER RESIDUE: ink from mid-oscillation frame states
+persists into the presented frame.
+
+### REFRAME OF THE WHOLE TEARING FAMILY (important)
+Oscillation between measure/layout passes is NORMAL — real Android
+runs several passes per frame. The artifact exists because ovelo's
+renderer paints continuously-mutating view state without frame
+consistency: a paint that occurs mid-pass captures half-collapsed
+frames, and ink from stale positions is never erased. The collapse
+events STILL FIRE post-fix (27x, meas=0x0, literal layout(0,0,0,0)
+calls) — yet rendering is clean — proving recovery writes now land
+before paint. THE CORRECT ENDGAME FIX: frame-consistent rendering —
+paint a snapshot of final per-frame state, or erase invalidated
+regions. Investigate the paint/invalidate pipeline next: does ink
+accumulate across frames without clearing?
+
+### Open mechanism question (secondary)
+Who calls layout(0,0,0,0) with literal zeros on h682 27x/boot —
+backtrace: host groupLayout fallback chain (view.rs:17882 ->
+10952 -> "layout" arm) meaning some pass computes child frames
+from meas=0x0 state. Transient zero-measure states still arise;
+they're now invisible but remain a correctness hazard for hit-testing.
 cont.1392 (2026-12-11): intrinsic-size fix landed — synthetic overflow drawable now stamps P_INTRINSIC_W/H=24 so wrap-content measure does not inflate to the 96px SS4 raster extent. kpfn297 screenshot: toolbar layout CHANGED vs kpfn296 — back arrow gone, title ellipsized "Nest…", circular-ish glyph overlapping "ve data" text top-right. Interpretation uncertain: (a) the overflow button now participates in measure and the menuview width lane (cont.1357 item C — menuview measured too narrow, 177px) squeezes everything — the menu lane measure is now the critical path; (b) the circular glyph may be the ⋮ raster painting at small scale or a leftover orphan. NEXT WINDOW: TREEDBG+tvblit census of the final-generation toolbar in one probe: menuview width, overflow button frame (expect ~48dp wide at far right), whether back arrow/nav h2904 still paints, and whether the ⋮ raster blits. The menuview measure lane (uses child measure widths — overflow button now reports 24+padding instead of 96) may need the measure width fix — check host measure of ActionMenuView: AOSP measures menu items with measureSpec AT_MOST and the overflow button gets item width 48dp (minWidth from style — NOT seeded in the ovelo overflow style — consider adding minWidth/padding items from AOSP values if measure comes out degenerate). 645+31 green, all pushed.
 
 cont.1393 (2026-12-11): OVERFLOW ⋮ GLYPH PAINTS — kicker item (3) DONE. Root cause of the final gap: image_drawable's wrap lane stored the raw I32 resid INTO P_BITMAP_SLOT (a scalar where a bitmap was expected) — census showed img=BitmapDrawable nobmp xfer-none. Fixed: raw resids in P_IMAGE now resolve through vector::drawable_for_res_pkg (the established lane) before wrapping. kpfn299 census: OverflowMenuButton img=BitmapDrawable rid0x1080f01 bmp96x96 nzalpha648 xfer96x96 — bitmap attached AND transferring; screenshot shows the three white dots crisp at the far-right toolbar slot (evidence: keepassdx-entry-overflow-glyph-kpfn299.png). REMAINING toolbar defects (all banked lanes): (a) two overlapping menu-item glyphs paint at top-LEFT where the nav back arrow belongs — the orphan/regeneration lane (kicker items 1-2) — those clipboard-ish icons belong to menu items painting at x0; (b) circular glyph + "ve data" text mid-toolbar — the menu item view showing text+icon overlapping, the menuview measure width lane; (c) key glyph still amber+black — kicker item 4 empty Color parse lane. NEXT: item 4 (empty <Color/> parse/fallback) is now the most tractable — StringUtil.toFormattedColorInt crash evidence is live (kpfn282) — NestedEntry xml carries <Color/> empty element, the parse produces an empty string and the dex formatting util crashes, the fallback never engages. Find the Color parse lane in res/xml parsing and make empty elements yield the attr default rather than empty string.
+||||||| 1dddb1d2
+
+
+## cont.5488 — notes doubling narrowed to intra-draw composition
+
+### Eliminated theories (evidence-backed)
+- NOT view-tree duplication: framedbg census shows exactly TWO
+  ActionMenuItemViews (h2241 search 67px, h2360 add 128px) adjacent
+  inside ONE ActionMenuView h1046 — correct count, correct positions.
+- NOT menu-model duplication: consistent with the correct count.
+- NOT temporal noise: two captures 3s apart in one boot are
+  byte-identical — the doubling is a STABLE deterministic composition.
+- NOT intermediate oscillation frames: item frames oscillate only
+  between correct and 0,0,0,0 — zero states paint nothing, so residue
+  cannot explain offset copies.
+
+### The surviving theory family
+Zoomed geometry: each item renders TWO full generations of icon+text
+offset by ~20px (search) / ~45px (add) — offsets proportional to item
+widths (67/128px), i.e. each copy sits at a different horizontal
+gravity/alignment position of the SAME content. Candidates:
+(a) content drawn once left-aligned and once centered — e.g. host
+    leaf-materialization PLUS dex-canvas recording both painting,
+    with different horizontal positioning logic;
+(b) the dex draw recording itself emits the content twice (appcompat
+    item measure-scrap pass leaking into the recorded ops).
+NEXT PROBE: OVELO_OPSDBG per-view op census — count Text/Bitmap ops in
+one item's capture. First attempt produced ZERO opsdbg lines at all —
+either the boot was flaky or captures serve from cache/empty; retry
+with OVELO_COMPOSE_REDRAW=1 to force uncached captures, verify the
+window appeared, and grep ActionMenuItem. If one capture contains
+both copies -> theory (b); if capture has one copy -> theory (a) and
+the second copy is host-side leaf materialization — then check
+guest.rs compose_view vs the leaf text/icon synthesis overlap for
+TextView-family views.
+
+### Probe infrastructure added this iteration
+- OVELO_COLLAPSEDBG: zero-frame-over-full-frame write detector with
+  backtrace + measured-dims dump (in frame_set). Revealed 27 collapse
+  events/boot on notes' h682 content root, all with meas=0x0 and
+  literal layout(0,0,0,0) args — persisting post-memo-fix but now
+  visually harmless (recovery writes land before paint).
+
