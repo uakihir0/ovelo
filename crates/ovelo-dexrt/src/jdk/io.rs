@@ -27,8 +27,12 @@ pub(crate) fn call(
     Ok(if class.starts_with("Ljava/nio/file/") {
         nio_file_call(vm, class, name, args)?
     } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
-        || desc_is_a(class, "Ljava/io/BufferedWriter;")
+        || desc_is_a(class, "Ljava/io/BufferedWriter;") || class == "Ljava/io/Writer;"
     {
+        // The bare-Writer arm covers invokes through the declared
+        // abstract receiver type — dex bytecode targets Writer.write/
+        // append directly when the static type is the base class, and
+        // the object itself carries the wrapper chain regardless.
         print_call(vm, name, sig, args)
     } else if class == "Ljava/security/Provider;" {
         // Provider metadata — BouncyCastle-style registration probes read
