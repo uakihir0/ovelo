@@ -23635,6 +23635,13 @@ pub(crate) fn attach_at(
     if parent == 0 {
         return;
     }
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        if let V::Ref(ch) = child {
+            if ch != 0 && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+                eprintln!("[viewdbg] attach_popupchild h{ch} -> h{parent}");
+            }
+        }
+    }
     // Attaching an ancestor under its own descendant makes a cycle —
     // recursive walks (find_in_tree, materialize) would never end.
     // Appcompat's decor layouts contain an android.R.id.content frame,
@@ -23739,17 +23746,18 @@ pub(crate) fn attach_at(
             }
         }
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
-        // A view attached as a real child of an in-tree group cannot also
-        // be a window popup root — the markers contradict. Popup roots are
-        // independent overlay roots; when the dex attaches the same object
-        // into the activity tree (RPN's copyright scroller: created as a
-        // window root, then added to the content layout) the in-tree
-        // attach wins or the group layout skips it forever and every
-        // sibling collapses to the origin.
+        // A popup-owned view (dialog/popup content root) must never enter
+        // the activity child list — the dialog lane actively re-asserts the
+        // popup marker, so the in-tree attach can only corrupt the host
+        // layout (RPN's copyright dialog content starving the weighted
+        // display in the root LinearLayout). Refuse it: the dialog overlay
+        // renders through its own window root.
         if let V::Ref(ch) = child {
             if ch != 0 && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
-                pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(0));
-                vm.view_roots.retain(|r| *r != ch);
+                if crate::dbg_flag("OVELO_VIEWDBG") {
+                    eprintln!("[viewdbg] attach REFUSED h{ch} -> h{parent} (popup-owned)");
+                }
+                return;
             }
         }
         // AOSP ViewGroup.addView ends in requestLayout: without the flag

@@ -21425,3 +21425,24 @@ tests green.
   Instrument attach_at directly (mod.rs pseudo_set is too coarse — caller
   location inside pseudo_set is itself).
 
+## cont.1593 — dialog-in-tree severed: h39 renders as independent overlay
+
+- FIX LANDED: attach_at REFUSES in-tree attaches of popup-owned views
+  (replacing cont.1588's clearing — the ordering probe proved the dialog lane
+  re-asserts the marker after any clearing, so refusal is the correct
+  invariant). Result: h39 now spans the full window (0,0,360,780) as an
+  independent dialog overlay root; it no longer corrupts h57's child list.
+  Weight starvation resolved — h61 now measures/lays out at its correct
+  360x388 weighted share.
+- REMAINING: h95 keypad still positioned at y0 overlapping h61 (should be
+  y388-724 — display top, keypad below). Heights are now correct; positions
+  are not — likely the positions ARE correct dex-side but the host publish/
+  abs_origin lane still echoes stale frames, OR the layout pass positions
+  clobber. NEXT: viewdbg the final-pass positions for h95 — if dex computes
+  y388 but host shows y0, the clobber is in the publish lane (same family as
+  cont.1581's width echo).
+- The copyright dialog overlay itself: legitimate first-run UI (AlertDialog
+  h29) — needs dismissal semantics verification (buttons h45/h48) but is
+  app-intended behavior, not a defect.
+- Suite 667 green throughout.
+
