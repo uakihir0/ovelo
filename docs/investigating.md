@@ -20694,3 +20694,23 @@ NEXT EXACT PROBE: MEASDBG or a print in the text-width estimation lane
 (group_measure_fallback view.rs:17394 area + the dex TextView measure
 path) showing the measured string + size for h33 — one run decides
 empty-text vs wrong-metrics. Banked; 667 green; pushed.
+
+## cont.1570 — RPN display: empty-text hypothesis DEAD — genuine desired-width defect
+
+TREEDBG decisive: the display TextView is h86 (NOT h33 — h33 is the
+copyright/about text measuring correctly at 360 wide) with text="0.00"
+and frame (0,0,8,629). The text is present and non-trivial, yet the
+measured width is 8 — a genuine defect in desired-width estimation for
+this view, not faithful empty-wrap behavior. The width spec inside the
+horizontal scroll lane is UNSPECIFIED (rpn's display sits in the HSV —
+cont.1523), so measured = desired directly: the estimation lane
+produces 8 for a 4-glyph string. Candidates narrow to: (a) dex Paint
+font metrics broken in the measure path (typeface size zero/unset —
+the display uses a large custom text size; if textSize extraction
+reads 0 the width collapses toward padding-only ≈8); (b) the host
+leaf-estimation measuring with a default tiny font. NEXT EXACT PROBE:
+MEASDBG print in the leaf-measure/resolve lane showing text, textSize,
+measured desired for h86 — one run decides. Note the height 629 is
+correct-ish for the fill viewport, so only width is defective. Also
+h86 bg=0xffeeeeee IS extracted — the display panel paints. Banked;
+667 green; pushed.
