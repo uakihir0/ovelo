@@ -2580,6 +2580,35 @@ impl GuestUi {
         // `getWidth`/`getHeight` observe the same rows the user sees.
         // Positive non-zero dex frames still belong to the dex hierarchy
         // and are deliberately left untouched.
+        // Background color sync for materialized dex views: mining a
+        // ripple/adapter drawable's fill often completes AFTER the view
+        // was materialized (the dex constructor runs later than the
+        // first host sync), leaving the host-side background stuck at
+        // the materialize-time None — the libra FAB paints nothing
+        // despite bg_color resolving in the tree (cont.1538). The
+        // bridged-view loop above cannot cover these; run the same
+        // authoritative sync here.
+        for (&h, rc) in self.dex_views.iter() {
+            if let Some(bg) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
+                let color = match bg {
+                    V::Ref(dh) if dh != 0 => {
+                        match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
+                            Some(V::I32(raw)) => Some(argb(raw)),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if color.is_some() {
+                    let mut g = rc.borrow_mut();
+                    let v = g.view_mut();
+                    if v.background != color {
+                        v.background = color;
+                        v.invalidate();
+                    }
+                }
+            }
+        }
         for (&h, rc) in self.dex_views.iter() {
             let (l, t, s) = {
                 let g = rc.borrow();
