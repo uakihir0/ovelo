@@ -19740,6 +19740,33 @@ the compound button text fails. Either way the text falls through
 the lane crack — worth its own probe: OPSDBG text-op census on a
 known-good compound (checkbox in a legacy app) vs this switch.
 
+## cont.1558 — vector fillType evenOdd implemented: ring/hollow vector rasterization spec gap closed
+
+While dissecting the MyMaterialSwitch corruption (cont.1551) the
+rasterizer audit surfaced an objective spec gap independent of any
+specific app: the scanline coverage accumulator in vector.rs only
+implemented nonzero winding — `android:fillType` was never even
+parsed. Ring/hollow vector shapes authored as two same-direction
+concentric subpaths (the pattern evenOdd exists for) rasterize SOLID
+under nonzero-only, flooding their interiors. Implemented:
+accumulate_rule with a per-path winding-rule parameter — evenOdd
+counts crossings regardless of direction and fills odd parity,
+nonzero keeps the signed-winding test — and fillType parsing at the
+fill site (both the AXML enum int form and the string form). Stroke
+rendering unaffected (stroke quads are generated geometry). Unit
+regression pin: concentric same-direction squares cover the nested
+interior under nonzero but carve it under evenOdd, ring region
+covered under both.
+
+Causality probe for the switch itself ran BEFORE banking: the fossify
+New Event capture with evenOdd live is pixel-identical at the switch —
+the white blob persists — so fillType is ELIMINATED as the switch
+corruption cause (the blob is the tint/ColorStateList lane, not
+winding). The hardening stands on its own: two vectors in the fossify
+apk itself (res/6g.xml, res/Tg.xml — binary AXML with fillType attrs
+present, path/vector elements confirmed) exercise this spec surface,
+as does any evenOdd-authored ring vector ecosystem-wide.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):

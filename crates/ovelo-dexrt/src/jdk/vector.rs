@@ -1448,8 +1448,15 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
                     None => None,
                 };
                 if let Some(argb) = fill_argb {
+                    // android:fillType — enum 1 / the string form — selects
+                    // the even-odd winding rule for this path's fill.
+                    let evenodd = match el.android("fillType") {
+                        Some(Value::Int(1)) => true,
+                        Some(Value::Str(s)) => s == "evenOdd",
+                        _ => false,
+                    };
                     let mut cov = vec![0u8; rw * rh];
-                    accumulate(&mut cov, &polys, rw, rh);
+                    accumulate_rule(&mut cov, &polys, rw, rh, evenodd);
                     paint(&mut hi, &cov, argb);
                     any = true;
                 }
@@ -2532,6 +2539,16 @@ fn stroke_quads(pts: &[(f32, f32)], closed: bool, w: f32) -> Vec<Vec<(f32, f32)>
 
 /// Nonzero-winding scanline coverage into `cov` (0..255 per pixel).
 fn accumulate(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize) {
+    accumulate_rule(cov, polys, w, h, false)
+}
+
+/// Scanline coverage with a selectable winding rule. The vector spec's
+/// `fillType` is per-path: nonzero (default) fills where the winding
+/// number is nonzero; evenOdd fills where the crossing count is odd —
+/// the mechanism ring/hollow shapes use when both subpaths wind the
+/// same direction. Without it ring vectors rasterize solid
+/// (cont.1558).
+fn accumulate_rule(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize, evenodd: bool) {
     for y in 0..h {
         let yc = y as f32 + 0.5;
         let mut xs: Vec<(f32, i32)> = Vec::new();
@@ -2554,7 +2571,8 @@ fn accumulate(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize) {
         let mut wind = 0i32;
         let mut px = 0f32;
         for (x, dir) in xs {
-            if wind != 0 {
+            let inside = if evenodd { wind % 2 != 0 } else { wind != 0 };
+            if inside {
                 let (l, r) = (px.max(0.0), x.min(w as f32));
                 if r > l {
                     let li = l.floor() as usize;
@@ -2568,7 +2586,7 @@ fn accumulate(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize) {
                     }
                 }
             }
-            wind += dir;
+            wind += if evenodd { 1 } else { dir };
             px = x;
         }
     }
@@ -2577,6 +2595,58 @@ fn accumulate(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize) {
 
 #[cfg(test)]
 mod intrinsic_tests {
+    #[test]
+    fn evenodd_winding_carves_holes_nonzero_fills_solid() {
+        // fillType regression pin (cont.1558): two concentric squares wound
+        // in the SAME direction — the ring-authoring pattern evenOdd exists
+        // for. nonzero winding must fill the whole outer square; evenOdd
+        // must carve the inner hole. The scanline accumulate_rule is the
+        // only fill-rule-aware point in the vector pipeline.
+        // Outer 2,2..18,18 clockwise-ish; inner 6,6..14,14 same direction.
+        let outer: Vec<(f32, f32)> = vec![
+            (2.0, 2.0),
+            (18.0, 2.0),
+            (18.0, 18.0),
+            (2.0, 18.0),
+        ];
+        let inner: Vec<(f32, f32)> = vec![
+            (6.0, 6.0),
+            (14.0, 6.0),
+            (14.0, 14.0),
+            (6.0, 14.0),
+        ];
+        let polys = vec![outer, inner];
+        let (w, h) = (20usize, 20usize);
+
+        let mut cov_nz = vec![0u8; w * h];
+        super::accumulate_rule(&mut cov_nz, &polys, w, h, false);
+        let mut cov_eo = vec![0u8; w * h];
+        super::accumulate_rule(&mut cov_eo, &polys, w, h, true);
+
+        // Center pixel (10,10) is inside the inner square: nonzero covers
+        // it, evenOdd must not.
+        let center = 10 * w + 10;
+        assert!(
+            cov_nz[center] > 200,
+            "nonzero must cover the nested interior: {}",
+            cov_nz[center]
+        );
+        assert!(
+            cov_eo[center] == 0,
+            "evenOdd must carve the nested interior: {}",
+            cov_eo[center]
+        );
+        // Ring pixel (4,4) is inside the outer but outside the inner:
+        // both rules cover it.
+        let ring = 4 * w + 4;
+        assert!(
+            cov_nz[ring] > 200 && cov_eo[ring] > 200,
+            "ring region covered under both rules: nz={} eo={}",
+            cov_nz[ring],
+            cov_eo[ring]
+        );
+    }
+
     #[test]
     fn layer_list_size_honored_in_intrinsic_extent() {
         // Regression (m3 tab indicator white pillars): the indicator XML is a
