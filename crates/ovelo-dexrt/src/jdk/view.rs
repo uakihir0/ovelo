@@ -164,6 +164,8 @@ const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5070;
+/// DialogInterface.OnDismissListener carried from builder to dialog.
+const P_DIALOG_DISMISS_LISTENER: u32 = u32::MAX - 5160;
 pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 5046;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 5018;
@@ -27781,6 +27783,7 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                 P_DIALOG_TITLE,
                 P_DIALOG_MESSAGE,
                 P_DIALOG_CANCELABLE,
+                P_DIALOG_DISMISS_LISTENER,
                 P_IMAGE,
             ] {
                 if let Some(v) = pseudo_get(vm, this, key) {
@@ -27815,6 +27818,19 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             Some(Some(V::Ref(this)))
         }
         "setOnCancelListener" => Some(Some(V::Ref(this))),
+        // AOSP's builder keeps the dismiss listener and hands it to the
+        // dialog at create() — the store+transfer here is that contract.
+        "setOnDismissListener" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_DIALOG_DISMISS_LISTENER,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(Some(V::Ref(this)))
+        }
         _ => None,
     }
 }
@@ -28651,6 +28667,12 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
     vm.view_roots.retain(|r| *r != root);
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(0));
     mark_layout_requested(vm, root);
+    // AOSP fires OnDismissListener as the dialog tears down.
+    if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_DIALOG_DISMISS_LISTENER) {
+        if l != 0 {
+            let _ = vm.call_virtual(l, "onDismiss", &[V::Ref(dialog)]);
+        }
+    }
 }
 
 fn ov_menu_inflate(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {

@@ -18572,6 +18572,12 @@ fn context_call(
             }
             Some(None)
         }
+        // AOSP answers true only when the user previously denied the
+        // permission without "never ask again". The runtime's user
+        // grants everything asked (see requestPermissions), so no
+        // permission is ever in the denied-once state — false is the
+        // exact answer for this device, not an approximation.
+        "shouldShowRequestPermissionRationale" => Some(Some(V::I32(0))),
         "registerActivityLifecycleCallbacks" => {
             // AOSP keeps these on the Application; our runner dispatches
             // to every registered callback around each lifecycle stage.

@@ -18584,3 +18584,12 @@ resources specify. Small residuals only: rows lack expected button
 padding (text starts at x=0), gravity decode verified correct
 (0x800033 = START|TOP). Do not reopen the density-scale investigation
 for this app — widthPixels/densityDpi modeling is consistent.
+## cont.1414 permission rationale + dialog dismiss chain
+
+`Activity.shouldShowRequestPermissionRationale` — exact false: the
+runtime's user grants everything asked, so no permission is ever in
+AOSP's denied-once state. `AlertDialog$Builder.setOnDismissListener` —
+full store/transfer/fire chain: builder stores the listener, create/show
+transfers it to the dialog (alongside the other builder beans), and
+dialog_dismiss fires onDismiss as AOSP does during teardown. Both
+verified on autonotify: stubs →0, uncaught 0, dispatch completes.
