@@ -22618,3 +22618,16 @@ collection storage backend, rust core bindings).
   encodes the circle in the OVERLAY in newer material versions — check
   the libra arsc offline for which one carries cornerSize.
 
+## cont.1644 — FAB circle location confirmed: ShapeAppearanceOverlay lane missing
+
+- libra arscan: `style/ShapeAppearanceOverlay.MaterialComponents.
+  FloatingActionButton [0x7f1201af]` exists — material FABs encode the
+  circle in shapeAppearanceOverlay, which view_corner_radius NEVER reads
+  (it only mines the shapeAppearance item). FIX (small): extend
+  view_corner_radius to fall back to the style's shapeAppearanceOverlay
+  item (attr 0x7f0403b0-family — resolve via res.attr_id_named(
+  "shapeAppearanceOverlay")) and mine cornerSize from THAT style when the
+  primary chain yields nothing. Failing-first test: FAB-class view with a
+  style carrying only the overlay must produce radius -1. Verify with the
+  libra probe — the FAB should render as a circle.
+
