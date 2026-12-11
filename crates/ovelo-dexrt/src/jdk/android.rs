@@ -2812,6 +2812,44 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/location/Criteria;" {
+        // Pure data bean — every setter stores under its own slot and
+        // the getters read back, exactly AOSP's field-backed contract.
+        // Apps pass the object to requestLocationUpdates/getBestProvider;
+        // the runtime answers "no providers" independently of contents.
+        let bean_key = match name {
+            "setAccuracy" | "getAccuracy" => 1u32,
+            "setHorizontalAccuracy" | "getHorizontalAccuracy" => 2,
+            "setVerticalAccuracy" | "getVerticalAccuracy" => 3,
+            "setSpeedAccuracy" | "getSpeedAccuracy" => 4,
+            "setBearingAccuracy" | "getBearingAccuracy" => 5,
+            "setPowerRequirement" | "getPowerRequirement" => 6,
+            "setCostAllowed" | "isCostAllowed" => 7,
+            "setAltitudeRequired" | "isAltitudeRequired" => 8,
+            "setSpeedRequired" | "isSpeedRequired" => 9,
+            "setBearingRequired" | "isBearingRequired" => 10,
+            _ => 0,
+        };
+        if bean_key == 0 {
+            match name {
+                "<init>" => Some(None),
+                _ => None,
+            }
+        } else if name.starts_with("set") {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_CRITERIA0 - bean_key, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(None)
+        } else {
+            // getters: required-family answer false, everything else the
+            // stored value or the AOSP default 0.
+            let h = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let v = pseudo_get(vm, h, P_CRITERIA0 - bean_key).unwrap_or(V::I32(0));
+            Some(Some(v))
+        }
     } else if class == "Landroid/location/LocationManager;" {
         // ovelo surfaces no location hardware, so the correct-negative
         // contract is: no providers, registration/removal are no-ops,

@@ -19946,6 +19946,20 @@ reads, then check each against rec() coverage. That pinpoints (a) vs
 DRAWDBG-trace queue item: verdict = NOT deferred, exact failing inch
 identified, one offline probe from the fix. Banked; pushed; 661 green.
 
+## cont.1442 arity regression bisect — quantum family and collect iterator EXONERATED
+
+Two decisive negative results: (1) OVELO_WORKER_QUANTUM=100000000
+(effectively no worker preemption) still produces the ln failure — NOT
+the quantum/preemption/clinit-atomicity family; (2) reverting f077c9a89
+(the guest-collection backing iterator) still produces it — NOT the
+collect.rs change. The regression is in deterministic semantics from the
+wave248-256 lane-merge window. The evaluator entry is j/m4.a(z2/r,
+String) — the compile context object z2/r (the symbol table) — next
+bisect step: whether the table object is minted through a path that
+skips its constructor (registration would then silently never run —
+the no-constructor catalog shape), or whether the registration loop's
+own semantics broke.
+
 ## cont.1548 — ActionBarBackgroundDrawable EXONERATED: genuinely hollow in appcompat
 
 Offline disassembly (pcinpact_actionbar_drawable_probe, landed): the
