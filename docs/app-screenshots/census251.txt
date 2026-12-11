@@ -1,0 +1,24 @@
+org.paladyn.mediclog 271
+cc.calliope.mini 209
+uk.org.ngo.squeezer 227
+io.coinos.fdroid 2549
+ch.bubendorf.locusaddon.gsakdatabase 245
+io.github.sspanak.tt9 509
+com.pdb82.flashlighttiramisu 243
+app.murinelauncher 202
+uk.sensoryunderload.infinilist 305 wizard-unlocked
+com.mrmannwood.hexlauncher 274
+tech.bogomolov.incomingsmsgateway 491
+com.nima.taskmanager 212
+com.sanskritbasics.memory 213
+com.hos_dvk.easyphone.full 25014
+org.asteroidos.sync 270
+org.scoutant.rpn 200
+org.esupportail.esupnfctagdroid 942
+io.github.benoitduffez.cupsprint 267
+com.chaser.paintballnotificator 770
+com.kazufukurou.nanji 651
+at.tomtasche.reader 1076
+de.leverbursche.meinegleitzeitapp 729
+de.sirjofri.fingerlist 290
+com.tuyafeng.watt 208

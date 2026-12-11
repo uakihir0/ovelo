@@ -19253,3 +19253,15 @@ regression-pin offline (libra selector chain resolves to a dark color).
 All infrastructure already landed: FAB style shadow, themed-style tint arm,
 selector xml resolution, ripple content descent. 661 green. Banked;
 pushed; context critical.
+||||||| 7fcc9eb3b
+
+## cont.1431 rpn blank-render verdict
+
+org.scoutant.rpn 570→200 regression suspect verdict: NOT attributable —
+the package last rotated through census66 (~185 waves ago), so the
+"best" predates nearly the entire measurement/widget pipeline era.
+Current state: full lifecycle (dex onCreate/onResume) completes with
+zero stubs and zero crashes, dispatch done, window opens — but content
+is a blank dark surface (117 colors after 75s wait, so not slowness).
+No dex error of any kind — the silent no-content shape belongs to the
+widget-tree/measurement lane family. Recorded for the lane.
