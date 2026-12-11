@@ -595,3 +595,7 @@ bisected instead of rediscovered.
 | `free.rm.skytube.legacy.oss` | 2026-12-10 | `e914c6db2` | dense 75597 colors (assets/free.rm.skytube.legacy.oss-wave219-e914c6db2.png) |
 | `starcom.snd` | 2026-12-10 | `e914c6db2` | dense 1944 colors (assets/starcom.snd-wave219-e914c6db2.png) |
 | `com.anysoftkeyboard.languagepack.icelandic` | 2026-12-10 | `e914c6db2` | dense 538 colors (assets/com.anysoftkeyboard.languagepack.icelandic-wave219-e914c6db2.png) |
+| `org.baitmooth.snow` | 2026-12-10 | `a1b3ce015` | dense 33871 colors (assets/org.baitmooth.snow-wave220-a1b3ce015.png) |
+| `ar.kevinroberts.nicotind.tv` | 2026-12-10 | `a1b3ce015` | dense 17872 colors (assets/ar.kevinroberts.nicotind.tv-wave220-a1b3ce015.png) |
+| `org.moire.opensudoku` | 2026-12-10 | `a1b3ce015` | dense 8694 colors (assets/org.moire.opensudoku-wave220-a1b3ce015.png) |
+| `me.sujanpoudel.playdeals` | 2026-12-10 | `a1b3ce015` | REGRESSION SUSPECT: best 719 -> 116 (assets/me.sujanpoudel.playdeals-wave220-a1b3ce015-regressed.png) |
