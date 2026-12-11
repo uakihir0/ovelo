@@ -14302,6 +14302,21 @@ impl Vm {
                     &format!("instruction budget exceeded at +{pc:04x}"),
                 ));
             }
+            if std::env::var_os("OVELO_FFIDBG").is_some() {
+                let md = self.describe_method(fr.loc.midx);
+                if md.contains("Structure$FFIType;.get(Ljava/lang/Object;Ljava/lang/Class;")
+                    && matches!(pc, 5 | 6 | 8)
+                {
+                    let v1 = fr.regs.get(1).copied();
+                    let v5 = fr.regs.get(5).copied();
+                    let desc = |v: Option<V>| match v {
+                        Some(V::Ref(h)) if h != 0 => format!("obj h{h} {}", jdk::class_of(self, V::Ref(h))),
+                        Some(V::Ref(_)) => "null".to_string(),
+                        other => format!("{other:?}"),
+                    };
+                    eprintln!("[ffidbg] pc={pc} v1={} v5={}", desc(v1), desc(v5));
+                }
+            }
             let res = self.step(fr, pc);
             match res {
                 Ok(Out::Next(n)) => pc = n,
