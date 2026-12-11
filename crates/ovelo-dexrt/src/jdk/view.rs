@@ -3727,7 +3727,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // mirror draws whatever text the view carries, so action items with
     // decoded icons otherwise render their titles inside the toolbar.
     let text = if desc.contains("ActionMenuItemView")
-        && pseudo_get(vm, h, P_IMAGE).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+        && (pseudo_get(vm, h, P_IMAGE).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+            || {
+                // appcompat keeps the icon in the mIcon dex instance
+                // field, never in P_IMAGE (cont.1349) — the suppression
+                // must read the same sources the extraction scan does or
+                // text leaks into the measure/paint lanes for exactly
+                // the items that have icons (orgzly 'Searc', cont.1461).
+                match vm.heap.get(h) {
+                    Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                        fields.values().any(|v| match v {
+                            V::I32(r) => (0x7f00_0000..=0x7fff_ffff).contains(&(*r as u32)),
+                            V::Ref(fh) if *fh != 0 => {
+                                vm.extends_named(&class_of(vm, V::Ref(*fh)), "Drawable")
+                            }
+                            _ => false,
+                        })
+                    }
+                    _ => false,
+                }
+            })
     {
         None
     } else {
