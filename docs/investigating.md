@@ -21006,3 +21006,35 @@ extension or truncation semantics), or (b) equals/hashCode misreads
 fields on one side of the comparison. Both are deterministic
 single-thread semantics — consistent with the quantum-disable probe
 still failing (cont.1442).
+
+## cont.1460 arity/math-lib regression ROOT CAUSE found and fixed
+
+The key_hashes cache (introduced in the worker-quantum performance
+commit) cached per-instance hashCode values keyed by handle — plain
+wrong for mutable objects. Arity's symbol table looks functions up with
+a SHARED PROTOTYPE key instance mutated per lookup: the first lookup
+computed and cached the hash for the first name, every later lookup
+reused that stale hash, the hash-first pre-filter then skipped every
+candidate entry and equals was never consulted — hit-then-miss evidence
+explained exactly. Fix: lookup keys never enter the cache (fresh
+hashCode per Java semantics); entry keys remain cached (their semantic
+hash is frozen at insertion, which the lazy cache approximates).
+Verified: zero `undefined 'ln'` errors; arity clinit now completes the
+entire builtin-compilation pass; solovyev calculator (same library
+family, `ln(x)/ln(base)` definition) compiles clean. Catalog-wide fix
+for every mutated-key/prototype-key lookup pattern.
+
+## cont.1461 Paint/TextView getTypeface never-null contract
+
+AOSP always answers a typeface (Typeface.DEFAULT when unset); the
+runtime returned null and guests crashed calling getStyle() on it.
+Both Paint and TextView paths now mint the default typeface. Verified:
+solovyev calculator reaches dispatch with uncaught zero and renders its
+welcome wizard.
+
+## cont.1462 arity residual chain — EOFException in resource read
+
+After the symbol-table fix, arity's onCreate dies deeper: EOFException
+"stream ended before primitive read completed" in g1/g.c() — a
+primitive-type stream read (DataInput-style) hitting end of stream on
+some resource/file. Separate chain, under investigation.
