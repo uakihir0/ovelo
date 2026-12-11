@@ -21047,3 +21047,20 @@ may alternatively be a LinearLayout weight/direction lane issue.
 pcinpact regression smoke after the publish-lane changes: clean (dark
 theme, toolbar, sync bar intact). Banked; 667 green; pushed; context
 exhausted.
+
+## cont.1584 — h86 height spec read: lp_h=0 — the display is a WEIGHTED child
+
+speccomp data (already in logs): h86 lp_h=0 with hs=AT_MOST-0 — the
+display is a weight-distributed child in vertical LinearLayout h72
+(layout_height=0dp + weight), so the big heights (388/480) come from
+the weight distribution itself, not the measure-freeze family. Whether
+the distribution is correct depends on the weighted-measure lane —
+the next probe is the LinearLayout weight pass: does the lane measure
+weighted children with the distributed EXACTLY heights (AOSP: first
+zero-pass, then re-measure with the share)? The inverted arrangement
+(display below keypad) is the real visual defect — candidates: weight
+sums/direction, or the scroll-content child ordering. Cheap offline
+first step: read the app layout XML weights from the apk (res.rs probe
+or androguard-style dump — row order and weights are static resources,
+no runtime probe needed). Banked; 667 green; pushed; context
+exhausted.
