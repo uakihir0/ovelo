@@ -17650,3 +17650,11 @@ single tracked position pseudo P_LISTVIEW_CHECKED_POS (MAX-840); multi-mode rema
 unsupported (same as before, not an approximation of it). x54ask probe: dispatch done,
 no uncaught. 647 tests pass.
 
+
+## cont.1361 playdeals regression verdict (719->116)
+Re-probed twice incl. all fast-paths disabled (OVELO_NO_SWTFAST): identical 41-color blank
+dark window both ways — NOT a fast-path regression. Zero uncaught, zero stubs, zero network
+activity after dispatch done: the silent compose-render family (window opens, content never
+materializes), lane-adjacent. slf4j versionSanityCheck NPE inside is caught noise (slf4j
+prints "Unexpected problem occured" and continues — same on real Android where
+getImplementationVersion is null). Verdict: compose lane family, not leaf-mine attributable.
