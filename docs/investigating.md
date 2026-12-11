@@ -20593,3 +20593,26 @@ animator completion semantics. This is a complete root-cause chain —
 every layer verified or exonerated with dedicated probes, all
 instrumentation committed (env-gated). 664 green; pushed; context
 exhausted — next session runs the one probe and implements directly.
+
+## cont.1567 — FIXED: libra FAB paints — root cause was extraction flapping, not z-order
+
+The final probe chain (cont.1554-1566) falsified every z-order
+hypothesis and isolated the true mechanism: the bridged-view pump sync
+lane wrote `v.background = color` unconditionally, so when the
+P_DRAW_COLOR mining lane oscillated (its input draw state itself
+depends on the painted bg — a feedback loop), a None overwrite hit on
+alternate pumps and the FAB's fill vanished every second frame (leaf bg
+sequence B|N|B|N before the fix). The z-order was correct all along —
+h1105 is the FAB's ancestor and paints before it properly. Fix: the
+sync lane now treats a failed extraction as absence of evidence —
+positive-only writes, mirroring the dex_views lane which already
+guarded with `if color.is_some()`. Verified end-to-end: leaf bg
+sequence now B|B|B|B every frame and 338 teal pixels in the capture
+(before: zero) — evidence docs/evidence/libra-fab-{before,after}-
+cont1567.png. The defect class — oscillating extraction overwriting
+established state — is cross-app; any lane that rewrites synced visual
+state from fallible mining must be positive-only. Regression coverage:
+the alternation is timing-dependent and lives in the interactive pump —
+pinned by the evidence artifacts and the libra compat row; a unit test
+of the pump lane requires a VM harness that does not exist yet (noted
+as harness debt). compat.md updated. 664 green; pushed.
