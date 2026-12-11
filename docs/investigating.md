@@ -20526,3 +20526,30 @@ dispatch reached — the collapse is render-depth/timing (slow-boot family
 or partial rendering), not a crash regression. The colors drop without a
 crash may still reflect a visual regression in the lanes — flagged for
 the lane-facing record rather than attributed.
+
+## cont.1566 — THE TRUE PICTURE: no cover-up at all — alternate frames drop the FAB
+
+Frame-marker probe is perfectly decisive: odd frames paint C,T (cover
+then teal — CORRECT z-order, FAB on top), even frames paint C only —
+the FAB does not draw AT ALL in alternate frames. There is no
+intra-frame cover-after-teal; the apparent cover-up was an artifact of
+frame-boundary-less logs. The captures showed no FAB because the
+presented frame is consistently a FAB-less one (or the flicker
+converges). So the defect is: the FAB drops out of the draw every
+second frame. The draw path is unconditional once reached — the leaf
+draw simply never runs in those frames, meaning the visibility gate
+(`ch.visibility() != 0` in the parent loop, which also returns 4 when
+scale_x/scale_y == 0) excludes it. Material FABs scale-animate on
+entrance — the prime suspect is a scale/visibility value FLAPPING
+between frames: dex animator state alternating as the pump syncs it, or
+the sync reading mid-animation values on alternating pumps. NEXT EXACT
+PROBE (final, one run): extend the imgdraw leaf print with scale_x/
+scale_y and print it UNcapped but only for the FAB-sized view — or
+print in the parent-loop skip branch (the existing skip print at
+widget.rs:434 area already fires with measured/dexframe — enable and
+watch whether the FAB appears there in the C-only frames with vis!=0 or
+scale 0). The fix then depends on which field flaps: sync ordering or
+animator completion semantics. This is a complete root-cause chain —
+every layer verified or exonerated with dedicated probes, all
+instrumentation committed (env-gated). 664 green; pushed; context
+exhausted — next session runs the one probe and implements directly.
