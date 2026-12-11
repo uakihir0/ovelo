@@ -32,10 +32,11 @@ convert by proportion — `logical_x = (px - content_left) / content_width * 360
 `logical_y = (py - content_top) / content_height * 780`.
 
 Prefer `tapview` or `clickview` for semantic targets when possible; fixed
-coordinates are brittle under layout collapse and composition variance. Note
-that `tapview`/`clickview` currently cannot resolve text inside pure-compose
-UIs at all (compose semantics are not bridged into the pseudo-text tree) —
-coordinate taps are the only option there.
+coordinates are brittle under layout collapse and composition variance.
+`tapview` resolves compose content too: any label visible on screen passed
+through the raster canvas and is indexed per frame, so a substring of the
+target's rendered text centers the tap on it — multi-screen flows can be
+driven purely by visible labels (verified three screens deep in K-9).
 
 ## Timing and settling
 

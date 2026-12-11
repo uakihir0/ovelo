@@ -19371,6 +19371,29 @@ Also note: real-device FAB is BLACK but dex-faithful chain yields teal
 0xff03dac6 — possibly the correct item is the stateless colorOnSurface
 default or libra overrides in code — verify AFTER paint works.
 
+## cont.1539 — FAB bridged-view gap fully diagnosed; two infra lanes landed
+
+Chain of findings (all verified by probe): (1) FAB is BRIDGE-BOUND — lives
+in self.views, not dex_views — so the pre-existing pump bg sync never
+reached it; (2) mining is blind for obfuscated material shapes, so
+P_DRAW_COLOR never lands — added extraction-chain fallback (resource-
+driven, obfuscation-proof, memoized per handle) to BOTH pump loops;
+bgsync now fires: bridged h1544 color=Some(teal) — the host view
+background IS being set; (3) BUT the host view has measured=0x0 at
+(0,0): inside a custom dex layout (CoordinatorLayout family) the host
+measure pass never sizes bridged views — added a geometry-rescue lane
+mirroring positive dex frames into host geometry when host measure
+produced zero. STILL no teal in capture after both lanes — residual
+suspects: (a) the "+" icon paints through the dex canvas-capture lane,
+meaning the host view itself may be composited nowhere (bridge view not
+attached in host layout tree — rescue of left/top/measured insufficient
+if the compositor walks layout children, not loose views); (b) z-order
+or parent clip. NEXT EXACT STEP: verify whether the FAB host view is in
+the compositor's walk at all — check how self.views entries get attached
+to the host layout tree vs dex_views; if bridged views need explicit
+attachment, that is the missing inch. Both landed lanes are strictly
+positive general infra regardless. Banked; tests green; pushing.
+
 ## cont.1434 tray provider-resolution chain (next biglybt layer)
 
 After the cont.1433 startup fix, biglybt advances into the activity
@@ -19443,3 +19466,21 @@ handle, and the authority written as a named field; miss answers null —
 AOSP's exact response for an uninstalled authority. biglybt's tray
 chain advanced from "provider not found" into TrayContract.getAuthority
 itself (the next link — tray's authority derivation convention).
+
+## cont.1540 — fossify calendar month grid: layout CORRECT, default text color resolves invisible (fffefbff)
+
+Settled-capture census found the month view showing only the Sat column
+header and today's "12" — suspected measure collapse, but PAINTDBG
+evidence is decisive in the other direction: every weekday header and
+day number IS drawn at its correct grid position ("Sun" (26,20), "Mon"
+(77,20), "10" (231,148), "11" (283,148)) — the layout lane is healthy.
+The invisible ones all paint in color fffefbff (near-white pinkish,
+indistinguishable from the pink-white surface); the visible exceptions
+are exactly the differently-themed texts: "Sat" ff7a90c8 (weekend blue)
+and "12" ffffffff inside its highlight circle (correct white-on-blue).
+Previous-month days paint 80fefbff (same wrong hue at half alpha).
+So: the default day/weekday text color chain resolves to a
+surface-colored value — a color-resolution leaf in the same family the
+FAB chain (cont.1533-1538) hunts, but for text rather than background.
+Reproduce: boot org.fossify.calendar, waitidle, OVELO_PAINTDBG textop
+lines. Positions are logical coords in the current 360x780 geometry.
