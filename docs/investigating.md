@@ -18427,3 +18427,16 @@ Screenshots: docs/app-screenshots/<pkg>_latest.png. Non-renderers classify as:
 widget-only apps (no window by design), picker-launcher honest-cancel exits
 (cont.1402), lifecycle-stall family (dispatch never completes, no crash —
 diaguard/indigenous/tss.android), mach-exc memory family (lane), trampolines.
+
+## cont.1403 — ContentObservable のゲート欠落(foxydroid)
+
+`registerObserver` 等の実装は存在したがゲートが `Observable`/`DataSetObservable` の
+exact-class のみで、フレームワーククラス ContentObservable(dex を持たないためレシーバは
+まさにその型)が素通りしスタブ死していた。併せて androidx の dex サブクラスレシーバを
+カバーする desc_is_a も欠落していたため両方追加 — foxydroid でスタブ・uncaught 共に
+ゼロを検証。コンテントプロバイダの変更監視を使う全アプリに波及。
+
+## インフラ: ディスク逼迫対応
+
+残 198MB まで逼迫 — センサスの歴代ログ(733MB)を tar.gz に圧縮して 924MB を確保。
+結果サマリは全てレポ側にあるため証拠は保全されている。
