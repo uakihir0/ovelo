@@ -1,0 +1,24 @@
+io.github.randomfilemaker 249
+com.github.timboode.statefulspeedometer 542
+fr.corenting.convertisseureurofranc 839
+ru.meefik.busybox 203
+io.github.domi04151309.batterytool 274
+friimaind.piholedroid 105
+com.dumberkit.calculator 506
+com.bookstash.app 1508
+de.jkliemann.parkendd 524
+io.github.xtratter.appshelf 1062 wizard-unlocked
+com.dasp.worldcup2026 845
+com.lindevhard.android.raspfinder 269
+com.rabbitcompany.passky 1461
+xyz.blorpblorp.app 27467
+team.swing.pendulums 105
+org.piepmeyer.gauguin 774
+dev.tagmacro 1002
+om.sstvencoder 214
+de.k3b.android.locationMapViewer 363
+com.anysoftkeyboard.languagepack.kurdish 236 wizard-unlocked
+de.nkoeppel.artnet_receiver 221
+uk.sensoryunderload.infinilist 205 wizard-unlocked
+eu.veldsoft.free.klondike 229
+org.woheller69.hugassist 106

@@ -606,3 +606,6 @@ bisected instead of rediscovered.
 | `net.ebt.muzei.miyazaki` | 2026-12-10 | `985814dc6` | dense 1715 colors (assets/net.ebt.muzei.miyazaki-wave222-985814dc6.png) |
 | `de.varengold.activeTAN` | 2026-12-10 | `985814dc6` | dense 1222 colors (assets/de.varengold.activeTAN-wave222-985814dc6.png) |
 | `com.katsuyamaki.DroidOSFOSSKeyboardTrackpad` | 2026-12-10 | `985814dc6` | REGRESSION SUSPECT: best 1030 -> 256 (assets/com.katsuyamaki.DroidOSFOSSKeyboardTrackpad-wave222-985814dc6-regressed.png) |
+| `xyz.blorpblorp.app` | 2026-12-10 | `c455c1f71` | dense 27467 colors (assets/xyz.blorpblorp.app-wave223-c455c1f71.png) |
+| `com.bookstash.app` | 2026-12-10 | `c455c1f71` | dense 1508 colors (assets/com.bookstash.app-wave223-c455c1f71.png) |
+| `com.rabbitcompany.passky` | 2026-12-10 | `c455c1f71` | dense 1461 colors (assets/com.rabbitcompany.passky-wave223-c455c1f71.png) |
