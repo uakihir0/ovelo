@@ -22072,3 +22072,20 @@ packed-switch multi-role listener pattern means several superficially
   reaches the dex (not just the fetch bytes) — the byte-identical proof was
   at the curl level, not the in-dex delivery level.
 
+## cont.1620 — pcinpact: jsoup parsing RUNS deep (93k hits) — failure is downstream
+
+- METHDBG=jsoup probe: Jsoup.parse invoked with a real response String and
+  parsing executes deeply (93,907 method hits — tokenizer/tree builder all
+  fire). EXONERATED: body delivery to dex AND the parser lane itself.
+  Remaining suspects narrow to: (a) extraction produces wrong/empty results
+  — silent wrong-value returns in charset-decode or regex lanes corrupting
+  text (the feed is text/html parsed with jsoup — 415 jsoup refs, NOT xml);
+  (b) extraction correct but the store/loader/adapter lane drops the data.
+  NEXT probe: trace the app's own extraction/adapter classes — METHDBG with
+  the app package filter (com/pcinpact) for one run and look for the article
+  model constructor + adapter insertion calls. If article constructors fire,
+  the defect is the adapter/list-notify lane (cross-app ListView
+  population); if they don't, diff jsoup's parse output against ground truth
+  by feeding the same HTML through host-side jsoup semantics — charset
+  decode of the UTF-8 body is the prime wrong-value suspect.
+
