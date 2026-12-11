@@ -3643,6 +3643,80 @@ pub(crate) fn call(
                 Some(v) => v,
                 _ => jstr(vm, ""),
             })),
+            "setDistinct" => {
+                if let V::Ref(h) = this {
+                    let d = match args.get(1).copied() {
+                        Some(V::I32(v)) => v != 0,
+                        _ => false,
+                    };
+                    pseudo_set(vm, h, P_DATA2, V::I32(d as i32));
+                }
+                Some(None)
+            }
+            "buildQuery" => {
+                // AOSP buildQuery(projectionIn, selection, groupBy,
+                // having, sortOrder, limit): SELECT over the builder's
+                // OWN tables — never positional — with the DISTINCT
+                // flag from setDistinct.
+                let tables = match pseudo_get(vm, match this {
+                    V::Ref(h) => h,
+                    _ => 0,
+                }, P_META) {
+                    Some(v) => sv(vm, v).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let distinct = matches!(
+                    pseudo_get(vm, match this { V::Ref(h) => h, _ => 0 }, P_DATA2),
+                    Some(V::I32(1))
+                );
+                let projection: Vec<String> = match args.get(1).copied() {
+                    Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => data
+                            .iter()
+                            .filter_map(|v| sv(vm, *v))
+                            .collect(),
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l
+                            .iter()
+                            .filter_map(|v| sv(vm, *v))
+                            .collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let cols = if projection.is_empty() {
+                    "*".to_string()
+                } else {
+                    projection.join(", ")
+                };
+                let string_at = |i: usize| -> String {
+                    args.get(i).copied().and_then(|v| sv(vm, v)).unwrap_or_default()
+                };
+                let selection = string_at(2);
+                let group_by = string_at(3);
+                let having = string_at(4);
+                let order_by = string_at(5);
+                let limit = string_at(6);
+                let mut sql = format!(
+                    "SELECT {}{cols} FROM {tables}",
+                    if distinct { "DISTINCT " } else { "" }
+                );
+                if !selection.is_empty() {
+                    sql.push_str(&format!(" WHERE ({selection})"));
+                }
+                if !group_by.is_empty() {
+                    sql.push_str(&format!(" GROUP BY {group_by}"));
+                }
+                if !having.is_empty() {
+                    sql.push_str(&format!(" HAVING {having}"));
+                }
+                if !order_by.is_empty() {
+                    sql.push_str(&format!(" ORDER BY {order_by}"));
+                }
+                if !limit.is_empty() {
+                    sql.push_str(&format!(" LIMIT {limit}"));
+                }
+                Some(Some(jstr(vm, &sql)))
+            }
             "buildQueryString" => {
                 // buildQueryString(projection?, tables, where, …) — the
                 // positional layout varies across overloads; scan for the
