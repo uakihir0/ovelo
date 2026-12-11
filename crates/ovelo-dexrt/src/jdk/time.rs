@@ -253,11 +253,51 @@ fn parse_rfc1123_date(t: &str) -> Option<i64> {
 }
 
 pub(crate) fn parse_date(t: &str) -> i64 {
+    parse_date_off(t).0
+}
+
+/// ISO-8601 parse returning (local_wall_millis, zone_offset_ms). The
+/// trailing `Z` / `+HH:MM` / `+HHMM` / `+HH` zone designator is peeled
+/// before field parsing — otherwise it corrupts the seconds field
+/// ("00+09:00" reads as 0) — and reported separately so callers can
+/// stamp the zone pseudo instead of silently treating every timestamp
+/// as floating local time.
+pub(crate) fn parse_date_off(t: &str) -> (i64, i64) {
     let t = t.trim();
     if let Some(ms) = parse_rfc1123_date(t) {
-        return ms;
+        return (ms, 0);
     }
-    let (date, time) = t.split_once([' ', 'T']).unwrap_or((t, ""));
+    let (date, time0) = t.split_once([' ', 'T']).unwrap_or((t, ""));
+    // Peel the zone designator off the time part.
+    let mut off_ms: i64 = 0;
+    let mut time = time0;
+    if let Some(stripped) = time.strip_suffix('Z') {
+        time = stripped;
+    } else if time.len() > 6 {
+        // trailing +HH:MM / -HH:MM / +HHMM / +HH
+        let tail = &time[time.len().saturating_sub(6)..];
+        // `time` is the post-T part, so any +/- in it can only be the
+        // zone designator — there is no other legal use of either sign.
+        let (sign_pos, sign) = match time.rfind(['+', '-']) {
+            Some(p) if p > 0 => (Some(p), if time.as_bytes()[p] == b'+' { 1i64 } else { -1i64 }),
+            _ => (None, 1),
+        };
+        let _ = tail;
+        if let Some(p) = sign_pos {
+            let spec = &time[p + 1..];
+            let (hh, mm) = if let Some((h, m)) = spec.split_once(':') {
+                (h.parse().unwrap_or(0), m.parse().unwrap_or(0))
+            } else if spec.len() == 4 {
+                (spec[..2].parse().unwrap_or(0), spec[2..].parse().unwrap_or(0))
+            } else {
+                (spec.parse().unwrap_or(0), 0)
+            };
+            if hh < 24 && mm < 60 {
+                off_ms = sign * (hh * 3_600_000 + mm * 60_000);
+                time = &time[..p];
+            }
+        }
+    }
     let mut dp = date.split('-');
     let (y, mo, d) = (
         dp.next().and_then(|x| x.parse().ok()).unwrap_or(1970),
@@ -272,7 +312,10 @@ pub(crate) fn parse_date(t: &str) -> i64 {
             .and_then(|x| x.split('.').next().and_then(|v| v.parse().ok()))
             .unwrap_or(0),
     );
-    days_from_civil(y, mo, d) * 86_400_000 + h * 3_600_000 + mi * 60_000 + s * 1000
+    (
+        days_from_civil(y, mo, d) * 86_400_000 + h * 3_600_000 + mi * 60_000 + s * 1000,
+        off_ms,
+    )
 }
 
 pub(crate) fn millis_of(vm: &Vm, v: V) -> i64 {
@@ -887,6 +930,10 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
 }
 
 fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    zoneddatetime_call_as(vm, "Ljava/time/ZonedDateTime;", name, args)
+}
+
+fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if matches!(name, "now" | "ofInstant" | "parse" | "from") {
         return Ok(match name {
             // Static factory contract: a temporal that already IS a
@@ -897,7 +944,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 if let V::Ref(sh) = src {
                     if sh != 0 {
                         if let Some(Obj::Host { desc, .. }) = vm.heap.get(sh) {
-                            if desc == "Ljava/time/ZonedDateTime;" {
+                            if desc == "Ljava/time/ZonedDateTime;" || desc == zclass {
                                 return Ok(Some(Some(src)));
                             }
                         }
@@ -910,7 +957,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 let off = host_tz_offset_ms(millis_of(vm, src));
                 let zh = host(
                     vm,
-                    "Ljava/time/ZonedDateTime;",
+                    zclass,
                     HostState::Millis(millis_of(vm, src)),
                 );
                 if let V::Ref(zhh) = zh {
@@ -924,7 +971,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 }
                 let n = now_ms();
                 let off = host_tz_offset_ms(n);
-                let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(n + off));
+                let zh = host(vm, zclass, HostState::Millis(n + off));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
                 }
@@ -934,7 +981,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
                 let zh = host(
                     vm,
-                    "Ljava/time/ZonedDateTime;",
+                    zclass,
                     HostState::Millis(
                         millis_of(vm, args.first().copied().unwrap_or(V::I64(0))) + off,
                     ),
@@ -946,11 +993,12 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             }
             _ => {
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                Some(Some(host(
-                    vm,
-                    "Ljava/time/ZonedDateTime;",
-                    HostState::Millis(parse_date(&t)),
-                )))
+                let (ms, off) = parse_date_off(&t);
+                let zh = host(vm, zclass, HostState::Millis(ms));
+                if let V::Ref(zhh) = zh {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                }
+                Some(Some(zh))
             }
         });
     }
@@ -1453,6 +1501,13 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         // tasks.org's endless zero-delay backup reschedule loop.
         ("Ljava/time/ZonedDateTime;" | "Ljava/time/chrono/ChronoZonedDateTime;", _) => {
             zoneddatetime_call(vm, name, args)?
+        }
+        // OffsetDateTime is the same millis+offset model with a different
+        // nominal type — parse/format/epoch arithmetic are shared, only
+        // the minted descriptor differs (kotlinx serialization of API
+        // timestamps hits parse in tight loops — wave276 x92).
+        ("Ljava/time/OffsetDateTime;", _) => {
+            zoneddatetime_call_as(vm, "Ljava/time/OffsetDateTime;", name, args)?
         }
         // DateTimeFormatterBuilder — the localized-pattern lookup is the
         // piece guest code actually needs (tasks.org formats times through
