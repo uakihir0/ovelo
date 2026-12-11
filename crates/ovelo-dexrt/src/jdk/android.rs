@@ -3772,6 +3772,21 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            "setProjectionMap" => {
+                // AOSP: the map rewrites projection column names at
+                // buildQuery time — caller-facing aliases map to real
+                // column expressions. Stored verbatim; buildQuery does
+                // the per-column lookup through the guest map contract.
+                if let V::Ref(h) = this {
+                    pseudo_set(
+                        vm,
+                        h,
+                        u32::MAX - 5303,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
             "getTables" => Some(Some(match pseudo_get(
                 vm,
                 match this {
@@ -3822,6 +3837,25 @@ pub(crate) fn call(
                         _ => vec![],
                     },
                     _ => vec![],
+                };
+                let pmap = match this {
+                    V::Ref(h) => match pseudo_get(vm, h, u32::MAX - 5303) {
+                        Some(V::Ref(mh)) if mh != 0 => Some(mh),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let projection: Vec<String> = match pmap {
+                    Some(mh) => projection
+                        .iter()
+                        .map(|c| {
+                            let key = jstr(vm, c);
+                            crate::jdk::map_get(vm, mh, key)
+                                .and_then(|v| sv(vm, v))
+                                .unwrap_or_else(|| c.clone())
+                        })
+                        .collect(),
+                    None => projection,
                 };
                 let cols = if projection.is_empty() {
                     "*".to_string()
@@ -23979,7 +24013,6 @@ fn graphics_call(
         | ("Landroid/graphics/fonts/Font$Builder;", "setSlant")
         | ("Landroid/graphics/fonts/Font$Builder;", "setTtcIndex")
         | ("Landroid/graphics/fonts/Font$Builder;", "setFontVariationSettings")
-        | ("Landroid/graphics/fonts/FontFamily$Builder;", "addFont")
         | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "setStyle")
         | ("Landroid/graphics/Typeface$Builder;", "setWeight")
         | ("Landroid/graphics/Typeface$Builder;", "setItalic")
@@ -23990,6 +24023,53 @@ fn graphics_call(
             // render as the default typeface here regardless — but the
             // chain itself stays live.
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/graphics/fonts/FontFamily$Builder;", "addFont") => {
+            // Recording contract: the family builder accumulates fonts
+            // in insertion order (AOSP mFonts is an ArrayList) — build()
+            // transfers the ordering and getFont(i) reads it back.
+            if let Some(V::Ref(bh)) = args.first().copied() {
+                let font = args.get(1).copied().unwrap_or(V::Ref(0));
+                let mut cur: Vec<V> = match pseudo_get(vm, bh, u32::MAX - 5304) {
+                    Some(V::Ref(lh)) if lh != 0 => match vm.heap.get(lh) {
+                        Some(Obj::Host {
+                            state: HostState::List(l),
+                            ..
+                        }) => l.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                cur.push(font);
+                let lst = host(vm, "Ljava/util/ArrayList;", HostState::List(cur));
+                pseudo_set(vm, bh, u32::MAX - 5304, lst);
+            }
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        ("Landroid/graphics/fonts/FontFamily;", "getFont") => {
+            // AOSP throws IndexOutOfBounds on an empty family; the
+            // recording chain above keeps real indexes live, and an
+            // out-of-range read answers null the way an absent optional
+            // would rather than fabricating a font.
+            let fh = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let idx = match args.get(1).copied() {
+                Some(V::I32(i)) => i as usize,
+                _ => 0,
+            };
+            let fonts: Vec<V> = match pseudo_get(vm, fh, u32::MAX - 5304) {
+                Some(V::Ref(lh)) if lh != 0 => match vm.heap.get(lh) {
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => l.clone(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            Some(Some(fonts.get(idx).copied().unwrap_or(V::Ref(0))))
         }
         ("Landroid/graphics/fonts/Font$Builder;", "build") => {
             Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
@@ -24007,7 +24087,17 @@ fn graphics_call(
             Some(Some(host(vm, "Landroid/graphics/fonts/FontStyle;", HostState::Empty)))
         }
         ("Landroid/graphics/fonts/FontFamily$Builder;", "build") => {
-            Some(Some(host(vm, "Landroid/graphics/FontFamily;", HostState::Empty)))
+            // Correct nominal type is graphics.fonts.FontFamily — the
+            // pre-fix mint handed out the legacy graphics.FontFamily
+            // descriptor, so instanceof/check-cast on the real type
+            // failed for every custom family.
+            let fam = host(vm, "Landroid/graphics/fonts/FontFamily;", HostState::Empty);
+            if let (Some(V::Ref(bh)), V::Ref(fh)) = (args.first().copied(), fam) {
+                if let Some(v) = pseudo_get(vm, bh, u32::MAX - 5304) {
+                    pseudo_set(vm, fh, u32::MAX - 5304, v);
+                }
+            }
+            Some(Some(fam))
         }
         ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "build") => {
             Some(Some(typeface_with_style(vm, 0)))

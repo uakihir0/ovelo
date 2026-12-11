@@ -781,3 +781,7 @@ bisected instead of rediscovered.
 | `de.toshsoft.tsvnc` | 2026-12-11 | `1798fe2c1` | dense 704 colors (assets/de.toshsoft.tsvnc-wave274-1798fe2c1.png) |
 | `com.ubergeek42.WeechatAndroid` | 2026-12-11 | `e99ff1fa1` | dense 544 colors (assets/com.ubergeek42.WeechatAndroid-wave275-e99ff1fa1.png) |
 | `solar.orrery.android` | 2026-12-11 | `e99ff1fa1` | REGRESSION SUSPECT: best 1034 -> 271 (assets/solar.orrery.android-wave275-e99ff1fa1-regressed.png) |
+| `info.metadude.android.cccamp.schedule` | 2026-12-11 | `4a5217499` | dense 4419 colors (assets/info.metadude.android.cccamp.schedule-wave276-4a5217499.png) |
+| `com.smartfind.app` | 2026-12-11 | `4a5217499` | dense 1132 colors (assets/com.smartfind.app-wave276-4a5217499.png) |
+| `com.kolloware.hypezigapp` | 2026-12-11 | `4a5217499` | dense 942 colors (assets/com.kolloware.hypezigapp-wave276-4a5217499.png) |
+| `com.burhanrashid52.photoediting` | 2026-12-11 | `4a5217499` | REGRESSION SUSPECT: best 40025 -> 429 (assets/com.burhanrashid52.photoediting-wave276-4a5217499-regressed.png) |
