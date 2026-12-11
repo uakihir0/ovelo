@@ -17031,6 +17031,9 @@ fn measure_child(
             let fs = EXACTLY | viewport;
             let (rws, rhs) = if horizontal { (fs, hs) } else { (ws, fs) };
             let _ = vm.call_virtual(child, "measure", &[V::I32(rws), V::I32(rhs)]);
+            if crate::dbg_flag("OVELO_WDIST") {
+                eprintln!("[wdist] fillvp post-remeasure child h{child} meas_w={} meas_h={}", pint(vm, child, P_MEAS_W) & 0x00FF_FFFF, pint(vm, child, P_MEAS_H) & 0x00FF_FFFF);
+            }
         }
     }
 }

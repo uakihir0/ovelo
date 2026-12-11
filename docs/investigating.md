@@ -21916,3 +21916,19 @@ coroutine execution of saveEvent. events.db still empty.
   own width happens after the child correction inside the same measure
   call).
 
+## cont.1613 — fillvp correction DOES write P_MEAS_W=360 to the child
+
+- post-remeasure print: `child meas_w=360 meas_h=480` — the correction sticks
+  on the direct child (h72-equivalent) at measure-pass end. Yet groupLayout
+  still prints the inner TextView at meas=40 wide and the strip renders ~40px.
+  Refined hypothesis: the visible white is the TextView's own 0xffeeeeee bg —
+  the strip width is h86's width, not h72's. h86 (match_parent width inside
+  h72) is measured DURING h72's pre-correction measure when h72's width spec
+  is still content-width — the fillvp correction remeasures h72 at
+  EXACTLY-360, which should cascade re-measure h86 at 360 — verify whether
+  the cascade happens (print h86-equivalent width post-correction) — if it
+  doesn't, the remeasure of h72 is shallow/the child memo hits with stale
+  specs and the inner chain never re-resolves. Alternative simpler suspect:
+  h72's width is correct but its LAYOUT of h86 uses the pre-correction
+  measured width.
+
