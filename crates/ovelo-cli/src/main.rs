@@ -3195,8 +3195,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     let center = if act != 0 {
                         tapview_down_coords.get(&a1).copied()
                     } else {
-                        vm.view_center_by_text(&needle)
-                            .or_else(|| frame_text_center(&needle))
+                        // Aggregate-only scan matches center on the
+                        // container, which is dead space whenever the
+                        // interactive children are spread out (dialog
+                        // button bars — cont.1605): the raster text index
+                        // knows where the label actually is. Direct
+                        // matches keep the view-derived center (correct
+                        // for icon targets and edge-straddling text).
+                        match vm.view_center_by_text_kind(&needle) {
+                            Some((x, y, true)) => Some((x, y)),
+                            Some((x, y, false)) => {
+                                frame_text_center(&needle).or(Some((x, y)))
+                            }
+                            None => frame_text_center(&needle),
+                        }
                     };
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
                         eprintln!("[inputdbg] tapview {needle:?} -> {center:?} a{act}");
