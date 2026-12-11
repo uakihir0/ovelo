@@ -3094,7 +3094,17 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
                             })
                             .collect();
                         if keys.iter().any(|k| k.contains("timestamp")) || f != "*" || sk.len() < 40 {
-                            eprintln!("[mapdbg] get {sk:?} hit={} keys={keys:?}", i.is_some());
+                            let val = i.and_then(|pos| {
+                                let pairs = map_pairs_for_lookup(vm, h);
+                                pairs.get(pos).map(|(_, v)| *v)
+                            });
+                            let vdesc = match val {
+                                Some(V::Ref(vh)) if vh != 0 => format!("obj h{vh} {}", crate::jdk::class_of(vm, V::Ref(vh))),
+                                Some(V::Ref(_)) => "null".to_string(),
+                                Some(other) => format!("{other:?}"),
+                                None => "absent".to_string(),
+                            };
+                            eprintln!("[mapdbg] get {sk:?} hit={} val={vdesc} keys={keys:?}", i.is_some());
                         }
                     }
                 }
