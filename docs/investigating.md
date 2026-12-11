@@ -23151,3 +23151,19 @@ a one-command check.
   span rendered at wrong width). NEXT probes: xmlscan the intro layout
   for the image view + measuredbg the description TextView chain.
 
+## cont.1658 — sweep confirmations: shadereditor + flashlight match their compat rows
+
+- ShaderEditor (docs/evidence/shadereditor-black-cont1658.png): toolbar,
+  position counter and brace bar all render; the editor surface is solid
+  black — matches the documented GLSurfaceView/Compose-preview gap; no
+  new information, no regression. The EditText content itself is also
+  invisible (black-on-black or unmeasured) — worth one measuredbg probe
+  when the GL lane is attacked.
+- Flashlight (docs/evidence/flashlight-compose-blank-cont1653.png):
+  mostly-blank light window with tiny overlapping glyph fragments
+  top-left — matches the documented Compose measurement gap. Compose
+  remains the single biggest cross-app hole (flashlight, fossify docs,
+  jellyfin all blocked on it) — the RenderNode recording-canvas lane in
+  gfx.rs is the most probable shared root and deserves a dedicated
+  investigation session.
+
