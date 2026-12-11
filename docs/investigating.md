@@ -19130,3 +19130,25 @@ the FAB ctor family, obfuscation-proof since it is pure resource math;
 (themed-style backgroundTint arm in the bg chain) already exist and are
 correct — only the style-id supply is missing. Banked; 661 green; pushed;
 context critical.
+
+## cont.1533 — libra FAB inverted again: theme genuinely NEVER binds colorSecondary
+
+Theme chain census decisive: libra's AppTheme is pure AppCompat
+(Theme.AppCompat.Light.NoActionBar lineage, 12 hops enumerated) — NO
+MaterialComponents ancestor, and colorSecondary is bound NOWHERE in the
+chain. The FAB selector (mtrl_fab_bg_color_selector) references
+?attr/colorSecondary (0x7f04010d confirmed) — unresolvable in this theme
+by design. OPEN QUESTION needing ground truth: what does real libra look
+like? Two readings: (R-light) on a real device the FAB ALSO renders
+unfilled/faint because the attr chain is genuinely broken — in which case
+ovelo is already dex-faithful and there is NO defect; (R-fill) real
+Android resolves colorSecondary through a framework/appcompat fallback
+the runtime lacks (appcompat's colorControlActivated chain or material
+default) — in which case the fix is the fallback order inside
+theme_color_apk: after the app chain misses, consult the framework
+attr defaults before giving up. DECISIVE NEXT STEP: check the libra
+package on a real device screenshot (fdroid page image in docs/evidence
+if present, else defer as needs-ground-truth). The selector-color-xml
+resolution lane + FAB style shadow + ripple content descent all landed
+and are correct general infrastructure regardless of this app's outcome.
+661 tests green. Banked; pushed; context critical.

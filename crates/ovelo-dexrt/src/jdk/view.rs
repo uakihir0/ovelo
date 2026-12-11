@@ -2179,10 +2179,24 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     // (libra faint-FAB, cont.1528-1530). Obfuscation-proof: resource names
     // survive R8 even when class/method names do not.
     if desc.contains("FloatingActionButton") {
+        // The framework imageButtonStyle resolution above must NOT stand
+        // for a material FAB: the real constructor chain uses the library
+        // style exclusively — same shadowing rule as materialButtonStyle.
+        let mut fab_style = None;
         if let Some(fattr) = res.attr_id_named("floatingActionButtonStyle") {
             if let Some(m) = theme_style_ref(res, theme, fattr) {
-                out = Some(m);
+                fab_style = Some(m);
             }
+        }
+        if fab_style.is_none() {
+            // AOSP ctor defStyleRes fallback: the material FAB constructor
+            // passes Widget.MaterialComponents.FloatingActionButton as the
+            // default style when the theme does not bind the attr (libra's
+            // AppTheme doesn't, cont.1531). Name-keyed — obfuscation-proof.
+            fab_style = res.typed_id_named("Widget.MaterialComponents.FloatingActionButton", "style");
+        }
+        if fab_style.is_some() {
+            out = fab_style;
         }
     }
     if crate::dbg_flag("OVELO_BGDBG") {
@@ -2304,6 +2318,54 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                             .string
                             .as_deref()
                             .and_then(vector::parse_color)
+                            .or_else(|| {
+                                // `<selector>` COLOR xml (res/color): the
+                                // resting-state item's color is the answer —
+                                // material FAB bg tint is exactly such a
+                                // selector (mtrl_fab_bg_color_selector,
+                                // cont.1532). Items without state falsities
+                                // match at rest; the color may itself be an
+                                // attr reference — recurse through color_v.
+                                res.document(cur).and_then(|doc| -> Option<u32> {
+                                    let root = doc.first()?;
+                                    if root.name != "selector" {
+                                        return None;
+                                    }
+                                    let mut fallback: Option<V> = None;
+                                    let mut positive: Option<V> = None;
+                                    for el in doc.iter().filter(|e| e.depth == 1 && e.name == "item") {
+                                        let mut colorv: Option<V> = None;
+                                        let mut disabled = false;
+                                        let mut has_state = false;
+                                        for at in &el.attrs {
+                                            if at.name == "color" {
+                                                colorv = match &at.value {
+                                                    ovelo_apk::manifest::Value::Other { data, .. } => {
+                                                        Some(V::I32(*data as i32))
+                                                    }
+                                                    _ => None,
+                                                };
+                                            } else if at.name.starts_with("state_") {
+                                                has_state = true;
+                                                if matches!(at.value, ovelo_apk::manifest::Value::Bool(false)) {
+                                                    disabled = true;
+                                                }
+                                            }
+                                        }
+                                        let Some(cv) = colorv else { continue };
+                                        if disabled { continue; }
+                                        if !has_state {
+                                            fallback = fallback.or(Some(cv));
+                                            continue;
+                                        }
+                                        // state_enabled=true (or any positive
+                                        // state) matches the rest state.
+                                        positive = Some(cv);
+                                        break;
+                                    }
+                                    positive.or(fallback).and_then(|cv| color_v(vm, cv)).map(|c| c as u32)
+                                })
+                            })
                             .or_else(|| {
                                 vector::drawable_flat_color(
                                     vector::RCtx {
