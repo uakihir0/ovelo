@@ -1357,6 +1357,25 @@ pub(crate) fn primitive_type(o: &str) -> bool {
     )
 }
 
+
+/// Java floating-point literal parse: unlike Rust's `from_str`, the JLS
+/// FloatingPointLiteral grammar accepts one floating-type suffix
+/// (`f/F/d/D`) — XML-declared dimensions and serialized state strings
+/// carry them ("0.0f" crashed efis.pfd.ink's onResume).
+fn java_f64(t: &str) -> Result<f64, ()> {
+    let tr = t.trim();
+    if let Ok(v) = tr.parse::<f64>() {
+        return Ok(v);
+    }
+    if tr.len() > 1 {
+        let (body, suffix) = tr.split_at(tr.len() - 1);
+        if matches!(suffix, "f" | "F" | "d" | "D") {
+            return body.parse::<f64>().map_err(|_| ());
+        }
+    }
+    Err(())
+}
+
 pub(crate) fn hashcode(vm: &mut Vm, args: &[V]) -> V {
     match args[0] {
         V::Ref(0) => V::I32(0),
@@ -2995,8 +3014,8 @@ fn boxed_call(
                         .parse::<i8>()
                         .map(|i| V::I32(i as i32))
                         .map_err(|_| ()),
-                    "Ljava/lang/Double;" => t.trim().parse::<f64>().map(V::F64).map_err(|_| ()),
-                    "Ljava/lang/Float;" => t.trim().parse::<f32>().map(V::F32).map_err(|_| ()),
+                    "Ljava/lang/Double;" => java_f64(&t).map(V::F64),
+                    "Ljava/lang/Float;" => java_f64(&t).map(|v| V::F32(v as f32)),
                     "Ljava/lang/Boolean;" => Ok(V::I32(t.eq_ignore_ascii_case("true") as i32)),
                     _ => Err(()),
                 };
@@ -3127,7 +3146,7 @@ fn boxed_call(
         ))),
         "parseDouble" => {
             let t = sv(vm, args[0]).unwrap_or_default();
-            match t.trim().parse::<f64>() {
+            match java_f64(&t) {
                 Ok(f) => Some(Some(V::F64(f))),
                 Err(_) => {
                     let e = vm.throw_builtin(
@@ -3144,7 +3163,7 @@ fn boxed_call(
             // input — silently returning NaN flips input-validation
             // branches that expect the throw.
             let t = sv(vm, args[0]).unwrap_or_default();
-            match t.trim().parse::<f32>() {
+            match java_f64(&t).map(|v| v as f32) {
                 Ok(f) => Some(Some(V::F32(f))),
                 Err(_) => {
                     let e = vm.throw_builtin(
