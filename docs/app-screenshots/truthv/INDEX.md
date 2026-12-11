@@ -197,3 +197,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.patrickric.connectfourstudio wave255: diff=0.400 ref_cov=0.558 cap_cov=0.699
 - app.vger.voyager wave256: diff=0.419 ref_cov=0.693 cap_cov=0.704
 - com.babytouchlock wave257: diff=0.614 ref_cov=0.167 cap_cov=0.465
+- de.beisteiners.spieleblock wave258: diff=0.401 ref_cov=0.382 cap_cov=0.362
+- io.simplelogin.android.fdroid wave258: diff=0.604 ref_cov=0.169 cap_cov=0.506

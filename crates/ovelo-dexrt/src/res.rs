@@ -2042,6 +2042,143 @@ mod chain_probe {
     }
 
     #[test]
+    fn libra_fab_selector_chain_resolves() {
+        // Regression pin (cont.1532-1536): the material FAB backgroundTint
+        // chain must resolve end-to-end through the app's own resources —
+        // style 0x7f120431 → mtrl_fab_bg_color_selector (0x7f0602ce) whose
+        // enabled item references attr colorSecondary, bound in the
+        // material library base theme to design_default_color_secondary.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/658ef0d5d36ac851d4b14804b2c19d9c4e1b20b8ea2abd8515033771344f0708");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // style exists and binds backgroundTint to the selector
+        let style = res.typed_id_named("Widget.MaterialComponents.FloatingActionButton", "style")
+            .expect("FAB style present in material library copy");
+        let tint_attr = res.attr_id_named("backgroundTint").expect("backgroundTint attr");
+        let ev = res.style_item(style, tint_attr).expect("style binds backgroundTint");
+        assert_eq!(ev.data, 0x7f0602ce, "backgroundTint should reference mtrl_fab_bg_color_selector");
+        // the selector xml parses with a color-carrying enabled item
+        let doc = res.document(0x7f0602ce).expect("selector document");
+        assert_eq!(doc.first().map(|e| e.name.as_str()), Some("selector"));
+        let items: Vec<_> = doc.iter().filter(|e| e.depth == 1 && e.name == "item").collect();
+        assert!(!items.is_empty(), "selector must carry items");
+        // material base theme binds colorSecondary as a reference chain
+        // ending in a solid color entry
+        let sec = res.attr_id_named("colorSecondary").expect("colorSecondary attr");
+        let base = res.typed_id_named("Base.Theme.MaterialComponents.Light", "style")
+            .expect("material base theme bundled");
+        let ev = res.style_item(base, sec).expect("base binds colorSecondary");
+        assert_eq!(ev.data_type, 0x01, "colorSecondary is a reference, got type {:#x}", ev.data_type);
+        let target = res.entry_value(ev.data).expect("referenced color entry exists");
+        assert!(
+            matches!(target.data_type, 0x1c..=0x1f),
+            "referenced color must be a literal color, got type {:#x}",
+            target.data_type
+        );
+        assert_eq!(target.data as u32, 4278442694, "design_default_color_secondary value");
+    }
+
+    #[test]
+    fn pcinpact_row_card_drawable_probe() {
+        // cont.1548: what IS drawable 0x7f0800af — the first-row white card
+        // suspect. If it is a white/light shape, the row rendering may be
+        // app-faithful inverse-tint and the whole strip is exonerated.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let id = 0x7f0800afu32;
+        eprintln!("[rcd] name={:?} type={:?}", res.entry_name(id), res.type_name(id));
+        if let Some(ev) = res.entry_value(id) {
+            eprintln!("[rcd] entry type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+        }
+        if let Some(doc) = res.document(id) {
+            for el in doc.iter().take(20) {
+                let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("[rcd]   <{} d{} {}>", el.name, el.depth, attrs.join(" "));
+            }
+        } else {
+            eprintln!("[rcd]   no document");
+        }
+    }
+
+    #[test]
+    fn pcinpact_actionbar_drawable_probe() {
+        // cont.1547: which canvas calls does ActionBarBackgroundDrawable.draw
+        // (and its ancestors) make? The dex draw runs err-free yet records
+        // zero ops — enumerate the invoke targets to find the uncovered lane.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("ActionBarBackgroundDrawable") {
+                    continue;
+                }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                eprintln!("[abdd] {}.{}{}", cname, mname, if m.code_off == 0 { " (no code)" } else { "" });
+                if mname != "draw" || m.code_off == 0 { continue; }
+                // Decode invoke-* opcodes: 0x6e..0x72 (invoke-kind, 3 units,
+                // method ref in 2nd unit) and 0x74..0x78 (range variant).
+                if let Ok(Some(code)) = dex.code_item(m.code_off) {
+                    let mut pc = 0usize;
+                    while pc < code.insns.len() {
+                        let op = (code.insns[pc] & 0xff) as u8;
+                        let width = match op {
+                            0x6e..=0x72 => 3,
+                            0x74..=0x78 => 3,
+                            _ => match op {
+                                0x00 => 1,
+                                _ => 1,
+                            },
+                        };
+                        if matches!(op, 0x6e..=0x72 | 0x74..=0x78) && pc + 1 < code.insns.len() {
+                            let refi = code.insns[pc + 1] as u32;
+                            if let Ok(mm) = dex.method(refi) {
+                                let owner = dex.type_descriptor(mm.class_idx.into()).unwrap_or_default();
+                                let nm = dex.string(mm.name_idx).unwrap_or_default();
+                                eprintln!("[abdd]   invoke {owner}.{nm} op={op:#x}");
+                            }
+                        }
+                        // crude width table: enough for control flow inside small methods
+                        pc += match op {
+                            0x6e..=0x72 | 0x74..=0x78 => 3,
+                            0x01 | 0x04 | 0x07 | 0x0a | 0x0c | 0x0f | 0x11 | 0x12 | 0x1d | 0x1e | 0x21 | 0x27 | 0x28 => 1,
+                            0x13 | 0x15 | 0x16 | 0x19 | 0x1a | 0x1c | 0x1f | 0x22 | 0x29 | 0x2b | 0x2c | 0x31..=0x3d => 2,
+                            0x02 | 0x05 | 0x08 | 0x14 | 0x17 | 0x1b | 0x23..=0x26 | 0x2d..=0x31 => 3,
+                            0x44..=0x51 => 2,
+                            0x52..=0x5f => 2,
+                            0x60..=0x6d => 2,
+                            0x7b..=0x8f => 2,
+                            0x90..=0xaf => 2,
+                            0xb0..=0xcf => 1,
+                            0xd0..=0xd7 => 2,
+                            0xd8..=0xe2 => 2,
+                            _ => 1,
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn material3_surface_color_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

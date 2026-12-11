@@ -6893,6 +6893,43 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "setMarginStart" | "setMarginEnd"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            // AOSP stores the relative margin and flags NEEDS_RESOLUTION;
+            // the left/right fold only happens inside resolveLayoutDirection
+            // at layout time — a path ovelo's builtin layout never routes
+            // programmatic LayoutParams through. Without this arm the setter
+            // was a silent no-op: relative horizontal margins vanished while
+            // direct field writes (topMargin) survived — the 2048 board
+            // stacked every cell at x=0 (cont.1548). The host is always LTR,
+            // so the immediate fold start→left/end→right is exact; a later
+            // absolute setMargins call still overrides, matching the last-
+            // writer-wins behavior the fold produces in practice.
+            let v = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let is_start = name == "setMarginStart";
+            let (rel_key, abs_key, canon) = if is_start {
+                (P_MSTART, P_LP_ML, "leftMargin")
+            } else {
+                (P_MEND, P_LP_MR, "rightMargin")
+            };
+            pseudo_set(vm, this, rel_key, V::I32(v));
+            pseudo_set(vm, this, abs_key, V::I32(v));
+            let keys: Vec<GIdx> = vm
+                .field_keys_named(canon, "I")
+                .into_iter()
+                .filter(|(owner, _)| owner.ends_with("LayoutParams;"))
+                .map(|(_, g)| g)
+                .collect();
+            for g in keys {
+                if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                    vm.heap.get_mut(this)
+                {
+                    fields.insert(g, V::I32(v));
+                }
+            }
+            Some(None)
+        }
         // ---------- Display ----------
         "getDefaultDisplay" if class == "Landroid/view/WindowManager;" => {
             Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))

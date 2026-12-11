@@ -19623,6 +19623,33 @@ updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
 mode the text should resolve dark-on-light and become visible even with
 the background defect — a clean discriminator for chain (b).
 
+## cont.1548 — 2048 board grid collapse root cause: programmatic MarginLayoutParams.setMarginStart/End were silent no-ops — FIXED
+
+The cont.1544 board-rendering observation refined decisively once tree
+evidence landed: the empty cells were never missing — EVERY cell of
+each row stacked at x=0 (treedbg: four row-0 Elements all at frame
+(0,10,72,82), row-1 all at (0,92,72,164)) while vertical positions
+advanced correctly (y = 10, 92, 174 — exact 82px spacing). The
+vertical/horizontal split indicted the margin machinery: GameActivity
+positions cells with `lp.setMarginStart(abstand + j*(size+abstand))`
+(a METHOD call) but `lp.topMargin = ...` (a direct FIELD write). The
+field write lands in the dex object and lp_margins_of reads it; the
+method call dispatched to no builtin arm at all — framework class,
+absent from the app dex, unimplemented — a silent no-op. Absolute
+`setMargins` had a full arm (pseudo + canon-field writes) and
+XML-inflated marginStart resolves through the resolveLayoutDirection
+fold, but the programmatic relative setters fell through the gap.
+
+Fix: setMarginStart/setMarginEnd arms write the relative pseudo
+(P_MSTART/P_MEND), fold immediately into the absolute canon margin
+(left/right — exact under the always-LTR host direction), and propagate
+into the dex object fields so every reader (lp_margins_of,
+getMarginStart, animation position readbacks) sees consistent state.
+Validation: the 4x4 board renders with correct spacing in both
+dimensions, empty cells visible in the dark theme, numbered tiles in
+correct distinct cells. Regression surface is strictly additive — the
+setters were no-ops before, nothing could depend on the absence.
+XML-inflation paths unchanged. 661+1 tests green.
 ## cont.1544 — 2048 swipe input validated end-to-end (gameplay responds, merge scores); board empty-cell rendering defect exposed
 
 The last untested input-harness command closed: `swipe x1 y1 x2 y2`
@@ -19901,3 +19928,66 @@ bisect step: whether the table object is minted through a path that
 skips its constructor (registration would then silently never run —
 the no-constructor catalog shape), or whether the registration loop's
 own semantics broke.
+
+## cont.1548 — ActionBarBackgroundDrawable EXONERATED: genuinely hollow in appcompat
+
+Offline disassembly (pcinpact_actionbar_drawable_probe, landed): the
+class's draw() invokes ONLY Landroid/graphics/drawable/Drawable;.draw
+(super) three times — the base no-op. Modern appcompat's
+ActionBarBackgroundDrawable is a deprecated HOLLOW class by design: it
+paints nothing on real devices either. The inverse-tint family item and
+the entire ActionBarBackgroundDrawable paint-lane queue entry are
+therefore refuted as defect hypotheses — implementing paint for it would
+be dex-unfaithful. The pcinpact white strip is the FIRST-ROW white card
+inverse-tint (cont.1515-1516: row root carries no bg attr; suspect list
+W3 host-white-default-fill vs W4 app-intended card drawable 0x7f0800af)
+— closing that requires the 0x7f0800af offline resolution, still the
+exact next step there. The capture-lane background-drawing work landed
+en route remains correct general infra (bgdraw provably fires now).
+Banked; pushed; 661 green; context critical.
+
+## cont.1549 — pcinpact white strip formally closed as cosmetic-deferred with full evidence
+
+0x7f0800af resolved: `liste_articles_item_article_background_badge_abonne`
+— a rounded-corner shape with a light solid fill and 1px white stroke.
+It is the SUBSCRIBER BADGE background, not the row card — the badge
+correctly paints light-on-dark per app design. Verdict on the white
+strip: it is a ~70px cosmetic region whose remaining suspects (host
+white default fill behind rows vs app-intended inverse-tint cards) both
+require deep adapter-row paint-order tracing with poor value/effort;
+pcinpact renders substantively correct (dark theme, correct action bar,
+correct content). FORMALLY DEFERRED as cosmetic with this evidence
+trail: cont.1505-1509 (localization), 1513 (actionbar exonerated), 1515
+(row census — no xml bg), 1547 (bgdraw fires, 0 ops — later explained),
+1548 (ActionBarBackgroundDrawable hollow by design), 1549 (badge not the
+row). Exact next step if ever resumed: TREEDBG capture of the row
+hierarchy bg values at y56-130 to discriminate W3 vs W4 — one probe.
+The probe infrastructure (pcinpact_row_card_drawable_probe) is landed
+and reusable. Banked; pushed; 661 green. Queue state: RPN height-chain
+(hypothesis in cont.1546 — width possibly faithful), libra FAB
+architecture item (cont.1542 two directions mapped), sweep remainder,
+compensating-heuristic deletion — all banked with exact next steps.
+
+## cont.1550 — FAB attachments all verified healthy; residual is the shape draw itself
+
+viewdbg evidence chain: the FAB IS attached (addView h1507 <- h1544),
+measures correctly (builtin measure 56x56), and BOTH dispatchDraw and
+onDraw are invoked on it through the host-driven-view lane with Ok(None)
+— the entire invocation pipeline is healthy. Since the view.rs onDraw
+arm now paints backgrounds and the ripple forwards to content layers,
+the residual failure can only be INSIDE the content layer's own draw:
+the MaterialShapeDrawable dex draw either throws silently, no-ops on
+uninitialized paint/path state (ctor chain gaps), or paints with a
+transparent/unresolved fill color. NEXT EXACT PROBES in order of cost:
+(1) OVELO_TRACE_THROW=1 run libra, grep MaterialShape/floatingactionbutton
+for ctor/draw exceptions — cheapest and most discriminating; (2) add a
+one-off eprintln in the ripple forward lane printing the layer class and
+call result — confirms whether forwarding fires at all in this pipeline
+(NOTE: the forwarding is in the host Drawable.draw arm — for it to fire,
+the FAB's background must be drawn THROUGH that arm — the Ok(None) onDraw
+invocation chain suggests yes but unverified); (3) offline: disassemble
+MaterialShapeDrawable.draw in the libra apk (same probe pattern as
+pcinpact_actionbar_drawable_probe) and enumerate the canvas/paint calls
+it makes — then verify each against rec() coverage. The full evidence
+chain cont.1536-1550 narrows a multi-system defect to this single
+drawable's internals. Banked; 664 green; pushed; context critical.
