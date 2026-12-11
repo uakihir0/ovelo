@@ -19607,3 +19607,29 @@ pump sync, bridged-view geometry rescue. Given diminishing returns on
 this single cosmetic defect, switching to the RPN measure chain and
 sweep items per queue order; circle back with the two probes above.
 Banked; tests green; pushing.
+
+## cont.1542 — FAB root-caused to architecture level; deprioritized with full map
+
+Decisive probe (OPSDBG+DRAWDBG both live): ZERO bgdraw lines and zero
+fillmine-hook lines across the ENTIRE run — for all views, not just the
+FAB. Conclusion: ovelo has NO general dex draw traversal for framework
+widgets — View.draw/background drawing never executes dex-side at all;
+framework-widget visuals come from host materialization/extraction, and
+the capture lanes only engage for dex onDraw OVERRIDES (has/has_dd
+gates). Therefore neither the capture-lane background drawing nor the
+host onDraw arm can ever paint the FAB: the FAB does not override onDraw.
+The "+" itself must come from the gfx.rs cont.1187 synthesized-image
+fallback inside some capture, or from the host-materialized image lane —
+either way bypassing every background lane. Fixing the FAB properly means
+one of: (A) host-side: make the bridged/materialized host view paint its
+extraction-resolved background — the lane EXISTS (update_dex_view sets
+v.background) but the FAB's host view is verifiably not in the
+compositor walk or zero-measured (geometry rescue insufficient — needs
+attachment investigation: how bridged views inside custom dex layouts
+enter the host layout tree); (B) dex-side: a general draw traversal that
+invokes View.draw semantics for all visible views — large architectural
+work, subsumes many compensating lanes. Both are documented here as the
+two candidate directions; the FAB is ONE cosmetic defect in one app and
+all infrastructure landed en route is independently valuable (7 general
+lanes). Deprioritizing in favor of cross-app queue items; the exact
+state is banked in cont.1536-1542. Switching to RPN measure chain now.
