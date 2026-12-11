@@ -835,7 +835,19 @@ fn mint_package_info_impl(
     // apps read `signatures[0]` for fingerprint checks (NetGuard's
     // Util.getFingerprint et al.) and an empty array crashes them with
     // ArrayIndexOutOfBoundsException. Mirror the SigningInfo surface.
-    let sig = host(vm, "Landroid/content/pm/Signature;", HostState::Empty);
+    // Carry the real signer certificate DER when the installed APK's
+    // signing block yielded one — apps feed Signature.toByteArray into
+    // CertificateFactory and inspect the X.509 chain (applicationsinfo),
+    // and a hollow byte array made every principal lookup null.
+    let cert_der = installed
+        .as_ref()
+        .and_then(|i| i.signer_certs.first().cloned())
+        .unwrap_or_default();
+    let sig = host(
+        vm,
+        "Landroid/content/pm/Signature;",
+        HostState::Bytes(std::rc::Rc::new(cert_der), 0),
+    );
     let sigs = arr(vm, "Landroid/content/pm/Signature;", vec![sig]);
     pseudo_set(vm, h, P_PKG_SIGNATURES, sigs);
     if let Some(info) = installed.as_ref() {
@@ -6462,10 +6474,27 @@ pub(crate) fn call(
     } else if class == "Landroid/content/pm/Signature;" {
         match name {
             "toCharsString" | "toByteArray" | "getPublicKey" => {
+                let bytes = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => b.clone(),
+                        _ => std::rc::Rc::new(Vec::new()),
+                    },
+                    _ => std::rc::Rc::new(Vec::new()),
+                };
                 if name == "toByteArray" {
-                    Some(Some(arr(vm, "B", vec![])))
+                    let bytes = bytes.clone();
+                    Some(Some(arr(
+                        vm,
+                        "B",
+                        bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+                    )))
                 } else if name == "toCharsString" {
-                    Some(Some(jstr(vm, "")))
+                    // Real Android renders the cert DER as uppercase hex.
+                    let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
+                    Some(Some(jstr(vm, &hex)))
                 } else {
                     Some(Some(V::Ref(0)))
                 }
