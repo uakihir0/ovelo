@@ -695,3 +695,7 @@ bisected instead of rediscovered.
 | `io.github.jens_3.socialdeductiongame` | 2026-12-11 | `bfdda1b63` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave250-bfdda1b63.png) |
 | `com.pierreduchemin.smsforward` | 2026-12-11 | `bfdda1b63` | dense 1336 colors (assets/com.pierreduchemin.smsforward-wave250-bfdda1b63.png) |
 | `com.thirtydegreesray.openhub` | 2026-12-11 | `bfdda1b63` | dense 1023 colors (assets/com.thirtydegreesray.openhub-wave250-bfdda1b63.png) |
+| `com.hos_dvk.easyphone.full` | 2026-12-11 | `6a59b186b` | dense 25014 colors (assets/com.hos_dvk.easyphone.full-wave251-6a59b186b.png) |
+| `io.coinos.fdroid` | 2026-12-11 | `6a59b186b` | dense 2549 colors (assets/io.coinos.fdroid-wave251-6a59b186b.png) |
+| `at.tomtasche.reader` | 2026-12-11 | `6a59b186b` | dense 1076 colors (assets/at.tomtasche.reader-wave251-6a59b186b.png) |
+| `org.scoutant.rpn` | 2026-12-11 | `6a59b186b` | REGRESSION SUSPECT: best 570 -> 200 (assets/org.scoutant.rpn-wave251-6a59b186b-regressed.png) |

@@ -4801,6 +4801,8 @@ pub(crate) fn call(
             "getMemoryClass" => Some(Some(V::I32(256))),
             // Desktop posture: no background execution restrictions.
             "isBackgroundRestricted" => Some(Some(V::I32(0))),
+            // Not a test harness — the exact answer for a real run.
+            "isRunningInTestHarness" | "isRunningInUserTestHarness" => Some(Some(V::I32(0))),
             // No other processes exist to kill — silently succeed; the
             // caller's contract is best-effort cleanup.
             "killBackgroundProcesses" | "clearApplicationUserData" => Some(None),

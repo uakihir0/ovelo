@@ -190,3 +190,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.secuso.privacyfriendlytapemeasure wave245: diff=0.555 ref_cov=0.297 cap_cov=0.484
 - com.bri1.soundbored2 wave248: diff=0.524 ref_cov=0.360 cap_cov=0.467
 - com.anysoftkeyboard.languagepack.dutch_oss wave249: diff=0.272 ref_cov=0.593 cap_cov=0.564
+- at.tomtasche.reader wave251: diff=0.591 ref_cov=0.321 cap_cov=0.483
