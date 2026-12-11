@@ -18483,3 +18483,22 @@ pair. Added verbatim store/readback under P key 5131 mirroring the
 content-type contract — the apache entity keeps whatever the caller
 handed it. minedmonero: stubs 4→0, uncaught 0, dispatch completes.
 
+
+## cont.1408 gridwallpaper regression suspect EXONERATED — trampoline honesty
+
+cxa.gridwallpaper (best 206 -> now 0): ACTDBG shows the launcher
+activity fires `startActivity(CHANGE_LIVE_WALLPAPER)` then finish()es —
+the standard live-wallpaper trampoline pattern. The runtime cannot host
+the system wallpaper picker, so the honest outcome is exactly what a
+device without wallpaper support does: the bounce goes nowhere and the
+activity exits. Zero uncaught, zero stubs. Same family as the
+picker-launcher honesty verdict (cont.1402); the historical 206-color
+capture was the brief trampoline window before exit. Not a regression.
+
+## cont.1409 wave242 zero-uncaught milestone
+
+wave242's 24-app rotating sample produced ZERO uncaught crashes — the
+first fully clean wave. The crash-leaf frontier in the rotating catalog
+is effectively exhausted; remaining work concentrates in visual fidelity,
+interpreter performance (slow-boot never-rendered family), and
+content-population depth.
