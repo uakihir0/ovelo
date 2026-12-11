@@ -27,6 +27,7 @@ pub(crate) fn call(
     Ok(if class.starts_with("Ljava/nio/file/") {
         nio_file_call(vm, class, name, args)?
     } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
+        || desc_is_a(class, "Ljava/io/BufferedWriter;")
     {
         print_call(vm, name, sig, args)
     } else if class == "Ljava/security/Provider;" {
@@ -1148,6 +1149,18 @@ pub(crate) fn call(
                     }
                 }
             }
+        }
+        Some(None)
+    } else if name == "<init>" && class.ends_with("Writer;") {
+        // Wrapper-writer constructors (BufferedWriter/OutputStreamWriter/
+        // PrintWriter around another Writer or stream): remember the
+        // delegate in P_DATA exactly like the wrapper-reader path so
+        // write/newLine forward down the chain instead of dropping into
+        // stderr (sharetocomputer HTTP chain, cont.1399).
+        if let (Some(V::Ref(this)), Some(wrapped @ V::Ref(_))) =
+            (args.first().copied(), args.get(1).copied())
+        {
+            pseudo_set(vm, this, P_DATA, wrapped);
         }
         Some(None)
     } else if class == "Ljava/io/ByteArrayOutputStream;" && name == "<init>" {
