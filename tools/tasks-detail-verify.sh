@@ -12,10 +12,10 @@ pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 OUT="${1:-/tmp/tasks-detail-verify.png}"
 LOG="${2:-/tmp/tasks-detail-verify.log}"
-printf "120000 tapview Write report\n10000 waitidle 1500\n" > /tmp/tasks-detail-input.txt
+printf "40000 tapview Write report\n10000 waitidle 1500\n" > /tmp/tasks-detail-input.txt
 (OVELO_INPUTDBG=1 OVELO_PICKER_CANCEL=1 OVELO_INPUT_SCRIPT=/tmp/tasks-detail-input.txt ./target/debug/ovelo run org.tasks > "$LOG" 2>&1 &)
-if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 170 20; then
-  echo "input script incomplete in 170s — boot-flake harness issue"
+if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 90 20; then
+  echo "input script incomplete in 90s — boot-flake harness issue"
   pkill -f "ovelo run" 2>/dev/null || true
   exit 2
 fi
