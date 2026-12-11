@@ -23496,3 +23496,28 @@ theme family, not universal dialog handling.
   HashSet fields — iterate after adds — elements must be the added
   ones, never the siblings'.
 
+## cont.1667 — backing_handle pinning order + fix design constraints
+
+- backing_handle resolution order: (1) P_LIST_BACKING if pinned, (2)
+  guest_list_backing FIELD SCAN — and if the scan hits, the result gets
+  PINNED into P_LIST_BACKING (array copy or direct host list). A wrong
+  scan hit therefore becomes PERMANENT — one early read/iteration of a
+  MenuItems before its first add can pin storedOrder as the menu's
+  backing forever, matching the deterministic symmetric corruption.
+- CONSTRAINT for the fix: the field scan exists for GUEST-implemented
+  collections (nanojson JsonObject extends HashMap stores pairs in its
+  own dex fields) — cannot simply bypass the scan for all host-
+  descended collections without breaking nanojson. Candidate designs:
+  (a) prefer field named exactly `elementData` when class descends a
+  host ArrayList — sibling collections never carry that name; (b) skip
+  candidates whose own handle is a host collection object documented
+  in another instance's field (no — circular); (c) only scan ARRAY
+  candidates (Obj::Array) for host-descended collections, since guest
+  element stores are arrays while sibling collections are host objects
+  — nanojson backing shape must be verified first (read nanojson
+  investigation notes in archive before choosing).
+- NEXT: failing-first unit test — mint a guest Instance of a class
+  descending ArrayList with sibling host ArrayList/HashSet fields
+  populated, then add via the host lane and iterate — assert iteration
+  yields the added items only. Then implement (a) or (c) per evidence.
+
