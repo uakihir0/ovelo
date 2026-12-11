@@ -23283,3 +23283,14 @@ and zero host drives; aegis still boots clean post-#878; fossify
 contacts list→detail regression passes; 668+1 tests green (the
 pseudo-slot uniqueness test caught a P_DIALOG_PANEL collision during
 development — exactly what it exists for).
+
+## cont.1485 — tarnhelm App.onCreate instruction-budget death
+
+cn.ac.lz233.tarnhelm (0 rendered, wave279): application onCreate exceeds
+the instruction budget inside obfuscated kotlin `LY1/p;.a()LY1/q;`
+before `notificationManager` is initialized — the lateinit crash in the
+activity callback is downstream evidence, not the cause. No framework
+stubs in the log at all: this is either legitimate heavy computation
+(rule-database compilation at startup) or a coroutine wait-loop burning
+budget. Distinct from the executor getQueue family (already fixed);
+needs a hot-instruction histogram to discriminate spin vs real work.
