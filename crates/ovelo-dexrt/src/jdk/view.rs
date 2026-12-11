@@ -6370,6 +6370,13 @@ pub(crate) fn call(
         // AutoCompleteTextView is NOT an AdapterView subclass — it is an
         // EditText holding a dropdown adapter with its own
         // setAdapter/getAdapter pair, same per-view pseudo storage.
+        // ExpandableListView's typed getter reads the same adapter slot —
+        // AOSP stores the ExpandableListAdapter in mAdapter like any other.
+        "getExpandableListAdapter" if is_adapter_view_desc(vm, class) || class.contains("ExpandableList") => Some(Some(
+            pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER)
+                .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+                .unwrap_or(V::Ref(0)),
+        )),
         "getAdapter" if is_adapter_view_desc(vm, class) || class.contains("AutoCompleteTextView") => Some(Some(
             pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER)
                 .filter(|v| matches!(v, V::Ref(r) if *r != 0))
