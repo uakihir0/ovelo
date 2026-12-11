@@ -16889,3 +16889,9 @@ shows the same shape one layer deeper (Class.newInstance null in
 instantiateFragmentFor). Next step: trace which appcompat frames the
 lookup passes through with a hit/miss print inside the View arm itself
 (hit logging does not exist today — only misses print).
+
+## cont.1317 giggity — URLConnection.getHeaderFields null contract FIXED
+
+Crash: NPE `Map.entrySet` on null receiver in `Fetcher.<init>` — the dex reads response headers right after a successful connect.
+Leaf: `URLConnection.getHeaderFields()` returned null whenever the response carried no stored headers; post-connection the map exists even when empty. Fixed: mint and cache an empty LinkedHashMap fallback.
+Verification: uncaught 1→0, window renders app bar + title (docs/app-screenshots/net.gaast.giggity_1.png). Content area empty on first run — schedule fetch/parse chain is the next leaf (network-dependent).
