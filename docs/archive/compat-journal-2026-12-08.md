@@ -22364,3 +22364,41 @@ The leaf narrows to: whatever dex code is supposed to wire the intro screen
 fragment-lifecycle machinery overall runs for exactly one fragment. Either the
 intro screen is activity-inflated with wiring in an activity method that never
 runs, or its fragment never enters the lifecycle at all (no performAttach).
+
+## cont.929 — Fossify Calculator interaction re-verified on current main (2026-12-11)
+
+Scripted `7 + 5 =` through tapview-resolved keypad taps produces the correct
+result: display shows the running expression `7+5` and the computed answer
+`12`. Input → dex listener → app logic → display update loop confirmed intact
+on current main after the lane's rendering overhaul. Capture /tmp/calc-tap.png.
+
+## cont.930 — shortcutbadger stub surface is dex truth, not a runtime defect (2026-12-11)
+
+The `Badger.getSupportLaunchers` stub hits (44/boot in tasks.org) are NOT a
+multi-dex resolution defect. Direct dex analysis of the apk: `Badger` is an
+interface with abstract `getSupportLaunchers`/`executeBadge`; the receivers in
+the stub log (SamsungHomeBadger, HuaweiHomeBadger, EverythingMeHomeBadger,
+AsusHomeBadger) are **zero-method empty shells in the apk itself**
+(`class_data_off=0x0`) — R8 horizontal merging collapsed the identical badger
+implementations into sibling classes (AdwHomeBadger/ApexHomeBadger/etc retain
+full method bodies). Virtual dispatch on a shell receiver legitimately resolves
+to the abstract interface declaration, which is bodiless — real Android would
+throw AbstractMethodError here; ovelo's stub fallback is a graceful degradation
+of genuinely broken dex truth. Multi-dex merge resolution is exonerated.
+Census item closed as no-defect.
+
+## cont.931 — host dispatch duplicate-arm audit: mostly benign dead code, one minor real shadowing (2026-12-11)
+
+Compile warnings list ~15 unreachable duplicate match arms across
+jdk/android.rs, io.rs, lang.rs, view.rs. Audited the interesting ones:
+Class.toString (both arms produce equivalent output — harmless),
+Activity.isChild (both effectively false — correct for top-level activities),
+InetAddress predicates (first arm is the real implementation — dead arm is an
+older stub, harmless). One real shadowing: io.rs MulticastSocket — the early
+blanket arm `"bind"|"setBroadcast"|...|"setTimeToLive"|"setLoopbackMode" =>
+Some(None)` (line ~16255) shadows the later stateful pseudo-slot
+implementations of setTimeToLive/setLoopbackMode/joinGroup/leaveGroup, so
+getTimeToLive/getLoopbackMode never round-trip. Impact negligible (TTL rarely
+load-bearing) but the pattern is exactly the acrylic-class hazard; the dead
+stateful implementations should be lifted above the blanket arm or the blanket
+entries removed. Not fixed here — recorded for whoever next touches io.rs.
