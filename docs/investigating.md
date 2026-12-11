@@ -17657,6 +17657,32 @@ oscillation residue — unified root cause now has compositor-level
 evidence. NEXT: read the frame compositor (ovelo-ui surface/bufq +
 whoever drives per-frame drawing) and characterize clear semantics;
 probe whether the window background repaints each frame anywhere.
+
+## cont.5499 — color truth: ink IS ffeeeeee; obfuscation defeats name probes
+
+posdbg+color probe settles it: digits draw with literal color=ffeeeeee
+(near-white), same handle across both generations (h632 at y218-h112 AND
+y258-h104) — one view oscillating, not two views; final frame carries one
+generation, so ghosting is NOT the visual cause. The glyph zoom confirms:
+single crisp "8" in uniformly light ink. It IS a color defect after all.
+Key mechanism discoveries:
+- the digit views NEVER match desc.contains("Button") anywhere — this
+  apk's appcompat classes are R8-obfuscated single letters (title class
+  is androidx/appcompat/widget/z) — every name-based probe and every
+  name-based materialize branch in guest.rs is blind here. Buttons
+  materialize via the info.text fallback as plain Text (cosmetic only).
+- theme resolution yields a DARK-theme text color (0xEEEEEE family)
+  while the host Button face fallback is hardcoded light 0xDDDDDD —
+  the real fix direction is consistency: resolve the button face from
+  the themed/background drawable chain instead of the hardcoded chrome,
+  so dark-theme buttons show dark faces with light ink and light-theme
+  vice versa. info.bg_color=None for these buttons — dex-side bg
+  resolution gap (selectableItemBackground/ripple resolution?).
+NEXT probe candidates: log DexViewInfo.text_color/bg_color per view
+handle at construction; trace which theme step yields 0xEEEEEE;
+audit how button backgrounds resolve from XML (the xml layout may not
+even set one — framework default button background comes from the
+STYLE/theme, attr android:background vs buttonStyle chain).
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
