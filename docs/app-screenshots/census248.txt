@@ -1,0 +1,24 @@
+de.baswil.gctools 456 wizard-unlocked
+com.jeffliu.balancetheball 262
+org.schabi.stethox 264
+de.moroway.oc 232
+de.jonasbernard.tudarmstadtmoodlewrapper 264
+io.anuke.mindustry 1038 wizard-unlocked
+ac.robinson.mediaphone 262
+com.helloworld3003.livewallpaperdinogame 285
+org.droidupnp 276
+de.simon.dankelmann.bluetoothlespam 369
+com.bri1.soundbored2 8860
+ua.gardenapple.trylbry 264
+com.eiyooooo.foldswitcher 578
+org.jdfossapps.android.shopwithmom 430
+com.maze_squirrel 6930
+at.priv.graf.zazentimer 271
+com.jkuester.unlauncher 204
+peterfajdiga.fastdraw 288
+net.thunderbird.android 459
+ca.vaults.randomlydie 1614
+com.anysoftkeyboard.languagepack.icelandic 578
+com.android.shellms 267
+com.omelan.cofi 1013
+ac.stresa.uturn 463
