@@ -4603,7 +4603,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // subclassing (e.g. a generated protobuf class extending
             // GeneratedMessageLite) needs assignable_desc's dex walk.
             let ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
-            if std::env::var_os("OVELO_ISASSIGN").is_some() && a.contains("Structure") || std::env::var_os("OVELO_ISASSIGN").is_some() && b.contains("uniffi") {
+            if crate::dbg_flag("OVELO_ISASSIGN") && a.contains("Structure") || crate::dbg_flag("OVELO_ISASSIGN") && b.contains("uniffi") {
                 eprintln!("[isassign] {a} .isAssignableFrom {b} -> {ok}");
             }
             Some(Some(V::I32(ok as i32)))
@@ -5635,7 +5635,7 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             } else {
                 main_thread(vm)
             };
-            if std::env::var("OVELO_THRDBG").is_ok()
+            if crate::dbg_flag("OVELO_THRDBG")
                 && vm
                     .stack
                     .last()
@@ -7863,7 +7863,7 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         // `unpark` may target a worker that parked out of the live
         // queue — re-arm dropped parkers so they rescan their queues.
         "unpark" => {
-            if std::env::var_os("OVELO_DRAINDBG").is_some() {
+            if crate::dbg_flag("OVELO_DRAINDBG") {
                 eprintln!("[drain] unpark-enter thread={:?} cur={}", args.get(1), vm.cur_thread);
             }
             if let Some(V::Ref(thread)) = args.get(1).copied() {
