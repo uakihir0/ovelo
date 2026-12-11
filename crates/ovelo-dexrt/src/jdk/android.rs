@@ -4197,6 +4197,121 @@ pub(crate) fn call(
             "getExtensionVersion" => Some(Some(V::I32(0))),
             _ => None,
         }
+    } else if class == "Landroid/util/JsonWriter;" {
+        // Streaming JSON writer — AOSP scope machine: object/array
+        // nesting with a pending-name slot. Tokens write straight into
+        // the target writer (StringWriter shells carry StrBuf state),
+        // matching incremental Writer semantics. Pseudo slots:
+        // 5306 writer ref, 5307 scope stack (comma-coded o/a/O=open),
+        // 5308 pending-name flag.
+        fn jw_get(vm: &Vm, h: u32, key: u32) -> String {
+            match pseudo_get(vm, h, key) {
+                Some(v) => sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        }
+        fn jw_write(vm: &mut Vm, h: u32, text: &str) {
+            if let Some(V::Ref(w)) = pseudo_get(vm, h, u32::MAX - 5306) {
+                if w != 0 {
+                    crate::jdk::kser::writer_write_str(vm, w, text);
+                }
+            }
+        }
+        fn jw_pre(vm: &mut Vm, h: u32) {
+            // Before a VALUE: array elements after the first need a
+            // comma and empty arrays become nonempty. Object-member
+            // separation is handled at name() time (AOSP writes the
+            // comma before the name, not the value), so object states
+            // pass through untouched here.
+            let stack = jw_get(vm, h, u32::MAX - 5307);
+            let top = stack.chars().last().unwrap_or(' ');
+            if top == 'A' {
+                jw_write(vm, h, ",");
+            } else if top == 'a' {
+                let mut st = stack.clone();
+                st.pop();
+                st.push('A');
+                let js = jstr(vm, &st);
+                pseudo_set(vm, h, u32::MAX - 5307, js);
+            }
+        }
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        match name {
+            "<init>" => {
+                pseudo_set(vm, this, u32::MAX - 5306, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let dj = jstr(vm, "d");
+                pseudo_set(vm, this, u32::MAX - 5307, dj);
+                Some(None)
+            }
+            "beginObject" | "beginArray" => {
+                jw_pre(vm, this);
+                let (open, scope) = if name == "beginObject" { ("{", 'o') } else { ("[", 'a') };
+                jw_write(vm, this, open);
+                let mut st = jw_get(vm, this, u32::MAX - 5307);
+                st.push(scope);
+                let js = jstr(vm, &st);
+                pseudo_set(vm, this, u32::MAX - 5307, js);
+                Some(Some(args[0]))
+            }
+            "endObject" | "endArray" => {
+                let mut st = jw_get(vm, this, u32::MAX - 5307);
+                st.pop();
+                let js = jstr(vm, &st);
+                pseudo_set(vm, this, u32::MAX - 5307, js);
+                jw_write(vm, this, if name == "endObject" { "}" } else { "]" });
+                Some(Some(args[0]))
+            }
+            "name" => {
+                // AOSP writes the member separator before the name in a
+                // nonempty object; the value itself never adds one.
+                let n = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let stack = jw_get(vm, this, u32::MAX - 5307);
+                if stack.chars().last() == Some('O') {
+                    jw_write(vm, this, ",");
+                }
+                if matches!(stack.chars().last(), Some('o') | Some('O')) {
+                    let mut st = stack.clone();
+                    st.pop();
+                    st.push('O');
+                    let js = jstr(vm, &st);
+                    pseudo_set(vm, this, u32::MAX - 5307, js);
+                }
+                let escaped = n.replace('\\', "\\\\").replace('"', "\\\"");
+                jw_write(vm, this, &format!("\"{escaped}\":"));
+                Some(Some(args[0]))
+            }
+            "value" | "nullValue" => {
+                let text = if name == "nullValue" {
+                    "null".to_string()
+                } else {
+                    match args.get(1).copied() {
+                        Some(V::I32(i)) => i.to_string(),
+                        Some(V::I64(l)) => l.to_string(),
+                        Some(V::F32(f)) => crate::jdk::fmt_f64(f as f64),
+                        Some(V::F64(f)) => crate::jdk::fmt_f64(f),
+                        Some(v) => {
+                            if let Some(t) = sv(vm, v) {
+                                let escaped = t.replace('\\', "\\\\").replace('"', "\\\"");
+                                format!("\"{escaped}\"")
+                            } else {
+                                "null".to_string()
+                            }
+                        }
+                        None => "null".to_string(),
+                    }
+                };
+                jw_pre(vm, this);
+                jw_write(vm, this, &text);
+                Some(Some(args[0]))
+            }
+            "flush" | "close" | "setLenient" | "setIndent" | "setSerializeNulls"
+            | "beginArrayToken" => Some(None),
+            "isLenient" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)?
     } else if class == "Landroid/os/StatFs;" {
@@ -5167,6 +5282,14 @@ pub(crate) fn call(
             // the activity the user is interacting with is foreground —
             // that is the truth of this runtime, not a convenience
             // answer: nothing here ever runs backgrounded.
+            "getAppTasks" => {
+                // The host model runs one task per app and exposes no
+                // task-management surface; the honest enumeration is the
+                // empty list rather than a fabricated row — guests iterate
+                // it to finish stale tasks and a no-op iteration is the
+                // correct outcome here.
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
             "getMyMemoryState" => {
                 if let Some(V::Ref(info)) = args.get(1) {
                     if *info != 0 {
@@ -8054,7 +8177,7 @@ pub(crate) fn call(
         // fluent configuration surface is absorbed so callers keep their
         // setup paths, and reads answer contract defaults.
         match name {
-            "<init>" | "setDuration" | "setStartOffset" | "setRepeatMode"
+            "<init>" | "setDuration" | "setStartOffset" | "setRepeatMode" | "addAnimation"
             | "setRepeatCount" | "setFillAfter" | "setFillBefore" | "setFillEnabled"
             | "setZAdjustment" | "setDetachWallpaper" | "setInterpolator"
             | "setAnimationListener" | "setStartTime" | "restrictDuration" => Some(None),

@@ -210,7 +210,7 @@ fn writer_write_units(vm: &mut Vm, h: u32, units: &[u16]) {
     );
 }
 
-fn writer_write_str(vm: &mut Vm, h: u32, text: &str) {
+pub(crate) fn writer_write_str(vm: &mut Vm, h: u32, text: &str) {
     let units: Vec<u16> = ovelo_dex::utf16_units(text);
     writer_write_units(vm, h, &units);
 }
