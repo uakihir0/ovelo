@@ -22212,3 +22212,22 @@ Host-materialized dialogs are structurally unaffected (no dex content
   eeeeee bg fills the display and black digits paint — closing the RPN
   visual residual entirely.
 
+## cont.1627 — the revert is SYSTEMIC, one level down (final segment bank)
+
+- The match_parent re-measure lane is gated OFF for EXACTLY parents
+  correctly — with EXACTLY-360 the child should measure full-width directly
+  via child_measure_spec. Yet h44 ends at 22: the SAME revert pattern as
+  h30 — within one pass the child is measured multiple times at different
+  specs and the LAST write is a stale content-width measure, not the final
+  EXACTLY one. AOSP never hits this because measure is strictly top-down
+  single-pass with final specs last. GENERAL FIX DIRECTION (next session):
+  either (a) enforce measure ordering so re-measures at final specs always
+  come after provisional ones, or (b) apply the same layout-time
+  enforcement generalization — in group_layout_fallback, a match_parent
+  child of an EXACTLY-sized parent should fill the parent content width
+  regardless of its measured width. Option (b) is a 5-line change in the
+  same lane as the cont.1624 fix and closes the whole revert class for
+  match_parent children: check lp width==-1 then cw = parent content width.
+  VERIFY with the rpn probe: h44 should go full-width, eeeeee bg fills the
+  display, black "0.00" digits paint right-aligned.
+
