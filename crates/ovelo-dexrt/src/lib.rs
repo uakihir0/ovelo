@@ -4260,29 +4260,43 @@ impl Vm {
         fn intersects(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
             a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
         }
-        fn occluding_subtree(vm: &Vm, h: u32, rect: (i32, i32, i32, i32), depth: usize) -> bool {
+        fn intersect_area(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> i64 {
+            let w = (a.2.min(b.2) - a.0.max(b.0)).max(0) as i64;
+            let h = (a.3.min(b.3) - a.1.max(b.1)).max(0) as i64;
+            w * h
+        }
+        // Covered-area computation: a substantive overlapping node counts
+        // its whole intersection (children inside it add nothing more);
+        // a transparent/container node contributes what its children
+        // cover. Any-overlap-is-occluded made a fullscreen webview behind
+        // a bottom app bar permanently invisible — the bar legitimately
+        // overlaps a strip of the webview on real Android too, where the
+        // page still renders everywhere else (FOSS Browser: the overlay
+        // never appeared even after dismissing the overview sheet).
+        fn occluding_area(vm: &Vm, h: u32, rect: (i32, i32, i32, i32), depth: usize) -> i64 {
             if depth > 96 {
-                return false;
+                return 0;
             }
             let Some(info) = vm.dex_view(h) else {
-                return false;
+                return 0;
             };
             if !info.visible {
-                return false;
+                return 0;
             }
             let here = vm.view_abs_frame(h);
-            let overlaps = here.is_some_and(|f| intersects(f, rect));
             let substantive = info.bg_color.is_some_and(|c| (c as u32) >> 24 != 0)
                 || info.text.is_some()
                 || info.image.is_some();
-            if overlaps && substantive {
-                return true;
+            if substantive {
+                return here.map_or(0, |f| intersect_area(f, rect));
             }
-            overlaps
-                && info
-                    .children
-                    .iter()
-                    .any(|child| occluding_subtree(vm, *child, rect, depth + 1))
+            if !here.is_some_and(|f| intersects(f, rect)) {
+                return 0;
+            }
+            info.children
+                .iter()
+                .map(|child| occluding_area(vm, *child, rect, depth + 1))
+                .sum()
         }
 
         let Some(info) = self.dex_view(webview) else {
@@ -4296,6 +4310,7 @@ impl Vm {
         };
         let mut child = webview;
         let mut parent = info.parent;
+        let mut covered: i64 = 0;
         for _ in 0..64 {
             if parent == 0 {
                 break;
@@ -4305,15 +4320,17 @@ impl Vm {
             };
             if let Some(pos) = pinfo.children.iter().position(|h| *h == child) {
                 for sibling in pinfo.children.iter().skip(pos + 1) {
-                    if occluding_subtree(self, *sibling, rect, 0) {
-                        return true;
-                    }
+                    covered += occluding_area(self, *sibling, rect, 0);
                 }
             }
             child = parent;
             parent = pinfo.parent;
         }
-        false
+        // Occluded only when later siblings cover most of the webview —
+        // partial overlap (a bottom bar over a strip of the page) is the
+        // normal Android composition and must not hide the overlay.
+        let total = (rect.2 - rect.0).max(1) as i64 * (rect.3 - rect.1).max(1) as i64;
+        covered * 2 > total
     }
 
     /// Drain WebView navigation/script requests in guest order.
