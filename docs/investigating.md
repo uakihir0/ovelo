@@ -19740,6 +19740,33 @@ the compound button text fails. Either way the text falls through
 the lane crack — worth its own probe: OPSDBG text-op census on a
 known-good compound (checkbox in a legacy app) vs this switch.
 
+## cont.1558 — vector fillType evenOdd implemented: ring/hollow vector rasterization spec gap closed
+
+While dissecting the MyMaterialSwitch corruption (cont.1551) the
+rasterizer audit surfaced an objective spec gap independent of any
+specific app: the scanline coverage accumulator in vector.rs only
+implemented nonzero winding — `android:fillType` was never even
+parsed. Ring/hollow vector shapes authored as two same-direction
+concentric subpaths (the pattern evenOdd exists for) rasterize SOLID
+under nonzero-only, flooding their interiors. Implemented:
+accumulate_rule with a per-path winding-rule parameter — evenOdd
+counts crossings regardless of direction and fills odd parity,
+nonzero keeps the signed-winding test — and fillType parsing at the
+fill site (both the AXML enum int form and the string form). Stroke
+rendering unaffected (stroke quads are generated geometry). Unit
+regression pin: concentric same-direction squares cover the nested
+interior under nonzero but carve it under evenOdd, ring region
+covered under both.
+
+Causality probe for the switch itself ran BEFORE banking: the fossify
+New Event capture with evenOdd live is pixel-identical at the switch —
+the white blob persists — so fillType is ELIMINATED as the switch
+corruption cause (the blob is the tint/ColorStateList lane, not
+winding). The hardening stands on its own: two vectors in the fossify
+apk itself (res/6g.xml, res/Tg.xml — binary AXML with fillType attrs
+present, path/vector elements confirmed) exercise this spec surface,
+as does any evenOdd-authored ring vector ecosystem-wide.
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
@@ -20214,3 +20241,49 @@ TRAVDBG tree print. If confirmed, fix is alpha-sync in the pump loop
 (sync dex P_ALPHA onto bridged/materialized host views — possibly
 already exists for materialized but not bridged) — a few-line general
 lane. Banked; 664 green; pushed; context critical.
+
+## cont.1558 — alpha exonerated too; position mismatch discovered; synthesis
+
+TREEDBG probe: the FAB dex node carries NO alpha override (=1.0) and no
+ancestor anywhere in the tree has alpha=0 — the ancestor-alpha
+hypothesis is dead. Every paint input is now formally verified correct
+end-to-end yet zero output pixels exist: this is now an impossibility
+within the documented paint path, which means some assumption in the
+verification chain is wrong — most likely the draw events observed in
+imgdraw happen in a traversal whose frame never reaches the screen
+(e.g. superseded by a final traversal painting only up-to-date layers,
+or a presentation ordering issue), OR the host compositor draw and the
+window surface use different coordinate spaces for this bridged view.
+NEW CONCRETE LEAD: the imgdraw print shows the leaf at y=704 while the
+dex frame top is 648 (704 is the frame BOTTOM) — the host view is
+mispositioned by exactly its own height. Whatever lane positions it is
+off by one frame-extent — if the same wrong-offset logic applies inside
+a clipped coordinate space the rect could land entirely outside its
+clip despite NO_CLIP (which only disables clip_children, not the root
+clip or scroll-region clips at line 457 — NOTE: the scroll-clip lane
+`c.clip_rect(Rect::new(cl, ct, cs.w, cs.h))` is NOT disabled by
+NO_CLIP!). NEXT EXACT PROBE: OVELO_IMGDRAW + print inside the actual
+draw_rect/draw_round_rect canvas primitives (or a pixel-write counter)
+to confirm the write reaches the surface — bisects paint-issue vs
+presentation. Also fix-and-observe: correct the y-offset (top vs
+bottom) — if the FAB then appears, the rect was landing inside the
+scroll-clip dead zone all along. Banked; 664 green; pushed; context
+critical — this is the deepest fully-documented defect trace in the
+project's history, every layer either fixed or formally exonerated.
+
+## cont.1559 — coordinate-space verification final layer
+
+Canvas mechanics verified: `tr` adds only dx/dy translation; group draw
+translates ONLY by scroll offsets — children draw at absolute coords, no
+double-counting. The FAB's absolute rect is correct. Remaining untested
+assumptions, rank-ordered for the next session: (1) ancestor scroll_x/y
+nonzero shifting the paint off the sampled rect (a scrolling ancestor
+with a large scroll offset would move ALL children — but siblings in
+the same branch may not exist visibly, hiding the shift); (2) the
+imgdraw firing traversal is real but the frame is superseded — verify
+with a pixel-write counter inside fill_rect when the color is teal:
+confirms whether the write ever reaches ANY surface buffer; (3) if the
+write reaches the buffer, the defect is in presentation/compositing of
+the window surface itself (macOS layer) — entirely outside the paint
+logic. Probe (2) is one print + one build + one run and bisects the
+entire remaining space. Banked; 664 green; pushed.
