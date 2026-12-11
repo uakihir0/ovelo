@@ -17031,8 +17031,29 @@ fn measure_child(
             let fs = EXACTLY | viewport;
             let (rws, rhs) = if horizontal { (fs, hs) } else { (ws, fs) };
             let _ = vm.call_virtual(child, "measure", &[V::I32(rws), V::I32(rhs)]);
+            // The correction changes the child's measured size after the
+            // parent may already have run a layout pass with the
+            // pre-correction value — layouts are gated and never re-run
+            // on their own, so the stale frame would persist forever
+            // (rpn's display chain frozen at its first content-width
+            // measure). Request layout on the parent so the next pass
+            // repositions with the corrected measurement.
+            let nw = pint(vm, child, P_MEAS_W) & 0x00FF_FFFF;
+            let nh = pint(vm, child, P_MEAS_H) & 0x00FF_FFFF;
+            let (now_w, now_h) = if horizontal { (nw, 0) } else { (0, nh) };
+            let _ = (now_w, now_h);
+            if nw != measured || horizontal {
+                mark_layout_requested(vm, parent);
+            }
             if crate::dbg_flag("OVELO_WDIST") {
                 eprintln!("[wdist] fillvp post-remeasure child h{child} meas_w={} meas_h={}", pint(vm, child, P_MEAS_W) & 0x00FF_FFFF, pint(vm, child, P_MEAS_H) & 0x00FF_FFFF);
+                for gc in children(vm, child) {
+                    if let V::Ref(gch) = gc {
+                        if gch != 0 {
+                            eprintln!("[wdist]   grandchild h{gch} {} meas_w={}", class_of(vm, gc), pint(vm, gch, P_MEAS_W) & 0x00FF_FFFF);
+                        }
+                    }
+                }
             }
         }
     }

@@ -21979,3 +21979,23 @@ pinned the overwrite without guessing. disasmq (ovelo-dex example)
 disassembles obfuscated androidx bytecode directly from the apk — the
 packed-switch multi-role listener pattern means several superficially
 "suspicious" code shapes are just switch cases for other widgets.
+
+## cont.1614 — layout-invalidation fix INSUFFICIENT (frame still 22 wide)
+
+- Landed: fillvp correction now calls mark_layout_requested(parent) when the
+  measured size changes. RESULT: h30/h44 frames STILL 22 wide post-accept —
+  the invalidation alone doesn't fix it. Remaining hypotheses: (a) the layout
+  pass ordering — the correction lands mid-traversal after the HSV's layout
+  already ran in the SAME pass, and the re-requested pass re-measures back to
+  22 BEFORE layout (the memo invalidation in mark_layout_requested forces a
+  full re-measure that starts again at content width, and the fillvp
+  correction re-applies — but if layout then reads the pre-correction value
+  within that re-pass, nothing ever converges — a fixed-point ordering
+  defect); (b) the layout pass for the HSV child uses a width snapshot taken
+  before the correction. NEXT: print the exact ordering — one print in the
+  HSV layout of the child (meas value read) + the fillvp correction, same
+  run, compare temporal order. ALSO check whether mark_layout_requested's
+  memo-clearing causes measure storms (the truncation stall from cont.1607
+  may worsen). NOTE: verify binary freshness first — this negative needs a
+  timestamp check (ls showed both binaries same minute but confirm).
+
