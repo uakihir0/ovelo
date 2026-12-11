@@ -9388,6 +9388,12 @@ pub(crate) fn call(
                 P_NAV_ICON,
                 args.get(1).copied().unwrap_or(V::Ref(0)),
             );
+            // AOSP Toolbar.setNavigationIcon re-measures: the nav button's
+            // intrinsic extent feeds the title/menu layout. Without the
+            // invalidation a swapped icon keeps the frozen bootstrapped
+            // measure — the nav-slot settling race (cont.1455).
+            mark_layout_requested(vm, this);
+            bump_invalid_seq(vm, this);
             sync_legacy_action_bar_for_view(vm, this);
             Some(None)
         }
