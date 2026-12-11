@@ -23419,3 +23419,20 @@ dead space, and whatever clipping the panel applies erases them from
 both paint and hit-test. fossify dialogs render floating correctly, so
 the sizing failure is specific to the appcompat-alertdialog path or
 theme family, not universal dialog handling.
+
+## cont.1664 — CONFIRMED: u1 IS LauncherItemKey (fields ComponentName+UserHandle+int)
+
+- Offline class-data parse: u1 instance fields are exactly
+  (ComponentName a, UserHandle b, int c) — the LauncherItemKey triple
+  (component/user/cachedHash). The cast target in the failing
+  serialization is the KEY type. So `w1.d()` iterates what should be a
+  KEYS list but finds AppIcon values. Two live sub-hypotheses:
+  (a) v76 menus genuinely hold KEYS (not values) and the population
+  loop in ovelo diverges into adding values — disassemble the
+  population method q0.b around the adds to see whether keys are
+  constructed then dropped; (b) the keys-projection view
+  (keySet/values) backing confusion in the host map lane — instrument
+  view minting. (a) is now cheaper: the upstream v1.29 menu holds
+  VALUES, but v76 predates that refactor — the installed apk is the
+  ground truth either way.
+
