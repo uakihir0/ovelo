@@ -18049,3 +18049,12 @@ appmanager 590->0: NOT a regression — fresh probe renders the onboarding wizar
 (1/8 pager, SKIP/NEXT, branding, 840 colors, zero uncaught). Census zero was a cold-boot
 flake per the known flakiness pattern.
 
+
+## cont.1378 compound tint roundtrip + save-state bundle
+- TextView compound-drawable tint list/mode roundtrip (148 hits in one wave — material tinting
+  helpers poll it heavily); getters stay null until set per AOSP, footer counter added for the
+  matching ListView count getters.
+- onSaveInstanceState now receives a real minted Bundle instead of null: androidx's kotlin
+  non-null contract rejected the null every other bundle callback correctly gets. Verified on
+  ausgaben: the dex implementation now runs instead of crashing at teardown. alloc_host is now
+  public for CLI-side minting. 647 tests pass.

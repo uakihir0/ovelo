@@ -1790,7 +1790,21 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             cb.as_str(),
             "onCreate" | "onPostCreate" | "onSaveInstanceState" | "onRestoreInstanceState"
         );
-        let first_args: &[ovelo_dexrt::V] = if bundle_cb {
+        // onSaveInstanceState is the one bundle callback whose bundle is
+        // never null: the framework mints it and the app writes its state
+        // into it. androidx's kotlin non-null contract rejects the null
+        // every other callback correctly receives (ausgaben teardown).
+        let save_bundle = if cb == "onSaveInstanceState" {
+            Some(ovelo_dexrt::V::Ref(vm.alloc_host(
+                "Landroid/os/Bundle;",
+                ovelo_dexrt::HostState::Map(vec![]),
+            )))
+        } else {
+            None
+        };
+        let first_args: &[ovelo_dexrt::V] = if let Some(b) = save_bundle.as_ref() {
+            std::slice::from_ref(b)
+        } else if bundle_cb {
             &[ovelo_dexrt::V::Ref(0)]
         } else {
             &[]
