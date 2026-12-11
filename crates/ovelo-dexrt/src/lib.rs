@@ -9104,10 +9104,16 @@ impl Vm {
                 let mut ancestor = self
                     .super_desc(&class)
                     .or_else(|| jdk::host_supers(&class).first().map(|s| s.to_string()));
+                if crate::dbg_flag("OVELO_FRAGDBG") && name == "getActivity" {
+                    eprintln!("[fragdbg] chain-walk getActivity class={class} first-ancestor={ancestor:?}");
+                }
                 for _ in 0..32 {
                     let Some(desc) = ancestor else { break };
                     if desc == class {
                         break;
+                    }
+                    if crate::dbg_flag("OVELO_FRAGDBG") && name == "getActivity" {
+                        eprintln!("[fragdbg]   chain-try {desc}");
                     }
                     if let Some(r) = jdk::call(self, &desc, &name, &sig, args)? {
                         return Ok(r);
