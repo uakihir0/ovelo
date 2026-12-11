@@ -22192,3 +22192,105 @@ cont.914 (2026-12-11): tasks.org leaf — probe targets identified by dex analys
 cont.915 (2026-12-11): corroborating evidence for the LaunchedEffect-dead-globally theory — Open Sudoku, the app whose compose navigation is verified working end-to-end (cont.909-911), has NO LaunchedEffect machinery at all: its dex (single classes.dex, older compose generation) contains no LaunchedEffectImpl class and ZERO LaunchedEffect call sites. Every compose interaction verified working in ovelo to date is in apps/paths that do not depend on remember-observer effect launches — consistent with the possibility that composition-coroutine-scope effect launches (LaunchedEffectImpl.onRemembered → ContextScope launch) are dead globally without any verified app contradicting it. tasks.org 15.14.1 detail navigation DEPENDS on it (LaunchedEffect keyed on state.task, cont.913) — which would explain why this leaf is app-specific despite generically-functional StateFlow machinery. Decisive probe staged at /tmp/tk-probe.sh for post-gates execution (boot-control vs tap counts of onRemembered).
 
 cont.916 (2026-12-11): notes canonical re-pinned AGAIN same-day — the lane's post-convergence icon-suppression work (in the 03:12-binary build window: f1a6910b9/ca69a38ac/1fb75090a/c9a5168f1 era) shifted the render once more, and the shift is a CORRECTNESS FIX not a regression: the previous pinned render double-rendered each appbar action item as icon + truncated text (the magnifier+"Searc" overlap and the "+"/"Create a new note" pair were each ONE menu item shown twice); proper AMIV icon-present text suppression collapses them to icon-only per AOSP action bar semantics. New render: magnifier / + / overflow icons only, clean. Evidence: gate-run stability pair byte-identical (cb3d2f57 twice), capture visually correct. Pin updated to cb3d2f57940e52a8cd66e1e8544bf3ab. Window-size note: captures are again 472x924 matching the docs/captures references — the 428x880 intermediate era was a measure-artifact window sizing, now corrected by the lane's measure work. math/k9/sudoku passed the same sweep run (math via fuzzy discriminator despite hash drift — pixel-noise level).
+
+## cont.917 — tasks.org leaf boundary PINNED: full propagation chain fires through the snapshot write, but recomposition is never scheduled (2026-12-11)
+
+Five rounds of METHDBG probing on the org.tasks detail-navigation leaf
+(single script: tap the "Write report" row at 120s, then 80s of idle
+observation) produced a decisive single-run chain trace:
+
+```
+tapview-match fires (input delivered, hit test passes)
+  → MainActivityViewModel.setTask FIRES (1×)
+  → StateFlowImpl.compareAndSet FIRES (1× — single fire = CAS success,
+    no retry storm: the emission itself is healthy)
+  → cascade: AtomicBoolean.compareAndSet ×2 then SIX distinct
+    AtomicReference receivers each CAS'd exactly twice, ending in one
+    AtomicReferenceArray.compareAndSet — the kotlinx emission/scheduler
+    bookkeeping running its normal course
+  → ProduceStateScopeImpl.setValue FIRES (1× post-tap; 28× at boot)
+  → MutableState.setValue (ParcelableSnapshotMutableState) FIRES
+  → then SILENCE: zero performRecompose, zero onRemembered for the
+    entire 80-second post-tap window
+```
+
+So the previously assumed dead links are ALL ALIVE: the click chain,
+the viewmodel write, the StateFlow emission, the collector resumption,
+and the collectAsStateWithLifecycle snapshot write. The leaf is exactly
+one link: **the snapshot write never triggers recomposition** —
+`Recomposer.performRecompose` fires 0× post-tap (it fired 2× during
+boot, so the method is reachable and traceable; the negative is
+meaningful — METHDBG is eprintln-based/unbuffered).
+
+Corollaries:
+
+- The kotlinx coroutine machinery is re-exonerated one level deeper —
+  collector resumption demonstrably completes (the produceState write
+  is its result).
+- K-9's tap-validation-error flow (click → state write → error text
+  appears) PROVES invalidation-driven recomposition works in K-9's
+  compose generation. tasks.org runs the NEW gap-buffer composer
+  (compose 1.9+, GapComposer classes) — the leaf is likely specific to
+  the new generation's write-observation/invalidation path
+  (Snapshot write observer registration or the recomposer's
+  invalidation bookkeeping), not to the interpreter's threading.
+- Boot-time evidence: 28 produceState writes at boot paired with only
+  2 performRecompose — either heavy batching, or boot-time writes land
+  before the composition subscribes, consistent with the same defect.
+  The initial composition itself is driven synchronously, not by the
+  recomposer invalidation path, which is why first render always works
+  and invalidation-driven updates never do — matching the long-observed
+  "renders fine, never updates" signature across compose apps of this
+  generation.
+
+Next: statically disassemble the snapshot write-notification path in
+this dex version (ParcelableSnapshotMutableState.setValue → Snapshot
+write observer → Recomposer invalidation) and compare against K-9's
+older generation to isolate the exact broken primitive (candidates:
+registerGlobalWriteObserver mechanics, scatter-set bookkeeping,
+channel/signal wake into the recompose loop, or a dex-visible atomic/
+synchronized edge the interpreter mishandles).
+
+## cont.918 — GlobalSnapshotManager found; the “advance never fires” premise was a METHDBG blind spot (2026-12-11)
+
+The missing compose-integration piece is `androidx.compose.ui.platform.GlobalSnapshotManager` in the **ui-android** artifact (not the common `ui` sources jar): `Wrapper.android.kt` calls `ensureStarted()`, which registers a global write observer that sends a unit into a channel; a consumer coroutine on `AndroidUiDispatcher.Main` then calls `Snapshot.sendApplyNotifications()`. This breaks the apparent circular dependency for idle writes — no frame activity is required.
+
+tasks.org dex contains the machinery. R8 has inlined most of it directly into `Wrapper_androidKt.setContent`: the method CASes `GlobalSnapshotManager.started`, creates the channel, launches the consumer, manually appends the observer to `SnapshotKt.globalWriteObservers` under the snapshot monitor, and calls `SnapshotKt.advanceGlobalSnapshot()`. The consumer coroutine also inlines `sendApplyNotifications()` — its `invokeSuspend` directly invokes `advanceGlobalSnapshot`, explaining why no `sendApplyNotifications` symbol or call site survives in the dex.
+
+CRITICAL METHODOLOGY CORRECTION: METHDBG only traced invokes after entering the virtual/interface receiver-resolution branch. Static and direct invokes were invisible. Therefore the cont.917/tk-r9 claim that `advanceGlobalSnapshot` “never fires even at boot” was an instrumentation artifact, not runtime evidence; the same applies to every negative static-method count (`notifyWrite`, `sendApplyNotifications`, `registerGlobalWriteObserver`). Boot evidence had already contradicted the inference indirectly: composition depends on snapshot application.
+
+dexrt METHDBG is now extended to cover static/direct invokes and full-class filter tokens while preserving plain method-name matching. First corrected boot probe (`/tmp/tk-gsm-static.log`, 105s): `Wrapper_androidKt.setContent` 3×, `SnapshotKt.advanceGlobalSnapshot` 117×, `SnapshotKt.notifyWrite` 117×. The global snapshot write/apply machinery is therefore active at boot. The tasks.org leaf must be re-measured post-tap with the corrected tracer; only the virtual positives/negatives (`performRecompose`, `recordWriteOf`, `invalidate$runtime`) from the earlier rounds remain potentially meaningful, and even those need revalidation in the same corrected chain trace.
+
+## cont.919 — tasks.org detail navigation WORKS on current main; full write→apply→recompose→effect chain traced in one run (2026-12-11)
+
+Corrected-chain probe `/tmp/tk-gsm-tap.log` (tapview `Write report` at 120s, current main including the parallel-lane runtime fixes) closes the long-running detail-navigation leaf empirically. The captured post-tap screen is `docs/evidence/tasks-detail-navigation-2026-12-11.png`: the task detail UI is open with title `Write report`, date rows, priority selectors, list/tags/subtask/reminder rows, and description field.
+
+Single-run chain evidence immediately after the semantic tap:
+
+```
+MainActivityViewModel.setTask
+  → ProduceStateScopeImpl.setValue (new MainActivityViewModel$State)
+  → SnapshotKt.notifyWrite on the GLOBAL snapshot
+  → SendChannel.trySend on the GlobalSnapshotManager channel
+    (receiver h23822, the exact channel captured in the manager's
+    write-observer constructor h23843/classId 4)
+  → SnapshotKt.advanceGlobalSnapshot
+  → Recomposer.performRecompose
+  → composition writes inside controlled snapshots
+  → CompositionImpl.recordWriteOf
+  → a second CompositionImpl performs recomposition
+  → LaunchedEffectImpl.onRemembered
+  → TaskEditViewState produceState writes
+```
+
+Pre/post counts at the tap boundary: `setTask` 0→1, global-manager channel `trySend` 17→17 (continuing write traffic), `performRecompose` 21→20, `recordWriteOf` 88→88, `onRemembered` 200→151. The post-tap ordering, not the raw counts, is the decisive evidence: the write, manager-channel send, global advance, recomposition, effect launch, and detail-state production occur in sequence within a few hundred log lines.
+
+Instrument limitations refined once more: exact implementation-class filters still missed interface-dispatched lambda bodies because the invoke site method reference is the interface (`kotlin/jvm/functions/Function1.invoke`), not the receiver class. METHDBG now also matches full-class filter tokens against the runtime receiver class for virtual/interface invokes. The write observer's own `invoke` therefore still reads zero in this particular log, but the private manager channel receiving Unit sends is stronger evidence that it fired — nothing else owns that channel.
+
+Causality note: this probe was the first tasks.org navigation probe run after the parallel lane's `90864e14f` (instruction budget 20M→100M, explicitly motivated partly by compose gapbuffer SlotWriter cost) and `09bcaca8b` (atomic clinit under quantum preemption). The budget increase is the leading causal candidate for the behavior change — recomposition of this screen is expensive enough that the old cap plausibly killed main-thread activations — but no controlled old-budget negative has been run yet, so this remains inference rather than provenance. Either way, the leaf is no longer reproducible on current main: detail navigation is verified working end-to-end.
+
+## cont.920 — old-budget control FALSIFIES the budget causality hypothesis (2026-12-11)
+
+Controlled rerun of the same tasks.org detail probe with `OVELO_BUDGET=20000000` (the pre-`90864e14f` default) still navigates into the detail editor. The capture `/tmp/tasks-budget20.png` is byte-identical to the positive current-main capture (`fc1e0b5b770cee8871112013194da542`), and OCR passes the detail-marker detector. Therefore the 20M instruction budget is **not** the cause of the behavior change; the cont.919 “leading causal candidate” is rejected. Remaining plausible causes are the other parallel-lane runtime fixes (atomic clinit under quantum preemption is the next candidate) or an earlier misunderstanding of the leaf caused by the instrumentation blind spots. No further causality claim is made without bisection.
+
+A reusable manual regression probe now exists: `tools/tasks-detail-verify.sh` boots tasks.org, semantic-taps the `Write report` row, captures after input completion, and OCR-requires detail-editor markers (`Priority` plus a date/description row). It is intentionally not part of the canonical suite because tasks.org's store is data-dependent.

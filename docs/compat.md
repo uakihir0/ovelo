@@ -57,9 +57,9 @@ as pre-tap composition collapse in a 7/8-green gate run.
   dispatch, and resume semantics all verified live; every stall root-caused
   so far was a host-defect cascade (socket semantics, type versioning,
   identity gaps). K-9's full autodiscovery arc completes end-to-end. The
-  remaining tasks.org detail-navigation leaf is bounded downstream of
-  `setTask` in this version's compose effect/scaffold consumption — under
-  active investigation with the mechanism fully decoded (cont.913/914).
+  tasks.org detail navigation is verified working end-to-end: row tap →
+  StateFlow write → GlobalSnapshotManager apply drain → recomposition →
+  LaunchedEffect/detail composition (cont.919).
 - **KeePassDX entry fields populate and render end-to-end.** Username and
   password values draw in the entry screen (kp759 evidence): the final leaf
   was `View.findViewWithTag`, which had no host implementation at all —
@@ -140,7 +140,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | TextPad (maxistar) | `com.maxistar.textpad` | 🟢 | Editor surface and toolbar render in correct AOSP order (back arrow, title, search, overflow). |
 | Chess Clock | `com.chessclock.android` | 🟢 | Dual timer UI renders correctly. |
 | Markor | `net.gsantner.markor` | 🟢 | Documents list with real entries/dates, preview pane, FAB, and bottom navigation render. |
-| Tasks.org | `org.tasks` | 🟢 | Setup and post-setup main screens render, including real compose UI and Room-backed shell. Interaction that requires suspended coroutine completion remains unreliable, so task creation/navigation is not yet dependable. |
+| Tasks.org | `org.tasks` | 🟢 | Setup and post-setup main screens render, including real compose UI and Room-backed shell. Detail navigation is verified end-to-end: tapping a task row recomposes into the detail editor with title, dates, priority, list/tags/subtask/reminder rows, and description field (cont.919). Task creation/editing remains untested. |
 | AnkiDroid | `com.ichi2.anki` | 🟢 | Introduction screen renders; deeper deck-list flows remain untested. |
 | KISS Launcher | `fr.neamar.kiss` | 🟢 | Onboarding overlay, search bar, and vector graphics render without crashes. |
 | Material Files | `me.zhanghai.android.files` | 🟢 | Boots reliably and renders the real file listing (root storage folders with correct icons/metadata); interactive folder navigation verified — tapping a folder enters it with breadcrumb, contents and back navigation rendering correctly. The boot-time crash was root-caused to VM mutex depth accounting corrupting across guest-TLS windows (thread-local storage resolves to guest memory when TPIDR_EL0 is swapped) and fixed by keying recursion depth by pthread id in plain memory. |

@@ -18930,7 +18930,6 @@ are TYPE_BOOLEAN not strings; the vertical stack is either genuine app
 behavior for the tall 88x144 key or a text lane artifact — unresolved,
 low priority. Display measure transposition (0,0,8,629) still open — next
 target along with the corner-dot artifacts (possible divider/grid markers).
-||||||| 5fd6c3be4
 
 ## cont.1424 duplicate-arm shadow consolidation audit
 
@@ -18968,3 +18967,57 @@ through the lazily-minted backing store (`backing_handle`); iterating
 now reads that same store. Verified on newpipe: stub 2→0, uncaught 0,
 dispatch completes. Any dex subclass of host collections (extremely
 common in JSON/serialization libraries) benefits.
+
+## cont.1525 — ENTER vertical text EXONERATED (app-authored); display degeneracy localized
+
+rpn_main_layout_probe decisive: the layout xml itself declares
+`text="E\nN\nT\nE\nR"` (with layout_rowSpan=2) and `text="SET\nDP"` —
+the vertical ENTER is APP-AUTHORED, dex-faithful, NOT a defect. Same for
+SET DP. That whole text-wrap suspicion closes as correct behavior.
+Display chain decoded: FrameLayout(weight) > HorizontalScrollView >
+LinearLayout(vertical, wrap-width) > display TextView(match-width,
+weight-height). The (0,0,8,629) collapse is the classic
+match_parent-inside-wrap_content-inside-HorizontalScrollView degenerate
+measure cycle: real Android resolves the width through the scroll-content
+measured maximum; ovelo's measure lane collapses it to 8px. The keypad
+itself is laid out by the dex custom CalculatorKeyLayout — correct tiling
+confirmed. NEXT EXACT STEP for the display: audit the measure lane for
+HorizontalScrollView children — wrap_content LinearLayout inside HSV
+should measure children with unspecified width and propagate the max child
+width upward instead of zero/min. Check how the existing ScrollView lane
+handles this (grep measure lanes for HorizontalScrollView / scroll in
+view.rs). Banked; 658 green; pushed; context critical.
+
+## cont.1526 — HSV measure lane already correct at the top level; the break is downstream
+
+view.rs:16766 — HorizontalScrollView children already measure with ws=0
+(UNSPECIFIED width), AOSP-correct. The display collapse is therefore
+downstream: vertical LinearLayout inside, match_parent TextView under an
+UNSPECIFIED parent spec — per the AOSP spec table the child should go
+UNSPECIFIED and self-measure to text width; instead it ends at 8px.
+Suspects: child_measure_spec's UNSPECIFIED/match_parent cell, or the
+LinearLayout width-used accumulation passing a non-zero residual spec.
+NEXT EXACT STEP: mcdbg probe on com.ath0.rpn filtered to the display
+chain (HorizontalScrollView h-family) — read ws/hs composition for the
+LinearLayout and the TextView, then pin child_measure_spec's table cell
+with a failing-first unit test (the function is pure and directly
+testable). Banked; 658 green; pushed; context critical.
+
+## cont.1527 — mcdbg probe data banked; display measure defect DEPRIORITIZED with evidence
+
+mcdbg probe (/tmp/rpnmc.log methodology): HSV→LinearLayout spec
+composition pw=0x80000168 (AT_MOST 360) lp_w=-2, second pass EXACTLY —
+the zeroing lane fires after speccomp print so ws final state unread from
+this trace; the chain needs TextView-level speccomp coverage (the print
+filter only covers LinearLayout children). COST-BENEFIT REASSESSMENT: the
+display degeneracy is a single-app cosmetic defect requiring
+interpreter-level vertical-LinearLayout weight+wrap re-measure tracing —
+deep water for one key grid. The visible keypad is correct modulo button
+fill (FIXED cont.1524); ENTER vertical is app-authored (EXONERATED
+cont.1525 — the layout xml literally declares text="E\nN\nT\nE\nR",
+contrary to the earlier resource-scan suspicion: the scan missed it
+because the string lives in the LAYOUT xml as a literal, not the string
+table). Formally deprioritized: fix requires HSV-wrap-content second-pass
+measure semantics, notes here if a cross-app instance surfaces. Pivoting
+to broader-coverage items: inverse-tint drawable paint lane + sweep apps.
+Banked; 658 green; pushed.
