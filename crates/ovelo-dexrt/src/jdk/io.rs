@@ -8195,6 +8195,19 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                             *m = pairs;
                         }
                     }
+                } else if !src.trim_start().starts_with('{') {
+                    // AOSP throws JSONException when the source is not an
+                    // object — guests validate payloads by catching
+                    // exactly that; silently minting an empty object
+                    // instead feeds corrupt data down their success
+                    // path. Conservative exactness: only inputs that
+                    // definitively cannot be objects throw here, so a
+                    // lenient-parse acceptance inside the braces keeps
+                    // its current behavior.
+                    return Err(vm.throw_builtin(
+                        "Lorg/json/JSONException;",
+                        &format!("Value of type java.lang.String cannot be converted to JSONObject: {}", &src.chars().take(40).collect::<String>())
+                    ));
                 }
             }
             // Handled with a void return — a bare `None` arm collapses
@@ -8375,6 +8388,14 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             if let Some(l) = list_mut(vm, h) {
                                 *l = elems;
                             }
+                        } else if !src.trim_start().starts_with('[') {
+                            // Same conservative exactness as the object
+                            // constructor: a source that cannot be an
+                            // array throws where AOSP throws.
+                            return Err(vm.throw_builtin(
+                                "Lorg/json/JSONException;",
+                                &format!("Value of type java.lang.String cannot be converted to JSONArray: {}", &src.chars().take(40).collect::<String>())
+                            ));
                         }
                     } else {
                         let rh = match v {
