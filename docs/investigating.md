@@ -22231,3 +22231,19 @@ Host-materialized dialogs are structurally unaffected (no dex content
   VERIFY with the rpn probe: h44 should go full-width, eeeeee bg fills the
   display, black "0.00" digits paint right-aligned.
 
+## cont.1628 — match_parent layout-time enforcement LANDED: display chain full-width
+
+- The generalized fix landed: match_parent children fill the parent content
+  extent at layout time in group_layout_fallback (skipping horizontal-linears
+  for width and vertical-linears for height where distribution owns it).
+  VERIFIED: h26/h30/h44 all 0,0,360,388 — the ENTIRE display chain full
+  width; the capture shows the light-gray eeeeee display box filling the
+  width exactly as the app intends (docs/evidence/rpn-display-fullwidth-
+  cont1628.png). The systemic measure-revert class is closed for layout.
+- LAST RPN RESIDUAL: the "0.00" digits still do not paint. Frames/colors/bg
+  all correct now — prime suspect is the MONOSPACE typeface lane
+  (xmlscan: typeface=int:0x3 on exactly this TextView; keypad digits in the
+  default typeface paint fine). NEXT: check the typeface resolution for
+  monospace in the paint lane — likely a missing family mapping or a
+  fallback that yields zero glyphs.
+

@@ -18900,6 +18900,50 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         // layout read kept seeing the pre-correction width (rpn's display
         // chain reverting 360 -> 40/22 before the layout pass, cont.1623).
         // The layout is the last writer, so the viewport fill belongs here.
+        // match_parent children of an EXACTLY-known parent fill its content
+        // extent — the measure cascade can leave a stale narrower
+        // content-width measurement when a provisional re-measure is the
+        // last writer of the pass (systemic revert class, cont.1627), so
+        // the layout, as the true final writer, enforces the fill. AOSP
+        // semantics: match_parent means exactly this.
+        let lpw_match = (|| {
+            let lp_obj = match pseudo_get(vm, ch, P_LP) {
+                Some(V::Ref(l)) => l,
+                _ => 0,
+            };
+            lp_field(vm, lp_obj, "width")
+                .and_then(|v| lp_px(vm, v))
+                .or_else(|| attr_find(vm, ch, "layout_width").map(|v| len_v(vm, v)))
+                .unwrap_or(-2)
+        })();
+        let lin_v = linear_vertical(vm, this);
+        let lin_h = linear && !lin_v;
+        if lpw_match == -1 && !lin_h {
+            let avail = (r - _l - pad_l - pad_r).max(0);
+            if avail > 0 && cw < avail {
+                cw = avail;
+            }
+        }
+        let lph_match = (|| {
+            let lp_obj = match pseudo_get(vm, ch, P_LP) {
+                Some(V::Ref(l)) => l,
+                _ => 0,
+            };
+            lp_field(vm, lp_obj, "height")
+                .and_then(|v| lp_px(vm, v))
+                .or_else(|| attr_find(vm, ch, "layout_height").map(|v| len_v(vm, v)))
+                .unwrap_or(-2)
+        })();
+        if lph_match == -1 {
+            let availh = (b - _t - pad_t - pad_b).max(0);
+            // Vertical match_parent in a stacking linear fills the REMAINING
+            // space, not the whole parent — skip the height enforcement for
+            // linear-vertical parents (their weight/cursor logic owns it)
+            // and apply it only for non-stacking containers.
+            if availh > 0 && chh < availh && !lin_v {
+                chh = availh;
+            }
+        }
         let fillvp_layout = matches!(attr_find(vm, this, "fillViewport"), Some(V::I32(v)) if v != 0)
             && (desc.contains("ScrollView")
                 || vm.extends_named(&desc, "ScrollView")
