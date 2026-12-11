@@ -1,0 +1,24 @@
+in.sunilpaulmathew.ashell 643
+corewala.gemini.buran 283
+pc.javier.actualizadoropendns 272
+org.ucam.ssb22.pinyinfdroid 508
+com.anysoftkeyboard.languagepack.hackerkeyboardlayout 229
+com.poupa.vinylmusicplayer 107
+com.example.journal 256
+com.easwareapps.g2l 366
+ai.agent1c.hitomi.open 1085
+org.ebur.debitum 159
+com.clicc 532
+com.anysoftkeyboard.languagepack.catalan 5497
+com.synsound.app 127
+io.github.acidefluorhydrique.geminiassist 164
+org.catrobat.paintroid 499 wizard-unlocked
+org.olgsoft.apipepanic 107
+org.codeberg.quecomet.oshi 590
+uk.org.retallack.claymodeler 318
+com.zakreviews.ceilingbounce 0
+hsware.neo 501
+org.nuntius35.wrongpinshutdown 228
+com.best.deskclock 132
+com.luncher.launcher 388
+org.glucosio.android 0

@@ -156,3 +156,7 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.varengold.activeTAN wave222: diff=0.435 ref_cov=0.399 cap_cov=0.417
 - xyz.blorpblorp.app wave223: diff=0.349 ref_cov=0.527 cap_cov=0.444
 - eu.siacs.conversations wave224: diff=0.494 ref_cov=0.232 cap_cov=0.488
+- ai.agent1c.hitomi.open wave225: diff=0.430 ref_cov=0.699 cap_cov=0.599
+- com.anysoftkeyboard.languagepack.catalan wave225: diff=0.291 ref_cov=0.748 cap_cov=0.632
+- in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
+- in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
