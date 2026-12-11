@@ -18140,3 +18140,4 @@ content pane is empty. Lifecycle completely clean, zero uncaught, and the networ
 response: parse/marshal-to-main/view-update, i.e. the scheduler-or-fragment family the lanes
 are actively reshaping (scan-order determinism campaign). No recent my-lane change touches
 async dispatch; recorded with the network-200 evidence for lane pickup.
+cont.1456 (2026-12-12): segment checkpoint — imgdbg2 probe for the logo lane captured at /tmp/kplg1.log (75417 micon lines, no logo-specific prints — the logo AppCompatImageView does not emit imgdbg output, suggesting its extraction path bypasses the instrumented lanes entirely OR the attr/icon fallback never fires for it). NEXT SEGMENT START HERE: (1) grep kplg1 for the logo handle class 'AppCompatImageView' non-menu extraction evidence; (2) the measure-race fix is the top queue item per cont.1455 — invalidate_bitmap_users wiring; (3) then frame=None propagation, FAB tint, flag cleanup. All pushed; 647+31 green; tree clean.
