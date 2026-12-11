@@ -649,3 +649,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.vitoshadm` | 2026-12-11 | `f1a6910b9` | dense 65243 colors (assets/eu.veldsoft.vitoshadm-wave234-f1a6910b9.png) |
 | `io.github.hathibelagal.mykanji` | 2026-12-11 | `f1a6910b9` | dense 5249 colors (assets/io.github.hathibelagal.mykanji-wave234-f1a6910b9.png) |
 | `com.iceout.app` | 2026-12-11 | `f1a6910b9` | dense 1962 colors (assets/com.iceout.app-wave234-f1a6910b9.png) |
+| `com.noirgym.app` | 2026-12-11 | `179a94cdb` | dense 18660 colors (assets/com.noirgym.app-wave236-179a94cdb.png) |
+| `com.ashkanrafiee.libresmsbackup` | 2026-12-11 | `179a94cdb` | dense 2208 colors (assets/com.ashkanrafiee.libresmsbackup-wave236-179a94cdb.png) |
+| `com.cax.pmk.ext` | 2026-12-11 | `179a94cdb` | dense 1277 colors (assets/com.cax.pmk.ext-wave236-179a94cdb.png) |

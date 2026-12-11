@@ -2951,4 +2951,37 @@ mod intrinsic_tests {
         }
         eprintln!("[census] done, {hits} suspicious drawables");
     }
+    #[test]
+    fn appinfo_theme_chain_probe() {
+        // Diagnostic (cont.1492): resolve the style parent chain of the
+        // applicationsinfo AppTheme 0x7f090000 — decides whether the light
+        // toolbar bg or the dark button bgs are the mis-resolution.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/614a23ba2e234b4d29a453c5306ab5b8cf93c73b2c9ef771e1d2e9a762e79bcc");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("[chain] apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let mut cur = 0x7f090000u32;
+        for _ in 0..8 {
+            let name = res.resource_name(cur).unwrap_or_else(|| "?".into());
+            let parent = res.style_parent(cur);
+            eprintln!("[chain] style {cur:#x} {name} parent={:?}", parent.map(|p| format!("{p:#x} {:?}", res.resource_name(p))));
+            match parent {
+                Some(p) if p != 0 && p != cur => cur = p,
+                _ => break,
+            }
+        }
+        // what do windowBackground/actionBarStyle-ish attrs resolve to?
+        for attr in [0x01010054u32, 0x0101021au32, 0x01010031u32] {
+            let an = res.resource_name(attr).unwrap_or_else(|| "?".into());
+            if let Some(ev) = res.style_item(0x7f090000, attr) {
+                eprintln!("[chain] attr {attr:#x} {an} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            } else {
+                eprintln!("[chain] attr {attr:#x} {an} ABSENT in AppTheme");
+            }
+        }
+    }
 }
+
