@@ -743,7 +743,8 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         };
         if img_changed {
             if std::env::var_os("OVELO_IMGDRAW").is_some() && info.image.is_some() {
-                eprintln!("[imgdraw] transfer {} image=Some", info.desc);
+                let dims = info.image.as_ref().map(|(w, h, _)| format!("{w}x{h}")).unwrap_or_default();
+                eprintln!("[imgdraw] transfer {} image=Some({dims})", info.desc);
             }
             v.image = info.image.clone();
             changed = true;

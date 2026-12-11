@@ -4224,7 +4224,11 @@ fn tint_image(
         _ => None,
     };
     let dex_tint = pseudo_get(vm, view, P_IMAGE).and_then(|im| dex_object_tint(vm, im));
-    let tint = match view_tint.or(drawable_tint).or(dex_tint).or_else(|| xml_image_tint(vm, view)) {
+    let xml_t = xml_image_tint(vm, view);
+    if crate::dbg_flag("OVELO_TINTCENSUS") {
+        eprintln!("[tintlane] h{view} view={:?} drawable={:?} dex={:?} xml={:?}", view_tint.map(|c| format!("{c:08x}")), drawable_tint.map(|c| format!("{c:08x}")), dex_tint.map(|c| format!("{c:08x}")), xml_t.map(|c| format!("{c:08x}")));
+    }
+    let tint = match view_tint.or(drawable_tint).or(dex_tint).or(xml_t) {
         Some(t) => t,
         None => return image,
     };
@@ -4269,7 +4273,13 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
             }
             if let Some(cv) = resolved {
                 let u = i32v(cv) as u32;
-                if u != 0 && u != 0xffff_ffff {
+                // White is a legitimate tint: dark-base vector families
+                // (KeePassDX material_XX_32dp) are black by design and
+                // rely on a white ColorStateList for contrast on accent
+                // circles — excluding white made the scan fall through
+                // to a deeper amber CSL, rendering the key invisible
+                // amber-on-amber (cont.1475-1477).
+                if u != 0 {
                     return Some(u);
                 }
             }
