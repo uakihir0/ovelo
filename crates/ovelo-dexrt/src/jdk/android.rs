@@ -9160,6 +9160,11 @@ pub(crate) fn call(
                     // Empty capability set: no depth output, no raw — the
                     // virtual torch exposes flash only.
                     Some(Some(arr(vm, "I", vec![])))
+                } else if kn.contains("flash_info_available") {
+                    // FLASH_INFO_AVAILABLE is a Boolean key in AOSP — the
+                    // dex check-casts it (jrpie launcher TorchManager), so
+                    // an Integer here is a type-error crash.
+                    Some(Some(super::boxed_boolean(vm, true)))
                 } else {
                     Some(Some(super::boxed_integer(vm, 10)))
                 }
