@@ -22416,6 +22416,56 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             _ => V::I32(0),
         })),
+        // withAlpha(alpha): AOSP replaces the alpha byte of every
+        // color in the list ((color & 0xFFFFFF) | alpha << 24). Flat
+        // valueOf lists re-mint through the same Slot representation;
+        // row-based lists remap each row color through the shared
+        // colors array the matcher reads.
+        ("Landroid/content/res/ColorStateList;", "withAlpha") => {
+            let alpha = i64v(args.get(1).copied().unwrap_or(V::I32(0))).clamp(0, 255) as i32;
+            let apply = |c: i32| (c & 0x00FF_FFFF) | (alpha << 24);
+            let out = host(vm, class, HostState::Empty);
+            if let (V::Ref(oh), V::Ref(src)) = (out, args[0]) {
+                if let Some(flat) = slot_of(vm, src) {
+                    if let V::I32(c) = flat {
+                        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(oh) {
+                            *state = HostState::Slot(V::I32(apply(c)));
+                        }
+                    }
+                }
+                for key in [P_CSL_STATES, P_CSL_COLORS, P_CSL_RESTING] {
+                    if let Some(v) = pseudo_get(vm, src, key) {
+                        // Remap integer color arrays element-wise; pass
+                        // state-spec rows and scalar resting colors through.
+                        let remapped = match v {
+                            V::Ref(arr) => match vm.heap.get(arr) {
+                                Some(Obj::Array { data, .. })
+                                    if key == P_CSL_COLORS
+                                        && data.iter().all(|d| matches!(d, V::I32(_))) =>
+                                {
+                                    let nd: Vec<V> = data
+                                        .iter()
+                                        .map(|d| match d {
+                                            V::I32(c) => V::I32(apply(*c)),
+                                            other => *other,
+                                        })
+                                        .collect();
+                                    V::Ref(vm.heap.alloc(Obj::Array {
+                                        elem: "I".to_string(),
+                                        data: nd,
+                                    }))
+                                }
+                                _ => v,
+                            },
+                            V::I32(c) if key == P_CSL_RESTING => V::I32(apply(c)),
+                            other => other,
+                        };
+                        pseudo_set(vm, oh, key, remapped);
+                    }
+                }
+            }
+            Some(Some(out))
+        }
         ("Landroid/content/res/ColorStateList;", "getDefaultColor") => Some(Some(match args[0] {
             V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
             v => v,

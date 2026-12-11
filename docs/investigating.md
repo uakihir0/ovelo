@@ -18863,3 +18863,10 @@ backdrop or a host fallback rect. LOWER PRIORITY REASSESSMENT: this is a
 the determinism epoch lane and the nav-slot race which affect ALL apps.
 RECOMMENDATION: deprioritize in favor of kicker items (3)/(4). Banked;
 653 green; pushed; context critical.
+
+## cont.1423 ColorStateList.withAlpha
+
+AOSP alpha-byte replacement ((color & 0xFFFFFF) | alpha << 24) applied
+to flat Slot colors, row-based color arrays (element-wise remap through
+a copied array so the source list is untouched), and scalar resting
+colors; state-spec rows pass through. newpipe family hit in wave247.
