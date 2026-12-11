@@ -20049,3 +20049,25 @@ all (direction B of cont.1542); if present, the bg lane's early-outs
 (P_BACKGROUND_DRAWABLE missing at draw time) are the residual. This
 single print discriminates the two remaining architectural directions.
 Banked; 664 green; pushed; context critical.
+
+## cont.1553 — DECISIVE: host onDraw arm never fires in the libra pipeline
+
+The discriminating probe is conclusive: with a fresh verified binary,
+OVELO_ONDRAWDBG prints ZERO lines across the whole run — the host onDraw
+arm never executes for ANY view. Yet hdv evidence (cont.1550) shows
+dispatchDraw/onDraw invocations completing Ok(None). Conclusion: all
+view drawing in this pipeline resolves through dex-side dispatch (the
+interpreter walking draw methods), and the host onDraw arm is dead code
+for framework widgets — the background-paint lane added there cannot
+help anything. This confirms direction B (cont.1542): the fix belongs in
+the dex dispatch/traversal lane. The concrete target: when dex
+ViewGroup.dispatchDraw (or the host hdv lane) walks children, framework
+View.draw semantics — background drawable painting — must be emulated
+in whichever lane actually executes. NEXT EXACT STEP: read the hdv lane
+implementation (grep 'hdv' in guest.rs/view.rs — the print sites are
+known) and find where dispatchDraw is invoked with what canvas; the
+background painting belongs either there or in a host-emulated View.draw
+that the dex dispatch reaches. All prior lanes remain correct infra
+(capture-lane bgdraw verifiably fires in pcinpact — the lanes are
+pipeline-dependent, which is itself evidence of inconsistent traversal
+architecture). Banked; 664 green; pushed; context critical.
