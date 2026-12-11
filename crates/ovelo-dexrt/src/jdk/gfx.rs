@@ -1174,6 +1174,29 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
 pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
     let clip = canvas_clip_read(vm, h);
+    if crate::dbg_flag("OVELO_RECBT") {
+        // Capture-funnel smoking gun: a bitmap op recorded with a
+        // destination vastly larger than its source is the calculator
+        // toolbar shear signature (24x24 nav arrow at 360x56). Every
+        // recording path funnels through rec, so the backtrace names
+        // the producer — which earlier probes at drawBitmap and the
+        // capture-wrapper both missed.
+        if let CanvasOp::Bitmap { w, h: dh, src_w, src_h, .. } = &op {
+            if *src_w > 0 && *src_h > 0
+                && (*w > src_w * 4 || *dh > src_h * 3)
+                && (*w > 100 || *dh > 100)
+            {
+                static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 {
+                    eprintln!(
+                        "[recbt] h{h} bmp dst={w}x{dh} src={src_w}x{src_h}
+{}",
+                        std::backtrace::Backtrace::force_capture()
+                    );
+                }
+            }
+        }
+    }
     if crate::dbg_flag("OVELO_TEXTDBG") {
         if crate::dbg_flag("OVELO_TEXTDBG") {
             if let CanvasOp::RoundRect { paint, l, t, r, b, .. } = &op {
@@ -5832,11 +5855,30 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         .is_some();
     let drawable_draw = if !has && !has_dd && surface_op.is_none() {
         let has_draw = |vm: &Vm, d: u32| {
+            // The field scan must find the view's *content drawable*,
+            // not just any object with a draw(Canvas) method — every
+            // View has one, so the unfiltered scan happily picked a
+            // parent ActionBarOverlayLayout out of a ContentFrameLayout's
+            // fields and redrew the whole window inside the content
+            // frame, or the toolbar's nav-arrow helper out of the
+            // ActionBarContainer and stretched it across the bar
+            // (calculator's sheared-streak artifact, cont.5494).
+            // Drawable-ness is the type contract; views are excluded
+            // explicitly because some drawable-adjacent widgets straddle
+            // both chains through the appcompat backport.
             vm.heap.class_of(d).is_some_and(|dci| {
-                vm.find_method_on_chain_sig(dci, "draw", &["Landroid/graphics/Canvas;"])
+                let is_drawer = vm
+                    .find_method_on_chain_sig(dci, "draw", &["Landroid/graphics/Canvas;"])
                     .ok()
                     .flatten()
-                    .is_some()
+                    .is_some();
+                if !is_drawer {
+                    return false;
+                }
+                let desc = super::class_of(vm, V::Ref(d));
+                let drawable = vm.assignable_desc(&desc, "Landroid/graphics/drawable/Drawable;");
+                let viewish = vm.assignable_desc(&desc, "Landroid/view/View;");
+                drawable && !viewish
             })
         };
         let direct = match pseudo_get(vm, view, super::view::P_IMAGE) {
@@ -5967,6 +6009,16 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             intrinsic("getIntrinsicHeight"),
         );
         let scale_type = super::view::image_scale_type_index(vm, view);
+        if crate::dbg_flag("OVELO_FITDBG") && cw > 100 {
+            static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+                let vd = super::class_of(vm, V::Ref(view));
+                let dd = super::class_of(vm, V::Ref(d));
+                eprintln!(
+                    "[fitdbg] view h{view} {vd} drawable {dd} st={scale_type} iw={iw} ih={ih} cw={cw} ch={ch} w={w} h={h}"
+                );
+            }
+        }
         let (dw, dh) = if scale_type == 1 || iw <= 0 || ih <= 0 {
             (cw, ch)
         } else {
