@@ -17658,3 +17658,17 @@ activity after dispatch done: the silent compose-render family (window opens, co
 materializes), lane-adjacent. slf4j versionSanityCheck NPE inside is caught noise (slf4j
 prints "Unexpected problem occured" and continues — same on real Android where
 getImplementationVersion is null). Verdict: compose lane family, not leaf-mine attributable.
+
+## cont.1362 nxbookmarks button gray — root-caused to transfer-layer flicker (evidence chain)
+NOT honest disabled state: xml sets android:enabled="true" (verified via binary resource-map
+res_id=0x101000e — incidentally validates the cont.1359 res_id plumbing). Resolution is
+correct: bgdbg shows bg_color=Some(0xff006fac); btndraw probe (new OVELO_BTNDRAW diag in
+widget.rs Button::draw) shows the SAME button text alternating across frames:
+  viewbg=Some(Color{r:0,g:111,b:172}) face=correct  ↔  viewbg=None face=gray(221)
+So capture-time resolution succeeds but view.background on the drawn widget is None on
+alternate frames. Hypotheses (undecided): (a) two stacked widget instances for the same dex
+view (ctor hook + ctor_view_for fallback double-construction) where only one receives the
+background sync and the unsynced one sometimes draws last; (b) re-materialization dropping
+transferred state. The widget-tree/sync layer is framework-lane adjacent — recorded for
+handoff. The gray IS the widget Button hardcoded default bg (widget.rs: Color::srgb(0xDD,
+0xDD,0xDD)) reached via the unwrap_or_else fallback when view.background is None.
