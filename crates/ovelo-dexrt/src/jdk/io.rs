@@ -20486,6 +20486,28 @@ mod print_writer_file_tests {
         assert!(body.contains("persisted-line"), "println dropped: {body:?}");
         assert!(body.contains("n=7"), "printf dropped: {body:?}");
     }
+
+    #[test]
+    fn writer_base_writes_reach_bare_string_writer() {
+        // Regression: writes invoked through the `Writer` base type route
+        // to print_call (cont.1548), whose push_strbuf once only followed
+        // the P_DATA wrapper chain — a bare StringWriter wraps nothing,
+        // so every write vanished to stderr and the buffer stayed empty
+        // (K-9 boot died before startActivity, cont.940).
+        let mut vm = pw_test_vm();
+        let sw = vm.alloc_host("Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let s = vm.heap.intern_str("via-writer-base");
+        print_call(&mut vm, "write", "", &[V::Ref(sw), V::Ref(s)]);
+        print_call(&mut vm, "append", "", &[V::Ref(sw), V::Ref(s)]);
+        let body = match vm.heap.get(sw) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(b),
+                ..
+            }) => b.clone(),
+            _ => panic!("string writer missing"),
+        };
+        assert_eq!(body, "via-writer-basevia-writer-base", "writes dropped: {body:?}");
+    }
 }
 
 
