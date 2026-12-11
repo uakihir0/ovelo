@@ -15507,13 +15507,11 @@ fn inet_addr_of(vm: &mut Vm, v: V) -> Option<std::net::IpAddr> {
         if let Ok(v6) = bare.parse::<std::net::Ipv6Addr>() {
             return Some(std::net::IpAddr::V6(v6));
         }
-        // Last resort for real hostnames: a synchronous lookup here is
-        // the same resolution the TCP connect path performs.
-        if let Ok(mut addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(bare, 0u16)) {
-            if let Some(sa) = addrs.next() {
-                return Some(sa.ip());
-            }
-        }
+        // NOTE: no synchronous hostname resolution here — a blocking DNS
+        // lookup on the interpreter thread freezes the whole VM when the
+        // network is slow or the name unresolvable (the 12h gate-suite
+        // hang, cont.899). Hostname-typed objects resolve at connect
+        // time through the async TCP path instead.
     }
     None
 }
