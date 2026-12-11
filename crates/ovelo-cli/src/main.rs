@@ -992,12 +992,22 @@ fn register_compat_shims(
                         return Ok(Some(v));
                     }
                     if let Ok(ih) = vm.instantiate(&d) {
+                        // The context field is R8-renamed in shipped
+                        // apps (biglybt: `c`) — select it by TYPE the
+                        // way the getInstance override does, never by
+                        // its unobfuscated source name. Reading by name
+                        // answered null, create(null) NPE'd, and the
+                        // fallback below then handed the caller the
+                        // initializer INSTANCE — an object shape real
+                        // Android can never produce — which is what
+                        // emoji2's check-cast to LifecycleOwner died on
+                        // (cont.1433).
                         let ctx = match a.first().copied() {
                             Some(V::Ref(ai)) => vm
-                                .get_object_field(
+                                .get_object_field_typed(
                                     ai,
                                     "Landroidx/startup/AppInitializer;",
-                                    "mContext",
+                                    "Landroid/content/Context;",
                                 )
                                 .unwrap_or(V::Ref(0)),
                             _ => V::Ref(0),
@@ -1006,7 +1016,15 @@ fn register_compat_shims(
                             components2.borrow_mut().insert(d, v);
                             return Ok(Some(v));
                         }
-                        return Ok(Some(V::Ref(ih)));
+                        // AOSP never returns the initializer from
+                        // initializeComponent — when create throws, the
+                        // StartupException propagates. Fabricating the
+                        // initializer instance here violated the type
+                        // contract downstream; null is the honest answer
+                        // only insofar as the caller's own error handling
+                        // must now see the failure rather than a wrong-
+                        // typed object.
+                        return Ok(Some(V::Ref(0)));
                     }
                 }
                 Ok(Some(V::Ref(0)))

@@ -19326,3 +19326,25 @@ ctor emulation stamps the correct defStyleRes so the ctor chain itself
 resolves. Also verify: probe whether theme_color_apk material fallback
 actually fires (add one print). All infrastructure correct; this is a
 lane-order inch. Banked; 661 green; pushed; context critical.
+
+## cont.1433 androidx startup null-context ROOT CAUSE AND FIX
+
+The cont.1429/1432 mystery solved. The host `initializeComponent`
+override in ovelo-cli read the AppInitializer context field by its
+literal source name `mContext` — but R8 renames it in shipped apps
+(biglybt: `c`; the class stays unobfuscated while fields are renamed).
+The read missed → ctx=Ref(0) → create(null) NPE'd internally → and the
+fallback then returned the INITIALIZER INSTANCE ITSELF, an object shape
+real Android can never produce — exactly what emoji2's impossible-looking
+check-cast `ProcessLifecycleInitializer -> LifecycleOwner` died on. The
+"constructor never runs" trace evidence was an artifact: getInstance is
+host-overridden and the dex constructor runs through instantiate_with,
+not the interpreter's opcode dispatch. Fixes: (1) context field selected
+by TYPE (`get_object_field_typed` — the same obfuscation-proofing the
+getInstance override already used), (2) the create-failure fallback now
+answers null instead of fabricating the initializer instance. Verified
+on biglybt: `startup provider onCreate failed` disappears, initialization
+completes, app advances into the activity lifecycle (remaining crashes
+are the next unrelated layers: app singleton init, fragment-lifecycle
+and SavedStateRegistry lane families). Catalog-wide: every R8-obfuscated
+androidx-startup app was having its initializers run with null context.
