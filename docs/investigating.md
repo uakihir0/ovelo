@@ -19484,3 +19484,15 @@ surface-colored value — a color-resolution leaf in the same family the
 FAB chain (cont.1533-1538) hunts, but for text rather than background.
 Reproduce: boot org.fossify.calendar, waitidle, OVELO_PAINTDBG textop
 lines. Positions are logical coords in the current 360x780 geometry.
+
+## cont.1436 queryContentProviders — biglybt reaches dispatch crash-free
+
+API26 process-name provider query implemented honestly: own-process
+rows from the registered authorities with class recovered per handle
+(tray derives its authority exactly this way — verified in its dex);
+foreign processes answer empty pending corpus plumbing (documented).
+biglybt verification: tray resolves the authority, TrayRuntimeException
+gone; remaining tray throws are ItemNotFoundException — the NORMAL
+first-run absent-key path apps catch; the app reaches dispatch with
+ZERO uncaught crashes. tray is a library family (grandcentrix) shared
+across apps.

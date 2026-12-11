@@ -20398,6 +20398,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "queryIntentServices"
         | "queryIntentContentProviders"
         | "queryBroadcastReceivers"
+        | "queryContentProviders"
         | "getInstalledPackages"
         | "getInstalledApplications"
         | "getPackagesHoldingPermissions"
@@ -20738,6 +20739,56 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     })
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
+            }
+            "queryContentProviders" => {
+                // API26 process-name query. tray derives its authority
+                // exactly this way: queryContentProviders(packageName,
+                // myUid(), 0) then scans ProviderInfo.name for its
+                // provider class. Own-process rows come from the runtime's
+                // registered authorities — class recovered from each
+                // handle — matching what the CLI installed at boot.
+                // Foreign processes answer an empty list: cross-process
+                // provider visibility needs the corpus manifest scan the
+                // intent-query path uses, which is not yet plumbed here.
+                let proc = args
+                    .get(1)
+                    .copied()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let own = vm.guest_package.clone().unwrap_or_default();
+                let mut items: Vec<V> = vec![];
+                if !own.is_empty() && proc == own {
+                    let rows: Vec<(String, u32)> = vm
+                        .provider_authorities
+                        .iter()
+                        .map(|(a, h)| (a.clone(), *h))
+                        .collect();
+                    for (authority, ph) in rows {
+                        let cls = vm
+                            .dbg_class_of(ph)
+                            .trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".");
+                        let pi = mint_component_info(
+                            vm,
+                            "Landroid/content/pm/ProviderInfo;",
+                            &own,
+                            &cls,
+                        );
+                        if let V::Ref(pih) = pi {
+                            let auth_v = jstr(vm, &authority);
+                            named_field_write(
+                                vm,
+                                pih,
+                                "Landroid/content/pm/ProviderInfo;",
+                                "authority",
+                                auth_v,
+                            );
+                        }
+                        items.push(pi);
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
             }
             "queryIntentActivities"
             | "queryIntentActivityOptions"
