@@ -4063,6 +4063,10 @@ pub(crate) fn call(
                 Some(Some(V::I32(-1)))
             }
             "getActiveSubscriptionInfoCount" => Some(Some(V::I32(0))),
+            // AOSP deprecated the static accessor in favor of
+            // getSystemService but it remains the exact same object —
+            // a per-process singleton shell.
+            "from" => Some(Some(host(vm, class, HostState::Empty))),
             _ => None,
         }
     } else if class == "Landroid/hardware/ConsumerIrManager;" {
