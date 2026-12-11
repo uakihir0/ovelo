@@ -18567,3 +18567,17 @@ full store/transfer/fire chain: builder stores the listener, create/show
 transfers it to the dialog (alongside the other builder beans), and
 dialog_dismiss fires onDismiss as AOSP does during teardown. Both
 verified on autonotify: stubs →0, uncaught 0, dispatch completes.
+
+## cont.1415 HttpEngine chain — giggity reaches real network data
+
+`android.net.http.HttpEngine` + Builder (API 34 cronet wrapper) were
+completely missing: builder beans (setUserAgent/setStoragePath/
+setEnableQuic…), build(), and openConnection(URL) delegating into the
+same scheme-keyed connection pipeline as URL.openConnection. Verified
+end-to-end on giggity: the app's own logcat shows "HttpEngine
+initialized successfully", then a REAL fetch of
+https://ggt.gaa.st/menu.json completing with HTTP 200 and isFresh=true.
+The downstream leaf is now a JSON parse failure ("No value for version"
+in Db$Seed.<init>) — the real menu.json DOES carry a top-level version
+key, so the input string reaching JSONObject is suspect (possibly the
+cache write/read path losing the body); investigation continues.
