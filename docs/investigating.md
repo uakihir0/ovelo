@@ -19521,6 +19521,47 @@ gone; remaining tray throws are ItemNotFoundException — the NORMAL
 first-run absent-key path apps catch; the app reaches dispatch with
 ZERO uncaught crashes. tray is a library family (grandcentrix) shared
 across apps.
+## cont.1543 — fossify decorView background resolved-stored-extracted but never painted: the decor is not the composited render root — FIXED via window-base precedence
+
+The night-mode chain from cont.1542 turned out correct end-to-end up to
+the final inch: METHDBG shows fossify calling
+`window.decorView.setBackgroundColor(ff1a1b20)` — exactly
+system_neutral1_900 — on the decor object h3798. BGDBG then shows the
+dex extraction yielding P_BGCOLOR 0xff1a1b20 for h3798 on every sync
+pass, while every content view below (CoordinatorLayout,
+ConstraintLayout, SmartSwipeRefreshLayout, frames) resolves
+bg_color=None — transparent all the way down. Yet the window painted
+light (#fdf7fe). Two stacked defects hid the color:
+
+1. The framework `setBackgroundColor` override (guest.rs) had split
+   brain: in the host-materialized path it wrote the host view's
+   background directly but never stored P_BGCOLOR, so the next
+   update_dex_view sync — which rebuilds `background` from dex
+   extraction — silently reverted the manually-painted color. Fixed by
+   recording P_BGCOLOR (and clearing the drawable keys) in BOTH
+   materialization states before branching.
+
+2. The structural leaf: `refresh_dex_tree` composites
+   `activity_content(activity)` — the content frame or its child —
+   NEVER the decor itself. The decor view exists dex-side as a wrapper
+   above the render root; its background, however correctly stored,
+   had no paint path at all. In real Android the decor IS the window's
+   root view and paints over the window background everywhere. Fixed
+   by consulting the decor's explicit P_BGCOLOR first when computing
+   the host window base color, falling back to the theme
+   windowBackground/surface chain when unset — the exact AOSP visual
+   precedence. New `Vm::decor_root` accessor exposes the registered
+   decor handle.
+
+Validation: fossify calendar month grid renders #1a1b20 with every
+day number visible in light text, weekend Sat in blue, today in its
+accent circle, adjacent-month days correctly dimmed, FAB present —
+the previously-invisible grid (cont.1540) fully materializes. 661+1
+tests green. Regression surface: apps that never touch decorView
+backgrounds are unaffected (decor_bg None preserves the exact prior
+theme chain); apps that do now get correct Android visual precedence.
+Residual: the fossify toolbar still tints accent-blue rather than
+dark — a separate appbar color-resolution question, not window base.
 
 ## cont.1541 — canonical-sweep false-positive anatomy: intermediate window geometry stabilization
 

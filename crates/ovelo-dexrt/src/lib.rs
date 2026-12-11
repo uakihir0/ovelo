@@ -6027,6 +6027,15 @@ impl Vm {
         jdk::view::legacy_actionbar_decor(self, activity)
     }
 
+    /// The decor root registered for an activity's window, when any.
+    /// Guest code colors it through `window.decorView.setBackgroundColor`
+    /// (fossify's updateBackgroundColor); the composited render root is
+    /// the activity content BELOW the decor, so the host window base must
+    /// consult this color explicitly (cont.1543).
+    pub fn decor_root(&self, activity: u32) -> Option<u32> {
+        self.decor_roots.get(&activity).copied()
+    }
+
     /// Independent popup/dialog roots pending above the activity content.
     /// Per-tick fallback frame sweep over popup/dialog roots: dialog
     /// content inflates asynchronously AFTER layout_dialog_root runs, so
