@@ -6776,6 +6776,59 @@ pub(crate) fn call(
             };
             Some(Some(V::I32((pint(vm, this, P_KE_META) & bit != 0) as i32)))
         }
+        // AOSP KeyEvent.keyCodeFromString: symbolic lookup — the leading
+        // "KEYCODE_" prefix is optional, matching by label otherwise.
+        // Settings/keybinding preferences parse user remaps through this
+        // (16 census hits in waves 21x).
+        "keyCodeFromString" if class == "Landroid/view/KeyEvent;" => {
+            let raw = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let n = raw.strip_prefix("KEYCODE_").unwrap_or(&raw);
+            let code = if n.len() == 1 {
+                let c = n.as_bytes()[0];
+                match c {
+                    b'A'..=b'Z' => 29 + (c - b'A') as i32,
+                    b'0'..=b'9' => 7 + (c - b'0') as i32,
+                    _ => -1,
+                }
+            } else {
+                match n {
+                    "SOFT_LEFT" => 1, "SOFT_RIGHT" => 2, "HOME" => 3, "BACK" => 4,
+                    "CALL" => 5, "ENDCALL" => 6, "STAR" => 17, "POUND" => 18,
+                    "DPAD_UP" => 19, "DPAD_DOWN" => 20, "DPAD_LEFT" => 21,
+                    "DPAD_RIGHT" => 22, "DPAD_CENTER" => 23,
+                    "VOLUME_UP" => 24, "VOLUME_DOWN" => 25, "POWER" => 26,
+                    "CAMERA" => 27, "CLEAR" => 28, "COMMA" => 55, "PERIOD" => 56,
+                    "ALT_LEFT" => 57, "ALT_RIGHT" => 58, "SHIFT_LEFT" => 59,
+                    "SHIFT_RIGHT" => 60, "TAB" => 61, "SPACE" => 62, "SYM" => 63,
+                    "EXPLORER" => 64, "ENVELOPE" => 65, "ENTER" => 66, "DEL" => 67,
+                    "GRAVE" => 68, "MINUS" => 69, "EQUALS" => 70, "LEFT_BRACKET" => 71,
+                    "RIGHT_BRACKET" => 72, "BACKSLASH" => 73, "SEMICOLON" => 74,
+                    "APOSTROPHE" => 75, "SLASH" => 76, "AT" => 77, "NUM" => 78,
+                    "HEADSETHOOK" => 79, "FOCUS" => 80, "PLUS" => 81, "MENU" => 82,
+                    "NOTIFICATION" => 83, "SEARCH" => 84, "MEDIA_PLAY_PAUSE" => 85,
+                    "MEDIA_STOP" => 86, "MEDIA_NEXT" => 87, "MEDIA_PREVIOUS" => 88,
+                    "MEDIA_REWIND" => 89, "MEDIA_FAST_FORWARD" => 90, "MUTE" => 91,
+                    "PAGE_UP" => 92, "PAGE_DOWN" => 93,
+                    "ESCAPE" => 111, "FORWARD_DEL" => 112, "CTRL_LEFT" => 113,
+                    "CTRL_RIGHT" => 114, "CAPS_LOCK" => 115, "SCROLL_LOCK" => 116,
+                    "META_LEFT" => 117, "META_RIGHT" => 118, "FUNCTION" => 119,
+                    "SYSRQ" => 120, "BREAK" => 121, "MOVE_HOME" => 122,
+                    "MOVE_END" => 123, "INSERT" => 124, "FORWARD" => 125,
+                    "MEDIA_PLAY" => 126, "MEDIA_PAUSE" => 127, "F1" => 131,
+                    "F2" => 132, "F3" => 133, "F4" => 134, "F5" => 135, "F6" => 136,
+                    "F7" => 137, "F8" => 138, "F9" => 139, "F10" => 140,
+                    "F11" => 141, "F12" => 142, "NUM_LOCK" => 143,
+                    "NUMPAD_0" => 144, "NUMPAD_1" => 145, "NUMPAD_2" => 146,
+                    "NUMPAD_3" => 147, "NUMPAD_4" => 148, "NUMPAD_5" => 149,
+                    "NUMPAD_6" => 150, "NUMPAD_7" => 151, "NUMPAD_8" => 152,
+                    "NUMPAD_9" => 153, "NUMPAD_DIVIDE" => 154, "NUMPAD_MULTIPLY" => 155,
+                    "NUMPAD_SUBTRACT" => 156, "NUMPAD_ADD" => 157, "NUMPAD_DOT" => 158,
+                    "NUMPAD_COMMA" => 159, "NUMPAD_ENTER" => 160, "NUMPAD_EQUALS" => 161,
+                    _ => -1,
+                }
+            };
+            Some(Some(V::I32(if code < 0 { 0 } else { code })))
+        }
         "recycle" if class == "Landroid/view/KeyEvent;" => Some(None),
         // Static pure function (AOSP KeyEvent.normalizeMetaState): legacy
         // MetaKeyKeyListener lock bits and left/right modifier bits fold into
@@ -6915,6 +6968,30 @@ pub(crate) fn call(
         }
         "getToolType" if class == "Landroid/view/MotionEvent;" => Some(Some(V::I32(1))),
         "getSource" if class == "Landroid/view/MotionEvent;" => Some(Some(V::I32(0x1002))),
+        // AOSP MotionEvent.axisFromString: symbolic axis lookup, optional
+        // "AXIS_" prefix — input-remap preferences parse through this.
+        "axisFromString" if class == "Landroid/view/MotionEvent;" => {
+            let raw = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let n = raw.strip_prefix("AXIS_").unwrap_or(&raw);
+            let ax = match n {
+                "X" => 0, "Y" => 1, "PRESSURE" => 2, "SIZE" => 3,
+                "TOUCH_MAJOR" => 4, "TOUCH_MINOR" => 5, "TOOL_MAJOR" => 6,
+                "TOOL_MINOR" => 7, "ORIENTATION" => 8, "VSCROLL" => 9,
+                "HSCROLL" => 10, "Z" => 11, "RX" => 12, "RY" => 13, "RZ" => 14,
+                "HAT_X" => 15, "HAT_Y" => 16, "LTRIGGER" => 17, "RTRIGGER" => 18,
+                "THROTTLE" => 19, "RUDDER" => 20, "WHEEL" => 21, "GAS" => 22,
+                "BRAKE" => 23, "DISTANCE" => 24, "TILT" => 25, "SCROLL" => 26,
+                "RELATIVE_X" => 27, "RELATIVE_Y" => 28,
+                "GENERIC_1" => 32, "GENERIC_2" => 33, "GENERIC_3" => 34,
+                "GENERIC_4" => 35, "GENERIC_5" => 36, "GENERIC_6" => 37,
+                "GENERIC_7" => 38, "GENERIC_8" => 39, "GENERIC_9" => 40,
+                "GENERIC_10" => 41, "GENERIC_11" => 42, "GENERIC_12" => 43,
+                "GENERIC_13" => 44, "GENERIC_14" => 45, "GENERIC_15" => 46,
+                "GENERIC_16" => 47,
+                _ => -1,
+            };
+            Some(Some(V::I32(ax)))
+        }
         "getButtonState" | "getHistorySize" | "getMetaState"
             if class == "Landroid/view/MotionEvent;" =>
         {
