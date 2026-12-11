@@ -2344,6 +2344,61 @@ mod chain_probe {
     }
 
     #[test]
+    #[test]
+    fn pcinpact_theme_census_probe() {
+        // cont.1501: census the NextInpactThemeFonce chain — which attrs it
+        // binds, which ?attr references dead-end, and what colorPrimary/
+        // actionBarStyle resolve to. Decisive input for the actionbar
+        // color resolution lane.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut cur = 0x7f12016cu32;
+        for _ in 0..6 {
+            let name = res.resource_name(cur).unwrap_or_else(|| "?".into());
+            eprintln!("[pc] style {cur:#x} {name}");
+            cur = match res.style_parent(cur) {
+                Some(p) if p != 0 && p != cur => p,
+                _ => break,
+            };
+        }
+        // chase the appcompat colorPrimary/colorAccent slots to ground
+        for attr in [0x7f04012cu32, 0x7f040109] {
+            if let Some(ev) = res.style_item(0x7f12016c, attr) {
+                eprintln!("[pc] theme attr {attr:#x} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            } else {
+                eprintln!("[pc] theme attr {attr:#x} ABSENT in NextInpactThemeFonce");
+            }
+        }
+        for cid in [0x7f060328u32, 0x7f0602d7] {
+            let nm = res.entry_name(cid).unwrap_or("?").to_string();
+            if let Some(ev) = res.entry_value(cid) {
+                eprintln!("[pc] final color {cid:#x} {nm} type={:#x} data={:#010x}", ev.data_type, ev.data);
+            }
+        }
+        for cid in [0x7f0603b2u32, 0x7f06001a] {
+            let nm = res.entry_name(cid).unwrap_or("?").to_string();
+            if let Some(ev) = res.entry_value(cid) {
+                eprintln!("[pc] color {cid:#x} {nm} type={:#x} data={:#010x} str={:?}", ev.data_type, ev.data, ev.string);
+            } else {
+                eprintln!("[pc] color {cid:#x} {nm} NO ENTRY");
+            }
+        }
+        // if color slots resolve to colors, print final color values
+        if let Some(ev) = res.style_item(0x7f1202db, 0x7f04012c) {
+            eprintln!("[pc] appcompat-base colorPrimary type={:#x} data={:#x}", ev.data_type, ev.data);
+        }
+        for attr in [0x7f010000u32, 0x01010433, 0x01010435, 0x0101031b, 0x01010360] {
+            for theme in [0x7f12016cu32, 0x7f1202db] {
+                if let Some(ev) = res.style_item(theme, attr) {
+                    eprintln!("[pc] theme {theme:#x} attr {attr:#x} type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                }
+            }
+        }
+    }
+
     fn theme_parent_chain_probe() {
         // cont.1045: is the style parent chain truncated? dump raw
         // parent links around the app theme and the appcompat base.
