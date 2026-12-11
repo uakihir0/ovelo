@@ -22089,3 +22089,23 @@ packed-switch multi-role listener pattern means several superficially
   by feeding the same HTML through host-side jsoup semantics — charset
   decode of the UTF-8 body is the prime wrong-value suspect.
 
+## cont.1621 — pcinpact lane trace: extraction runs, ZERO inserts — the smoking gun
+
+- METHDBG=pcinpact lane trace: ParseurHTML.getListeArticles fires 2x,
+  DAO.getWritableDatabase 1x, chargerArticlesTriParDate 3x, ItemsAdapter
+  .getCount+updateListeItems fire — but ZERO insert/sauvegarde methods ever
+  run. The parse-extraction produces an EMPTY article list, so nothing is
+  ever stored. Chain now fully exonerated except ONE link: jsoup runs deep
+  (93k hits) yet extraction yields nothing — either (a) the in-dex HTML
+  differs from ground truth (encoding/gzip corruption, interstitial page),
+  or (b) silent wrong-value returns in the string/regex/charset lanes break
+  jsoup's selector matching. DECISIVE NEXT PROBE: dump the first ~200 chars
+  of the string passed to Jsoup.parse (extend methdbg to print small string
+  content for that one call site, or add a targeted eprintln in the string
+  constructor lane) — if it's mojibake/gzip garbage the HTTP decode lane is
+  the defect; if it's clean HTML, the defect is in jsoup's selector
+  evaluation feeding on broken regex/string primitives. NOTE: feed URL is
+  https://next.ink/ and the site 301-redirects — verify the redirect lane
+  follows correctly in-dex (the byte-identical proof was curl-level with
+  redirect following; the in-dex lane may not follow).
+
