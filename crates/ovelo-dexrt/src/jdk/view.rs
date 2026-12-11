@@ -11815,9 +11815,24 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_THUMB, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
-        "getThumb" => Some(Some(
-            pseudo_get(vm, this, P_THUMB).unwrap_or(V::Ref(0)),
-        )),
+        "getThumb" => {
+            // AOSP SeekBar inflates the thumb from the default style —
+            // real devices never answer null after inflation, and apps
+            // tint it unconditionally (`getThumb().setColorFilter(...)`:
+            // virtualsoftkeys wave221). Materialize a plain host drawable
+            // when nothing explicit was set; explicit setThumb(null) is
+            // honored as null by AOSP too, so only the never-set case
+            // mints.
+            let v = match pseudo_get(vm, this, P_THUMB) {
+                Some(v) => v,
+                None => {
+                    let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+                    pseudo_set(vm, this, P_THUMB, d);
+                    d
+                }
+            };
+            Some(Some(v))
+        }
         "setThumbOffset" => {
             pseudo_set(
                 vm,

@@ -17692,3 +17692,11 @@ requestFeature was a stub-shell hole; hasFeature always answered false. AOSP sem
 pure bitmask record that must precede setContentView — implemented requestFeature/hasFeature/
 getFeatures roundtrip on a per-window pseudo mask (wrapping_shl for id safety). Probe clean,
 647 tests pass.
+
+## cont.1365 SeekBar.getThumb materialization
+virtualsoftkeys onCreate died 100%: null receiver calling Drawable.setColorFilter — the app
+tints getThumb() unconditionally and the roundtrip returned null for the never-set case.
+AOSP inflates the thumb from the default style; real devices never answer null after
+inflation. getThumb now mints a plain host drawable when the pseudo was never written
+(explicit setThumb(null) still answers null, matching AOSP). Probe: uncaught gone, window
+opens. 647 tests pass.
