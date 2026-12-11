@@ -23338,3 +23338,25 @@ wedged loop. Same family as joda-time timezone init (baldphone) that
 motivated the 100M default. The real fix is interpreter throughput, not
 the cap. Adds to the evidence that startup-performance is the catalog
 top conversion blocker.
+
+
+## cont.1487 — better.alarm ShareActionProvider chain: xml does not carry the items
+
+com.better.alarm onCreateOptionsMenu crashes: MenuItemCompat.getActionProvider
+returns null, cast to ShareActionProvider NPEs. Evidence chain:
+- host menu inflation runs (res 2131623937, 4 items) but item attrs are
+  only icon/id/title/showAsAction — no actionProviderClass anywhere.
+- decisive negative: the inflated item ids (2131296690 &co) appear ONLY in
+  resources.arsc, NEVER in any binary xml in the apk (all entries scanned
+  with python zipfile). The menu xml the host parser inflates cannot be
+  the same xml aapt shipped for this menu — either resource-id-to-file
+  resolution picks a wrong/obfuscated sibling, or the items come from a
+  menu xml whose binary encoding stores item ids in a form the scanner
+  misses (both scanned as raw u32 LE — should match TYPE_REFERENCE data).
+- setActionProvider is never called programmatically (METHDBG).
+- next probe: dump which physical file res id 2131623937 resolves to in
+  our arsc layer vs what aapt intended; the obfuscated res/-1.xml-style
+  naming makes index-order resolution fragile.
+- interim fix landed anyway: menu_attr() resolves res-auto attrs through
+  the arsc table when the AXML pool lacks their name strings (AAPT2
+  encoding) — correct regardless, unblocks apps whose pools do carry them.

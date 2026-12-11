@@ -26934,6 +26934,25 @@ pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
     menu_inflate_level(vm, &doc, &mut i, items_depth, menu_h);
 }
 
+/// Menu-attr lookup that survives AAPT2's res-auto encoding: app-namespace
+/// attrs (app:actionProviderClass &co) often carry NO name string in the
+/// AXML pool — only the resource-map id resolves, and the parser falls
+/// back to a `@0x…` placeholder. Match the literal name first, then
+/// resolve the attr's res id through the arsc table.
+fn menu_attr<'a>(vm: &Vm, el: &'a Element, want: &str) -> Option<&'a Attribute> {
+    el.attrs.iter().find(|a| {
+        a.name == want
+            || (a.name.starts_with('@')
+                && a.res_id != 0
+                && vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.attr_name(a.res_id))
+                    .map(|n| n == want)
+                    .unwrap_or(false))
+    })
+}
+
 /// One level of menu xml: `item` adds an entry; a nested `menu` opens
 /// its SubMenu and recurses; any other element is skipped.
 fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize, menu_h: u32) {
@@ -27060,10 +27079,7 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                     }
                 }
             }
-            if let Some(action_class) = el
-                .attrs
-                .iter()
-                .find(|a| a.name == "actionViewClass")
+            if let Some(action_class) = menu_attr(vm, el, "actionViewClass")
                 .and_then(|a| match &a.value {
                     Value::Str(s) => Some(s.as_str()),
                     _ => None,
@@ -27118,6 +27134,79 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                 let av = inflate_res(vm, layout_id, ctx);
                 if !is_null(av) {
                     menu_item_action_view(vm, ih, av);
+                }
+            }
+            // app:actionProviderClass — the share-action contract. The
+            // platform inflater news up the provider with its (Context)
+            // constructor and hands it to the item; without it
+            // getActionProvider answers null and the caller's cast to
+            // ShareActionProvider NPEs in onCreateOptionsMenu
+            // (com.better.alarm).
+            if trace {
+                let names: Vec<&str> = el.attrs.iter().map(|a| a.name.as_str()).collect();
+                eprintln!("[menu_inflate] item attrs {:?}", names);
+            }
+            if let Some(provider_class) = menu_attr(vm, el, "actionProviderClass")
+                .and_then(|a| match &a.value {
+                    Value::Str(s) => Some(s.as_str()),
+                    _ => None,
+                })
+            {
+                let ctx = vm
+                    .get_object_field(
+                        menu_h,
+                        "Landroidx/appcompat/view/menu/MenuBuilder;",
+                        "mContext",
+                    )
+                    .filter(|v| !is_null(*v))
+                    .unwrap_or(V::Ref(vm.cur_activity));
+                let desc = format!("L{};", provider_class.replace('.', "/"));
+                if vm.type_index_of(&desc).is_some() {
+                    let mut ctors = vm.ctor_list(&desc);
+                    // The platform inflater uses exactly the (Context)
+                    // constructor; prefer it, then fall back to arity
+                    // order like view construction does.
+                    ctors.sort_by_key(|(_, ps)| {
+                        if ps.len() == 1 && ps[0] == "Landroid/content/Context;" {
+                            0
+                        } else {
+                            ps.len()
+                        }
+                    });
+                    for (midx, params) in ctors {
+                        let args: Vec<V> = params
+                            .iter()
+                            .map(|t| {
+                                if t == "Landroid/content/Context;" {
+                                    ctx
+                                } else {
+                                    V::Ref(0)
+                                }
+                            })
+                            .collect();
+                        if let Ok(ph) = vm.instantiate_ctor(&desc, midx, &args) {
+                            let pv = V::Ref(ph);
+                            pseudo_set(vm, ih, u32::MAX - 5310, pv);
+                            if matches!(vm.heap.get(ih), Some(Obj::Instance { .. }))
+                                && vm
+                                    .call_virtual_sig(
+                                        ih,
+                                        "setActionProvider",
+                                        &["Landroidx/core/view/ActionProvider;"],
+                                        &[pv],
+                                    )
+                                    .is_err()
+                            {
+                                vm.set_object_field(
+                                    ih,
+                                    "Landroidx/appcompat/view/menu/MenuItemImpl;",
+                                    "mActionProvider",
+                                    pv,
+                                );
+                            }
+                            break;
+                        }
+                    }
                 }
             }
         }
