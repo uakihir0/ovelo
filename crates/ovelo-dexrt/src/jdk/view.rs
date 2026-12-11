@@ -11698,6 +11698,9 @@ pub(crate) fn call(
             Some(None)
         }
         "onDraw" => {
+            if crate::dbg_flag("OVELO_ONDRAWDBG") {
+                eprintln!("[ondrawdbg] fire h{this} {}", class_of(vm, V::Ref(this)));
+            }
             // Dex-class backgrounds (MaterialShapeDrawable) carry the fill
             // purely in dex state and never transit a hooked setter — mine
             // it into P_DRAW_COLOR in this &mut per-frame context so the
