@@ -17425,7 +17425,6 @@ stable streaks (calculator title bar may host a nav/up affordance that
 notes' main screen lacks). Both lanes now have precise reproducers.
 
 cont.1402 (2026-12-11): white-circle orphan CONFIRMED — kpfn303 treedbg census: ZERO live dex-tree nodes at the circle positions (logical x60-130 y60-110) — the glyphs paint without any corresponding live node: dead-generation/overlay artifacts confirmed, not live-tree layout. Culling implementation notes gathered: (a) guest.rs:2185 overlay lane uses popup_view_roots() UNFILTERED — the owner-filtered variant popup_view_roots_for(activity) exists and should be used — but note this lane only runs when guest_content_set; (b) the orphan compositing more likely rides the normal materialize lane's widget reuse — widgets keyed by dead dex handles persist in self.dex_views — the cleanup loop at guest.rs:2225 (overlay_dex_handles.difference) only covers overlay handles, not the main tree — CHECK: does the main materialize lane prune host widgets whose dex handles vanish from the live tree? If materialize_dex reuses cached widgets by handle and never drops the dead ones, dead-generation sub-trees composite forever — the cull: after materializing, walk self.dex_views and drop entries not reachable in the current dex_live set (the same pattern as the overlay cleanup). NEXT WINDOW: implement reachability-based pruning for the main tree mirroring the overlay cleanup, verify circles gone in screenshot, commit evidence. All banked, pushed, 646+31 green.
-||||||| 06984367
 
 
 ## cont.1351 HttpsURLConnection minting — fixed; nextcloudservices fully renders
@@ -17439,8 +17438,23 @@ dead in onCreate at the cast. Evidence: docs/app-screenshots/com.polar.nextcloud
 
 ## cont.1350 (restate) wave214: ever-rendered 2083, no regressions.
 
+## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
+THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
+monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
+the desugared ConcurrentHashMap.get and re-implements the table walk with HARDCODED obfuscated
+field names (table=`a`, node hash/key/val/next = `a`/`b`/`c`/`d`). r8 obfuscation assigns these
+per build, so in apps whose assignment differs the walk misreads fields: when types coincidentally
+match (two refs + one int among node fields) the chain walk produces a false Miss — get returns
+null for a key putIfAbsent just stored, and j$.time's ZoneOffset cache clinit dies on the iget.
+Evidence chain: default crashes (iget z.c null @002b in z.d0); OVELO_NO_SWTFAST clean; per-gate
+bisect isolates SFC; kanaquiz dex has NONE of the other SFC kinds' owner classes — only ChmGet
+can fire. Fix: kind-12 disabled (unreachable). NOTE: the tabAt `k` fast-path (line ~11185) is
+the same structurally-fragile pattern (obfuscated name+sig keyed); no corruption proven yet —
+kanaquiz bisect showed NO_TABAT alone did not fix, so it stays pending evidence. Lesson recorded:
+fast-paths keyed on obfuscated dex names are never safe — only exact library signatures whose
+bytecode is version-pinned can support them.
+
 cont.1403 (2026-12-11): pruning GAP located precisely — the main-tree pruning at guest.rs:2257-2275 removes dead handles from the dex_views/dex_kids/dex_attached MAPS but never unparents the host widget from the host view hierarchy — the comment even claims the intent ("must not keep their materialized host views alive") yet map removal alone cannot unpaint: the dead widget stays parented in the host ViewGroup and keeps compositing — exactly the white-circle orphans. IMPLEMENTATION (next window): (1) add dex_host_parent: HashMap<u32,u32> recording child dex handle → parent dex handle at materialize time (search where children get attached to parent GuestViews — the addView/attach lane near materialize_dex); (2) in the prune loops, before removing a dead handle, look up its parent handle — if the parent is still live in dex_views, remove the child's widget from the parent's host children (need the child-removal API on the host ViewGroup — check widget.rs children storage); if parent also dead, the whole sub-tree dies together and only the topmost dead node needs unparenting from its live ancestor — simplest correct: iterate dead handles in tree order (shallow first) so ancestors unparent before descendants; even simpler robust: after pruning maps, for every LIVE parent widget rebuild/prune its host children list to only still-live handles — the dex_kids map already tracks parent→children — implement as a reconciliation pass: for each live parent, filter its host children to live handles only. The reconciliation variant is ~15 lines in the prune section and needs no parent reverse-map. VERIFY: white circles gone + no regression in menu popup rendering (popups ride the same lane). All banked, pushed, green.
-||||||| 9f5091a7
 
 ## cont.5492 — nav-arrow stretch: paint-side chain exposed, capture-staleness suspect
 
@@ -17485,7 +17499,6 @@ cont.1407 (2026-12-11): orphan candidates in live census — kpfn303 treedbg: (a
 cont.1408 (2026-12-11): RESOLUTION of the dump-reachability question — h16822023 IS in the LIVE dex tree, deeply nested through FragmentContainerView → TemplateView → LinearLayout → CardView → FrameLayout → View — NOT an orphan at all. The defect is FRAME PROPAGATION: live visible nodes with frame=None — they never receive a dex layout frame, and materialize inserts them as bare host-measured SharedViews (by design) which then paint at degenerate positions/sizes. THE QUESTION FOR NEXT WINDOW: why does the dex layout pass not assign frames to these nodes — candidates: (a) nodes inflated after the final layout pass (re-inflation timing — the frame lane cont.1336 position-freeze family); (b) the layout pass skips sub-trees whose measure never completes (ConstraintLayout/TemplateView measure degeneracy — links to the URI vertical-wrap/CL-solver item!); (c) vis=1 nodes inside a parent that reports zero-size — layout assigns no frame because parent height collapses. Note h16822017 sibling also frameless, and their parent chain includes CardView — measure lanes for CardView are host-side. Decisive cheap step: OVELO_POSDBG probe and census which pass assigns frames to h16822023's ancestors vs the node itself — the posdbg prints frame assignments per pass. This frame-propagation lane likely explains MULTIPLE visible artifacts at once (mispositioned/mis-sized elements across the entry detail). All banked, pushed, 646+31 green.
 
 cont.1409 (2026-12-11): posdbg covers only TEXT draw positions — useless for the frame lane. NEXT WINDOW probe recipe: OVELO_FRAMEDBG has an env-filtered class filter — use OVELO_FRAMEDBG=View or CardView + TREEDBG in one probe, then correlate: for a frameless-in-final-census node, trace whether frame_set ever fired for its handle across all passes. If frame_set never fires → layout pass never reaches the node (measure degeneracy upstream); if it fires but the final census still shows None → a later pass RESETS or the frame goes to a different generation instance. That single correlation decides the whole frame-propagation lane. All else banked, pushed, green. SESSION STATE NOTE: this window landed — (1) overflow ⋮ glyph paints (kicker item 3 DONE, evidence kpfn299); (2) ctor src emulation unlock (class_of fix); (3) framework style+drawable chain with AOSP-verified values; (4) colorfilter attr/framework-color dereference fixes verified in census; (5) colorContainer resolution machinery proven healthy offline; (6) orphan analysis refined to frame-propagation lane. Remaining queue: frame propagation (framedbg correlation), key glyph black (0x7f040103 passthrough + zero-filter census), zero-value colorfilter attrs census, presenter removeView lane, menuview width measure, title duplication, URI wrap/CL-solver, OTP ring, copy-icon tint, toolbar/bottom-bar tints, obsolete flag cleanup.
-||||||| 6f096f4d
 
 ## cont.5493 — nav-arrow: capture-time poisoning confirmed, measure-collapse is the root
 

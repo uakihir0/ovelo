@@ -1,0 +1,24 @@
+com.outerworldapps.wairtonow 199
+eu.veldsoft.ithaka.board.game 228
+net.foucry.pilldroid 1130
+de.csicar.mensaplan 328
+org.bobstuff.bobball 304
+com.github.muellerma.prepaidbalance 399
+com.github.trivialloop.scorehub 18081
+info.altimeter.variometer 210 wizard-unlocked
+org.moire.ultrasonic 315
+com.google.android.diskusage 198
+com.minar.birday 215
+io.github.nyxar77.pulse 1521
+net.ibbaa.keepitup 363
+net.thunderbird.android 466
+org.softeg.slartus.forpdaplus 508
+org.birthdayadapter 580
+io.mainframe.hacs 698
+swimminsparrow.ricordamelo 543
+eu.uwot.fabio.altcoinprices 677
+net.kaltner.LoanPro 322
+org.secuso.privacyfriendlyactivitytracker 561 wizard-unlocked
+com.wirelessalien.android.bhagavadgita 12364
+ca.momi.lift 290 wizard-unlocked
+com.rafapps.earthviewformuzei 225

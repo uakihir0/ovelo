@@ -11043,7 +11043,7 @@ impl Vm {
             // interpreted frame family after the kotlin wrappers below.
             {
                 static OIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *OIC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *OIC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_OIC").is_none()) {
                     let is_oinit = {
                         thread_local! {
                             static OIC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11078,7 +11078,7 @@ impl Vm {
             // wrap virtually every kotlin method call in the profiled apps.
             {
                 static CNLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *CNLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *CNLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_CNLC").is_none()) {
                     let is_cnl = {
                         thread_local! {
                             static CNLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11113,7 +11113,7 @@ impl Vm {
             // and .toInt() exactly for every input.
             {
                 static MCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *MCC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *MCC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_MCC").is_none()) {
                     let is_mc = {
                         thread_local! {
                             static MCC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11161,7 +11161,7 @@ impl Vm {
             // bit-identical.
             {
                 static SWTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *SWTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *SWTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_SWTC").is_none()) {
                     let is_swt = {
                         thread_local! {
                             static SWTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11218,7 +11218,7 @@ impl Vm {
             // the dex body unchanged.
             {
                 static TAC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *TAC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *TAC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_TABAT").is_none()) {
                     let is_ta = {
                         thread_local! {
                             static TAC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11265,7 +11265,7 @@ impl Vm {
             // fall through to the dex body unchanged.
             {
                 static CLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *CLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *CLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_CLC").is_none()) {
                     let is_cl = {
                         thread_local! {
                             static CLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11385,7 +11385,7 @@ impl Vm {
             // boundary as the startsWith fast path).
             {
                 static SALC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *SALC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *SALC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_SALC").is_none()) {
                     let is_sal = {
                         thread_local! {
                             static SALC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11441,7 +11441,7 @@ impl Vm {
             // fall through to the dex body unchanged.
             {
                 static KTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *KTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *KTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_KTC").is_none()) {
                     let is_ktn = {
                         thread_local! {
                             static KTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
@@ -11553,7 +11553,7 @@ impl Vm {
             // fall through to the dex body unchanged.
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_SFC").is_none()) {
                     enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, JotType, CrHash, ChmGet, No }
                     let kind = {
                         thread_local! {
@@ -11659,7 +11659,8 @@ impl Vm {
                                         // the universal host hashcode of the
                                         // class object itself (2638 frames).
                                         11u8
-                                    } else if s.1 == "get"
+                                    } else if false
+                                        && s.1 == "get"
                                         && s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
                                         && s.2 == "(Ljava/lang/Object;)Ljava/lang/Object;"
                                     {

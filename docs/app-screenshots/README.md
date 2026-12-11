@@ -579,3 +579,6 @@ bisected instead of rediscovered.
 | `com.debojitsantra.backlogtracker` | 2026-12-10 | `bae0819ac` | dense 4099 colors (assets/com.debojitsantra.backlogtracker-wave214-bae0819ac.png) |
 | `dev.steamy.bitcointicker` | 2026-12-10 | `bae0819ac` | dense 1558 colors (assets/dev.steamy.bitcointicker-wave214-bae0819ac.png) |
 | `com.securescreen.app` | 2026-12-10 | `bae0819ac` | dense 1159 colors (assets/com.securescreen.app-wave214-bae0819ac.png) |
+| `com.github.trivialloop.scorehub` | 2026-12-10 | `4c4d590e1` | dense 18081 colors (assets/com.github.trivialloop.scorehub-wave215-4c4d590e1.png) |
+| `com.wirelessalien.android.bhagavadgita` | 2026-12-10 | `4c4d590e1` | dense 12364 colors (assets/com.wirelessalien.android.bhagavadgita-wave215-4c4d590e1.png) |
+| `io.github.nyxar77.pulse` | 2026-12-10 | `4c4d590e1` | dense 1521 colors (assets/io.github.nyxar77.pulse-wave215-4c4d590e1.png) |
