@@ -3889,6 +3889,18 @@ fn image_drawable(vm: &mut Vm, this: u32) -> V {
         let resid = if let V::Ref(rh) = raw { pseudo_get(vm, rh, P_DRAWABLE_RESID) } else { None };
         eprintln!("[imgdbg] wrap h{this} rawtype={rd} resid={resid:?}");
     }
+    // A raw res-id stored in P_IMAGE (the constructor src-emulation lane
+    // seeds it this way) must resolve to the real drawable — wrapping the
+    // bare integer leaves P_BITMAP_SLOT holding a scalar rather than a
+    // bitmap, so extraction saw `nobmp` and the glyph never painted
+    // (cont.1393: OverflowMenuButton img=BitmapDrawable nobmp xfer-none).
+    if let V::I32(resid) = raw {
+        if resid > 0 {
+            let d = vector::drawable_for_res_pkg(vm, resid as u32, None);
+            pseudo_set(vm, this, P_IMAGE, d);
+            return d;
+        }
+    }
     let d = host(
         vm,
         "Landroid/graphics/drawable/BitmapDrawable;",
