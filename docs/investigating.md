@@ -22886,3 +22886,15 @@ the historical best — cold-boot marginality, no code regression. The
   0x7f0800af subscriber-badge question is moot for the same reason.
   pcinpact residual scope is now only the About-dialog overlap cosmetic.
 
+## cont.1648 — Sleep Timer reclassified: tile-only app, no launcher activity exists
+
+- xmlscan of the full manifest: ZERO <activity> elements — the app ships
+  only a QuickSettings TileService, an audio service and receivers. The
+  empty activity resolution in ovelo is CORRECT real-world behavior: there
+  is no launcher activity to start. The app's real UI surface is the
+  quick-settings tile, outside ovelo's current launcher model. Verdict:
+  not an ovelo defect — reclassify in compat.md as a tile-only app
+  (deferred-class: requires a quick-settings-tile host surface, same
+  family as camera/microphone hardware deferrals). The "trivial label/
+  button content renders" earlier note was the fallback shell, not app UI.
+

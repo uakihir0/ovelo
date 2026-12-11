@@ -93,7 +93,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 |-----|---------|--------|----------------------|
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Broad legacy-UI coverage verified: package list/detail, dialogs, search, manifest viewing, sorting, scrolling, and some cross-app launches. Still feature-incomplete and visually rough. |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Simple main UI renders correctly: Enable GPS button, Lock GPS checkbox, and icon. |
-| Sleep Timer | `fr.smarquis.sleeptimer` | 🟡 | Trivial label/button content renders, but the real timer UI does not appear. |
+| Sleep Timer | `fr.smarquis.sleeptimer` | ⚪ | Tile-only app — the manifest declares no launcher activity (services/receivers only, cont.1648); nothing to launch even on a real device without the quick-settings tile surface. |
 | HashDroid | `com.hobbyone.HashDroid` | 🟢 | Main hash UI renders correctly with tabs, algorithm selector, input field, checkbox, and Calculate button. |
 | Fossify Calculator | `org.fossify.math` | 🟢 | Keypad/display render correctly, scripted `7 + 8 =` writes `15`, and division is exact (`159 ÷ 2 = 79.5`); append-after-equals behavior is source-verified as faithful Fossify behavior. |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Real first-run UI renders: green toolbar, empty state, conversation CTA, and FAB. |
