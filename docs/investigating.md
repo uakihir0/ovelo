@@ -19151,3 +19151,9 @@ the FAB ctor family, obfuscation-proof since it is pure resource math;
 (themed-style backgroundTint arm in the bg chain) already exist and are
 correct — only the style-id supply is missing. Banked; 661 green; pushed;
 context critical.
+
+## cont.1430 Paint.hasGlyph font coverage
+
+Exact per-font cmap coverage through the host font set (font_for is a
+real glyph-index lookup, not an approximation) for the default typeface
+chain; custom-typeface coverage noted as font-pipeline work.
