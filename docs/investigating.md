@@ -20071,3 +20071,27 @@ that the dex dispatch reaches. All prior lanes remain correct infra
 (capture-lane bgdraw verifiably fires in pcinpact — the lanes are
 pipeline-dependent, which is itself evidence of inconsistent traversal
 architecture). Banked; 664 green; pushed; context critical.
+
+## cont.1554 — z-order hypothesis: FAB host view paints but is covered by parent capture
+
+Synthesis of all evidence: (1) hdv prints were only has_dex_virtual
+CHECKS — Ok(None) means the FAB has NO dex draw overrides — it is a pure
+framework widget rendered host-side only; (2) the host leaf draw DOES
+call draw_view_background and the pump sync verifiably sets
+v.background=teal and the geometry rescue sets nonzero measured — so the
+host view SHOULD paint a teal rect; (3) yet no teal pixel exists
+anywhere in the capture, while the "+" shows at the correct position.
+The only consistent reading: the host FAB view draws (bg+image) but is
+fully covered by a later-painted layer — the parent's dex composite
+capture, which contains the "+" (via the cont.1187 image synthesis) but
+no circle — painting OVER the host view. This also explains why the "+"
+position matches dex coords exactly (capture uses dex geometry) while
+the host view geometry may be off. NEXT EXACT STEPS, cheap-first: (a)
+probe with OVELO_IMGDRAW=1 — the leaf-draw print fires iff the host FAB
+view actually enters the draw walk — discriminates "covered" vs "never
+drawn"; (b) if it draws, the correct fix is preventing the parent
+capture from swallowing framework children that are host-rendered (or
+equivalently painting capture ops UNDER host views per AOSP z-order);
+(c) if it never draws, the view is not in the compositor walk and the
+attachment direction (cont.1542-A) is the fix. One probe decides the
+final architectural direction. Banked; 664 green; pushed.
