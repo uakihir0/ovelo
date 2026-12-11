@@ -9574,6 +9574,55 @@ mod tests {
     }
 
     #[test]
+    fn class_mirror_keys_roundtrip_in_map() {
+        // JNA's FFIType.typeInfoMap is keyed on primitive class mirrors:
+        // put(byte.class, x) then get(byte.class) must hit. The mirrors
+        // intern per canon type-idx, so identity holds — but the map's
+        // hash/eq path must not lose them either (translator lane,
+        // cont.5461).
+        let mut vm = mkvm();
+        let m = host(&mut vm, "Ljava/util/WeakHashMap;", HostState::Map(Vec::new()));
+        let V::Ref(mh) = m else { panic!() };
+        // Mint a class mirror through the same interning const-class uses.
+        let t = vm.type_index_of("LT;").expect("type");
+        let mirror = vm.class_mirror(t);
+        let val = jstr(&mut vm, "v");
+        map_put(&mut vm, mh, V::Ref(mirror), val);
+        let got = map_get(&mut vm, mh, V::Ref(mirror));
+        assert!(got.is_some(), "same-mirror lookup must hit");
+        // A second reference to the same interned mirror is the same
+        // object — mirrors never duplicate.
+        let mirror2 = vm.class_mirror(t);
+        assert_eq!(mirror, mirror2, "class mirrors must intern");
+    }
+
+    #[test]
+    fn primitive_class_mirror_identity_and_map_roundtrip() {
+        // The exact JNA typeInfoMap shape: byte.class keys. Dex type
+        // tables carry primitives used in signatures/fields — whether
+        // `class_obj("B")` hits the interning path or mints a fresh
+        // host object per call decides the cache (cont.5461).
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[("B", "byteField")],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = crate::jdk::class_obj(&mut vm, "B".into());
+        let b = crate::jdk::class_obj(&mut vm, "B".into());
+        assert_eq!(a, b, "primitive class objects must be one identity");
+        let m = host(&mut vm, "Ljava/util/WeakHashMap;", HostState::Map(Vec::new()));
+        let V::Ref(mh) = m else { panic!() };
+        let val = jstr(&mut vm, "v");
+        map_put(&mut vm, mh, a, val);
+        assert!(map_get(&mut vm, mh, b).is_some(), "byte.class lookup must hit");
+    }
+
+    #[test]
     fn hashmap_copy_ctor_preserves_entries() {
         // The tink SerializationRegistry rebuild pattern: copy-construct
         // a fresh map from a populated one — every generation must carry
