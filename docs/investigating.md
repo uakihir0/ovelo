@@ -19741,3 +19741,19 @@ output for h33-class views. Also unexplained: height 629 — fillViewport
 or a match_parent height override lane forcing viewport height — check
 the ScrollView fillViewport handling exists at all. Banked; 661 green;
 pushed; context critical.
+
+## cont.1439 leaf batch — Matrix.setRotateEulerM / dialog list beans / SQLiteQueryBuilder
+
+- Matrix.setRotateEulerM: exact AOSP ZYX Euler composition (angles in
+  degrees, the documented constant matrix, column-major). 6 hits/wave —
+  GLES math is pure, no GL involvement.
+- AlertDialog$Builder list configuration: setItems/setSingleChoiceItems/
+  setMultiChoiceItems/setAdapter record items/checked/listener under
+  disjoint keys (the overloads' arg slots never conflate) and create()
+  transfers them to the dialog — AOSP builders are pure configuration
+  stores, so recording IS the setter contract; panel materialization
+  reads the same keys.
+- SQLiteQueryBuilder.setDistinct + buildQuery: exact SQL construction —
+  SELECT [DISTINCT] cols FROM mTables with WHERE/GROUP BY/HAVING/ORDER
+  BY/LIMIT per AOSP. Verified on de.retujo.bierverkostung: stubs gone,
+  reaches dispatch.
