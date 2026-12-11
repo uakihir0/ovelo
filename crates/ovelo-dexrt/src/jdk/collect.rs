@@ -9703,6 +9703,37 @@ mod tests {
     // fresh viewmodel per lookup, so the fragment manager's mViewModel is
     // never the stored instance and noteStateNotSaved NPEs.
     #[test]
+    fn hashmap_null_value_roundtrips_as_null_not_fabricated() {
+        // Translator cascade probe (cont.5471): JNA getLibraryOptions does
+        // put(OPTION_TYPE_MAPPER, null) for classes without a TYPE_MAPPER —
+        // getTypeMapper then reads get(key) which must be null. If the host
+        // map fabricates or drops/misreads null-valued entries, a live object
+        // lands in the TypeMapper position and the converter cascade fires.
+        let mut vm = mkvm();
+        let map = crate::jdk::host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "<init>", "()V", &[map]);
+        let key = crate::jdk::jstr(&mut vm, "type-mapper");
+        let _ = crate::jdk::call(
+            &mut vm, "Ljava/util/HashMap;", "put",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            &[map, key, V::Ref(0)],
+        );
+        let probe = crate::jdk::jstr(&mut vm, "type-mapper");
+        let got = crate::jdk::call(
+            &mut vm, "Ljava/util/HashMap;", "get",
+            "(Ljava/lang/Object;)Ljava/lang/Object;",
+            &[map, probe],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        assert!(
+            matches!(got, Some(V::Ref(0)) | None),
+            "null-valued entry must read back null, got {got:?}"
+        );
+    }
+
+    #[test]
     fn hashmap_string_key_roundtrip_through_full_dispatch() {
         let mut vm = mkvm();
         let map = crate::jdk::host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
