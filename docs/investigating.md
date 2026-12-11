@@ -18704,3 +18704,11 @@ theme). The historical best capture was a post-setup state; the
 permission screen is the honest fresh-boot state. Not a regression.
 Residual fidelity note: two buttons render white-on-light-grey text
 (disabled/enabled contrast chain, widget rendering lane).
+
+## cont.1418 Executors.callable adapter
+
+`Executors.callable(Runnable)/(Runnable,T)` was stubbed (trellowidget).
+Implemented the AOSP adapter contract: a Callable whose call() runs the
+runnable and answers the fixed result — the host object carries both
+halves and "call" dispatches through virtual invocation. trellowidget:
+stubs →0, uncaught 0, dispatch completes.

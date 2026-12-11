@@ -961,6 +961,37 @@ pub(crate) fn call(
         && !is_map(class)
     {
         match name {
+            // Executors.callable(Runnable) / (Runnable, T): the AOSP
+            // adapter is a Callable whose call() runs the runnable and
+            // answers the fixed result (null for the one-arg form).
+            // The host object carries both halves; "call" below is the
+            // dispatch executors reach through virtual invocation.
+            "callable" if class == "Ljava/util/concurrent/Executors;" => {
+                let runnable = args.get(1).copied().unwrap_or(V::Ref(0));
+                let result = args.get(2).copied().unwrap_or(V::Ref(0));
+                let cv = host(
+                    vm,
+                    "Ljava/util/concurrent/Callable;",
+                    HostState::Empty,
+                );
+                if let V::Ref(ch) = cv {
+                    pseudo_set(vm, ch, P_DATA, runnable);
+                    pseudo_set(vm, ch, P_DATA2, result);
+                }
+                Some(Some(cv))
+            }
+            "call" if class == "Ljava/util/concurrent/Callable;" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(V::Ref(r)) = pseudo_get(vm, this, P_DATA) {
+                        if r != 0 {
+                            let _ = vm.call_virtual_rt(r, "run", &[]);
+                        }
+                    }
+                    let result = pseudo_get(vm, this, P_DATA2).unwrap_or(V::Ref(0));
+                    return Ok(Some(Some(result)));
+                }
+                Some(Some(V::Ref(0)))
+            }
             "allowCoreThreadTimeOut"
             | "setCorePoolSize"
             | "setMaximumPoolSize"
