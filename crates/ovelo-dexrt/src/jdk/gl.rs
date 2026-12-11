@@ -3176,6 +3176,31 @@ fn matrix_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             farr_write(vm, args.first()?, args.get(1)?, &m);
         }
+        "setRotateEulerM" => {
+            // Exact AOSP Euler ZYX composition (angles in degrees):
+            // the documented constant matrix, column-major like the rest
+            // of android.opengl.Matrix.
+            let (x, y, z) = (
+                f32v(args.get(2)?).to_radians(),
+                f32v(args.get(3)?).to_radians(),
+                f32v(args.get(4)?).to_radians(),
+            );
+            let (cx, sx) = (x.cos(), x.sin());
+            let (cy, sy) = (y.cos(), y.sin());
+            let (cz, sz) = (z.cos(), z.sin());
+            let (cxsy, sxsy) = (cx * sy, sx * sy);
+            let mut m = ident();
+            m[0] = cy * cz;
+            m[1] = -cy * sz;
+            m[2] = sy;
+            m[4] = cxsy * cz + cx * sz;
+            m[5] = -cxsy * sz + cx * cz;
+            m[6] = -sx * cy;
+            m[8] = -sxsy * cz + sx * sz;
+            m[9] = sxsy * sz + sx * cz;
+            m[10] = cx * cy;
+            farr_write(vm, args.first()?, args.get(1)?, &m);
+        }
         "multiplyMM" => {
             let a = mat16(vm, args.get(2)?, args.get(3)?);
             let b = mat16(vm, args.get(4)?, args.get(5)?);
