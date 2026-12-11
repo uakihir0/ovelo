@@ -1683,6 +1683,11 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             // Layout.draw(canvas): one Text op per line — Compose's
             // TextDelegate paints paragraphs through this path, so
             // without it every label stays invisible.
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                let n = layout_lines(vm, this).len();
+                let t = pseudo_get(vm, this, P_DATA).and_then(|v| sv(vm, v)).unwrap_or_default();
+                eprintln!("[textmeas] Layout.draw lines={n} len={} t={:?}", t.chars().count(), t.chars().take(16).collect::<String>());
+            }
             if let Some(canvas) = args.get(1).copied() {
                 let mut paint = pseudo_get(vm, this, P_LPAINT)
                     .map(|p| gfx::paint_state(vm, p))
@@ -1870,6 +1875,10 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         pseudo_set(vm, l, key, v);
                     }
                 }
+                if crate::dbg_flag("OVELO_TEXTMEAS") {
+                    let t = pseudo_get(vm, l, P_DATA).and_then(|v| sv(vm, v)).unwrap_or_default();
+                    eprintln!("[textmeas] SL.build len={} t={:?}", t.chars().count(), t.chars().take(16).collect::<String>());
+                }
             }
             Some(h)
         }
@@ -1907,7 +1916,52 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         // setShiftDrawingOffsetForStartOverhang/... — all fluent
         // setters returning the builder.
         n if n.starts_with("set") => Some(args.first().copied().unwrap_or(V::Ref(0))),
-        "<init>" => None,
+        "<init>" => {
+            // (CharSequence text, int start, int end, TextPaint paint,
+            // int width) — the modern construction path. obtain() is never
+            // called on API-31+ framework TextViews (zero obtain hits in
+            // session-long traces, cont.1568): makeNewLayout builds with
+            // `new StaticLayout.Builder(...)`, which used to hit this
+            // no-op stub — the builder carried neither dex fields nor
+            // pseudo state, build() copied nothing, and every Layout was
+            // empty. Mirror obtain's extraction at instance-shifted
+            // positions so the text/paint/width actually reach the layout.
+            let text = cs_arg(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let (lo, hi) = (
+                args.get(2).copied().map(i64v).unwrap_or(0),
+                args.get(3).copied().map(i64v).unwrap_or(0),
+            );
+            let chars: Vec<char> = text.chars().collect();
+            let slice: String = if hi > 0 && lo < hi && (hi as usize) <= chars.len() {
+                chars[lo as usize..hi as usize].iter().collect()
+            } else {
+                text
+            };
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] SL.<init> len={} t={:?}",
+                    slice.chars().count(),
+                    slice.chars().take(16).collect::<String>()
+                );
+            }
+            if let Some(&V::Ref(b)) = args.first() {
+                let sv = jstr(vm, &slice);
+                pseudo_set(vm, b, P_DATA, sv);
+                pseudo_set(vm, b, P_LPAINT, args.get(4).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(
+                    vm,
+                    b,
+                    P_LWIDTH,
+                    V::I64(args.get(5).copied().map(i64v).unwrap_or(0)),
+                );
+                if let Some(V::Ref(p)) = args.get(4).copied() {
+                    if let Some(sz) = pseudo_get(vm, p, gfx::PK_TSIZE) {
+                        pseudo_set(vm, b, P_LSIZE, sz);
+                    }
+                }
+            }
+            None
+        }
         _ => return None,
     })
 }
