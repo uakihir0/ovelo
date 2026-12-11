@@ -18816,3 +18816,24 @@ their bg= and alpha — if bg=None yet pixels white, the defect is in host
 draw compositing (painter order / opaque container), if bg=Some(white-ish)
 the defect is dex-side bg mining for rows after all. Banked; context
 critical; 653 green; pushed.
+
+## cont.1520 — no rows exist at all: empty-state, the white band is not a row
+
+VIEWDBG census (pcvd2.log, 16025 lines): zero adapter materialization
+events, zero RelativeLayout row nodes — ListView h1013 stays kids=0. The
+app is in the NEVER-SYNCED empty state ("Jamais synchronisé" bar h979) —
+there are no article rows. The white band y56-146 is therefore NOT a row
+card: it is the empty-list region mis-painting white where the dark list
+bg (h1013 bg=Some(0xff263236) confirmed in viewdbg) should show. The teal
+strip at y128-146 is probably the empty-state/sync-accent element.
+REFRAME: the defect is not inverse-tint on rows but the ListView host
+widget failing to paint its dark bg across its empty content region —
+y146+ paints dark correctly, so the bg DOES paint in the lower region.
+Geometry hints the top region is overpainted white by something spanning
+the full width — candidates: (E1) the empty-view (ListView emptyView
+sibling) materializing white-opaque, (E2) host layout fallback painting a
+white backing for the unpinned sync-bar zone. NEXT EXACT STEP: census
+pcinpact activity layout for the emptyView structure (activity_liste*
+layouts) and check for a white-bg empty placeholder element; verify by
+VIEWDBG what node covers the y56-146 band. Banked; 653 green; pushed;
+context critical.
