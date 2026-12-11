@@ -181,3 +181,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.asafonov.accelerace wave239: diff=0.124 ref_cov=0.202 cap_cov=0.384
 - org.mhatta.rakkyo wave239: diff=0.673 ref_cov=0.149 cap_cov=0.409
 - com.blueapps.egyptianwriter wave240: diff=0.632 ref_cov=0.277 cap_cov=0.449
+- com.debojit.wallapp wave241: diff=0.500 ref_cov=0.596 cap_cov=0.646

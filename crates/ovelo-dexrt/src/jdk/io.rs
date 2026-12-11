@@ -1428,6 +1428,19 @@ pub(crate) fn call(
                 Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5127).unwrap_or(V::Ref(0)),
                 _ => V::Ref(0),
             })),
+            // BasicHttpEntity's content-encoding bean — same verbatim
+            // store/readback contract as content-type (5127). The
+            // apache entity keeps whatever the caller handed it.
+            "setContentEncoding" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    pseudo_set(vm, this, u32::MAX - 5131, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(None)
+            }
+            "getContentEncoding" => Some(Some(match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5131).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
             "setContentLength" => {
                 if let Some(&V::Ref(this)) = args.first() {
                     pseudo_set(vm, this, u32::MAX - 5128, args.get(1).copied().unwrap_or(V::I64(0)));

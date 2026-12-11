@@ -664,3 +664,6 @@ bisected instead of rediscovered.
 | `website.leifs.delta.foss` | 2026-12-11 | `62969abdd` | dense 2407 colors (assets/website.leifs.delta.foss-wave240-62969abdd.png) |
 | `crypto.o0o0o0o0o.games.blackjack` | 2026-12-11 | `62969abdd` | dense 1122 colors (assets/crypto.o0o0o0o0o.games.blackjack-wave240-62969abdd.png) |
 | `com.blueapps.egyptianwriter` | 2026-12-11 | `62969abdd` | dense 1040 colors (assets/com.blueapps.egyptianwriter-wave240-62969abdd.png) |
+| `com.debojit.wallapp` | 2026-12-11 | `fc839a336` | dense 31251 colors (assets/com.debojit.wallapp-wave241-fc839a336.png) |
+| `com.tripperdee.salmontracker` | 2026-12-11 | `fc839a336` | dense 1402 colors (assets/com.tripperdee.salmontracker-wave241-fc839a336.png) |
+| `v4lpt.vpt.i018.vpc` | 2026-12-11 | `fc839a336` | dense 1061 colors (assets/v4lpt.vpt.i018.vpc-wave241-fc839a336.png) |

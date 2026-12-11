@@ -18471,3 +18471,12 @@ F-Droid から再ダウンロード・インストールで **538色 = 歴代最
 stub 死していた(simpledecredwidget)。TabActivity(cont.1381)と同族。両チェーンを
 exhaustive flat list で追加 — simpledecredwidget でスタブ・uncaught 共にゼロを検証
 (同アプリは widget-only で honest exit)。レガシー設定画面を持つ全アプリに波及。
+
+## cont.1407 BasicHttpEntity content-encoding bean
+
+`Lorg/apache/http/entity/BasicHttpEntity;.setContentEncoding` was
+stubbed (4 hits in wave242, minedmonero): the legacy-apache funnel in
+io.rs covered content-type/length/content beans but never the encoding
+pair. Added verbatim store/readback under P key 5131 mirroring the
+content-type contract — the apache entity keeps whatever the caller
+handed it. minedmonero: stubs 4→0, uncaught 0, dispatch completes.
