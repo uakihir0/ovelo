@@ -22898,3 +22898,15 @@ the historical best — cold-boot marginality, no code regression. The
   family as camera/microphone hardware deferrals). The "trivial label/
   button content renders" earlier note was the fallback shell, not app UI.
 
+## cont.1649 — TripleCamel reclassified 🟢: the info page IS the correct behavior
+
+- Fresh capture (docs/evidence/triplecamel-correct-behavior-cont1649.png):
+  the app renders its information page perfectly — toolbar, full help text.
+  The app's own text states: "If you run this app from the app menu, you
+  will see this information page and nothing more will happen" — it is a
+  SHARE-TARGET-only utility. The "content area blank" compat note was
+  wrong: this is the complete correct behavior when launched directly.
+  Reclassified fully-working. Sweep heuristic: always check whether an app
+  is share-target/tile/launcher-only before treating blank content as an
+  ovelo defect — same class as Sleep Timer (cont.1648).
+
