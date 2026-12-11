@@ -28286,7 +28286,7 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     // obfuscated builds so name-based writes silently drop (anki's
     // SetupCollectionFragment threw exactly this way and its click
     // listeners never wired).
-    let mgr_typed = view::set_instance_field_typed(vm, frag, fm);
+    let mgr_typed = view::set_instance_field_typed_named(vm, frag, fm, "mFragmentManager");
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg]   dex mFragmentManager typed write hit={mgr_typed}");
     }

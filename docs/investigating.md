@@ -23067,3 +23067,31 @@ findViewById needs the SearchView's INTERNAL child hierarchy
 not carry. Real devices inflate the framework search layout with its
 children. Healing needs framework-widget internal inflation — lane-
 adjacent view-inflation depth. Parked.
+## cont.1654 — aegis boot FIXED: typed-write same-type sibling aliasing — parent manager written into mChildFragmentManager, infinite noteStateNotSaved recursion
+
+Regression class introduced by the #875 structural write, exposed by
+the first unobfuscated-androidx boot probe. com.beemdevelopment.aegis
+crashed every boot with StackOverflowError in onStart/onResume.
+SOFDBG chain: pure self-recursion in FragmentManagerImpl
+noteStateNotSaved. Static disassembly showed the recursion edge: the
+method iterates fragments and recurses into each fragment's
+mChildFragmentManager. fieldscan of the aegis dex: Fragment declares
+TWO FragmentManagerImpl-typed instance fields — mChildFragmentManager
+(idx 4505, first) and mFragmentManager (idx 4513) — and the Fragment
+constructor initializes mChildFragmentManager with its own child
+manager instance (iput at 001a in <init>). The #875 typed write took
+hits.first() — the child field — aliasing parent==child, so the
+child-manager recursion never terminated. Live confirmation: FRAGDBG
+typed-write lines targeted EntryListView with the parent manager
+value. Fix in set_instance_field_typed: a hit already holding a
+DIFFERENT non-null instance is never the attach target (the attach
+slot is definitionally empty pre-attach); among remaining candidates
+prefer the exact unobfuscated name (new prefer_name parameter, callers
+pass mFragmentManager/mHost), then the last candidate since declared
+order places the parent-manager field after the child across androidx
+versions. Validation: zero StackOverflowError in boot, onStart/
+onResume complete as clean dex callbacks, aegis onboarding renders
+(welcome screen, vector logo, import button, pager dots/FAB).
+Tooling: new crates/ovelo-dex/examples/fieldscan.rs dumps instance
+fields in declared order — same-type sibling layout questions are now
+a one-command check.
