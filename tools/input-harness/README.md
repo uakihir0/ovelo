@@ -18,19 +18,24 @@ and similar; they live in the repo so they survive `/tmp` cleanup.
 
 macOS `CGWindowBounds` Y includes window chrome, while guest input coordinates
 are logical surface pixels in the content area. The current ovelo window is
-normally logical 360x672 with a 360x640 content surface unless resized.
+logical 360x780 content (verify with `OVELO_TOUCHDBG=1` — the root frames print
+as `0,0,360,780`); older notes describing 360x640 are stale geometry.
 
-For `OVELO_INPUT_SCRIPT` use logical content coordinates directly. Measured
-capture conversion for a 472x784 window capture was approximately:
+For `OVELO_INPUT_SCRIPT` use logical content coordinates directly. Do NOT trust
+any fixed capture-to-logical conversion table — scales have changed with every
+window-geometry revision and a wrong conversion silently lands taps in empty
+space, which is indistinguishable from broken input handling downstream
+(compose consumes full-window touches whether or not a button is hit). The
+reliable method: measure the target and the content region bounds in capture
+pixels directly (the content is the dark region below the titlebar), then
+convert by proportion — `logical_x = (px - content_left) / content_width * 360`,
+`logical_y = (py - content_top) / content_height * 780`.
 
-```
-input_x = capture_x / 1.311
-input_y = (capture_y - 35) / 1.067
-```
-
-The vertical scale is not the same as horizontal scale. Prefer `tapview` or
-`clickview` for semantic targets when possible; fixed coordinates are brittle
-under layout collapse and composition variance.
+Prefer `tapview` or `clickview` for semantic targets when possible; fixed
+coordinates are brittle under layout collapse and composition variance. Note
+that `tapview`/`clickview` currently cannot resolve text inside pure-compose
+UIs at all (compose semantics are not bridged into the pseudo-text tree) —
+coordinate taps are the only option there.
 
 ## Timing and settling
 
