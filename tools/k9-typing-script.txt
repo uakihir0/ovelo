@@ -1,5 +1,5 @@
 1500 waitidle 1500
 500 tapview Get started
-500 tapview Add an email account
-500 tapview Email address
+2500 tapview Add an email account
+2500 tapview Email address
 500 type test@example.com

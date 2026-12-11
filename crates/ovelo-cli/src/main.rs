@@ -2888,6 +2888,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut script_events: Vec<(u128, i32, i32, i32, i32, i32)> = Vec::new();
     let mut tapview_targets: Vec<String> = Vec::new();
     let mut clicked_needles: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // tapview down-coordinate pairing: needle key -> resolved down center,
+    // so the paired up event lifts at the press position regardless of
+    // intervening recomposition.
+    let mut tapview_down_coords: std::collections::HashMap<i32, (i32, i32)> =
+        std::collections::HashMap::new();
     if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
         if let Ok(body) = std::fs::read_to_string(&path) {
             // (at_ms, kind, a, b, c, d): kind 0=touch, 1=key
@@ -3182,13 +3187,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // android View text, but every rendered label passes
                     // through the raster canvas — the frame-text index
                     // recovers semantic targeting for them (cont.1539).
-                    let center = vm
-                        .view_center_by_text(&needle)
-                        .or_else(|| frame_text_center(&needle));
+                    // The up event reuses the down event's resolved
+                    // coordinates instead of re-resolving: a real pointer
+                    // lifts where it pressed, and gesture detection breaks
+                    // when the pair straddles a recomposition that moved
+                    // (or transiently un-resolves) the target text.
+                    let center = if act != 0 {
+                        tapview_down_coords.get(&a1).copied()
+                    } else {
+                        vm.view_center_by_text(&needle)
+                            .or_else(|| frame_text_center(&needle))
+                    };
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
                         eprintln!("[inputdbg] tapview {needle:?} -> {center:?} a{act}");
                     }
                     if let Some((cx, cy)) = center {
+                        if act == 0 {
+                            tapview_down_coords.insert(a1, (cx, cy));
+                        }
                         ovelo_dexrt::native_input_push(cx, cy, act);
                         let _ = sup.supervise("touch", move || vm.dispatch_touch(cx, cy, act));
                     } else if act == 0 && meta < 160 {
