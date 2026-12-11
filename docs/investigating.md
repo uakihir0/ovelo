@@ -19501,3 +19501,47 @@ the stability loop now requires capture dimensions == canonical
 reference dimensions before accepting stability, and retries longer.
 Gate-infra lesson: byte-stability is necessary but not sufficient —
 geometry is part of the canonical state.
+
+## cont.1542 — fossify invisible-text INVERSION: text chain correct, background chain broken (night-mode dynamic theme)
+
+cont.1540 assumed the day-number color fffefbff was a mis-resolution.
+Static chain analysis against fossify commons master + AOSP android-12
+inverts this completely:
+
+1. `MonthView` line 72: `textColor = context.getProperTextColor()` —
+   weekends use `config.highlightWeekendsColor` (correctly blue).
+2. `getProperTextColor`: `isDynamicTheme()` ? material-you resource :
+   baseConfig.textColor. `isDynamicTheme() = isSPlus() &&
+   baseConfig.isSystemThemeEnabled`, and `isSystemThemeEnabled` prefs-
+   defaults to `isSPlus()` — TRUE on fresh install with ovelo's API 35.
+3. Therefore the chain is `resources.getColor(R.color.you_neutral_text_color,
+   theme)` — fossify commons values-v31: DAY variant references
+   `android:color/system_accent1_900` (dark navy), values-night-v31
+   references `system_accent1_10` (light).
+4. THIS HOST is macOS Dark Mode — `day_mode()` false — night buckets
+   match — the NIGHT variant resolves: `system_accent1_10` =
+   **fffefbff in ovelo's framework table — THE EXACT OBSERVED COLOR**.
+   The text resolution chain is CORRECT for night mode.
+5. The real defect: the BACKGROUND. Night chain:
+   `getProperBackgroundColor` → you_background_color night →
+   `system_neutral1_900` (dark #191C1E-ish). BaseSimpleActivity line 232:
+   `updateBackgroundColor(getProperBackgroundColor())` →
+   `window.decorView.setBackgroundColor(color)` — yet captures sample
+   #fdf7fe (light pink-white) across the whole month grid. Either the
+   decorView background never paints (the default light windowBackground
+   shows through) or the background resolution diverges from the text
+   resolution despite sharing the bucket machinery.
+6. Side observation: ovelo's system_* tonal values are close-but-inexact
+   vs AOSP android-12 baseline (neutral1_10: fefbff vs fcfcff;
+   accent1_900: 001945 vs 001e2c) — perceptually negligible, likely from
+   a dynamic-palette source rather than the baseline — NOT the defect.
+
+NEXT PROBES (in order): (a) PAINTDBG catch what paints the light rect —
+decorView background vs later overpaint; (b) METHDBG trace
+setBackgroundColor args on the decor view — confirms the resolution
+yielded dark but painting dropped it, vs resolution itself yielding
+light; (c) if decorView.setBackgroundColor painting is unimplemented,
+implement — every fossify app benefits (they ALL use
+updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
+mode the text should resolve dark-on-light and become visible even with
+the background defect — a clean discriminator for chain (b).
