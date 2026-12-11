@@ -2966,7 +2966,7 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     _ => None,
                 };
             }
-            if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+            if crate::dbg_flag("OVELO_KEYHASHDBG") {
                 let cn = class_of(vm, V::Ref(h));
                 if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
                     eprintln!("[keyhash] h{h} class={cn} pre-call");
@@ -2974,7 +2974,7 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
             }
             let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
                 Ok(Some(v)) => {
-                    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                    if crate::dbg_flag("OVELO_KEYHASHDBG") {
                         let cn = class_of(vm, V::Ref(h));
                         if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
                             eprintln!("[keyhash] h{h} guest-hashCode -> {:?}", i32v(v));
@@ -3008,7 +3008,7 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     }
                 }
             };
-            if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+            if crate::dbg_flag("OVELO_KEYHASHDBG") {
                 let cn = class_of(vm, V::Ref(h));
                 if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
                     eprintln!("[keyhash] h{h} final -> {hashed:?}");
@@ -3028,7 +3028,7 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs = map_pairs_for_lookup(vm, h);
     let kh = key_hash(vm, k);
-    let dbg_ts = std::env::var_os("OVELO_MAPDBG").is_some()
+    let dbg_ts = crate::dbg_flag("OVELO_MAPDBG")
         && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
             || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
     for (i, (ek, _)) in pairs.into_iter().enumerate() {
@@ -3063,7 +3063,7 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
             }
         }
         let eqr = map_key_eq(vm, ek, k);
-        if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+        if crate::dbg_flag("OVELO_KEYHASHDBG") {
             let cn = if let V::Ref(kh9) = k { class_of(vm, V::Ref(kh9)) } else { String::new() };
             if cn.contains("ParserIndex") {
                 let ekc = if let V::Ref(eh9) = ek { class_of(vm, V::Ref(eh9)) } else { format!("{ek:?}") };
@@ -3074,7 +3074,7 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
             return Some(i);
         }
     }
-    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+    if crate::dbg_flag("OVELO_KEYHASHDBG") {
         if let V::Ref(kh9) = k {
             let cn = class_of(vm, V::Ref(kh9));
             if cn.contains("ParserIndex") {
@@ -3163,7 +3163,7 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
         }
     }
     let pos = map_key_pos(vm, h, k);
-    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+    if crate::dbg_flag("OVELO_KEYHASHDBG") {
         if let V::Ref(kh9) = k {
             let cn = class_of(vm, V::Ref(kh9));
             if cn.contains("ParserIndex") {

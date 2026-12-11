@@ -2829,7 +2829,9 @@ pub(crate) fn call(
         // and last-known locations are absent. A stub here previously
         // made removeUpdates unhandled noise in the census.
         match name {
-            "getProviders" => Some(Some(host(
+            // getAllProviders is the unfiltered variant of the same
+            // query — the no-provider answer is the same empty list.
+            "getProviders" | "getAllProviders" => Some(Some(host(
                 vm,
                 "Ljava/util/ArrayList;",
                 HostState::List(Vec::new()),
@@ -5064,12 +5066,20 @@ pub(crate) fn call(
             "getRoot" | "getServiceComponent" | "getSessionToken" | "getExtras" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/security/KeyChain;" {
+        match name {
+            // The runtime keystore holds no hardware-bound keys — every
+            // algorithm answers unbound, matching a software-only device.
+            "isBoundKeyAlgorithm" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/KeyguardManager;" {
         match name {
-            // Unlocked interactive session — no keyguard is up.
-            "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked" => {
-                Some(Some(V::I32(0)))
-            }
+            // Unlocked interactive session — no keyguard is up, and a
+            // device with no lockscreen at all is neither locked nor
+            // secure: false is the exact answer for both families.
+            "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked"
+            | "isKeyguardSecure" | "isDeviceSecure" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/content/pm/InstallSourceInfo;" {
@@ -8809,6 +8819,71 @@ pub(crate) fn call(
                 Some(None)
             }
             "requestUserPreapproval" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/app/TaskStackBuilder;" {
+        // Back-stack builder for notification/navigation pending intents.
+        // AOSP collects the intent chain and the pending intent launches
+        // the TOP (last-added) intent with parents beneath it; the
+        // runtime's single-window model starts the top intent — the same
+        // landing activity the user sees on a device.
+        match name {
+            "<init>" => Some(None),
+            "create" => Some(Some(host(vm, "Landroid/app/TaskStackBuilder;", HostState::Empty))),
+            "addNextIntent" | "addNextIntentWithParentStack" | "addParentStack" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    // Keep the LAST intent — that is the back-stack top
+                    // the pending intent lands on.
+                    pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "getPendingIntent" => {
+                let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
+                if let V::Ref(ph) = pi {
+                    let kv = jstr(vm, "activity");
+                    pseudo_set(vm, ph, P_ACTION, kv);
+                    if let Some(V::Ref(this)) = args.first().copied() {
+                        if let Some(intent) = pseudo_get(vm, this, P_DATA) {
+                            pseudo_set(vm, ph, P_DATA, intent);
+                        }
+                    }
+                }
+                Some(Some(pi))
+            }
+            "startActivities" => {
+                // Fire the stack top through the same delivery machinery
+                // a pending intent send() would use.
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(intent) = pseudo_get(vm, this, P_DATA) {
+                        let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
+                        if let V::Ref(ph) = pi {
+                            let kv = jstr(vm, "activity");
+                            pseudo_set(vm, ph, P_ACTION, kv);
+                            pseudo_set(vm, ph, P_DATA, intent);
+                            fire_pending_intent(vm, ph);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "editIntentAt" | "getIntentAt" | "getIntents" | "getIntentCount" => {
+                if name == "getIntentCount" {
+                    Some(Some(V::I32(1)))
+                } else if name == "getIntentAt" {
+                    Some(Some(
+                        args.first()
+                            .copied()
+                            .and_then(|v| match v {
+                                V::Ref(h) => pseudo_get(vm, h, P_DATA),
+                                _ => None,
+                            })
+                            .unwrap_or(V::Ref(0)),
+                    ))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             _ => None,
         }
     } else if class == "Landroid/app/PendingIntent;" {

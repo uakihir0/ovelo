@@ -677,3 +677,6 @@ bisected instead of rediscovered.
 | `cz.kyblsoft.meshcore.signaltester` | 2026-12-11 | `aef9a0f30` | dense 3179 colors (assets/cz.kyblsoft.meshcore.signaltester-wave244-aef9a0f30.png) |
 | `com.plum0.jabralibre` | 2026-12-11 | `aef9a0f30` | dense 1209 colors (assets/com.plum0.jabralibre-wave244-aef9a0f30.png) |
 | `com.katsuyamaki.DroidOSFOSSKeyboardTrackpad` | 2026-12-11 | `aef9a0f30` | REGRESSION SUSPECT: best 1030 -> 296 (assets/com.katsuyamaki.DroidOSFOSSKeyboardTrackpad-wave244-aef9a0f30-regressed.png) |
+| `org.secuso.privacyfriendlytapemeasure` | 2026-12-11 | `f2b3f9adc` | dense 7080 colors (assets/org.secuso.privacyfriendlytapemeasure-wave245-f2b3f9adc.png) |
+| `com.mooneva.app` | 2026-12-11 | `f2b3f9adc` | dense 2007 colors (assets/com.mooneva.app-wave245-f2b3f9adc.png) |
+| `dev.lutergs.sgaod` | 2026-12-11 | `f2b3f9adc` | dense 636 colors (assets/dev.lutergs.sgaod-wave245-f2b3f9adc.png) |

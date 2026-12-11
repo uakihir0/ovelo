@@ -171,62 +171,37 @@ pub(crate) fn dbg_filter(name: &'static str) -> Option<String> {
 }
 
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
-    // Hot interpreter paths ask this every instruction/callback — the
-    // thread-local RefCell cache still cost ~4% of the dex worker in
-    // profiles purely on TLS-key setup and borrow discipline. Environment
-    // flags are process-launch state, so a process-wide atomic registry
-    // is just as correct and much cheaper: a fixed slot table keyed by
-    // the stable static-string pointer, claim-once semantics, atomic
-    // loads on the hit path and no borrowing at all.
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    const SLOTS: usize = 96;
-    #[allow(clippy::declare_interior_mutable_const)]
-    const ZERO: AtomicUsize = AtomicUsize::new(0);
-    static KEYS: [AtomicUsize; SLOTS] = [ZERO; SLOTS];
-    static VALS: [AtomicUsize; SLOTS] = [ZERO; SLOTS]; // 0 unknown, 1 unset, 2 set
+    // Hot interpreter paths ask this every invocation — the previous
+    // fixed 96-slot linear-scan atomic registry overflowed badly in
+    // practice (the crate uses ~184 distinct flag names): every lookup
+    // of the overflowed majority scanned all 96 slots and then fell
+    // through to a locked environ walk ANYWAY, so the "cache" cost more
+    // than the raw getenv it replaced. Correct caching matters because
+    // probe checks sit inside per-instruction and per-invocation paths.
+    //
+    // Environment is process-launch state — the answer for a given name
+    // never changes — so a memoizing map needs no invalidation. Keyed
+    // by the static-string pointer: pointer equality implies name
+    // equality, and two distinct pointers for the SAME name (literals
+    // are not guaranteed deduped across codegen units) simply memoize
+    // the same answer twice. Uncontended RwLock reads are a couple of
+    // atomic ops — orders of magnitude cheaper than the environ walk,
+    // and writes happen once per flag per process.
+    use std::sync::{OnceLock, RwLock};
+    static CACHE: OnceLock<RwLock<hashbrown::HashMap<usize, bool>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| RwLock::new(hashbrown::HashMap::new()));
     let key = name.as_ptr() as usize;
-    let mut free = usize::MAX;
-    for i in 0..SLOTS {
-        let k = KEYS[i].load(Ordering::Acquire);
-        if k == key {
-            // A claimed-but-not-yet-valued slot (VALS == 0) is the loser
-            // window of a concurrent registration — fall through and
-            // compute fresh rather than read a half-published slot.
-            let v = VALS[i].load(Ordering::Relaxed);
-            if v != 0 {
-                return v == 2;
-            }
-            break;
-        }
-        if k == 0 && free == usize::MAX {
-            free = i;
-        }
+    if let Some(v) = cache.read().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
     }
     // Flag naming drifted between `RAFDBG`-style bare names and the
     // `OVELO_`-prefixed convention — accept either so a probe never
-    // silently runs with its tracer off. Environment flags are
-    // launch-time state, so consulting both at registration is correct.
+    // silently runs with its tracer off.
     let v = std::env::var_os(name).is_some()
         || (!name.starts_with("OVELO_")
             && std::env::var_os(format!("OVELO_{name}")).is_some());
-    if free != usize::MAX {
-        // Claim the key slot FIRST and let only the claim winner publish
-        // the value. The previous order (value store, then key CAS)
-        // polluted the slot when two threads claimed it concurrently:
-        // the CAS loser's value store could land after the winner's,
-        // leaving the winner's key paired with the loser's answer —
-        // distinct flags aliased each other's state (caught by
-        // dbg_flag_registry_consistent_and_isolated). With claim-first,
-        // a loser's CAS simply fails and nothing is ever written for a
-        // key the slot does not belong to; readers that catch the slot
-        // before the winner's value store see VALS == 0 and compute
-        // fresh, which is correct because the environment is stable.
-        if KEYS[free]
-            .compare_exchange(0, key, Ordering::Release, Ordering::Relaxed)
-            .is_ok()
-        {
-            VALS[free].store(if v { 2 } else { 1 }, Ordering::Release);
-        }
+    if let Ok(mut c) = cache.write() {
+        c.insert(key, v);
     }
     v
 }
@@ -9669,7 +9644,7 @@ impl Vm {
             let _reset = Reset;
             {
                 use std::sync::atomic::{AtomicU64, Ordering};
-                if std::env::var_os("OVELO_RINGDBG").is_some() {
+                if crate::dbg_flag("OVELO_RINGDBG") {
                     use std::cell::RefCell;
                     thread_local! {
                         static RING: RefCell<(Vec<String>, usize, u64)> = const { RefCell::new((Vec::new(), 0, 0)) };
@@ -9706,7 +9681,7 @@ impl Vm {
                         println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
                     }
                 }
-                if std::env::var_os("OVELO_INVKHIST").is_some() {
+                if crate::dbg_flag("OVELO_INVKHIST") {
                     use std::sync::Mutex;
                     static HIST: std::sync::OnceLock<Mutex<std::collections::HashMap<String, u64>>> = std::sync::OnceLock::new();
                     let h = HIST.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
@@ -10175,7 +10150,7 @@ impl Vm {
                 ) {
                     return self.invoke_proxy(midx, recv, &args);
                 }
-                if std::env::var_os("OVELO_KPDBG").is_some() {
+                if crate::dbg_flag("OVELO_KPDBG") {
                     static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.0.contains("keepass/database") {
@@ -10194,7 +10169,8 @@ impl Vm {
                 // OVELO_METHDBG=dismiss,hide tracks every dex invoke whose
                 // method name contains either token — built to decide whether
                 // keepassdx's completion cascade ever *calls* dismiss().
-                if let Ok(filter) = std::env::var("OVELO_METHDBG") {
+                static METHF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+                if let Some(filter) = METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() {
                     if !filter.is_empty() {
                         if let Ok(ms) = self.method_sig(midx) {
                             if filter.split(',').any(|t| !t.is_empty() && ms.1.contains(t)) {
@@ -10322,7 +10298,8 @@ impl Vm {
                 }
                 if let Ok(ms) = self.method_sig(midx) {
                     if ms.0.contains("recyclerview") {
-                        if let Ok(filter) = std::env::var("OVELO_RVDBG") {
+                        static RVF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+                        if let Some(filter) = RVF.get_or_init(|| std::env::var("OVELO_RVDBG").ok()).as_deref() {
                             if !filter.is_empty()
                                 && (filter == "all" || ms.1.contains(&filter))
                             {
@@ -10480,7 +10457,7 @@ impl Vm {
                 // the collector always wakes to the final value. When the
                 // dispatch originates on the main thread, run the block
                 // inline; off-main keeps the queued main-queue path.
-                if std::env::var_os("OVELO_MAININLINE").is_some() {
+                if crate::dbg_flag("OVELO_MAININLINE") {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
                             && ms.0 == "Lkotlinx/coroutines/android/HandlerContext;"
@@ -14306,7 +14283,13 @@ impl Vm {
             }
             _ => None,
         };
-        let out = self.exec_frame_inner_impl(loc, args.clone());
+        // The clone here was vestigial — the enter-trace precomputes its
+        // argument rendering before the call and the exit-trace reads only
+        // the outcome, so nothing consumed the original vector afterwards.
+        // It cost one allocation plus a full copy per frame entry on every
+        // boot, traced or not (membt attribution: invoke-path with_capacity
+        // dominates the small-bin allocation census).
+        let out = self.exec_frame_inner_impl(loc, args);
         if let Some(eff) = traced {
             eprintln!("[exec] exit {eff} -> {}", match &out {
                 Ok(Some(v)) => format!("ok{v:?}"),
@@ -14560,6 +14543,7 @@ impl Vm {
                 .unwrap_or(20_000_000)
         });
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
+        let ffidbg = crate::dbg_flag("OVELO_FFIDBG");
         let mut steps: u64 = 0;
         loop {
             steps += 1;
@@ -14595,11 +14579,19 @@ impl Vm {
                 // whether stall stop-points track the quantum boundary
                 // (preemption-resumption leaf) or stay fixed (logic leaf).
                 static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+                // Measured calibration (browser boot hosts-parse census):
+                // the quantum is the ONLY interleave the UI gets while a
+                // compute-bound worker spins — 100k instructions owned the
+                // cooperative scheduler for ~0.6s at a time (6 frames in
+                // 13s); 1k interleaves at display rate (668 frames in 11s,
+                // ~60fps) with the worker's aggregate throughput intact —
+                // suspension cost is coroutine-yield cheap, and fairness,
+                // not speed, was the starvation mechanism all along.
                 *WQ.get_or_init(|| {
                     std::env::var("OVELO_WORKER_QUANTUM")
                         .ok()
                         .and_then(|s| s.parse().ok())
-                        .unwrap_or(100_000)
+                        .unwrap_or(1_000)
                 })
             } else {
                 budget
@@ -14619,7 +14611,12 @@ impl Vm {
                     &format!("instruction budget exceeded at +{pc:04x}"),
                 ));
             }
-            if std::env::var_os("OVELO_FFIDBG").is_some() {
+            // This probe check ran a raw getenv on EVERY executed
+            // instruction — environ walks take microseconds under the
+            // caller's lock, dwarfing the few-nanosecond step itself and
+            // capping the whole interpreter near ~100k instructions/sec.
+            // Cache exactly like stalldbg above.
+            if ffidbg {
                 let md = self.describe_method(fr.loc.midx);
                 if md.contains("Structure$FFIType;.get(Ljava/lang/Object;Ljava/lang/Class;")
                     && matches!(pc, 5 | 6 | 8)

@@ -18763,3 +18763,26 @@ NEXT EXACT STEP: run pcinpact with TREEDBG and grep late frames for the row
 subtree (RelativeLayout rows under h1013 — they may appear in later dumps
 once the adapter populates) and read the row root/children bg values — this
 single probe distinguishes W6/W7 decisively. Banked; 653 green; pushed.
+||||||| 5d6221da5
+
+## cont.1419 TaskStackBuilder chain
+
+create/addNextIntent(WithParentStack)/getPendingIntent were stubbed
+(fallasleep). Implemented the back-stack contract adapted to the
+runtime's single-window model: the builder keeps the last-added intent
+(the back-stack top the user lands on), getPendingIntent mints a proper
+activity-kind PendingIntent through the existing machinery so send()
+fires it, and startActivities fires through the same delivery path.
+fallasleep: stubs →0, uncaught 0, dispatch completes.
+
+## cont.1420 keyguard/keychain security-posture honesty + popup touch bean
+
+KeyguardManager.isKeyguardSecure/isDeviceSecure — exact false: a device
+with no lockscreen is neither locked nor secure. KeyChain.isBoundKeyAlgorithm
+— exact false: the software runtime holds no hardware-bound keys.
+PopupWindow.setTouchInterceptor joins the popup listener beans.
+
+## cont.1421 LocationManager.getAllProviders
+
+Unfiltered variant of the same no-provider query — same honest empty
+list as getProviders.
