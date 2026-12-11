@@ -20085,3 +20085,52 @@ that the dex dispatch reaches. All prior lanes remain correct infra
 (capture-lane bgdraw verifiably fires in pcinpact — the lanes are
 pipeline-dependent, which is itself evidence of inconsistent traversal
 architecture). Banked; 664 green; pushed; context critical.
+
+## cont.1554 — z-order hypothesis: FAB host view paints but is covered by parent capture
+
+Synthesis of all evidence: (1) hdv prints were only has_dex_virtual
+CHECKS — Ok(None) means the FAB has NO dex draw overrides — it is a pure
+framework widget rendered host-side only; (2) the host leaf draw DOES
+call draw_view_background and the pump sync verifiably sets
+v.background=teal and the geometry rescue sets nonzero measured — so the
+host view SHOULD paint a teal rect; (3) yet no teal pixel exists
+anywhere in the capture, while the "+" shows at the correct position.
+The only consistent reading: the host FAB view draws (bg+image) but is
+fully covered by a later-painted layer — the parent's dex composite
+capture, which contains the "+" (via the cont.1187 image synthesis) but
+no circle — painting OVER the host view. This also explains why the "+"
+position matches dex coords exactly (capture uses dex geometry) while
+the host view geometry may be off. NEXT EXACT STEPS, cheap-first: (a)
+probe with OVELO_IMGDRAW=1 — the leaf-draw print fires iff the host FAB
+view actually enters the draw walk — discriminates "covered" vs "never
+drawn"; (b) if it draws, the correct fix is preventing the parent
+capture from swallowing framework children that are host-rendered (or
+equivalently painting capture ops UNDER host views per AOSP z-order);
+(c) if it never draws, the view is not in the compositor walk and the
+attachment direction (cont.1542-A) is the fix. One probe decides the
+final architectural direction. Banked; 664 green; pushed.
+
+## cont.1555 — leaf-draw FIRES yet paints nothing: the last discrepancy isolated
+
+IMGDRAW probe: `leaf-draw enter at=284,704 measured=56x56 image=true
+vis=0` — the FAB host view ENTERS the draw walk with correct size and
+image present. Yet a fresh capture shows uniformly light pixels over the
+exact draw rect (284-340, 704-760): neither the teal background NOR even
+the image paints. The visible "+" at ~(368,805) is OUTSIDE the host
+rect — confirming it comes from the capture lane at scaled dex coords,
+not from this host view. So the host leaf draw executes but its pixels
+never reach the screen. Remaining candidates, now fully enumerated:
+(a) z-order cover: a later-painted layer (parent capture / window
+surface) overwrites the region — but the group draw order is
+background→ops→children so a CHILD should win; therefore the covering
+layer must be a SIBLING/overlay painted later, not the parent; (b)
+alpha: multiply_alpha with alpha≈0 (e.g. dex alpha never initialized to
+1.0 for this view — the print does not show alpha — CHECK FIRST, it is
+the cheapest: add alpha to the imgdraw print); (c) the host coords are
+in a different space than the compositor's scale and the rect lands
+outside the visible canvas (but other content at similar coords renders
+fine — weakens this). NEXT EXACT PROBE: extend the imgdraw leaf print
+with self.alpha — if alpha is 0 the fix is alpha initialization for
+bridge-created views (one-liner family); if 1.0, the z-order/overlay
+hunt begins with a layer-trace of what paints the light card pixels at
+that rect. Banked; 664 green; pushed; context critical.
