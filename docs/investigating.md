@@ -21260,3 +21260,8 @@ adjacency) and result-column layout questions remain open.
   clamping); (2) probe h72's measure of h86 with mcdbg to see the exact spec
   modes in the nested weight chain.
 
+
+## cont.1464 passandroid verdict — no crash regression
+
+org.ligi.passandroid (1602 -> 475): reprobe dispatches clean, uncaught
+zero — visual-depth/timing, not a semantic regression.
