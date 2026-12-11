@@ -245,6 +245,13 @@ impl<'a> Canvas<'a> {
 
     /// `drawRect` — fill a rect (translated).
     pub fn draw_rect(&mut self, r: Rect, p: Paint) {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() {
+            let c = p.color;
+            if c.g > 180 && c.r < 60 && c.b > 150 && c.b < 230 {
+                let rr = self.tr(r);
+                eprintln!("[imgdraw] TEAL rect paint translated=({},{},{},{}) alpha={} dxdy={},{}", rr.x, rr.y, rr.x1, rr.y1, self.alpha, self.dx, self.dy);
+            }
+        }
         if p.clear {
             self.erase_with_mask(|mc| mc.draw_rect(r, Paint { clear: false, ..p }));
             return;
@@ -254,6 +261,13 @@ impl<'a> Canvas<'a> {
 
     /// `drawRoundRect` — fill a rounded rect (translated).
     pub fn draw_round_rect(&mut self, r: Rect, rad: i32, p: Paint) {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() {
+            let c = p.color;
+            if c.g > 180 && c.r < 60 && c.b > 150 && c.b < 230 {
+                let rr = self.tr(r);
+                eprintln!("[imgdraw] TEAL roundrect paint rect=({},{},{},{}) translated=({},{},{},{}) alpha={} canvasdxdy={},{}", r.x, r.y, r.x1, r.y1, rr.x, rr.y, rr.x1, rr.y1, self.alpha, self.dx, self.dy);
+            }
+        }
         if p.clear {
             self.erase_with_mask(|mc| mc.draw_round_rect(r, rad, Paint { clear: false, ..p }));
             return;

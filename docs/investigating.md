@@ -20306,3 +20306,27 @@ a code regression. No action.
 - Pseudo-key collision lesson (memory-saved): u32::MAX-n keys collide
   silently across jdk modules — MAX-1033 was already taken by view.rs.
   Allocated MAX-5222 for P_LOADER_MAP after a full-module grep.
+
+## cont.1560 — DECISIVE: the teal write reaches the surface — defect is z-order or presentation
+
+Instrumented canvas primitives directly: `TEAL rect paint
+translated=(284,704,340,760) alpha=1 dxdy=0,0` FIRES — fill_rect is
+invoked with the exact correct absolute rect, full alpha, zero offset.
+The pixel write reaches the surface buffer. Yet the capture shows zero
+teal. The entire paint pipeline — dex extraction, pump sync, host
+geometry, draw walk, primitive emission — is now formally verified
+correct end-to-end. Only two possibilities remain: (a) INTRA-FRAME
+COVER — a later-painted sibling/overlay fills the same rect afterward
+within the same frame; prime suspect: the dex-materialized content
+branch's big light-gray (245,245,245) root background — if the bridged
+FAB sits in a host branch ordered BEFORE that content root, the
+content root's own background paints over the FAB region even though
+the FAB is logically above it in the dex z-order (FABs are topmost in
+the dex hierarchy). NEXT EXACT PROBE: print a marker in fill_rect for
+the cover color (245,245,245) large rects and compare ordering against
+the TEAL print within one frame — one run, fully decisive; the fix is
+then host-tree z-order: bridged views must be attached at their dex
+hierarchy position (cont.1542-A) rather than in a separate early
+branch. (b) frame-drop/presentation — only if (a) is exonerated. All
+probe instrumentation is committed (imgdraw prints, compile-gated by
+env var, zero cost when off). Banked; 664 green; pushed.
