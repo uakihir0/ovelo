@@ -18154,3 +18154,10 @@ difference, not a fidelity defect (same family as dynamic-color refs). Dexrt-sid
 verified correct (bg_color=0xff006fac resolves at inflation). (b) button width clipped at the
 right edge — measurement/composition lane. Residual minor: disabled-state text color contrast
 (white-on-light-gray) may warrant a CSL disabled-state check later.
+
+## cont.1388 save-state listener fan-out bundle — androidx kotlin contract
+The activity lifecycle callback fan-out (dispatch_alc) passed a null bundle for
+onActivitySaveInstanceState even after the activity's own callback was fixed — androidx's
+EmptyActivityLifecycleCallbacks kotlin declarations mark outState non-null, crashing every
+registered listener (26 hits in wave231 cryptomator.lite among others). Minted the real Bundle
+for the save stem; create/restore stems keep the nullable contract. Verified 26->0, tests 647.
