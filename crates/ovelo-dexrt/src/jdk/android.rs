@@ -2631,6 +2631,56 @@ pub(crate) fn call(
                     .unwrap_or(V::I64(0)),
                 _ => V::I64(0),
             })),
+            "getCurrentTimezone" => Some(Some(jstr(vm, &crate::jdk::time::host_tz_id_pub(crate::jdk::now_ms())))),
+            "format" => {
+                // AOSP strftime subset over the host-zone civil breakdown
+                // of the stored millis — libc localtime gives the exact
+                // host-zone fields (DST-correct), the same source the
+                // java.time machinery uses.
+                let ms = match args.first() {
+                    Some(V::Ref(this)) => match pseudo_get(vm, *this, crate::jdk::P_DATA) {
+                        Some(V::I64(v)) => v,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let fmt = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                let out = unsafe {
+                    let secs: libc::time_t = ms.div_euclid(1000);
+                    let mut tm: libc::tm = std::mem::zeroed();
+                    if libc::localtime_r(&secs, &mut tm).is_null() {
+                        String::new()
+                    } else {
+                        let mut out = String::new();
+                        let mut chars = fmt.chars();
+                        while let Some(c) = chars.next() {
+                            if c != '%' {
+                                out.push(c);
+                                continue;
+                            }
+                            match chars.next() {
+                                Some('Y') => out.push_str(&format!("{}", tm.tm_year + 1900)),
+                                Some('m') => out.push_str(&format!("{:02}", tm.tm_mon + 1)),
+                                Some('d') => out.push_str(&format!("{:02}", tm.tm_mday)),
+                                Some('H') => out.push_str(&format!("{:02}", tm.tm_hour)),
+                                Some('M') => out.push_str(&format!("{:02}", tm.tm_min)),
+                                Some('S') => out.push_str(&format!("{:02}", tm.tm_sec)),
+                                Some('j') => out.push_str(&format!("{:03}", tm.tm_yday + 1)),
+                                Some('e') => out.push_str(&format!("{}", tm.tm_mday)),
+                                Some('T') => out.push_str(&format!("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec)),
+                                Some('%') => out.push('%'),
+                                Some(other) => {
+                                    out.push('%');
+                                    out.push(other);
+                                }
+                                None => out.push('%'),
+                            }
+                        }
+                        out
+                    }
+                };
+                Some(Some(jstr(vm, &out)))
+            }
             _ => None,
         }
     } else if class == "Landroid/hardware/SensorManager;" {
