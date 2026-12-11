@@ -3966,7 +3966,17 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
             // wakeups, so wait out only a short slice while interleaving
             // other queued work, then let the caller re-check its condition
             // in the same activation.
-            if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+            // The main thread can't park-unwind (its activation IS the
+            // drain loop), but it must still interleave queued work while
+            // "waiting" — producer-consumer handshakes where the consumer
+            // is the application main thread (mastodon's HandlerThread
+            // pattern: main waits on a monitor until the worker's run()
+            // assigns the handler) otherwise complete never: the producer
+            // runnable sits in the queue while the consumer's wait returns
+            // instantly, and the re-check reads a still-null field. The
+            // suspend path stays worker-only; the drain loop below is
+            // exactly the interleaving the main thread needs.
+            if vm.cur_thread != 0 {
                 let timeout_ms = match args.get(1).copied() {
                     Some(V::I64(m)) => m.max(0),
                     Some(V::I32(m)) => (m as i64).max(0),
@@ -3991,7 +4001,9 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 // Spurious wakeups are legal for Object.wait; periodic
                 // ones also let the host frame loop render and notify
                 // render/condition locks instead of deadlocking the VM.
-                if crate::jdk::suspend_worker_until(vm, now_ms().saturating_add(slice) as u64) {
+                if vm.cur_thread != vm.main_thread_h
+                    && crate::jdk::suspend_worker_until(vm, now_ms().saturating_add(slice) as u64)
+                {
                     return Ok(Some(None));
                 }
                 let deadline = now_ms().saturating_add(slice) as u64;

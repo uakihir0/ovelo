@@ -21436,3 +21436,28 @@ Historically rendered at 676 colors, so either a lane merge slowed
 boot further or the app was always marginal against the probe window.
 This is the interpreter-performance frontier — the single largest
 catalog conversion blocker, per cont.1466's measurement.
+
+## cont.1476 mastodon HandlerThread handshake — full evidence chain, scheduler-lane handoff
+
+Complete diagnosis of the null-Handler chain: `Ll0/q` is a dex
+reimplementation of the HandlerThread pattern — constructor chains to
+Thread.<init>, run() does Looper.prepare() -> new Handler() -> assign
+field `a` -> notifyAll -> Looper.loop(); consumers synchronize on the
+monitor object, wait() once if the field is still null, then read it.
+Confirmed by dxdis. The producer thread DOES start and run() DOES enter
+(trace evidence: run() calls Looper.prepare). Monitors are single-
+threaded no-ops in the runtime (lib.rs:15264), so nothing blocks the
+assignment — if run() executes to the iput, the field is set. The
+failure is therefore pure scheduling: the consumer (main thread, inside
+application onCreate) reaches its single wait-and-recheck before the
+producer runnable has been drained through the assignment. Main-thread
+wait() previously returned instantly with no interleaving at all
+(guarded out of the suspend path entirely); fixed so the main thread
+now drains queued work for the slice like a worker (suspend remains
+worker-only since the main activation IS the drain loop). This improved
+the race but does not fully close it — the remaining gap is drain-queue
+ordering/slice length inside park_drain machinery, which is scheduler-
+lane territory. Handoff evidence: the consumer's single-shot wait means
+the producer must complete within one ~10ms interleave; making thread-
+start handshakes reliable needs either priority draining of freshly
+started threads or generation-aware waits that re-enter.
