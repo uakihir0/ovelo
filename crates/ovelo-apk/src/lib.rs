@@ -42,6 +42,9 @@ pub struct ApkInfo {
     pub has_resources: bool,
     /// Whether the APK carries a v2/v3 signature block.
     pub signed_v2_or_v3: bool,
+    /// Signer certificate DERs (lenient extraction — no verification),
+    /// for serving PackageInfo.signatures to guest apps.
+    pub signer_certs: Vec<Vec<u8>>,
     /// SHA-256 of the whole APK.
     pub sha256: String,
 }
@@ -105,6 +108,7 @@ fn inspect_apk_impl(bytes: &[u8], need_hash: bool) -> Result<ApkInfo> {
         abis: abis.into_iter().collect(),
         has_resources: names.iter().any(|n| n == "resources.arsc"),
         signed_v2_or_v3: has_v2_signature(bytes) || has_v3_signature(bytes),
+        signer_certs: crate::sig::extract_cert_ders(bytes),
         sha256: if need_hash {
             use sha2::Digest;
             sha2::Sha256::digest(bytes)
