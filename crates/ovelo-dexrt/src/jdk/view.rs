@@ -3771,19 +3771,34 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             }
         }
     }
-    let bg_specified = bg_color.is_some()
-        || pseudo_get(vm, h, P_BACKGROUND_DRAWABLE).is_some()
-        || pseudo_get(vm, h, P_BGRES).is_some()
-        || attr_find(vm, h, "background").is_some()
-        || attr_find(vm, h, "backgroundTint").is_some()
-        || match attr_find(vm, h, "style") {
-            Some(V::I32(style)) if style > 0 => vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
-                .is_some(),
-            _ => false,
+    // Ripple/selectable-item backgrounds are transparent at rest by
+    // contract — the host must not paint legacy chrome beneath them.
+    // Anything else (legacy 9-patch button faces, shapes, colors) keeps
+    // the chrome fallback: those faces ARE the visible chrome. The
+    // detection keys on the selectable-item attr references the styles/
+    // XML actually use — direct, or one level through the style item.
+    let selectable_bg = {
+        let item_is_selectable = |ev: &ovelo_apk::arsc::EntryValue| {
+            // ?attr/selectableItemBackground(+Borderless) attribute
+            // references, or a drawable resource path naming ripple/
+            // selectable-item machinery.
+            matches!(ev.data_type, 0x02 if ev.data == 0x0101_045c || ev.data == 0x0101_030e)
         };
+        let xml_hit = attr_find(vm, h, "background")
+            .map(|v| matches!(v, V::I32(id) if id == 0x0101_045c as i32 || id == 0x0101_030e as i32))
+            .unwrap_or(false);
+        xml_hit
+            || match attr_find(vm, h, "style") {
+                Some(V::I32(style)) if style > 0 => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.style_item(style as u32, 0x0101_00d4))
+                    .is_some_and(item_is_selectable),
+                _ => false,
+            }
+    };
+    let bg_specified = selectable_bg
+        && !bg_color.is_some();
     Some(DexViewInfo {
         desc,
         is_group,
