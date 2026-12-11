@@ -21804,3 +21804,18 @@ coroutine execution of saveEvent. events.db still empty.
   it now shows 0, the lp-loss hypothesis is confirmed and the fix is in the
   lp preservation lane).
 
+## cont.1607 — mcdbg+accept probe deterministically stalls post-dismissal
+
+- Two independent runs produce BYTE-IDENTICAL logs (md5 bfa076acb…) truncated
+  mid-measure at 19424 bytes — the runtime deterministically stalls or
+  live-locks in the post-dismissal measure cascade when mcdbg is on (without
+  mcdbg the same input script completes fine — rpnacc). The stall itself may
+  be a second defect (measure re-entry/loop in the weight cascade) or mcdbg-
+  induced timing. NOTE for probes: weight extraction confirmed FINE
+  (child h61 weight=1); the rpnwd3 axis_total=1116 data was PRE-severance and
+  is stale. NEXT: probe post-severance distribution with mcdbg but WITHOUT
+  the input script (dialog still visible but the same h57 measure runs —
+  the starvation question is answerable pre-dismissal too since h57's
+  children are the same), or use a lighter targeted print instead of full
+  mcdbg.
+
