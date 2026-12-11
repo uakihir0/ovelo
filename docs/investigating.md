@@ -20499,3 +20499,11 @@ gsantner webapp wrapper whose entire UI is one WebView. Whether the
 missing web_view is an inflation regression or a long-standing inflation
 gap newly surfaced needs lane cross-check; recorded, not attributed.
 net.xtlive.EDL.Dashboard (1459 -> 265) verification pending.
+
+## cont.1447 EDL.Dashboard verdict — no crash regression
+
+net.xtlive.EDL.Dashboard 1459 -> 265: re-probe shows uncaught zero and
+dispatch reached — the collapse is render-depth/timing (slow-boot family
+or partial rendering), not a crash regression. The colors drop without a
+crash may still reflect a visual regression in the lanes — flagged for
+the lane-facing record rather than attributed.
