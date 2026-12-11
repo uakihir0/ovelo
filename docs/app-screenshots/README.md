@@ -520,3 +520,6 @@ bisected instead of rediscovered.
 | `org.akvo.rsr.up` | 2026-12-10 | `834c7d8b5` | dense 1580 colors (assets/org.akvo.rsr.up-wave196-834c7d8b5.png) |
 | `v4lpt.vpt.f036.esw` | 2026-12-10 | `834c7d8b5` | dense 1080 colors (assets/v4lpt.vpt.f036.esw-wave196-834c7d8b5.png) |
 | `io.github.keco216.clockwork` | 2026-12-10 | `834c7d8b5` | dense 826 colors (assets/io.github.keco216.clockwork-wave196-834c7d8b5.png) |
+| `com.otpextractor.secureotp` | 2026-12-10 | `57638225f` | dense 1868 colors (assets/com.otpextractor.secureotp-wave197-57638225f.png) |
+| `com.reteget` | 2026-12-10 | `57638225f` | dense 1118 colors (assets/com.reteget-wave197-57638225f.png) |
+| `com.anysoftkeyboard.languagepack.luxembourgish` | 2026-12-10 | `57638225f` | dense 1096 colors (assets/com.anysoftkeyboard.languagepack.luxembourgish-wave197-57638225f.png) |
