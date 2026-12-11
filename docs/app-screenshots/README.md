@@ -549,3 +549,7 @@ bisected instead of rediscovered.
 | `com.alaskalinuxuser.justchess` | 2026-12-10 | `0c63750fa` | dense 2697 colors (assets/com.alaskalinuxuser.justchess-wave205-0c63750fa.png) |
 | `app.subster` | 2026-12-10 | `0c63750fa` | dense 1471 colors (assets/app.subster-wave205-0c63750fa.png) |
 | `com.beemdevelopment.aegis` | 2026-12-10 | `0c63750fa` | dense 1428 colors (assets/com.beemdevelopment.aegis-wave205-0c63750fa.png) |
+| `de.HS_Aalen.don` | 2026-12-10 | `da26860a0` | dense 12263 colors (assets/de.HS_Aalen.don-wave206-da26860a0.png) |
+| `com.redblaster.hsl.main` | 2026-12-10 | `da26860a0` | dense 1309 colors (assets/com.redblaster.hsl.main-wave206-da26860a0.png) |
+| `com.anysoftkeyboard.theme.ics` | 2026-12-10 | `da26860a0` | dense 1248 colors (assets/com.anysoftkeyboard.theme.ics-wave206-da26860a0.png) |
+| `xyz.stignarnia.shelfly` | 2026-12-10 | `da26860a0` | REGRESSION SUSPECT: best 478 -> 107 (assets/xyz.stignarnia.shelfly-wave206-da26860a0-regressed.png) |

@@ -1,0 +1,24 @@
+moe.dic1911.urlsanitizer 105
+com.redblaster.hsl.main 1309
+com.razielo.boutscoring 107
+io.rebble.charon 368
+com.cosmos.candle 135
+com.trianguloy.clipboardeditor 222
+io.github.lydavid.musicsearch 887
+eu.mrogalski.saidit 256 wizard-unlocked
+com.app.missednotificationsreminder 277
+v4lpt.vpt.f003.gdp 931
+de.HS_Aalen.don 12263
+com.faltenreich.diaguard 0
+xyz.stignarnia.shelfly 107
+com.jstappdev.e6bflightcomputer 1116
+be.digitalia.fosdem 417
+de.kromke.andreas.cameradatefolders 228
+de.ptrlx.oneshot 356
+com.freshollie.monkeyboard.keystoneradio 232
+com.ml.proximitysensorfix 803 wizard-unlocked
+com.quaap.primary 621
+com.cappielloantonio.notquitemy.tempo 132
+de.dennisguse.opentracks 391
+com.anysoftkeyboard.theme.ics 1248
+org.tessoft.qonvert 668
