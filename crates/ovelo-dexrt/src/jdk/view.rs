@@ -19999,6 +19999,25 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             let v = jstr(vm, t);
             pseudo_set(vm, h, P_TEXT, v);
         }
+        // contentDescription inflation wiring: icon-only actions (FABs,
+        // toolbar items) carry their only label here — without it the
+        // accessibility surface AND the semantic input harness both go
+        // blind. References resolve through the arsc string table.
+        if pseudo_get(vm, h, P_CDESC).is_none() {
+            let cd: Option<String> = match el.android("contentDescription") {
+                Some(Value::Str(t)) => Some(t.clone()),
+                Some(Value::Reference(id)) | Some(Value::Other { data: id, .. }) if *id != 0 => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.string_of(*id))
+                    .map(|s| s.to_string()),
+                _ => None,
+            };
+            if let Some(t) = cd {
+                let v = jstr(vm, &t);
+                pseudo_set(vm, h, P_CDESC, v);
+            }
+        }
         if is_compound_desc(vm, &class_of(vm, V::Ref(h))) {
             if let Some(checked) = el.android("checked").and_then(|v| xml_value_bool(vm, v)) {
                 pseudo_set(vm, h, P_CHECKED, V::I32(checked as i32));
