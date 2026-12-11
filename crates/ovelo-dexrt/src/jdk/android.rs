@@ -5762,6 +5762,13 @@ pub(crate) fn call(
         match name {
             "isAdminActive" | "isDeviceOwnerApp" | "isProfileOwnerApp"
             | "isManagingProfile" | "hasLockNowPermission" => Some(Some(V::I32(0))),
+            // No active device admins exist — the empty list (not null)
+            // is the AOSP contract.
+            "getActiveAdmins" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             "lockNow" | "wipeData" | "reboot" | "setPasswordQuality" => Some(None),
             // no system cert store exists on the host — report failure
             // honestly rather than pretending the install succeeded.
@@ -11271,6 +11278,19 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             _ => None,
         });
     }
+    if class == "Landroid/media/Spatializer;" {
+        return Ok(match name {
+            // No spatial audio hardware on a desktop — level 0 and no
+            // listener delivery are the honest posture.
+            "getImmersiveAudioLevel" => Some(Some(V::I32(0))),
+            "isAvailable" | "isEnabled" | "isHeadTrackerAvailable" => Some(Some(V::I32(0))),
+            "addOnSpatializerStateChangedListener" | "removeOnSpatializerStateChangedListener"
+            | "setOnHeadTrackerAvailableListener" | "clearOnHeadTrackerAvailableListener" => {
+                Some(None)
+            }
+            _ => None,
+        });
+    }
     if class == "Landroid/media/AudioManager;" {
         // Device-enumeration surface (media3 ExoPlayer audio output
         // selection walks it during player construction): no audio
@@ -11278,6 +11298,7 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         // answer, and callback registration is a no-op — there is no
         // device hotplug to ever report.
         return Ok(match name {
+            "getSpatializer" => Some(Some(host(vm, "Landroid/media/Spatializer;", HostState::Empty))),
             "getDevices" => Some(Some(
                 vm.alloc_array("Landroid/media/AudioDeviceInfo;", Vec::new()),
             )),
