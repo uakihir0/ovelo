@@ -885,7 +885,22 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
         return 0;
     };
     let Some(style) = style else { return 0 };
-    let Some(shape_ev) = res.style_item(style, shape_attr).cloned() else {
+    // Material FABs (and several other widgets) encode their shape in
+    // shapeAppearanceOverlay rather than shapeAppearance — the circle of
+    // ShapeAppearanceOverlay.MaterialComponents.FloatingActionButton is
+    // the canonical case. Mine the overlay when the primary chain misses.
+    let overlay_attr = res.attr_id_named("shapeAppearanceOverlay");
+    let mut shape_ev = res.style_item(style, shape_attr).cloned();
+    if shape_ev.as_ref().is_none_or(|e| e.data_type != 0x01) {
+        if let Some(oa) = overlay_attr {
+            if let Some(oe) = res.style_item(style, oa).cloned() {
+                if oe.data_type == 0x01 {
+                    shape_ev = Some(oe);
+                }
+            }
+        }
+    }
+    let Some(shape_ev) = shape_ev else {
         return 0;
     };
     if shape_ev.data_type != 0x01 {
