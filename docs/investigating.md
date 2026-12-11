@@ -22394,3 +22394,16 @@ bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
   layout-time correction). Cheapest next step: xmlscan singleLine check,
   then a POSDBG probe of the paint loop inputs for h44.
 
+## cont.1634 — singleLine theory DEAD (xmlscan: no singleLine/maxLines attrs)
+
+- xmlscan: the display TextView has NO singleLine/maxLines/ellipsize attrs
+  and scrollHorizontally=false — it is a plain multi-line TextView. The
+  ellipsize path is exonerated. Remaining suspects: (b) leading-newline
+  line-split in ovelo_ui::layout or the paint loop's baseline advance, (c)
+  stale widget size values across the layout-time correction. DECISIVE
+  PROBE (next session): OVELO_POSDBG run of rpn post-accept — the posdbg
+  print in the paint loop shows the computed tx/ty/baseline per line —
+  compare against the frame; if tx/ty correct but nothing visible, the
+  defect is in the glyph raster lane for this run; if coordinates wrong,
+  the cache/positioning lane.
+
