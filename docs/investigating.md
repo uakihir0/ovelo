@@ -18212,3 +18212,24 @@ cont.1467 (2026-12-12): BROADENING SWEEP RESULTS — k9 welcome renders essentia
 cont.1468 (2026-12-12): SWEEP CONTINUED — binaryeye renders near-perfectly: correct toolbar icons (history/plus/overflow at right positions), green crop FAB, black camera bg; ONE clean defect isolated: title overlapping glyphs at left ('S?an code' — the TITLE-DUPLICATION family in its purest form, evidence binaryeye-main-sweep1.png — ideal minimal repro since everything else is correct). textpad renders toolbar+editor but exhibits the white-dots-overpaint badly: multiple vertical overflow-glyph clusters scattered across the toolbar + truncated title 'S…' (evidence textpad-main-sweep1.png) — the generation-overpaint race dominates light-theme toolbars. ANALYSIS REFINEMENT: the scattered ⋮ clusters are LIVE-tree nodes (survive the orphan culling because the materialization walk still visits them) — in real Android measure-scratch menu items never reach paint because they are either never added or are re-framed each pass; in ovelo they are in-tree with degenerate frames. This makes the FRAME-PROPAGATION lane (kicker item 2) the true unifying fix: scratch nodes with frame=None must either get correct frames or not paint (vis propagation). NEXT EXACT: in the binaryeye probe the title duplication is the cleanest isolated defect — census the toolbar title TextViews in a binaryeye treedbg dump: expect TWO overlapping TextViews both carrying the title or one TextView + one canvas-drawn title (the CTL/OnOffsetChanged lane). Probe: OVELO_TREEDBG=1 binaryeye, grep title strings. 647+31 green; tusky colorBackground fix+evidence committed.
 cont.1469 (2026-12-12): BIDIRECTIONAL REACHABILITY CULLING — LANDED+VERIFIED. The hole: dex removals update the parent's children array but leave child back-links intact, so the upward parent-chain walk still reached window roots and dead-generation widgets survived (the white-dots overpaint family). Fix: at each hop the parent must still list the node in dex_kids. VERIFIED on textpad: before — toolbar littered with scattered overflow-glyph clusters + truncated title; after — clean AOSP-ordered toolbar (back arrow, app icon, title, search icon, single overflow at right), evidence textpad-main-sweep1.png vs textpad-main-bidirectcull-sweep2.png. binaryeye lightning-bolt overlap persists though — it is NOT a dex-orphan (no lightning ImageView in the final dex tree at all): next hypothesis for it is a canvas-drawn or host-decor lane, lower priority. KEEPSASSDX REGRESSION CHECK PENDING (probe after commit). 647+31 green.
 cont.1470 (2026-12-12): bidirectional-culling regression test added (32 framework tests green — pure reachability_bidirectional helper extracted). KeePassDX post-fix probe kpreg3: toolbar white-dot vertical cluster GONE (the 3-circle artifact eliminated), title 'NestedEn…' present — residual artifacts: small white box at toolbar-left, empty orange key circle (glyph missing), orange lock box bottom-left — these are the pre-existing generation/tint lanes, not regressions. Evidence keepassdx-entry-bidirectcull-kpreg3.png.
+
+## cont.1391 — annotation mirror zero-fallback shadowed genuine dex defaults (RESOLVED)
+
+Root cause of the cont.1390 mystery: `daoClass()` resolved fine as a
+code_off=0 bodiless method and execution REACHED the bodiless branch
+(ptB/ptC/ptD multi-point trace), but `jdk::call` intercepted it first —
+the annotation-mirror interception in `jdk/mod.rs` answered absent
+elements with `stub_ret` (the return type's zero). The comment claimed
+zero "matches the dominant annotation defaults" — an approximation that
+violated the no-approximation directive AND shadowed the genuine
+implementation: `annotation_method_value` reads hit elements from the
+mirror Map and then falls to `annotation_default_element`, which reads
+the REAL `AnnotationDefault` item encoded in the dex. For ormlite,
+`@DatabaseTable.daoClass` has default `void.class`; answering null made
+every derived table config wrong.
+
+Fix: deleted the zero-fallback; absent elements now fall through to the
+dex-accurate path. Verified on manman: annotation extraction completed
+and ormlite advanced deep into `DaoManager.createDao` — its reflection
+constructor scan is the next leaf ("Could not find public constructor
+with ConnectionSource and optional Class parameters"). 647 tests pass.

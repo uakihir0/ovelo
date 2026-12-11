@@ -3436,29 +3436,14 @@ pub(crate) fn call(
             if let Some(v) = hit {
                 return Ok(Some(Some(v)));
             }
-            // Absent element: annotation defaults apply. The dominant
-            // defaults are zero/false/null (priority=0, sticky=false),
-            // and element methods never take parameters — answer the
-            // return type's zero for no-arg reads on mirror-shaped
-            // receivers instead of falling through to the stub.
-            let is_mirror = matches!(
-                vm.heap.get(h),
-                Some(Obj::Host {
-                    state: HostState::Map(_),
-                    ..
-                })
-            );
-            // annotationType/equals/hashCode/toString are genuine
-            // java.lang.annotation.Annotation interface semantics served by
-            // universal() — never let the mirror zero-fallback shadow them.
-            if is_mirror
-                && args.len() == 1
-                && !sig.ends_with(")V")
-                && name != "<init>"
-                && !matches!(name, "annotationType" | "equals" | "hashCode" | "toString")
-            {
-                return Ok(Some(Some(stub_ret(vm, sig))));
-            }
+            // Absent element: the member's real default lives in the
+            // dex AnnotationDefault item, and `annotation_method_value`
+            // (lib.rs bodiless path) reads exactly that. Returning the
+            // return type's zero here was an approximation that shadowed
+            // the genuine default — ormlite's `@DatabaseTable.daoClass`
+            // (default `void.class`) answered null, breaking every
+            // derived table config (manman, cont.1391). Fall through so
+            // the dex-accurate path answers instead.
         }
     }
     // AccessController.doPrivileged just runs the action — there is no
