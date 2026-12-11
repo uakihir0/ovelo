@@ -6129,7 +6129,25 @@ impl Vm {
     /// parent capture, so the framework re-expands the references each
     /// frame instead of re-running guest dispatchDraw.
     pub fn guest_draw_ops_raw(&mut self, view: u32, w: i32, h: i32) -> Vec<crate::value::CanvasOp> {
-        jdk::gfx::guest_draw_ops_raw(self, view, w, h)
+        let ops = jdk::gfx::guest_draw_ops_raw(self, view, w, h);
+        // Capture-time stretch detector: a small bitmap op recorded with
+        // a hugely stretched dst means the capture ran against a
+        // degenerate measure/bounds state and bakes the distortion into
+        // the cache (calculator's nav-arrow streaks). Identify the owner
+        // view here — the paint funnel only sees the flattened result.
+        if crate::dbg_flag("OVELO_STRETCHDBG") {
+            for op in &ops {
+                if let crate::value::CanvasOp::Bitmap { w: dw, h: dh, src_w, src_h, x, y, .. } = op {
+                    if *src_w <= 48 && *src_w > 0 && *dw as usize > *src_w as usize * 4 {
+                        let cd = jdk::class_of(self, crate::value::V::Ref(view));
+                        eprintln!(
+                            "[stretchcap] view h{view} {cd} frame {w}x{h} op src={src_w}x{src_h} dst={dw}x{dh} at {x},{y}"
+                        );
+                    }
+                }
+            }
+        }
+        ops
     }
 
     /// Per-view guest invalidate sequence used to decide when a cached
@@ -9982,6 +10000,20 @@ impl Vm {
                                 self.describe_method(midx),
                                 args.first()
                             );
+                        }
+                    }
+                }
+            }
+        }
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(mid) = d.method(gl(midx)) {
+                    if let Ok(nm) = d.string(mid.name_idx) {
+                        if matches!(nm.as_str(), "attachController" | "attachHost" | "attach" | "noteStateNotSaved") {
+                            let cls = d.type_descriptor(mid.class_idx as u32).unwrap_or_else(|_| "?".into());
+                            if cls.contains("ragment") {
+                                eprintln!("[fragdbg] invoke {cls}.{nm}");
+                            }
                         }
                     }
                 }

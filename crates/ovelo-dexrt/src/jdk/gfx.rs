@@ -5933,7 +5933,22 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
                     .is_some()
             });
             if !overridden {
-                return -1;
+                // A bitmap-backed drawable's intrinsic size is the
+                // bitmap's — that's a property of the pixels, not the
+                // mutable bounds, so consulting it cannot freeze the
+                // aspect ratio the way the bounds echo does. Without it
+                // host-backed bitmap drawables always report -1, the
+                // fit computation takes the fill-the-view branch and a
+                // 24x24 nav icon stretches across the whole toolbar
+                // (calculator's sheared-streak artifact, cont.5492).
+                let (bw, bh) = super::android::bitmap_pixels(vm, V::Ref(d))
+                    .map(|(w, h, _)| (w, h))
+                    .unwrap_or((0, 0));
+                return match method {
+                    "getIntrinsicWidth" if bw > 0 => bw as i32,
+                    "getIntrinsicHeight" if bh > 0 => bh as i32,
+                    _ => -1,
+                };
             }
             vm.call_virtual_sig(d, method, &[], &[])
                 .ok()
