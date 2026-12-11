@@ -1,0 +1,24 @@
+com.sdcardstoryteller 229
+eu.veldsoft.tuty.fruty.slot 26657
+io.hoppe.whohere 268
+ca.farrelltonsolar.classic 1058
+org.woheller69.gpscockpit 866
+page.ooooo.geoshare 1312
+com.github.mkalmousli.floating_mute 1165
+fr.nocle.passegares 557
+com.anysoftkeyboard.languagepack.hebrew 267
+com.garyodernichts.downgrader 271
+com.jpwolfso.privdnsqt 267
+de.binary_kitchen.doorlock_app 394
+com.mrsep.ttlchanger 705
+io.github.rastislavpapp.justopenlinksinabrowser 266
+org.disroot.disrootapp 1500
+ca.toadlybroodle.minimalist 598
+com.covertwogames.dozeoff.foss 1019
+com.serwylo.babybook 295 wizard-unlocked
+com.gtp.showapicturetoyourfriend 296
+eu.rafareborn.biometricbypass 266
+de.mw136.tonuino 510
+pt.joaomneto.titancompanion 254
+v4lpt.vpt.f023.MYC 948 wizard-unlocked
+org.transdroid.full 813
