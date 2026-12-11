@@ -22079,3 +22079,50 @@ logger's throwable rendering — all running with zero host I/O, which
 matches the total network silence post-parse. The chainwalk dead-end
 itself is normal (framework class), but its position as the last
 visible act in both probes is unlikely to be coincidence.
+
+## cont.902 — K-9 autodiscovery COMPLETES end-to-end: Configuration found, OAuth screen reached (2026-12-11)
+
+The terminal defect of the autodiscovery arc was neither the coroutine
+machinery nor the parse nor the orchestration logic — it was
+`InetAddress.getByAddress` semantics. minidns's `DnsRootServer`
+constructs root-server addresses with `getByAddress(byte[4])` and
+check-casts the result to `Inet4Address`; ovelo's implementation took
+the string path, `sv()` on the array failed, and the object degenerated
+to base-typed "localhost" — so every cast threw ClassCastException.
+The cascade fired inside `BaseContinuationImpl.resumeWith` /
+`throwOnFailure` frames, poisoning the MX-lookup coroutine's completion
+path: the child could neither succeed nor terminally fail, the
+PriorityParallelRunner await never fired, and the spinner was forever.
+Fixed: 4-byte arrays produce dotted-quad Inet4Address objects, 16-byte
+arrays produce Inet6Address (real Java semantics — and since the
+dotted-quad is stored as the hostname string, every downstream consumer
+works through the existing literal-parsing path).
+
+A second connected-UDP defect surfaced in the same probe: after
+connect(), macOS rejects send_to with EINVAL, but minidns keeps handing
+addressed packets to send() — the connected state now takes precedence.
+
+End-to-end verified with everything in place: send_to 8.8.8.8:53
+succeeds, truncated responses escalate to TCP (`read n=1481` — the
+TCP DNS path works), iterative resolution walks the root-server
+hierarchy (199.7.91.13, 192.228.79.201), the thunderbird config parses
+to EndDocument, the orchestrator merge completes, the ViewModel state
+updates, and the UI advances to the OAuth sign-in screen: "✓
+Configuration found / Configure automatically" + "Sign in with Google"
+— exactly the upstream-designed outcome for gmail.com, whose autoconfig
+lists OAuth2 as the first authentication type.
+
+Fix chain recap for the whole arc (each one load-bearing):
+1. Inet4/6Address instanceof typing for numeric literals (minidns clinit)
+2. inet_addr_of numeric-literal parsing (UDP send path)
+3. receive throw propagation (timeouts reaching dex)
+4. DatagramPacket versioned-descriptor capture (the substring pair defect)
+5. getByAddress byte-array semantics (the terminal cascade)
+6. connected-socket send precedence (EINVAL avoidance)
+
+Remaining leaf: UDP retransmission quirks (intermittent EINVAL on
+resend after the response overwrites packet endpoint state) — bounded
+and non-fatal, but costs timeout cycles; plus the overall pacing cost
+of the interpreter making wall-clock timeouts expensive. Account
+completion beyond the OAuth screen requires real Google credentials —
+human-deferred.
