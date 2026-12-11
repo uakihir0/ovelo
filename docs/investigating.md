@@ -18506,3 +18506,12 @@ is effectively exhausted; remaining work concentrates in visual fidelity,
 interpreter performance (slow-boot never-rendered family), and
 content-population depth.
 
+
+## cont.1410 PropertyValuesHolder static factories
+
+`PropertyValuesHolder.ofKeyframe` was stubbed (4 hits in wave243,
+mobilizon). The factories share method names with the animator
+factories (ofFloat/ofInt/ofObject) but must mint PropertyValuesHolder
+objects, not animators — added a class-discriminated arm ahead of the
+animator factory arm per the three-dimensional shadowing discipline.
+mobilizon: stubs 4→0, uncaught 0, dispatch completes.
