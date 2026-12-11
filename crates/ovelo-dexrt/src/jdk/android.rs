@@ -24299,7 +24299,14 @@ fn graphics_call(
             | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback"
             | "setColor" | "setCornerRadius" | "setCornerRadii" | "setStroke" | "setShape"
             | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel"
-            | "jumpToCurrentState" | "setState" | "clearColorFilter" | "setLevel" | "getLevel",
+            | "jumpToCurrentState" | "setState" | "clearColorFilter" | "setLevel" | "getLevel"
+            // Funnel parity (cont.1563): these inner arms were implemented
+            // but never added to the outer gate — dead since birth
+            // (5ef0907a8), leaving every drawable tint silently unresolved
+            // (the fossify material-switch white blob: the track vector is
+            // a literal-white tint base colored only by runtime setTintList).
+            | "setTint" | "setTintList" | "setFillColor" | "getCurrent" | "getState"
+            | "isStateful",
         ) if c.ends_with("Drawable;")
             || vm.assignable_desc(c, "Landroid/graphics/drawable/Drawable;") =>
         {
