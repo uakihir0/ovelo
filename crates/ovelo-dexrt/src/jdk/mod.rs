@@ -6480,6 +6480,18 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/content/ComponentCallbacks;",
             OBJ,
         ],
+        // AOSP: TabActivity extends Activity (deprecated since API 13 but
+        // still the base of legacy tab apps) — without the edge, virtual
+        // resolution of inherited framework methods (setContentView,
+        // getIntent) through a dex subclass dies unresolved
+        // (automation2 onCreate chain, cont.1381).
+        "Landroid/app/TabActivity;" => &[
+            "Landroid/app/Activity;",
+            "Landroid/view/ContextThemeWrapper;",
+            "Landroid/content/ContextWrapper;",
+            "Landroid/content/Context;",
+            OBJ,
+        ],
         "Landroid/app/NativeActivity;" => &[
             "Landroid/app/Activity;",
             "Landroid/view/ContextThemeWrapper;",

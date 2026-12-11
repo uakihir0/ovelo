@@ -16696,7 +16696,22 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     } else {
         match name {
             "getString" => {
-                let r = map_get(vm, h, args[1])
+                // AOSP SharedPreferencesImpl type contract: a stored
+                // value of the WRONG type falls back to the default
+                // (v instanceof String ? v : defValue) — it does not
+                // return the alien object. Apps that migrated a key's
+                // type across versions rely on this: the stringly-typed
+                // read of a long-typed entry must yield the parseable
+                // default, not a non-string ref that NumberFormat-
+                // kills the whole settings load (automation2 chain).
+                let stored = map_get(vm, h, args[1]);
+                let typed = stored.filter(|v| match v {
+                    V::Ref(rh) if *rh != 0 => {
+                        matches!(vm.heap.get(*rh), Some(Obj::Str { .. }))
+                    }
+                    _ => false,
+                });
+                let r = typed
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::Ref(0));
                 if std::env::var("OVELO_PREFDBG").is_ok() {
@@ -16709,7 +16724,26 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(r))
             }
             "getInt" | "getLong" | "getFloat" | "getBoolean" => {
-                let v = map_get(vm, h, args[1])
+                // Same AOSP instanceof contract as getString: a stored
+                // value of the wrong boxed type yields the default, not
+                // a coerced alien. Raw primitives are accepted for the
+                // widths they literally are (legacy pre-boxing writes).
+                let want = match name {
+                    "getInt" => "Ljava/lang/Integer;",
+                    "getLong" => "Ljava/lang/Long;",
+                    "getFloat" => "Ljava/lang/Float;",
+                    _ => "Ljava/lang/Boolean;",
+                };
+                let stored = map_get(vm, h, args[1]);
+                let typed = stored.filter(|v| match v {
+                    V::Ref(rh) if *rh != 0 => class_of(vm, V::Ref(*rh)) == want,
+                    V::Ref(_) => false,
+                    V::I32(_) => name == "getInt" || name == "getBoolean",
+                    V::I64(_) => name == "getLong",
+                    V::F32(_) | V::F64(_) => name == "getFloat",
+                    _ => false,
+                });
+                let v = typed
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::I32(0));
                 let v = match v {
