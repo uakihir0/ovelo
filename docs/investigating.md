@@ -17700,3 +17700,14 @@ AOSP inflates the thumb from the default style; real devices never answer null a
 inflation. getThumb now mints a plain host drawable when the pseudo was never written
 (explicit setThumb(null) still answers null, matching AOSP). Probe: uncaught gone, window
 opens. 647 tests pass.
+
+## cont.1366 setBackgroundResource drawable materialization (catalog-wide)
+jiofibatterynotifier onCreate died 100%: `setBackgroundResource(R.drawable.x)` then
+`getBackground()` answered null → check-cast AnimationDrawable passes null → start() NPEs.
+Root: setBackgroundResource only recorded the res id and REMOVED the drawable object —
+AOSP resolves the resource and calls setBackground with a real Drawable. Fix: resolve
+through the real drawable pipeline at call time (which already mints correctly-typed hosts —
+AnimationDrawable for animation-list xml etc.), stand-in tagged with the source id when the
+payload is undecodable; unresolvable id clears, matching AOSP null. Probes: jiofibatterynotifier
+uncaught gone; trevin.todo canary clean. 647 tests pass. Every programmatic-background app
+that reads back or mutates getBackground() is in the blast radius — positive.
