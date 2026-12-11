@@ -3597,6 +3597,27 @@ impl Vm {
                 let r = jdk::jstr(self, &ident);
                 return Ok(Some(r));
             }
+            // Object.hashCode/equals carry IDENTITY semantics for every
+            // class that does not override them — and Object lives
+            // outside the guest dex, so the chain walk can never resolve
+            // the un-overridden case. Silent-null here is not a benign
+            // miss: hashCode=0 funnels every dex-object key into one
+            // bucket and equals=false breaks even reflexive lookup, so
+            // HashMap/HashSet/ArrayList.contains malfunction invisibly
+            // inside every app's own logic (browser boot, cont.5504).
+            // — but only for plain dex receivers: host-backed objects
+            // (String keys, framework views) still own their hashCode/
+            // equals through the host-fallback surface below, and
+            // intercepting those flattens content hashing into identity
+            // (map_string_keys_hash_by_content regression).
+            let plain_dex = !matches!(self.heap.get(this), Some(Obj::Host { .. }));
+            if plain_dex && name == "hashCode" && args.is_empty() {
+                return Ok(Some(V::I32(this as i32)));
+            }
+            if plain_dex && name == "equals" && args.len() == 1 {
+                let same = matches!((args[0],), (V::Ref(h),) if h == this);
+                return Ok(Some(V::I32(if same { 1 } else { 0 })));
+            }
             // Framework-class receivers carry no dex methods at all,
             // so the chain walk misses EVERY framework method — a
             // virtual call on one (e.g. a ContentProvider implementation
