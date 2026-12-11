@@ -22983,3 +22983,34 @@ is correct for framework-type matches and inert otherwise.
   the overlap persists with the current binary, since 1628 landed after
   the original sweep notes.
 
+## cont.1654 — Pie Launcher: LauncherApps.getActivityList real enumeration LANDED; residual is a dex check-cast failure cascade
+
+- Root-caused the permanent "Loading…": Pie Launcher renders the loading
+  tip while `apps.isIndexing()` (AppPieView.java:618), and indexing never
+  completed. First cause: `LauncherApps.getActivityList` always returned
+  an EMPTY list. LANDED: real enumeration — scan_apk_filters now keeps
+  categories (`=`-prefixed entries in the action vec, cache bumped to
+  intentscan-v2.txt), `launcher_activity_entries` walks the install
+  store's MAIN+LAUNCHER activities, `mint_launcher_activity_info` +
+  a full LauncherActivityInfo method arm (getComponentName/getLabel/
+  getApplicationInfo/getIcon/getBadgedIcon/getUser). METHDBG proof the
+  lane fires end-to-end: getActivityList called, then 378 hits each on
+  LauncherActivityInfo.getLabel/getComponentName/getBadgedIcon — the
+  app's indexer consumes the list (cross-app: every LauncherApps
+  consumer, KISS included).
+- RESIDUAL, now precisely evidenced: OVELO_TRACE_THROW shows repeated
+  `ClassCastException: check-cast Lo0; -> Lu1;` AND the mirror
+  `check-cast Lu1; -> Lo0;` inside the app's own indexing/menu chain
+  (q0.k = compileMenus-ish, x0.r = MenuStorage.store, w1.d cache read,
+  j0/l0 = the executor runnables). Objects are pure dex app classes —
+  no host involvement — so either (a) ovelo's check-cast/instanceof
+  lane mis-resolves these obfuscated classes (multidex confusion?
+  interface walk gap?), or (b) an upstream lane produces wrong-type
+  objects. BOTH directions failing hints at (a). The exception escapes
+  runIndex before `handler.post(updateApps)` → indexing never clears →
+  Loading… forever. NEXT: reproduce the assignability failure — write
+  a probe printing type_index_of/assignable for the pair, or disassemble
+  the two classes' hierarchy (dex parse script half-written in /tmp —
+  multidex: classes are NOT in classes.dex, iterate all dexes).
+- Evidence: docs/evidence/pielauncher-loading-after-enum-cont1654.png.
+
