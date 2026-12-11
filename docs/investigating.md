@@ -21544,3 +21544,21 @@ hashing — the correct semantic for a representation-equality test).
   the real device genuinely clips/scrolls the keypad (verify against real-
   device screenshots before touching anything).
 
+## cont.1596 — pcinpact drawable 0x7f0800af RESOLVED offline (kicker item 5)
+
+- arscan: 0x7f0800af = `liste_articles_item_article_background_badge_abonne`
+  → res/ty.xml. xmlscan decode: a rounded-rect shape with solid fill
+  **0xffda7012 (pcinpact brand ORANGE)** + 2px white stroke — it is the
+  subscriber badge, NOT a white card. VERDICT: the white first-row rendering
+  is NOT app-intended-as-white — either (a) the shape solid-fill lane fails
+  to paint the orange (shape renders stroke-only/transparent over the white
+  window), or (b) the white card is a different element and the badge is
+  unrelated. Next probe: DRAWDBG trace on the first row region checking for a
+  0xffda7012 fill — absent = the shape-solid lane defect, present = look
+  elsewhere. This closes the offline-resolution half of kicker item (5); the
+  defect itself is now scoped to the shape fill lane.
+- Kicker item (4) already closed: ActionBarBackgroundDrawable proven hollow
+  (cont.1550s); item (2) ENTER closed as app-authored (cont.1586); item (1)
+  vertical stacking FIXED (cont.1594); keypad width analysis banked
+  (cont.1595).
+
