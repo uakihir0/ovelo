@@ -22695,3 +22695,26 @@ benign control-flow noise (the park unwinding mechanism), not failures.
 
 Evidence: /tmp/tasks-drain2.log (2002 lines), /tmp/tasks-step.log,
 /tmp/tasks-sample-full.txt. binary 14:49 incl. lane #875.
+
+## cont.944 — re-arm theory REFUTED by control: the enter transition is timing-dependent, re-arm irrelevant
+
+Critical control experiment: the ORIGINAL binary (no rearm at all) with a
+tap at t=20s fully opens the create editor — byte-identical to the
+"rearm-cured" capture (md5 71871387…). The earlier OVELO_REARM=1 success was
+a timing artifact, not a cure: whether the enter transition completes depends
+on WHEN the tap lands, not on re-arming. Tap at 20s (boot-settle frame
+traffic still active) → transition completes. Tap at 40s (app idle) → frozen
+mid-transition, byte-identical across runs and now across binaries
+(md5 567fb7b6…). The unguarded re-arm edit was reverted as useless.
+
+Refined mechanism constraint from cont.943 evidence: post-tap doFrames DO
+fire (~7, with real animation-frame step counts) even in the frozen case —
+the new animation's frame chain starts fine but dies a few frames in, and
+only when the animation was started from the idle state. The leaf is thus:
+mid-animation chain death specific to animations started after the boot
+frame traffic has fully settled. Hypotheses to discriminate next: (a) the
+re-post from within a frame callback lands behind the worker-park wake
+logic when the main queue is otherwise empty (the drain pass that would
+fire it never runs because nothing else wakes the loop — but passes DO
+continue per the pass# counter); (b) removeFrameCallback cancelling the
+pending post during scope/lifecycle confusion.
