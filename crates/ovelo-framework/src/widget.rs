@@ -1798,8 +1798,3 @@ mod stroke_probe_tests {
         assert!(count > 100, "ring should paint hundreds of pixels, got {count}");
     }
 }
-        if std::env::var_os("OVELO_BTNDRAW").is_some() {
-            static NBD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-            if NBD.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
-                    "[btndraw] text={:?} viewbg={:?} face={:?}",
-                    self.tv.text, self.tv.view.background, face
