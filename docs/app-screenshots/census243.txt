@@ -1,0 +1,24 @@
+at.h4x.amsprung 306
+net.fabiszewski.ulogger 280
+com.santiagorodriguez.countaway 7012
+org.wbftw.weil.sos_flashlight 518 wizard-unlocked
+org.supersane.wgcontrol 206
+app.fedilab.mobilizon 335 wizard-unlocked
+io.paperterm.app 294
+uscartools.USTravelConverter 1318
+org.woheller69.hugassist 210
+org.billthefarmer.diary 266
+app.smallthingz.reverb 212
+org.noise_planet.noisecapture 1175
+trailence.org 21615
+com.upbad.apps.autonotify 495
+dubrowgn.wattz 481
+com.dozingcatsoftware.cardswithcats 219
+com.parishod.watomatic 257
+org.gnosco.share2archivetoday 0
+de.arnowelzel.android.periodical 298
+com.rabbitcompany.passky 1576
+de.k3b.android.geo2articlesmap 271
+net.dcnnt 249
+me.lucky.wasted 250
+de.t_dankworth.secscanqr 387 wizard-unlocked

@@ -670,3 +670,6 @@ bisected instead of rediscovered.
 | `io.github.jeffin_v.apiflow` | 2026-12-11 | `4adb706f1` | dense 1944 colors (assets/io.github.jeffin_v.apiflow-wave242-4adb706f1.png) |
 | `org.blitzortung.android.app` | 2026-12-11 | `4adb706f1` | dense 1191 colors (assets/org.blitzortung.android.app-wave242-4adb706f1.png) |
 | `com.benarmstead.simplecooking` | 2026-12-11 | `4adb706f1` | dense 890 colors (assets/com.benarmstead.simplecooking-wave242-4adb706f1.png) |
+| `trailence.org` | 2026-12-11 | `134e9ee78` | dense 21615 colors (assets/trailence.org-wave243-134e9ee78.png) |
+| `com.santiagorodriguez.countaway` | 2026-12-11 | `134e9ee78` | dense 7012 colors (assets/com.santiagorodriguez.countaway-wave243-134e9ee78.png) |
+| `com.rabbitcompany.passky` | 2026-12-11 | `134e9ee78` | dense 1576 colors (assets/com.rabbitcompany.passky-wave243-134e9ee78.png) |

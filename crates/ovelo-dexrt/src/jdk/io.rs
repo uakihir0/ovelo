@@ -1331,6 +1331,52 @@ pub(crate) fn call(
         || class == "Ljava/net/Inet6Address;"
     {
         inet_address_call(vm, name, args)
+    } else if class.starts_with("Landroid/net/http/HttpEngine") {
+        // android.net.http.HttpEngine (API 34 cronet wrapper). The
+        // builder is a pure config bean; the engine's openConnection
+        // contract returns a vanilla Http(s)URLConnection — exactly the
+        // runtime's URL.openConnection pipeline, keyed on the target
+        // URL's scheme, so the connection behaviors stay identical
+        // whichever entry point the app picks.
+        match name {
+            "<init>" => Some(None),
+            "setUserAgent" | "setStoragePath" | "setEnableQuic" | "setEnableHttp2"
+            | "setEnableBrotli" | "setEnablePublicKeyPinningBypassForLocalTrustAnchors" => {
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => Some(Some(host(
+                vm,
+                "Landroid/net/http/HttpEngine;",
+                HostState::Empty,
+            ))),
+            "openConnection" => {
+                // (URL url) — read the URL object's string the same way
+                // the URL implementation stores it.
+                let spec = match args.get(1).copied() {
+                    Some(V::Ref(uh)) if uh != 0 => match vm.heap.get(uh) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => s.clone(),
+                        _ => sv(vm, V::Ref(uh)).unwrap_or_default(),
+                    },
+                    _ => String::new(),
+                };
+                Some(Some(host(
+                    vm,
+                    if spec.starts_with("https:") {
+                        "Ljavax/net/ssl/HttpsURLConnection;"
+                    } else if spec.starts_with("http:") {
+                        "Ljava/net/HttpURLConnection;"
+                    } else {
+                        "Ljava/net/URLConnection;"
+                    },
+                    HostState::StrBuf(spec),
+                )))
+            }
+            "getUserAgent" => Some(Some(V::Ref(0))),
+            _ => return Ok(None),
+        }
     } else if class.starts_with("Lorg/apache/http/") {
         // Legacy Apache HttpClient (bundled on the Android boot
         // classpath) — response/entity/header objects are pure data

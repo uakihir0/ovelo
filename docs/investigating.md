@@ -18529,7 +18529,6 @@ copy is exact. Stroke styles would need the skia stroker the runtime
 does not carry — documented in place. Verified with PAINTDBG: 986
 calls now execute through the implementation with zero stub lines.
 cont.1511 (2026-12-12): GROUND TRUTH OVERTURNS THE REGRESSION THEORY — production-keepassdx-entry-detail-fdroid.png (real device capture, already in evidence) shows the real entry detail is DARK-themed with NO distinct amber toolbar: the toolbar blends into the dark bg with white icons, orange only in accent labels/icons. The kpw2-era amber toolbar was itself incorrect theming; the current pale-green light rendering is arguably CLOSER to the correct light-mode reading (ovelo runs light mode; real light-mode KeePassDX = white surfaces + green accents), with the residual defect being the green TINT on surfaces that should be white/light-grey. CONCLUSION: not a regression — a sideways move in theme resolution fidelity; the amber was never right. The concurrent-batch bisect (cont.1510) is therefore moot; delete OVELO_NO_COLORTA/OVELO_NO_XMLSTYLE bisect gates once verified the lanes they guard are strict improvements (pcinpact evidence says yes). REVISED top queue: (1) surface-tint over-adoption — light theme surfaces should resolve white/FAFAFA not green-tinted: census which attr the window/decor bg resolves (colorSurface/colorBackground family) in the keepassdx light chain; (2) pcinpact paint inch — container carries correct bg in dex tree but strip paints white (cont.1508); (3) inverse-tint family verification sweep on applicationsinfo/simpledecredwidget; (4) epoch paint-lane determinism; (5) nav-slot settling race. All banked; 652 green; all pushed; segment context critical.
-||||||| 7c74b9ff4
 
 
 
@@ -18558,3 +18557,71 @@ would differ in hue but both would be dex-faithful for their theme. That is
 a theme-selection question, not a tint bug. Deferred: determine default
 theme resolution chain (shared-prefs theme key initial value) — requires
 settings-store probing, not needed for correctness of the paint lane.
+||||||| bea294106
+## cont.1413 ulogger compound-drawable NPE — lane handoff evidence
+
+net.fabiszewski.ulogger crashes in onPostResume: obfuscated helper
+`A.w2(TextView, int)` reads `TextViewCompat.getCompoundDrawablesRelative`
+then calls setColorFilter on the selected entry WITHOUT a null check.
+Disassembly evidence: the helper switches over its int argument picking
+array slot 0..3, then invokes Drawable.setColorFilter directly. On a
+real device the layout's `android:drawableStart`-family attributes
+produce non-null entries; in ovelo the entries are null — meaning the
+xml compound-drawable attributes are never applied during inflation
+(neither through the host TextView materialization nor through a dex
+constructor chain receiving a real AttributeSet). Root cause lives in
+the widget-tree materialization layer (lane-owned); the dexrt-side
+setCompoundDrawables/getCompoundDrawables API surface itself exists and
+round-trips. sos_flashlight's onCreate crash is androidx Navigation
+findNavController — lane-owned.
+
+
+## cont.5507 browser presentation lane — false-alarm correction + gps density lane closure
+
+**browser (de.baumann.browser)**: the "black screen / renders nothing"
+framing was investigation error, not app state. Early pixel scans sampled
+the wrong capture regions (retina coordinate confusion) — precise
+scanning found the bottom bar fully rendered (back/X/omnibox/tabs/menu,
+correct positions), the omnibox URL text drawing in correct light ink
+ffe6e0e9, and a rich material view tree (BottomAppBar 4 children,
+Toolbar, ActionMenuView). The black region is ONLY the WebView content
+area. Remaining real defects: (1) webview content never appears —
+`NinjaWebView.getUrl()` NPEs on a null receiver (the dex-side webview
+reference never materializes; app catches and logs via ContentValues);
+(2) frame pacing is glacial — OVELO_WVDBG's frame%120 probe never fired
+in 16s boots even though the 60Hz WaitUntil loop runs — heavy kotlin dex
+execution dominates frame time. The webview overlay lane resumes from
+`vm.primary_webview_document()` never yielding the browser's webview.
+
+**gps_locker density lane CLOSED — false trail**: the census "2-3x giant
+layout" signature is the app's own design. Binary-xml decode of the
+obfuscated layouts (res/R5.xml, res/y2.xml) shows explicit textSize
+dimensions 20/25/30/35sp (mantissa×1.0 encoding verified: button data
+7682>>8=30 == posdbg observed size 30 exactly). ovelo renders what the
+resources specify. Small residuals only: rows lack expected button
+padding (text starts at x=0), gravity decode verified correct
+(0x800033 = START|TOP). Do not reopen the density-scale investigation
+for this app — widthPixels/densityDpi modeling is consistent.
+## cont.1414 permission rationale + dialog dismiss chain
+
+`Activity.shouldShowRequestPermissionRationale` — exact false: the
+runtime's user grants everything asked, so no permission is ever in
+AOSP's denied-once state. `AlertDialog$Builder.setOnDismissListener` —
+full store/transfer/fire chain: builder stores the listener, create/show
+transfers it to the dialog (alongside the other builder beans), and
+dialog_dismiss fires onDismiss as AOSP does during teardown. Both
+verified on autonotify: stubs →0, uncaught 0, dispatch completes.
+
+## cont.1415 HttpEngine chain — giggity reaches real network data
+
+`android.net.http.HttpEngine` + Builder (API 34 cronet wrapper) were
+completely missing: builder beans (setUserAgent/setStoragePath/
+setEnableQuic…), build(), and openConnection(URL) delegating into the
+same scheme-keyed connection pipeline as URL.openConnection. Verified
+end-to-end on giggity: the app's own logcat shows "HttpEngine
+initialized successfully", then a REAL fetch of
+https://ggt.gaa.st/menu.json completing with HTTP 200 and isFresh=true.
+The downstream leaf is now a JSON parse failure ("No value for version"
+in Db$Seed.<init>) — the real menu.json DOES carry a top-level version
+key, so the input string reaching JSONObject is suspect (possibly the
+cache write/read path losing the body); investigation continues.
