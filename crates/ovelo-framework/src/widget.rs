@@ -675,13 +675,29 @@ impl Drawable for TextView {
         c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         draw_view_background(c, &self.view);
-        if let Some(ops) = self.view.custom_ops.clone() {
-            c.save_barrier();
-            c.translate(self.view.left, self.view.top);
-            replay_guest_ops(c, &ops);
-            c.restore_barrier();
+        // Composition rule for the text lane: the host lanes (compound-
+        // icon blit + gravity-positioned text) are layout-consistent —
+        // they position from the live frame — while a dex capture may
+        // have been recorded mid-measure at stale geometry. When the
+        // host carries the content (text and/or image), replaying the
+        // dex capture as well double-paints it at divergent positions
+        // (notes' action items showed two overlapping generations).
+        // The dex replay stays canonical only for content the host
+        // cannot render: views with neither text nor image (custom
+        // onDraw content — progress spinners, canvases).
+        let host_has_content = !self.shown_text().is_empty() || self.view.image.is_some();
+        let dex_ops = self.view.custom_ops.clone();
+        let dex_drew = dex_ops.as_ref().is_some_and(|ops| !ops.is_empty()) && !host_has_content;
+        if dex_drew {
+            if let Some(ops) = dex_ops {
+                c.save_barrier();
+                c.translate(self.view.left, self.view.top);
+                replay_guest_ops(c, &ops);
+                c.restore_barrier();
+            }
         }
-        if let Some(checked) = self.checked {
+        let checked = if dex_drew { None } else { self.checked };
+        if let Some(checked) = checked {
             let box_sz = 20;
             let bx = self.view.left + self.view.padding.0 + 4;
             let by = self.view.top + (s.h - box_sz) / 2;
@@ -737,6 +753,13 @@ impl Drawable for TextView {
         // icon still belongs at the left edge before it (cont.1341:
         // the TextView draw lane never painted the image slot, so
         // toolbar action icons transferred but never appeared).
+        // When the dex recording is non-empty the guest rendered itself —
+        // icon, text and all — and the host copies underneath are pure
+        // duplicates at divergent positions (notes' action items showed
+        // two overlapping icon+text generations; suppressing the replay
+        // left exactly the host copies, proving the split). The host
+        // lanes are the fallback for views whose dex draw never runs.
+        if !dex_drew {
         if let Some((iw, ih, px)) = &self.view.image {
             if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
                 let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
@@ -756,6 +779,7 @@ impl Drawable for TextView {
                 }
                 c.draw_image(x, y, dw.max(0) as usize, dh.max(0) as usize, *iw as usize, *ih as usize, px);
             }
+        }
         }
         let single_line = self.single_line;
         let transformed = singleline_transformed(self.shown_text(), single_line);
@@ -800,7 +824,7 @@ impl Drawable for TextView {
             _ => self.view.top + pt,
         };
         let mut baseline = vy + t.ascent;
-        for line in lines {
+        for line in if dex_drew { &[][..] } else { lines } {
             let seg = &shown[line.range.0..line.range.1];
             // Horizontal gravity: 1 center, 5 right/end, else left.
             // Centering happens in the text area after the compound
