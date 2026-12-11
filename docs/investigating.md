@@ -20411,3 +20411,29 @@ bridged leaf whose dex parent has later content siblings and assert
 host child ordering matches dex ordering. Everything needed is in this
 document; no re-probing required before implementing. 664 green;
 pushed; context exhausted.
+
+## cont.1564 — FINAL PIECE: h1105 is the FAB's ANCESTOR — duplication, not ordering
+
+Treedbg tree structure settled: h1105 (the 245 cover) is the PARENT of
+h1507 which is the FAB's parent — the cover is the FAB's own ancestor,
+so correct draw order can never cover the FAB. Yet the probe shows
+cover-after-teal in every frame. Only one possibility remains: **h1105
+is materialized TWICE in the host tree** — the correct instance paints
+cover→children(teal), and a DUPLICATE instance (stale or doubled mount)
+paints afterward, covering everything below y56. This also explains the
+CTCC periodicity exactly: correct-subtree cover, teal, duplicate cover.
+NEXT EXACT STEPS: (1) find duplication — add a print of instance
+identity (Rc::as_ptr) in draw_view_background for big 245 fills, one
+probe confirms two distinct instances; (2) prime suspects: the
+root-mount logic (dex_root h1006 ContentFrameLayout chain) re-mounting
+without dropping the old tree, the dex_kids diff lane failing to remove
+re-parented children, or the FAB-less first materialize pass leaving a
+stale copy when the tree re-materializes after dex layout; (3) fix:
+single-mount invariant — when the content root re-materializes, the
+previous host tree must be replaced wholesale (check the mount code at
+the 'content root last materialized' field guest.rs:424-429 — 'it
+differs (a bridge view may replace the materialized one)' is the exact
+suspect lane). This defect class — duplicate host trees overpainting
+each other — is almost certainly cross-app, worth a general invariant
+test. All probes in-tree; 664 green; pushed; context exhausted — the
+next session implements directly from cont.1561-1564 without re-probing.
