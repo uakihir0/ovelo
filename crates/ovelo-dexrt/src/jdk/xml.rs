@@ -37,14 +37,20 @@ pub(crate) fn parser_or_throw(
                     events.len()
                 );
             }
-            Ok(V::Ref(vm.alloc_host(
+            let ph = vm.alloc_host(
                 PARSER,
                 HostState::Xml {
                     elements,
                     events,
                     pos: 0,
                 },
-            )))
+            );
+            // Carry the source res id on the parser: dex-side drawable
+            // inflation (VectorDrawableCompat.inflate) receives the parser
+            // but never the id, and rasterizing the dex instance's content
+            // needs it (cont.1351 menu-icon lane).
+            crate::jdk::pseudo_set(vm, ph, crate::jdk::P_DRAWABLE_RESID, V::I32(res_id as i32));
+            Ok(V::Ref(ph))
         }
         None => {
             if crate::dbg_flag("OVELO_VECDBG") {
