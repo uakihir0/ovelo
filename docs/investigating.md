@@ -21064,3 +21064,23 @@ first step: read the app layout XML weights from the apk (res.rs probe
 or androguard-style dump — row order and weights are static resources,
 no runtime probe needed). Banked; 667 green; pushed; context
 exhausted.
+
+## cont.1585 — post-fix treedbg: width converged; remaining defect is vertical stacking in scroll content
+
+Post-fix frame census: h86 display correct at x0-40 — the width fix
+holds in the dex tree itself. Buttons form correct grid columns
+(x0-88, 88-176, 176-264, 264-352). The remaining structural defect is
+precisely visible: EVERY vertical container starts at y0 — h61
+FrameLayout y0-388, the display chain h68/h72/h86 y0-388 inside it,
+keypad h95 y0-336 — siblings overlap wholesale instead of stacking
+(the visual grid only looks right because button ROWS position within
+the key layout; the major blocks all sit on top of each other, which
+is why the display renders mid-screen over the keypad area). This is
+a vertical-flow defect in the layout of the scroll-content column:
+children either all receive zero y-offsets or the LinearLayout
+vertical advance lane is not consuming measured heights. NEXT: the
+vertical stacking lane in the dex layout driver or host fallback —
+check whether h57/h39 LinearLayouts are dex-laid-out (P_LAYOUT_DONE)
+or host-fallback; the stacking math lives in whichever owns them.
+This is a fresh thread independent of the width fix. Banked; 667
+green; pushed; context exhausted.
