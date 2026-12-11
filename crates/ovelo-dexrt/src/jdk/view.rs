@@ -2017,7 +2017,11 @@ pub(crate) fn view_content_image(
                 // whole appcompat TextView family and the compound lane
                 // above reads empty forever (cont.1349: zero hook fires
                 // across every menu item while dex setIcon provably runs).
-                if !class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
+                let amiv = class_of(vm, V::Ref(h)).contains("ActionMenuItemView");
+                if crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
+                }
+                if !amiv {
                     return None;
                 }
                 // Scan the instance fields for drawable-typed refs rather
@@ -3571,7 +3575,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // compound-icon extraction below bail out — toolbar action icons
     // measured and laid out correctly but never painted (cont.1332).
     let is_action_menu_item = desc.contains("ActionMenuItemView");
+    // The compound-pseudo carve-out above never fires for appcompat:
+    // AppCompatTextView overrides setCompoundDrawables in dex, so
+    // P_COMPOUND_DRAWABLES stays empty for the whole family and
+    // text-bearing regenerated items fell out of the scan lane
+    // entirely (cont.1360: final-generation items reach extraction
+    // with icon_only=false and their icons never paint). AOSP's rule
+    // is display-side — icon present means no text — so the class
+    // test alone is the correct gate: when the item is genuinely
+    // icon-less the scan yields nothing and costs nothing.
     let icon_only = text.as_deref().is_none_or(str::is_empty)
+        || is_action_menu_item
         || (is_action_menu_item
             && matches!(pseudo_get(vm, h, P_COMPOUND_DRAWABLES), Some(V::Ref(a)) if a != 0));
     let explicit_max_lines =
@@ -3737,8 +3751,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // the whole tree). Only genuinely custom-drawn non-ImageView
         // classes keep the suppression.
         image: if overrides_draw && !is_image_view {
+            if crate::dbg_flag("OVELO_IMGDBG2") && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
+                eprintln!("[micon] h{h} image-gate SUPPRESSED overrides_draw icon_only={icon_only}");
+            }
             None
         } else {
+            if crate::dbg_flag("OVELO_IMGDBG2") && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
+                eprintln!("[micon] h{h} image-gate ENTER icon_only={icon_only}");
+            }
             view_content_image(vm, h, icon_only)
                 .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px))
                 .map(|img| tint_image(vm, h, img))
