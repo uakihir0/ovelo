@@ -588,3 +588,7 @@ bisected instead of rediscovered.
 | `com.ashkanrafiee.libresmsbackup` | 2026-12-10 | `03f87210b` | dense 2102 colors (assets/com.ashkanrafiee.libresmsbackup-wave217-03f87210b.png) |
 | `com.kolloware.hypezigapp` | 2026-12-10 | `03f87210b` | dense 909 colors (assets/com.kolloware.hypezigapp-wave217-03f87210b.png) |
 | `com.ghstudios.android.mhgendatabase` | 2026-12-10 | `03f87210b` | REGRESSION SUSPECT: best 1382 -> 277 (assets/com.ghstudios.android.mhgendatabase-wave217-03f87210b-regressed.png) |
+| `com.uli.bokyfivavahana2` | 2026-12-10 | `cab96ffbd` | dense 1359 colors (assets/com.uli.bokyfivavahana2-wave218-cab96ffbd.png) |
+| `org.thosp.yourlocalweather` | 2026-12-10 | `cab96ffbd` | dense 1199 colors (assets/org.thosp.yourlocalweather-wave218-cab96ffbd.png) |
+| `eu.roggstar.luigithehunter.batterycalibrate` | 2026-12-10 | `cab96ffbd` | dense 566 colors (assets/eu.roggstar.luigithehunter.batterycalibrate-wave218-cab96ffbd.png) |
+| `io.github.leonidius20.recorder.lite` | 2026-12-10 | `cab96ffbd` | REGRESSION SUSPECT: best 538 -> 134 (assets/io.github.leonidius20.recorder.lite-wave218-cab96ffbd-regressed.png) |
