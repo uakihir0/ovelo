@@ -19838,3 +19838,27 @@ high and narrow/left, then ONLY the height lane is broken and the width
 was never a defect — the fix target becomes the weighted-height circular
 resolution inside HSV wrap-height. This reframing would close two of
 the three RPN items as non-defects. Banked; pushed; context critical.
+
+## cont.1547 — pcinpact white strip pinned to the exact failing inch
+
+DRAWDBG trace (this is the kicker item-5 close-out probe): the new
+capture-lane background drawing FIRES for the action bar —
+`bgdraw h728 bg=Landroidx/appcompat/widget/ActionBarBackgroundDrawable;
+err=false` — but the very next line shows `onDraw h728
+ActionBarContainer 360x56 -> 0 ops`: the ActionBarBackgroundDrawable's
+dex draw() executes without error yet records ZERO canvas ops. The draw
+lane is reached end-to-end; the dex drawable's paint simply never
+becomes canvas operations. Remaining hypotheses, now narrowly scoped:
+(a) the appcompat ActionBarBackgroundDrawable draw body paints through
+a canvas call family that rec() does not capture (drawPaint / color
+filter / xfermode lanes) — the inverse-tint family is exactly this
+class of paint; (b) its internal state (the container reference/tint)
+never initializes because the dex ctor chain partially no-ops, so the
+draw early-returns as designed. NEXT EXACT STEP: disassemble-class
+probe — offline dex scan of ActionBarBackgroundDrawable.draw in the
+pcinpact apk's appcompat copy (it is appcompat bytecode, not obfuscated
+— readable): list the canvas methods it invokes and the fields it
+reads, then check each against rec() coverage. That pinpoints (a) vs
+(b) in one offline probe with zero runtime flakiness. This closes the
+DRAWDBG-trace queue item: verdict = NOT deferred, exact failing inch
+identified, one offline probe from the fix. Banked; pushed; 661 green.
