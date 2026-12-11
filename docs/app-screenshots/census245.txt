@@ -1,0 +1,24 @@
+vocabletrainer.heinecke.aron.vocabletrainer 261
+com.rama.tui 296
+com.github.muellerma.prepaidbalance 505
+com.oryanmat.trellowidget 265 wizard-unlocked
+org.secuso.privacyfriendly2048 2852 wizard-unlocked
+org.secuso.privacyfriendlytapemeasure 7080
+app.scratchpad.launcher 228
+com.noto 182
+me.gloeckl.fallasleep 448
+de.monocles.mail 269
+com.aa.mynotes 471
+fr.nuage.souvenirs 238
+de.chaosdorf.meteroid 491
+duress.keyboard 199
+io.github.sykoram.sis 213
+com.mine.autoprofiles 528
+com.blazecode.tsviewer 242
+com.anysoftkeyboard.languagepack.georgian 278
+com.palliser.nztides 588
+com.example.muzei.muzeiapod 266
+app.fedilab.openmaps 0
+dev.lutergs.sgaod 636
+com.mooneva.app 2007
+com.nazmar.dicegainz 221
