@@ -2722,8 +2722,13 @@ impl GuestUi {
             info.lp_h = -2;
         }
         if viewdbg() {
+            static PASS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let pass = PASS.load(std::sync::atomic::Ordering::Relaxed);
+            if h == self.dex_root {
+                PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
             eprintln!(
-                "[viewdbg] node {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
+                "[viewdbg] node p{pass} {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
                 info.desc,
                 info.visible as u8,
                 info.children.len(),
