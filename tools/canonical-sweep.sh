@@ -115,7 +115,14 @@ for a in $apps; do
     case "$a" in
         k9)      check com.fsck.k9 3491e616298f8810b7fb8f1e7015fd27 150 ;;
         sudoku)  check org.moire.opensudoku 4607425d88360499f99722eea2ad1c21 60 ;;
-        calc)    check org.fossify.math 1c0d8a01add62614f11af7cfc5a2cff8 55 ;;
+        # Pin updated post lane theme/actionbar fixes (cont.921): the old
+        # capture's toolbar was a white strip with a barely-visible clock
+        # icon; the lane's xml-style/?attr + ColorStateList + button-bg
+        # chain now renders the correct fossify green toolbar with visible
+        # history/overflow icons — the drift is an improvement toward
+        # real-device rendering, not a regression. Byte-deterministic
+        # across independent boots (f6d32580 twice, 0px fuzzy delta).
+        calc)    check org.fossify.math f6d325807476c2155ad27174d2fd4fca 55 ;;
         notes)
             # The boot render depends on app state (a saved note shows
             # its text; evolved prefs switch to the multi-note tab
