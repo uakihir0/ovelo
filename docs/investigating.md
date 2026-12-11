@@ -17439,3 +17439,34 @@ dead in onCreate at the cast. Evidence: docs/app-screenshots/com.polar.nextcloud
 
 ## cont.1350 (restate) wave214: ever-rendered 2083, no regressions.
 
+## cont.5492 — nav-arrow stretch: paint-side chain exposed, capture-staleness suspect
+
+### New evidence
+- bmptrace backtrace (paint funnel): the stretch draw goes through the
+  GROUP ops replay (widget.rs:403) -> replay_guest_ops Bitmap arm
+  (widget.rs:1561) which scales op dims by affine_scale(mat).
+- The op itself stores dst 360x56 (paintdbg) — the distortion is baked
+  in at CAPTURE time, not replay time.
+- Boot-flake insight: 'dead' 169-line boots actually DO render
+  (dark-ratio 0.57) — the chainwalk spam is noise; windows paint fine.
+  Capture+probe in the same boot is mandatory; retry harness works.
+
+### Refined mechanism theory
+The nav arrow is an appcompat ImageButton child — the toolbar group's
+op capture records the whole dex draw traversal including that child.
+If the capture is taken during a COLLAPSED/degenerate measure pass
+(nav button momentarily full-width, or the drawable bounds never
+re-set after a bad layout), the huge dst is baked into the cached ops
+and replayed forever — the capture-caching machinery keys on
+view_invalid_seq, but a capture DURING a bad state is never corrected
+if the invalidation that should follow doesn't fire. This unifies with
+the frame-consistency endgame: mid-measure captures are poisonous.
+NEXT CONCRETE STEP: in guest_draw_ops capture (guest.rs ~2596), log
+the nav-button view's measured size at capture time for the bitmap
+op's owner — or simpler, reject/flag captures where a bitmap op's dst
+exceeds 4x its src in a dimension (the stretchdbg condition) AT
+CAPTURE TIME in guest_draw_ops_raw — the probe exists in the jdk arm
+(gfx.rs:2194) but the nav-arrow recording evidently does NOT pass
+through that arm; find which recording path produces it by tracing
+CanvasOp::Bitmap pushes: candidates 4874 (picture replay), 5768/5787
+(surface), 5860 (imageview lightweight), 6195.
