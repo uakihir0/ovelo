@@ -83,6 +83,7 @@ fn code_of(e: XmlEvent) -> i32 {
     match e {
         XmlEvent::StartDocument => START_DOCUMENT,
         XmlEvent::Start(_) => START_TAG,
+        XmlEvent::Text(_) => 4, // XmlPullParser.TEXT
         XmlEvent::End(_) => END_TAG,
         XmlEvent::EndDocument => END_DOCUMENT,
     }
@@ -99,7 +100,7 @@ fn cur(vm: &Vm, h: u32) -> Option<(Rc<Vec<Element>>, XmlEvent)> {
                     pos,
                 },
             ..
-        }) => Some((elements.clone(), events.get(*pos).copied()?)),
+        }) => Some((elements.clone(), events.get(*pos).cloned()?)),
         _ => None,
     }
 }
@@ -120,7 +121,7 @@ fn advance(vm: &mut Vm, h: u32) -> Option<XmlEvent> {
             if *pos + 1 < events.len() {
                 *pos += 1;
             }
-            events.get(*pos).copied()
+            events.get(*pos).cloned()
         }
         _ => None,
     }
@@ -1706,9 +1707,36 @@ pub(crate) fn pull_call(
         "next" | "nextToken" => Some(Some(V::I32(
             advance(vm, h).map(code_of).unwrap_or(END_DOCUMENT),
         ))),
+        "nextText" => {
+            // KXmlParser contract, same as the text-xml path: END_TAG
+            // answers "" unmoved; START_TAG consumes text events and lands
+            // on the element END_TAG.
+            match cur(vm, h).map(|(_, e)| e) {
+                Some(XmlEvent::End(_)) => Some(Some(jstr(vm, ""))),
+                Some(XmlEvent::Start(_)) => {
+                    let mut acc = String::new();
+                    loop {
+                        match advance(vm, h) {
+                            Some(XmlEvent::Text(t)) => acc.push_str(&t),
+                            Some(XmlEvent::End(_)) => break,
+                            other => {
+                                // Nested element or document end: the
+                                // contract expects the END_TAG of the
+                                // start element — step back is impossible,
+                                // so answer what accumulated and stop.
+                                let _ = other;
+                                break;
+                            }
+                        }
+                    }
+                    Some(Some(jstr(vm, &acc)))
+                }
+                _ => Some(Some(jstr(vm, ""))),
+            }
+        }
         "nextTag" => {
             let mut e = advance(vm, h);
-            while matches!(e, Some(XmlEvent::StartDocument)) {
+            while matches!(e, Some(XmlEvent::StartDocument) | Some(XmlEvent::Text(_))) {
                 e = advance(vm, h);
             }
             Some(Some(V::I32(e.map(code_of).unwrap_or(END_DOCUMENT))))
@@ -1717,7 +1745,11 @@ pub(crate) fn pull_call(
             let t = cur(vm, h).and_then(|(els, e)| cur_el(&els, e).map(|el| el.name.clone()));
             Some(Some(t.map(|t| jstr(vm, &t)).unwrap_or(V::Ref(0))))
         }
-        "getNamespace" | "getText" | "getInputEncoding" | "getPrefix" | "getAttributePrefix"
+        "getText" => Some(Some(match cur(vm, h).map(|(_, e)| e) {
+            Some(XmlEvent::Text(t)) => jstr(vm, &t),
+            _ => V::Ref(0),
+        })),
+        "getNamespace" | "getInputEncoding" | "getPrefix" | "getAttributePrefix"
         | "getFeature" | "getIdAttribute" | "getClassAttribute" => {
             let _ = args;
             Some(Some(V::Ref(0)))

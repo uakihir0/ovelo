@@ -792,12 +792,16 @@ pub enum TextXmlEvent {
 }
 
 /// One `XmlPullParser` event inside an [`HostState::Xml`] stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum XmlEvent {
     /// `XmlPullParser.START_DOCUMENT`.
     StartDocument,
     /// `XmlPullParser.START_TAG` for element at the given index.
     Start(usize),
+    /// `XmlPullParser.TEXT` — compiled-xml CDATA content. Binary xml
+    /// stores element text as CDATA chunks; data-driven apps parse their
+    /// entire corpora through these events.
+    Text(String),
     /// `XmlPullParser.END_TAG` for element at the given index.
     End(usize),
     /// `XmlPullParser.END_DOCUMENT`.
@@ -817,6 +821,9 @@ pub fn xml_events(elements: &[ovelo_apk::manifest::Element]) -> Vec<XmlEvent> {
             }
         }
         events.push(XmlEvent::Start(i));
+        for t in &el.texts {
+            events.push(XmlEvent::Text(t.clone()));
+        }
         stack.push(i);
     }
     while let Some(open) = stack.pop() {

@@ -9604,13 +9604,12 @@ pub(crate) fn call(
             {
                 Some(None)
             }
-            // TimeAnimator listener bean + the shared animator lifecycle:
-            // the animator never starts in practice (nothing drives the
-            // frame clock into it), so a stored-never-fired listener and
-            // no-op start/end are the truthful behavior. These arms were
-            // trapped inside the LayoutTransition guard above, so every
-            // real Animator subclass stubbed them (cont.1327).
-            "setTimeListener" | "start" | "end" | "cancel" => Some(None),
+            // TimeAnimator listener bean. start/end/cancel deliberately
+            // do NOT appear here: the deep animator arm below implements
+            // start (marks started_at) and end (runs the animator to its
+            // final state synchronously — the documented contract), and
+            // a blanket stub here shadows them (cont.1327 fix regression).
+            "setTimeListener" => Some(None),
             "isTransitionTypeEnabled" if class == "Landroid/animation/LayoutTransition;" => {
                 Some(Some(V::I32(0)))
             }
