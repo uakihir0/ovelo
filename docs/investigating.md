@@ -18540,4 +18540,21 @@ the UTC instant through the calendar's own zone offset into the host
 ZonedDateTime local-wall representation. periodical: stubs 2→0,
 uncaught 0, dispatch completes.
 
+## cont.1512 — surface-tint census: pale green is a LITERAL resource, not over-application
 
+Kicker item 1 census result. TREEDBG final dump: root FrameLayout carries
+bg=0xffe5f6e4 explicitly. Offline census probe
+(`keepass_surface_color_census_probe` in res.rs) scanned all 8079 entries:
+EXACT match — **0x7f060113 forest_theme_light_surface = 0xffe5f6e4**.
+The pale green is not a computed tint/elevation artifact: it is the literal
+`surface` color of KeePassDX's forest palette in light mode (the apk ships
+sun/moon/reply/purple/classic/divine/simple/forest Material-You palette
+families). White-stays-white over-application as originally hypothesized is
+therefore REFUTED for the window root: the surface color comes straight
+from the resource table. Remaining open question (low value): which palette
+theme is the app's actual default when no user preference exists — if ovelo
+defaults to forest while a real device defaults elsewhere, light surfaces
+would differ in hue but both would be dex-faithful for their theme. That is
+a theme-selection question, not a tint bug. Deferred: determine default
+theme resolution chain (shared-prefs theme key initial value) — requires
+settings-store probing, not needed for correctness of the paint lane.
