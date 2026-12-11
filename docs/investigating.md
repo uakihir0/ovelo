@@ -18041,3 +18041,8 @@ getExtendedPaddingTop/Bottom alias compound padding per AOSP's unclipped answer 
 ScrollView.fullScroll performs the edge jump through the existing scroll-range helper and
 reports movement per contract (5 hits); MenuItem.setShortcut writes both shortcut slots as
 MenuItemImpl does (6 hits). 647 tests pass.
+
+## cont.1377 wave226 regression verdict
+appmanager 590->0: NOT a regression — fresh probe renders the onboarding wizard fully
+(1/8 pager, SKIP/NEXT, branding, 840 colors, zero uncaught). Census zero was a cold-boot
+flake per the known flakiness pattern.

@@ -160,3 +160,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.languagepack.catalan wave225: diff=0.291 ref_cov=0.748 cap_cov=0.632
 - in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
 - in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
+- io.github.zk_haunt.twistcubee wave226: diff=0.278 ref_cov=0.394 cap_cov=0.455
