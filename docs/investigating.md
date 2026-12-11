@@ -20641,3 +20641,21 @@ ifaddrs overlays broadcast onto ifa_dstaddr, valid only when IFF_BROADCAST
 is set — implemented accordingly. In-process unit test exercises the
 unsafe enumeration (667 tests passing). Apps in the kdeconnect/ftp/dlna
 local-discovery families unblock.
+
+## cont.1569 — RPN measure: spec chain healthy — collapse is in desired-width estimation
+
+MCDBG probe on the RPN stack display: TextView h33 inside ScrollView
+h32, lp_w=wrap, pw=EXACTLY-248 → ws=AT_MOST-248 — the child_measure_spec
+chain is completely healthy (EXACTLY-wrap→AT_MOST per AOSP). Therefore
+the 8px width comes from resolve_size(desired, AT_MOST-248) where
+min(desired,248)=8 means DESIRED ITSELF is 8 — the text width estimation
+for this TextView produces ~8px (one glyph?). Suspects: (a) the dex
+TextView measures via its own onMeasure using dex font metrics — if the
+text is empty at measure time (setText ordering) desired collapses;
+(b) the host leaf-measure fallback text-width estimation uses a wrong
+font size or measures the wrong/empty string; (c) the estimation
+deliberately measures one line of an unwrapped multi-line layout.
+NEXT EXACT PROBE: MEASDBG or a print in the text-width estimation lane
+(group_measure_fallback view.rs:17394 area + the dex TextView measure
+path) showing the measured string + size for h33 — one run decides
+empty-text vs wrong-metrics. Banked; 667 green; pushed.
