@@ -19008,3 +19008,28 @@ table). Formally deprioritized: fix requires HSV-wrap-content second-pass
 measure semantics, notes here if a cross-app instance surfaces. Pivoting
 to broader-coverage items: inverse-tint drawable paint lane + sweep apps.
 Banked; 658 green; pushed.
+
+## cont.1528 — libra faint-FAB root cause: ripple content layer never paints
+
+TREEDBG decisive: h1544 FloatingActionButton frame correct (284,648,340,704)
+but bgd=RippleDrawable; nobmp — the bitmap materialize lane skips it and
+the ripple-never-flatten pin (cont. ripple_background_never_mines_flat_color)
+prevents any color mining, so the circle never paints and only the white
+src "+" shows faintly (evidence libra-faintfab-before-libra1.png). The pin
+is CORRECT for selectableItemBackground-family ripples (touch feedback,
+transparent rest) but WRONG for ripples WITH CONTENT LAYERS: in AOSP a
+ripple draws its content item always — the ripple effect is only the touch
+overlay. Material FABs structure the circle as the ripple content (or a
+MaterialShapeDrawable underneath tinted backgroundTint). GENERAL FIX:
+in the ripple rasterize/materialize lane, draw the ripple's content/mask
+shape layers (their own solid colors) and skip only the ripple color
+itself — this preserves the pin (no flattening the ripple's own solid into
+the widget bg) while painting legitimately-present content shapes. Failing-
+first test direction: fixture ripple xml with a shape content item —
+assert the materialized bitmap is non-empty and matches the content shape
+color, while a bare <ripple><color/></ripple> stays empty. ALSO the same
+lane covers other content-ripple surfaces (buttons with abc ripple content,
+cards). NEXT EXACT STEPS: (1) grep the drawable rasterize lane for ripple
+handling (vector.rs/drawable lane); (2) implement content-layer traversal;
+(3) verify on libra + regression-check KeePassDX copy icon still clean.
+Banked; 658 green; pushed; context critical.
