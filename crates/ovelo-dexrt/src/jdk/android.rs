@@ -3245,6 +3245,50 @@ pub(crate) fn call(
             )),
             _ => None,
         }
+    } else if class == "Landroid/widget/RemoteViews;" {
+        // Data-carrier surface: every mutator appends an action tuple to
+        // the pseudo list — widgets/notifications build the description
+        // through these, and crashing/stubbing them kills notification
+        // posting and widget setup in the constructor path.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                    pseudo_set(vm, h, P_RV_ACTIONS, list);
+                    if let Some(v) = args.get(2).copied().or_else(|| args.get(1).copied()) {
+                        pseudo_set(vm, h, P_DATA, v);
+                    }
+                }
+                Some(None)
+            }
+            "setViewVisibility" | "setTextViewText" | "setInt" | "setViewPadding"
+            | "setOnClickPendingIntent" | "setBoolean" | "setLong" | "setString"
+            | "setTextColor" | "setTextViewTextSize" | "setImageViewResource"
+            | "setImageViewBitmap" | "setProgressBar" | "setChronometer"
+            | "setContentDescription" | "setBackgroundResource" | "setFloat"
+            | "setDouble" | "setCharSequence" | "setRemoteAdapter" | "setEmptyView"
+            | "setDisplayedChild" | "setTextCompoundDrawables" | "setImageViewUri" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(V::Ref(list)) = pseudo_get(vm, h, P_RV_ACTIONS) {
+                        let tup: Vec<V> = args.get(1..).unwrap_or(&[]).to_vec();
+                        let arrv = arr(vm, "Ljava/lang/Object;", tup);
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list)
+                        {
+                            items.push(arrv);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getLayoutId" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            _ => None,
+        }
     } else if class == "Landroid/widget/Toast;" {
         match name {
             "getView" => Some(Some(V::Ref(0))),
@@ -26569,6 +26613,7 @@ const P_AB_NAVMODE: u32 = u32::MAX - 942;
 // keys share one keyspace across modules (uniqueness test catches it).
 const P_UA_STRING: u32 = u32::MAX - 990;
 const P_PREF_KEY: u32 = u32::MAX - 991;
+const P_RV_ACTIONS: u32 = u32::MAX - 5221;
 const P_PREF_ENTRIES: u32 = u32::MAX - 5201;
 const P_PREF_ENTRY_VALUES: u32 = u32::MAX - 5202;
 const P_PREF_TEXT: u32 = u32::MAX - 1190;
