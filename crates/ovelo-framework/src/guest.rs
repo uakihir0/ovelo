@@ -2259,6 +2259,12 @@ impl GuestUi {
         // retaining detached generations here makes every toggle grow
         // both the render cache and the GC root set.
         let current = self.dex_live.clone();
+        // Pruned handles must also unparent their materialized host
+        // views: the add/removeView lanes only cover explicit dex
+        // removals, so a node leaving the tree through generation
+        // rollover otherwise keeps painting inside its surviving host
+        // parent (the dead-generation orphan family, cont.1403/1424).
+        let mut pruned: std::collections::HashSet<usize> = std::collections::HashSet::new();
         for h in self
             .dex_views
             .keys()
@@ -2266,7 +2272,9 @@ impl GuestUi {
             .filter(|h| !current.contains(h))
             .collect::<Vec<_>>()
         {
-            self.dex_views.remove(&h);
+            if let Some(rc) = self.dex_views.remove(&h) {
+                pruned.insert(Rc::as_ptr(&rc) as usize);
+            }
             self.dex_attached.remove(&h);
         }
         for h in self
@@ -2278,6 +2286,40 @@ impl GuestUi {
         {
             self.dex_kids.remove(&h);
             self.dex_attached.remove(&h);
+        }
+        if !pruned.is_empty() {
+            let groups: Vec<Rc<RefCell<GuestView>>> = self
+                .dex_views
+                .values()
+                .chain(self.views.values())
+                .cloned()
+                .collect();
+            for rc in groups {
+                let Ok(mut g) = rc.try_borrow_mut() else {
+                    continue;
+                };
+                if let GuestView::Group(gr) = &mut *g {
+                    let before = gr.children.len();
+                    gr.children.retain_mut(|b| {
+                        let keep = match b.as_any() {
+                            Some(a) => {
+                                if let Some(sv) = a.downcast_ref::<SharedView>() {
+                                    !pruned.contains(&(Rc::as_ptr(&sv.0) as usize))
+                                } else if let Some(av) = a.downcast_ref::<AbsView>() {
+                                    !pruned.contains(&(Rc::as_ptr(&av.inner.0) as usize))
+                                } else {
+                                    true
+                                }
+                            }
+                            None => true,
+                        };
+                        keep
+                    });
+                    if gr.children.len() != before {
+                        gr.view.invalidate();
+                    }
+                }
+            }
         }
         // Mount once per root: per-view objects persist across calls,
         // so the same SharedView stays attached and only changes

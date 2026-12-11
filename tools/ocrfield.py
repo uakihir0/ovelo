@@ -63,11 +63,13 @@ def field_lines(text, y_lo=380, y_hi=540):
 
 
 # Glyphs the text caret is misread as. The rendered caret is a thin
-# vertical bar, often with serifs — Vision reads it as l/1/i/|/t/+
-# depending on the font. Interior occurrences matter: after a mid-text
+# vertical bar, often with serifs — Vision reads it as l/1/i/|/t/+/!
+# depending on the font (! observed post text-rendering rework, the
+# serifed bar reading as a bang — the field itself was pixel-correct).
+# Interior occurrences matter: after a mid-text
 # edit the caret sits inside the string, not at its end (cont.841 —
 # "hello X<caret>ld" OCR'd as "helloxtd").
-CURSOR_NOISE = "l1i|t+"
+CURSOR_NOISE = "l1i|t+!"
 
 
 def _drop_one_noise(tok):
@@ -91,7 +93,7 @@ def ocr_match(tok, exp):
     if tok == exp:
         return True
     if tok.startswith(exp) and 0 < len(tok) - len(exp) <= 2:
-        return all(c in "l1i|" for c in tok[len(exp):])
+        return all(c in CURSOR_NOISE for c in tok[len(exp):])
     if len(tok) - len(exp) == 1:
         return exp in _drop_one_noise(tok)
     if len(tok) == len(exp):
