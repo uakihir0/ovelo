@@ -1380,6 +1380,34 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         ("Ljava/time/Clock;", "systemDefaultZone" | "systemUTC" | "system") => {
             Some(Some(host(vm, class, HostState::Empty)))
         }
+        // Instance surface — withZone re-mints carrying the zone ref
+        // (getZone reads it back); instant/millis answer real host time
+        // regardless of zone, matching the Clock contract.
+        ("Ljava/time/Clock;", "withZone") => {
+            let out = host(vm, class, HostState::Empty);
+            if let (V::Ref(h), Some(z)) = (out, args.get(1).copied()) {
+                crate::jdk::pseudo_set(vm, h, crate::jdk::P_DATA2, z);
+            }
+            Some(Some(out))
+        }
+        ("Ljava/time/Clock;", "getZone") => Some(Some(match args.first() {
+            Some(V::Ref(h)) => crate::jdk::pseudo_get(vm, *h, crate::jdk::P_DATA2)
+                .unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        ("Ljava/time/Clock;", "millis") => Some(Some(V::I64(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0),
+        ))),
+        ("Ljava/time/Clock;", "instant") => {
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms))))
+        }
         // Chrono interface descriptors route to the implementations —
         // virtual calls through the interface type (kotlinx-datetime's
         // LocalDateTime.toInstant invokes ChronoZonedDateTime.toInstant)

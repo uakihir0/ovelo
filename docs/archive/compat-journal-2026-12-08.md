@@ -21772,3 +21772,81 @@ Banked this investigation arc (cont.887-891): compose clicks verified
 working (coordinate calibration), networking works end-to-end through
 real fetches, okhttp response construction fixed for all okhttp5 apps,
 Intrinsics.compare fast path.
+
+## cont.892 — autodiscovery leaf narrowed to kotlinx-worker resume mechanics (2026-12-11)
+
+Decisive invokeSuspend-per-handle analysis: each fetcher continuation
+(`RealAutoconfigFetcher$fetchAutoconfig$1`) fires invokeSuspend exactly
+ONCE (initial entry) — no continuation ever resumes after its first
+suspension, even though `onResponse` fires for all 5 parallel fetches.
+The dispatch/resume machinery works at scale for compose-main
+continuations (9667 dispatch hits, CancellableContinuationImpl
+dispatchResume firing), so the leaf is specific to the
+worker-scheduler (kotlinx IO/Default) resume path: resume-dispatches
+posted from okhttp callback threads never re-enter the suspended
+continuations.
+
+Structural facts established: guest threads are coroutine-hosted (the
+process shows only 3 OS threads under sample — no pthread-per-thread
+model); `park_or_block` in the HTTP execute path hard-slept the host
+thread while holding the VM mutex — fixed to suspend_worker_until
+(same pattern as socket_read_paced), though likely not the leaf itself
+since okhttp's AsyncCall runs on its own dispatcher threads. LockSupport
+park implementation is heavily evolved with many encoded lessons
+(requeue-and-restart destroys non-coroutine parkers; busy-spin CPU
+history). Park/unpark activity IS observed in CORDBG traces including
+post-delivery — workers wake — yet the fetcher continuations never
+re-enter. Next: deep drain trace (PARKDBG/SUSPENDDBG/DRAINDBG) analysis.
+
+## cont.893 — drain-flood analysis; repost-cap experiment negative (2026-12-11)
+
+DRAINDBG/SUSPENDDBG traces of the autodiscovery stall window show the
+main queue saturated by AndroidUiDispatcher reposts (n=1138 posts of
+the same dispatch callback, repost-cap drops firing) — the infinite
+progress animation drives continuous frame reposting. However the cap
+is per-runnable (default 400) and does not drop foreign runnables, and
+the queue is FIFO at 3-4ms wall per frame, so main-queue starvation is
+at most a delay, not the leaf. Direct experiment: OVELO_REPOST_CAP=20
+changes nothing — the flood is NOT the mechanism. Park/unpark activity
+continues post-delivery but no PARKDBG/PARKREG registrations fire in
+the stall window. The kotlinx-worker resume leaf (cont.892) stands as
+the precise boundary: resume-dispatches never re-enter suspended
+fetcher continuations; mechanism still open — needs scheduler-level
+analysis of how kotlinx CoroutineScheduler workers are hosted and
+woken in this runtime.
+
+## cont.894 — kotlinx scheduler is alive end-to-end; the leaf is inside the dispatch-to-resume link (2026-12-11)
+
+Final black-box evidence round on the autodiscovery leaf:
+
+- `CoroutineScheduler.dispatch` fires 217 times in the probe window —
+  tasks ARE dispatched into the kotlinx worker scheduler at scale
+- `CoroutineScheduler$Worker` runnables cycle correctly: enqueue →
+  run → unwind with `ovelo.park@mod` (the DESIGNED park mechanism —
+  not a crash) → re-enqueue on wake — 34 park cycles observed
+- unpark calls fire with thread args (74 in the window)
+- yet the fetcher continuations' invokeSuspend never re-fires
+  (cont.892) and XML parsing never starts
+
+Eliminated this arc: compose repost flood (REPOST_CAP=20 experiment
+negative), repost-cap dropping foreign runnables (cap is per-runnable),
+worker death by DexUnsupported (the errors are the designed unwind),
+execute-side VM-lock starvation (mitigated; also AsyncCall runs on
+okhttp's own threads), park/unpark machinery absence (fires
+throughout).
+
+What survives as the precise leaf: a task dispatched into the
+kotlinx scheduler for a suspended continuation never results in that
+continuation re-entering — while OTHER continuations (thousands per
+window, including fetcher initial launches) flow through the same
+machinery. The residue hypotheses require stepping the scheduler
+emulation itself: (a) the continuation's DispatchedTask is enqueued
+into a scheduler INSTANCE different from the one whose workers are
+alive (multiple CoroutineScheduler instances — IO vs Default vs
+custom — evidence shows both DefaultScheduler and CoroutineScheduler
+receivers), and the live workers scan a different queue; or (b) the
+resume path resolves the wrong continuation state so dispatch never
+targets the suspended one. Both need dex-level stepping rather than
+black-box probes. This is the same family as the tasks.org navigation
+leaf and represents the deepest open runtime defect — coroutine
+worker-scheduler resume semantics.

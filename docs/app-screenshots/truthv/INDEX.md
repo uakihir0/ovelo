@@ -120,3 +120,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.sbv.linkdroid wave190: diff=0.410 ref_cov=0.287 cap_cov=0.482
 - de.pritcloud.appstow wave190: diff=0.432 ref_cov=0.234 cap_cov=0.419
 - app.xcy7e.contextium wave191: diff=0.293 ref_cov=0.065 cap_cov=0.297
+- com.gianlu.dnshero wave193: diff=0.287 ref_cov=0.227 cap_cov=0.401
+- com.opensetlist.app wave193: diff=0.619 ref_cov=0.058 cap_cov=0.351
+- com.santiagorodriguez.countaway wave193: diff=0.323 ref_cov=0.158 cap_cov=0.356

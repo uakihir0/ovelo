@@ -267,7 +267,17 @@ fn park_or_block(vm: &mut Vm, call_h: u32, ticket: u64) -> Result<Option<V>> {
             let req = request_of(vm, call_h).unwrap_or(0);
             return Ok(Some(V::Ref(fake_failure(vm, req, "timeout")?)));
         }
-        std::thread::sleep(Duration::from_millis(20));
+        // Suspend the worker coroutine instead of hard-sleeping the host
+        // thread: a plain sleep inside the invoke holds the VM mutex for
+        // the entire fetch duration, starving the scheduler that must run
+        // the very continuations the response will resume (the K-9
+        // autodiscovery stall family, cont.892). Same pattern as
+        // socket_read_paced — fall back to a real sleep only when the
+        // caller is not a coroutine-hosted worker.
+        let due = (now_ms().saturating_add(20)).max(0) as u64;
+        if !crate::jdk::suspend_worker_until(vm, due) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 

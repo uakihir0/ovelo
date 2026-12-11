@@ -2854,6 +2854,13 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 HostState::Iter(std::rc::Rc::new(items), 0),
             )))
         }
+        "stringPropertyNames" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
+            // Set<String> view of the keys — same key view as
+            // propertyNames but typed as a Set (apps iterate it
+            // directly; a missing answer stubbed settings migrations).
+            let items: Vec<V> = map_pairs_of(vm, h).into_iter().map(|(k, _)| k).collect();
+            Some(Some(host(vm, "Ljava/util/HashSet;", HostState::List(items))))
+        }
         "load" if crate::jdk::desc_is_a(&class, "Ljava/util/Properties;") => {
             // Drain whatever stream shape the caller hands over —
             // FileInputStream instances carry HostState::File, not Bytes,

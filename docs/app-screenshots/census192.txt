@@ -1,0 +1,24 @@
+org.billthefarmer.tuner 232
+app.clauncher 114
+com.tomer.draw 231
+com.quaap.audiometer 231
+com.daemon.ssh 972
+com.yosefario.nclientv3 570
+swati4star.createpdf 598
+com.wesaphzt.privatelock 360
+io.github.ukpratik.lanternsudoku 1295
+org.secuso.privacyfriendlysudoku 412
+io.github.subhamtyagi.openinwhatsapp 583
+de.com.quaap.primary 610
+com.wirelessalien.android.moviedb 447 wizard-unlocked
+org.woheller69.audio_analyzer_for_android 241
+de.audioattack.openlink 231
+io.cardijey.schulrechner 134
+v4lpt.vpt.c016.TPC 890
+com.nononsenseapps.notepad 168
+com.forrestguice.suntimescalendars 330
+org.afrikalan.tuxmath 50666
+com.memetro.android 479
+dev.davidv.translator 105
+x1125io.initdlight 229
+de.pritcloud.scalelauncher 619
