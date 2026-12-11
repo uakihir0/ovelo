@@ -22376,3 +22376,21 @@ three apps × three distinct save architectures: dialog-confirm chain
 chain (contacts). Visual residuals documented in the form capture:
 lavender field backgrounds + oversized field heights (concurrent
 bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
+
+## cont.1633 — dex_drew theory weakened; single-line newline handling new suspect
+
+- Static read: for a plain framework TextView custom_ops is empty, so
+  dex_drew=false and the host DOES paint the lines — the suppression gate
+  is not it. Gravity math (bottom/right) also reads correct. REMAINING
+  SUSPECTS narrowed to the text pipeline inputs: (a) `shown` — the
+  ellipsized_singleline path — "\n0." in single-line mode may mangle to
+  empty/whitespace (the calculator display is likely singleLine — CHECK
+  the xmlscan attrs for singleLine/maxLines on the display TextView
+  offline — cheap decisive first step); (b) the ovelo_ui::layout line
+  splitting on a LEADING newline — if the first empty line is dropped or
+  line ranges miscount, the paint loop may iterate but produce nothing or
+  misposition; (c) the widget size s.w/s.h used for positioning may be
+  the pre-fix stale narrow values (cache invalidation across the
+  layout-time correction). Cheapest next step: xmlscan singleLine check,
+  then a POSDBG probe of the paint loop inputs for h44.
+
