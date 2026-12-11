@@ -17470,3 +17470,33 @@ CAPTURE TIME in guest_draw_ops_raw — the probe exists in the jdk arm
 through that arm; find which recording path produces it by tracing
 CanvasOp::Bitmap pushes: candidates 4874 (picture replay), 5768/5787
 (surface), 5860 (imageview lightweight), 6195.
+
+## cont.5493 — nav-arrow: capture-time poisoning confirmed, measure-collapse is the root
+
+### Decisive evidence
+stretchreplay probe (replay arm): `op x=0 y=0 w=360 h=56 src=24x24
+affine_sc=1` — the op ITSELF carries the full-toolbar dst, no matrix
+involved. The distortion is baked at capture time.
+
+### Mechanism deduction
+The op matches the lightweight drawable-fill signature (gfx.rs:5860:
+x=(w-dw)/2=0, dw=full content width when scale_type==FIT_XY or the
+host-backed drawable reports intrinsic -1 — which host BitmapDrawables
+always do since they don't override getIntrinsicWidth in dex). For the
+op to be 360 wide the NAV BUTTON ITSELF measured 360x56 at capture
+time — yet the final layout renders the rest of the toolbar correctly,
+so the capture ran during a TRANSIENT bad measure pass and the poisoned
+ops cache forever (invalidation never re-fires for the corrected
+state). This is the capture-staleness mechanism unified with the
+measure-collapse family: the fix layer is EITHER (a) don't capture
+while a measure pass is in-flight / mid-state, OR (b) invalidate
+captures when measure results change, OR (c) fix the nav button
+measure itself. Probe note: the capture-funnel probe in lib.rs
+guest_draw_ops_raw never fires because the toolbar group's ops go
+through the THIRD compose branch — vm.guest_draw_ops (non-raw) — its
+wrapper lacks the probe; coverage gap documented for the next probe.
+
+### cheap decisive next step
+Move the stretchcap probe into guest_draw_ops_impl itself (covers both
+raw and non-raw) and log the view handle — confirms the owner is the
+nav button and its measured width at capture time.
