@@ -2444,7 +2444,34 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
         }
         "insert" => {
             let off = i32v(args[1]);
-            let add = v_to_s(vm, *args.get(2).unwrap_or(&V::Ref(0)));
+            // Type discrimination matters exactly like append: insert(IC)
+            // passes the char as an int slot, and v_to_s renders it as
+            // decimal digits — arity's number formatter inserted '.'
+            // (char 46) and every fraction printed as its ascii code
+            // ("2.5" -> "2465", cont.1471). Same for the primitive
+            // overloads: Z spells true/false, I/J digits, F/D the fp
+            // rendering, C the character.
+            let p = params(sig);
+            let raw = *args.get(2).unwrap_or(&V::Ref(0));
+            let add = match p.get(1).copied().unwrap_or("") {
+                "C" => char::from_u32(i32v(raw) as u32)
+                    .map(|c| c.to_string())
+                    .unwrap_or_default(),
+                "Z" => (i32v(raw) != 0).to_string(),
+                "B" | "S" | "I" => i32v(raw).to_string(),
+                "J" => i64v(raw).to_string(),
+                "F" => fmt_f32(match raw {
+                    V::F32(f) => f,
+                    V::F64(f) => f as f32,
+                    other => i64v(other) as f32,
+                }),
+                "D" => fmt_f64(match raw {
+                    V::F64(f) => f,
+                    V::F32(f) => f as f64,
+                    other => i64v(other) as f64,
+                }),
+                _ => v_to_s(vm, raw),
+            };
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..

@@ -14712,6 +14712,12 @@ impl Vm {
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
         let ffidbg = crate::dbg_flag("OVELO_FFIDBG");
         let mut steps: u64 = 0;
+        // Loop-invariant hoisting: `worker_yielders.contains_key` ran a hash
+        // lookup on EVERY executed instruction, but a frame's worker status
+        // cannot change while it runs — the registration happens before the
+        // runnable starts. Recompute only after a suspension resume, which
+        // re-enters with `continue`.
+        let mut is_worker = self.worker_yielders.contains_key(&self.cur_runnable);
         loop {
             steps += 1;
             if stalldbg && steps.is_multiple_of(5_000_000) {
@@ -14741,7 +14747,7 @@ impl Vm {
             // loud-failure budget: a game loop spinning in `run()` must
             // interleave with UI and surface callbacks instead of owning
             // the cooperative scheduler for 20M instructions at a time.
-            let quantum = if self.worker_yielders.contains_key(&self.cur_runnable) {
+            let quantum = if is_worker {
                 // Experiment knob: shift the worker timeslice to test
                 // whether stall stop-points track the quantum boundary
                 // (preemption-resumption leaf) or stay fixed (logic leaf).
@@ -14774,6 +14780,7 @@ impl Vm {
                 // readers observe the class stuck half-initialized.
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
                     steps = 0;
+                    is_worker = self.worker_yielders.contains_key(&self.cur_runnable);
                     continue;
                 }
                 return Err(self.throw_builtin(

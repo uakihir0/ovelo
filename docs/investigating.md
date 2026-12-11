@@ -21372,3 +21372,20 @@ length/offset semantics in some string/array primitive the formatter
 uses) is the prime suspect. Runtime DecimalFormat unit tests pass.
 Needs an in-process harness driving the obfuscated evaluator directly —
 deferred; catalog harvest priority.
+
+## cont.1471 StringBuilder.insert char/int discrimination — ROOT CAUSE + fix
+
+The arity formatting mystery (cont.1469) resolved completely. Trace
+evidence: the library's formatter `Lv2/p;.m(D)` inserts the decimal
+separator via `StringBuilder.insert(IC)` — char 46 ('.') passed in the
+int slot. The insert implementation converted the raw value with
+`v_to_s`, which renders an I32 as decimal digits — every insertion of
+'.' produced the literal text "46" instead of the point. All behavioral
+data explained exactly: `10/4` → `2`+`46`+`5` = `2465`, integers gained
+the trailing `46`, fractions interleaved it. Fixed by full primitive
+type discrimination in the insert arm (C/Z/B/S/I/J/F/D), mirroring the
+append arm's existing handling. Verified: examples now mathematically
+correct — ln(e^100)=100, e^(i×pi)=-1 (complex arithmetic exact),
+sqrt(pi)÷0.5!=2; live-typed `10/4` renders `2.5`. Catalog-wide: every
+`StringBuilder.insert(int, char)` in every app inserted decimal digits
+instead of the character.
