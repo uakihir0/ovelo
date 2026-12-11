@@ -2180,6 +2180,28 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     out
 }
 
+/// XML `style="?attr/x"` values arrive as the raw attr id; AOSP resolves
+/// them through the context theme to the actual style resource before any
+/// item lookup. Without this hop every style-keyed lookup missed silently
+/// (pcinpact actionbar: style read as 0x7f040007 — the actionBarStyle
+/// ATTR — instead of Widget.AppCompat.Light.ActionBar.Solid, cont.1508).
+pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
+    // Style ids in the app namespace share the 0x7f range with attrs —
+    // distinguish by type: only `attr`-typed ids take the theme hop.
+    let is_attr = vm
+        .apk_res
+        .as_ref()
+        .and_then(|r| r.type_name(sid))
+        .is_some_and(|t| t == "attr");
+    if !is_attr {
+        return sid;
+    }
+    match theme_attr_entry(vm, sid) {
+        Some(ev) if ev.data_type == 0x01 && ev.data != 0 => ev.data,
+        _ => sid,
+    }
+}
+
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
@@ -3270,7 +3292,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             let resolved = attr_find(vm, h, "textColor")
                 .and_then(|v| color_v(vm, v))
                 .or_else(|| match attr_find(vm, h, "style") {
-                    Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
+                    Some(V::I32(style)) if style > 0 => style_attr_color(vm, resolve_xml_style(vm, style as u32), 0x0101_0098),
                     _ => None,
                 })
                 .or_else(|| {
@@ -3318,7 +3340,8 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     Some(V::I32(c)) => Some(c),
                     Some(v) => color_v(vm, v),
                     None => None
-                },
+                }
+                .or_else(|| wrapper_drawable_color(vm, dh).map(|c| c as i32)),
                 _ => None,
             };
             if bgdbg && pseudo_get(vm, h, P_BACKGROUND_DRAWABLE).is_some() {
@@ -3339,6 +3362,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     })
                     .or_else(|| match attr_find(vm, h, "style") {
                         Some(V::I32(style)) if style > 0 => {
+                            let style = resolve_xml_style(vm, style as u32) as i32;
                             if bgdbg {
                                 eprintln!("[bgdbg] h{h} {desc} xmlstyle arm style={style:#x}");
                                 if let Some(r) = vm.apk_res.as_ref() {
@@ -3404,7 +3428,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                             // diverge from the filled materialButtonStyle
                             // through their layout style.
                             let xml_style = match attr_find(vm, h, "style") {
-                                Some(V::I32(sid)) if sid > 0 => sid as u32,
+                                Some(V::I32(sid)) if sid > 0 => resolve_xml_style(vm, sid as u32),
                                 _ => 0,
                             };
                             let mut ev_out = ctor_style_entry_themed(vm, xml_style, def_attr, def_res, 0x0101_00d4, theme);
@@ -4129,6 +4153,90 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
 /// artifacts, never content (cont.1023 — white-glyph squares at icon
 /// buttons). Their correct paint comes through the mined fill color,
 /// never a scavenged bitmap.
+/// Mine a solid color out of a custom dex Drawable subclass instance by
+/// walking its object graph for wrapped inner drawables that carry a
+/// resolved color (P_DRAW_COLOR). Appcompat's ActionBarBackgroundDrawable
+/// is the canonical case: it is an owner-drawn shell whose draw() simply
+/// delegates to the container's mBackground — the real color lives one
+/// hop inside the owning container's fields. Without this, actionbar
+/// backgrounds materialize as empty bitmaps and the bar paints in the
+/// window color (pcinpact white actionbar, cont.1505-1507).
+/// Rules: never cross into shared infrastructure (Context/Resources/…);
+/// cross at most ONE view hop (the owning container) and only to read
+/// its direct drawable-typed fields — deeper view traversal would adopt
+/// unrelated content colors.
+pub(crate) fn wrapper_drawable_color(vm: &Vm, root: u32) -> Option<u32> {
+    let mut seen = hashbrown::HashSet::new();
+    let mut queue = std::collections::VecDeque::from([(root, 0u32)]);
+    while let Some((h, depth)) = queue.pop_front() {
+        if depth > 4 || !seen.insert(h) {
+            continue;
+        }
+        let cd = class_of(vm, V::Ref(h));
+        let is_drawable = depth > 0 && vm.extends_named(&cd, "Drawable");
+        if is_drawable {
+            if let Some(V::I32(c)) = pseudo_get(vm, h, P_DRAW_COLOR) {
+                if c != 0 {
+                    return Some(c as u32);
+                }
+            }
+            if let Some(v) = pseudo_get(vm, h, P_DRAW_COLOR) {
+                if let Some(c) = color_v(vm, v) {
+                    if c != 0 {
+                        return Some(c as u32);
+                    }
+                }
+            }
+        }
+        // Infra never yields colors; do not traverse it either.
+        if depth > 0
+            && (cd.contains("Context") || cd.contains("Resources") || cd.contains("AssetManager")
+                || cd.contains("Activity") || cd.contains("Application") || cd.contains("Window"))
+        {
+            continue;
+        }
+        // Views: only the FIRST view hop (wrapper -> owning container) is
+        // entered, and only drawable-typed direct fields are followed.
+        let is_view = vm.extends_named(&cd, "View");
+        match vm.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                let mut ordered: Vec<&V> = fields.values().collect();
+                ordered.sort_by_key(|v| match v {
+                    V::Ref(h) => *h,
+                    _ => 0,
+                });
+                for f in ordered {
+                    let V::Ref(fh) = f else { continue };
+                    if *fh == 0 || seen.contains(fh) {
+                        continue;
+                    }
+                    let fcd = class_of(vm, V::Ref(*fh));
+                    let field_is_drawable = vm.extends_named(&fcd, "Drawable");
+                    if is_view {
+                        if field_is_drawable {
+                            queue.push_back((*fh, depth + 1));
+                        }
+                        continue;
+                    }
+                    if is_drawable && !field_is_drawable {
+                        // Inside a drawable's own internals, still follow
+                        // non-view refs (wrapper chains) but never views.
+                        if vm.extends_named(&fcd, "View") {
+                            queue.push_back((*fh, depth + 1));
+                            continue;
+                        }
+                        queue.push_back((*fh, depth + 1));
+                        continue;
+                    }
+                    queue.push_back((*fh, depth + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn bg_image_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     match v {
         // Res-id backgrounds: only real bitmap FILES (png/webp/9-patch).
