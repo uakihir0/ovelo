@@ -22927,3 +22927,76 @@ JSONException on an empty-array getJSONObject(0), so the empty state
 itself is the anomaly. Parked as app-specific deep chain; the
 JSONArray-throws-vs-null contract leaf is noted as a correctness
 improvement but cannot heal this app by itself.
+## cont.1650 — Pie Launcher: stuck at "Loading..." — app-enumeration lane suspect
+
+- Fresh capture (docs/evidence/pielauncher-loading-cont1650.png): chrome
+  renders (pie-menu circles, bottom +/settings/check bar) but the center
+  stays at "Loading..." — the installed-apps enumeration never completes.
+  In ovelo's one-app-per-window model the enumeration should return a
+  small/empty list quickly, not hang. NEXT: trace the package-manager
+  query lane — queryInstalledPackages/getInstalledApplications with the
+  probes already in the stub lane; likely a never-completing async
+  callback or a query that returns nothing where the app waits for
+  non-empty. Also check the welcome screen note in compat — the loading
+  screen may be past the welcome already.
+
+## cont.1651 — local store inventory ≠ sweep list; sweep retarget needed
+
+- The 22-app sweep targets in compat.md (BMI/2048/Snakes/Bouncy/Camera/
+  OpenKeychain/Fossify/Mod DH) are NOT INSTALLED in this machine's store —
+  probes fail PKG_INVALID. Locally installed: SNAKE, alarmclock, aegis,
+  hayago, chessclock, k9, gps_locker, HashDroid, anki, tusky, keepass,
+  littlemusicplayer, simplefileexplorer, tinymusicplayer, textpad,
+  anysoftkeyboard, applicationsinfo, orgzlyrevived, pcinpact,
+  simpledecredwidget, flashlight, signboard, tinyweather, binaryeye,
+  libra, pielauncher, shadereditor, wavelines, rpn, triplecamel. NEXT:
+  probe the locally-installed apps with known-bad compat rows
+  (applicationsinfo 🟡, and check the rows for the markusfisch family,
+  simplemobiletools, beemdevelopment.aegis etc), or install the sweep
+  apks if their hashes/urls are recorded. The pielauncher Loading…
+  investigation (cont.1650) continues — enumeration lanes are implemented,
+  suspect the loader/async callback chain.
+
+## cont.1652 — anki root-cause chain EXPOSED: fragment attach never writes the dex mFragmentManager field; framework/androidx type split blocks the structural fix
+
+Deep evidence chain from cont.1638's inert GET STARTED. Layer by
+layer: (1) TOUCHDBG shows the tap hit-test FINDS the MaterialButton
+but flags it `[-]` — no click listener, not clickable — dispatch
+falls through to CoordinatorLayout; (2) zero setOnClickListener
+invocations in the whole boot — wiring never happens; (3) TRACE_THROW
+decisive: SetupCollectionFragment.onViewCreated enters then
+immediately throws — the viewBinding delegate's getBinding chain hits
+`getParentFragmentManager` throwing IllegalStateException "Fragment
+not attached" — the exception propagates out of onViewCreated BEFORE
+the listener wiring lines; (4) root defect: host `fragment_attach`
+(android.rs) reimplements the fragment lifecycle host-side —
+onCreate/onCreateView/onViewCreated invoked directly — but records
+the manager relationship ONLY in host pseudo-fields, never writing
+the dex fragment object's own mFragmentManager field; every dex-side
+reader (vbpd delegates, androidx internals) sees null and throws.
+(5) Fix attempt with structural type-based field resolution
+(set_instance_field_typed using find_fields_by_type — the existing
+R8-resilient infrastructure) revealed the deeper architectural
+boundary: the host-side manager object is a FRAMEWORK
+`Landroid/app/FragmentManager;` while obfuscated androidx fragments
+need their androidx-typed (`Landroidx/fragment/app/w;`) manager —
+the type families don't intersect, structural writes correctly miss.
+The genuine fix requires the androidx dex FragmentManager instance
+(which must exist inside the activity) to be located and linked, or
+the dex transaction machinery itself to complete — multi-session
+architectural lane. Infrastructure shipped: set_instance_field_typed
+is correct for framework-type matches and inert otherwise.
+
+## cont.1652 — Applications Info substantially WORKS; enumeration lane exonerated cross-app
+
+- Fresh capture (docs/evidence/applicationsinfo-renders-cont1652.png): the
+  package list populates fully — icons, names, versions, dates, sdk
+  levels, alternating rows. This PROVES the package enumeration lane
+  works, shifting the pielauncher Loading… hang suspicion firmly onto the
+  loader/async-callback lane (cont.1650). Residual cosmetics here: row
+  text overlaps (title over version), truncated names — a legacy-list
+  row-layout measurement issue worth one probe later; possibly the same
+  match_parent/width lane family as the cont.1628 fix — re-verify whether
+  the overlap persists with the current binary, since 1628 landed after
+  the original sweep notes.
+
