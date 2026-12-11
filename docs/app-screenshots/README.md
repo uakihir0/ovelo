@@ -573,3 +573,6 @@ bisected instead of rediscovered.
 | `timur.webrtc.check` | 2026-12-10 | `f8f8b1a84` | dense 7439 colors (assets/timur.webrtc.check-wave212-f8f8b1a84.png) |
 | `com.keithvassallo.ncmediaprovider` | 2026-12-10 | `f8f8b1a84` | dense 922 colors (assets/com.keithvassallo.ncmediaprovider-wave212-f8f8b1a84.png) |
 | `com.thomaskuenneth.mintime` | 2026-12-10 | `f8f8b1a84` | dense 464 colors (assets/com.thomaskuenneth.mintime-wave212-f8f8b1a84.png) |
+| `eu.veldsoft.svarka.odds.calculator` | 2026-12-10 | `1700917ac` | dense 10856 colors (assets/eu.veldsoft.svarka.odds.calculator-wave213-1700917ac.png) |
+| `cz.kyblsoft.meshcore.signaltester` | 2026-12-10 | `1700917ac` | dense 3046 colors (assets/cz.kyblsoft.meshcore.signaltester-wave213-1700917ac.png) |
+| `dev.alexjyong.babbypaint` | 2026-12-10 | `1700917ac` | dense 1968 colors (assets/dev.alexjyong.babbypaint-wave213-1700917ac.png) |

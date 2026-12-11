@@ -143,3 +143,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - app.vger.voyager wave208: diff=0.527 ref_cov=0.693 cap_cov=0.519
 - org.billthefarmer.melodeon wave209: diff=0.157 ref_cov=0.360 cap_cov=0.819
 - de.wivewa.android wave211: diff=0.509 ref_cov=0.186 cap_cov=0.389
+- eu.veldsoft.svarka.odds.calculator wave213: diff=0.197 ref_cov=0.308 cap_cov=0.520
