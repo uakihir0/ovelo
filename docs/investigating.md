@@ -17638,3 +17638,11 @@ the reader in xml.rs. Synthesized attrs carry their true ids where known
 (android.R.attr.id = 0x010100d0 for inflate-time id injection). trevin.todo probe:
 no uncaught, window opens. 647 tests pass.
 
+
+## cont.1360 AdapterView visible-range + checked-state leaves
+getLastVisiblePosition (6 hits/wave) implemented as max attached-row position scan
+(AOSP mFirstPosition + childCount - 1 equivalent under lazy materialization).
+isItemChecked/setItemChecked roundtrip (4 hits/wave): exact for CHOICE_MODE_SINGLE —
+single tracked position pseudo P_LISTVIEW_CHECKED_POS (MAX-840); multi-mode remains
+unsupported (same as before, not an approximation of it). x54ask probe: dispatch done,
+no uncaught. 647 tests pass.

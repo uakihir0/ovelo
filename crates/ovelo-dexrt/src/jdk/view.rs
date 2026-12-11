@@ -4646,6 +4646,28 @@ fn adapter_view_first_visible_position(vm: &Vm, view: u32) -> i32 {
     0
 }
 
+/// AOSP AdapterView.getLastVisiblePosition mirrors
+/// `mFirstPosition + getChildCount() - 1` — with lazy row materialization
+/// the attached rows ARE the materialized children, so the last visible
+/// position is the maximum position among attached rows.
+fn adapter_view_last_visible_position(vm: &Vm, view: u32) -> i32 {
+    let mut last = -1;
+    for child in children(vm, view) {
+        let V::Ref(row) = child else { continue };
+        if row == 0 {
+            continue;
+        }
+        if let Some(pos_v) = pseudo_get(vm, row, P_ADAPTER_ROW_POS) {
+            last = last.max(i32v(pos_v));
+        }
+    }
+    if last >= 0 {
+        last
+    } else {
+        adapter_view_first_visible_position(vm, view)
+    }
+}
+
 fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
     is_array_adapter_desc(vm, class)
         || class == "Landroid/widget/Adapter;"
@@ -4887,6 +4909,8 @@ const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_MOVEMENT_METHOD: u32 = u32::MAX - 830;
+/// ListView checked position (exact for CHOICE_MODE_SINGLE).
+const P_LISTVIEW_CHECKED_POS: u32 = u32::MAX - 840;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
@@ -6281,6 +6305,29 @@ pub(crate) fn call(
         )),
         "getFirstVisiblePosition" if is_adapter_view_desc(vm, class) => {
             Some(Some(V::I32(adapter_view_first_visible_position(vm, this))))
+        }
+        "getLastVisiblePosition" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(adapter_view_last_visible_position(vm, this))))
+        }
+        "isItemChecked" if is_adapter_view_desc(vm, class) => {
+            // AOSP ListView: the checked-positions state — exact for the
+            // dominant CHOICE_MODE_SINGLE (single tracked position).
+            let pos = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let checked = pseudo_get(vm, this, P_LISTVIEW_CHECKED_POS)
+                .map(i32v)
+                .map(|p| p == pos)
+                .unwrap_or(false);
+            Some(Some(V::I32(checked as i32)))
+        }
+        "setItemChecked" if is_adapter_view_desc(vm, class) => {
+            let pos = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let on = i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0;
+            if on {
+                pseudo_set(vm, this, P_LISTVIEW_CHECKED_POS, V::I32(pos));
+            } else if pseudo_get(vm, this, P_LISTVIEW_CHECKED_POS).map(i32v) == Some(pos) {
+                pseudo_set(vm, this, P_LISTVIEW_CHECKED_POS, V::I32(-1));
+            }
+            Some(None)
         }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
