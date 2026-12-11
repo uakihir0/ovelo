@@ -22250,7 +22250,7 @@ onPause the save depends on. Prime suspects in order: (a) back never
 reaching the dex dispatcher chain, (b) finish shortcut bypassing the
 lifecycle cascade, (c) fragment lifecycle propagation gaps independent
 of back. Needs a dedicated lifecycle-tracing probe round.
-## cont.1624 — finish() lifecycle teardown cascade: onPause/onStop/onDestroy delivery closes the notes autosave chain
+## cont.1628 — finish() lifecycle teardown cascade: onPause/onStop/onDestroy delivery closes the notes autosave chain
 Root-caused and fixed the notes persistence break from cont.1623.
 Evidence: fossify notes saves exclusively in TextFragment.onPause via
 the fragment cascade — but `pop_finished_activity` retired finishing
