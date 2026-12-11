@@ -17611,3 +17611,13 @@ and WindowManager$LayoutParams.copyFrom remain absorbed (cosmetic/niche, 2-4 hit
 The 538->134 degradation is a NavHostFragment null receiver in onCreate — androidx
 Navigation/fragment-lifecycle lane territory, uncontaminated by this window's leaf fixes.
 
+
+## cont.1358 nxbookmarks button fidelity — analysis state (unresolved)
+truthv compare (same welcome state both sides): star logo/welcome text/all-caps button text
+correct; TWO divergences: (a) button renders light-gray vs reference blue — BGDBG shows
+resolution producing 0xff006fac yet the drawn state is the material DISABLED gray; xml carries
+an explicit `enabled` attr; no setEnabled calls fire at runtime. Two live hypotheses: honest
+disabled state (SSO availability gating — the runtime lacks the sso backend) vs tint-list
+state selection resolving the wrong state entry. (b) button clips at the window's right edge —
+measurement lane-adjacent. Next step when picked up: dump the xml enabled value and the tint
+state-list entries; if enabled=false in xml AND no runtime enable call fires, it's honest state.
