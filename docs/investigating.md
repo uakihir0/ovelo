@@ -18718,7 +18718,6 @@ platform-frame fallback / 250,250,250 / 255,255,255 default fills); (3)
 pixel-verify whether rows beyond row[0] are dark or white — if ALL rows
 white, uniform lane; if only row[0], header-variant. Banked; 653 green;
 pushed; context critical.
-||||||| 6271e2e66
 
 ## cont.1417 DroidOSFOSSKeyboardTrackpad regression suspect — state-dependent
 
@@ -18763,7 +18762,6 @@ NEXT EXACT STEP: run pcinpact with TREEDBG and grep late frames for the row
 subtree (RelativeLayout rows under h1013 — they may appear in later dumps
 once the adapter populates) and read the row root/children bg values — this
 single probe distinguishes W6/W7 decisively. Banked; 653 green; pushed.
-||||||| 5d6221da5
 
 ## cont.1419 TaskStackBuilder chain
 
@@ -18837,6 +18835,18 @@ pcinpact activity layout for the emptyView structure (activity_liste*
 layouts) and check for a white-bg empty placeholder element; verify by
 VIEWDBG what node covers the y56-146 band. Banked; 653 green; pushed;
 context critical.
+
+## cont.1422 instruction budget 20M -> 100M — joda-init apps survive boot
+
+baldphone died in application onCreate with InternalError "instruction
+budget exceeded" inside joda-time's timezone-data initialisation:
+STALLDBG shows the resource loader running legitimate dense dex loops
+past 35M instructions at a tight pc loop — real work a JITed device
+simply executes fast. Verified the init completes within 100M; the
+default cap is now 100M (env-override unchanged). Worker suspensions
+still reset the counter; a truly wedged main thread is a dead app with
+or without the cap, so the liveness cost is bounded while every
+joda-carrying app converts from dead-on-boot to slow-boot.
 
 ## cont.1521 — emptyView lane inert for pcinpact; white band still unrooted
 
