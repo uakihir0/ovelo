@@ -17993,3 +17993,13 @@ cont.1440 (2026-12-12): kpfn327 treedbg final-dump census (post-lifecycle-cascad
   221-color historical best was already a sparse partial. Documented as the Clojure-runtime
   chain, distinct from all dex/fragment lanes.
 cont.1441 (2026-12-12): kpfn327 frame decode — treedbg frames are PARENT-RELATIVE. Foreground tree layout is CORRECT: MaterialToolbar (0,0,360,56); nav button (0,0,24,56); ActionMenuView (183,0,360,56) with children tiling [0,89)=Save item / [89,177)=OverflowMenuButton — absolute right-aligned positions x183-272 / x272-360 exactly match AOSP gravity-end. Yet kpfn326 pixels show duplicates: (a) LEFT cluster clipboard+pencil overlapping the nav area, (b) ⋮ at right rendered as TWO overlapping instances offset a few px (6 dots visible). Since the foreground dex tree holds exactly ONE instance of each, the duplicates must paint from OUTSIDE it — stopped-activity trees or dead-generation host widgets still composited by the host paint lane. set_content_view replacement apparently does not remove them — either because stopped-activity trees were materialized into shared parent containers, or because host widgets once pinned are never culled when their dex subtree leaves the foreground. NEXT (precise): use the dbgh handle-threading lane — census which dex handles back the host widgets painting at toolbar-left (x0-60,y0-56) and right-overflow (x350-360,y0-56) regions; check membership in the foreground tree vs activity_back trees. If they are stopped-activity widgets: the fix is host-side visibility scoping per activity (paint only the foreground tree — real Android hides stopped windows). If they are foreground handles: the defect is double-materialization within one tree. Probe recipe: kpfn328 = kplean+NIGHTMODE+TREEDBG+DRAWDBG, correlate paint-order log handles at those rects. Banked+pushed at cont.1441; 647+31 green.
+
+## cont.1375 moveSharedPreferencesFrom trivial-success — deskclock boot chain
+StackOverflowError loop: DeskClockApplication.a() migrates legacy prefs through
+Context.moveSharedPreferencesFrom, which unconditionally returned false. The failure log call
+itself reads preferences (oj0.j -> nj0.K -> a()) — infinite recursion, and the throw-trace
+spam filled 1.45GB of disk in one probe. AOSP semantics: the move is trivially successful
+when no legacy files exist (ovelo has a single store, so always the already-moved state).
+Fixed both move*From methods. Verified: application + activity onCreate clean, FirstLaunch
+setup wizard renders fully (1344 colors, zero uncaught). Lesson recorded: never leave
+OVELO_TRACE_THROW on for looping crashes without a cap.
