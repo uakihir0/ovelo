@@ -22910,3 +22910,20 @@ the historical best — cold-boot marginality, no code regression. The
   is share-target/tile/launcher-only before treating blank content as an
   ovelo defect — same class as Sleep Timer (cont.1648).
 
+
+cont.1481 — websdr settings seeding deadlock (parked): ru.natsuru.websdr
+crashes in onCreate with NPE at JSONArray.getJSONObject(0) — the persisted
+settings.json contains literally `[]` (2 bytes). Evidence chain: deleting
+the file does NOT change the crash and NO FileNotFoundException is ever
+traced, yet the file reappears as `[]` after the run — so the app writes
+the empty state BEFORE the read (or the write ordering in the runtime
+differs from real devices). openFileInput's honest FNF contract is in
+place and verified elsewhere (arity chain). Working theory: on real
+devices the first-run seed path populates non-empty defaults before the
+save, and that seed path itself is broken in a way not yet identified —
+possibly resource/asset parsing of a bundled defaults file. NOT the
+lenient JSONArray constructor: even real Android would throw
+JSONException on an empty-array getJSONObject(0), so the empty state
+itself is the anomaly. Parked as app-specific deep chain; the
+JSONArray-throws-vs-null contract leaf is noted as a correctness
+improvement but cannot heal this app by itself.
