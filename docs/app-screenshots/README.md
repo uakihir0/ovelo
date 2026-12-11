@@ -553,3 +553,6 @@ bisected instead of rediscovered.
 | `com.redblaster.hsl.main` | 2026-12-10 | `da26860a0` | dense 1309 colors (assets/com.redblaster.hsl.main-wave206-da26860a0.png) |
 | `com.anysoftkeyboard.theme.ics` | 2026-12-10 | `da26860a0` | dense 1248 colors (assets/com.anysoftkeyboard.theme.ics-wave206-da26860a0.png) |
 | `xyz.stignarnia.shelfly` | 2026-12-10 | `da26860a0` | REGRESSION SUSPECT: best 478 -> 107 (assets/xyz.stignarnia.shelfly-wave206-da26860a0-regressed.png) |
+| `org.c_base.c_beam` | 2026-12-10 | `1446089dc` | dense 7046 colors (assets/org.c_base.c_beam-wave207-1446089dc.png) |
+| `com.zaelio.app` | 2026-12-10 | `1446089dc` | dense 942 colors (assets/com.zaelio.app-wave207-1446089dc.png) |
+| `com.fredhappyface.ewesticker` | 2026-12-10 | `1446089dc` | dense 832 colors (assets/com.fredhappyface.ewesticker-wave207-1446089dc.png) |

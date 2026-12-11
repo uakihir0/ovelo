@@ -1,0 +1,24 @@
+com.fredhappyface.ewesticker 832
+com.example.regis_cat 122 wizard-unlocked
+de.grobox.appbundlereporter 386
+org.fossify.calendar 748
+ch.seto.kanjirecog 273
+dev.ukanth.ufirewall 314
+luke.kfz 101
+com.mookie.circo 703
+inc.flide.vi8 105
+org.c_base.c_beam 7046
+deltazero.amarok.foss 719
+player.efis.pfd.ink 113
+de.goraran.astroclock 247
+com.mine.autoprofiles 446
+org.videomator 787
+site.leos.apps.lespas 776
+com.zaelio.app 942
+com.xmission.trevin.android.notes 220
+org.decsync.sparss.floss 530
+rak.pixellwp 0
+com.hebrewcal 115
+org.jimvixx.smsecure 465
+com.vincentengelsoftware.vesandroidimagecompare 366
+fr.jnda.android.flashalert 816
