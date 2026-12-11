@@ -4939,6 +4939,8 @@ const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
+/// Window feature bitmask recorded by requestFeature (AOSP mFeatures).
+const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -12337,7 +12339,39 @@ pub(crate) fn call(
         | "setBlurBehindRadius"
         | "setHideOverlayWindows"
         | "setDecorFitsSystemWindows" => Some(None),
-        "isFloating" | "isActive" | "hasFeature" => Some(Some(V::I32(0))),
+        // AOSP Window feature flags: requestFeature must precede
+        // setContentView and is a pure bitmask record — hasFeature /
+        // getFeatures read it back. FEATURE_NO_TITLE (5) and the action-bar
+        // family gate decor inflation in real Android; apps branch on the
+        // roundtrip when adapting their own chrome.
+        "requestFeature" => {
+            if let (Some(V::Ref(this)), Some(fid)) = (args.first().copied(), args.get(1).copied().map(i32v)) {
+                if (0..64).contains(&fid) {
+                    let cur = pseudo_get(vm, this, P_WINDOW_FEATURES).map(i32v).unwrap_or(0);
+                    pseudo_set(vm, this, P_WINDOW_FEATURES, V::I32(cur | 1i32.wrapping_shl(fid as u32)));
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
+        "hasFeature" => {
+            let fid = args.get(1).copied().map(i32v).unwrap_or(0);
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            let mask = match this {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, P_WINDOW_FEATURES).map(i32v).unwrap_or(0),
+                _ => 0,
+            };
+            let has = (0..64).contains(&fid) && (mask & 1i32.wrapping_shl(fid as u32)) != 0;
+            Some(Some(V::I32(has as i32)))
+        }
+        "getFeatures" => {
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            let mask = match this {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, P_WINDOW_FEATURES).map(i32v).unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(mask)))
+        }
+        "isFloating" | "isActive" => Some(Some(V::I32(0))),
         // WindowMetrics carries a Rect of the display bounds — androidx
         // (WindowInsetsAnimationCompat$Impl30's <clinit>, BottomSheet)
         // reads it for inset math. Both forms reflect the runtime window;
