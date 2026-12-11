@@ -2474,6 +2474,35 @@ mod chain_probe {
     }
 
     #[test]
+    fn rpn_main_layout_probe() {
+        // cont.1525: how is the stack display declared — width/height/orientation
+        // context for the (0,0,8,629) measure transposition.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/bd0c35b0b57f0659c876194f0a3c9ec8c83b29d3d1d492240a20b7f12f4d19aa");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[rly] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for (id, nm) in res.entry_names.iter() {
+            let l = nm.to_ascii_lowercase();
+            if l.contains("main") || l.contains("activity") || l.contains("calc") || l.contains("rpn") {
+                if let Some(elems) = res.layout_elements(*id) {
+                    if elems.is_empty() || elems.len() > 60 { continue; }
+                    eprintln!("[rly] layout {id:#x} {nm} elems={}", elems.len());
+                    for el in elems.iter().take(30) {
+                        let mut interesting = String::new();
+                        for at in &el.attrs {
+                            if at.name.starts_with("layout_") || at.name == "orientation" || at.name == "id" || at.name == "text" {
+                                interesting.push_str(&format!(" {}={:?}", at.name, at.value));
+                            }
+                        }
+                        eprintln!("[rly]   d{} <{}>{}", el.depth, el.name, interesting);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn framework_button_background_seed_resolves() {
         // Regression pin for the cont.1524 seed: Widget.Material.Button and
         // Widget.Button must carry an android:background item resolving to

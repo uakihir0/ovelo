@@ -18954,3 +18954,23 @@ data-carrier contract). RemoteCollectionItems$Builder (API31) minted as
 a recording builder: addItem accumulates (id, RemoteViews) tuples,
 setHasStableIds/setViewTypeCount chainable, build transfers the list to
 the minted items object; getItemCount reads the recorded length.
+
+## cont.1525 — ENTER vertical text EXONERATED (app-authored); display degeneracy localized
+
+rpn_main_layout_probe decisive: the layout xml itself declares
+`text="E\nN\nT\nE\nR"` (with layout_rowSpan=2) and `text="SET\nDP"` —
+the vertical ENTER is APP-AUTHORED, dex-faithful, NOT a defect. Same for
+SET DP. That whole text-wrap suspicion closes as correct behavior.
+Display chain decoded: FrameLayout(weight) > HorizontalScrollView >
+LinearLayout(vertical, wrap-width) > display TextView(match-width,
+weight-height). The (0,0,8,629) collapse is the classic
+match_parent-inside-wrap_content-inside-HorizontalScrollView degenerate
+measure cycle: real Android resolves the width through the scroll-content
+measured maximum; ovelo's measure lane collapses it to 8px. The keypad
+itself is laid out by the dex custom CalculatorKeyLayout — correct tiling
+confirmed. NEXT EXACT STEP for the display: audit the measure lane for
+HorizontalScrollView children — wrap_content LinearLayout inside HSV
+should measure children with unspecified width and propagate the max child
+width upward instead of zero/min. Check how the existing ScrollView lane
+handles this (grep measure lanes for HorizontalScrollView / scroll in
+view.rs). Banked; 658 green; pushed; context critical.
