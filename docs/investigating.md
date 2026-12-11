@@ -19457,3 +19457,27 @@ Durable facts for future input work:
 - K-9's Add Account screen renders correctly end-to-end: title,
   filled "Add an email account" button, outlined "Sign in with
   Thundermail" button with icon, text link — material3 fidelity high.
+
+## cont.1540 — layer-forwarding landed; FAB capture lane identified as the residual
+
+Landed (dex-faithful, general): the host Drawable.draw arm now forwards
+to non-mask P_LAYERS children before its own fill/bitmap path — AOSP
+LayerDrawable.draw semantics; ripple content layers (MaterialShapeDrawable
+circles) now get their draw invoked whenever the ripple is drawn through
+the dex lane at all. Probe result: STILL no FAB circle. Conclusion this
+forces: the FAB's pixels never come from a host view at all — the "+"
+paints through the PARENT's dex composite capture (CoordinatorLayout),
+and the host-side bridged view is not in the compositor walk (the
+bg/geometry rescue lanes, while correct general infra, can therefore
+never paint it). The residual question is why the dex capture of the
+parent does not include the FAB's background: either (a) the capture
+invokes onDraw only, never View.draw — so NO view background ever paints
+through the dex lane and ripple forwarding is moot for this case; or
+(b) the FAB is drawn in the capture but RippleDrawable.draw never fires
+because background drawing is host-short-circuited. NEXT EXACT STEP:
+grep how the composite capture invokes drawing (onDraw vs draw) — if
+onDraw-only, the correct general fix is invoking the full View.draw for
+captures, which incidentally paints ALL view backgrounds dex-side and
+subsumes several compensating lanes. Verify with DRAWDBG whether
+RippleDrawable.draw fires at all during a libra run (grep drawdbg for
+Ripple). Both hypotheses are one probe apart. Banked; 661 green; pushing.
