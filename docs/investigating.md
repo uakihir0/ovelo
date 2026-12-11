@@ -22423,3 +22423,19 @@ bg-sync/measurement lanes), top-bar z-overlap on the storage spinner.
   the extraction or set_text lane that treats a leading-newline string as
   empty — check `set_text` in widget.rs first (cheapest: read it).
 
+
+## cont.1636 — contacts READ path validated end-to-end: db→list→detail pipeline fully functional
+
+Census continuation on the persisted "Census Contact" row. Visual +
+semantic ground truth: the list renders the contact row correctly
+(circular letter-tile avatar, name text, right-edge "C" fast-scroll
+section indicator) — validating the entire SQLite → Room query →
+adapter → RecyclerView pipeline including vector avatar tile
+generation. tapview resolves the row text and the tap navigates to
+ViewContactActivity, whose rendering is production-quality: teal
+collapsing-header gradient, large letter avatar, back/edit/share/
+delete action icons all correct, star toggle, detail rows with
+person/storage icons. fossify contacts is the first app with FULL
+round-trip coverage: create (write), list (read), row navigation,
+detail render — five distinct architectural mechanisms all validated
+with zero app-specific runtime fixes.
