@@ -10932,6 +10932,9 @@ pub(crate) fn call(
         // on a framework skeleton class — without an arm the super call
         // no-ops and children keep 0×0 frames (MonthViewWrapper).
         "onMeasure" => {
+            if crate::dbg_flag("OVELO_SUPERDBG") {
+                eprintln!("[superdbg] view-arm-reached class={class} this=h{this}");
+            }
             if class == VIEW {
                 // AOSP View.onMeasure is a leaf default: it calls
                 // setMeasuredDimension(getDefaultSize(...)). In
@@ -16692,6 +16695,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             P_MEAS_H,
             V::I32(resolve_size(desired_h, ph, true)),
         );
+        pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
         return;
     }
     // Stack containers by ancestry, not name — a `MyColumn extends
@@ -16746,6 +16750,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             P_MEAS_H,
             V::I32(resolve_size(content_h + pad_h, ph, true)),
         );
+        pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
         return;
     }
     let (mut cw, mut chh) = (0i32, 0i32);
