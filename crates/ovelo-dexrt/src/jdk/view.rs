@@ -5017,6 +5017,8 @@ const P_MENU_NUMERIC_SHORTCUT: u32 = u32::MAX - 844;
 const P_ADAPTERVIEW_FOOTERS: u32 = u32::MAX - 845;
 const P_COMPOUND_TINT_LIST: u32 = u32::MAX - 846;
 const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
+const P_BG_TINT_LIST: u32 = u32::MAX - 848;
+const P_BG_TINT_MODE: u32 = u32::MAX - 849;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -11850,6 +11852,35 @@ pub(crate) fn call(
             pseudo_remove(vm, this, P_BGRES);
             Some(None)
         }
+        // AOSP View background tinting: both stay null until set, and
+        // null clears. Material widgets read the list back when deciding
+        // whether they own the tint.
+        "setBackgroundTintList" => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(v, V::Ref(0)) {
+                pseudo_remove(vm, this, P_BG_TINT_LIST);
+            } else {
+                pseudo_set(vm, this, P_BG_TINT_LIST, v);
+            }
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getBackgroundTintList" => Some(Some(
+            pseudo_get(vm, this, P_BG_TINT_LIST).unwrap_or(V::Ref(0)),
+        )),
+        "setBackgroundTintMode" => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(v, V::Ref(0)) {
+                pseudo_remove(vm, this, P_BG_TINT_MODE);
+            } else {
+                pseudo_set(vm, this, P_BG_TINT_MODE, v);
+            }
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getBackgroundTintMode" => Some(Some(
+            pseudo_get(vm, this, P_BG_TINT_MODE).unwrap_or(V::Ref(0)),
+        )),
         "setBackground" | "setBackgroundDrawable" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
             if crate::dbg_flag("OVELO_BGWRITE") {

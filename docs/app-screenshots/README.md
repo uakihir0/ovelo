@@ -620,3 +620,6 @@ bisected instead of rediscovered.
 | `io.github.zk_haunt.twistcubee` | 2026-12-11 | `3664f70c4` | dense 1111 colors (assets/io.github.zk_haunt.twistcubee-wave226-3664f70c4.png) |
 | `com.example.notificationalerter` | 2026-12-11 | `3664f70c4` | dense 538 colors (assets/com.example.notificationalerter-wave226-3664f70c4.png) |
 | `fr.mobdev.blooddonation` | 2026-12-11 | `3664f70c4` | dense 439 colors (assets/fr.mobdev.blooddonation-wave226-3664f70c4.png) |
+| `app.solyto` | 2026-12-11 | `d3f6ee141` | dense 4230 colors (assets/app.solyto-wave227-d3f6ee141.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-11 | `d3f6ee141` | dense 4110 colors (assets/com.kingalexgilbert.kingpost-wave227-d3f6ee141.png) |
+| `com.quaap.dodatheexploda` | 2026-12-11 | `d3f6ee141` | dense 4024 colors (assets/com.quaap.dodatheexploda-wave227-d3f6ee141.png) |
