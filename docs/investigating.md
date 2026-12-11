@@ -21424,3 +21424,15 @@ cascade kills the process class-init ("previously failed") on the next
 activity launch. Needs a constructor-completion trace; recorded here
 rather than investigated now because the null is two frames removed
 from any host surface and the failure is deterministic.
+
+## cont.1475 adguard contentblocker 676 -> 0 — interpreter slow-burn, not a crash
+
+Regression suspect verified: zero uncaught, zero stubs, lifecycle
+reaches onStart, CPU pegged at 100% crunching dex for 40+s without
+finishing onCreate/onStart chains — no window ever opens. Not a
+deadlock (process actively interpreting). Same family as the
+slowboot census-blindness cohort but worse: even 40s isn't enough.
+Historically rendered at 676 colors, so either a lane merge slowed
+boot further or the app was always marginal against the probe window.
+This is the interpreter-performance frontier — the single largest
+catalog conversion blocker, per cont.1466's measurement.
