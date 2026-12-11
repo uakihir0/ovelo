@@ -18463,3 +18463,11 @@ wave240 で com.best.deskclock が 132→0 の退行疑義。再プローブで
 F-Droid から再ダウンロード・インストールで **538色 = 歴代最良(132)を大幅に超える描画**
 を確認 — 修復群が正しく蓄積している。教訓: 退行疑義で not_installed が出たら
 ストア喪失を疑い再インストールしてから判定する。
+
+## cont.1406 — ListActivity/PreferenceActivity 型テーブル edge 欠落(type-edge 族第5例)
+
+`PreferenceActivity`(ListActivity 継承)に型テーブルエントリが丸ごと無く、dex サブクラス
+レシーバ経由の継承フレームワークメソッド解決が全て死亡 — super.onCreate チェーン自体が
+stub 死していた(simpledecredwidget)。TabActivity(cont.1381)と同族。両チェーンを
+exhaustive flat list で追加 — simpledecredwidget でスタブ・uncaught 共にゼロを検証
+(同アプリは widget-only で honest exit)。レガシー設定画面を持つ全アプリに波及。

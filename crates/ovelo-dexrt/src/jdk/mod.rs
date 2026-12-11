@@ -6490,6 +6490,30 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/content/Context;",
             OBJ,
         ],
+        // AOSP: ListActivity extends Activity; PreferenceActivity extends
+        // ListActivity. Both are legacy-but-shipping framework classes —
+        // without the edges every inherited framework method invoked
+        // through a dex subclass receiver dies unresolved, including the
+        // super.onCreate chain itself (simpledecredwidget, cont.1406).
+        "Landroid/app/ListActivity;" => &[
+            "Landroid/app/Activity;",
+            "Landroid/view/ContextThemeWrapper;",
+            "Landroid/content/ContextWrapper;",
+            "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
+            OBJ,
+        ],
+        "Landroid/preference/PreferenceActivity;" => &[
+            "Landroid/app/ListActivity;",
+            "Landroid/app/Activity;",
+            "Landroid/view/ContextThemeWrapper;",
+            "Landroid/content/ContextWrapper;",
+            "Landroid/content/Context;",
+            "Landroid/content/ComponentCallbacks2;",
+            "Landroid/content/ComponentCallbacks;",
+            OBJ,
+        ],
         "Landroid/app/NativeActivity;" => &[
             "Landroid/app/Activity;",
             "Landroid/view/ContextThemeWrapper;",
