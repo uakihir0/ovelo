@@ -18536,3 +18536,20 @@ the UTC instant through the calendar's own zone offset into the host
 ZonedDateTime local-wall representation. periodical: stubs 2→0,
 uncaught 0, dispatch completes.
 
+
+## cont.1413 ulogger compound-drawable NPE — lane handoff evidence
+
+net.fabiszewski.ulogger crashes in onPostResume: obfuscated helper
+`A.w2(TextView, int)` reads `TextViewCompat.getCompoundDrawablesRelative`
+then calls setColorFilter on the selected entry WITHOUT a null check.
+Disassembly evidence: the helper switches over its int argument picking
+array slot 0..3, then invokes Drawable.setColorFilter directly. On a
+real device the layout's `android:drawableStart`-family attributes
+produce non-null entries; in ovelo the entries are null — meaning the
+xml compound-drawable attributes are never applied during inflation
+(neither through the host TextView materialization nor through a dex
+constructor chain receiving a real AttributeSet). Root cause lives in
+the widget-tree materialization layer (lane-owned); the dexrt-side
+setCompoundDrawables/getCompoundDrawables API surface itself exists and
+round-trips. sos_flashlight's onCreate crash is androidx Navigation
+findNavController — lane-owned.
