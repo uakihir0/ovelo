@@ -18025,3 +18025,29 @@ fix and one open lane:
   or inflater miss); the NPE log-and-continue itself is suspicious —
   real Java crashes here, so whatever catches and continues is masking
   the construction death.
+
+## cont.5505 — applicationsinfo loading stall: getActivity chain cornered, second defect downstream
+
+Evidence chain (all probe-verified):
+1. MainListFragment is a FRAMEWORK fragment (android.app.Fragment —
+   no androidx in the dex at all).
+2. Its onViewCreated NPEd: `new Adapter(getActivity())` — getActivity
+   answered null because the inflation lane never seeded P_FRAG_ACTIVITY
+   (wire_fragment_host only understands androidx machinery).
+3. FIXED (branch devin/fragment-activity-seed): seed the pseudo from
+   the inflation context. Probe-verified: the host fragment_call now
+   returns Ref(activity) and the invoke reaches it through the
+   call_builtin superclass chain walk (MainListFragment → ListFragment
+   → fragment_call).
+4. THE LOADING STALL PERSISTS — a second defect downstream. Suspects:
+   (a) the Adapter now constructs but the list population task
+       (AsyncTask/executor loading installed packages) never runs or
+       never delivers back to the UI thread;
+   (b) the activity object returned (Ref(2)) is itself partially broken
+       for the adapter's downstream calls (getLayoutInflater chain);
+   (c) a second fragment generation replaces the fixed one.
+   NOTE: the residual NPE count dropped but did not reach zero in some
+   boots — boot-to-boot variance or a genuine second generation.
+NEXT: trace what the Adapter does after construction — watch for
+getLayoutInflater resolution on the returned activity, and census
+executor/AsyncTask execution of the package-loading task.
