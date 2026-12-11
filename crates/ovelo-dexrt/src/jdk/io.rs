@@ -15495,6 +15495,26 @@ fn inet_addr_of(vm: &mut Vm, v: V) -> Option<std::net::IpAddr> {
             }
         }
     }
+    // Numeric-literal objects store only the hostname string (getByName
+    // defers resolution to connect time) — parse it directly or UDP
+    // endpoints like minidns's hardcoded 8.8.8.8 never connect and every
+    // query silently goes nowhere (cont.898).
+    if let Some(name) = s(vm, h) {
+        let bare = name.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(v4) = bare.parse::<std::net::Ipv4Addr>() {
+            return Some(std::net::IpAddr::V4(v4));
+        }
+        if let Ok(v6) = bare.parse::<std::net::Ipv6Addr>() {
+            return Some(std::net::IpAddr::V6(v6));
+        }
+        // Last resort for real hostnames: a synchronous lookup here is
+        // the same resolution the TCP connect path performs.
+        if let Ok(mut addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(bare, 0u16)) {
+            if let Some(sa) = addrs.next() {
+                return Some(sa.ip());
+            }
+        }
+    }
     None
 }
 
@@ -15682,34 +15702,34 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                                 // Java surfaces a closed in-flight receive as
                                 // SocketException; a timed-out one as
                                 // SocketTimeoutException.
-                                if s.borrow().closed {
+                                let e = if s.borrow().closed {
                                     vm.throw_builtin(
                                         "Ljava/net/SocketException;",
                                         "Socket closed",
-                                    );
+                                    )
                                 } else {
                                     vm.throw_builtin(
                                         "Ljava/net/SocketTimeoutException;",
                                         "Receive timed out",
-                                    );
-                                }
-                                break;
+                                    )
+                                };
+                                return Err(e);
                             }
                             Recv::Empty => {
                                 if s.borrow().closed {
-                                    vm.throw_builtin(
+                                    let e = vm.throw_builtin(
                                         "Ljava/net/SocketException;",
                                         "Socket closed",
                                     );
-                                    break;
+                                    return Err(e);
                                 }
                                 if let Some(d) = deadline {
                                     if now_ms() >= d {
-                                        vm.throw_builtin(
+                                        let e = vm.throw_builtin(
                                             "Ljava/net/SocketTimeoutException;",
                                             "Receive timed out",
                                         );
-                                        break;
+                                        return Err(e);
                                     }
                                 }
                                 // Suspend the worker for one slice; the drain
