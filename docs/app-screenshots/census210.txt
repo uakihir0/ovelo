@@ -1,0 +1,24 @@
+com.kaajjo.libresudoku 716
+org.andstatus.game2048 116
+com.tioui.opensound 105
+org.bitanon.studfinder 34477
+com.chess.clock 377
+com.ashkanrafiee.librecontactsbackup 2272
+com.ciphernotes.twa 107
+com.vonglasow.michael.satstat 345
+se.bitcraze.crazyfliecontrol2 247
+me.iacn.mbestyle 956
+com.meshkachoutility 1931
+com.anysoftkeyboard.languagepack.bulgarian 240
+org.sge.haltestellenanzeige 258
+com.leinardi.ubuntucountdownwidget 0
+com.smoothie.wirelessDebuggingSwitch 360
+gal.sli.digalnet 218 wizard-unlocked
+com.eiyooooo.foldswitcher 568
+com.nvllz.piggsy 221
+com.subtitlescreen 416
+org.fcitx.fcitx5.android.plugin.clipboard_filter 105
+io.github.wh201906.serialpipe 412
+com.alaskalinuxuser.shipcaptainandcrew 242
+com.indieweb.indigenous 0
+tn.creativeteam.newyoutubelistingapp 229

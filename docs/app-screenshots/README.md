@@ -562,3 +562,8 @@ bisected instead of rediscovered.
 | `org.billthefarmer.melodeon` | 2026-12-10 | `fb5926f5b` | dense 19030 colors (assets/org.billthefarmer.melodeon-wave209-fb5926f5b.png) |
 | `eu.veldsoft.vitosha.blackjack` | 2026-12-10 | `fb5926f5b` | dense 571 colors (assets/eu.veldsoft.vitosha.blackjack-wave209-fb5926f5b.png) |
 | `dev.lutergs.sgaod` | 2026-12-10 | `fb5926f5b` | dense 528 colors (assets/dev.lutergs.sgaod-wave209-fb5926f5b.png) |
+| `org.bitanon.studfinder` | 2026-12-10 | `805a62fc0` | dense 34477 colors (assets/org.bitanon.studfinder-wave210-805a62fc0.png) |
+| `com.ashkanrafiee.librecontactsbackup` | 2026-12-10 | `805a62fc0` | dense 2272 colors (assets/com.ashkanrafiee.librecontactsbackup-wave210-805a62fc0.png) |
+| `com.meshkachoutility` | 2026-12-10 | `805a62fc0` | dense 1931 colors (assets/com.meshkachoutility-wave210-805a62fc0.png) |
+| `org.andstatus.game2048` | 2026-12-10 | `805a62fc0` | REGRESSION SUSPECT: best 378 -> 116 (assets/org.andstatus.game2048-wave210-805a62fc0-regressed.png) |
+| `com.ciphernotes.twa` | 2026-12-10 | `805a62fc0` | REGRESSION SUSPECT: best 516 -> 107 (assets/com.ciphernotes.twa-wave210-805a62fc0-regressed.png) |

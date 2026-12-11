@@ -8595,7 +8595,10 @@ pub(crate) fn call(
                 // freezes narrow widths forever — programmatically-set
                 // labels never re-measure (kp942: the unlock form rows'
                 // intrinsic-width collapse circular chain).
-                if name == "setTitle" && vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar") {
+                if name == "setTitle"
+                    && vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar")
+                    && !vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroidx/appcompat/widget/Toolbar;")
+                {
                     let tv = ensure_toolbar_title_view(vm, this);
                     if let Some(stored) = pseudo_get(vm, this, P_TEXT) {
                         let resolved = match stored {
@@ -13410,6 +13413,13 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
 /// Drive dynamically-added fragments through their lifecycle for the
 /// given activity — scans fragment managers and attached stores.
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
+    // EXPERIMENT GATE: the dex androidx FragmentManager machinery is
+    // observably alive (moveToState x151/boot in foxydroid) and double-
+    // delivers lifecycle this host drive also performs — foxydroid's
+    // onViewCreated body executes twice, double-populating tabs/menu.
+    if std::env::var_os("OVELO_NO_DYNDRIVE").is_some() {
+        return;
+    }
     // The scan walks manager/store object graphs — far too expensive
     // for every frame. Fragments appear in bursts during navigation, so
     // a 30-frame cadence catches them within half a second of commit.
@@ -13514,8 +13524,15 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     vm.dbg_class_of(frag)
                 );
             }
-            let view_ready = pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1);
-            if !needs_create && view_ok && view_ready {
+            // VIEW_CREATED(2)+ is the precise ownership signal: the dex
+            // FragmentManager can only reach it by delivering
+            // onCreateView/onViewCreated itself — a second host-side
+            // delivery double-fires the body (foxydroid's onViewCreated
+            // ran twice, double-populating the tab strip and toolbar
+            // menu). P_FRAG_VIEW_READY only tracks HOST delivery, so the
+            // old condition never skipped dex-owned fragments at all.
+            let dex_owns = state >= 2 && view_ok;
+            if dex_owns || (!needs_create && view_ok && pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1)) {
                 // Healthy-looking fragments still need their view-lifecycle
                 // advancement re-attempted: the dex FragmentManager drives
                 // fragments to CREATED on its own (kp494 — EntryFragment's
@@ -16726,7 +16743,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // LinearLayout` stacks vertically even when its name doesn't say
     // so (matches the layout-side check below).
     let desc = class_of(vm, V::Ref(this));
-    if vm.extends_named(&desc, "Toolbar") {
+    if vm.extends_named(&desc, "Toolbar")
+        && !vm.assignable_desc(&desc, "Landroidx/appcompat/widget/Toolbar;")
+    {
         sync_toolbar_action_items(vm, this);
     }
     let linear = desc.contains("LinearLayout")
@@ -16737,7 +16756,8 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         || desc.contains("GridView")
         || vm.extends_named(&desc, "LinearLayout")
         || vm.extends_named(&desc, "AdapterView")
-        || vm.extends_named(&desc, "Toolbar");
+        || (vm.extends_named(&desc, "Toolbar")
+            && !vm.assignable_desc(&desc, "Landroidx/appcompat/widget/Toolbar;"));
     let linear_v = linear && linear_vertical(vm, this) && !vm.extends_named(&desc, "Toolbar");
     let linear_h = linear && !linear_v;
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
@@ -17691,8 +17711,11 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         || desc.contains("GridView")
         || vm.extends_named(&desc, "LinearLayout")
         || vm.extends_named(&desc, "AdapterView")
-        || vm.extends_named(&desc, "Toolbar");
-    let linear_h = (linear && !linear_vertical(vm, this)) || vm.extends_named(&desc, "Toolbar");
+        || (vm.extends_named(&desc, "Toolbar")
+            && !vm.assignable_desc(&desc, "Landroidx/appcompat/widget/Toolbar;"));
+    let linear_h = (linear && !linear_vertical(vm, this))
+        || (vm.extends_named(&desc, "Toolbar")
+            && !vm.assignable_desc(&desc, "Landroidx/appcompat/widget/Toolbar;"));
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
         return;
@@ -17710,7 +17733,8 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     // Toolbar action items pack against the end edge like AOSP's
     // ActionMenuView rather than flowing after the title. Walk them
     // right-to-left with a dedicated cursor; the normal flow skips them.
-    let tb_layout = vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar");
+    let tb_layout = vm.extends_named(&class_of(vm, V::Ref(this)), "Toolbar")
+        && !vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroidx/appcompat/widget/Toolbar;");
     let mut action_cursor = r - pad_r;
     if tb_layout {
         for c in children(vm, this) {
