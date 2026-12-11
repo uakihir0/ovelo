@@ -23211,3 +23211,27 @@ chain, excluded territory. 414 colors render regardless.
   probes can finish before the indexing chain — always cross-check
   throw counts against whether the chain even ran.
 
+## cont.1656 — four-app boot sweep: antennapod/binaryeye/owncloud render; phyphox first-run dialog button exists-but-invisible
+
+Boot-smoke sweep of four previously unprobed apps. antennapod: near-
+production rendering (bottom nav five tabs, welcome empty state,
+search chrome). binaryeye: camera black is host-expected; UI chrome
+correct; green splash remnant artifact top-left. owncloud: tab layout
+renders but labels concatenate (measurement-lane adjacent) and content
+empty. phyphox: boots into the first-run warning dialog — but the OK
+button NEVER RENDERS while verifiably existing in the view tree:
+tapview resolves a MaterialButton at frame=220,408,308,456 (nonzero
+measure inside appcompat ButtonBarLayout), taps dispatch, yet nothing
+draws at the position and no dismiss occurs. clickview resolves the
+ButtonBarLayout container instead of the button with hit=false.
+Hypotheses banked: (a) borderless-button accent text color resolves
+transparent/black on the dark dialog surface — theming-lane adjacent;
+(b) draw-pass skip (visibility/alpha/clip) — no per-view draw tracing
+exists yet, which the investigation needs. Secondary findings: phyphox
+invalidates frames continuously with a static dialog up — waitidle's
+generous cap (quiet*10+5000 = 40s for q=3500) starves input scripts on
+churny apps; probes of such apps must drop waitidle or budget 45s+.
+appcompat reflection miss benign: ViewUtils makeOptionalFitsSystemWindows
+does not exist (dex catches gracefully — "Oh well"). Tooling note:
+inputdbg tapview lines only print when the script event actually fires —
+zero output means harness starvation, not resolution failure.
