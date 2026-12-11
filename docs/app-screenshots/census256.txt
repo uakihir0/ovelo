@@ -1,0 +1,24 @@
+com.emmanuelmess.tictactoe 0
+tk.giesecke.painlessmesh 781
+net.diffengine.romandigitalclock 234
+app.vger.voyager 90620
+de.retujo.bierverkostung 247
+zatrit.skinbread 231
+com.agatamessina.quandointv 922
+org.woheller69.arity 267
+com.tachibana.downloader 276
+io.github.rinoprogram.audiovisualizer 4422
+foss.cnugteren.nlweer 249 wizard-unlocked
+net.oblivion.wipe 395
+org.jfedor.nxtremotecontrol 209
+io.gitlab.danielrparks.vibrato 466
+com.joeld.minesweeper 1009
+com.peaceray.codeword 381
+com.MarcosDiez.shareviahttp 654
+straw.berry 365
+com.tomer.poke.notifier 688
+org.ligi.materialteatimer 36508
+io.github.xtratter.cathunt 294
+com.reteget 1328
+com.jacquesb.planetario_a 16562
+com.corphish.nightlight.generic 292
