@@ -22402,3 +22402,26 @@ getTimeToLive/getLoopbackMode never round-trip. Impact negligible (TTL rarely
 load-bearing) but the pattern is exactly the acrylic-class hazard; the dead
 stateful implementations should be lifted above the blanket arm or the blanket
 entries removed. Not fixed here — recorded for whoever next touches io.rs.
+
+## cont.932 — tasks.org back-navigation transition freeze: reproducible dead frame chain (2026-12-11)
+
+The creation-flow save-on-back verification surfaced a crisp deterministic
+leaf: typing the title works end-to-end (the editor visibly contains the typed
+`ProbeTask3`), the up/back tap DOES start the exit transition — but the
+transition freezes mid-flight, byte-identically across runs: editor stuck
+half-offscreen, list half-visible, never progressing even after 20+s of extra
+idle settling. Process sample during the freeze: main thread idle in mach_msg,
+one worker occasionally walking `drive_dex_layout_pass`/dirty-checks — the
+system is NOT livelocked, it is STARVED of animation progress. Mechanism
+reading: compose animations advance through `withFrameNanos` waits that can
+only resume on a choreographer pulse; the pulse chain self-sustains only while
+each doFrame re-posts — if one continuation resume doesn't re-post, the chain
+dies permanently and the animation freezes exactly as observed. The codebase
+already carries this exact history at the drain site (lib.rs ~5215): the
+cont.88 dead-chain re-arm was reverted in cont.90-91 because "at chain death
+every posted callback is already consumed" — refiring a consumed callback
+can't resume a continuation that never re-posted. `Activity.finish` itself is
+implemented (sets P_FINISHED) and exonerated. Open questions, in order:
+(1) does OVELO_REARM=1 change the freeze (experiment running);
+(2) which frame-callback object's doFrame last fired before the freeze, and
+did its continuation resume at all (draindbg census).

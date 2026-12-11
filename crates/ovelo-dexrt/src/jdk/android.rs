@@ -4112,21 +4112,6 @@ pub(crate) fn call(
                 }
                 Some(Some(this))
             }
-            "publishProgress" => {
-                // Real semantics: invoked on the worker inside
-                // doInBackground, posts onProgressUpdate to the main
-                // queue with the same values array.
-                if let Some(V::Ref(this)) = args.first().copied() {
-                    if this != 0 {
-                        let params = args.get(1).copied().unwrap_or(V::Ref(0));
-                        let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
-                        pseudo_set(vm, task, P_ASYNC_PROGRESS_TASK, V::Ref(this));
-                        pseudo_set(vm, task, P_ASYNC_PARAMS, params);
-                        vm.enqueue_runnable(task, true);
-                    }
-                }
-                Some(None)
-            }
             "cancel" => {
                 if let Some(&V::Ref(h)) = args.first() {
                     vm.countdown_timers.retain(|(t, ..)| *t != h);
@@ -8563,6 +8548,21 @@ pub(crate) fn call(
             // the platform base class; direct super calls and un-overridden
             // virtual dispatch must be handled no-ops rather than stubs.
             "onPreExecute" | "onPostExecute" => Some(None),
+            "publishProgress" => {
+                // Real semantics: invoked on the worker inside
+                // doInBackground, posts onProgressUpdate to the main
+                // queue with the same values array.
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if this != 0 {
+                        let params = args.get(1).copied().unwrap_or(V::Ref(0));
+                        let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+                        pseudo_set(vm, task, P_ASYNC_PROGRESS_TASK, V::Ref(this));
+                        pseudo_set(vm, task, P_ASYNC_PARAMS, params);
+                        vm.enqueue_runnable(task, true);
+                    }
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class.ends_with("ParcelFileDescriptor;")

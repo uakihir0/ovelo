@@ -20744,6 +20744,21 @@ for h86 and which lane executes. This is a one-probe-one-fix residual;
 all other RPN items (button bg seeded cont.1524, corner dots) are
 independent. Banked; 667 green; pushed; context exhausted.
 
+## cont.1450 arity regression — symbol-table key equality hypothesis
+
+TRACE_THROW confirms the exact chain: compiling the log10 definition
+`ln(x)*0.434...` inside Calculator.<clinit> misses `ln` in the
+Hashtable-backed symbol table (z2/p.r0 +003d Hashtable.get with a
+mutated-prototype key carrying name+arity). Key equality for this
+obfuscated key class must go through dex-implemented equals/hashCode —
+the leading hypothesis is that virtual resolution of equals for this
+shape silently falls back to identity (or builtin registration order
+changed), making every lookup miss. collect.rs key_eq DOES dispatch
+through call_virtual_rt for dex instances — the failure would then be in
+resolution of THIS class's equals, not in the map layer. Bisect of the
+wave248-256 lane window remains the decisive but expensive step;
+deferred behind leaf pipeline.
+
 ## cont.1572 — RPN h86: leaf lane DOES run; the spec sequence is the anomaly
 
 Probe corrections and hard data: (1) the leaf-measure print DOES fire
