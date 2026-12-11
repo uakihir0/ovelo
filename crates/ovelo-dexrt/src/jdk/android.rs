@@ -2737,6 +2737,35 @@ pub(crate) fn call(
         // apps coordinate-parse in tight loops — wave158 x18873).
         match name {
             "<init>" => Some(None),
+            "distanceBetween" => {
+                // AOSP: Vincenty inverse on the WGS84 ellipsoid — the
+                // exact algorithm android.location uses, not a spherical
+                // approximation. results[0]=distance m, [1]=initial
+                // bearing, [2]=final bearing (when present).
+                let f64a = |i: usize| -> f64 {
+                    match args.get(i).copied().unwrap_or(V::F64(0.0)) {
+                        V::F64(f) => f,
+                        V::F32(f) => f as f64,
+                        other => i64v(other) as f64,
+                    }
+                };
+                let (lat1, lon1, lat2, lon2) = (f64a(0), f64a(1), f64a(2), f64a(3));
+                let (dist, init_brng, final_brng) = vincenty_inverse(lat1, lon1, lat2, lon2);
+                if let Some(V::Ref(rh)) = args.get(4).copied() {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(rh) {
+                        if !data.is_empty() {
+                            data[0] = V::F32(dist as f32);
+                        }
+                        if data.len() > 1 {
+                            data[1] = V::F32(init_brng as f32);
+                        }
+                        if data.len() > 2 {
+                            data[2] = V::F32(final_brng as f32);
+                        }
+                    }
+                }
+                Some(None)
+            }
             "convert" => {
                 let raw = sv(vm, args.get(1).copied().unwrap_or(args.first().copied().unwrap_or(V::Ref(0))))
                     .unwrap_or_default();
@@ -2839,7 +2868,10 @@ pub(crate) fn call(
             "getElapsedRealtimeUncertaintyNanos" => Some(Some(V::F64(0.0))),
             "getExtras" => Some(Some(V::Ref(0))),
             "setElapsedRealtimeNanos" | "removeAccuracy" | "removeSpeed" | "removeBearing"
-            | "removeAltitude" | "setAccuracy" | "setSpeed" | "setBearing" | "setExtras" => {
+            | "removeAltitude" | "setAccuracy" | "setSpeed" | "setBearing" | "setExtras"
+            | "setVerticalAccuracyMeters" | "setSpeedAccuracyMetersPerSecond"
+            | "setBearingAccuracyDegrees" | "setElapsedRealtimeUncertaintyNanos"
+            | "setHorizontalAccuracyMeters" | "setProvider" | "setMock" => {
                 Some(None)
             }
             "getProvider" => Some(Some(jstr(vm, "gps"))),
@@ -26452,6 +26484,70 @@ pub(crate) fn rect_edges(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
         read("right", P_RECT_R),
         read("bottom", P_RECT_B),
     )
+}
+
+/// Vincenty inverse solution on WGS84 — the algorithm AOSP's
+/// Location.distanceBetween uses, translated without approximation.
+/// Returns (distance_m, initial_bearing_deg, final_bearing_deg).
+pub(crate) fn vincenty_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f64, f64, f64) {
+    const A: f64 = 6378137.0;
+    const B: f64 = 6356752.314245;
+    const F: f64 = 1.0 / 298.257223563;
+    let rad = std::f64::consts::PI / 180.0;
+    let (lat1, lon1, lat2, lon2) = (lat1 * rad, lon1 * rad, lat2 * rad, lon2 * rad);
+    let l = lon2 - lon1;
+    let u1 = ((1.0 - F) * lat1.tan()).atan();
+    let u2 = ((1.0 - F) * lat2.tan()).atan();
+    let (sin_u1, cos_u1) = u1.sin_cos();
+    let (sin_u2, cos_u2) = u2.sin_cos();
+    let mut lambda = l;
+    let mut iter = 0;
+    let (mut sin_sigma, mut cos_sigma, mut sigma, mut sin_alpha, mut cos2_alpha, mut cos2sigmam) =
+        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    loop {
+        let (sin_l, cos_l) = lambda.sin_cos();
+        sin_sigma = ((cos_u2 * sin_l).powi(2) + (cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_l).powi(2)).sqrt();
+        if sin_sigma == 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+        cos_sigma = sin_u1 * sin_u2 + cos_u1 * cos_u2 * cos_l;
+        sigma = sin_sigma.atan2(cos_sigma);
+        sin_alpha = cos_u1 * cos_u2 * sin_l / sin_sigma;
+        cos2_alpha = 1.0 - sin_alpha * sin_alpha;
+        cos2sigmam = if cos2_alpha != 0.0 {
+            cos_sigma - 2.0 * sin_u1 * sin_u2 / cos2_alpha
+        } else {
+            0.0
+        };
+        let c = F / 16.0 * cos2_alpha * (4.0 + F * (4.0 - 3.0 * cos2_alpha));
+        let prev = lambda;
+        lambda = l
+            + (1.0 - c) * F * sin_alpha
+                * (sigma
+                    + c * sin_sigma
+                        * (cos2sigmam + c * cos_sigma * (-1.0 + 2.0 * cos2sigmam * cos2sigmam)));
+        iter += 1;
+        if (lambda - prev).abs() < 1e-12 || iter >= 100 {
+            break;
+        }
+    }
+    let u2sq = cos2_alpha * (A * A - B * B) / (B * B);
+    let big_a = 1.0 + u2sq / 16384.0 * (4096.0 + u2sq * (-768.0 + u2sq * (320.0 - 175.0 * u2sq)));
+    let big_b = u2sq / 1024.0 * (256.0 + u2sq * (-128.0 + u2sq * (74.0 - 47.0 * u2sq)));
+    let delta = big_b
+        * sin_sigma
+        * (cos2sigmam
+            + big_b / 4.0
+                * (cos_sigma * (-1.0 + 2.0 * cos2sigmam * cos2sigmam)
+                    - big_b / 6.0
+                        * cos2sigmam
+                        * (-3.0 + 4.0 * sin_sigma * sin_sigma)
+                        * (-3.0 + 4.0 * cos2sigmam * cos2sigmam)));
+    let dist = B * big_a * (sigma - delta);
+    let deg = 180.0 / std::f64::consts::PI;
+    let init_b = (cos_u2 * l.sin()).atan2(cos_u1 * sin_u2 - sin_u1 * cos_u2 * l.cos()) * deg;
+    let final_b = (cos_u1 * l.sin()).atan2(-(sin_u1 * cos_u2) + cos_u1 * sin_u2 * l.cos()) * deg;
+    (dist, init_b, final_b)
 }
 
 pub(crate) fn rect_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) {
