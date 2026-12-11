@@ -20134,3 +20134,25 @@ with self.alpha — if alpha is 0 the fix is alpha initialization for
 bridge-created views (one-liner family); if 1.0, the z-order/overlay
 hunt begins with a layer-trace of what paints the light card pixels at
 that rect. Banked; 664 green; pushed; context critical.
+
+## cont.1556 — SMOKING GUN: draw executes with everything correct, pixels never arrive
+
+Extended imgdraw: the FAB leaf draws TWICE — first with bg=None (pre-
+sync), then with `bg=Some(teal) alpha=1 measured=56x56 at=(284,704)`
+— every input to the paint is verifiably correct: right color, right
+size, right position, full alpha, in the walk. Yet no teal pixel exists.
+The only remaining explanation is compositor-level: something paints the
+light-gray content surface OVER the FAB's rect AFTER its draw. Since
+group draw order is bg→ops→children, a covering parent is impossible —
+the cover must be a LATER-PAINTED SIBLING or overlay surface. Structural
+suspect: the FAB is a BRIDGED view in self.views — its host-tree
+attachment may place it in a branch painted BEFORE the dex-materialized
+content branch whose capture/image surface covers the lower-right
+region. NEXT EXACT STEP (final, architectural): read root.rs / the
+compositor traversal entry — how do self.views (bridged), dex_views
+(materialized), overlays and capture surfaces interleave in paint order?
+The answer determines where bridged-view pixels rank, and the fix is to
+either attach bridged views inside the materialized tree at their dex
+position or hoist their paint above the capture surface. This is the
+last inch of a fully-mapped defect — every other layer has been verified
+end-to-end with probes. Banked; 664 green; pushed; context critical.
