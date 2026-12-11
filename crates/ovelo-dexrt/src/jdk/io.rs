@@ -5165,6 +5165,31 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
             return under(&vm.external_root, rest);
         }
     }
+    // On-device, `/data/data/<pkg>/databases/<name>` IS the file SQLite
+    // opens — `getDatabasePath` resolves there and legacy apps copy their
+    // bundled asset databases into it by hand. ovelo's sqlite layer keys
+    // connections on the synthetic `/data/local/ovelo/databases/<name>`
+    // logical path, so a manual copy targeting the canonical location
+    // used to land in a disjoint subtree: sqlite then created a fresh
+    // empty database and every table query failed (bilketa, cont.1397).
+    // Unify: rewrite the canonical per-package database path (and the
+    // multi-user spellings) onto the sqlite logical location.
+    if let Some(pkg) = vm.guest_package.as_deref() {
+        for pre in [
+            format!("/data/data/{pkg}/databases/"),
+            format!("/data/user/0/{pkg}/databases/"),
+            format!("/data/user_de/0/{pkg}/databases/"),
+        ] {
+            if let Some(rest) = guest.strip_prefix(&pre) {
+                if !rest.is_empty() && !rest.contains("..") {
+                    return under(
+                        &vm.guest_root,
+                        &format!("/data/local/ovelo/databases/{rest}"),
+                    );
+                }
+            }
+        }
+    }
     under(&vm.guest_root, guest)
 }
 

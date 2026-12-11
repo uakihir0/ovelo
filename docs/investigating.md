@@ -18344,6 +18344,26 @@ Verified on robozzle: the fallback drives the standard annotation chain
 Second ormlite patient validated after manman. 647 tests pass.
 cont.1487 (2026-12-12): flashlight root-caused as COMPOSE — treedbg shows the entire tree is obfuscated Lt1/... nodes (jetpack-compose layout classes) with correct full-screen frames but garbled/blank content: classic-view fixes do not apply, compose rendering is a separate axis. Deprioritized as compose-family (rpn scatter remains the most valuable classic-view open defect). Updating compat.md with the sweep tally.
 cont.1488 (2026-12-12): sweep extension 5 — gpslocker renders well (ENABLE GPS button/green checkbox correct, evidence gpslocker-main-sweep1.png); wavelines chrome correct (title/grid icon) with black content — live-wallpaper canvas-animation family, expected in static probes (evidence wavelines-chrome-sweep1.png). Continuing final batches: tinymusicplayer retry + anysoftkeyboard/applicationsinfo/shadereditor/triplecamel/hayago.
+
+## cont.1397 — /data/data/<pkg>/databases パス不統一(bilketa アセット db コピー消失)
+
+bilketa は初回起動時にバンドルした sqlite db(assets/databases/zerozabor.db、deflate 圧縮)を
+**アプリ独自の copyDataBase** で `/data/data/<pkg>/databases/zerozabor.db` に手動コピーする定型
+パターン(getReadableDatabase で空db+親dir作成 → FileOutputStream で上書き)。実機ではこのパスは
+sqlite が開くファイルそのものだが、ovelo は sqlite 接続を合成論理パス
+`/data/local/ovelo/databases/<name>` にキーしていたため、コピーは無関係のサブツリーに落ち、
+sqlite は空ファイルを新規作成 — 全テーブルクエリが失敗していた。
+fspath で `/data/data/<pkg>/databases/`・`/data/user/0/…`・`/data/user_de/0/…` を sqlite 論理
+パスに写像して統一。修復後: 38912 バイト完全コピー・全7テーブル(aukerak/egunak/hizkuntzak/
+zaborrak/egun_antolaketa/herriak/zabor_motak)復元。手動コピー定型を持つレガシーアプリ全般に波及。
+
+## cont.1398 — getBaseContext の null base 契約(bilketa Settings 連鎖)
+
+`Settings.setToSelectedLocale(getBaseContext())` で NPE — アクティビティの P_CONTEXT に
+**Ref(0) が格納済み**でフィルタを素通りし null が返っていた。実機でアタッチ済みアクティビティの
+base が null になることはないため、格納された null は常にアーティファクト — 不在として扱い
+ContextImpl シングルトンにフォールバックする契約修復。bilketa は onCreate 完走・クラッシュゼロ・
+スタブゼロで描画(ロゴ+4アイコンボタン)に到達。
 cont.1489 (2026-12-12): sweep extension 6 — shadereditor excellent (title/tab counter/icons/symbol bar all correct, black content is the editor surface awaiting input, evidence shadereditor-main-sweep1.png); applicationsinfo reasonable (loading state + action icons correct positions, black icon backgrounds — old-style inverse-tint minor, evidence applicationsinfo-main-sweep1.png). tinymusicplayer capture failed twice (window timing) — retry once in final batch. Final batch next: anysoftkeyboard/triplecamel/hayago/simpledecredwidget.
 cont.1490 (2026-12-12): sweep extension 7 completes the store coverage — triplecamel perfect, hayago excellent (dual inverted clocks + controls), simpledecredwidget inverse-tint minor. compat.md updated with all new rows. SWEEP ARC COMPLETE across 22 apps: 13 🟢 (correct/near-perfect), 5 🟡 (minor defects — inverse-tint family, ghost residuals, displaced-content), 4 🔴 (compose/game/launcher families — separate axes). The inverse-tint black-box family (applicationsinfo/simpledecredwidget) is now the most common minor defect: old-style apps whose icons paint as black boxes — likely drawable tint inversion or missing transparency in the old-holo theme lane. That is the cheapest remaining broad win. Next queue: inverse-tint investigation, rpn content displacement, then the banked KeePassDX residuals.
 cont.1491 (2026-12-12): inverse-tint family root cause anatomy — applicationsinfo treedbg: Toolbar bg=fff5f5f5 (light, correct) but child Buttons bg=ff222222 (dark) and TextView 'Loading' bg=ff222222 — THEME RESOLUTION INCONSISTENCY within one toolbar: the toolbar resolves the light theme surface while its children resolve dark holo-era button backgrounds. The black boxes are the dark button bgs on the light toolbar. This is a per-class theme/style resolution divergence: old-style apps use android:actionBarStyle/actionBarTheme references where children inherit a DIFFERENT context theme than the toolbar container. NEXT EXACT: census how the toolbar children's style resolution differs — the button bg likely comes through android:buttonStyle or the holo button default which is dark when the theme is holo-dark; the toolbar light bg comes from the app theme override. The correct behavior: holo-dark themes paint the actionbar dark too — so the bug may be INVERTED: the toolbar bg should be dark (the app probably IS holo-dark) and the light f5f5f5 is the wrong resolution! Verify what theme the app declares (grep manifest/theme census in the probe log) — if holo dark, the fix is the toolbar surface resolution, not the buttons. Banked for continuation — context boundary. All committed; 647+32 green.
