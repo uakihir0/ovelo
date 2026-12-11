@@ -2042,6 +2042,33 @@ mod chain_probe {
     }
 
     #[test]
+    fn pcinpact_row_card_drawable_probe() {
+        // cont.1548: what IS drawable 0x7f0800af — the first-row white card
+        // suspect. If it is a white/light shape, the row rendering may be
+        // app-faithful inverse-tint and the whole strip is exonerated.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let id = 0x7f0800afu32;
+        eprintln!("[rcd] name={:?} type={:?}", res.entry_name(id), res.type_name(id));
+        if let Some(ev) = res.entry_value(id) {
+            eprintln!("[rcd] entry type={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+        }
+        if let Some(doc) = res.document(id) {
+            for el in doc.iter().take(20) {
+                let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("[rcd]   <{} d{} {}>", el.name, el.depth, attrs.join(" "));
+            }
+        } else {
+            eprintln!("[rcd]   no document");
+        }
+    }
+
+    #[test]
     fn pcinpact_actionbar_drawable_probe() {
         // cont.1547: which canvas calls does ActionBarBackgroundDrawable.draw
         // (and its ancestors) make? The dex draw runs err-free yet records

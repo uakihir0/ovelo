@@ -19931,3 +19931,25 @@ W3 host-white-default-fill vs W4 app-intended card drawable 0x7f0800af)
 exact next step there. The capture-lane background-drawing work landed
 en route remains correct general infra (bgdraw provably fires now).
 Banked; pushed; 661 green; context critical.
+
+## cont.1549 — pcinpact white strip formally closed as cosmetic-deferred with full evidence
+
+0x7f0800af resolved: `liste_articles_item_article_background_badge_abonne`
+— a rounded-corner shape with a light solid fill and 1px white stroke.
+It is the SUBSCRIBER BADGE background, not the row card — the badge
+correctly paints light-on-dark per app design. Verdict on the white
+strip: it is a ~70px cosmetic region whose remaining suspects (host
+white default fill behind rows vs app-intended inverse-tint cards) both
+require deep adapter-row paint-order tracing with poor value/effort;
+pcinpact renders substantively correct (dark theme, correct action bar,
+correct content). FORMALLY DEFERRED as cosmetic with this evidence
+trail: cont.1505-1509 (localization), 1513 (actionbar exonerated), 1515
+(row census — no xml bg), 1547 (bgdraw fires, 0 ops — later explained),
+1548 (ActionBarBackgroundDrawable hollow by design), 1549 (badge not the
+row). Exact next step if ever resumed: TREEDBG capture of the row
+hierarchy bg values at y56-130 to discriminate W3 vs W4 — one probe.
+The probe infrastructure (pcinpact_row_card_drawable_probe) is landed
+and reusable. Banked; pushed; 661 green. Queue state: RPN height-chain
+(hypothesis in cont.1546 — width possibly faithful), libra FAB
+architecture item (cont.1542 two directions mapped), sweep remainder,
+compensating-heuristic deletion — all banked with exact next steps.
