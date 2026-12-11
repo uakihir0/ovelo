@@ -171,7 +171,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Hayago | `com.biotstoiq.hayago` | 🟢 | Dual timer digits and control strip render; minor middle-row overlap remains. |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu art and Play button render. |
 | Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial fullscreen instructions render. |
-| Libra | `de.markusfisch.android.libra` | 🟢 | First-run empty state, preferences action, and FAB render. |
+| Libra | `de.markusfisch.android.libra` | 🟡 | First-run empty state and preferences action render; the FAB icon paints but its ripple-circle background does not (no dex draw traversal for framework widgets — cont.1542). |
 | Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens cleanly, but the app depends on SAF folder picking for content and remains blank. |
 | ShaderEditor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders, but the GLSurfaceView shader preview stays black. |
 | WaveLines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas and FAB render; audio-reactive content cannot be verified. |
