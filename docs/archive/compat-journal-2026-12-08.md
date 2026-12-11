@@ -22459,3 +22459,35 @@ coroutines) never execute or never complete. tasks.org creation/editing is
 cosmetic-only until this leaf closes. This also re-frames the back-transition
 freeze: if the exit animation or lifecycle waits on the save coroutine
 completing, the frozen transition is DOWNSTREAM of the write leaf.
+
+## cont.935 — AnkiDroid wiring leaf: ground-truth source analysis sharpens to a two-line window (2026-12-11)
+
+Fetched the exact upstream source of the one fragment that completes its
+lifecycle. Key correction: the intro screen IS `SetupCollectionFragment`
+(`com.ichi2.anki.introduction`) — the census fragment and the visible screen
+are the same object, so `performAttach`/`onViewCreated` DO fire for the screen
+whose buttons are dead. The upstream `onViewCreated` (v2.25.3) is exactly:
+
+```kotlin
+super.onViewCreated(view, savedInstanceState)
+setupEdgeToEdge(view)   // ViewCompat.setOnApplyWindowInsetsListener(view) { ... }
+binding.getStarted.setOnClickListener { setResult(DeckPickerWithNewCollection) }
+binding.syncProfile.setOnClickListener { setResult(SyncFromExistingAccount) }
+```
+
+The buttons render and exist as dex objects (hit-test finds MaterialButton
+instances) yet no `setOnClickListener` ever reaches them. Therefore execution
+dies inside `onViewCreated` BEFORE the two wiring lines — a two-line window:
+either (a) `setupEdgeToEdge`'s `ViewCompat.setOnApplyWindowInsetsListener`
+throws/diverges in ovelo (androidx insets bridge surface), or (b)
+`FragmentIntroductionBinding.bind` (accessed through the vbpd lazy delegate)
+throws — most plausibly the generated binding's `ViewBindings.findChildViewById`
+returning null for `get_started`/`sync_profile` → NPE inside bind → kotlin
+lazy propagates → wiring lines never execute. The layout is flat
+(FrameLayout > ConstraintLayout > direct MaterialButton children) so recursion
+depth is not the issue; a findViewById failure would mean dex-tree/host
+hierarchy divergence. Distinguishing probe (post-gates): boot with
+`OVELO_METHDBG=setOnApplyWindowInsetsListener,FragmentIntroductionBinding,findChildViewById`
+plus `OVELO_TRACE_THROW` and read which side of the window execution dies on.
+If (a) — implement/bridge the insets listener surface; if (b) — findViewById
+recursion on the inflated fragment root is the leaf.
