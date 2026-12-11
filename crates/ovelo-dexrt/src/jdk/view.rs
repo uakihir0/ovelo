@@ -17043,6 +17043,9 @@ fn measure_child(
             let (now_w, now_h) = if horizontal { (nw, 0) } else { (0, nh) };
             let _ = (now_w, now_h);
             if nw != measured || horizontal {
+                if crate::dbg_flag("OVELO_WDIST") {
+                    eprintln!("[wdist] fillvp-correct child h{child} parent h{parent} pre={measured} post={nw}");
+                }
                 mark_layout_requested(vm, parent);
             }
             if crate::dbg_flag("OVELO_WDIST") {
@@ -18913,6 +18916,11 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
             eprintln!(
                 "[viewdbg] groupLayout parent h{this} child h{ch} meas={cw}x{chh} at {cl},{ct}"
             );
+        }
+        if crate::dbg_flag("OVELO_WDIST") && (cw != 0 || chh != 0) {
+            static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            eprintln!("[wdist] layoutseq#{n} parent h{this} child h{ch} read meas={cw}x{chh}");
         }
         if let Err(e) = vm.call_virtual(
             ch,

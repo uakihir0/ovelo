@@ -22013,3 +22013,20 @@ packed-switch multi-role listener pattern means several superficially
   groupLayout cw read site. This is a one-probe discrimination and the fix
   follows mechanically from whichever ordering appears.
 
+## cont.1616 — SMOKING GUN: correction applies, then measurement REVERTS before layout
+
+- Ordering probe: fillvp-correct fires (pre=40 post=360) BEFORE the layout
+  sequence, yet `layoutseq parent h26 child h30 read meas=40` — the layout
+  reads 40 despite the correction. Something overwrites P_MEAS_W back to the
+  pre-correction value between the correction and the layout. Prime suspect:
+  the measure-memo hit path — it rewrites P_MEAS_W/H from memoized values on
+  EVERY measure invocation, so any later measure of the child with the
+  original spec (a second sweep inside the HSV measure, a match_parent
+  re-measure, or the next pass before correction re-fires) clobbers the
+  correction. NEXT probe: print in the memo-hit writeback and in every
+  P_MEAS_W write for the child (gate: parent is HorizontalScrollView) —
+  identify the exact overwriting call site, then either (a) make the
+  correction update the memo entries for the child's spec keys, or (b)
+  guard the writeback so a fillvp-corrected measurement wins. This is now a
+  one-step discrimination with the mechanism essentially proven.
+
