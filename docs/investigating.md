@@ -22178,3 +22178,17 @@ Host-materialized dialogs are structurally unaffected (no dex content
   lane for the display TextView (white-on-white?) and whether the
   right-edge strip is the HSV scrollbar or a mispositioned background.
 
+## cont.1625 — display text invisibility narrowed (post-width-fix residual)
+
+- vis=1 uniform across ALL views including rendering keypad buttons — the
+  treedbg vis encoding is not Android INVISIBLE; dead end.
+- h44 TextView: text="\n0." present, frame right-aligned 22 wide, but
+  bg=Some(0xffeeeeee) LIGHT-GRAY — the wide dark display region is parent
+  h30's background (correct calculator look), and the light strip at the
+  capture's right edge IS h44's own eeeeee background painting. If the text
+  color is also light, the text is light-on-light invisible. NEXT: check
+  where the eeeeee bg seed comes from (framework default? app attr?) — on a
+  real device the display digits are light-on-dark, so either the bg seed
+  is spurious or the text color lane drops the light color. Compare the
+  text-color pseudo state of h44 vs a rendering keypad button.
+
