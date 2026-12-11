@@ -20992,3 +20992,17 @@ all reprobe clean (uncaught zero, dispatch done). wave265 ran while the
 disk was at zero free — probe-time write failures collapse renders to
 zero. Infrastructure artifact, not regression; waves after the
 CoreSimulator cleanup should read true again.
+
+## cont.1459 arity — ordering theory DEAD, equality-on-mutated-probe prime
+
+Decisive timeline evidence: all 45 registration puts COMPLETE before
+the first lookup (line 96 of the trace) — the table is fully populated
+when compilation starts. Registration ordering exonerated. What remains:
+the lookup key is the shared mutated prototype — get#1 hits, get#2 (ln)
+misses with the same instance. Either (a) the inserted ln key's content
+is not what it should be (compression-loop byte indexing in z2/r
+<clinit> building keys from byte-index into a names array — sign
+extension or truncation semantics), or (b) equals/hashCode misreads
+fields on one side of the comparison. Both are deterministic
+single-thread semantics — consistent with the quantum-disable probe
+still failing (cont.1442).
