@@ -22224,7 +22224,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         if let Some(c) = resolved {
                             ev.data_type = 0x1d;
                             ev.data = c;
-                            res_id = 0;
+                            // AOSP reports the resourceId of the resource
+                            // the value came from — for framework attrs
+                            // that is the framework color resource, which
+                            // material library code feeds straight into
+                            // getColorStateList. Zero here crashes every
+                            // NavigationView inflation (daedalus cont.).
+                            res_id = if matches!(ev.data_type, 0x1d) {
+                                crate::res::framework_attr_color_res(cur).unwrap_or(0)
+                            } else {
+                                0
+                            };
+                            if res_id == 0 {
+                                res_id = crate::res::framework_attr_color_res(attr).unwrap_or(0);
+                            }
                         }
                     }
                     if crate::dbg_flag("OVELO_COLDBG") {
@@ -22232,6 +22245,21 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             "[coldbg] resolveAttribute attr={attr:#x} final type={:#x} data={:#x} res_id={res_id:#x}",
                             ev.data_type, ev.data
                         );
+                    }
+                    // When a framework text-color attr resolved to a
+                    // direct color through the fallback chain (the
+                    // platform theme boundary is invisible to the app
+                    // arsc walk), AOSP still reports the resourceId of
+                    // the framework color resource the value came from.
+                    // Material's NavigationView/menu code feeds
+                    // value.resourceId straight into
+                    // AppCompatResources.getColorStateList — zero there
+                    // throws NotFoundException mid-inflation and kills
+                    // every drawer layout (daedalus, cont.1315).
+                    if res_id == 0 && (0x1c..=0x1f).contains(&ev.data_type) {
+                        if let Some(fw) = crate::res::framework_attr_color_res(attr) {
+                            res_id = fw;
+                        }
                     }
                     if let Some(tv) = args.get(2).copied() {
                         fill_typed_value_ev(vm, tv, &ev, res_id);

@@ -16841,3 +16841,36 @@ inflation) and inflation correctly falls back to a host-stub mint — so
 ctor-failure resilience works; the leaf is purely in the lookup path.
 Next step: trace which method `Le/i;->findViewById` resolves to and what
 tree it walks. Possibly catalog-wide for appcompat-delegate lookups.
+
+## cont.1315 — framework-attr resourceId leaf: material NavigationView drawer inflation (FIXED)
+
+org.itxtech.daedalus (and the material drawer family): NavigationView's
+constructor resolves `android.R.attr.textColorSecondary` via
+`Theme.resolveAttribute(..., resolveRefs=true)` and blindly feeds
+`value.resourceId` into `AppCompatResources.getColorStateList`. AOSP
+reports the framework color resource id there (the platform theme binds
+the attr to `@android:color/secondary_text_light`); our resolution
+dead-ended at the platform boundary — appcompat base themes do NOT bind
+the framework text colors, they inherit them from the platform theme,
+which no apk packages — and the fallback chain produced a direct color
+with resourceId 0. androidx then manually inflates resource 0 through
+`Resources.getXml` → NotFoundException → constructor dies → presenter
+field null → first `getHeaderView` NPEs in onCreate.
+
+Fix, three parts:
+1. `resolveAttribute` now reports the canonical framework color resource
+   id (`framework_attr_color_res`: textColorPrimary→primary_text_light,
+   textColorSecondary→secondary_text_light) when a framework text-color
+   attr resolves through the fallback chain with no resource of its own.
+2. `ApkResources::document` synthesizes minimal `<selector><item
+   android:color/></selector>` documents for `android.R.color` entries —
+   androidx `ResourcesCompat.inflateColorStateList` manually inflates
+   through `getXml` even on new API levels, so the document itself must
+   exist. The disabled-state item alphas are not part of the documented
+   contract; the single flat item carries the documented default color
+   exactly.
+3. (already present) `framework_color` serves the actual color values.
+
+Verified: daedalus onCreate uncaught 1→0, window renders (app bar +
+hamburger + content frame). Note the coldbg print sits before the repair
+so it still shows the pre-repair zero — the repair itself is effective.
