@@ -6616,8 +6616,11 @@ impl Vm {
                     .join("|")
             })
             .unwrap_or_else(|| nslots.to_string());
-        let key = (class_idx, name.to_string(), pat);
+        let key = (class_idx, name.to_string(), pat.clone());
         if let Some(hit) = self.named_chain_cache.borrow().get(&key) {
+            if std::env::var("OVELO_CHAINDBG").is_ok() && matches!(name, "hashCode" | "onViewAdded") {
+                eprintln!("[chaindbg] HIT ci={class_idx:#x} name={name} pat={pat}");
+            }
             return Ok(*hit);
         }
         let mut out = None;
@@ -6632,8 +6635,17 @@ impl Vm {
             let mut ci = class_idx;
             for _ in 0..64 {
                 let Some((cg, def)) = self.def_loc_of(ci) else {
-                    if cfg!(debug_assertions) || std::env::var("OVELO_OPSDBG").is_ok() {
-                        eprintln!("[chainwalk-dead] ci={ci:#x} name={name}");
+                    // The walk terminating at a framework boundary class
+                    // (androidx/android classes are host-implemented, never
+                    // dex-defined) is the EXPECTED end of every successful
+                    // chain — not a defect. Printing it in plain debug
+                    // builds drowned every boot log (366 of 394 lines in a
+                    // browser boot); gate on the explicit opt-in flag and
+                    // resolve the descriptor so real failures (a dex class
+                    // missing its def) stay diagnosable.
+                    if std::env::var("OVELO_OPSDBG").is_ok() {
+                        let desc = self.type_desc_of(ci).unwrap_or_else(|_| "?".into());
+                        eprintln!("[chainwalk-dead] ci={ci:#x} desc={desc} name={name}");
                     }
                     break;
                 };
@@ -6659,6 +6671,11 @@ impl Vm {
         }
         if let Ok(mut cache_guard) = self.named_chain_cache.try_borrow_mut() {
             cache_guard.insert(key, out);
+        } else if std::env::var("OVELO_CHAINDBG").is_ok() {
+            eprintln!("[chaindbg] insert-skipped (reentrant) ci={class_idx:#x} name={name}");
+        }
+        if std::env::var("OVELO_CHAINDBG").is_ok() && matches!(name, "hashCode" | "onViewAdded") {
+            eprintln!("[chaindbg] walk-ci={class_idx:#x} name={name} pat={pat} out={out:?}");
         }
         Ok(out)
     }
