@@ -665,7 +665,29 @@ impl Drawable for TextView {
             }
             MeasureSpec::Unspecified => None,
         };
-        self.view.desired = self.measure_text(cap.map(|c| c.max(0)));
+        let mut desired = self.measure_text(cap.map(|c| c.max(0)));
+        // AOSP measurecontract for compound drawables: the desired
+        // width is icon + drawable-padding + text, the height the
+        // larger of the two. Without it the host fallback measure
+        // sizes icon-and-label action items for the text alone, so
+        // drawing the icon at the left edge either overlaps the first
+        // glyph or pushes the text past the measured width (notes'
+        // action items — fixing the draw-side offset without this
+        // made labels wrap unreadably).
+        if let Some((iw, ih, _)) = &self.view.image {
+            if *iw > 0 && *ih > 0 {
+                let (iw, ih) = (*iw as i32, *ih as i32);
+                let icon_w = iw + 8;
+                if self.shown_text().is_empty() {
+                    desired.w = desired.w.max(iw);
+                    desired.h = desired.h.max(ih);
+                } else {
+                    desired.w += icon_w;
+                    desired.h = desired.h.max(ih);
+                }
+            }
+        }
+        self.view.desired = desired;
         self.view.measure(w, h)
     }
     fn layout(&mut self, left: i32, top: i32) {
@@ -784,11 +806,25 @@ impl Drawable for TextView {
         let single_line = self.single_line;
         let transformed = singleline_transformed(self.shown_text(), single_line);
         let shown = transformed.as_ref();
+        // AOSP compound-drawable contract: the text starts after the
+        // left compound icon plus the drawable padding. Safe now that
+        // the measure side accounts for the icon width too.
+        let icon_w = if !dex_drew && !shown.is_empty() {
+            match &self.view.image {
+                Some((iw, ih, _)) if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 => {
+                    let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
+                    (*iw as f32 * fit) as i32 + 8
+                }
+                _ => 0,
+            }
+        } else {
+            0
+        };
         let compound_w = if self.checked.is_some() && !shown.is_empty() {
             36
         } else {
             0
-        };
+        } + icon_w;
         let avail = (s.w - self.view.padding.0 - self.view.padding.2 - compound_w).max(0);
         let owned;
         let shown = if single_line && self.ellipsize != 0 {
