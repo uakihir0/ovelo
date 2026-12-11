@@ -17485,3 +17485,57 @@ cont.1407 (2026-12-11): orphan candidates in live census — kpfn303 treedbg: (a
 cont.1408 (2026-12-11): RESOLUTION of the dump-reachability question — h16822023 IS in the LIVE dex tree, deeply nested through FragmentContainerView → TemplateView → LinearLayout → CardView → FrameLayout → View — NOT an orphan at all. The defect is FRAME PROPAGATION: live visible nodes with frame=None — they never receive a dex layout frame, and materialize inserts them as bare host-measured SharedViews (by design) which then paint at degenerate positions/sizes. THE QUESTION FOR NEXT WINDOW: why does the dex layout pass not assign frames to these nodes — candidates: (a) nodes inflated after the final layout pass (re-inflation timing — the frame lane cont.1336 position-freeze family); (b) the layout pass skips sub-trees whose measure never completes (ConstraintLayout/TemplateView measure degeneracy — links to the URI vertical-wrap/CL-solver item!); (c) vis=1 nodes inside a parent that reports zero-size — layout assigns no frame because parent height collapses. Note h16822017 sibling also frameless, and their parent chain includes CardView — measure lanes for CardView are host-side. Decisive cheap step: OVELO_POSDBG probe and census which pass assigns frames to h16822023's ancestors vs the node itself — the posdbg prints frame assignments per pass. This frame-propagation lane likely explains MULTIPLE visible artifacts at once (mispositioned/mis-sized elements across the entry detail). All banked, pushed, 646+31 green.
 
 cont.1409 (2026-12-11): posdbg covers only TEXT draw positions — useless for the frame lane. NEXT WINDOW probe recipe: OVELO_FRAMEDBG has an env-filtered class filter — use OVELO_FRAMEDBG=View or CardView + TREEDBG in one probe, then correlate: for a frameless-in-final-census node, trace whether frame_set ever fired for its handle across all passes. If frame_set never fires → layout pass never reaches the node (measure degeneracy upstream); if it fires but the final census still shows None → a later pass RESETS or the frame goes to a different generation instance. That single correlation decides the whole frame-propagation lane. All else banked, pushed, green. SESSION STATE NOTE: this window landed — (1) overflow ⋮ glyph paints (kicker item 3 DONE, evidence kpfn299); (2) ctor src emulation unlock (class_of fix); (3) framework style+drawable chain with AOSP-verified values; (4) colorfilter attr/framework-color dereference fixes verified in census; (5) colorContainer resolution machinery proven healthy offline; (6) orphan analysis refined to frame-propagation lane. Remaining queue: frame propagation (framedbg correlation), key glyph black (0x7f040103 passthrough + zero-filter census), zero-value colorfilter attrs census, presenter removeView lane, menuview width measure, title duplication, URI wrap/CL-solver, OTP ring, copy-icon tint, toolbar/bottom-bar tints, obsolete flag cleanup.
+||||||| 6f096f4d
+
+## cont.5493 — nav-arrow: capture-time poisoning confirmed, measure-collapse is the root
+
+### Decisive evidence
+stretchreplay probe (replay arm): `op x=0 y=0 w=360 h=56 src=24x24
+affine_sc=1` — the op ITSELF carries the full-toolbar dst, no matrix
+involved. The distortion is baked at capture time.
+
+### Mechanism deduction
+The op matches the lightweight drawable-fill signature (gfx.rs:5860:
+x=(w-dw)/2=0, dw=full content width when scale_type==FIT_XY or the
+host-backed drawable reports intrinsic -1 — which host BitmapDrawables
+always do since they don't override getIntrinsicWidth in dex). For the
+op to be 360 wide the NAV BUTTON ITSELF measured 360x56 at capture
+time — yet the final layout renders the rest of the toolbar correctly,
+so the capture ran during a TRANSIENT bad measure pass and the poisoned
+ops cache forever (invalidation never re-fires for the corrected
+state). This is the capture-staleness mechanism unified with the
+measure-collapse family: the fix layer is EITHER (a) don't capture
+while a measure pass is in-flight / mid-state, OR (b) invalidate
+captures when measure results change, OR (c) fix the nav button
+measure itself. Probe note: the capture-funnel probe in lib.rs
+guest_draw_ops_raw never fires because the toolbar group's ops go
+through the THIRD compose branch — vm.guest_draw_ops (non-raw) — its
+wrapper lacks the probe; coverage gap documented for the next probe.
+
+### cheap decisive next step
+Move the stretchcap probe into guest_draw_ops_impl itself (covers both
+raw and non-raw) and log the view handle — confirms the owner is the
+nav button and its measured width at capture time.
+
+## cont.5493b — synthesize path eliminated as stretch source
+
+The ImageView lightweight synthesize path (gfx.rs:5861) is center-fit
+NEVER-UPSCALE (fit.min(1.0)) — a 24x24 bitmap can never become 360 wide
+there. The stretch op therefore comes from the dex-executing
+drawable_draw canvas recording (gfx.rs:5889+) where the drawable bounds
+are written before draw — OR from a dex BitmapDrawable.draw execution
+recording real bounds. The bounds-writing code at gfx.rs:5895-5960 mints
+an empty Rect when P_BOUNDS is absent and then fit-computes dw/dh from
+the scale type — for scale_type==FIT_XY(1) or intrinsic<=0 it uses the
+FULL content rect (cw, ch) — with host-backed drawables reporting
+intrinsic -1 ALWAYS (they don't override getIntrinsicWidth in dex),
+this branch is the default — THE fill behavior is structural, not
+measure-dependent! The correct fix is becoming clear: host-backed bitmap
+drawables should answer intrinsic dimensions from their bitmap pixels,
+making the fit branch compute proper aspect-preserving sizes instead of
+filling. AND the capture view dims w/h are the view's measured size —
+for the nav button that should be small even when filled — so the
+360-wide fill ALSO needs the button mis-measured; both defects compound.
+Intrinsic-from-bitmap is correct regardless and likely turns the
+artifact into a small centered icon even when the view over-measures.
+
