@@ -20288,6 +20288,25 @@ the window surface itself (macOS layer) — entirely outside the paint
 logic. Probe (2) is one print + one build + one run and bisects the
 entire remaining space. Banked; 664 green; pushed.
 
+## cont.1443 studip regression-suspect verdict — cold-boot flake, not regression
+
+wave260 flagged org.studip.unofficial_app 249 -> 0. Re-probe verdict:
+uncaught zero, lifecycle completes, dispatch reached — the zero was a
+transient cold-boot/timing artifact (documented flaky-boot family), not
+a code regression. No action.
+
+## cont.1444 leaf batch — getNumericValue / LoaderManager.getLoader
+
+- Character.getNumericValue: latin-exact (0-9/a-z/A-Z 0-35), conservative
+  -1 outside — same bar as the neighboring arms; ru.henridellal.dialer
+  verified: stubs zero, uncaught zero, dispatch.
+- LoaderManager.getLoader: id-indexed — init/restart record into the
+  manager's id-map (one loader per id, AOSP contract), getLoader reads it.
+  dialer verified end-to-end.
+- Pseudo-key collision lesson (memory-saved): u32::MAX-n keys collide
+  silently across jdk modules — MAX-1033 was already taken by view.rs.
+  Allocated MAX-5222 for P_LOADER_MAP after a full-module grep.
+
 ## cont.1560 — DECISIVE: the teal write reaches the surface — defect is z-order or presentation
 
 Instrumented canvas primitives directly: `TEAL rect paint

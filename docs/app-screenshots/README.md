@@ -724,3 +724,6 @@ bisected instead of rediscovered.
 | `io.github.dorumrr.de1984` | 2026-12-11 | `e46306b55` | dense 4792 colors (assets/io.github.dorumrr.de1984-wave259-e46306b55.png) |
 | `com.redblaster.hsl.main` | 2026-12-11 | `e46306b55` | dense 1333 colors (assets/com.redblaster.hsl.main-wave259-e46306b55.png) |
 | `com.jellodog.chat` | 2026-12-11 | `e46306b55` | dense 1328 colors (assets/com.jellodog.chat-wave259-e46306b55.png) |
+| `org.fossify.gallery` | 2026-12-11 | `da72935cc` | dense 2747 colors (assets/org.fossify.gallery-wave260-da72935cc.png) |
+| `org.asafonov.weather` | 2026-12-11 | `da72935cc` | dense 993 colors (assets/org.asafonov.weather-wave260-da72935cc.png) |
+| `groomiac.voicemailplayer` | 2026-12-11 | `da72935cc` | dense 924 colors (assets/groomiac.voicemailplayer-wave260-da72935cc.png) |
