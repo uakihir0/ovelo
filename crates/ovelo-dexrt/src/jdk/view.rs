@@ -18004,6 +18004,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             });
             total_weight += weight;
         }
+        if crate::dbg_flag("OVELO_WDIST") {
+            eprintln!("[wdist] lane h{this} {} total_weight={total_weight} shares={} linear_v={linear_v}", class_of(vm, V::Ref(this)), shares.len());
+        }
         if total_weight > 0.0 {
             let base_total = axis_total - weighted_total;
             let distributable = (axis_size - axis_pad - base_total).max(0);

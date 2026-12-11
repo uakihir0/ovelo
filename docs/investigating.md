@@ -21839,3 +21839,25 @@ coroutine execution of saveEvent. events.db still empty.
 - stall note: mcdbg+accept deterministically truncates — avoid mcdbg for
   this app; use WDIST.
 
+## cont.1609 — BREAKTHROUGH CORRECTION: weight distribution was never broken
+
+- HANDLE-INSTABILITY TRAP (AGENTS.md warned): h57 was the root LinearLayout's
+  handle in the treedbg run only — wdist runs give it different handles, so
+  "weightdist h57 never prints" was a grep artifact. CORRECTED EVIDENCE:
+  `weightdist h15 axis_total=244 axis_size=724 base_total=244 distributable=480
+  total_weight=1` — the root LL IS h15 in the wdist run and the distribution
+  computes PERFECTLY: keypad consumes 244, the weighted display gets a 480px
+  share. The measure/weight lane is exonerated entirely.
+- CONSEQUENCE: the remaining keypad/display overlap is NOT a measure or
+  distribution problem. Re-focus on: (a) the LAYOUT positions — verify with
+  handle-agnostic prints (the older `groupLayout parent h57` prints at 0,0
+  need re-interpretation: within a single run h57 WAS the parent there, and
+  positions 0,0 for both children were real — but those logs predate the
+  distribution working; RE-PROBE now), (b) the host publish/abs_origin lane.
+  NEXT probe: VIEWDBG fresh run, extract the final-pass positions by CLASS
+  (CalculatorKeyLayout is unique and handle-stable by class name) — if dex
+  positions are correct (keypad y244+ or y480+), the defect is purely in the
+  host rendering lane.
+- probe hygiene: OVELO_WDIST exists now; memo hypothesis falsified via
+  OVELO_NO_MEAS_MEMO (no behavioral change).
+
