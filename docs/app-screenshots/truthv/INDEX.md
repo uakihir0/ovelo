@@ -140,3 +140,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - app.subster wave205: diff=0.170 ref_cov=0.165 cap_cov=0.320
 - com.anysoftkeyboard.theme.ics wave206: diff=0.429 ref_cov=0.604 cap_cov=0.498
 - de.HS_Aalen.don wave206: diff=0.244 ref_cov=0.291 cap_cov=0.433
+- app.vger.voyager wave208: diff=0.527 ref_cov=0.693 cap_cov=0.519
