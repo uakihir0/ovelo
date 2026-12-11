@@ -2019,23 +2019,55 @@ pub(crate) fn view_content_image(
                 // view's only drawable member IS the icon (cont.1350:
                 // name-keyed reads came back null while methdbg proved
                 // setIcon ran with a real drawable).
-                let refs: Vec<V> = match vm.heap.get(h) {
-                    Some(Obj::Instance { fields, .. }) => fields.values().copied().collect(),
-                    _ => return None,
+                // Scan instance fields exhaustively: every ref and int is
+                // a content candidate (image_pixels answers None cheaply
+                // for non-content), plus one level of dereference — the
+                // item view's mItemData is the MenuItemImpl whose own
+                // fields carry mIconResId / mIconDrawable (cont.1351: the
+                // direct drawable field is a contentless placeholder while
+                // the resid only ever lives on the menu item).
+                let fields_of = |fh: u32| -> Vec<V> {
+                    match vm.heap.get(fh) {
+                        Some(Obj::Instance { fields, .. }) => fields.values().copied().collect(),
+                        _ => Vec::new(),
+                    }
                 };
-                let v = refs.into_iter().find(|f| {
-                    matches!(f, V::Ref(fh) if *fh != 0
-                        && vm.extends_named(&class_of(vm, V::Ref(*fh)), "Drawable"))
-                })?;
-                if crate::dbg_flag("OVELO_IMGDBG2") {
-                    if let V::Ref(vh) = v {
-                        eprintln!("[micon] h{h} fieldscan hit h{vh} cls={} resid={:?} slot={:?}",
-                            class_of(vm, V::Ref(vh)),
-                            pseudo_get(vm, vh, crate::jdk::P_DRAWABLE_RESID).map(|x| format!("{x:?}")),
-                            pseudo_get(vm, vh, P_BITMAP_SLOT).map(|x| format!("{x:?}")));
+                let direct = fields_of(h);
+                let mut candidates: Vec<V> = direct.clone();
+                for f in &direct {
+                    if let V::Ref(fh) = f {
+                        if *fh != 0 && matches!(vm.heap.get(*fh), Some(Obj::Instance { .. })) {
+                            candidates.extend(fields_of(*fh));
+                        }
                     }
                 }
-                image_pixels(vm, v)
+                // Resource-id ints first: mIconResId on the MenuItemImpl
+                // is the precise binding, while refs include self/back
+                // references whose graph scans pick up stray bitmaps
+                // (cont.1352: scan hit via the item view's own handle —
+                // self-scan false positive pre-empting the resid).
+                let is_resid = |c: &V| matches!(c, V::I32(i) if (0x7f00_0000..=0x7fff_ffff).contains(i));
+                let not_self = |c: &V| !matches!(c, V::Ref(fh) if *fh == h);
+                let tryhit = |iter: Box<dyn Iterator<Item = &V> + '_>| {
+                    iter.filter_map(|c| {
+                        let px = image_pixels(vm, *c);
+                        if px.is_some() && crate::dbg_flag("OVELO_IMGDBG2") {
+                            eprintln!("[micon] h{h} scan hit via {c:?}");
+                        }
+                        px
+                    })
+                    .next()
+                };
+                let hit = tryhit(Box::new(candidates.iter().filter(|c| is_resid(c) && not_self(c))))
+                    .or_else(|| {
+                        tryhit(Box::new(candidates.iter().filter(|c| {
+                            !is_resid(c) && not_self(c)
+                        })))
+                    });
+                if hit.is_none() && crate::dbg_flag("OVELO_IMGDBG2") {
+                    eprintln!("[micon] h{h} scan miss fields={}", candidates.len());
+                }
+                return hit;
             })
             .or_else(|| attr_find(vm, h, "icon").and_then(|v| image_pixels(vm, v)))
     })
@@ -28046,6 +28078,60 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 }))
             })) as HostCall,
         );
+    }
+    // VectorDrawableCompat.inflate: when dex-side inflation happens at
+    // all (menu icons bind through TintTypedArray/appcompat paths that
+    // never touch create()/getDrawable — cont.1350/1351: ActionMenuItemView
+    // icons arrive as contentless dex VectorDrawableCompat instances and
+    // the owner-drawn suppression then blanks them), stamp the rasterized
+    // content onto the inflating instance directly. The parser carries
+    // the source res id (stamped in xml::parser_or_throw), so the host
+    // raster lane can produce the same bitmap the resource would have.
+    for cls in [
+        "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
+        "Landroid/support/graphics/drawable/VectorDrawableCompat;",
+    ] {
+        for sig in [
+            "(Landroid/content/res/Resources;Lorg/xmlpull/v1/XmlPullParser;Landroid/util/AttributeSet;Landroid/content/res/Resources$Theme;)V",
+            "(Landroid/content/res/Resources;Lorg/xmlpull/v1/XmlPullParser;Landroid/util/AttributeSet;)V",
+        ] {
+            let _ = vm.register_host(
+                cls,
+                "inflate",
+                sig,
+                Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                    let this = a.first().copied().unwrap_or(V::Ref(0));
+                    let parser = a.get(2).copied().unwrap_or(V::Ref(0));
+                    let resid = match parser {
+                        V::Ref(ph) if ph != 0 => {
+                            pseudo_get(vm, ph, crate::jdk::P_DRAWABLE_RESID).map(i64v).unwrap_or(0)
+                        }
+                        _ => 0,
+                    };
+                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                        eprintln!("[vecinflate] this={this:?} parser h{parser:?} resid={resid:#x}");
+                    }
+                    if let (V::Ref(th), true) = (this, resid > 0) {
+                        // Rasterize through the same lane create() uses and
+                        // copy the content pseudos onto the dex instance —
+                        // the dex body then runs normally (it may overwrite
+                        // state; the bitmap slot is what painting reads).
+                        let pkg = pseudo_get(vm, th, P_CONTEXT).and_then(|v| match v {
+                            V::Ref(cx) if cx != 0 => super::android::context_package(vm, cx),
+                            _ => None,
+                        });
+                        let d = super::vector::drawable_for_res_pkg(vm, resid as u32, pkg.as_deref());
+                        if let V::Ref(dh) = d {
+                            if let Some(bmp) = pseudo_get(vm, dh, P_BITMAP_SLOT) {
+                                pseudo_set(vm, th, P_BITMAP_SLOT, bmp);
+                            }
+                            pseudo_set(vm, th, crate::jdk::P_DRAWABLE_RESID, V::I32(resid as i32));
+                        }
+                    }
+                    Ok(None)
+                })) as HostCall,
+            );
+        }
     }
     // AppCompatDrawableManager.getDrawable is androidx's other vector
     // inflation entry — toolbar/menu widget factories resolve icons
