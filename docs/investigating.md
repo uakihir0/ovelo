@@ -18694,3 +18694,13 @@ lane fails to resolve; (3) the white is NOT the window showing through
 (proven: rows paint white opaque). FIX DIRECTION depending on (1): if
 host-materialized, the row bg resolution must run the same resolve_ta_id
 chain as xml-inflated views. Banked at context-critical; 653 green; pushed.
+
+## cont.1417 DroidOSFOSSKeyboardTrackpad regression suspect — state-dependent
+
+1030 -> 296 colors reproduces, but the fresh capture shows the
+Setup-Required permission screen rendering accurately (title,
+description card, four pill buttons with correct labels in the dark
+theme). The historical best capture was a post-setup state; the
+permission screen is the honest fresh-boot state. Not a regression.
+Residual fidelity note: two buttons render white-on-light-grey text
+(disabled/enabled contrast chain, widget rendering lane).
