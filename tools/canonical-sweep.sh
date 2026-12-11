@@ -44,8 +44,25 @@ check() {
     # under load — instead of trusting the fixed delay, capture pairs 3s
     # apart until two consecutive frames are byte-identical (the boot
     # animation/recomposition has settled), then compare to canonical.
+    # Dimension gate (cont.1541): under load the pair can stabilize while
+    # the window is still at its intermediate boot geometry — a
+    # byte-identical pair at the wrong size reads as a deterministic
+    # canonical mismatch, not the timing artifact it is. Require the
+    # capture dimensions to match the canonical reference before
+    # accepting stability; the retry loop gives the resize time to land.
+    refimg=""
+    case "$pkg" in
+        com.fsck.k9)    refimg=docs/captures/k9-canonical.png ;;
+        org.fossify.notes) refimg=docs/captures/fossify-notes-canonical.png ;;
+        org.secuso.privacyfriendlysudoku) refimg=docs/captures/secuso-sudoku-canonical.png ;;
+        com.simplemobiletools.calculator) refimg=docs/captures/smt-calculator-canonical.png ;;
+    esac
+    refdims=""
+    if [ -n "$refimg" ] && [ -f "$refimg" ]; then
+        refdims=$(python3 -c "from PIL import Image; print('%sx%s' % Image.open('$refimg').size)" 2>/dev/null)
+    fi
     stable=""
-    for i in 1 2 3 4 5; do
+    for i in 1 2 3 4 5 6 7 8; do
         rm -f /tmp/ovelo-sweep-a.png
         WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
         [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep-a.png 2>/dev/null
@@ -55,6 +72,13 @@ check() {
         [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep.png 2>/dev/null
         if [ -f /tmp/ovelo-sweep-a.png ] && [ -f /tmp/ovelo-sweep.png ]; then
             if [ "$(md5 -q /tmp/ovelo-sweep-a.png)" = "$(md5 -q /tmp/ovelo-sweep.png)" ]; then
+                if [ -n "$refdims" ]; then
+                    capdims=$(python3 -c "from PIL import Image; print('%sx%s' % Image.open('/tmp/ovelo-sweep.png').size)" 2>/dev/null)
+                    if [ "$capdims" != "$refdims" ]; then
+                        echo "  $pkg: stable pair at intermediate geometry $capdims (want $refdims) — resize not landed, retrying"
+                        continue
+                    fi
+                fi
                 stable=1; break
             fi
         fi
