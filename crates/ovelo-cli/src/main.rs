@@ -1560,6 +1560,21 @@ fn drain_pending_activity(
         if std::env::var_os("OVELO_THEMEDBG").is_some() {
             eprintln!("[themedbg] {qualified} -> theme {:#x} (explicit={:?} app={:?})", vm.theme_id, manifest.activity_themes.get(&qualified), manifest.theme);
         }
+        // AOSP ordering: the outgoing activity is paused BEFORE the new
+        // one is created, and stopped+saved after the new one resumes.
+        // Without this the covered activity never leaves Resumed — its
+        // fragments never cascade performPause/performStop, and app
+        // state machines (menu invalidation, db saves) never fire.
+        // (cont.1438 — KeePassDX navigates by activity switch.)
+        let outgoing = if *this != 0 && !vm.is_finishing(*this) {
+            Some(*this)
+        } else {
+            None
+        };
+        if let Some(old) = outgoing {
+            let pause = ["onPause".to_string()];
+            run_activity_cbs(vm, old, &pause);
+        }
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));
@@ -1595,6 +1610,21 @@ fn drain_pending_activity(
                 }
                 *this = h2;
                 run_activity_cbs(vm, *this, callbacks);
+                // Covered activity completes the transition after the new
+                // one resumes (AOSP order): onStop then onSaveInstanceState.
+                if let Some(old) = outgoing {
+                    if old != *this && !vm.is_finishing(old) {
+                        let stop = [
+                            "onStop".to_string(),
+                            "onSaveInstanceState".to_string(),
+                        ];
+                        run_activity_cbs(vm, old, &stop);
+                        // Restore the foreground scoping the stop pass
+                        // clobbered — content lookups must stay on the
+                        // resumed activity.
+                        vm.set_activity(*this);
+                    }
+                }
             }
             Err(e) => {
                 // Package installers (F-Droid) launch activities belonging to
@@ -1660,6 +1690,14 @@ fn drain_pending_activity(
                 }
                 vm.theme_id = prev_theme;
                 vm.theme_layers = prev_layers;
+                // Launch failed after the pause already fired — AOSP never
+                // pauses when resolution fails, so restore the foreground.
+                if let Some(old) = outgoing {
+                    if !vm.is_finishing(old) {
+                        let resume = ["onResume".to_string()];
+                        run_activity_cbs(vm, old, &resume);
+                    }
+                }
                 break;
             }
         }
