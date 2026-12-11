@@ -609,3 +609,6 @@ bisected instead of rediscovered.
 | `xyz.blorpblorp.app` | 2026-12-10 | `c455c1f71` | dense 27467 colors (assets/xyz.blorpblorp.app-wave223-c455c1f71.png) |
 | `com.bookstash.app` | 2026-12-10 | `c455c1f71` | dense 1508 colors (assets/com.bookstash.app-wave223-c455c1f71.png) |
 | `com.rabbitcompany.passky` | 2026-12-10 | `c455c1f71` | dense 1461 colors (assets/com.rabbitcompany.passky-wave223-c455c1f71.png) |
+| `org.ligi.materialteatimer` | 2026-12-10 | `f464b1d7d` | dense 34788 colors (assets/org.ligi.materialteatimer-wave224-f464b1d7d.png) |
+| `eu.siacs.conversations` | 2026-12-10 | `f464b1d7d` | dense 1784 colors (assets/eu.siacs.conversations-wave224-f464b1d7d.png) |
+| `barilyuk.batterytemperature` | 2026-12-10 | `f464b1d7d` | dense 749 colors (assets/barilyuk.batterytemperature-wave224-f464b1d7d.png) |
