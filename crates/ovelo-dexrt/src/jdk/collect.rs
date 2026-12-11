@@ -560,6 +560,17 @@ pub(crate) fn call(
     } else if class.starts_with("Ljava/util/Optional") {
         optional_call(vm, class, name, args)
     } else if class == "Ljava/security/SecureRandom;" {
+        if name == "generateSeed" {
+            // Self-seeding entropy read straight from the OS source — same
+            // contract as nextBytes but allocating the array itself.
+            let n = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize;
+            use std::io::Read;
+            let mut raw = vec![0u8; n];
+            let _ = std::fs::File::open("/dev/urandom")
+                .and_then(|mut f| f.read_exact(&mut raw));
+            let bytes: Vec<V> = raw.iter().map(|b| V::I32(*b as i32)).collect();
+            return Ok(Some(Some(arr(vm, "B", bytes))));
+        }
         if name == "getInstance" || name == "getInstanceStrong" {
             // The algorithm argument ("SHA1PRNG", "NativePRNGNonBlocking"
             // …) selects a provider upstream; here every secure-random
