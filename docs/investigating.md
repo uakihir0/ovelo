@@ -22565,3 +22565,23 @@ color; uncontested minor visual defect, not yet investigated.
   hereby CLOSED; remaining rpn cosmetic: none known — keypad renders,
   display renders, dialog renders/dismisses.
 
+||||||| a532d688f
+## cont.1638 — anki census: intro renders production-quality but GET STARTED is inert — fragment-result/permission hypotheses
+
+First large-app census target (com.ichi2.anki). Boot chain works:
+DeckPicker starts, first-run detection launches IntroductionActivity,
+intro screen renders production-quality (headline typography, Material
+buttons correct; minor body-text bottom clipping). tapview resolves
+GET STARTED correctly (MaterialButton frame exact) and a0/a1 dispatch
+— but the screen never advances and no crash surfaces. Anki's flow:
+the button lives in SetupCollectionFragment and reports back through
+the androidx Fragment Result API (setFragmentResultListener), after
+which collection setup requires the storage-permission flow. Neither
+mechanism has census coverage: prime suspects are (a) fragment result
+delivery through the dex FragmentManager machinery, (b) the
+permission-request chain stalling, (c) the click listener never wired
+because fragment lifecycle capping leaves the fragment below RESUMED.
+MTRACE negative evidence unreliable (block-buffering + obfuscation);
+needs a fragment-lifecycle-state probe first, then a result-delivery
+trace. Multi-session scope — anki exercises vast surface (coroutines,
+collection storage backend, rust core bindings).
