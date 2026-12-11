@@ -18718,7 +18718,6 @@ platform-frame fallback / 250,250,250 / 255,255,255 default fills); (3)
 pixel-verify whether rows beyond row[0] are dark or white — if ALL rows
 white, uniform lane; if only row[0], header-variant. Banked; 653 green;
 pushed; context critical.
-||||||| 6271e2e66
 
 ## cont.1417 DroidOSFOSSKeyboardTrackpad regression suspect — state-dependent
 
@@ -18763,7 +18762,6 @@ NEXT EXACT STEP: run pcinpact with TREEDBG and grep late frames for the row
 subtree (RelativeLayout rows under h1013 — they may appear in later dumps
 once the adapter populates) and read the row root/children bg values — this
 single probe distinguishes W6/W7 decisively. Banked; 653 green; pushed.
-||||||| 5d6221da5
 
 ## cont.1419 TaskStackBuilder chain
 
@@ -18849,3 +18847,19 @@ default cap is now 100M (env-override unchanged). Worker suspensions
 still reset the counter; a truly wedged main thread is a dead app with
 or without the cap, so the liveness cost is bounded while every
 joda-carrying app converts from dead-on-boot to slow-boot.
+
+## cont.1521 — emptyView lane inert for pcinpact; white band still unrooted
+
+activity_liste_articles layout census: SwipeRefreshLayout > LinearLayout >
+(sync-bar TextView style=?attr/2130969963, ListView style=?attr/2130969968)
+— NO emptyView exists in the layout, so update_adapter_empty_state
+(view.rs:5423) is inert. The white band y76-146 sits INSIDE the ListView
+frame (window y76-780) — the list bg paints dark from y146 down but not in
+the top strip. Remaining candidates exhausted cheap static analysis;
+the decisive next probe is a BGDBG/DRAWDBG trace of what paints in that
+band during host compositing — likely the CircleImageView refresh spinner
+backdrop or a host fallback rect. LOWER PRIORITY REASSESSMENT: this is a
+70px white strip in one app's empty state — cosmetic-minor compared with
+the determinism epoch lane and the nav-slot race which affect ALL apps.
+RECOMMENDATION: deprioritize in favor of kicker items (3)/(4). Banked;
+653 green; pushed; context critical.
