@@ -53,9 +53,13 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **Compose is partial.** Several Compose apps render real screens, but
   recomposition timing, transitions, measure reentrancy, and coroutine-driven
   state progression still produce app-specific stalls.
-- **Coroutine/resumption defects remain a cross-app risk.** Tasks.org, K-9,
-  and other Compose apps still have suspension/state-progression leaves even
-  though several individual scheduler and dispatch root causes have been fixed.
+- **The kotlinx coroutine machinery itself is exonerated** — scheduler,
+  dispatch, and resume semantics all verified live; every stall root-caused
+  so far was a host-defect cascade (socket semantics, type versioning,
+  identity gaps). K-9's full autodiscovery arc completes end-to-end. The
+  remaining tasks.org detail-navigation leaf is bounded downstream of
+  `setTask` in this version's compose effect/scaffold consumption — under
+  active investigation with the mechanism fully decoded (cont.913/914).
 - **KeePassDX entry fields populate and render end-to-end.** Username and
   password values draw in the entry screen (kp759 evidence): the final leaf
   was `View.findViewWithTag`, which had no host implementation at all —
