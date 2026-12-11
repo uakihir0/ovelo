@@ -23717,6 +23717,12 @@ pub(crate) fn attach_at(
             }
         }
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
+        // AOSP ViewGroup.addView ends in requestLayout: without the flag
+        // the layout pass gate skips the parent forever once it has been
+        // laid out — children attached after the first pass (RPN's
+        // programmatic copyright scroller) never get positions and every
+        // sibling stays at its zero frame.
+        mark_layout_requested(vm, parent);
         if is_view_animator(vm, parent) {
             view_animator_sync(vm, parent);
         }

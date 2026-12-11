@@ -21247,3 +21247,20 @@ green; pushed; context exhausted.
   clamping); (2) probe h72's measure of h86 with mcdbg to see the exact spec
   modes in the nested weight chain.
 
+## cont.1587 — attach→requestLayout landed; h39 never enters h57's dex layout
+
+- FIX LANDED: attach_at now calls mark_layout_requested(parent) — AOSP
+  ViewGroup.addView ends in requestLayout; without it containers laid out once
+  never re-ran layout for later-attached children. Effect measured: layout
+  passes per session 4 → 30.
+- REMAINING ANOMALY: h57 (root LL) layout passes only ever iterate h61+h95 —
+  the programmatic copyright scroller h39 NEVER appears in h57's groupLayout
+  child iteration even though treedbg's final state shows it as h57's child.
+  Hypothesis: h39 reaches the host tree through a bridge/host lane that skips
+  dex-side children_arr bookkeeping (or attaches after the last pass). Verify:
+  grep attach prints for the copyright chain in a VIEWDBG run and check whether
+  the dex-side children_arr of h57 ever contains it.
+- ALSO still open: h61 measures 360x0 in every pass (weight starvation, the
+  over-consuming h39 sibling) AND the nested weight chain h72/h86 never resolves
+  (meas=40x0 — width 40 is the rescued display width but height stays 0).
+
