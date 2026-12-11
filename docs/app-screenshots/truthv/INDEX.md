@@ -167,3 +167,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.digitalvalut.logos wave228: diff=0.370 ref_cov=0.384 cap_cov=0.527
 - v4lpt.vpt.f012.ryp wave228: diff=0.243 ref_cov=0.423 cap_cov=0.658
 - dk.rpix.noter wave229: diff=0.593 ref_cov=0.124 cap_cov=0.304
+- ch.joshuah.bibleverseapp wave230: diff=0.437 ref_cov=0.250 cap_cov=0.264
+- com.atr.hiit wave230: diff=0.653 ref_cov=0.077 cap_cov=0.327
+- ua.com.radiokot.lnaddr2invoice wave230: diff=0.352 ref_cov=0.496 cap_cov=0.519
