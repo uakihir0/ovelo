@@ -24490,13 +24490,16 @@ fn graphics_call(
                             continue;
                         }
                         let lcls = crate::jdk::class_of(vm, layer);
-                        let _ = crate::jdk::call(
+                        let r = crate::jdk::call(
                             vm,
                             &lcls,
                             "draw",
                             "(Landroid/graphics/Canvas;)V",
                             &[layer, canvas],
                         );
+                        if crate::dbg_flag("OVELO_DRAWDBG") {
+                            eprintln!("[drawdbg] layerfwd h{dh} -> {lcls} err={}", r.is_err());
+                        }
                     }
                 }
             }

@@ -20025,3 +20025,27 @@ ctor-chain attr resolution for the shape's fill references misses
 (obfuscation-proof resource chain SHOULD cover this via the new selector
 lane — unverified end-to-end). Both are one-probe-apart verifications.
 Banked; 664 green; pushed; context critical.
+
+## cont.1552 — xml-inflated ripple layers are hollow placeholders (structural gap found)
+
+record_layer_items (vector.rs) creates ripple/layer-list children as bare
+Empty Drawable host objects carrying only their id pseudo — no inflation
+of the item drawables at all. Two consequences: (1) even when forwarding
+fires for XML ripples, the content layer is hollow and paints nothing —
+the layer-forwarding lane needs record_layer_items to actually inflate
+item drawables (drawable element refs / inline shapes/colors) to be
+useful — clear general work item; (2) for the libra FAB specifically the
+ripple is built programmatically by material dex code (ctor arm — proper
+content), so this is NOT the FAB blocker. FAB residual: layerfwd print
+NEVER fires — the host Drawable.draw arm never executes for the FAB's
+ripple at all, meaning the view.rs onDraw-arm bg invocation either never
+runs (the hdv onDraw Ok(None) evidence may resolve through a different
+dispatch path than the host arm) or exits before the bg lane. NEXT EXACT
+STEP: add a one-off print at the TOP of the view.rs onDraw arm (fires
+unconditionally) — if absent in a libra probe, the FAB's onDraw never
+reaches the host arm and the hdv lane invokes dex-side dispatch only,
+which means the correct fix is in the dex dispatch/traversal lane after
+all (direction B of cont.1542); if present, the bg lane's early-outs
+(P_BACKGROUND_DRAWABLE missing at draw time) are the residual. This
+single print discriminates the two remaining architectural directions.
+Banked; 664 green; pushed; context critical.
