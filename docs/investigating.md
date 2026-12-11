@@ -17583,6 +17583,35 @@ the top investigation-infrastructure lever (every lane doubles in speed).
 Network note: api.github.com HTTPS unreachable this session (TLS reset,
 ssh connects but no key) — #825 merge pending; work chained on
 devin/colordrawable-fill locally.
+
+## cont.5496 — boot-flake reframed as phantom + contrast lane evidence
+
+Boots are DETERMINISTIC, not flaky: two identical probe configs produced
+byte-identical line counts (169/169, paintdbg=0 both). chainwalk-dead is
+exactly 157 in every boot regardless of health — pure noise (def_loc_of
+returns None for Landroid/* BY DESIGN — framework classes terminate the
+dex chain walk). The earlier "dead boot" framing conflated probe output
+volume with app health. Genuine remaining variance: oscillation phase at
+capture time and occasional window-creation flake.
+
+Contrast lane evidence chain (calculator pad):
+- pads DO render post-shear-fix: full grid `%^√C`/`789÷`, correct layout
+- pixel truth: pad bg rgb(221,221,221); label ink tops out ~rgb(237) —
+  near-white on light gray, delta 16/255
+- buttons are framework `Button` widgets inflated from
+  res/layout/activity_main.xml (binary xml strings evidence) — no custom
+  view, no dex paint path: paintdbg=0 across all boots, setText never
+  fires for digits (text is XML-inflated, bypassing the setText arm)
+- reference design (simplemobiletools family style + store assets):
+  light keypad with DARK digits, dark display strip, orange accents —
+  so label ink should be dark; pad bg(221) is plausibly correct
+- render inconsistency clue: display+toolbar resolve dark(48) while pad
+  resolves light(221) — theme resolution is inconsistent across attrs
+NEXT: instrument which step of the text_color chain (P_TCOLOR/xml attr/
+style/themed-widget/theme 0x0101_0098/0x0101_0036) produces the near-
+white. Probe shape: log resolved color + which arm for Button class in
+view.rs:3239 chain. Small "+" artifacts at grid intersections remain
+uncharacterized (divider-related?).
 ## cont.1352 ChmGet fast-path corruption — j$.time cascade fixed (kanaquiz, newpipe family)
 THE deep leaf behind the j$.time/CHM putIfAbsent→get null roundtrip was NOT the VM's CAS or
 monitor semantics: it was the SFC fast-path family's kind-12 ChmGet interception. It keys on
