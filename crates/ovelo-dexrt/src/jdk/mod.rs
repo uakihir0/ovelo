@@ -2949,12 +2949,23 @@ fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
 /// structural equality walk. Strings/primitives hash exactly; guest
 /// objects go through their own `hashCode` once per handle, memoized
 /// on the Vm.
-fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
+/// `cache_ok` must be false for LOOKUP keys: Java evaluates
+/// `key.hashCode()` fresh on every lookup, and a cached value is plain
+/// wrong for mutable objects. The canonical breakage is the mutated
+/// prototype-key pattern (arity's symbol table): one shared key instance
+/// re-mutated per lookup — the cached first-mutation hash silently
+/// mismatches every later name, equals is never consulted, and every
+/// lookup after the first misses (cont.1460). Entry keys stay cacheable:
+/// their semantic hash is frozen at insertion time, which the lazy
+/// cache approximates.
+fn key_hash(vm: &mut Vm, k: V, cache_ok: bool) -> Option<i32> {
     match k {
         V::Ref(0) => Some(0),
         V::Ref(h) => {
-            if let Some(cached) = vm.key_hashes.get(&h) {
-                return Some(*cached);
+            if cache_ok {
+                if let Some(cached) = vm.key_hashes.get(&h) {
+                    return Some(*cached);
+                }
             }
             let exact = matches!(
                 vm.heap.get(h),
@@ -3018,8 +3029,10 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     eprintln!("[keyhash] h{h} final -> {hashed:?}");
                 }
             }
-            if let Some(v) = hashed {
-                vm.key_hashes.insert(h, v);
+            if cache_ok {
+                if let Some(v) = hashed {
+                    vm.key_hashes.insert(h, v);
+                }
             }
             hashed
         }
@@ -3031,7 +3044,7 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
 
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs = map_pairs_for_lookup(vm, h);
-    let kh = key_hash(vm, k);
+    let kh = key_hash(vm, k, false);
     let dbg_ts = crate::dbg_flag("OVELO_MAPDBG")
         && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
             || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
@@ -3042,7 +3055,7 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         if identical {
             return Some(i);
         }
-        let ekh = key_hash(vm, ek);
+        let ekh = key_hash(vm, ek, true);
         if dbg_ts {
             let krep = if let V::Ref(kh3) = k {
                 match vm.heap.get(kh3) {
