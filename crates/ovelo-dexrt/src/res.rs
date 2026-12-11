@@ -2448,6 +2448,41 @@ mod chain_probe {
     }
 
     #[test]
+    fn pcinpact_row_drawable_probe() {
+        // cont.1517: resolve drawable 0x7f0800af (row child TextView bg)
+        // offline — is it a white card shape or a theme-referencing drawable?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6a1806af7e98a85819caf0d5f4d2f139bd559428fd85ea6e25c6a43fff6b42ec");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("[prdr] apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let rid = 0x7f0800afu32;
+        eprintln!("[prdr] name = {:?}", res.entry_name(rid));
+        if let Some(doc) = res.document(rid) {
+            for el in doc.iter().take(20) {
+                eprintln!("[prdr]   el depth{} <{}> attrs={}", el.depth, el.name, el.attrs.len());
+                for at in &el.attrs {
+                    eprintln!("[prdr]     {} = {:?}", at.name, at.value);
+                }
+            }
+        } else {
+            eprintln!("[prdr] no xml document — maybe bitmap/color");
+            if let Some(ev) = res.entry_value(rid) {
+                eprintln!("[prdr]   entry type={:#x} data={:#x}", ev.data_type, ev.data);
+            }
+        }
+        // also dump ALL root attrs of the article row layout for completeness
+        if let Some(elems) = res.layout_elements(0x7f0c003b) {
+            for el in elems.iter().take(3) {
+                eprintln!("[prdr] row el <{}> depth{}", el.name, el.depth);
+                for at in &el.attrs {
+                    eprintln!("[prdr]   rowattr {} = {:?}", at.name, at.value);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn pcinpact_row_bg_census_probe() {
         // cont.1516: offline-resolve the first-row bg chain for pcinpact.
         // Find list/row item layouts, dump their root element bg attrs.
