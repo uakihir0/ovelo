@@ -19704,3 +19704,19 @@ display TextView is measured by a ScrollView parent — mcdbg prints fire;
 next step is extending the print with the actual spec mode/size pairs at
 view.rs:16708 and diffing the chain for the 8px collapse). Banked; all
 pushed; 661 green.
+
+## cont.1438 nxtremotecontrol — appcompat theme-feature validation evidence
+
+Full throw: `AppCompat does not support the current theme features:
+{ windowActionBar: false, windowActionBarOverlay: false,
+android:windowIsFloating: false, windowActionModeOverlay: true,
+windowNoTitle: false }` in AppCompatDelegateImpl.createSubDecor. The
+androidx dex throws when BOTH windowActionBar and windowNoTitle resolve
+false — an impossible combination on device where the theme declares one
+true. Most androidx apps pass this check in the runtime, so resolution of
+the parent-chain/indirection feeding THIS app's theme misses something
+(style parent chains or attr indirection — `?attr` references through
+intermediate styles). windowActionModeOverlay=true is the only non-default
+bit that did resolve — evidence partial resolution reaches the theme.
+Next step: diff this app's theme chain against a passing appcompat app's
+using styleprobe.
