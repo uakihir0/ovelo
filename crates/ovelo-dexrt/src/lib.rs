@@ -10113,6 +10113,45 @@ impl Vm {
                 }
             }
         }
+        // METHDBG coverage for static/direct invokes. The rich tracer below
+        // lives inside the virtual/interface receiver-resolution branch, so
+        // static methods such as SnapshotKt.advanceGlobalSnapshot were
+        // completely invisible to it; zero-count evidence was meaningless
+        // for exactly the snapshot bookkeeping chain under investigation.
+        if matches!(kind, InvokeKind::Static | InvokeKind::Direct) {
+            if let Ok(filter) = std::env::var("OVELO_METHDBG") {
+                if !filter.is_empty() {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let matches_filter = filter.split(',').any(|t| {
+                            !t.is_empty()
+                                && (ms.1.contains(t)
+                                    || format!("{}.{}", ms.0, ms.1).contains(t))
+                        });
+                        if matches_filter {
+                            static MDNSD: std::sync::atomic::AtomicU32 =
+                                std::sync::atomic::AtomicU32::new(0);
+                            if MDNSD.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 200000 {
+                                let fmtv = |v: &V| match v {
+                                    V::Ref(h) if *h != 0 => {
+                                        format!("h{h}:{}", self.dbg_class_of(*h))
+                                    }
+                                    _ => format!("{v:?}"),
+                                };
+                                eprintln!(
+                                    "[methdbg] {}.{} staticdirect a0={} a1={} a2={} a3={}",
+                                    &ms.0[1..ms.0.len().min(90)],
+                                    ms.1,
+                                    args.first().map(fmtv).unwrap_or_default(),
+                                    args.get(1).map(fmtv).unwrap_or_default(),
+                                    args.get(2).map(fmtv).unwrap_or_default(),
+                                    args.get(3).map(fmtv).unwrap_or_default(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let loc = match kind {
             InvokeKind::Static | InvokeKind::Direct => match self.resolve_defined(midx) {
                 Ok(l) => l,
@@ -10185,7 +10224,11 @@ impl Vm {
                 if let Some(filter) = METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() {
                     if !filter.is_empty() {
                         if let Ok(ms) = self.method_sig(midx) {
-                            if filter.split(',').any(|t| !t.is_empty() && ms.1.contains(t)) {
+                            if filter.split(',').any(|t| {
+                                !t.is_empty()
+                                    && (ms.1.contains(t)
+                                        || format!("{}.{}", ms.0, ms.1).contains(t))
+                            }) {
                                 static MDN: std::sync::atomic::AtomicU32 =
                                     std::sync::atomic::AtomicU32::new(0);
                                 let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
