@@ -1,0 +1,24 @@
+com.blogspot.e_kanivets.moneytracker 800 wizard-unlocked
+com.cg.lrceditor 348
+com.mschlauch.comfortreader 248
+barilyuk.mobilosignal 2356
+io.gresse.hugo.anecdote 0
+bou.amine.apps.readerforselfossv2.android 201
+org.scoutant.rpn 117
+com.helloworld3003.livewallpaperdinogame 245
+net.xisberto.timerpx 361
+ch.pocketpc.nearbyglasses 658
+com.oF2pks.classyshark3xodus 0
+dk.rpix.noter 997
+net.pgaskin.batterytile 0
+com.codedead.advancedpassgen 292
+io.github.muntashirakon.Music 255
+io.github.munzzyy.puzzlepress 136
+com.anysoftkeyboard.languagepack.piedmontese 238
+com.yahyaoui.prayermode 482
+de.thefeiter.liedgutverzeichnis 469
+org.strawberryforum.argentum 450
+com.kanedias.vanilla.coverfetch 11524
+com.wordgame.nian 242
+site.aroy.phosphor 811
+de.danoeh.antennapod 916

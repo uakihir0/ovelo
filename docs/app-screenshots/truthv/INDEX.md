@@ -166,3 +166,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.example.wiprober wave228: diff=0.448 ref_cov=0.225 cap_cov=0.408
 - io.github.digitalvalut.logos wave228: diff=0.370 ref_cov=0.384 cap_cov=0.527
 - v4lpt.vpt.f012.ryp wave228: diff=0.243 ref_cov=0.423 cap_cov=0.658
+- dk.rpix.noter wave229: diff=0.593 ref_cov=0.124 cap_cov=0.304

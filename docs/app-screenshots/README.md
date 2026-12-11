@@ -626,3 +626,7 @@ bisected instead of rediscovered.
 | `io.github.digitalvalut.logos` | 2026-12-11 | `71eee36a6` | dense 11731 colors (assets/io.github.digitalvalut.logos-wave228-71eee36a6.png) |
 | `com.example.wiprober` | 2026-12-11 | `71eee36a6` | dense 1064 colors (assets/com.example.wiprober-wave228-71eee36a6.png) |
 | `v4lpt.vpt.f012.ryp` | 2026-12-11 | `71eee36a6` | dense 738 colors (assets/v4lpt.vpt.f012.ryp-wave228-71eee36a6.png) |
+| `com.kanedias.vanilla.coverfetch` | 2026-12-11 | `9c83b2686` | dense 11524 colors (assets/com.kanedias.vanilla.coverfetch-wave229-9c83b2686.png) |
+| `barilyuk.mobilosignal` | 2026-12-11 | `9c83b2686` | dense 2356 colors (assets/barilyuk.mobilosignal-wave229-9c83b2686.png) |
+| `dk.rpix.noter` | 2026-12-11 | `9c83b2686` | dense 997 colors (assets/dk.rpix.noter-wave229-9c83b2686.png) |
+| `org.scoutant.rpn` | 2026-12-11 | `9c83b2686` | REGRESSION SUSPECT: best 570 -> 117 (assets/org.scoutant.rpn-wave229-9c83b2686-regressed.png) |
