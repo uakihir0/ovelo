@@ -17704,6 +17704,9 @@ inflation. getThumb now mints a plain host drawable when the pseudo was never wr
 (explicit setThumb(null) still answers null, matching AOSP). Probe: uncaught gone, window
 opens. 647 tests pass.
 
+cont.1430 (2026-12-11): (1) Dead-generation host-widget pruning IMPLEMENTED+merged (kicker item 1) — guest.rs pruning pass now collects pruned dex_views rcs and sweeps surviving host groups (both dex_views and bridge views maps), retaining only non-pruned children; generation-rollover nodes can no longer keep painting inside live parents. 647+31 green, kpfn319 zero panics no regression. (2) TINTCENSUS decisive negative: the SRC_IN bake lane at gfx.rs:2296/2310 fired ZERO times in kpfn320 — the black key glyph is NOT produced by draw-time dex tint baking at all. Redirected suspects: (a) the HOST widget bitmap tint lane (widget.rs — the cont.1279 mirror lane) — tint applied at host paint time, resolution timing-dependent → explains nondeterminism; (b) the raster-time tint bake inside vector rendering (render_vector fills). Next: census tint application in the host bitmap lane — check widget.rs for where P_IMAGE tint_argb/tint list is consumed at paint and whether resolution happens per-frame (correct) or once at assignment (cache-timing-sensitive). All banked, pushed, 647+31 green.
+||||||| 0f452d8a
+
 ## cont.1366 setBackgroundResource drawable materialization (catalog-wide)
 jiofibatterynotifier onCreate died 100%: `setBackgroundResource(R.drawable.x)` then
 `getBackground()` answered null → check-cast AnimationDrawable passes null → start() NPEs.
@@ -17714,4 +17717,5 @@ AnimationDrawable for animation-list xml etc.), stand-in tagged with the source 
 payload is undecodable; unresolvable id clears, matching AOSP null. Probes: jiofibatterynotifier
 uncaught gone; trevin.todo canary clean. 647 tests pass. Every programmatic-background app
 that reads back or mutates getBackground() is in the blast radius — positive.
+
 
