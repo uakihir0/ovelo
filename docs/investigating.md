@@ -22324,3 +22324,20 @@ architectural, not app-specific.
   indistinguishable at capture resolution; if so the ONLY defect is the
   format truncation.
 
+## cont.1631 — newline theory DEAD too; gravity positioning is the prime suspect
+
+- Magnified crop of the display bottom-right: uniform light gray, ZERO
+  glyphs — the "0." truly does not paint. Newline handling is exonerated:
+  the ENTER key's "E\nN\nT\nE\nR" paints fine vertically in the same
+  capture. DecimalFormat/Formatter/String.format have ZERO refs in the rpn
+  dex — no format lane involved; the display string is hand-built and
+  "\n0." may even be the app's correct initial content. REMAINING SUSPECT
+  (only one standing): the gravity lane — this TextView is the ONLY one
+  with gravity 0x55 (BOTTOM|RIGHT); keypad labels use default/center
+  gravity and paint. The paint lane likely mispositions bottom-right
+  gravity text outside the clip. NEXT: read the host textview gravity
+  rendering — check how BOTTOM/RIGHT gravity translates to the text origin
+  in the framework textview lane (guest.rs syncs tv.gravity — verify the
+  host renderer honors it) and unit-test a bottom-right gravity single
+  line in a tall box.
+
