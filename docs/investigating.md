@@ -18911,6 +18911,27 @@ swap in a horizontal chain); (c) framework default button background lane
 — biggest visual win, cross-app. Banked; 653 green; pushed; context
 critical.
 
+## cont.1524 — framework button background seed LANDED+VERIFIED (cross-app win)
+
+com.ath0.rpn is framework-only (zero appcompat entries — rpn_button_chain_probe),
+so its buttons depend entirely on the framework Widget(.Material).Button seeds,
+which carried gravity but no background — keys rendered as naked glyphs.
+Seeded android:background = 0xffd6d7d7 (approximation of AOSP
+button_material_light colorButtonNormal rest fill, documented in place — the
+AOSP ripple must never flatten per the ripple regression pin, so the flat
+fill is seeded directly and the TypedArray color-terminal lane materializes
+it as a ColorDrawable). VERIFIED end-to-end: TREEDBG buttons now carry
+bg=Some(0xffd6d7d7); pixel census before (221,221,221) → after (214,215,215)
+= exactly the seed color painting (evidence rpn-buttonbg-before/after committed).
+Regression pin framework_button_background_seed_resolves added. 658 lib tests
+green. ALSO BANKED: ENTER vertical text — newline-string scan of the rpn
+resources found NO embedded-newline strings, and `enter`/`keygrid` entries
+are TYPE_BOOLEAN not strings; the vertical stack is either genuine app
+behavior for the tall 88x144 key or a text lane artifact — unresolved,
+low priority. Display measure transposition (0,0,8,629) still open — next
+target along with the corner-dot artifacts (possible divider/grid markers).
+||||||| 5fd6c3be4
+
 ## cont.1424 duplicate-arm shadow consolidation audit
 
 Two live instances of the documented duplicate-arm shadow trap found
