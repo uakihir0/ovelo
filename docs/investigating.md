@@ -23392,3 +23392,30 @@ top conversion blocker.
   build — the failure is purely in the store/serialize collection
   plumbing.
 
+## cont.1660 — #880 ripple validation: foxydroid single-tabs production render, Material Files directory navigation; phyphox refined to dialog-sizing family
+
+Ripple validation of the fragment double-ownership fix across its two
+evidence apps. foxydroid renders production-quality: AVAILABLE/
+INSTALLED/UPDATES tab strip SINGLE-populated (the exact double-
+delivery defect the ownership work grew out of), fully populated app
+list with icons/versions/descriptions, zero exceptions, zero host
+drives. Material Files renders production-quality and navigates:
+tapview Documents → breadcrumb extends to ...>0>Documents, directory
+contents load (notes.txt entry), zero host drives — the deferral
+backstop design preserves the app that originally motivated dynamic
+drive. Tooling discovery: a comprehensive OVELO_TREEDBG already exists
+in ovelo-framework guest.rs (per-node vis/frame/raw/text/bg/bitmap-
+xfer analysis) — check for it before building view-state tooling.
+phyphox refined structural evidence via treedbg: the OK MaterialButton
+is vis=1 with valid frame (220,708,308,756) and text=Some("OK"), yet
+nothing renders in its strip — AND the layout is structurally corrupt:
+ButtonBarLayout measures 320x760 (full window height) inside a
+ScrollView strip of 704-760; the sibling content ScrollView spans
+10,10,310,622 with the checkbox at 622-650. The dominant hypothesis
+shifted: this is a dialog-window-sizing defect family — the appcompat
+AlertDialog full-screens instead of floating as a wrap-content panel,
+the button bar expands to fill and bottom-anchors its buttons into
+dead space, and whatever clipping the panel applies erases them from
+both paint and hit-test. fossify dialogs render floating correctly, so
+the sizing failure is specific to the appcompat-alertdialog path or
+theme family, not universal dialog handling.
