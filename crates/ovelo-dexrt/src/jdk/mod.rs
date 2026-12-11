@@ -6662,6 +6662,40 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        // Edge audit batch 2 (cont.1389): ViewStub is layout-frequency
+        // (lazy-inflation placeholder), the adapter interfaces/wrappers
+        // matter for check-cast.
+        "Landroid/widget/ViewStub;" => &["Landroid/view/View;", OBJ],
+        "Landroid/widget/TwoLineListItem;" => &[
+            "Landroid/widget/RelativeLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/ZoomButton;" => &[
+            "Landroid/widget/ImageButton;",
+            "Landroid/widget/ImageView;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/ExpandableListAdapter;" => &[OBJ],
+        "Landroid/widget/WrapperListAdapter;" => &["Landroid/widget/ListAdapter;", OBJ],
+        "Landroid/widget/HeaderViewListAdapter;" => &[
+            "Landroid/widget/WrapperListAdapter;",
+            "Landroid/widget/ListAdapter;",
+            "Landroid/widget/Filterable;",
+            OBJ,
+        ],
+        "Landroid/widget/BaseExpandableListAdapter;" => &[
+            "Landroid/widget/ExpandableListAdapter;",
+            "Landroid/widget/HeterogeneousExpandableList;",
+            OBJ,
+        ],
+        "Landroid/widget/SimpleExpandableListAdapter;" => &[
+            "Landroid/widget/BaseExpandableListAdapter;",
+            "Landroid/widget/ExpandableListAdapter;",
+            OBJ,
+        ],
         // AOSP: TableLayout extends LinearLayout (always vertical),
         // TableRow extends LinearLayout (always horizontal).
         "Landroid/widget/TableLayout;" | "Landroid/widget/TableRow;" => &[
