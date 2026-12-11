@@ -11671,6 +11671,51 @@ pub(crate) fn call(
                     mine_dex_fill_color(vm, bdh);
                 }
             }
+            // AOSP View.draw: the background drawable paints BEFORE
+            // onDraw. This host arm IS the draw pipeline for framework
+            // widgets (the FAB's "+" reaches the screen exactly here),
+            // and it never painted the background — ripples, shapes and
+            // color fills behind captured images were all invisible
+            // (libra FAB circle, cont.1541). Invoke the background's
+            // draw on the same canvas first; the layer-forwarding host
+            // arm reaches ripple content layers.
+            if let (Some(V::Ref(bgd)), Some(canvas)) = (
+                pseudo_get(vm, this, P_BACKGROUND_DRAWABLE),
+                args.get(1).copied(),
+            ) {
+                if bgd != 0 {
+                    // Zero-bounds backgrounds draw nothing — View.setFrame
+                    // maintains them in AOSP; mirror the view extent when
+                    // they were never written.
+                    let empty_bounds = match pseudo_get(vm, bgd, P_BOUNDS) {
+                        Some(V::Ref(rh)) if rh != 0 => {
+                            let (l, t, r, b) = super::android::rect_edges(vm, rh);
+                            r - l <= 0 || b - t <= 0
+                        }
+                        _ => true,
+                    };
+                    if empty_bounds {
+                        let vw = pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT));
+                        let vh = pint(vm, this, P_BOTTOM).saturating_sub(pint(vm, this, P_TOP));
+                        if vw > 0 && vh > 0 {
+                            let _ = vm.call_virtual_sig(
+                                bgd,
+                                "setBounds",
+                                &["I", "I", "I", "I"],
+                                &[V::I32(0), V::I32(0), V::I32(vw as i32), V::I32(vh as i32)],
+                            );
+                        }
+                    }
+                    let bgcls = class_of(vm, V::Ref(bgd));
+                    let _ = crate::jdk::call(
+                        vm,
+                        &bgcls,
+                        "draw",
+                        "(Landroid/graphics/Canvas;)V",
+                        &[V::Ref(bgd), canvas],
+                    );
+                }
+            }
             if vm.assignable_desc(class, "Landroid/widget/ImageView;") {
                 if let Some((sw, sh, rgba)) = view_content_image(vm, this, false) {
                     if sw != 0 && sh != 0 {

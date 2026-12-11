@@ -6109,6 +6109,48 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         }
         err = r.is_err();
     }
+    // AOSP View.draw order: the background drawable paints BEFORE
+    // onDraw. The capture never invoked it — only `onDraw` /
+    // `dispatchDraw` ran — so no view background ever painted through
+    // the dex composite lane: ripples (the libra FAB circle,
+    // cont.1540-1541), shape backgrounds and ColorDrawable fills were
+    // all invisible inside captured parents. Invoke the background's
+    // draw here when the view carries one; the layer-forwarding in the
+    // host drawable arm then reaches the ripple's content layer.
+    if let Some(V::Ref(bgd)) = pseudo_get(vm, view, super::view::P_BACKGROUND_DRAWABLE) {
+        if bgd != 0 {
+            // View sets the background's bounds to its own extent in
+            // setFrame; the lightweight capture path bypasses that, so
+            // a zero-bounds background would draw nothing — write the
+            // view extent when the bounds are empty.
+            let empty_bounds = match pseudo_get(vm, bgd, super::P_BOUNDS) {
+                Some(V::Ref(rh)) if rh != 0 => {
+                    let (l, t, r, b) = super::android::rect_edges(vm, rh);
+                    r - l <= 0 || b - t <= 0
+                }
+                _ => true,
+            };
+            if empty_bounds && w > 0 && h > 0 {
+                let _ = vm.call_virtual_sig(
+                    bgd,
+                    "setBounds",
+                    &["I", "I", "I", "I"],
+                    &[V::I32(0), V::I32(0), V::I32(w), V::I32(h)],
+                );
+            }
+            let bgcls = super::class_of(vm, V::Ref(bgd));
+            let r = crate::jdk::call(
+                vm,
+                &bgcls,
+                "draw",
+                "(Landroid/graphics/Canvas;)V",
+                &[V::Ref(bgd), V::Ref(canvas)],
+            );
+            if crate::dbg_flag("OVELO_DRAWDBG") {
+                eprintln!("[drawdbg] bgdraw h{view} bg={bgcls} err={}", r.is_err());
+            }
+        }
+    }
     if has {
         let r = vm.call_virtual_sig(
             view,

@@ -19582,3 +19582,28 @@ implement — every fossify app benefits (they ALL use
 updateBackgroundColor). Also verify against OVELO_DAYMODE=1: in day
 mode the text should resolve dark-on-light and become visible even with
 the background defect — a clean discriminator for chain (b).
+
+## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
+
+Landed (dex-faithful, general, both strictly correct per AOSP):
+(1) capture lane guest_draw_ops_impl now invokes the background
+drawable's draw before onDraw; (2) the host onDraw arm in view.rs — the
+lane that verifiably paints the FAB's "+" — now invokes the background
+drawable's draw first, with zero-bounds rescue. STILL no circle in
+capture. Remaining hypotheses, in order: (a) the FAB's onDraw arm never
+fires in the composite pipeline at all — the "+" may paint through the
+synthesized image bitmap fallback in gfx.rs (the cont.1187 lane), which
+bypasses view.rs entirely; (b) ripple forward-fires but the
+MaterialShapeDrawable dex draw itself paints nothing in the interpreter
+(its Path/Paint state construction may throw or no-op — check
+TRACE_THROW); (c) the FAB is host-composited and none of the dex lanes
+matter. NEXT EXACT PROBES (pick cheapest first): OVELO_OPSDBG=1 grep
+fillmine-hook for the FAB handle — proves whether the onDraw arm fires;
+OVELO_DRAWDBG=1 grep bgdraw — proves the capture lane. The infrastructure
+landed this segment is independently valuable: selector xml lane,
+material fallback theme chain, LayerDrawable draw forwarding, capture-lane
+background drawing, host onDraw background drawing, extraction-fallback
+pump sync, bridged-view geometry rescue. Given diminishing returns on
+this single cosmetic defect, switching to the RPN measure chain and
+sweep items per queue order; circle back with the two probes above.
+Banked; tests green; pushing.
