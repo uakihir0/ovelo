@@ -18558,6 +18558,32 @@ round-trips. sos_flashlight's onCreate crash is androidx Navigation
 findNavController — lane-owned.
 
 
+## cont.5507 browser presentation lane — false-alarm correction + gps density lane closure
+
+**browser (de.baumann.browser)**: the "black screen / renders nothing"
+framing was investigation error, not app state. Early pixel scans sampled
+the wrong capture regions (retina coordinate confusion) — precise
+scanning found the bottom bar fully rendered (back/X/omnibox/tabs/menu,
+correct positions), the omnibox URL text drawing in correct light ink
+ffe6e0e9, and a rich material view tree (BottomAppBar 4 children,
+Toolbar, ActionMenuView). The black region is ONLY the WebView content
+area. Remaining real defects: (1) webview content never appears —
+`NinjaWebView.getUrl()` NPEs on a null receiver (the dex-side webview
+reference never materializes; app catches and logs via ContentValues);
+(2) frame pacing is glacial — OVELO_WVDBG's frame%120 probe never fired
+in 16s boots even though the 60Hz WaitUntil loop runs — heavy kotlin dex
+execution dominates frame time. The webview overlay lane resumes from
+`vm.primary_webview_document()` never yielding the browser's webview.
+
+**gps_locker density lane CLOSED — false trail**: the census "2-3x giant
+layout" signature is the app's own design. Binary-xml decode of the
+obfuscated layouts (res/R5.xml, res/y2.xml) shows explicit textSize
+dimensions 20/25/30/35sp (mantissa×1.0 encoding verified: button data
+7682>>8=30 == posdbg observed size 30 exactly). ovelo renders what the
+resources specify. Small residuals only: rows lack expected button
+padding (text starts at x=0), gravity decode verified correct
+(0x800033 = START|TOP). Do not reopen the density-scale investigation
+for this app — widthPixels/densityDpi modeling is consistent.
 ## cont.1414 permission rationale + dialog dismiss chain
 
 `Activity.shouldShowRequestPermissionRationale` — exact false: the
