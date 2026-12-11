@@ -29603,6 +29603,44 @@ mod child_spec_tests {
 mod tests {
     use super::*;
 
+    // AOSP `ViewGroup.getChildMeasureSpec` table verification — the RPN
+    // display-degeneracy investigation (cont.1526) localized a collapse
+    // somewhere downstream of an UNSPECIFIED parent offer, so pin every
+    // cell of the table exactly as AOSP defines it: if a future edit
+    // drifts, the failure names the cell.
+    #[test]
+    fn child_measure_spec_matches_aosp_table() {
+        const EXACTLY: i32 = 1 << 30;
+        const AT_MOST: i32 = 2 << 30;
+        const UNSPECIFIED: i32 = 0;
+        let spec = |mode: i32, size: i32| (mode & (0x3 << 30)) | (size & !(0x3 << 30));
+        // Parent EXACTLY 100, no padding: exact dim wins, match fills
+        // exactly, wrap gets AT_MOST 100. The dim-0 weight special case
+        // deliberately deviates from a literal zero-size read (documented
+        // in the function) — excluded here.
+        let p = spec(EXACTLY, 100);
+        assert_eq!(child_measure_spec(p, 0, 40), spec(EXACTLY, 40));
+        assert_eq!(child_measure_spec(p, 0, -1), spec(EXACTLY, 100));
+        assert_eq!(child_measure_spec(p, 0, -2), spec(AT_MOST, 100));
+        // Parent AT_MOST 100: exact dim wins, match and wrap both AT_MOST.
+        let p = spec(AT_MOST, 100);
+        assert_eq!(child_measure_spec(p, 0, 40), spec(EXACTLY, 40));
+        assert_eq!(child_measure_spec(p, 0, -1), spec(AT_MOST, 100));
+        assert_eq!(child_measure_spec(p, 0, -2), spec(AT_MOST, 100));
+        // Parent UNSPECIFIED: exact dim measures exactly, match/wrap go
+        // UNSPECIFIED size 0 so the child self-measures intrinsically —
+        // the cell the horizontal-scroller content chain depends on.
+        let p = spec(UNSPECIFIED, 0);
+        assert_eq!(child_measure_spec(p, 0, 40), spec(EXACTLY, 40));
+        assert_eq!(child_measure_spec(p, 0, -1), spec(UNSPECIFIED, 0));
+        assert_eq!(child_measure_spec(p, 0, -2), spec(UNSPECIFIED, 0));
+        // Padding subtracts from the offered size before the table.
+        let p = spec(EXACTLY, 100);
+        assert_eq!(child_measure_spec(p, 30, -1), spec(EXACTLY, 70));
+        let p = spec(AT_MOST, 100);
+        assert_eq!(child_measure_spec(p, 30, -2), spec(AT_MOST, 70));
+    }
+
     // Regression: an EMPTY wrap_content RelativeLayout inside a
     // RelativeLayout row must measure to ~padding width, never the full
     // AT_MOST spec. KeePassDX entry rows anchor the value TextView
