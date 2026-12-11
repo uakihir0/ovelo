@@ -617,3 +617,22 @@ bisected instead of rediscovered.
 | `in.sunilpaulmathew.ashell` | 2026-12-10 | `4e95ded24` | dense 643 colors (assets/in.sunilpaulmathew.ashell-wave225-4e95ded24.png) |
 | `in.sunilpaulmathew.ashell` | 2026-12-10 | `4e95ded24` | REGRESSION SUSPECT: best 1842 -> 643 (assets/in.sunilpaulmathew.ashell-wave225-4e95ded24-regressed.png) |
 | `org.olgsoft.apipepanic` | 2026-12-10 | `4e95ded24` | REGRESSION SUSPECT: best 1020 -> 107 (assets/org.olgsoft.apipepanic-wave225-4e95ded24-regressed.png) |
+| `io.github.zk_haunt.twistcubee` | 2026-12-11 | `3664f70c4` | dense 1111 colors (assets/io.github.zk_haunt.twistcubee-wave226-3664f70c4.png) |
+| `com.example.notificationalerter` | 2026-12-11 | `3664f70c4` | dense 538 colors (assets/com.example.notificationalerter-wave226-3664f70c4.png) |
+| `fr.mobdev.blooddonation` | 2026-12-11 | `3664f70c4` | dense 439 colors (assets/fr.mobdev.blooddonation-wave226-3664f70c4.png) |
+| `app.solyto` | 2026-12-11 | `d3f6ee141` | dense 4230 colors (assets/app.solyto-wave227-d3f6ee141.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-11 | `d3f6ee141` | dense 4110 colors (assets/com.kingalexgilbert.kingpost-wave227-d3f6ee141.png) |
+| `com.quaap.dodatheexploda` | 2026-12-11 | `d3f6ee141` | dense 4024 colors (assets/com.quaap.dodatheexploda-wave227-d3f6ee141.png) |
+| `io.github.digitalvalut.logos` | 2026-12-11 | `71eee36a6` | dense 11731 colors (assets/io.github.digitalvalut.logos-wave228-71eee36a6.png) |
+| `com.example.wiprober` | 2026-12-11 | `71eee36a6` | dense 1064 colors (assets/com.example.wiprober-wave228-71eee36a6.png) |
+| `v4lpt.vpt.f012.ryp` | 2026-12-11 | `71eee36a6` | dense 738 colors (assets/v4lpt.vpt.f012.ryp-wave228-71eee36a6.png) |
+| `com.kanedias.vanilla.coverfetch` | 2026-12-11 | `9c83b2686` | dense 11524 colors (assets/com.kanedias.vanilla.coverfetch-wave229-9c83b2686.png) |
+| `barilyuk.mobilosignal` | 2026-12-11 | `9c83b2686` | dense 2356 colors (assets/barilyuk.mobilosignal-wave229-9c83b2686.png) |
+| `dk.rpix.noter` | 2026-12-11 | `9c83b2686` | dense 997 colors (assets/dk.rpix.noter-wave229-9c83b2686.png) |
+| `org.scoutant.rpn` | 2026-12-11 | `9c83b2686` | REGRESSION SUSPECT: best 570 -> 117 (assets/org.scoutant.rpn-wave229-9c83b2686-regressed.png) |
+| `ca.leradar.app` | 2026-12-11 | `aa8a3b8b5` | dense 35204 colors (assets/ca.leradar.app-wave230-aa8a3b8b5.png) |
+| `ru.ifproject.android.afr` | 2026-12-11 | `aa8a3b8b5` | dense 15706 colors (assets/ru.ifproject.android.afr-wave230-aa8a3b8b5.png) |
+| `ua.com.radiokot.lnaddr2invoice` | 2026-12-11 | `aa8a3b8b5` | dense 2206 colors (assets/ua.com.radiokot.lnaddr2invoice-wave230-aa8a3b8b5.png) |
+| `ch.joshuah.bibleverseapp` | 2026-12-11 | `aa8a3b8b5` | REGRESSION SUSPECT: best 786 -> 239 (assets/ch.joshuah.bibleverseapp-wave230-aa8a3b8b5-regressed.png) |
+| `com.atr.hiit` | 2026-12-11 | `aa8a3b8b5` | REGRESSION SUSPECT: best 534 -> 126 (assets/com.atr.hiit-wave230-aa8a3b8b5-regressed.png) |
+| `top.stevezmt.calsync` | 2026-12-11 | `aa8a3b8b5` | REGRESSION SUSPECT: best 1534 -> 611 (assets/top.stevezmt.calsync-wave230-aa8a3b8b5-regressed.png) |

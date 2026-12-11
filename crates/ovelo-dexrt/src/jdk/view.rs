@@ -2050,7 +2050,17 @@ pub(crate) fn view_content_image(
                 // the resid only ever lives on the menu item).
                 let fields_of = |fh: u32| -> Vec<V> {
                     match vm.heap.get(fh) {
-                        Some(Obj::Instance { fields, .. }) => fields.values().copied().collect(),
+                        Some(Obj::Instance { fields, .. }) => {
+                            // Deterministic scan order (cont.1449-1451):
+                            // candidate first-hit order must not depend on
+                            // hashbrown's per-process random seeding.
+                            let mut vals: Vec<V> = fields.values().copied().collect();
+                            vals.sort_unstable_by_key(|v| match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            });
+                            vals
+                        }
                         _ => Vec::new(),
                     }
                 };
@@ -4254,7 +4264,18 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
         }
         match vm.heap.get(h) {
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                for f in fields.values() {
+                // Deterministic scan order: hashbrown iteration order is
+                // randomly seeded per process, and first-hit-wins BFS
+                // therefore resolved a different tint field on every run —
+                // the toolbar glyph tint/content nondeterminism
+                // (cont.1449). Sort by field index so resolution is
+                // reproducible; precedence tuning can then be deliberate.
+                let mut ordered: Vec<&V> = fields.values().collect();
+                ordered.sort_by_key(|v| match v {
+                    V::Ref(h) => *h,
+                    _ => 0,
+                });
+                for f in ordered {
                     if let V::Ref(fh) = f {
                         if *fh != 0 {
                             queue.push_back((*f, depth + 1));
@@ -5012,6 +5033,14 @@ const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
 /// Window feature bitmask recorded by requestFeature (AOSP mFeatures).
 const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
 const P_HINT_COLORSL: u32 = u32::MAX - 842;
+const P_MENU_ALPHA_SHORTCUT: u32 = u32::MAX - 843;
+const P_MENU_NUMERIC_SHORTCUT: u32 = u32::MAX - 844;
+const P_ADAPTERVIEW_FOOTERS: u32 = u32::MAX - 845;
+const P_COMPOUND_TINT_LIST: u32 = u32::MAX - 846;
+const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
+const P_BG_TINT_LIST: u32 = u32::MAX - 848;
+const P_BG_TINT_MODE: u32 = u32::MAX - 849;
+const P_GRIDVIEW_COLW: u32 = u32::MAX - 850;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -6280,6 +6309,9 @@ pub(crate) fn call(
                     if name == "addHeaderView" {
                         let n = pint(vm, this, P_ADAPTERVIEW_HEADERS) + 1;
                         pseudo_set(vm, this, P_ADAPTERVIEW_HEADERS, V::I32(n));
+                    } else {
+                        let n = pint(vm, this, P_ADAPTERVIEW_FOOTERS) + 1;
+                        pseudo_set(vm, this, P_ADAPTERVIEW_FOOTERS, V::I32(n));
                     }
                     vm.view_roots.retain(|r| *r != h);
                     attach_at(vm, this, v, None, false, None);
@@ -6365,6 +6397,12 @@ pub(crate) fn call(
             refresh_adapter_view(vm, this);
             Some(None)
         }
+        "getHeaderViewsCount" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(pint(vm, this, P_ADAPTERVIEW_HEADERS))))
+        }
+        "getFooterViewsCount" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(pint(vm, this, P_ADAPTERVIEW_FOOTERS))))
+        }
         "getCount" if is_adapter_view_desc(vm, class) => {
             Some(Some(V::I32(adapter_view_live_count(vm, this))))
         }
@@ -6411,6 +6449,18 @@ pub(crate) fn call(
         }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
+        }
+        // ListAdapter.isEmpty is a Java-8 interface default delegating
+        // to getCount — dispatch getCount virtually so dex overrides
+        // answer for their own data rather than the host's guess.
+        "isEmpty" if is_adapter_notify_desc(vm, class) || class.contains("Adapter") => {
+            let count = vm
+                .call_virtual(this, "getCount", &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or_else(|| array_adapter_count(vm, this));
+            Some(Some(V::I32((count == 0) as i32)))
         }
         "getItem" if is_adapter_notify_desc(vm, class) => {
             let pos = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
@@ -7552,6 +7602,13 @@ pub(crate) fn call(
             let v = if key == P_TEXT { menu_title(vm, v) } else { v };
             pseudo_set(vm, this, key, v);
             // AOSP item mutators return the item for chaining.
+            Some(Some(V::Ref(this)))
+        }
+        // AOSP MenuItemImpl.setShortcut writes BOTH shortcut slots in
+        // one call — the individual setters write one each.
+        "setShortcut" if is_menuitem(vm, this) => {
+            pseudo_set(vm, this, P_MENU_ALPHA_SHORTCUT, args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(vm, this, P_MENU_NUMERIC_SHORTCUT, args.get(2).copied().unwrap_or(V::I32(0)));
             Some(Some(V::Ref(this)))
         }
         "setOnMenuItemClickListener" | "setOnActionExpandListener" if is_menuitem(vm, this) => {
@@ -9331,6 +9388,12 @@ pub(crate) fn call(
                 P_NAV_ICON,
                 args.get(1).copied().unwrap_or(V::Ref(0)),
             );
+            // AOSP Toolbar.setNavigationIcon re-measures: the nav button's
+            // intrinsic extent feeds the title/menu layout. Without the
+            // invalidation a swapped icon keeps the frozen bootstrapped
+            // measure — the nav-slot settling race (cont.1455).
+            mark_layout_requested(vm, this);
+            bump_invalid_seq(vm, this);
             sync_legacy_action_bar_for_view(vm, this);
             Some(None)
         }
@@ -11565,6 +11628,11 @@ pub(crate) fn call(
         "getCompoundPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
         "getCompoundPaddingRight" => Some(Some(V::I32(view_padding(vm, this).2))),
         "getCompoundPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
+        // AOSP getExtendedPaddingTop/Bottom equal the compound padding
+        // unless the view is line-clipped and scrolled past its edges;
+        // compound padding is the unclipped answer.
+        "getExtendedPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
+        "getExtendedPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
         "setPadding" | "setPaddingRelative" => {
             set_padding_state(
                 vm,
@@ -11637,6 +11705,42 @@ pub(crate) fn call(
             );
             bump_invalid_seq(vm, this);
             Some(None)
+        }
+        // GridView column width: app-set value wins, then the XML attr,
+        // else 0 (AOSP leaves mColumnWidth 0 until either is supplied).
+        "setColumnWidth" => {
+            pseudo_set(vm, this, P_GRIDVIEW_COLW, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "getColumnWidth" => Some(Some(V::I32(
+            match pseudo_get(vm, this, P_GRIDVIEW_COLW) {
+                Some(V::I32(w)) => w,
+                _ => attr_find(vm, this, "columnWidth")
+                    .and_then(|v| lp_px(vm, v))
+                    .unwrap_or(0),
+            },
+        ))),
+        // AOSP ScrollView.fullScroll: jump to the end edge for
+        // FOCUS_DOWN(130)/FORWARD(2) and the start edge otherwise; the
+        // return reports whether the scroll position actually changed.
+        "fullScroll" => {
+            let direction = vint(args.get(1));
+            let range = vertical_scroll_range(vm, this);
+            let extent = view_height(vm, this);
+            let max_scroll = (range - extent).max(0);
+            let cur = pint(vm, this, P_SCROLL_Y);
+            let target = if direction == 130 || direction == 2 {
+                max_scroll
+            } else {
+                0
+            };
+            let moved = target != cur;
+            pseudo_set(vm, this, P_SCROLL_Y, V::I32(target));
+            if moved {
+                bump_invalid_seq(vm, this);
+            }
+            Some(Some(V::I32(moved as i32)))
         }
         "getMinimumWidth" => Some(Some(V::I32(min_dim(vm, this, P_MINW, "minWidth")))),
         "getMinimumHeight" => Some(Some(V::I32(min_dim(vm, this, P_MINH, "minHeight")))),
@@ -11803,6 +11907,35 @@ pub(crate) fn call(
             pseudo_remove(vm, this, P_BGRES);
             Some(None)
         }
+        // AOSP View background tinting: both stay null until set, and
+        // null clears. Material widgets read the list back when deciding
+        // whether they own the tint.
+        "setBackgroundTintList" => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(v, V::Ref(0)) {
+                pseudo_remove(vm, this, P_BG_TINT_LIST);
+            } else {
+                pseudo_set(vm, this, P_BG_TINT_LIST, v);
+            }
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getBackgroundTintList" => Some(Some(
+            pseudo_get(vm, this, P_BG_TINT_LIST).unwrap_or(V::Ref(0)),
+        )),
+        "setBackgroundTintMode" => {
+            let v = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(v, V::Ref(0)) {
+                pseudo_remove(vm, this, P_BG_TINT_MODE);
+            } else {
+                pseudo_set(vm, this, P_BG_TINT_MODE, v);
+            }
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getBackgroundTintMode" => Some(Some(
+            pseudo_get(vm, this, P_BG_TINT_MODE).unwrap_or(V::Ref(0)),
+        )),
         "setBackground" | "setBackgroundDrawable" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
             if crate::dbg_flag("OVELO_BGWRITE") {
@@ -11951,6 +12084,25 @@ pub(crate) fn call(
             };
             Some(Some(out))
         }
+        // AOSP TextView keeps compound-drawable tinting on the Drawables
+        // bundle; both are null until set — the getter must NOT invent
+        // a list or material's tinting helpers loop reapplying it.
+        "setCompoundDrawableTintList" => {
+            pseudo_set(vm, this, P_COMPOUND_TINT_LIST, args.get(1).copied().unwrap_or(V::Ref(0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getCompoundDrawableTintList" => Some(Some(
+            pseudo_get(vm, this, P_COMPOUND_TINT_LIST).unwrap_or(V::Ref(0)),
+        )),
+        "setCompoundDrawableTintMode" => {
+            pseudo_set(vm, this, P_COMPOUND_TINT_MODE, args.get(1).copied().unwrap_or(V::Ref(0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getCompoundDrawableTintMode" => Some(Some(
+            pseudo_get(vm, this, P_COMPOUND_TINT_MODE).unwrap_or(V::Ref(0)),
+        )),
         "setProgress" => {
             let progress = args.get(1).copied().unwrap_or(V::I32(0));
             let old = pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0));
@@ -19257,8 +19409,16 @@ fn expand_includes(vm: &Vm, elems: &[Element]) -> Vec<Element> {
                         c.depth += el.depth;
                         next.push(c);
                     }
-                    if let Some(id) = el_id(vm, el) {
-                        set_id_attr(&mut next[root_at], id);
+                    // AOSP LayoutInflater.parseInclude: the include's id
+                    // applies only when the included root has NO id of its
+                    // own — the root's explicit id always wins. Stamping
+                    // unconditionally erased the root id databinding's
+                    // generated lookups search for (scrumchatter's toolbar
+                    // binding null, cont.1385).
+                    if el_id(vm, &next[root_at]).is_none() {
+                        if let Some(id) = el_id(vm, el) {
+                            set_id_attr(&mut next[root_at], id);
+                        }
                     }
                     // AOSP LayoutInflater: the <include> tag's other
                     // attrs (layout_*, constraint anchors, visibility…)

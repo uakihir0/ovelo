@@ -16696,7 +16696,22 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     } else {
         match name {
             "getString" => {
-                let r = map_get(vm, h, args[1])
+                // AOSP SharedPreferencesImpl type contract: a stored
+                // value of the WRONG type falls back to the default
+                // (v instanceof String ? v : defValue) — it does not
+                // return the alien object. Apps that migrated a key's
+                // type across versions rely on this: the stringly-typed
+                // read of a long-typed entry must yield the parseable
+                // default, not a non-string ref that NumberFormat-
+                // kills the whole settings load (automation2 chain).
+                let stored = map_get(vm, h, args[1]);
+                let typed = stored.filter(|v| match v {
+                    V::Ref(rh) if *rh != 0 => {
+                        matches!(vm.heap.get(*rh), Some(Obj::Str { .. }))
+                    }
+                    _ => false,
+                });
+                let r = typed
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::Ref(0));
                 if std::env::var("OVELO_PREFDBG").is_ok() {
@@ -16709,7 +16724,26 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(r))
             }
             "getInt" | "getLong" | "getFloat" | "getBoolean" => {
-                let v = map_get(vm, h, args[1])
+                // Same AOSP instanceof contract as getString: a stored
+                // value of the wrong boxed type yields the default, not
+                // a coerced alien. Raw primitives are accepted for the
+                // widths they literally are (legacy pre-boxing writes).
+                let want = match name {
+                    "getInt" => "Ljava/lang/Integer;",
+                    "getLong" => "Ljava/lang/Long;",
+                    "getFloat" => "Ljava/lang/Float;",
+                    _ => "Ljava/lang/Boolean;",
+                };
+                let stored = map_get(vm, h, args[1]);
+                let typed = stored.filter(|v| match v {
+                    V::Ref(rh) if *rh != 0 => class_of(vm, V::Ref(*rh)) == want,
+                    V::Ref(_) => false,
+                    V::I32(_) => name == "getInt" || name == "getBoolean",
+                    V::I64(_) => name == "getLong",
+                    V::F32(_) | V::F64(_) => name == "getFloat",
+                    _ => false,
+                });
+                let v = typed
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::I32(0));
                 let v = match v {
@@ -17005,6 +17039,20 @@ fn context_call(
                 crate::jdk::pseudo_set(vm, th, P_THEME_RES, res);
             }
             Some(Some(t))
+        }
+        // AOSP Activity.onApplyThemeResource(theme, resid, first) applies
+        // resid onto the theme object — in ovelo's receiver-keyed theme
+        // model that IS the theme recording, identical to setTheme with
+        // the same resid. Legacy support-v7 appcompat chains super-call
+        // this during onCreate; leaving it unresolved kills the whole
+        // activity (dsub chain).
+        "onApplyThemeResource" => {
+            if let (Some(V::Ref(cx)), Some(v)) = (args.first().copied(), args.get(2).copied()) {
+                if i32v(v) != 0 {
+                    pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
+                }
+            }
+            Some(None)
         }
         "setTheme" => {
             // Android themes are per-context: record the override on the
@@ -17350,7 +17398,14 @@ fn context_call(
             Some(Some(super::db::open_or_create(vm, &n)?))
         }
         "deleteFile" | "deleteDatabase" | "deleteSharedPreferences" => Some(Some(V::I32(0))),
-        "moveDatabaseFrom" | "moveSharedPreferencesFrom" => Some(Some(V::I32(0))),
+        // AOSP moves files between device-protected and default storage;
+        // ovelo has a single store, so the data is already in its only
+        // location — the move is trivially successful exactly as AOSP
+        // reports when no legacy files exist (empty move set -> true).
+        // Returning false here loops forever: callers log the failure,
+        // and the logging path itself reads preferences (deskclock
+        // StackOverflow chain, cont.1375).
+        "moveDatabaseFrom" | "moveSharedPreferencesFrom" => Some(Some(V::I32(1))),
         "startActivity"
         | "startActivities"
         | "startActivityForResult"
@@ -26525,7 +26580,16 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
                 return Some((*w, *h, rgba.clone()))
             }
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                for f in fields.values() {
+                // Deterministic scan order (cont.1449-1451): first-hit BFS
+                // over hashbrown's randomly-seeded iteration adopted a
+                // different bitmap per run — sort by handle so the scan
+                // is reproducible and precedence can be tuned deliberately.
+                let mut ordered: Vec<&V> = fields.values().collect();
+                ordered.sort_by_key(|v| match v {
+                    V::Ref(h) => *h,
+                    _ => 0,
+                });
+                for f in ordered {
                     // Never cross into shared app-infrastructure objects:
                     // once the scan steps through a Context/Resources back-
                     // reference it reaches the whole app object graph, and

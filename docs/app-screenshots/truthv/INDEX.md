@@ -160,3 +160,13 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.languagepack.catalan wave225: diff=0.291 ref_cov=0.748 cap_cov=0.632
 - in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
 - in.sunilpaulmathew.ashell wave225: diff=0.529 ref_cov=0.539 cap_cov=0.592
+- io.github.zk_haunt.twistcubee wave226: diff=0.278 ref_cov=0.394 cap_cov=0.455
+- app.solyto wave227: diff=0.599 ref_cov=0.159 cap_cov=0.306
+- com.kingalexgilbert.kingpost wave227: diff=0.318 ref_cov=0.455 cap_cov=0.223
+- com.example.wiprober wave228: diff=0.448 ref_cov=0.225 cap_cov=0.408
+- io.github.digitalvalut.logos wave228: diff=0.370 ref_cov=0.384 cap_cov=0.527
+- v4lpt.vpt.f012.ryp wave228: diff=0.243 ref_cov=0.423 cap_cov=0.658
+- dk.rpix.noter wave229: diff=0.593 ref_cov=0.124 cap_cov=0.304
+- ch.joshuah.bibleverseapp wave230: diff=0.437 ref_cov=0.250 cap_cov=0.264
+- com.atr.hiit wave230: diff=0.653 ref_cov=0.077 cap_cov=0.327
+- ua.com.radiokot.lnaddr2invoice wave230: diff=0.352 ref_cov=0.496 cap_cov=0.519

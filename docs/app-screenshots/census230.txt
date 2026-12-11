@@ -1,0 +1,24 @@
+net.schueller.instarepost 337
+com.rosan.dhizuku 907
+hr.kravarscan.enchantedfortress 225
+com.aurora.store 901
+com.grocerymanager 235 wizard-unlocked
+io.github.ouj4k2q5.minlauncher 115
+de.andicodes.vergissnix 112
+org.mhatta.rakkyo 1239
+ch.joshuah.bibleverseapp 239
+ua.com.radiokot.lnaddr2invoice 2206
+ca.leradar.app 35204
+ru.ifproject.android.afr 15706
+pt.joaomneto.titancompanion 192
+org.billthefarmer.diary 218
+com.in.my.district 116
+com.covertwogames.dozeoff.foss 904
+org.codeberg.scovillo.bubble 894
+com.atr.hiit 126
+top.stevezmt.calsync 611
+com.anysoftkeyboard.languagepack.mirfatif.urdu 244 wizard-unlocked
+com.farmerbb.notepad 222
+org.billthefarmer.solver 394
+io.github.jeffin_v.apiflow 1841
+software.mdev.bookstracker 105

@@ -1351,7 +1351,15 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             ..
         }) => h,
         Some(Obj::Instance { fields, .. }) => {
-            match fields.values().find_map(|v| match v {
+            // Deterministic scan order — first-hit-wins over hashbrown's
+            // randomly-seeded iteration picked different backing objects
+            // per run (cont.1449-1450).
+            let mut ordered: Vec<V> = fields.values().copied().collect();
+            ordered.sort_unstable_by_key(|v| match v {
+                V::Ref(h) => *h,
+                _ => 0,
+            });
+            match ordered.iter().find_map(|v| match v {
                 V::Ref(dh) if *dh != 0 => match vm.heap.get(*dh) {
                     Some(Obj::Host {
                         state: HostState::CanvasOps(_),
@@ -5887,7 +5895,12 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         };
         match direct.or_else(|| match vm.heap.get(view) {
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                fields.values().find_map(|v| match v {
+                let mut ordered: Vec<V> = fields.values().copied().collect();
+                ordered.sort_unstable_by_key(|v| match v {
+                    V::Ref(h) => *h,
+                    _ => 0,
+                });
+                ordered.iter().find_map(|v| match v {
                     V::Ref(d) if *d != 0 && has_draw(vm, *d) => Some(*d),
                     _ => None,
                 })

@@ -1,0 +1,24 @@
+namlit.siteswapgenerator 356
+de.schildbach.wallet 403
+com.example.notificationalerter 538
+io.github.zk_haunt.twistcubee 1111
+com.gabm.screenrotationcontrol 0
+fr.nogafam.lifecounter 0
+eu.opencloud.android 0
+org.ocsinventoryng.android.agent 0
+it.livetempo.app 0
+org.thayyil.ringdroid 0
+com.example.poleidoscope 279
+org.secuso.privacyfriendlypasswordgenerator 415
+nl.eventinfra.wifisetup 231
+com.emmanuelmess.simpleaccounting 383
+in.digistorm.aksharam 472 wizard-unlocked
+com.quchen.flashcard 366
+fr.mobdev.blooddonation 439
+tk.superl2.xwifi 0
+com.vulnerabbity.geoperion 0
+com.buge.appmanager 0
+com.github.whyrising.flashyalarm 0
+exa.lnx.a 0
+com.matt.bolton 0
+tibarj.tranquilstopwatch 0

@@ -108,7 +108,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Fossify Home | `org.fossify.home` | 🟢 | Correct clean-install empty grid state renders. |
 | BMI Calculator | `com.github.characterdog.bmicalculator` | 🟡 | ConstraintLayout form labels and fields render, but layout remains rough. |
 | Bouncy (pinball, libGDX) | `com.dozingcatsoftware.bouncy` | 🟡 | Menu-to-table flow is playable in the GLES shim and box2d native physics runs; performance and GL coverage are limited. |
-| Open Sudoku | `org.moire.opensudoku` | 🟡 | In-game board, digits, notes, and cell coloring render; the launcher game list is blank because of the Compose measure/reentrancy leaf. |
+| Open Sudoku | `org.moire.opensudoku` | 🟢 | Launcher main screen renders fully (logo, Continue Game card, menu rows); compose card navigation VERIFIED end-to-end — tapping Browse Puzzles opens the folder list with real data (Easy/Hard/Medium folders with solve counts, progress bars, community puzzle source rows). The compose-measure launcher leaf is closed. |
 | Tiny Weather Forecast Germany | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 🟢 | Welcome pager renders correctly. |
 | NewPipe | `org.schabi.newpipe` | 🟢 | Live kiosk tab can fetch and render real Innertube titles/channels/thumbnails; subscription-dependent empty tabs are expected. |
 | F-Droid | `org.fdroid.fdroid` | 🟢 | Repository index sync, Discover rows, icons, and search input work; startup/sync/composition remain slow. |
@@ -149,7 +149,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences controls render, but window layering overlaps the main UI. |
 | Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Wordle-style grid and keyboard render correctly. |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar chrome renders; fresh empty content is plausible but real entry behavior is unverified. |
-| PF Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Main menu renders after onboarding bypass; bundled level enumeration is suspect because zero levels are shown. |
+| PF Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Onboarding SKIP click navigates to MainActivity (cont.908); first-run level generation verifiably RUNS and produces puzzles (93+ Easy, 43+ Moderate logged in one probe) — the zero-count log lines are interim reports while generation is in progress, not a defect. The leaf is generation throughput: heavy compute-bound dex under interpretation, hours for a full complement. |
 | PF Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Welcome screen renders fully. |
 | FreeOTP | `org.fedorahosted.freeotp` | 🟢 | Welcome onboarding renders after the ViewPager2 path fix. |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Setup screen renders correctly. |

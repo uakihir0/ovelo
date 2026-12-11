@@ -1790,7 +1790,21 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             cb.as_str(),
             "onCreate" | "onPostCreate" | "onSaveInstanceState" | "onRestoreInstanceState"
         );
-        let first_args: &[ovelo_dexrt::V] = if bundle_cb {
+        // onSaveInstanceState is the one bundle callback whose bundle is
+        // never null: the framework mints it and the app writes its state
+        // into it. androidx's kotlin non-null contract rejects the null
+        // every other callback correctly receives (ausgaben teardown).
+        let save_bundle = if cb == "onSaveInstanceState" {
+            Some(ovelo_dexrt::V::Ref(vm.alloc_host(
+                "Landroid/os/Bundle;",
+                ovelo_dexrt::HostState::Map(vec![]),
+            )))
+        } else {
+            None
+        };
+        let first_args: &[ovelo_dexrt::V] = if let Some(b) = save_bundle.as_ref() {
+            std::slice::from_ref(b)
+        } else if bundle_cb {
             &[ovelo_dexrt::V::Ref(0)]
         } else {
             &[]
@@ -1910,11 +1924,25 @@ fn dispatch_alc(vm: &mut ovelo_dexrt::Vm, this: u32, stage: &str) {
             callbacks.len()
         );
     }
+    // AOSP: ActivityLifecycleCallbacks save-state fan-out passes the SAME
+    // non-null outState bundle the activity itself received — androidx
+    // kotlin listeners (EmptyActivityLifecycleCallbacks) declare the
+    // parameter non-null and crash on a null (wave231 cryptomator.lite).
+    // Create/restore stems keep the nullable contract (null on first
+    // creation).
+    let save_bundle = if stage == "onSaveInstanceState" {
+        Some(V::Ref(vm.alloc_host(
+            "Landroid/os/Bundle;",
+            ovelo_dexrt::HostState::Map(vec![]),
+        )))
+    } else {
+        None
+    };
     for cb in callbacks {
         for name in &names {
             let mut args = vec![V::Ref(this)];
             if bundle {
-                args.push(V::Ref(0));
+                args.push(save_bundle.unwrap_or(V::Ref(0)));
             }
             let out = vm.call_virtual(cb, name, &args);
             if std::env::var_os("OVELO_FRAGDBG").is_some() {

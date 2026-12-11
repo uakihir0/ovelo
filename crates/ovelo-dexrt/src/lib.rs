@@ -591,7 +591,7 @@ pub struct Vm {
     /// Roots of every inflated view tree — `findViewById` falls back to
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
-    pub(crate) view_roots: Vec<u32>,
+    pub view_roots: Vec<u32>,
     /// LayoutInflater Factory/Factory2 consulted per-node while an
     /// inflate is in flight (appcompat substitutes its widgets and wires
     /// VectorDrawableCompat through exactly this hook). Stacked around
@@ -7606,7 +7606,7 @@ impl Vm {
 
     /// Allocate a host-provided object: `class_idx` is `GX_NONE` when no
     /// dex references the type (builtin-created helpers).
-    pub(crate) fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
+    pub fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
         // OVELO_CLSKEYDBG: the translator lane's empty class object — find
         // exactly which host path mints featureless java/lang/Class hosts.
         if desc == "Ljava/lang/Class;" && crate::dbg_flag("OVELO_CLSKEYDBG") {
