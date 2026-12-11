@@ -19847,6 +19847,41 @@ compound custom views, the fix is in the measure dispatch; if Layout
 construction throws inside MeasuredText/StaticLayout deps, that
 dependency chain needs implementation.
 
+## cont.1568 — StaticLayout.Builder.<init> implemented; label chain instrumented
+
+The switch-label lane (cont.1565) advanced through construction-chain
+analysis. Decisive structural evidence: a session-long TEXTMEAS trace
+carries ZERO `StaticLayout.Builder.obtain` hits — the deprecated
+factory is never used anywhere — so all Layout construction flows
+through `new StaticLayout.Builder(text, start, end, paint, width)`,
+which dispatched to a deliberate no-op stub (`"<init>" => None`).
+The builder consequently carried NEITHER dex fields (constructor body
+never ran) NOR pseudo state (no extraction) — `build()` copies only
+pseudos, so every constructor-built Layout was born empty. Implemented
+the constructor extraction mirroring obtain's semantics at
+instance-shifted positions (text slice + P_DATA/P_LPAINT/P_LWIDTH/
+P_LSIZE). Correct-by-spec hardening independent of the label question.
+
+Label status: UNRESOLVED but the probe surface is now instrumented —
+TEXTMEAS traces added at SL.<init>, SL.build, and Layout.draw, so a
+single boot now shows exactly which chain stage the "All-day" text
+reaches. Two probes were starved mid-boot under concurrent-agent load
+before reaching the event form — the instrumentation is the asset,
+rerun when load allows. Possibilities in order of likelihood:
+(a) the dex measurement pass never runs makeNewLayout for compound
+custom views (host-driven measurement bypasses it) — then the fix is
+measurement dispatch, not text; (b) the layout builds but mLayout
+readback or the Layout.draw virtual dispatch misses for host-backed
+layouts inside dex draw passes; (c) construction now works (this
+change) and the label actually needs only the measurement chain to
+run. The visual probe after the constructor fix alone still shows no
+label — consistent with (a)/(b) — the break is upstream of build.
+
+Also this session: drawTextRun arg positions + char[] slicing corrected
+(cont.1565, #860), drawable tint funnel parity restored (#859 — the
+white blob is now a recognizable tinted switch), vector fillType
+evenOdd implemented (#858).
+
 ## cont.1541 — background-draw landed in BOTH paint lanes; FAB inch remains
 
 Landed (dex-faithful, general, both strictly correct per AOSP):
