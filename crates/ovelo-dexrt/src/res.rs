@@ -2042,6 +2042,47 @@ mod chain_probe {
     }
 
     #[test]
+    fn libra_fab_selector_chain_resolves() {
+        // Regression pin (cont.1532-1536): the material FAB backgroundTint
+        // chain must resolve end-to-end through the app's own resources —
+        // style 0x7f120431 → mtrl_fab_bg_color_selector (0x7f0602ce) whose
+        // enabled item references attr colorSecondary, bound in the
+        // material library base theme to design_default_color_secondary.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/658ef0d5d36ac851d4b14804b2c19d9c4e1b20b8ea2abd8515033771344f0708");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // style exists and binds backgroundTint to the selector
+        let style = res.typed_id_named("Widget.MaterialComponents.FloatingActionButton", "style")
+            .expect("FAB style present in material library copy");
+        let tint_attr = res.attr_id_named("backgroundTint").expect("backgroundTint attr");
+        let ev = res.style_item(style, tint_attr).expect("style binds backgroundTint");
+        assert_eq!(ev.data, 0x7f0602ce, "backgroundTint should reference mtrl_fab_bg_color_selector");
+        // the selector xml parses with a color-carrying enabled item
+        let doc = res.document(0x7f0602ce).expect("selector document");
+        assert_eq!(doc.first().map(|e| e.name.as_str()), Some("selector"));
+        let items: Vec<_> = doc.iter().filter(|e| e.depth == 1 && e.name == "item").collect();
+        assert!(!items.is_empty(), "selector must carry items");
+        // material base theme binds colorSecondary as a reference chain
+        // ending in a solid color entry
+        let sec = res.attr_id_named("colorSecondary").expect("colorSecondary attr");
+        let base = res.typed_id_named("Base.Theme.MaterialComponents.Light", "style")
+            .expect("material base theme bundled");
+        let ev = res.style_item(base, sec).expect("base binds colorSecondary");
+        assert_eq!(ev.data_type, 0x01, "colorSecondary is a reference, got type {:#x}", ev.data_type);
+        let target = res.entry_value(ev.data).expect("referenced color entry exists");
+        assert!(
+            matches!(target.data_type, 0x1c..=0x1f),
+            "referenced color must be a literal color, got type {:#x}",
+            target.data_type
+        );
+        assert_eq!(target.data as u32, 4278442694, "design_default_color_secondary value");
+    }
+
+    #[test]
     fn pcinpact_row_card_drawable_probe() {
         // cont.1548: what IS drawable 0x7f0800af — the first-row white card
         // suspect. If it is a white/light shape, the row rendering may be
