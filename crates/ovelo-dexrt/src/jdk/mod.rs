@@ -310,6 +310,10 @@ pub(crate) const P_NAV_DESC: u64 = 0xFFFD_FEEC;
 /// ProviderInfo.metaData — a Bundle handle carrying the manifest's
 /// provider meta-data (androidx.startup's initializer list).
 pub const P_META: u64 = 0xFFFD_FEEE;
+/// Base pseudo key for the location-Criteria bean — slots are
+/// P_CRITERIA0 - n for n in 1..=10, spanning the u32::MAX-(5241..=5250)
+/// range, which is free (dense allocations reach 5221 as of writing).
+pub const P_CRITERIA0: u32 = u32::MAX - 5240;
 /// Backing element stores lazily minted for dex subclasses of host
 /// collections — nanojson's `JsonArray extends ArrayList` and
 /// `JsonObject extends HashMap` allocate as `Obj::Instance` with no
