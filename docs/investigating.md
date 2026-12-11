@@ -21412,3 +21412,15 @@ succeeding proves the input path itself is fine; the digit keys are
 either canvas-drawn (unresolvable) or hit regions displaced by the
 measurement overflow. Deferred to the measurement lane — host input
 delivery is not the failure.
+
+## cont.1474 mastodon Handler null-receiver chain — evidence captured, root cause open
+
+wave272: application onCreate fails with `null receiver calling
+Handler.postDelayed` inside obfuscated helper Ll0/q;.a(Runnable,I)
+called from AccountSession setup. The Handler field itself is null —
+either its constructor threw earlier (looper preparation on a worker
+thread) or a static-init ordering gap skipped the assignment. The
+cascade kills the process class-init ("previously failed") on the next
+activity launch. Needs a constructor-completion trace; recorded here
+rather than investigated now because the null is two frames removed
+from any host surface and the failure is deterministic.

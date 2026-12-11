@@ -6603,6 +6603,52 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroid/content/Loader;" => &[OBJ],
         "Landroid/content/AsyncTaskLoader;" => &["Landroid/content/Loader;", OBJ],
         "Landroid/app/ListFragment;" => &["Landroid/app/Fragment;", OBJ],
+        // Legacy preference hierarchy — dex fragments extending
+        // android.preference.PreferenceFragment must resolve up to
+        // android.app.Fragment or every check-cast in fragment-manager
+        // transactions throws (blitzmail onCreate died on exactly this).
+        "Landroid/preference/PreferenceFragment;" => &["Landroid/app/Fragment;", OBJ],
+        "Landroid/preference/DialogPreference;" => {
+            &["Landroid/preference/Preference;", OBJ]
+        }
+        "Landroid/preference/Preference;" => &[OBJ],
+        // Exact AOSP chain: EditText/List/MultiSelectList extend
+        // DialogPreference; CheckBox/Switch extend TwoStatePreference;
+        // RingtonePreference extends Preference directly.
+        "Landroid/preference/TwoStatePreference;" => {
+            &["Landroid/preference/Preference;", OBJ]
+        }
+        "Landroid/preference/CheckBoxPreference;"
+        | "Landroid/preference/SwitchPreference;" => {
+            &[
+                "Landroid/preference/TwoStatePreference;",
+                "Landroid/preference/Preference;",
+                OBJ,
+            ]
+        }
+        "Landroid/preference/EditTextPreference;"
+        | "Landroid/preference/ListPreference;"
+        | "Landroid/preference/MultiSelectListPreference;" => {
+            &[
+                "Landroid/preference/DialogPreference;",
+                "Landroid/preference/Preference;",
+                OBJ,
+            ]
+        }
+        "Landroid/preference/RingtonePreference;" => {
+            &["Landroid/preference/Preference;", OBJ]
+        }
+        "Landroid/preference/PreferenceGroup;" => {
+            &["Landroid/preference/Preference;", OBJ]
+        }
+        "Landroid/preference/PreferenceCategory;"
+        | "Landroid/preference/PreferenceScreen;" => {
+            &[
+                "Landroid/preference/PreferenceGroup;",
+                "Landroid/preference/Preference;",
+                OBJ,
+            ]
+        }
         "Landroid/app/Dialog;" => &[OBJ],
         "Landroid/app/AlertDialog;" => &["Landroid/app/Dialog;", OBJ],
         "Landroid/app/ProgressDialog;" => {

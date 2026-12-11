@@ -19272,6 +19272,20 @@ fn context_call(
             }
             Some(None)
         }
+        "managedQuery" => {
+            // Deprecated Activity API: AOSP implements it as
+            // getContentResolver().query(uri, projection, selection,
+            // selectionArgs, sortOrder) plus cursor lifecycle tracking.
+            // Absorbing it void starved every legacy caller — ttorrent's
+            // search activity died unwrapping the missing cursor.
+            let resolver = host(vm, "Landroid/content/ContentResolver;", HostState::Empty);
+            let mut qargs = vec![resolver];
+            qargs.extend_from_slice(&args[1..]);
+            match call(vm, "Landroid/content/ContentResolver;", "query", sig, &qargs)? {
+                Some(v) => Some(v),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         "setIntent"
         | "requestWindowFeature"
         | "setVisible"
@@ -19287,7 +19301,6 @@ fn context_call(
         | "showDialog"
         | "dismissDialog"
         | "removeDialog"
-        | "managedQuery"
         | "startManagingCursor"
         | "stopManagingCursor"
         | "requestDragAndDropPermissions"
