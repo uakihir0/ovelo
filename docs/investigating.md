@@ -17133,3 +17133,10 @@ for static members never ran/completed. Deep DI-framework semantics, deferred wi
 Net win assessment: annotation reflection service is catalog-wide correct now (mirror member reads,
 annotationType immunity, reflect type hierarchy); benefits dagger/guice/retrofit/moshi apps.
 
+
+## cont.1345 nusic renders material chrome despite Application onCreate failure (evidence 184645bfc)
+Screenshot docs/app-screenshots/info.schnatterer.nusic-2026-12-11-guice-chain-184645bfc.png at 184645bfc:
+dark action bar (title + refresh + settings gear), tab strip "Just added / Available / Announced"
+with teal indicator — the activity renders even though the Application class died on guice static
+injection (cont.1344). Content area empty (music library never populates without the DI graph).
+Pre-cont.1343 this app crashed before any window content.
