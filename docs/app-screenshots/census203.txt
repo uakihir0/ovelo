@@ -1,0 +1,24 @@
+io.hoppe.whohere 231
+com.jacquesb.planetario_a 16511
+com.tomatodev.timerdroid 232
+com.mattgmg.miracastwidget 0
+lu.knaff.alain.saf_sftp 222
+org.fossify.math 427
+com.example.kotlinquiz 105
+com.bald.uriah.baldphone 0
+com.hardcodecoder.pulsemusic 891
+com.srkovnar.legacyphotoframe 115
+com.kingalex.kingpong 2288
+godau.fynn.moodledirect 552
+com.dowardev.onespend 450
+com.cyb3rko.flashdim 141
+com.ubergeek42.WeechatAndroid 0
+com.anysoftkeyboard.languagepack.greek 1096 wizard-unlocked
+com.simonslater.guitarfretboardtrainer 848 wizard-unlocked
+org.sw24softwares.starkeverben 718
+nl.sonck.streamplayer 107
+ru.henridellal.fsassist 220
+net.fabiszewski.ulogger 242
+org.fossify.contacts 1062
+ca.cmetcalfe.locationshare 392
+x653.all_in_gold 462

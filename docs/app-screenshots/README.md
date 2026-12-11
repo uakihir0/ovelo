@@ -540,3 +540,6 @@ bisected instead of rediscovered.
 | `com.k2040.geojoystick` | 2026-12-10 | `43a47bb9a` | dense 1647 colors (assets/com.k2040.geojoystick-wave202-43a47bb9a.png) |
 | `org.darknetcrawler.mobile` | 2026-12-10 | `43a47bb9a` | dense 1567 colors (assets/org.darknetcrawler.mobile-wave202-43a47bb9a.png) |
 | `com.iyps` | 2026-12-10 | `43a47bb9a` | REGRESSION SUSPECT: best 458 -> 133 (assets/com.iyps-wave202-43a47bb9a-regressed.png) |
+| `com.jacquesb.planetario_a` | 2026-12-10 | `540afe026` | dense 16511 colors (assets/com.jacquesb.planetario_a-wave203-540afe026.png) |
+| `com.kingalex.kingpong` | 2026-12-10 | `540afe026` | dense 2288 colors (assets/com.kingalex.kingpong-wave203-540afe026.png) |
+| `org.fossify.contacts` | 2026-12-10 | `540afe026` | dense 1062 colors (assets/org.fossify.contacts-wave203-540afe026.png) |

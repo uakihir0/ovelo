@@ -135,3 +135,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.bobek.compass wave201: diff=0.607 ref_cov=0.100 cap_cov=0.313
 - com.serwylo.babyphone wave201: diff=0.271 ref_cov=0.400 cap_cov=0.441
 - com.iyps wave202: diff=0.329 ref_cov=0.533 cap_cov=0.264
+- com.kingalex.kingpong wave203: diff=0.317 ref_cov=0.160 cap_cov=0.172
+- org.fossify.contacts wave203: diff=0.545 ref_cov=0.294 cap_cov=0.343
