@@ -13953,6 +13953,49 @@ fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     }
 }
 
+/// Obfuscation-resilient instance-field write: R8 renames
+/// androidx-internal fields (`mFragmentManager`/`mHost` on Fragment
+/// vanish into single letters in obfuscated builds) but cannot rename
+/// the declared field TYPES — the dex type references are semantic.
+/// Walk the value's class ancestry and the target's class hierarchy,
+/// writing the first field whose declared type exactly matches one of
+/// the value's ancestor types. androidx Fragment declares exactly one
+/// FragmentManager-typed field, so the structural resolution is
+/// unambiguous where every name-based write silently dropped
+/// (anki: getParentFragmentManager read the never-written obfuscated
+/// field and threw, killing onViewCreated before listener wiring).
+pub(crate) fn set_instance_field_typed(vm: &mut Vm, target: u32, value: u32) -> bool {
+    let mut vchain = Vec::new();
+    let mut vd = class_of(vm, V::Ref(value));
+    while !vd.is_empty() && vd != "Ljava/lang/Object;" && vchain.len() < 16 {
+        vchain.push(vd.clone());
+        vd = vm.super_desc(&vd).unwrap_or_default();
+    }
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!(
+            "[fragdbg]   typed-write value-chain {vchain:?} target-class {}",
+            class_of(vm, V::Ref(target))
+        );
+    }
+    let mut td = class_of(vm, V::Ref(target));
+    let mut depth = 0;
+    while !td.is_empty() && td != "Ljava/lang/Object;" && depth < 16 {
+        for vt in &vchain {
+            let hits = vm.find_fields_by_type(&td, vt, false);
+            if let Some(f) = hits.first() {
+                if let Some(fields) = fields_mut(vm, target) {
+                    fields.insert(*f, V::Ref(value));
+                    return true;
+                }
+                return false;
+            }
+        }
+        td = vm.super_desc(&td).unwrap_or_default();
+        depth += 1;
+    }
+    false
+}
+
 fn push_fragment_unique(vm: &mut Vm, list: u32, frag: u32) -> bool {
     if let Some(items) = list_mut(vm, list) {
         if !items.contains(&V::Ref(frag)) {
@@ -14185,6 +14228,16 @@ fn inflate_static_fragment(
             "Landroidx/fragment/app/FragmentManagerImpl;",
             V::Ref(manager),
         );
+        // Obfuscated builds rename the field itself — the structural
+        // write resolves it by declared type instead (anki fragment
+        // attachment, cont.1638 family).
+        let typed = set_instance_field_typed(vm, frag, manager);
+        if host != 0 {
+            let _ = set_instance_field_typed(vm, frag, host);
+        }
+        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            eprintln!("[fragdbg] typed manager write frag={frag} hit={typed}");
+        }
         backfill_manager_nonconfig(vm, manager);
         let pushed = register_static_fragment(vm, manager, frag);
         if std::env::var_os("OVELO_FRAGDBG").is_some() {

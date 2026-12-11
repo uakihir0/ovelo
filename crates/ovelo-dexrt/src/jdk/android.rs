@@ -28136,6 +28136,18 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     crate::jdk::pseudo_set(vm, frag, P_FRAG_ACTIVITY, act);
     crate::jdk::pseudo_set(vm, frag, P_FRAG_MANAGER, V::Ref(fm));
     crate::jdk::pseudo_set(vm, frag, P_FRAG_CONTAINER, V::I32(container_id));
+    // The pseudo fields above are host-side bookkeeping only — the dex
+    // fragment object's own `mFragmentManager` field stays null, and any
+    // dex code reading it (viewBinding delegates, requireParentFragment,
+    // androidx internals) throws "not attached to a FragmentManager".
+    // Write the real field too, structurally: R8 renames the field in
+    // obfuscated builds so name-based writes silently drop (anki's
+    // SetupCollectionFragment threw exactly this way and its click
+    // listeners never wired).
+    let mgr_typed = view::set_instance_field_typed(vm, frag, fm);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg]   dex mFragmentManager typed write hit={mgr_typed}");
+    }
     if !matches!(tag, V::Ref(0)) {
         crate::jdk::pseudo_set(vm, frag, P_FRAG_TAG, tag);
     }
