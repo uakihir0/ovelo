@@ -19725,3 +19725,38 @@ output for h33-class views. Also unexplained: height 629 — fillViewport
 or a match_parent height override lane forcing viewport height — check
 the ScrollView fillViewport handling exists at all. Banked; 661 green;
 pushed; context critical.
+
+## cont.1545 — RPN display: circular measure structure fully decoded from xml
+
+The layout xml probe settles the structure: display TextView (d4) sits in
+LinearLayout[wrap_width] inside a **HorizontalScrollView** — NOT a vertical
+ScrollView as the mcdbg class print suggested (h32 printed ScrollView —
+the HSV arm ws=0 fires correctly since HSV contains "ScrollView" as a
+substring BUT the ordering checks HorizontalScrollView first — verified
+correct). The circularity: HSV measures children width-UNSPECIFIED (ws=0,
+correct AOSP) → inner LinearLayout wrap-width sizes from content → the
+match_parent (lp_w=-1) TextView inside measures at content width → the
+content IS the text — self-referential 8px. Real Android escapes this
+exact circle two ways: (a) LinearLayout's second-pass remeasure of
+match_parent children at the parent's final size (the
+remeasure-with-largest-child / forceUniformWidth lane), and (b)
+frame_w in the leaf measure uses avail from the spec — with UNSPECIFIED
+spec, avail is garbage-huge so frame_w=real_w — same circular result —
+meaning (a) is the operative AOSP mechanism. FIX DIRECTION: implement
+LinearLayout's match_parent second-pass remeasure in the host fallback
+(AOSP LinearLayout.measureVertical: after the first pass, children with
+lp width=-1 are remeasured EXACTLY at the max content width when the
+parent is wrap — grep 'remeasure' or check group_measure_fallback's
+LinearLayout lane; the width itself must come from the WIDEST child —
+the keypad below is wide, but the keypad is OUTSIDE the HSV — hmm —
+actually on the real device the inner LinearLayout simply ends up
+text-width wide too? No — real device display is wide. The resolution
+may instead be layout_gravity=85 (right|center_vertical?) hmm — or
+fillViewport on the HSV making its content exactly viewport wide —
+CHECK the xml for fillViewport first — cheapest correct answer).
+Height 629: FrameLayout d1 has layout_weight=1.0 — weighted height
+distribution — plausibly correct-ish after all. NEXT EXACT STEP: probe
+the HSV xml attrs for fillViewport; if present, implement/verify the
+fillViewport measure lane (child measured EXACTLY viewport width when
+fillViewport+match_parent) — that single lane likely resolves the whole
+RPN display geometry. Banked; 661 green; pushed; context critical.
