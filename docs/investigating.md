@@ -18415,3 +18415,15 @@ RESULT_CANCELED は正しく配送されている。プローブ/センサスで
 アプリはキャンセルを受け取り、自身の設計通り finish する — 対話が必要なだけで
 ランタイムの欠陥ではない。実機でのキャンセルと同一セマンティクス。
 インタラクティブ使用時はネイティブパネルが出るはず(要別途検証)。
+
+## 2026-12-11 never-rendered sweep at e58e96ae5 — 8/45 newly rendering
+
+Post-annotation-fix sweep of the 45 never-rendered packages. Newly
+rendering (color count): com.absinthe.libchecker 245, com.arslan.shizuwall 1148,
+com.raiiware.forcestophelper 1437, com.seeker.seekprivacy 378,
+com.starapps.tools.tnefextractor 269, eu.bubu1.fdroidclassic 215,
+me.hackerchick.raisetoanswer 116, net.stargw.applist 3017.
+Screenshots: docs/app-screenshots/<pkg>_latest.png. Non-renderers classify as:
+widget-only apps (no window by design), picker-launcher honest-cancel exits
+(cont.1402), lifecycle-stall family (dispatch never completes, no crash —
+diaguard/indigenous/tss.android), mach-exc memory family (lane), trampolines.

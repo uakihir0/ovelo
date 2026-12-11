@@ -658,3 +658,6 @@ bisected instead of rediscovered.
 | `com.k2040.escaagnellis` | 2026-12-11 | `7db31f2d3` | dense 1795 colors (assets/com.k2040.escaagnellis-wave238-7db31f2d3.png) |
 | `com.voyagerfiles` | 2026-12-11 | `7db31f2d3` | dense 1472 colors (assets/com.voyagerfiles-wave238-7db31f2d3.png) |
 | `xyz.cmcdaniel.localcrop` | 2026-12-11 | `7db31f2d3` | dense 1450 colors (assets/xyz.cmcdaniel.localcrop-wave238-7db31f2d3.png) |
+| `org.asafonov.accelerace` | 2026-12-11 | `e58e96ae5` | dense 10285 colors (assets/org.asafonov.accelerace-wave239-e58e96ae5.png) |
+| `app.rapidsplit` | 2026-12-11 | `e58e96ae5` | dense 2816 colors (assets/app.rapidsplit-wave239-e58e96ae5.png) |
+| `org.mhatta.rakkyo` | 2026-12-11 | `e58e96ae5` | dense 1338 colors (assets/org.mhatta.rakkyo-wave239-e58e96ae5.png) |

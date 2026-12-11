@@ -1,0 +1,24 @@
+io.github.domi04151309.powerapp 271
+com.emmanuelmess.simplecleanup 491
+com.zarathustra.mnemosyne 271
+com.vaudibert.canidrive 897
+com.opencamera_sensors.app 211
+org.icasdri.mather 421
+im.vector.app 201 wizard-unlocked
+de.goraran.astroclock 325
+xyz.crucitti.friendalert 707 wizard-unlocked
+de.markusfisch.android.wavelines 264 wizard-unlocked
+com.github.siggel.coordinatejoker 1015 wizard-unlocked
+uk.co.busydoingnothing.pocketrl 262
+org.asafonov.accelerace 10285
+com.anysoftkeyboard.languagepack.armenian2 286
+app.rapidsplit 2816
+org.mhatta.rakkyo 1338
+org.purple.smoke 267 wizard-unlocked
+com.anysoftkeyboard.languagepack.kurdish 277
+app.olauncher 216
+eu.veldsoft.politrics 276
+com.dede.android_eggs 1094
+x653.all_in_gold 478
+org.billthefarmer.specie 395
+io.github.codeg0blin.videowallpaper 910
