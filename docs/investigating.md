@@ -19157,3 +19157,53 @@ context critical.
 Exact per-font cmap coverage through the host font set (font_for is a
 real glyph-index lookup, not an approximation) for the default typeface
 chain; custom-typeface coverage noted as font-pipeline work.
+
+## cont.1532 — k9 coroutine dispatch storm: self-timed spin fills all VM capacity
+
+MEASURED: 22s after boot k9 sustains ~64% of one core forever (2.57 cpu-s
+in 4s wall). Evidence chain (all reproducible, probes existing):
+(1) OVELO_PSAMPLE hot frames — kotlinx CoroutineScheduler$Worker.run /
+trySteal / LockFreeTaskQueueCore.addLast / JobSupport.getState — genuine
+scheduler activity, not a VM-internal loop.
+(2) OVELO_SUSPENDDBG — ~650 worker suspensions/sec (n=18400 in 28s);
+due values cluster +60s (kotlinx idle keep-alive) but workers wake
+within ~1.5ms average — constant wake pressure.
+(3) OVELO_CORDBG — 5996 parks matched by 5971 unparks in 23s — wakes
+are genuine unpark() calls from task submission, NOT spurious VM wake
+machinery. CoroutineScheduler.dispatch dominates the trace.
+(4) DECISIVE experiment — OVELO_FRAME_DELAY=150 (10x fewer frames)
+INCREASED parks to 11258/23s — the storm is INVERSELY frame-correlated:
+it expands to fill whatever interpreter capacity frames leave unused.
+This rules out frame-driven recomposition churn and proves a self-timed
+spin with no wall-clock dependency.
+(5) Hot coroutine frames — ChannelFlowTransformLatest$flowCollect$3,
+CombineKt$combineInternal$2, StartedWhileSubscribed$command$1,
+Recomposer$join$2, MovableContentKt lambda allocations (143 in log) —
+a flow-collection restart cycle feeding the compose Recomposer.
+
+SHARPEST hypothesis: a wait-loop whose wakeup condition never
+materializes on ovelo — the flow upstream re-emits (or transformLatest
+restarts) because some state never settles — e.g. a host callback/
+initialization event the app awaits that never fires (welcome screen
+renders but nothing progresses), and structured-concurrency machinery
+converts the stuck wait into a dispatch spin because the suspension
+points complete synchronously-empty instead of parking. A real device
+either completes the initialization (loop terminates) or parks
+properly. NOT eliminated: pure-app infinite animation — but the
+welcome capture looks static and the inverse frame correlation argues
+against frame-locked work.
+
+NEXT EXACT STEPS: (1) identify the transformLatest upstream — dump the
+continuation's receiver chain via OVELO_METHDBG filtered on
+flowCollect/combineInternal and reconstruct which StateFlow re-emits;
+(2) test whether the storm exists in OTHER compose apps (fossify
+calendar, aegis) — flashlight comparison was invalid (view-based app,
+0 parks); (3) check Room/invalidation-tracker-style re-query loops
+if k9 storage uses them; (4) if the upstream is a clock/time state,
+audit host nanoTime/currentTimeMillis granularity — a clock that
+never advances or jumps erratically makes time-based flow operators
+re-fire continuously. WHY IT MATTERS: this is likely THE systemic
+steady-state performance defect for compose apps — every compose app
+paying a permanent ~1-core tax leaves no interpreter capacity for
+actual work (k9 never idles = canonical sweep timeouts; compose apps
+feel glacial even with the fairness quantum).
