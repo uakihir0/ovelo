@@ -17140,3 +17140,15 @@ dark action bar (title + refresh + settings gear), tab strip "Just added / Avail
 with teal indicator — the activity renders even though the Application class died on guice static
 injection (cont.1344). Content area empty (music library never populates without the DI graph).
 Pre-cont.1343 this app crashed before any window content.
+
+## cont.1346 reflective static field write implemented (catalog-wide DI leaf); nusic's blocker is upstream
+Field.set(null, v) silently dropped writes — the read path (probe_static_named) already served
+statics, but the write path only handled instance objects. Guice requestStaticInjection / dagger
+static members inject via exactly this reflective write. Implemented symmetric static-table write
+with clinit ordering. HOWEVER: SFDBG evidence shows nusic NEVER reaches the write — zero static
+Field.set invocations before the Application dies. The bootstrap failure is upstream in guice's
+injector construction (the provision of PreferencesServiceSharedPreferences itself is part of
+bootstrapping, and static injection either never runs or runs after). Deepest current evidence:
+the injector dies provisioning the preferences service whose ctor dereferences the not-yet-injected
+static Provider — circular bootstrap that real Android resolves because static injection completes
+first. Why it doesn't run here is the next leaf (guice internals, deferred with evidence).

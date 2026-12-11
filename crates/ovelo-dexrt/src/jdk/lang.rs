@@ -7185,7 +7185,34 @@ fn reflect_call(
                     let obj = args.get(1).copied().unwrap_or(V::Ref(0));
                     let raw = args.get(2).copied().unwrap_or(V::Ref(0));
                     let v = vm.coerce_field_value(fid as crate::GIdx, raw);
-                    if let V::Ref(oh) = obj {
+                    // Static field write (`Field.set(null, v)`): the read
+                    // path already probes the owning class's static table
+                    // — writes must land there symmetrically or reflective
+                    // static injection (guice `requestStaticInjection`,
+                    // dagger static members) silently vanishes.
+                    let is_static_target =
+                        matches!(obj, V::Ref(0)) || matches!(obj, V::I32(0));
+                    if is_static_target {
+                        if crate::dbg_flag("OVELO_SFDBG") {
+                            eprintln!("[sfdbg] static Field.set fid={fid} owner={owner} member={member}");
+                        }
+                        let fg = fid as crate::GIdx;
+                        let owner_idx = vm
+                            .dex_of(fg)
+                            .and_then(|d| d.field(crate::gl(fg)).ok())
+                            .map(|fi| vm.canon(crate::gx(crate::gd(fg), fi.class_idx as u32)));
+                        if let Some(owner_idx) = owner_idx {
+                            let already = matches!(
+                                vm.classes.get(&owner_idx).map(|c| c.clinit),
+                                Some(2)
+                            );
+                            if already || vm.ensure_init(owner_idx).is_ok() {
+                                if let Some(c) = vm.classes.get_mut(&owner_idx) {
+                                    c.statics.insert(fg, v);
+                                }
+                            }
+                        }
+                    } else if let V::Ref(oh) = obj {
                         if let Some(f) = fields_mut(vm, oh) {
                             f.insert(fid, v);
                         }
