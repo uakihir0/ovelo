@@ -21494,3 +21494,11 @@ rect and died in the surface callback chain. AOSP never returns null;
 implemented as the owner view's frame-sized rect (same derivation
 lockCanvas uses). Verified: zero uncaught, full drawing UI — canvas,
 brush seekbar, color swatch, bottom toolbar — renders.
+
+## cont.1480 wave275 regression suspects — both cleared as timing artifacts
+
+net.sf.times (195 -> 0): wave ran before the distanceBetween fix
+landed; reprobe on the fixed binary renders content with zero uncaught.
+solar.orrery.android (1034 -> 271): reprobe at 2835 colors, far above
+the historical best — cold-boot marginality, no code regression. The
+15s probe window remains lossy for heavy apps (cont.1466).
