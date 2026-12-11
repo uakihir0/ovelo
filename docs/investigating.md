@@ -22866,3 +22866,16 @@ the historical best — cold-boot marginality, no code regression. The
   style carrying only the overlay must produce radius -1. Verify with the
   libra probe — the FAB should render as a circle.
 
+## cont.1646 — PROCESS LANDMINE: diff3 conflict markers broke the build on origin
+
+- The regex strip-merge for recurring conflicts only handles
+  `<<<<<<<`/`=======`/`>>>>>>>` — but conflicts can be diff3-style with
+  `|||||||` base markers, which survive the strip ALONG WITH the
+  duplicated base-version content. This shipped a broken build to
+  origin/main (typeface test duplication, `||||||| 848ca5d86` line).
+  Repaired and verified 668 green. UPDATED PROCEDURE: after any strip,
+  grep for `|||||||` AND `<<<<<<<` in every text file before committing,
+  and for CODE files never blind-strip — resolve the duplication manually
+  (the strip concatenates both sides, producing contradictory duplicate
+  blocks even when it doesn't break compilation).
+
