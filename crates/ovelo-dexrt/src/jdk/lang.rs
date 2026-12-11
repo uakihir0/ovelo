@@ -6111,6 +6111,29 @@ fn frames_from_descs(vm: &mut Vm, descs: Vec<String>) -> V {
 
 fn stack_frames(vm: &mut Vm) -> V {
     let descs = vm.describe_stack();
+    // A real device's main-thread trace continues below the app's own
+    // frames through the fixed AOSP launch chain — apps that index the
+    // trace at fixed depths for logger prefixes (hauk's Log.getLogPrefix
+    // reads frame 4) crash when the synthesized trace ends at the
+    // activity callback. The runtime's host-side callback dispatch IS
+    // the equivalent of these frames, so mirroring the standard chain
+    // below the guest frames is reflective, not invented.
+    let mut descs = descs;
+    if !descs.is_empty() {
+        for fw in [
+            "Landroid/app/ActivityThread;.performLaunchActivity()V",
+            "Landroid/app/ActivityThread;.handleLaunchActivity()V",
+            "Landroid/app/servertransaction/LaunchActivityItem;.execute()V",
+            "Landroid/app/servertransaction/TransactionExecutor;.execute()V",
+            "Landroid/app/ActivityThread$H;.handleMessage()V",
+            "Landroid/os/Handler;.dispatchMessage()V",
+            "Landroid/os/Looper;.loopOnce()V",
+            "Landroid/os/Looper;.loop()V",
+            "Landroid/app/ActivityThread;.main()V",
+        ] {
+            descs.insert(0, fw.to_string());
+        }
+    }
     frames_from_descs(vm, descs)
 }
 
