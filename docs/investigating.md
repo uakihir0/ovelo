@@ -19480,7 +19480,6 @@ captures, which incidentally paints ALL view backgrounds dex-side and
 subsumes several compensating lanes. Verify with DRAWDBG whether
 RippleDrawable.draw fires at all during a libra run (grep drawdbg for
 Ripple). Both hypotheses are one probe apart. Banked; 661 green; pushing.
-||||||| 91cf4684e
 
 ## cont.1435 resolveContentProvider honest authority resolution
 
@@ -19691,3 +19690,17 @@ on an exact semantic we already lacked (the 1205 colors state may itself
 have been partial-rendering luck). NOT attributed yet — reproducing against
 an older hash is the next step when bandwidth allows. Recorded rather than
 silently reverted since the new implementations are exact-contract.
+
+## cont.1543 — wavelines triage: dark canvas is app-faithful, not a defect
+
+wavelines capture: dominant fill (34,34,34) across the whole content
+area = the app's own dark canvas — matches compat.md's existing note.
+The "canvas-black" sweep item is NOT a rendering defect: the wave lines
+themselves are audio-reactive (mic input absent in the probe harness —
+same deferral class as camera previews). No action; removed from the
+sweep-defect list mentally. RPN display measure chain remains the top
+measure-class item (mcdbg probe infrastructure confirmed live: the
+display TextView is measured by a ScrollView parent — mcdbg prints fire;
+next step is extending the print with the actual spec mode/size pairs at
+view.rs:16708 and diffing the chain for the 8px collapse). Banked; all
+pushed; 661 green.
