@@ -5014,6 +5014,9 @@ const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
 const P_HINT_COLORSL: u32 = u32::MAX - 842;
 const P_MENU_ALPHA_SHORTCUT: u32 = u32::MAX - 843;
 const P_MENU_NUMERIC_SHORTCUT: u32 = u32::MAX - 844;
+const P_ADAPTERVIEW_FOOTERS: u32 = u32::MAX - 845;
+const P_COMPOUND_TINT_LIST: u32 = u32::MAX - 846;
+const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -6282,6 +6285,9 @@ pub(crate) fn call(
                     if name == "addHeaderView" {
                         let n = pint(vm, this, P_ADAPTERVIEW_HEADERS) + 1;
                         pseudo_set(vm, this, P_ADAPTERVIEW_HEADERS, V::I32(n));
+                    } else {
+                        let n = pint(vm, this, P_ADAPTERVIEW_FOOTERS) + 1;
+                        pseudo_set(vm, this, P_ADAPTERVIEW_FOOTERS, V::I32(n));
                     }
                     vm.view_roots.retain(|r| *r != h);
                     attach_at(vm, this, v, None, false, None);
@@ -6366,6 +6372,12 @@ pub(crate) fn call(
             }
             refresh_adapter_view(vm, this);
             Some(None)
+        }
+        "getHeaderViewsCount" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(pint(vm, this, P_ADAPTERVIEW_HEADERS))))
+        }
+        "getFooterViewsCount" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(pint(vm, this, P_ADAPTERVIEW_FOOTERS))))
         }
         "getCount" if is_adapter_view_desc(vm, class) => {
             Some(Some(V::I32(adapter_view_live_count(vm, this))))
@@ -11986,6 +11998,25 @@ pub(crate) fn call(
             };
             Some(Some(out))
         }
+        // AOSP TextView keeps compound-drawable tinting on the Drawables
+        // bundle; both are null until set — the getter must NOT invent
+        // a list or material's tinting helpers loop reapplying it.
+        "setCompoundDrawableTintList" => {
+            pseudo_set(vm, this, P_COMPOUND_TINT_LIST, args.get(1).copied().unwrap_or(V::Ref(0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getCompoundDrawableTintList" => Some(Some(
+            pseudo_get(vm, this, P_COMPOUND_TINT_LIST).unwrap_or(V::Ref(0)),
+        )),
+        "setCompoundDrawableTintMode" => {
+            pseudo_set(vm, this, P_COMPOUND_TINT_MODE, args.get(1).copied().unwrap_or(V::Ref(0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getCompoundDrawableTintMode" => Some(Some(
+            pseudo_get(vm, this, P_COMPOUND_TINT_MODE).unwrap_or(V::Ref(0)),
+        )),
         "setProgress" => {
             let progress = args.get(1).copied().unwrap_or(V::I32(0));
             let old = pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0));
