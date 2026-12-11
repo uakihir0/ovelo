@@ -20386,3 +20386,14 @@ ops print shows origin+size of every op-replaying group; if a big group
 replays ops containing RECT(0,0,360,724-ish) AFTER the FAB branch, it's
 (b); if no such replay exists, it's (a). All instrumentation committed;
 664 green; pushed; context exhausted — resume directly at this probe.
+
+## cont.1445 identified leaves (queued, not yet implemented)
+
+- NetworkInterface.getInterfaceAddresses (28 hits/wave): the honest
+  implementation enumerates host interfaces through libc getifaddrs
+  (netmask present per address); the runtime's current single-address
+  model can't derive prefix/broadcast without it. Apps use it for
+  local-network discovery (kdeconnect/ftp/dlna families).
+- Service.onUnbind/onRebind base defaults — IMPLEMENTED this wave cycle.
+- legacy android.text.format.Time format/getCurrentTimezone — IMPLEMENTED
+  (contactsimport verified: stubs zero, uncaught zero).
