@@ -23211,3 +23211,21 @@ chain, excluded territory. 414 colors render regardless.
   probes can finish before the indexing chain — always cross-check
   throw counts against whether the chain even ran.
 
+## cont.1660 — pie w1.d() partial disassembly: the method CONSTRUCTS u1 objects while iterating
+
+- Offline dex method scan (script in-place, offsets verified): `w1.d()`
+  iterates the list and constructs NEW `u1` instances inside the method
+  (new-instance Lu1 visible near method start) — it is a converter/copy
+  lane, not a simple filter. The cast failure is on the iterated INPUT
+  items. So both types are created by design and the type separation
+  upstream depends on correct instanceof. NOTE the decode table is
+  approximate — instruction alignment drifts; use only the broad shape.
+  NEXT decisive probe (cheap, high-value): instrument the host
+  check-cast throw site with the OBJECT HANDLE; then in the same run
+  METHDBG-trace `Lu1;`/`Lo0;` constructors and correlate which handles
+  land in the menu list — one probe answers whether the input list
+  wrongly holds u1 (construction mix-up) or rightly holds o0 and the
+  cast direction read is inverted. Disassembly alternative: fix the
+  opcode length table properly (0x35/0x38 if-family, 0x6x invoke
+  counts) — mechanical but an hour.
+
