@@ -20477,3 +20477,21 @@ suspect lane). This defect class — duplicate host trees overpainting
 each other — is almost certainly cross-app, worth a general invariant
 test. All probes in-tree; 664 green; pushed; context exhausted — the
 next session implements directly from cont.1561-1564 without re-probing.
+
+## cont.1565 — duplication of INSTANCE dead; same instance paints twice per frame
+
+Instance-identity probe: exactly ONE cover instance (ptr 81020f1c8)
+paints — but 14 cover paints vs 7 teal paints: the SAME host view draws
+twice per frame. Same instance + two paints per frame can only mean the
+same Rc is referenced at two positions in the drawn structure (or the
+mounted tree itself is drawn twice per frame — but then teal would
+double too; leaf-draw prints are capped at 60 so they cannot rule this
+in or out). NEXT EXACT PROBE: frame markers — print a counter in
+perform_traversals (imgdraw-gated) plus print in the SharedView mount
+draw entry, then count per-frame: covers-per-frame, teals-per-frame,
+mountdraws-per-frame. One run separates 'tree drawn twice' (mount
+count 2/frame) from 'same Rc at two positions' (mount 1, cover 2).
+If the latter: suspect lanes — the kid_handles re-wrap lane inserting
+without removing, or a host-backed tree where a dex child was inserted
+into BOTH the bridged parent and the materialized parent. Raw probe
+logs: /tmp/libimg6.log. 664 green; all pushed; context exhausted.

@@ -116,6 +116,12 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
         }
     }
     if let Some(bg) = view.background {
+        if std::env::var_os("OVELO_IMGDRAW").is_some() {
+            let c = bg;
+            if c.r == 245 && c.g == 245 && c.b == 245 && s.w > 100 && s.h > 100 {
+                eprintln!("[imgdraw] COVER inst={:x} at={},{} {}x{}", view as *const View as usize, view.left, view.top, s.w, s.h);
+            }
+        }
         if view.bg_radius < 0 {
             // stadium/circle: radius half the short edge
             let r = s.w.min(s.h) / 2;
