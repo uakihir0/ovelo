@@ -21850,3 +21850,34 @@ targets the suspended one. Both need dex-level stepping rather than
 black-box probes. This is the same family as the tasks.org navigation
 leaf and represents the deepest open runtime defect — coroutine
 worker-scheduler resume semantics.
+
+## cont.895 — autodiscovery leaf pinned inside kotlinx resumeWith: the continuation vanishes (2026-12-11)
+
+Decisive probe sequence with the okhttp-fixed runtime:
+
+- The fetcher callback `Cleaner.onResponse` EXECUTES: `ResponseBody.source`
+  fires (line-order verified), then `CancellableContinuationImpl.resumeWith`
+  fires on a continuation instance (h67164820 in the canonical probe)
+  allocated in the callback's object burst — the callback COMPLETES its
+  job of resuming the suspended fetcher
+- That continuation handle then NEVER APPEARS AGAIN: no dispatchResume,
+  no invokeSuspend re-entry, nothing. The resume is swallowed inside
+  `CancellableContinuationImpl.resumeWith`/`resumeImpl`
+- `BufferedSource.inputStream` never fires anywhere in the window — the
+  callback takes a short path (error branch or exception-catch) even for
+  the 200/3058-byte thunderbird response — possibly because the first
+  probe callback is the DNS-failure fetch (fake 599, empty body)
+- kotlinx `resumeImpl` semantics: a CAS-loop state transition that
+  silently NO-OPs when the continuation is already completed or
+  cancelled. Two live mechanisms: (a) the continuation was cancelled
+  before the response arrived (the JobCancellation noise in earlier
+  traces — parent-job cancellation reaching the fetcher), or (b) the
+  CAS/atomic primitives underlying kotlinx's state machine are defective
+  in the runtime (atomicfu → Unsafe/VarHandle compareAndSwapObject on
+  dex objects), corrupting the state machine for ALL suspended
+  continuations in worker-dispatcher contexts — which would explain the
+  whole leaf family including tasks.org navigation
+- Discriminator: if (b), other worker-dispatched resumes should fail at
+  the same rate — compose resumes ride the main dispatcher (different
+  path), so both hypotheses remain open; needs either a `tryResume`/
+  `cancel` scoped trace or static verification of the atomic CAS chain
