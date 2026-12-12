@@ -28789,3 +28789,8 @@ The fix shape depends on which probe lands: if (1) shows the scrap
 measure lane inflates, the correct behavior is REUSING the measured
 row for display (Android's scrap semantics) rather than inflating
 fresh; if (2), the dialog creation ordering is the target.
+
+cont.5584 — endoscope thirtyinch deep-dive: getGenericInterfaces FIXED + proxy-typing flaw isolated (2026-12-12, non-lane):
+- FIXED (non-lane, tests 731 pass): getGenericInterfaces read only the host hardcoded table — dex classes scanned as interface-less. Extracted shared interface_descs_of helper (dex class_def interfaces_off walk) used by both getInterfaces and getGenericInterfaces. Broad reflection impact (Retrofit/Guice-style generic interface scans).
+- endoscope crash isolated precisely via dxdis + GETCLASSDBG/ISASSIGN/IFACEDBG traces: thirtyinch's wrap() scans `view.getClass()` interfaces for one extending TiView. Scanning the RAW activity SUCCEEDS (traces confirm correct getInterfaces + isAssignableFrom). The crash scan input is `CallOnMainThreadInvocationHandler` — the chaining passes an object our runtime types incorrectly. ROOT CAUSE HYPOTHESIS: real-java proxy.getClass() is a synthetic class whose getInterfaces() returns the PROXIED interface set; ours types proxies as the first interface, so chained scans diverge (discovery over the interface itself returns TiView instead of the specific view interface, degrading subsequent wraps). Full proxy-class identity semantics = deep runtime work, documented for the reflection lane.
+- SECONDARY BUG spotted: getSuperclass returns Object for interfaces (should be null) — minor, noted.
