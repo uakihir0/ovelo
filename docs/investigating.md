@@ -29055,3 +29055,8 @@ cont.5605 — f-droid app-list blockage root-caused (2026-12-12):
 
 cont.5605b — metronome notice overlay input blocked (2026-12-12):
 - Metronome renders its full UI (120bpm display, controls) but the embedded first-run notice (checkbox+ACKNOWLEDGED) does not respond — coordinate noise possible, but consistent with overlay input depth issues. Also corrected the coordinate-constancy hypothesis: capture-size variance reflects ACTUAL window-size variance, so logical positions shift between runs — tapview remains the only reliable targeting.
+
+cont.5606 — wave355 batch (2026-12-12):
+- OpenNoteScanner: camera toolbar + shutter render (preview black, no camera) but two stacked first-run dialogs overlap illegibly — dialog stacking fidelity (lane).
+- SleepyWifi: status screen honest (service OFF).
+- wave354 uncaught scan: all crashes are lane patterns (androidx Navigation NavController/NavHostFragment x2 families, lateinit lifecycle timing) — zero non-lane surface crashes.
