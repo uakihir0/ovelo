@@ -458,6 +458,12 @@ pub struct Vm {
     /// skip — keeps the per-invoke check out of the method_sig
     /// string machinery on the hot path.
     bc_init_memo: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
+    /// Collections-family resolution memo: `has_kind_vm` walks the
+    /// superclass chain (up to 32 links, string-building each) once
+    /// per collection operation per family probe — the hierarchy is
+    /// frozen after class load, so (class, kinds-array) answers are
+    /// permanent.
+    pub(crate) coll_kind_memo: std::cell::RefCell<hashbrown::HashMap<(std::rc::Rc<str>, usize), bool>>,
     /// Package name of the guest app, set by the launcher so
     /// `Context.getPackageName` etc. answer correctly.
     pub guest_package: Option<String>,
@@ -1764,6 +1770,7 @@ impl Vm {
             hosts_named: HashMap::new(),
             aot: None,
             bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            coll_kind_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             guest_package: None,
             guest_app_class: None,
             guest_root: std::env::temp_dir().join("ovelo-guest"),
@@ -2356,6 +2363,18 @@ impl Vm {
     /// field on a dex instance that readers reach through arbitrarily
     /// (R8-)named owner references. Each entry carries its declaring
     /// owner so callers can filter to a receiver's own hierarchy.
+    /// Declared type of the first field known under `name` — used to
+    /// discover obfuscated structural types (the fragment manager's
+    /// class survives in the dex as the declared type of
+    /// `mFragmentManager` even when every class/method name around it
+    /// is R8-renamed, cont.1699).
+    pub(crate) fn declared_field_type(&self, name: &str) -> Option<String> {
+        self.fields_by_sig
+            .keys()
+            .find(|(_, n, _)| n == name)
+            .map(|(_, _, t)| t.clone())
+    }
+
     pub(crate) fn field_keys_named(&self, name: &str, ty: &str) -> Vec<(String, GIdx)> {
         let key = (name.to_string(), ty.to_string());
         if let Some(hit) = self
