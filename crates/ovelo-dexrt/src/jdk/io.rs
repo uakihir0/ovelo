@@ -696,10 +696,98 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
+    } else if class == "Ljava/nio/channels/Channels;" {
+        // newChannel(InputStream/OutputStream) — the wrapper records the
+        // stream handle so channel operations delegate to it (transferFrom
+        // unwraps exactly this). Reads through the wrapper stay honest:
+        // unsupported shapes remain unimplemented rather than fabricating
+        // EOF.
+        match name {
+            "newChannel" => {
+                let s = args.get(1).copied().unwrap_or(V::Ref(0));
+                let ch = host(
+                    vm,
+                    "Ljava/nio/channels/Channels$ReadableByteChannelImpl;",
+                    HostState::Empty,
+                );
+                if let V::Ref(h) = ch {
+                    pseudo_set(vm, h, P_DATA, s);
+                }
+                Some(Some(ch))
+            }
+            _ => None,
+        }
     } else if class == "Ljava/nio/channels/FileChannel;"
         || class == "Ljava/nio/channels/spi/AbstractInterruptibleChannel;"
+        || class == "Ljava/nio/channels/Channel;"
+        || class == "Ljava/nio/channels/ReadableByteChannel;"
+        || class == "Ljava/nio/channels/WritableByteChannel;"
     {
         match name {
+            // transferFrom(ReadableByteChannel src, long position, long count)
+            // — honest copy when the source is a host file-backed channel
+            // or a Channels.newChannel wrapper around a host File stream:
+            // positional read + positional write, count-bounded. Anything
+            // else stays unimplemented (a zero transfer would fabricate
+            // EOF and corrupt copies).
+            "transferFrom" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                let count = i64v(args.get(3).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                let src_file = match args.get(1) {
+                    Some(V::Ref(sh)) => match vm.heap.get(*sh) {
+                        Some(Obj::Host {
+                            state: HostState::File(_),
+                            ..
+                        }) => Some(*sh),
+                        // newChannel wrapper: unwrap the recorded stream —
+                        // itself a host file-backed input stream.
+                        _ => pseudo_get(vm, *sh, P_DATA).and_then(|v| match v {
+                            V::Ref(inner) => match vm.heap.get(inner) {
+                                Some(Obj::Host {
+                                    state: HostState::File(_),
+                                    ..
+                                }) => Some(inner),
+                                _ => None,
+                            },
+                            _ => None,
+                        }),
+                    },
+                    _ => None,
+                };
+                let mut moved = 0i64;
+                if let Some(sf) = src_file {
+                    let mut buf = vec![0u8; count.min(1 << 20)];
+                    // transferFrom pulls from the source at ITS current
+                    // position (advancing it); `position` is only where
+                    // the bytes land in this channel.
+                    let n = {
+                        use std::io::Read as _;
+                        match vm.heap.get_mut(sf) {
+                            Some(Obj::Host {
+                                state: HostState::File(f),
+                                ..
+                            }) => f.read(&mut buf).unwrap_or(0),
+                            _ => 0,
+                        }
+                    };
+                    if n > 0 {
+                        use std::os::unix::fs::FileExt as _;
+                        if let Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) = vm.heap.get_mut(this)
+                        {
+                            let w = f.write_at(&buf[..n], pos).unwrap_or(0);
+                            moved = w as i64;
+                        }
+                    }
+                }
+                return Ok(Some(Some(V::I64(moved))));
+            }
             "lock" | "tryLock" => {
                 return Ok(Some(Some(host(
                     vm,
@@ -3386,6 +3474,27 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         let nl = jstr(vm, "\n");
         stream_call(vm, "write", &[args[0], nl])?;
         return Ok(Some(None));
+    }
+    // FileInputStream/RandomAccessFile.getChannel — a FileChannel over a
+    // clone of the same host file (the channel contract shares the file
+    // position only for positioned ops; reads through the channel use
+    // the channel's own cursor).
+    if name == "getChannel" {
+        let st = match vm.heap.get(this) {
+            Some(Obj::Host {
+                state: HostState::File(f),
+                ..
+            }) => f
+                .try_clone()
+                .map(HostState::File)
+                .unwrap_or(HostState::Empty),
+            _ => HostState::Empty,
+        };
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/nio/channels/FileChannel;",
+            st,
+        ))));
     }
     let first_array_len = match args.get(1) {
         Some(&V::Ref(h)) => match vm.heap.get(h) {

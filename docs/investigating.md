@@ -26375,3 +26375,14 @@ AppCompatButtons ARE constructed wherever the delegate is consulted.
   while dampen-on renders them, the damper stays pending the real-chain
   completion; if both render, delete damper + the damper-spec test in one
   commit.
+
+cont.1495 — org.surrel.facebooknotifications RingtonePreference inflation
+is an APP-SIDE defect, not a runtime gap: androidx.preference.
+RingtonePreference is genuinely absent from the app's dex (verified in
+the apk), so androidx PreferenceInflater falls back to framework
+android.preference.RingtonePreference — which is not an
+androidx.preference.Preference subclass and cannot satisfy the inflater's
+type contract either. On real devices this app crashes the same way
+(bitrot: the class only exists in androidx.preference 1.1+, and the
+framework class is in the wrong type hierarchy for androidx inflation).
+Removed from runtime-bug suspects.
