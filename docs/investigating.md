@@ -26298,6 +26298,16 @@ previously bypassed entirely).
   docs/evidence/shadereditor-compose-hwaccel-fixed-cont1725.png).
   compat.md rows updated: both flashlight and shadereditor 🟢.
 
+
+## cont.1727 — flashlight INTERACTIVE end-to-end: tap → state change → recomposition → correct layout
+
+- Input script tap at window center: a brightness/strobe slider appears at
+  the bottom (correctly positioned, thumb mid-track) — proof that input
+  dispatch, compose state writes, recomposition AND re-layout all work
+  end-to-end post-fix (evidence:
+  docs/evidence/flashlight-interactive-slider-cont1726.png). The compose
+  lane is no longer render-only — it is interactive.
+
 cont.1494 — diaspora butterknife chain RESOLVED to architecture, not bug:
 FACTDBG with factory-class logging shows THREE factories in one boot —
 two are AppCompatDelegateImpl (correctly substituting Button → real dex
