@@ -1078,10 +1078,25 @@ pub(crate) fn cs_arg(vm: &mut Vm, v: V) -> String {
         return t;
     }
     if let V::Ref(h) = v {
-        if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
-            if let Ok(Some(r)) = vm.call_virtual(h, "toString", &[]) {
-                if let Some(t) = sv(vm, r) {
-                    return t;
+        if h != 0 {
+            // Lane-aware extraction (cont.1748): dex-allocated builders
+            // mutated through strbuf_write carry their buffer in the P_DATA
+            // pseudo lane, which dex `toString` CANNOT see — strbuf_write
+            // bypasses dex-visible state by design. cs_arg is the
+            // BoringLayout/StaticLayout construction path, so a builder-fed
+            // TextView measured 0 lines and wrap_content rows collapsed in
+            // height while paint_text_arg (width side, fixed in cont.1006)
+            // extracted the same text correctly — the width/height split
+            // explains the bistable measurement ledger.
+            let t = cs_text(vm, h);
+            if !t.is_empty() {
+                return t;
+            }
+            if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+                if let Ok(Some(r)) = vm.call_virtual(h, "toString", &[]) {
+                    if let Some(t) = sv(vm, r) {
+                        return t;
+                    }
                 }
             }
         }
@@ -2494,6 +2509,23 @@ mod tests {
         pseudo_set(&mut vm, h, P_LWIDTH, V::I64(30));
         let lines = layout_lines(&vm, h);
         assert!(lines.len() > 1, "a genuine narrow width must still wrap: {lines:?}");
+    }
+
+    #[test]
+    fn cs_arg_extracts_pdata_lane_of_dex_allocated_builder() {
+        // Regression for cont.1748: strbuf_write stores a dex-allocated
+        // builder's buffer in the P_DATA pseudo lane (invisible to dex
+        // toString). cs_arg — the BoringLayout/StaticLayout construction
+        // path — used to read only sv+toString, extracted empty, and
+        // wrap_content rows collapsed in height (0 lines x line_h) while
+        // the width side (paint_text_arg, cont.1006) extracted the same
+        // text correctly.
+        let mut vm = df_vm();
+        let h = vm.alloc_instance_raw("LT;").unwrap();
+        let tv = jstr(&mut vm, "NestedEntry");
+        pseudo_set(&mut vm, h, P_DATA, tv);
+        let got = cs_arg(&mut vm, V::Ref(h));
+        assert_eq!(got, "NestedEntry", "P_DATA-lane text must extract");
     }
 
     fn df_vm() -> Vm {

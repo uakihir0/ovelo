@@ -26976,6 +26976,28 @@ flow can't be completed in a fresh-boot probe — a measurement-state
 artifact, arguably MORE correct behavior rather than a runtime
 regression. Lane-adjacent if anything (permission grant UX depth).
 
+## cont.1747 — TEXTMEAS census anomaly: zero non-empty measureText calls on text-rich screen (2026-12-12)
+
+- keepass.libre file-picker probe (no script, 35s): 62 measureText calls,
+  ALL len=0 empty_extract=true — but extraction is CORRECT (arg is a
+  genuine empty java/lang/String, not a failed extraction). ZERO non-empty
+  measurements on a screen visibly full of filenames.
+- INTERPRETATION FORK: either (a) visible text measurement flows through a
+  different, non-instrumented lane (StaticLayout/MeasuredText/getTextRunAdvances
+  host or dex paths bypassing Paint.measureText), meaning the measureText
+  lane is not the row-measure authority at all, or (b) text genuinely
+  measures empty in the paths that matter for wrap_content height — empty
+  text → 0 lines → height collapses to padding/minimum — which IS the
+  entry-row collapse mechanism candidates narrowed to height (not width):
+  rows are match_parent width so text width never affects frames; only
+  font/line height matters.
+- NEXT EXACT PROBE: instrument the height-side chain — TextView measure
+  height path (dex static layout line count) or grep which measurement
+  entry points exist unimplemented (getTextRunAdvances, MeasuredText,
+  StaticLayout host lanes). The width-side measureText lane is a dead end
+  for row height collapse.
+- Suite 694+37 green; pushed through cont.1746.
+
 ## cont.1509 — AdapterView selection getters: the ViewGroup-owner ref gap
 
 wave320: `ViewGroup.getSelectedItemPosition` stub hits in
@@ -27070,3 +27092,27 @@ atm.nasaimages (the wave consumer) zero copyFrom hits, zero stubs,
 uncaught 0, rendering. This closes the entire non-lane stub surface
 of the current catalog — the only remaining stub-shell entries are
 WebView.getWebViewClassLoader (lane) itself.
+
+## cont.1748 — cs_arg lane hole FIXED: height-side text extraction now lane-aware (2026-12-12)
+
+- ROOT CANDIDATE FIXED: cs_arg (the BoringLayout/StaticLayout construction
+  path — the HEIGHT authority for wrap_content text) read only sv+toString,
+  while paint_text_arg (width side) was made lane-aware in cont.1006.
+  Dex-allocated builders mutated via strbuf_write carry their buffer in the
+  P_DATA pseudo lane that dex toString CANNOT see — cs_arg extracted empty,
+  layout_lines=0, getHeight=0, wrap_content rows collapsed. The width/height
+  lane split explains the bistable-measurement ledger (cont.1736): width
+  correct, height collapsed, frame authority innocent.
+- FIX: cs_text lane read before the toString fallback, mirroring
+  paint_text_arg. Regression test cs_arg_extracts_pdata_lane_of_dex_allocated_builder
+  (failing-first: pre-fix extraction returned ""). Suite 695+37 green.
+- VERIFICATION STATE (honest): visual probe inconclusive — the store reset
+  revoked the database file references ("Access to the file revoked by the
+  file manager" banner), so the entry-list unlock chain cannot run; the
+  visible file-browser screen is a different screen than the vault-picker
+  baseline and its collapsed rows cannot be attributed without a working
+  unlock chain. NEXT EXACT STEP: re-create the test database flow (or
+  restore store backup) and re-run the unlock-chain probe comparing entry
+  row heights before/after. The mechanism fix stands on its own regardless:
+  extraction is strictly additive and the lane inconsistency was real.
+- Suite 695+37 green; all pushed through cont.1747.

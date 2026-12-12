@@ -880,3 +880,6 @@ bisected instead of rediscovered.
 | `com.numguesser.tonio_rpchp.numberguesser` | 2026-12-12 | `5a35fbb47` | dense 2186 colors (assets/com.numguesser.tonio_rpchp.numberguesser-wave321-5a35fbb47.png) |
 | `com.halftab.breakthrough` | 2026-12-12 | `5a35fbb47` | dense 2106 colors (assets/com.halftab.breakthrough-wave321-5a35fbb47.png) |
 | `ch.joshuah.bibleverseapp` | 2026-12-12 | `5a35fbb47` | REGRESSION SUSPECT: best 786 -> 239 (assets/ch.joshuah.bibleverseapp-wave321-5a35fbb47-regressed.png) |
+| `org.afrikalan.tuxmath` | 2026-12-12 | `b4eb0b3ba` | dense 50666 colors (assets/org.afrikalan.tuxmath-wave322-b4eb0b3ba.png) |
+| `org.wikipedia` | 2026-12-12 | `b4eb0b3ba` | dense 38131 colors (assets/org.wikipedia-wave322-b4eb0b3ba.png) |
+| `org.bitanon.studfinder` | 2026-12-12 | `b4eb0b3ba` | dense 35594 colors (assets/org.bitanon.studfinder-wave322-b4eb0b3ba.png) |
