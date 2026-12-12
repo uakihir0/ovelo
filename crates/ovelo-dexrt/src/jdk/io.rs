@@ -24,7 +24,9 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
-    Ok(if class.starts_with("Ljava/nio/file/") {
+    Ok(if class.starts_with("Ljava/nio/file/")
+        || class == "Ljava/nio/channels/AsynchronousFileChannel;"
+    {
         nio_file_call(vm, class, name, args)?
     } else if vm.assignable_desc(class, "Ljava/io/PrintStream;") || vm.assignable_desc(class, "Ljava/io/PrintWriter;")
     {
@@ -5138,6 +5140,145 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
     }
     if class == "Ljava/nio/file/FileSystems;" && name == "getDefault" {
         return Ok(Some(Some(fw_singleton(vm, "Ljava/nio/file/FileSystem;"))));
+    }
+    if class == "Ljava/nio/channels/AsynchronousFileChannel;" {
+        // libgdx-style asset loading (game2048 wave314): open + size +
+        // positional read with a CompletionHandler. The spec permits the
+        // initiating thread itself to invoke the handler, so a synchronous
+        // completion is contract-correct — just not concurrent.
+        match name {
+            "open" => {
+                let p = args.first().copied().unwrap_or(V::Ref(0));
+                let path = path_text(vm, p).or_else(|| sv(vm, p)).unwrap_or_default();
+                return match std::fs::File::open(&path) {
+                    Ok(f) => Ok(Some(Some(host(vm, class, HostState::File(f))))),
+                    Err(_) => Err(vm.throw_builtin(
+                        "Ljava/nio/file/NoSuchFileException;",
+                        &format!("open failed: {}", path),
+                    )),
+                };
+            }
+            "size" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let len = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.metadata().map(|m| m.len()).unwrap_or(0),
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I64(len as i64))));
+            }
+            "isOpen" => return Ok(Some(Some(V::I32(1)))),
+            "close" => return Ok(Some(None)),
+            "read" | "write" => {
+                // read(ByteBuffer dst, long position, A attachment,
+                //      CompletionHandler<Integer,A> handler)
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let reading = name == "read";
+                let buf_h = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                let attachment = args.get(3).copied().unwrap_or(V::Ref(0));
+                let handler = args.get(4).copied().unwrap_or(V::Ref(0));
+                let (back, base, bpos, lim) = match vm.heap.get(buf_h) {
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) => (
+                        Some(*b),
+                        i32v(pseudo_get(vm, buf_h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0)
+                            as usize,
+                        i32v(pseudo_get(vm, buf_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0)
+                            as usize,
+                        pseudo_get(vm, buf_h, P_BBUF_LIM)
+                            .map(|v| i32v(v).max(0) as usize)
+                            .unwrap_or(usize::MAX),
+                    ),
+                    Some(Obj::Array { .. }) => (Some(buf_h), 0, 0, usize::MAX),
+                    _ => (None, 0, 0, 0),
+                };
+                let mut n: i64 = -1;
+                if let Some(back) = back {
+                    let cap = match vm.heap.get(back) {
+                        Some(Obj::Array { data, .. }) => {
+                            lim.min(data.len()).saturating_sub(base + bpos)
+                        }
+                        _ => 0,
+                    };
+                    if cap > 0 {
+                        use std::os::unix::fs::FileExt as _;
+                        if reading {
+                            let mut tmp = vec![0u8; cap];
+                            let got = match vm.heap.get_mut(this) {
+                                Some(Obj::Host {
+                                    state: HostState::File(f),
+                                    ..
+                                }) => f.read_at(&mut tmp, pos).unwrap_or(0),
+                                _ => 0,
+                            };
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
+                                for (k, b) in tmp[..got].iter().enumerate() {
+                                    let idx = base + bpos + k;
+                                    if idx < data.len() {
+                                        data[idx] = V::I32(*b as i8 as i32);
+                                    }
+                                }
+                            }
+                            n = got as i64;
+                            if got == 0 {
+                                n = -1;
+                            }
+                        } else {
+                            let mut tmp = Vec::with_capacity(cap);
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get(back) {
+                                for k in 0..cap {
+                                    let idx = base + bpos + k;
+                                    if idx < data.len() {
+                                        tmp.push((i32v(data[idx]) & 0xff) as u8);
+                                    }
+                                }
+                            }
+                            n = match vm.heap.get_mut(this) {
+                                Some(Obj::Host {
+                                    state: HostState::File(f),
+                                    ..
+                                }) => f.write_at(&tmp, pos).unwrap_or(0) as i64,
+                                _ => 0,
+                            };
+                        }
+                        if n > 0 {
+                            pseudo_set(
+                                vm,
+                                buf_h,
+                                P_BBUF_POS,
+                                V::I32((bpos + n as usize) as i32),
+                            );
+                        }
+                    } else if reading {
+                        n = -1;
+                    } else {
+                        n = 0;
+                    }
+                }
+                if let V::Ref(h) = handler {
+                    if h != 0 {
+                        let result = super::boxed_integer(vm, n as i32);
+                        let _ = vm.call_virtual_rt(h, "completed", &[result, attachment]);
+                    }
+                }
+                return Ok(Some(None));
+            }
+            _ => {}
+        }
     }
     if class == "Ljava/nio/file/Paths;" && name == "get" {
         let mut out = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();

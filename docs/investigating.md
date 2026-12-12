@@ -26688,3 +26688,14 @@ saw id=0 → null → the NPE storm survived the first fix attempt.
 its earlier "verification" never exercised the size argument.
 When a builtin "resolves" but behaves like a null-returning stub,
 check static-vs-instance arg indexing FIRST.
+
+## cont.1501b — AsynchronousFileChannel (libgdx asset chain)
+
+game2048 (libgdx) loads assets through AsynchronousFileChannel.open +
+size + positional read with CompletionHandler. Implemented honestly in
+nio_file_call: real host file, positional read/write into the guest
+ByteBuffer (P_BBUF_BASE/POS/LIM-aware), handler.completed invoked inline
+— the spec permits the initiating thread to complete. Routing fix:
+nio_file_call was gated on `Ljava/nio/file/` prefix only, so channels/
+classes never reached it. Post-fix probe: zero stubs, zero exceptions,
+dispatch complete (previously 3 stubs + NPE storm per frame).
