@@ -873,6 +873,12 @@ pub struct Vm {
     /// `GIdx` → descriptor — `type_desc_of` re-decoded the MUTF-8 string
     /// table on every call; assignability/super walks issue it per hop.
     type_desc_cache: std::cell::RefCell<HashMap<GIdx, Option<std::rc::Rc<str>>>>,
+    /// cont.1811: memoized org/json `put` boolean-param positions per
+    /// method. The scan below resolves method+class+proto+param
+    /// descriptors on EVERY builtin invoke — a pure constant-factor tax
+    /// on the interpreter hot path (cont.1800 profile: call_builtin 56
+    /// samples); the result is immutable per method, so cache it.
+    json_put_zparams_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<Vec<usize>>>>,
     /// descriptor → superclass descriptor — `super_desc` resolved the
     /// dex class_def + its super string on every hop of every
     /// `assignable_desc` walk.
@@ -2059,6 +2065,7 @@ impl Vm {
             simple_getter_cache: std::cell::RefCell::new(HashMap::new()),
             reg_pool: Vec::new(),
             method_desc_cache: std::cell::RefCell::new(HashMap::new()),
+            json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
@@ -9415,7 +9422,12 @@ impl Vm {
         // bare I32 reads back as 0/1 and canonicalizes to null on a
         // later `aput-object` into an Object[] (org.json's real put
         // autoboxes to java.lang.Boolean).
-        let z_params: Vec<usize> = self
+        let z_params: std::rc::Rc<Vec<usize>> = {
+            let cached = self.json_put_zparams_cache.borrow().get(&midx).cloned();
+            match cached {
+                Some(z) => z,
+                None => {
+                    let computed: Vec<usize> = self
             .dex_of(midx)
             .and_then(|d| {
                 let mid = d.method(gl(midx)).ok()?;
@@ -9442,7 +9454,15 @@ impl Vm {
                 Some(out)
             })
             .unwrap_or_default();
-        for i in z_params {
+                    let rc = std::rc::Rc::new(computed);
+                    self.json_put_zparams_cache
+                        .borrow_mut()
+                        .insert(midx, rc.clone());
+                    rc
+                }
+            }
+        };
+        for i in z_params.iter().copied() {
             let ai = i + has_receiver as usize;
             if let Some(V::I32(b)) = args.get(ai).copied() {
                 args[ai] = jdk::boxed_boolean(self, b != 0);

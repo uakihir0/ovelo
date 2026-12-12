@@ -29991,3 +29991,18 @@ host arm outputs in the dialog window for the 0xff2a3042 payload.
  reference, and type-2 entries resolve through theme_attr_entry at both
  hops. Visual: FAB renders with correct M3 rounded corners. Verified
  against arsc that the resolution chain matches AOSP semantics.
+
+## cont.1811 — z_params memoization landed; invoke-path constant factor reduced (2026-12-12)
+
+- call_builtin's org/json put scan resolved method+class+proto+param
+  descriptors on EVERY builtin invoke — memoized per-midx in
+  json_put_zparams_cache (result immutable per method). 761 lib
+  tests green; dispatch_cost_microbench 408ns/frame baseline recorded
+  for future before/after comparisons.
+- Next throughput candidates in priority order (cont.1800 profile):
+  (a) rustzone allocator pressure (126 samples) — small-vec or pool
+  for compact_args/frame temporaries; (b) invoke_inner arg Vec
+  allocations; (c) per-invoke is_init double dex lookup seen right
+  below the z_params scan (same memoization shape). Each is an
+  isolated constant-factor win compounding toward editor reachability.
+- Suite green 761+37; pushed through cont.1810.
