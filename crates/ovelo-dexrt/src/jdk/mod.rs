@@ -7452,7 +7452,21 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Landroid/database/sqlite/SQLiteException;"
-        | "Landroid/database/sqlite/SQLiteDatabaseCorruptException;"
+        | "Landroid/database/StaleDataException;"
+        | "Landroid/database/CursorWindowAllocationException;" => &[
+            "Landroid/database/SQLException;",
+            "Ljava/lang/RuntimeException;",
+            "Ljava/lang/Exception;",
+            THROWABLE,
+            OBJ,
+        ],
+        // Every SQLite*Exception subclass extends SQLiteException in
+        // AOSP — flattening the whole family onto SQLException skipped
+        // the intermediate type, so `catch (SQLiteException)` never
+        // matched a CantOpen/Constraint/… throw even though the direct
+        // SQLException catch did (droidshows' first-boot database probe
+        // chain escaped exactly this way).
+        "Landroid/database/sqlite/SQLiteDatabaseCorruptException;"
         | "Landroid/database/sqlite/SQLiteConstraintException;"
         | "Landroid/database/sqlite/SQLiteDiskIOException;"
         | "Landroid/database/sqlite/SQLiteFullException;"
@@ -7466,9 +7480,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/database/sqlite/SQLiteCantOpenDatabaseException;"
         | "Landroid/database/sqlite/SQLiteDoneException;"
         | "Landroid/database/sqlite/SQLiteMisuseException;"
-        | "Landroid/database/sqlite/SQLiteOutOfMemoryException;"
-        | "Landroid/database/StaleDataException;"
-        | "Landroid/database/CursorWindowAllocationException;" => &[
+        | "Landroid/database/sqlite/SQLiteOutOfMemoryException;" => &[
+            "Landroid/database/sqlite/SQLiteException;",
             "Landroid/database/SQLException;",
             "Ljava/lang/RuntimeException;",
             "Ljava/lang/Exception;",

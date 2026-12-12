@@ -43,6 +43,18 @@ fn main() {
                 for i in decode_all(&code.insns).unwrap_or_default() {
                     println!("  {}", desc_insn(&d, &i));
                 }
+                for t in &code.tries {
+                    println!("  try start={:#x} count={} hnd={}", t.start_addr, t.insn_count, t.handler_idx);
+                }
+                for (hi, h) in code.handlers.iter().enumerate() {
+                    for (ty, addr) in &h.handlers {
+                        let tyd = d.type_descriptor(*ty).unwrap_or_default();
+                        println!("  handler[{hi}] catch {tyd} at {addr:#x}");
+                    }
+                    if let Some(ca) = h.catch_all_addr {
+                        println!("  handler[{hi}] catch-all at {ca:#x}");
+                    }
+                }
             }
         }
     }
