@@ -31229,6 +31229,42 @@ cont.5795 — headi VALIDATED 2-step chain (2026-12-12): tapview START fires rea
 
 cont.5796 — stress VALIDATED 3-level deep chain (2026-12-12): MEASURE YOUR STRESS LEVEL → instructions page → START → PSS questionnaire page 1/10 with real question text + 5 radio options + NEXT + progress. Caveat: radio labels cramped. Workflow catalog 58+.
 
+## cont.1834 — upstream ToolbarActionBar facts + the repetition paradox sharpened (2026-12-12)
+
+- appcompat 1.6.1 sources fetched from dl.google.com maven (NOT
+  DNS-poisoned — this channel works for androidx, only github is
+  poisoned). ToolbarActionBar.java archived in docs/evidence/.
+- UPSTREAM FACTS: invalidateOptionsMenu removeCallbacks+postOnAnimation
+  (at-most-one queued instance, fires ONCE per invalidate).
+  populateOptionsMenu itself NEVER re-posts the runnable — it wraps
+  menu.clear + onCreatePanelMenu + onPreparePanel in
+  stop/startDispatchingItemsChanged batching. Nothing upstream
+  re-posts mMenuInvalidator. THEREFORE: invalidate fired exactly
+  once (kpdrive) yet populateOptionsMenu entered 8043x — the
+  repetition is an OVELO-SIDE ARTIFACT, not dex logic. Candidates,
+  in priority order: (a) the runnable never completes — quantum
+  timeslicing suspends it mid-populate and METHDBG/paneldbg
+  re-counts entries on coroutine resume (instrumentation artifact —
+  CHECK whether entry counts inflate under MAINCORO timeslicing by
+  design); (b) enqueue_runnable fails to consume — same handle
+  re-executes per drain pass; (c) postOnAnimation/view_post
+  after-layout limbo re-release — RULED OUT for repetition:
+  release_view_posts_* both REMOVE entries when draining.
+- KEY DISCRIMINATOR for next context: correlate METHDBG entry counts
+  with COMPLETION — if populate entries vastly outnumber the
+  education/other bounded-work completions, and drain passes show
+  the same runnable handle cycling, the defect is (b)-family
+  consumption failure or (a) artifact. Add a one-line entry/exit
+  pair print to the populate lane (or use the existing
+  coroutine-park debug) counting actual runnable HANDLE re-runs per
+  unique handle — a handle running >1 time after completing is
+  proof of consumption failure; a handle never completing is proof
+  of the starvation-in-runnable topology.
+- EITHER WAY the loop is now bounded to ovelo's runnable-execution
+  machinery, NOT dex-visible semantics — this is a fundamentally
+  different (and more tractable) defect class than menu logic.
+- Suite green 789+37 last run; PANELDBG instrumentation committed.
+
 cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiMode #935 + polish #934):
 - First-boot modal dialog "New F-Droid changed app hiding" now renders CORRECTLY (card+scrim dim) AND tapview "Review settings" CLICKS THROUGH — navigates to Settings. Dialog input no longer fully blocked for compose alert dialogs.
 - Settings screen high fidelity: Display/Updates sections, correct icons, two-line preference typography, live-computed "Earliest next update: in 3 hours / in 22 hours", correct toggle off-state.
@@ -31236,3 +31272,53 @@ cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiM
 - HONEST caveat: second boot renders blank (warm-start compose path fails); repo fetch completion unverified; app list not yet reached. The "app list missing" state the user remembered is partially cured — chrome + settings + dialog all work now; remaining gap is the warm-start/repo-content path.
 
 cont.5798 — dialog-input nuance mapped (2026-12-12): F-Droid's compose AlertDialog accepts clicks (breakthrough) but SkyTube's view-system dialog still blocked — tapview searches only the MAIN window tree, matches a background TabView instead of the dialog's OK. View-dialog input routing remains lane-blocked; compose-dialog input is partially solved.
+
+## cont.1835 — LEADING THEORY: main-coroutine resume restarts run() from scratch (2026-12-12)
+
+- Cross-lane evidence converges: BOTH repetition hogs use DIFFERENT
+  post lanes (ToolbarActionBar$1 via ViewCompat.postOnAnimation;
+  education lambda via plain Handler.post) — the common machinery is
+  enqueue_runnable + main-queue drain execution itself, not the view
+  or handler lanes. Combined with cont.1834 (nothing upstream
+  re-posts; invalidate fired once), the repetition must originate in
+  ovelo's runnable execution core.
+- THE THEORY: with OVELO_MAINCORO the main-queue runnable runs inside
+  a coroutine; when the quantum suspend fires, the drain is supposed
+  to RESUME the coroutine later. If resume instead re-invokes
+  run() FROM THE START (coroutine state lost, re-created, or the
+  resume path falls through to a fresh invocation), then: entry
+  counts inflate per re-execution (matches 8043/8767 entries), the
+  body never completes (matches perpetual menu churn — populate
+  never reaches the end so the menu state never stabilizes), both
+  post lanes are equally affected (matches), and drain passes
+  appear to flow (matches cont.1806 evidence — passes flow BECAUSE
+  re-execution re-suspends quickly, giving the illusion of progress).
+  This would mean the cont.1806 validation was partially illusory —
+  the timeslice fires but continuations don't survive.
+- DECISIVE TEST DESIGN (failing-first, kicker-approved shape): dex
+  class implementing Runnable whose run() executes a counting loop
+  far over the 1000-instruction quantum then writes a completion
+  marker field; drive it through run_on_main with MAINCORO forced
+  on. NOTE the OnceLock problem — MAINCORO is latched process-wide
+  at first use, so the test must either run in a forked harness or
+  the gate must be refactored to read env per-Vm (preferable — makes
+  the flip-to-default testable too). Assertions: (1) run() entry
+  count == 1 (needs an entry counter in the dex code itself —
+  incremented at method start, so re-entry is visible in final
+  state); (2) completion marker set. If entry count > 1 or no
+  completion, the theory is PROVEN with a failing-first test.
+- If proven, the fix is in jdk/mod.rs run_on_main coroutine lane:
+  the CoroutineResult::Yield path must store the coroutine and
+  resume THE SAME coroutine object on the next drain pass — audit
+  whether worker_coroutines insertion for main runnables keys the
+  coroutine correctly and whether the reinsert path actually
+  resumes vs re-creates (cont.1804 mirrored run_on_worker — the
+  worker lane is validated in production, so diff the two lanes
+  exactly; prime suspect: the main lane's reinsertion after Yield
+  uses a different key or the runnable is re-entered through the
+  generic park branch at lib.rs drain instead of the coroutine
+  resume branch because on_main coroutines don't satisfy the
+  `!on_main && worker_coroutines.contains_key` condition of the
+  FIRST park branch — they fall into the GENERIC park branch which
+  re-runs run() fresh!).
+- Suite green 789+37; pushed through cont.1834.
