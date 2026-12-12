@@ -30458,3 +30458,27 @@ cont.5690 — wave366 batch 5 (2026-12-12):
 cont.5691 — attendance compose breakthrough (2026-12-12): FIRST validated compose form-input chain — tapview FAB navigated to creation form, typed "Math 101" into compose TextField (cursor/clear-X/focus ring all correct), Save tap produced app-level validation snackbar "Add at least one class for this course". Compose clickable/text-input depth has broken through via lane merges. Honest caveat: Add Class chip tap did not visibly open its picker (transient or deeper depth). Screenshot docs/app-screenshots/com.github.rahul_gill.attendance-compose-form-input-snackbar-baa88de7a.png.
 
 cont.5692 — counter retests (2026-12-12): tsukanov counter renders correctly (toolbar, big 0) but center taps did not increment — negative result, input depth or timing unclear. simplecounter blank.
+
+## cont.1821 — churn cycle CLOSED: populateOptionsMenu ↔ onCreateOptionsMenu mutual re-invocation (2026-12-12)
+
+- kpmenu2 predecessor extraction decisive: the lines immediately
+  before each populateOptionsMenu are ToolbarActionBar$1.run (8359)
+  and FileDatabaseSelectActivity.onCreateOptionsMenu$lambda$18
+  (8356) — the two hogs are ONE interlocked cycle: populate →
+  onCreateOptionsMenu → posts education lambda + triggers populate
+  again. In real AOSP/appcompat, populateOptionsMenu runs exactly
+  ONCE per menu creation (it calls onCreatePanelMenu and finishes);
+  here it never completes-or-sticks. THE root question is now a
+  single concrete one: WHY does populateOptionsMenu not finish
+  permanently — either (a) it throws/exits mid-way before its final
+  state commit (mMenuPresenterCallback / menu-ready flag lane), so
+  every subsequent access repopulates, or (b) it completes but the
+  completion state (MenuBuilder callback registration / presenter
+  binding) doesn't stick — dex field write lost across lanes.
+- NEXT EXACT STEP: TRACE_THROW + METHDBG probe filtered to
+  'populateOptionsMenu' — if exceptions surface inside populate,
+  lane (a) with a named thrower; if clean, instrument the
+  completion-commit lanes. This is the single highest-value probe
+  in the project: breaking this cycle should collapse BOTH hogs,
+  end the invalidation storm, and let entry-open proceed unimpeded.
+- Suite green 761+37; all pushed through cont.1820.
