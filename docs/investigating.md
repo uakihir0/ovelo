@@ -33477,3 +33477,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.mschlauch.comfortreader: tap input advances the intro tutorial state ("TAP TO PLAY" → "READING / To start and pause reading") — input chain alive, RSVP reader UI correct.
 - com.msb.bluecheese: encryption UI renders (cipher envelope, self-destruct option) with layout overflow defects.
 - com.nbossard.packlist: correct empty state.
+
+## cont.5906 — pitch_pipe/hertz/circo renders
+
+- com.mustupid.pitch_pipe: full chromatic scale layout renders with correct music glyphs (♯/♭) — C through B with enharmonic labels.
+- com.mlkyh.hertz: Hertz contact mechanics calculator — complete scientific form (material selection, radius/load/modulus/Poisson fields with real defaults) + ball-on-flat diagram; results stay ### (live-compute unverified).
+- com.mookie.circo: icon pack launcher list with circular icons decoded (overlap defects).
