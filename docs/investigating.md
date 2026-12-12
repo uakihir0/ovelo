@@ -28255,3 +28255,6 @@ cont.5543 — transdroid BACK-KEY navigation validated (2026-12-12, non-lane ver
 
 cont.5544 — QuickDic SEARCH FILTER validated (2026-12-12, non-lane verification):
 - de.reimardoeffinger.quickdic: tapview Search Text + type "french" FILTERS the dictionary list live — only French-family rows remain (French/English-French/French-Arabic/.../French-Swedish, correct flags), section headers "Dictionaries on device"/"Downloadable dictionaries" with green check appear, X clear button present. Full chain: text input → filter logic → adapter refresh → re-render.
+
+cont.5545 — quickdic download-tap inconclusive; compact row layout anomaly (2026-12-12, non-lane verification):
+- Tapping filtered rows (French-Arabic) does not visibly start a download — inconclusive whether row taps resolve. NOTE: with few filtered results, rows render in a COMPACT mode (centered text, no flags/size pills) vs the rich layout when unfiltered — either an intentional adaptive layout or a measure-collapse manifestation (lane-adjacent; recorded for pattern evidence).
