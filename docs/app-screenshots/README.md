@@ -1008,3 +1008,6 @@ bisected instead of rediscovered.
 | `io.github.hathibelagal.eidetic` | 2026-12-12 | `623d412e5` | dense 940 colors (assets/io.github.hathibelagal.eidetic-wave360-623d412e5.png) |
 | `com.vaudibert.canidrive` | 2026-12-12 | `623d412e5` | dense 897 colors (assets/com.vaudibert.canidrive-wave360-623d412e5.png) |
 | `io.github.dorumrr.de1984` | 2026-12-12 | `623d412e5` | REGRESSION SUSPECT: best 4792 -> 689 (assets/io.github.dorumrr.de1984-wave360-623d412e5-regressed.png) |
+| `de.varengold.activeTAN` | 2026-12-12 | `fbfef0190` | dense 1334 colors (assets/de.varengold.activeTAN-wave361-fbfef0190.png) |
+| `eu.domob.shopt2` | 2026-12-12 | `fbfef0190` | dense 970 colors (assets/eu.domob.shopt2-wave361-fbfef0190.png) |
+| `org.billthefarmer.print` | 2026-12-12 | `fbfef0190` | dense 858 colors (assets/org.billthefarmer.print-wave361-fbfef0190.png) |
