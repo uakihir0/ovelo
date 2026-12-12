@@ -30165,3 +30165,7 @@ cont.5677 — cryptopass partial input validation (2026-12-12):
 cont.5678 — wave365 validations (2026-12-12):
 - pigrid VALIDATED: tapview SKIP dismisses the onboarding wizard → main screen (PiGrid Devices, hamburger app bar, correct empty device-list state). Wizard-dismissal + navigation chain.
 - activitylauncher: disclaimer dialog dismissed via tapview OK; activity list empty (single-app enumeration, structural).
+
+cont.5679 — wave365 batch 2 (2026-12-12):
+- fitnotifications VALIDATED wizard navigation: tapview GET STARTED advances to page 2 (correct theme-color change blue→teal, page dot advance, back arrow appears, download vector icon decoded).
+- rosary: another cordova WebView-asset failure (file:///android_asset unserved — deep-WebView lane); same pattern as schulrechner.
