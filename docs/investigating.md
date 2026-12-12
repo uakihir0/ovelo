@@ -30236,6 +30236,39 @@ cont.5681 — METHODOLOGY CORRECTION + fossify calc full re-validation (2026-12-
 cont.5682 — intervaltimer VALIDATED + coordinate conversion fixed (2026-12-12):
 - Coordinate tap with CORRECT logical-space conversion (capture-proportion → 360x780) hit the play button: timer entered ACTIVE running state — SET 1/ACTIVE/counting display with pause+stop controls appearing. Timer state machine validated live. Countdown exactness unverified (capture timing) but the transition chain is proven. Methodology: logical coords = proportion of content region × 360x780 — past coordinate failures were partly scale artifacts on top of the delta-timing bug.
 
+## cont.1816 — menu churn hypothesis ladder refined (2026-12-12)
+
+- Only TWO distinct MenuBuilder handles across the whole probe
+  (4746, 6389 — one per activity) — the churn is re-inflation into
+  the SAME menus, not recreation. So onCreateOptionsMenu re-fires
+  endlessly per activity. The host invalidateOptionsMenu lane
+  (android.rs:20536) itself is passive (onPrepare + sync) — the
+  driver must be whoever CALLS invalidate/re-create repeatedly.
+- HYPOTHESIS LADDER (next context, test in order):
+  H1 INVERSE-CAUSALITY: ToolbarActionBar$1 is not the victim but the
+  driver — in appcompat it is the one-shot populateOptionsMenu
+  runnable posted in the constructor; if it spins inside ONE run()
+  (matching the single-instance evidence), whatever it iterates
+  never terminates — prime suspect: dex menu iteration over a
+  MenuBuilder whose host-backed item list keeps growing because
+  inflation re-adds without clearing, or the host-backed iteration
+  lane miscounts. TEST: disassemble ToolbarActionBar$1.run and the
+  appcompat populateOptionsMenu chain from the keepass dex; check
+  whether menu item COUNT grows unboundedly across the probe
+  (menu_push lane — count items per menu handle in kped14).
+  H2 onPrepareOptionsMenu returns false/throws in dex → appcompat
+  treats menu as not-created → every minor invalidation re-runs
+  creation. TEST: METHDBG 'onPrepareOptionsMenu,onCreateOptionsMenu'
+  short boot probe — count invocations and check for throw markers.
+  H3 education-lambda repost loop is independent: TapTargetView
+  education check always fails (view visibility/attach state broken)
+  → recursive performedNextEducation chains. TEST: METHDBG
+  'performedNextEducation,TapTarget'.
+- Cheap evidence already available in kped14: count distinct item
+  handles per menu — if menu 4746 accumulates thousands of items,
+  H1's growth mechanism is confirmed.
+- Suite green 761+37; pushed through cont.1815.
+
 cont.5683 — methodology correction validated across retests (2026-12-12):
 - markor: with correct small-delta swipes the showcase paginates MULTIPLE pages deep (reached Share->Markor import-options page vs previously stuck at page 2) — confirms the delta-timing artifact diagnosis. Layout overlapping in deep pages noted honestly.
 - cryptopass: coordinate taps in collapsed form land but focus never moves between rows (measure-collapse compresses rows into one region — lane); slider DID respond to a tap (25→15). Input delivery confirmed, targeting blocked by layout collapse.
@@ -30243,3 +30276,38 @@ cont.5683 — methodology correction validated across retests (2026-12-12):
 
 cont.5684 — quaap.primary DEEP gameplay validation (2026-12-12):
 - Full chain with correct delta timing: CSV dialog DON'T RECORD → Math subject → GO! → Level 1 → IN-GAME math question screen with procedurally generated problem ("2+3" with choices 1/8/7/5 in one run, "0+0" with 3/2/1/0 in another — generation logic demonstrably alive across boots). Level descriptions render correctly through the 13-level list. Honest limit: answer grading unverifiable — questions are random per boot so correct answers can't be pre-scripted, and the single-char answer buttons don't resolve as shortest-run text (the "5" needle matched the header instead). Chain depth: 5 screens validated end-to-end.
+
+## cont.1817 — SMOKING GUN: dex MenuBuilder add/size incoherence drives the re-inflation (2026-12-12)
+
+- kped14 repeat-guard lines: `[menu_inflate] res 0x7f0e000f repeat
+  in dex menu 6389 size=0` — the dex menu's size() returns ZERO even
+  though `dex add result: ok` fired thousands of times for the same
+  menu. The repeat-inflation guard (view.rs menu_inflate: skip when
+  dex size>0) therefore never engages and inflation repeats forever.
+  menu 4746 inflated exactly twice (healthy control — the machinery
+  works when the driver behaves). Interleaving detail: res
+  0x7f0e0000 reads size=1 (guard engages) while 0x7f0e000f reads
+  size=0 — size() itself is inconsistent, so the items land in a
+  store the size lane does not read (dual-lane incoherence), or
+  add() targets a different backing than size() reads.
+- ROOT-CAUSE TARGET: the dex MenuBuilder.add lane vs size() lane.
+  Android MenuBuilder.add(int,int,int,CharSequence) inserts into
+  mItems (ArrayList); size() returns mItems.size(). If ovelo
+  host-backs either lane (menu_push / pseudo mirrors / guest_list
+  backing adoption), the two must share one backing store — audit
+  menu_push (view.rs) and any MenuBuilder host arms in android.rs
+  for which store each touches. A dex-level cross-check test:
+  build a tiny dex harness calling add then size on a MenuBuilder —
+  but MenuBuilder is androidx (not in testdex) — better: probe-level
+  discrimination first, then fix lane coherence, then the menu churn
+  stops and BOTH hogs (ToolbarActionBar$1 stuck + education flood)
+  should collapse.
+- The H1/H2/H3 ladder from cont.1816 collapses into this single
+  mechanism: inflation churn is not driven by re-calls from dex but
+  by the guard never engaging because size() lies. Whatever re-fires
+  onCreateOptionsMenu (normal invalidations from education posts
+  etc.) hits the guard — so fixing coherence fixes the flood even
+  if invalidations keep happening at a normal rate.
+- kpmenu probe (METHDBG onCreateOptionsMenu/onPrepare) in flight —
+  read /tmp/kpmenu.log next context for the re-call rate evidence.
+- Suite green 761+37; pushed through cont.1816.
