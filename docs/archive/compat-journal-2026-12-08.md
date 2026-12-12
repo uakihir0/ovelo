@@ -23825,3 +23825,43 @@ Open mechanism candidates, in order of suspicion:
    dead connection) — disfavored: caldav writes in the same database
    land;
 3. harness artifact — RULED OUT by the FAB-only probe.
+
+## cont.1723 — firstboot insert leaf: final localization — zero bytes reach the database file
+
+Wal-growth monitoring probe (wiped boot, FAB-only script, wal md5+size
+sampled every 10s): the wal last grows during account setup and then
+stays byte-identical through and after the FAB-tap chain — while
+timber shows firebase.add_task firing, i.e. the createNewTask
+coroutine runs to completion. **Not a single byte reaches the database
+file**. The defect is upstream of sqlite entirely: the Room
+transaction body never executes, yet the suspend chain resumes as if
+it did. Load-dependence refuted (FAB tap 55s after the setup storm
+settles reproduces identically); db-file-replacement refuted (lsof
+shows live handles on the correct inode).
+
+METHDBG probe (filter createNewTask,createWithValues,createNew,
+CoroutinesRoom,insertTask): `TaskCreator.createWithValues` IS invoked
+(filter, empty title) but `TaskDao.createNew` — a default interface
+method (upstream TaskDao.kt:242) that performs the actual insert —
+shows ZERO hits. CAVEAT: methdbg prints to block-buffered stdout and
+negative evidence is unreliable without flush discipline (memory
+rule); the positive control (createWithValues hit) flushed fine, and
+boot-time frame cadence was active around the tap, so the zero count
+is suggestive but not proof.
+
+Structural discovery: tasks.org 15.x uses **androidx.room3** — the new
+sqlite-driver architecture — explaining why task writes bypass every
+android.database.sqlite-instrumented path in sqldbg (cont.1722's
+instrumentation trap). The write path internals (driver-level prepared
+statements, its own coroutine dispatch) are uninstrumented in ovelo.
+
+Consistent mechanical theories, unresolved:
+1. coroutine resumption at a wrong state-machine label skipping the
+   insert invocation (fits: coroutine completes, callees never invoked);
+2. the Room3 driver dispatch silently dropping the transaction body
+   (fits: no bytes at all);
+3. methdbg evidence is flush-corrupted and the insert IS invoked but
+   its write path no-ops inside the driver layer.
+
+Next instrument needed: eprintln-based (flush-safe) tracing at the
+continuation-resume machinery plus the room3 driver's execute path.
