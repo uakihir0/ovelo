@@ -943,3 +943,6 @@ bisected instead of rediscovered.
 | `art.tessell.editor` | 2026-12-12 | `d95545335` | dense 1898 colors (assets/art.tessell.editor-wave340-d95545335.png) |
 | `com.k2040.geojoystick` | 2026-12-12 | `d95545335` | dense 1878 colors (assets/com.k2040.geojoystick-wave340-d95545335.png) |
 | `org.secuso.privacyfriendlydame` | 2026-12-12 | `d95545335` | dense 1028 colors (assets/org.secuso.privacyfriendlydame-wave340-d95545335.png) |
+| `com.kingalex.kingpong` | 2026-12-12 | `6bbc6341b` | dense 4511 colors (assets/com.kingalex.kingpong-wave341-6bbc6341b.png) |
+| `com.rabbitcompany.passky` | 2026-12-12 | `6bbc6341b` | dense 1576 colors (assets/com.rabbitcompany.passky-wave341-6bbc6341b.png) |
+| `org.mhatta.rakkyo` | 2026-12-12 | `6bbc6341b` | dense 1500 colors (assets/org.mhatta.rakkyo-wave341-6bbc6341b.png) |

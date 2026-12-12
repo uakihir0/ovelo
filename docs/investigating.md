@@ -28129,3 +28129,9 @@ cont.5535 — privacyfriendlydame full navigation chain; probe refreshed (2026-1
 - Probe binary refreshed to 04:08 build (95 lane-merge commits in the preceding 2h — staleness hazard materialized, refresh cadence validated).
 - com.github.libretube: app bar + Home label + loading spinner — waiting on Piped network data (same posture as F-Droid repo fetch).
 - livio.rssreader: app bar + FAB render, spinner — no feeds configured initially, minimal content is honest initial state.
+
+cont.5536 — getInterfaces dex fix: endoscope crash advances one layer (2026-12-12, non-lane):
+- ROOT CAUSE FOUND AND FIXED (non-lane reflection defect): Class.getInterfaces answered from a hardcoded java.util-collections-only table — dex classes ALWAYS reported zero interfaces. thirtyinch MVP library's TiView interface discovery (AnnotationUtil.getInterfaceOfClassExtendingGivenInterface walks getInterfaces+getSuperclass) found nothing → threw in TiActivity.provideView → endoscope died in onStart at the splash.
+- Fix: read the dex class_def interfaces_off type_list when the class has a dex definition (existing assignable_desc machinery); host table remains fallback for host-only types. 708 tests pass.
+- VERIFIED PROGRESS: endoscope's uncaught moved from provideView (interface discovery) to DistinctUntilChangedInterceptor.wrap ("the interface extending View could not be found") — the same utility now succeeds in provideView but the wrap path still fails; inputs appear identical, needs deeper tracing (possibly proxy-chaining or annotation reflection in hasObjectMethodWithAnnotation). Splash still blocks at that layer.
+- Bonus evidence this window: KING PONG landscape game menu renders beautifully (neon glow, gold frame, landscape orientation respected); spoolmaker NFC app at near-perfect form fidelity with honest empty state.
