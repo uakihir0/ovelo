@@ -29749,7 +29749,7 @@ img=Some but vis=0/frame=None — invisible, so NOT the ellipse. The
 ellipse-view identity is still open — need frames in the row band
 (y≈88-130 window coords) from a fresh probe, matching right-side x.
 
-## cont.5655 — fossify material dialog: theme resolution PROVEN correct; the failure is CSL creation-lane coverage
+## cont.5667 — fossify material dialog: theme resolution PROVEN correct; the failure is CSL creation-lane coverage
 
 Full forensic chain for the still-white filter dialog (post-#920):
 
@@ -29878,6 +29878,34 @@ cont.5664 — wave363 batch 3 (2026-12-12):
 - fourthtools: colorful calculator keypad renders near-faithfully (blue digits/green operators/orange functions) but tapview digit chain did NOT land in the display (stayed 0) — keypad click depth unvalidated; toolbar icons shifted suggesting taps hit wrong targets.
 - smither: PIN-login setup renders with scattered text placement — measure collapse, marginal.
 
+## cont.1810 — editor not yet reached: throughput-bound, not structurally blocked (2026-12-12)
+
+- kpprobe12 (560s window, MAINCORO on): click at log line 70501,
+  drain passes continue post-click (69 pass markers ≈1400 passes —
+  the starvation fix holds across runs), but EntryEditActivity never
+  appears by probe end (~6 min of post-click wall time) — the Nbvcxz
+  build is still running. Zero "Database file saved" this run (the
+  save-loop noise is gone — that family may have been starvation
+  artifacts). CONCLUSION: entry-open is now purely THROUGHPUT-bound:
+  the build is minutes of legitimate dex work timesharing the
+  cooperative loop. The structural defect chain is CLOSED.
+- The remaining lever is exactly the cont.1800 profile: interpreter
+  constant-factor reduction (rustzone allocator 126 samples,
+  invoke_inner 79, call_builtin 56 — allocation reduction in the
+  invoke paths is the top target; per-invoke unconditional dex
+  lookups in call_builtin's z_params scan are a memoization
+  candidate). Every 2x here halves time-to-editor.
+- NEXT EXACT STEPS: (a) implement the z_params memoization /
+  invoke-path allocation reduction with the dispatch_cost_microbench
+  as before/after evidence; (b) capture fresh sample evidence during
+  a post-click window (probe12's sample write failed — fix the
+  probe script ordering); (c) once the editor is reached in ANY run,
+  screenshot + TIL width-chain check immediately; (d) the
+  ToolbarActionBar$1 stuck menu-inflate execution (cont.1808) is a
+  real defect worth root-causing — it burns quantum share in every
+  keepass run.
+- Suite green 761+37; pushed through cont.1809.
+
 cont.5665 — wave363 batch 4 (2026-12-12):
 - portknocker: correct dark empty-state with FAB; coordinate FAB tap missed (window-width nondeterminism invalidates cross-run coordinates — known methodology limit).
 - wifisetup (37C3): logo bitmap + instructions render; connection-profile spinner missing; wifi-dependent utility.
@@ -29890,3 +29918,79 @@ cont.5667 — wave363 batch 5 (2026-12-12):
 
 cont.5668 — non-lane fix: CertificateFactory PEM + plural generation (2026-12-12):
 - vertretungsplan crashed in onCreate: generateCertificates returned an ALWAYS-EMPTY list, kotlin first() threw NoSuchElementException wrapping as "failed to decode certificate". Fixed: both generate paths now drain arbitrary streams (dex streams too, via stream_read_all), PEM armor blocks decode to DER, plural returns one X509Certificate object per block. Verified: cert-decode crash eliminated from onCreate. Honest scope: app still blank — a downstream lateinit-registry crash in onStart persists (separate issue, likely DI-chain depth). Tests 761 passing.
+## cont.5668 — fillColor is NEVER queried through the styleable lane
+
+TypedArray probes (post-#922, dialog construction phase):
+- hasValue/getColorStateList for strokeColor → Absent (correct: no stroke)
+- fillColor NEVER appears in EITHER probe — material does not read the
+  dialog fill through the MaterialShapeDrawable styleable at all.
+- Therefore the fill arrives programmatically: setFillColor(valueOf(X))
+  — and X is the valueOf(0) observed. The open link: material resolves
+  colorSurface CORRECTLY (0xff2a3042, cont.5667) yet passes 0 into
+  valueOf. Candidates: (a) TypedValue field readback broken — data
+  physically missing/zero when the dex reads it (write happens into
+  instance fields keyed by canon field idx — verify the READ resolves
+  the same idx); (b) material reads resourceId-first and the zero
+  resourceId misroutes; (c) the fill color comes from a different attr
+  entirely (elevationOverlayColor chain) whose resolution IS broken.
+NEXT PROBE: read back the TypedValue instance fields immediately after
+fill_typed_value_ev in resolveAttribute — confirm physical write; then
+METHDBG-class trace on the consumer side to see which field the dex
+reads. That closes (a) vs (b)/(c) in one round.
+Probe instrumentation in tree (uncommitted): ta-csl + ta-hasvalue
+prints in android.rs — strip or keep with the final fix.
+
+## cont.5669 — TypedValue writeback PROVEN correct; defect is consumer-side decoding
+
+tv-readback probe: immediately after fill_typed_value_ev, the instance
+fields physically contain the right colors (data=-14012350=0xff2a3042).
+So the resolution AND the writeback are both correct end-to-end. Yet
+material passes 0 into valueOf for the dialog fill. The defect is in
+how material library dex code extracts the color — possibilities:
+(a) it never reads this TypedValue for the fill (the resolveAttribute
+calls may be theme-validation only; the fill arrives through a lane
+that does not hit any probe — no fillColor styleable query, no
+valueOf with nonzero); (b) it reads a different field (resourceId=0 →
+misroute to getColor(0)). DECISIVE NEXT: iget-side probe — field reads
+on TypedValue instances in the dialog window, print which fields the
+dex actually consumes. Also worth checking whether material's
+MaterialColors.getColor in this version uses
+`context.getColorStateList(typedValue.resourceId)` — resourceId=0 →
+framework lane → 0. The dex-side read pattern settles it.
+
+## cont.5670 — INVERSION: material DOES consume the correct colorSurface
+
+tv-iget probe (252 events): `Lo3/a;.l(Context,TypedValue)I` — the
+minified MaterialColors.getColor — reads data=-14012350 (0xff2a3042,
+the CORRECT dark surface). The dex consumer chain works end-to-end.
+Therefore the valueOf(0) calls are NOT the fill — they belong to other
+attrs (stroke/absent elevations). The dialog fill must arrive through
+a path that never surfaces in ANY probe so far — no valueOf(correct),
+no ctor-init rows on the two dialog CSLs, no flat slot. Yet the two
+CSLs physically exist in the shape field graph with empty extraction
+surfaces. The remaining suspects: (a) setFillColor receives a CSL minted
+by a lane that loses the payload — e.g. context.getColorStateList or
+ResourcesCompat inflation paths that mint HostState::Slot correctly —
+need to trace setFillColor inputs directly; (b) the fill is never set
+at all and the two CSLs are stroke/tint — then the dialog bg fill is
+structurally absent and the white is simply the unpainted default.
+DECISIVE NEXT: probe setFillColor invocation inputs — the dex method is
+minified, but the argument object state can be dumped at the invoke —
+METHDBG-filter the Lz3/h instance methods receiving a ColorStateList.
+Alternative cheaper probe: check getColorStateList(Context/Resources)
+host arm outputs in the dialog window for the 0xff2a3042 payload.
+
+## cont.5671 — FAB corner repair: TYPE_ATTRIBUTE indirection + null-overlay guard
+
+ fossify contacts FAB painted as a sharp square. arsc ground truth:
+ `Base.Widget.Material3.FloatingActionButton` binds
+ `shapeAppearance = ?attr/...` (TYPE_ATTRIBUTE, type 2) and
+ `shapeAppearanceOverlay = @null` (type 1 data 0). Two independent
+ resolution failures compounded: (1) the overlay fallback treated the
+ attr-indirected shapeAppearance as missing and REPLACED it with the
+ null overlay; (2) neither shapeAppearance nor cornerSize had their
+ TYPE_ATTRIBUTE hop resolved through the theme. Fixed both in
+ view_corner_radius — the overlay fallback now requires a nonzero
+ reference, and type-2 entries resolve through theme_attr_entry at both
+ hops. Visual: FAB renders with correct M3 rounded corners. Verified
+ against arsc that the resolution chain matches AOSP semantics.
