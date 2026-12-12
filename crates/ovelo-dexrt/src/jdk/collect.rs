@@ -6913,20 +6913,27 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                             let is_longbuf = matches!(vm.heap.get(ah), Some(Obj::Host { desc, .. }) if desc.contains("LongBuffer"));
                             let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
                             if is_longbuf {
-                                // position/limit in ELEMENTS (8 bytes)
+                                // position/limit in ELEMENTS (8 bytes);
+                                // clamp defensively — an inverted
+                                // position/limit pair must not panic.
                                 let start = (base + pos * 8).min(bytes.len());
-                                let end = lim.map(|l| base + l * 8).unwrap_or(bytes.len()).min(bytes.len());
+                                let end = lim.map(|l| base + l * 8).unwrap_or(bytes.len()).min(bytes.len()).max(start);
                                 let nwords = (end - start) / 8;
+                                // java reads buffer ELEMENTS, not raw
+                                // little-endian bytes — the backing
+                                // store's order marks the decode.
+                                let big_endian = i32v(pseudo_get(vm, ah, crate::jdk::P_BBUF_ORD).unwrap_or(V::I32(0))) == 0;
                                 for w in 0..nwords {
                                     let mut word = 0u64;
                                     for k in 0..8 {
-                                        word |= (bytes[start + w * 8 + k] as u64) << (k * 8);
+                                        let shift = if big_endian { (7 - k) * 8 } else { k * 8 };
+                                        word |= (bytes[start + w * 8 + k] as u64) << shift;
                                     }
                                     words.push(word);
                                 }
                             } else {
                                 let start = (base + pos).min(bytes.len());
-                                let end = lim.map(|l| base + l).unwrap_or(bytes.len()).min(bytes.len());
+                                let end = lim.map(|l| base + l).unwrap_or(bytes.len()).min(bytes.len()).max(start);
                                 let region = &bytes[start..end];
                                 let nwords = (region.len() + 7) / 8;
                                 words = vec![0u64; nwords];
