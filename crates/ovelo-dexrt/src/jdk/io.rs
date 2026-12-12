@@ -16354,7 +16354,7 @@ fn inet_addr_of(vm: &mut Vm, v: V) -> Option<std::net::IpAddr> {
     None
 }
 
-fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     const P_DP_BUF: u32 = u32::MAX - 1010;
     const P_DP_OFF: u32 = u32::MAX - 1011;
     const P_DP_LEN: u32 = u32::MAX - 1012;
@@ -16717,9 +16717,7 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
             };
             Some(Some(out))
         }
-        "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass"
-        | "joinGroup" | "leaveGroup" | "setNetworkInterface" | "setInterface"
-        | "setLoopbackMode" | "setTimeToLive" => Some(None),
+        "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass" => Some(None),
         "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
         // MulticastSocket beans — multicast routing is absent on this
         // host surface, so join/leave are no-ops and the TTL/loopback/
@@ -16745,27 +16743,38 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
             Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5123).unwrap_or(V::I32(64 * 1024)),
             _ => V::I32(64 * 1024),
         })),
-        "setTimeToLive" => {
+        "setTimeToLive" if class == "Ljava/net/MulticastSocket;" => {
             if let Some(&V::Ref(this)) = args.first() {
-                pseudo_set(vm, this, u32::MAX - 5119, args.get(1).copied().unwrap_or(V::I32(1)));
+                let ttl = i32v(args.get(1).copied().unwrap_or(V::I32(1)));
+                if !(0..=255).contains(&ttl) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "TTL out of range",
+                    ));
+                }
+                pseudo_set(vm, this, u32::MAX - 5119, V::I32(ttl));
             }
             Some(None)
         }
-        "getTimeToLive" => Some(Some(match args.first() {
+        "getTimeToLive" if class == "Ljava/net/MulticastSocket;" => Some(Some(match args.first() {
             Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5119).unwrap_or(V::I32(1)),
             _ => V::I32(1),
         })),
-        "setLoopbackMode" => {
+        "setLoopbackMode" if class == "Ljava/net/MulticastSocket;" => {
             if let Some(&V::Ref(this)) = args.first() {
                 pseudo_set(vm, this, u32::MAX - 5120, args.get(1).copied().unwrap_or(V::I32(0)));
             }
             Some(None)
         }
-        "getLoopbackMode" => Some(Some(match args.first() {
+        "getLoopbackMode" if class == "Ljava/net/MulticastSocket;" => Some(Some(match args.first() {
             Some(&V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 5120).unwrap_or(V::I32(0)),
             _ => V::I32(0),
         })),
-        "joinGroup" | "leaveGroup" | "setInterface" | "setNetworkInterface" => Some(None),
+        "joinGroup" | "leaveGroup" | "setInterface" | "setNetworkInterface"
+            if class == "Ljava/net/MulticastSocket;" =>
+        {
+            Some(None)
+        }
         // getLocalAddress: the socket's real local bind address — same
         // answer the interface enumeration gives.
         "getLocalAddress" | "getInterface" => {
@@ -21036,6 +21045,114 @@ fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
         }
         libc::freeifaddrs(ifas);
         out
+    }
+}
+
+#[cfg(test)]
+mod multicast_socket_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn ttl_and_loopback_mode_round_trip_through_bean_state() {
+        let mut vm = test_vm();
+        let sock = host(&mut vm, "Ljava/net/MulticastSocket;", HostState::Empty);
+
+        let set_ttl = call(
+            &mut vm,
+            "Ljava/net/MulticastSocket;",
+            "setTimeToLive",
+            "(I)V",
+            &[sock, V::I32(17)],
+        );
+        assert!(matches!(set_ttl, Ok(Some(None))), "setTimeToLive unresolved");
+        let ttl = call(
+            &mut vm,
+            "Ljava/net/MulticastSocket;",
+            "getTimeToLive",
+            "()I",
+            &[sock],
+        );
+        assert!(
+            matches!(ttl, Ok(Some(Some(V::I32(17))))),
+            "setTimeToLive must reach the stateful bean arm"
+        );
+        for invalid_ttl in [-1, 256] {
+            let invalid = call(
+                &mut vm,
+                "Ljava/net/MulticastSocket;",
+                "setTimeToLive",
+                "(I)V",
+                &[sock, V::I32(invalid_ttl)],
+            );
+            assert!(invalid.is_err(), "TTL {invalid_ttl} must throw IllegalArgumentException");
+        }
+        let ttl_after_invalid = call(
+            &mut vm,
+            "Ljava/net/MulticastSocket;",
+            "getTimeToLive",
+            "()I",
+            &[sock],
+        );
+        assert!(
+            matches!(ttl_after_invalid, Ok(Some(Some(V::I32(17))))),
+            "rejected TTL values must not overwrite the previous state"
+        );
+        for boundary in [0, 255] {
+            let valid = call(
+                &mut vm,
+                "Ljava/net/MulticastSocket;",
+                "setTimeToLive",
+                "(I)V",
+                &[sock, V::I32(boundary)],
+            );
+            assert!(matches!(valid, Ok(Some(None))), "boundary TTL {boundary} must be accepted");
+        }
+
+        let set_loopback = call(
+            &mut vm,
+            "Ljava/net/MulticastSocket;",
+            "setLoopbackMode",
+            "(Z)V",
+            &[sock, V::I32(1)],
+        );
+        assert!(matches!(set_loopback, Ok(Some(None))), "setLoopbackMode unresolved");
+        let loopback = call(
+            &mut vm,
+            "Ljava/net/MulticastSocket;",
+            "getLoopbackMode",
+            "()Z",
+            &[sock],
+        );
+        assert!(
+            matches!(loopback, Ok(Some(Some(V::I32(1))))),
+            "setLoopbackMode must reach the stateful bean arm"
+        );
+
+        let plain = host(&mut vm, "Ljava/net/DatagramSocket;", HostState::Empty);
+        let invalid = call(
+            &mut vm,
+            "Ljava/net/DatagramSocket;",
+            "setTimeToLive",
+            "(I)V",
+            &[plain, V::I32(17)],
+        );
+        assert!(
+            matches!(invalid, Ok(None)),
+            "multicast-only methods must stay unresolved on plain DatagramSocket"
+        );
     }
 }
 
