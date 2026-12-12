@@ -2398,7 +2398,146 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 /// Standard-charset encode/decode for `String.getBytes`/`new String`.
 /// Android's default is UTF-8; the named charsets callers actually use
 /// are ISO-8859-1, US-ASCII and the UTF-16 family.
+/// Map a java charset name to an encoding_rs encoding — covers the
+/// legacy encodings real apps still carry: Shift_JIS/EUC-JP/ISO-2022-JP
+/// (Japanese resources), GBK/Big5 (Chinese), windows-125x and the rest
+/// of the WHATWG encoding surface.
+/// Canonical java charset name — oracle battery: aliases resolve
+/// case-insensitively (utf8 -> UTF-8, latin1 -> ISO-8859-1,
+/// sjis -> Shift_JIS, MS932 -> windows-31j); unknown names are None
+/// so callers throw UnsupportedCharsetException.
+
+
+#[cfg(test)]
+mod charset_oracle_tests {
+    use super::*;
+
+    // oracle battery — host JDK byte sequences captured verbatim.
+    #[test]
+    fn shift_jis_matches_oracle_bytes() {
+        // "あ" -> [0x82, 0xA0]
+        assert_eq!(charset_encode("あ", "Shift_JIS"), vec![0x82u8, 0xA0]);
+        // halfwidth katakana ｱ -> [0xB1]
+        assert_eq!(charset_encode("ｱ", "Shift_JIS"), vec![0xB1u8]);
+        // fullwidth Ａ -> [0x82, 0x60]
+        assert_eq!(charset_encode("Ａ", "Shift_JIS"), vec![0x82u8, 0x60]);
+        // round trip
+        assert_eq!(charset_decode(&[0x82, 0xA0], "Shift_JIS"), "あ");
+        // unmappable -> single '?' byte (java REPLACE, never &#NNN;)
+        assert_eq!(charset_encode("😀", "Shift_JIS"), vec![b'?']);
+        assert_eq!(charset_encode("é", "Shift_JIS"), vec![b'?']);
+        // multi-char with mixed unmappable — entities must not appear
+        let enc = charset_encode("a😀b", "Shift_JIS");
+        assert_eq!(enc, vec![b'a', b'?', b'b']);
+    }
+
+    #[test]
+    fn euc_jp_and_iso2022_match_oracle() {
+        assert_eq!(charset_encode("あ", "EUC-JP"), vec![0xA4u8, 0xA2]);
+        assert_eq!(charset_decode(&[0xA4, 0xA2], "EUC-JP"), "あ");
+        // iso-2022-jp escape-wrapped: ESC $ B $ " ESC ( B
+        assert_eq!(
+            charset_encode("あ", "ISO-2022-JP"),
+            vec![27, 36, 66, 36, 34, 27, 40, 66]
+        );
+    }
+
+    #[test]
+    fn canonical_names_match_oracle() {
+        assert_eq!(canonical_charset_name("shift_jis").as_deref(), Some("Shift_JIS"));
+        assert_eq!(canonical_charset_name("MS932").as_deref(), Some("windows-31j"));
+        assert_eq!(canonical_charset_name("latin1").as_deref(), Some("ISO-8859-1"));
+        assert_eq!(canonical_charset_name("utf8").as_deref(), Some("UTF-8"));
+        assert_eq!(canonical_charset_name("8859_1").as_deref(), Some("ISO-8859-1"));
+        assert_eq!(canonical_charset_name("bogus-xyz"), None);
+        // euc-jp case-insensitive
+        assert_eq!(canonical_charset_name("eucJP").as_deref(), Some("EUC-JP"));
+    }
+}
+
+pub(crate) fn canonical_charset_name(cs: &str) -> Option<String> {
+    let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
+    Some(match norm.as_str() {
+        "utf8" => "UTF-8",
+        "utf16" => "UTF-16",
+        "utf16be" => "UTF-16BE",
+        "utf16le" => "UTF-16LE",
+        "iso88591" | "latin1" | "88591" => "ISO-8859-1",
+        "usascii" | "ascii" => "US-ASCII",
+        "shiftjis" | "sjis" => "Shift_JIS",
+        "ms932" | "windows31j" => "windows-31j",
+        "eucjp" => "EUC-JP",
+        "iso2022jp" => "ISO-2022-JP",
+        "gbk" | "gb2312" => "GBK",
+        "big5" => "Big5",
+        "euckr" => "EUC-KR",
+        "windows1250" | "cp1250" => "windows-1250",
+        "windows1251" | "cp1251" => "windows-1251",
+        "windows1252" | "cp1252" => "windows-1252",
+        _ => return None,
+    }
+    .to_string())
+}
+
+pub(crate) fn legacy_encoding_of(cs: &str) -> Option<&'static encoding_rs::Encoding> {
+    let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
+    let enc = match norm.as_str() {
+        "shiftjis" | "sjis" | "ms932" | "windows31j" | "cp932" => encoding_rs::SHIFT_JIS,
+        "eucjp" => encoding_rs::EUC_JP,
+        "iso2022jp" => encoding_rs::ISO_2022_JP,
+        "gbk" | "gb2312" | "gb18030" => encoding_rs::GBK,
+        "big5" => encoding_rs::BIG5,
+        "euckr" | "cp949" => encoding_rs::EUC_KR,
+        "windows1250" | "cp1250" => encoding_rs::WINDOWS_1250,
+        "windows1251" | "cp1251" => encoding_rs::WINDOWS_1251,
+        "windows1252" | "cp1252" => encoding_rs::WINDOWS_1252,
+        "windows1256" | "cp1256" => encoding_rs::WINDOWS_1256,
+        "koi8r" => encoding_rs::KOI8_R,
+        _ => return None,
+    };
+    Some(enc)
+}
+
+/// Java-fidelity legacy encoding — unmappable scalars encode as the
+/// single byte `?` (oracle: "😀".getBytes("Shift_JIS") == [63]), never
+/// the WHATWG `&#NNN;` entity form encoding_rs's one-shot API emits.
+pub(crate) fn java_legacy_encode(enc: &'static encoding_rs::Encoding, t: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(t.len() + 8);
+    let mut encoder = enc.new_encoder();
+    let mut rest = t;
+    let mut buf = [0u8; 16];
+    loop {
+        if rest.is_empty() {
+            // flush
+            let (res, _, w) = encoder.encode_from_utf8_without_replacement("", &mut buf, true);
+            out.extend_from_slice(&buf[..w]);
+            let _ = res;
+            break;
+        }
+        let (res, read, wrote) = encoder.encode_from_utf8_without_replacement(rest, &mut buf, true);
+        out.extend_from_slice(&buf[..wrote]);
+        rest = &rest[read..];
+        match res {
+            encoding_rs::EncoderResult::InputEmpty => break,
+            encoding_rs::EncoderResult::OutputFull => continue,
+            encoding_rs::EncoderResult::Unmappable(_) => {
+                // oracle: REPLACE writes '?' once per unmappable scalar.
+                // The encoder's `read` count already consumed the
+                // scalar — no additional skipping here.
+                out.push(b'?');
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
+    // legacy encodings first — java's REPLACE default substitutes the
+    // byte `?` for unmappables; encoding_rs's one-shot API would emit
+    // WHATWG HTML entities instead, so drive the incremental encoder.
+    if let Some(enc) = legacy_encoding_of(cs) {
+        return java_legacy_encode(enc, t);
+    }
     match cs.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
         "iso88591" | "latin1" | "88591" => t.chars().map(|c| {
             if (c as u32) < 256 { c as u8 } else { b'?' }
@@ -2419,6 +2558,12 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
 
 pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
     let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
+    // legacy encodings via encoding_rs — java's lenient default is
+    // replacement, which is exactly what the lossy decode produces.
+    if let Some(enc) = legacy_encoding_of(cs) {
+        let (text, _, _) = enc.decode(bytes);
+        return text.into_owned();
+    }
     match norm.as_str() {
         "iso88591" | "latin1" | "88591" => {
             bytes.iter().map(|&b| b as char).collect()

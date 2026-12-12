@@ -24584,7 +24584,13 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     }
                     Some(Some(V::I32(1)))
                 }
-                None => Some(Some(V::I32(0))),
+                None => {
+                    if crate::dbg_flag("OVELO_COLDBG") {
+                        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(6).collect();
+                        eprintln!("[coldbg] resolveAttribute attr={attr:#x} MISS {}", frames.join(" <- "));
+                    }
+                    Some(Some(V::I32(0)))
+                }
             }
         }
         (
