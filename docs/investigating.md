@@ -26495,3 +26495,17 @@ and F-Droid regression-clean.
   measure what dex never drives. That is the real structural direction but
   requires the dex traversal lane to cover the whole tree — multi-session
   work, banked for the next segment. Damper stays load-bearing until then.
+
+cont.1731 — OVELO_MEAS_QUIESCENT lane implemented (experiment, A/B).
+Gate in drive_dex_layout_pass: skip the pass entirely while
+pending_runnables is non-empty — approximating the AOSP ordering where
+measure runs synchronously inside the UI frame callback, never
+mid-bind. pending_runnables is the right quiescence signal because
+every bind continuation funnels through it (coroutine_ready is
+private and secondary — continuations land in runnables when drained).
+Flashlight A/B: rendering identical to baseline (correct compose
+positioning preserved) — the gate costs nothing on quiescent apps.
+Decisive probe running: keepass + dampen-off + quiescent —
+if rows render correctly the ordering theory is CONFIRMED and the
+damper can die; if rows still collapse the theory is refuted and the
+next leaf is the rebind-intrinsic lane (cont.1729).
