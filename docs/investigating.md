@@ -25944,3 +25944,44 @@ OVELO_TRACE_THROW probe to pin the exact invocation.
   state observation driving layer updates is a high-probability unimplemented
   lane: positions computed in snapshots never commit observation triggers.
   Grep for snapshot lanes in dexrt before assuming.
+
+
+## cont.1717 — move lane NEVER fires (not a guard no-op); placement's layer-commit loop is dead upstream
+
+- New in-tree probe OVELO_MOVEDBG (committed): structural capture of virtual
+  invokes on View-derived receivers carrying exactly one I64 param — immune
+  to R8 renames. Wide args confirmed to land as single V::I64 entries
+  (doFrame(J)V validates the encoding).
+- RESULT: in a full flashlight run the ONLY wide-arg invokes are two
+  doFrame frame-clock timestamps. ViewLayer.move equivalents are invoked
+  ZERO times — not even with zero positions. The guard-no-op theory is dead;
+  placement's layer-commit loop never reaches the move call at all.
+- freeze theory CONFIRMED independently: 14 layout() calls total across a
+  30s run, each receiver exactly once, zero re-layouts ever.
+- Upstream ViewLayer semantics (1.7.5 sources, /tmp/csrc): move() drives
+  offsetLeftAndRight/Top — the single -30 offset seen in traces proves the
+  lane CAN work, so placement partially ran at least once.
+- EXCEPTIONS: flashlight run is clean — only normal control-flow throws
+  (AbortFlowException, kotlin-reflect CNFE, NameNotFoundException) — the
+  placement loop is not dying by exception; it is never iterating layers.
+- NEW DEFECT FAMILY confirmed present: host compose-integration lookups use
+  UNOBFUSCATED class names (`Landroidx/compose/ui/platform/AndroidComposeView;`
+  root/measureAndLayoutDelegate field reads in gfx.rs:5961/5979/6018,
+  DepthSortedSet.remove override in view.rs:30255+, class_of comparison in
+  view.rs:21605) — ALL silently dead on R8 apps (NODEDUMP produces nothing
+  on flashlight for exactly this reason). Most are diagnostics, but any
+  load-bearing override keyed this way is a cross-app defect on obfuscated
+  builds. NOTE the inverse subtlety: when an override never binds, the pure
+  dex implementation runs — usually correct — so these are mostly benign.
+- COHERENT MODEL now: composition+measure+recording run correctly in pure
+  dex (correct baked translates prove placement COORDINATES exist), but the
+  placement loop's layer-commit stage (OwnedLayer move dispatch) never
+  executes. NEXT ENTRY POINT: structurally locate the placement-place lane —
+  LayoutNode placement iterates children calling place() on coordinates,
+  whose tail invokes layer.move; find it by proto shape in the k1/v2-family
+  dex classes (methods taking IntOffset-erased (J)V or (JZ)V shapes on
+  non-View classes) and probe whether the place pass runs at all. Cheaper
+  alternative first: probe whether ANY method on the v2 layer objects other
+  than layout/measure/draw EVER fires — structural per-class invoke census
+  keyed by receiver handle class (extend MOVEDBG to count all invokes on
+  Lt1/v2 receivers regardless of proto).

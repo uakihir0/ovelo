@@ -10540,6 +10540,36 @@ impl Vm {
                 // OVELO_METHDBG=dismiss,hide tracks every dex invoke whose
                 // method name contains either token — built to decide whether
                 // keepassdx's completion cascade ever *calls* dismiss().
+                // OVELO_MOVEDBG: structural compose layer-move probe — ViewLayer.move
+                // is R8-renamed so name filters can't see it; instead capture any
+                // virtual invoke on a View-derived receiver carrying exactly one
+                // I64 param (IntOffset/IntSize inline-class-erased protos (J)V).
+                // Prints the raw long decoded both ways (hi,lo as x,y) so the
+                // zero-position question is decidable independent of the guard
+                // no-op inside dex move (cont.1716/1717).
+                static MOVEONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *MOVEONCE.get_or_init(|| crate::dbg_flag("OVELO_MOVEDBG")) {
+                    if recv != 0 && args.len() == 2 {
+                        if let V::I64(raw) = args[1] {
+                            let rd = self.dbg_class_of(recv);
+                            if rd.starts_with("Lt1/") || rd.contains("View") {
+                                let hi = (raw >> 32) as i32;
+                                let lo = raw as i32;
+                                static MVN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                                if MVN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 400 {
+                                    let sig = self.method_sig(midx).ok();
+                                    let (own, nm) = sig
+                                        .as_ref()
+                                        .map(|ms| (&ms.0[1..ms.0.len().min(80)], ms.1.clone()))
+                                        .unwrap_or(("?", "?".to_string()));
+                                    eprintln!(
+                                        "[movedbg] h{recv} {own}.{nm} raw={raw:#x} hi(x)={hi} lo(y)={lo} recvclass={rd}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 static METHF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
                 if let Some(filter) = METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() {
                     if !filter.is_empty() {
