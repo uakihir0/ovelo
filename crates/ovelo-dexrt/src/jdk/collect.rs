@@ -6931,6 +6931,26 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                         let lim = pseudo_get(vm, ah, crate::jdk::P_BBUF_LIM).map(|v| i32v(v).max(0) as usize);
                         if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
                             let is_longbuf = matches!(vm.heap.get(ah), Some(Obj::Host { desc, .. }) if desc.contains("LongBuffer"));
+                            // Representation duality: LongBuffer.wrap(long[])
+                            // keeps whole elements per slot — one slot IS one
+                            // word. Byte-backed views (asLongBuffer) store
+                            // eight byte-slots per element instead.
+                            let elem_backed = is_longbuf
+                                && pseudo_get(vm, ah, crate::jdk::P_BBUF_RAW).is_some()
+                                && i32v(pseudo_get(vm, ah, crate::jdk::P_BBUF_ESZ).unwrap_or(V::I32(1))) == 1;
+                            if elem_backed {
+                                // position/limit in whole elements; each
+                                // slot IS one word — no byte assembly at all.
+                                let start = (base + pos).min(data.len());
+                                let end = lim
+                                    .map(|l| base + l)
+                                    .unwrap_or(data.len())
+                                    .min(data.len())
+                                    .max(start);
+                                for v in data[start..end].iter() {
+                                    words.push(i64v(*v) as u64);
+                                }
+                            } else {
                             let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
                             if is_longbuf {
                                 // position/limit in ELEMENTS (8 bytes);
@@ -6963,6 +6983,7 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                                 if region.is_empty() {
                                     words = Vec::new();
                                 }
+                            }
                             }
                         }
                     }
