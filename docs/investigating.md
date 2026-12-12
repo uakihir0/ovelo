@@ -27557,3 +27557,19 @@ line, highest priority for the next non-lane work cycle.
   keepass statelist (state ordering bug candidate: enabled/disabled state
   bits mis-weighted).
 - Suite 695+37 green; all pushed through cont.1760.
+
+## cont.1762 — ColorStateList lane static audit: match-order semantics documented, suspicion narrowed (2026-12-12)
+
+- color_state_list_resting_color = first state-row matching the resting
+  state, else constructor slot. Semantics roughly correct vs AOSP —
+  EXCEPT one candidate hole: AOSP getColorForState falls back to the
+  DEFAULT color (the empty-spec row) when stateful rows don't match,
+  and empty-spec rows match everything; the row ORDER in ovelo's
+  P_CSL_STATES population determines which white/dark row wins. If the
+  keepass label statelist lists the white row first with a spec that
+  incorrectly matches resting (e.g. negative state bits mishandled in
+  csl_spec_matches), white wins wrongly. NEXT EXACT STEP: instrument
+  csl_spec_matches/color_state_list_match with TCDBG (setTextColor
+  debug print exists) + row dump on the unlock chain — one probe shows
+  the exact row that yields white and whether its spec should match.
+- Suite 695+37 green; all pushed through cont.1761.
