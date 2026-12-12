@@ -4709,16 +4709,29 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "getAvailableBytes" | "getAvailableBlocksLong" | "getFreeBytes" => {
+            "getAvailableBytes" | "getFreeBytes" => {
                 let v = stat_path(vm, args).map(|(_, _, a)| a).unwrap_or(1 << 30);
+                Some(Some(V::I64(v as i64)))
+            }
+            // AOSP block-count getters answer in BLOCKS, not bytes —
+            // the byte answer here inflated every app-side
+            // `blocks * blockSize` recomputation by exactly 4096
+            // (opencamera's free-space readout showed 255216GB for a
+            // 62GiB volume).
+            "getAvailableBlocksLong" => {
+                let v = stat_path(vm, args).map(|(_, _, a)| a / 4096).unwrap_or(262_144);
                 Some(Some(V::I64(v as i64)))
             }
             "getFreeBlocksLong" => {
                 let v = stat_path(vm, args).map(|(f, _, _)| f / 4096).unwrap_or(262_144);
                 Some(Some(V::I64(v as i64)))
             }
-            "getTotalBytes" | "getBlockCountLong" => {
+            "getTotalBytes" => {
                 let v = stat_path(vm, args).map(|(_, t, _)| t).unwrap_or(16 << 30);
+                Some(Some(V::I64(v as i64)))
+            }
+            "getBlockCountLong" => {
+                let v = stat_path(vm, args).map(|(_, t, _)| t / 4096).unwrap_or(4_194_304);
                 Some(Some(V::I64(v as i64)))
             }
             "getAvailableBlocks" | "getFreeBlocks" => {
