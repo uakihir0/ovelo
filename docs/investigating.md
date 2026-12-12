@@ -33717,3 +33717,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - net.stargw.fx: FLAGSHIP — live ECB currency rates fetched over real network: GBP base 1.000 with THB 44.003/USD 1.296/EUR 1.198/SGD 1.679, fetch timestamp "15:53 12/12/26 [ECB]" live-correct, national flag bitmaps decoded, inverse-rate column correct. Network-fetch→parse→list-render pipeline fully alive.
 - com.example.wiprober: projects home renders cleanly (icon, buttons, empty state).
 - me.lucky.sentry: minimal render.
+
+## cont.5934 — remotenumpad numpad layout; intentintercept settings
+
+- com.guillaumepayet.remotenumpad: numpad grid layout correct, Disconnected state accurate.
+- de.k3b.android.intentintercept: settings list renders (clipped text defects).
+- ooo.akito.webmon: blank.
