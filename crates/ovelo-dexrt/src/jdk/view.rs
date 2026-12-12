@@ -3823,6 +3823,23 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         }
         (c, _) => c,
     };
+    // `View.setBackgroundTintList` — Android applies the list to the
+    // background drawable in SRC_IN mode by default: the tint color
+    // replaces the base color within the shape's alpha. The flattened
+    // fill model carries no per-shape alpha, so the tint list's resting
+    // color becomes the fill outright (the reddit indicatorfastscroll
+    // thumb pill tints its white rounded shape exactly this way — the
+    // write was recorded in P_BG_TINT_LIST but no lane ever consumed
+    // it). A husk list resting at 0 overrides nothing.
+    let bg_color = match pseudo_get(vm, h, P_BG_TINT_LIST) {
+        Some(V::Ref(csl)) if csl != 0 => {
+            match super::android::color_state_list_resting_color(vm, csl) {
+                Some(V::I32(c)) if c != 0 => Some(c),
+                _ => bg_color,
+            }
+        }
+        _ => bg_color,
+    };
     let lp_obj = match pseudo_get(vm, h, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => Some(lp),
         _ => None,

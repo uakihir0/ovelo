@@ -30169,3 +30169,32 @@ cont.5678 — wave365 validations (2026-12-12):
 cont.5679 — wave365 batch 2 (2026-12-12):
 - fitnotifications VALIDATED wizard navigation: tapview GET STARTED advances to page 2 (correct theme-color change blue→teal, page dot advance, back arrow appears, download vector icon decoded).
 - rosary: another cordova WebView-asset failure (file:///android_asset unserved — deep-WebView lane); same pattern as schulrechner.
+## cont.5709 backgroundTintList consumption lane — fastscroll thumb white pill fixed
+
+The reddit-indicatorfastscroll white ellipse artifact in fossify
+contacts: static analysis of `FastScrollerThumbView` (the library is
+not minified) decoded the color path — its `H()` (applyStyle) calls
+`R.setBackgroundTintList(getThumbColor())` where R is the pill
+ViewGroup. fossify feeds it `adjustedPrimaryColor.getColorStateList()`
+(MyViewPagerFragment.kt:103). The pill's base shape is near-white BY
+DESIGN — Android applies the list to the background drawable in SRC_IN
+mode (default), so the tint color becomes the visible fill.
+
+Root cause in ovelo: the `setBackgroundTintList` host arm wrote
+`P_BG_TINT_LIST` on the view, but no rendering lane ever consumed it —
+the only consumption-side tint logic read `P_DRAW_CFILTER` (the
+`drawable.setColorFilter` multiply lane, a different mechanism). The
+pill therefore painted its untinted white base: the ellipse artifact.
+
+Fix (view.rs bg resolution, after the cfilter-multiply block): read
+`P_BG_TINT_LIST`, extract the ColorStateList resting color, and let it
+override the flattened fill — SRC_IN semantics in a shape-alpha-less
+model. Husk lists resting at 0 override nothing. Impact is scoped to
+views whose dex code explicitly called the setter (XML backgroundTint
+attrs flow through the attr chain, not the pseudo), so the lane is
+strictly additive. Visual verification: fossify thumb pill renders the
+accent lavender matching the FAB/toolbar instead of white.
+
+Tooling note: `thumbprobe`/`disasmq` dex examples decode library-class
+write paths directly — much cheaper than runtime probes when the
+library is unobfuscated.
