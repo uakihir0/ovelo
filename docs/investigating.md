@@ -28410,6 +28410,37 @@ cont.5559 — OpenSetlist chord-sheet detail: preseeded DB rows render + tapview
 cont.5560 — soothingloop: transparent-notice-dialog pattern now cross-app (2026-12-12, non-lane verification):
 - ie.delilahsthings.soothingloop: noise-mixer rows render (custom waveform/wind/stream/bird icons + volume slider tracks). BUT the Google-verification notice renders TRANSPARENT overlapping content with no scrim/card — the SAME pattern as NewPipe post-merges (cont.5554). Two independent apps → systemic dialog-background regression or theme-resolution change in recent lane merges; strong lane evidence. Before the merge batch both rendered as proper cards.
 
+## cont.1786 — save-loop flood is the prime starvation suspect (2026-12-12)
+
+- probe9b: the run DID progress — Sub fired, and post-transition
+  `content-resolve activity=33610029 root=h16829195 keys=[27210, 249,
+  16824202, 553710403, 33610029]` appeared — content resolving fine at
+  that point. The log tail is then wall-to-wall `UriUtil Check URI
+  permission` + `Database file saved` pairs in a tight endless cycle —
+  the small log sizes in anomalous runs are NOT process death: the dex
+  is stuck in a SAVE LOOP that floods the log and starves everything
+  downstream (the NestedEntry click never even reaches processing in
+  these runs — EntryActivity 0 starts despite Sub hit=true).
+- REINTERPRETATION: the save loop may be the PRIMARY defect behind the
+  whole entry-open failure family — a coroutine/databse-writeback
+  trigger that re-fires continuously (each save re-triggers the next
+  through a flow collector). The blank EntryActivity in successful-
+  launch runs is consistent with the UI/measure pipeline being starved
+  or the coroutine lanes being jammed by the same loop.
+- NEXT EXACT STEPS (new priority order): (1) trace WHY the save
+  re-fires — METHDBG filtered 'saveDatabase|save' probe or read the
+  DatabaseViewModel/TimeoutHelper chain in the throw evidence — the
+  JobCancellation/RepeatOnLifecycle spam in probe5/7 is likely the same
+  loop: a repeatOnLifecycle collecting a flow that re-emits on every
+  save, each emission triggering a save — a self-sustaining cycle that
+  real android avoids because the flow doesn't re-emit on identical
+  data (StateFlow distinctUntilChanged / equality semantics suspect —
+  data-class equals in dex!). (2) equality semantics audit: if the
+  kdbx model objects compare by reference where dex data-class equals
+  should be structural, StateFlow re-emits every time — THE structural
+  hypothesis matching all evidence. THEN fix + failing-first test.
+- Suite 708+37 green; pushed through cont.1785.
+
 cont.5561 — synsound pro-audio workspace spectacular rendering, input blocked (2026-12-12, non-lane verification):
 - com.synsound.app: complex technical仪表 UI at very high fidelity — status bar with live config readouts (MIC Default/RATE 44.1k/BUF 2048), quick-start card, gold Start engine, FFT config (4096-point), waveform/frequency panels with axis labels. uncaught 0. tapview "Start engine" no state change — consistent with compose/CMP-family input blockage (lane); rendering far ahead of input.
 
