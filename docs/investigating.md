@@ -29176,3 +29176,27 @@ cont.5613 — wave356 batch 2 (2026-12-12):
 
 cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
 - The fabrication does NOT pass through stub_placeholder (no [stub] log fired with STUBDBG) — it comes from a PARTIAL class arm calling stub_ret directly. Exactly 7 sites pass the real sig: android.rs:10043/21060, io.rs:1479/1529, lang.rs:6290, xml.rs:743/1924. lang.rs:6290 is the java.lang.Package fallback, io.rs:1479/1529 are TLS-surface. Whichever class arm owns the mystery method is one of these — future work: binary-search by adding class+name to the stub_ret call sites or the stub-shell log.
+
+## cont.1798 — fast-lane miss refined: dex-constructed strings bypass Obj::Str extraction (2026-12-12)
+
+- Obj layout: strings are `Obj::Str` variants; the methdbg `?` kind
+  marker on receivers is benign (the marker only distinguishes
+  Host/Instance). The decisive question is why natural_cmp's native
+  string lane doesn't absorb the compares: its extraction `s(vm, x)`
+  fails for the compared words. Working theory: dictionary words are
+  DEX-CONSTRUCTED strings (substring/split/toCharArray roundtrips
+  produce Obj::Instance char-array backing rather than Obj::Str), so
+  sv()/s() extraction misses and every comparison falls through to a
+  full virtual compareTo roundtrip. NEXT EXACT STEP: audit sv()
+  (jdk/mod.rs:611) — does it handle Instance-backed dex strings
+  (read their char array / value field)? If not, THAT is the systemic
+  fast-lane hole — fixing extraction there accelerates every string
+  comparison in every app without touching semantics. Verify first
+  with a probe printing class/backing of a few compared handles
+  (OVELO_ instrument in natural_cmp, one eprintln per unique
+  backing-shape seen).
+- Volume math for the record: nbvcxz dictionaries run to hundreds of
+  thousands of words; even perfectly native comparisons leave
+  minutes-scale invoke overhead if extraction keeps missing —
+  extraction fidelity is the single highest-leverage throughput fix.
+- Suite green 731+37; all pushed.
