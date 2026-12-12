@@ -28438,3 +28438,6 @@ cont.5567b — lift/cleantimer preseeded-data evidence (2026-12-12, non-lane ver
 - ca.momi.lift: preseeded workout routine renders (Bench Press/Barbell Row green-checked, Overhead Press/Deadlift unchecked, RECORD WORKOUT button) — checkbox states correct, row overlap partial.
 - com.mzhang.cleantimer: Rubik's cube timer GENERATES a real scramble (U F2 R' U2 F' B U' R B R D' L2 R2 correct notation) and shows 00:00.000 — scramble-generation logic works; timer text overlaps scramble (layout depth, lane).
 - org.secuso.privacyfriendlydame re-probe: board rendering unchanged (top row only) — custom board depth persists across merges (lane).
+
+cont.5568 — My Kanji quiz loop validated (2026-12-12, non-lane verification):
+- io.github.hathibelagal.mykanji: kanji quiz renders beautifully (furigana typography 雨(あめ) correct, cat mascot, streak card). tapview "Rain" (correct answer) PROGRESSES the quiz — next question 二人(ふたり) with fresh options. Answer-validation→question-generation chain works (2nd validated quiz app after KanaQuiz). Honest note: "0/106 seen"/"Streak: 0" counters didn't increment after one answer — stats-update depth gap or requires more answers; unverified.
