@@ -32093,3 +32093,17 @@ setter call ever happens for the thumb. Verified: blob gone in fossify
 contacts; FABs (material stateListAnimator users) still render;
 calculator/messages regression-free; 809+1 tests green. Pseudo slot
 collision with P_HOVERED caught by the uniqueness test — now at MAX-652.
+
+## cont.5806 — post-StateListAnimator census: no regressions, high maturity
+
+Census after #945: fossify calendar renders beautifully (month grid,
+today highlight, event chips, FAB); anki welcome essentially perfect
+(gradient, star card graphic, strikethrough text, material buttons);
+calculator/messages regression-free with FABs intact (FABs are material
+stateListAnimator users themselves — correct proof the lane applies
+resting-state rather than hiding everything). fossify gallery renders
+correctly — the diagonal-striped thumbnail is the actual test image
+content (forest.png is a synthetic stripe pattern), NOT a stride defect.
+One cosmetic candidate noted: gallery "Search folders" hint text appears
+to overflow the search bar's top edge where contacts' shorter "Search"
+fits — unverified against upstream, unscoped.
