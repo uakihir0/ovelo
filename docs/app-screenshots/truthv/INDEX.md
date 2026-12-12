@@ -309,3 +309,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.damiengo.websiterss wave327: diff=0.348 ref_cov=0.486 cap_cov=0.408
 - com.damiengo.websiterss wave327: diff=0.348 ref_cov=0.486 cap_cov=0.408
 - com.anysoftkeyboard.languagepack.norwegian wave328: diff=0.286 ref_cov=0.593 cap_cov=0.533
+- com.fm619.paperphoneplus wave329: diff=0.201 ref_cov=0.446 cap_cov=0.819
+- org.strawberryforum.argentum wave329: diff=0.306 ref_cov=0.876 cap_cov=0.621

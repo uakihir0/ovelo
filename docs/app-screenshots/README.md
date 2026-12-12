@@ -904,3 +904,9 @@ bisected instead of rediscovered.
 | `com.npes87184.s2tdroid.donate` | 2026-12-12 | `c692edc0a` | dense 3959 colors (assets/com.npes87184.s2tdroid.donate-wave328-c692edc0a.png) |
 | `com.anysoftkeyboard.languagepack.norwegian` | 2026-12-12 | `c692edc0a` | dense 1305 colors (assets/com.anysoftkeyboard.languagepack.norwegian-wave328-c692edc0a.png) |
 | `com.groce.app` | 2026-12-12 | `c692edc0a` | REGRESSION SUSPECT: best 2431 -> 246 (assets/com.groce.app-wave328-c692edc0a-regressed.png) |
+| `com.fm619.paperphoneplus` | 2026-12-12 | `fed8ee75d` | dense 8560 colors (assets/com.fm619.paperphoneplus-wave329-fed8ee75d.png) |
+| `org.strawberryforum.argentum` | 2026-12-12 | `fed8ee75d` | dense 6459 colors (assets/org.strawberryforum.argentum-wave329-fed8ee75d.png) |
+| `com.asdoi.gymwen` | 2026-12-12 | `fed8ee75d` | dense 4852 colors (assets/com.asdoi.gymwen-wave329-fed8ee75d.png) |
+| `one.zagura.IonLauncher` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 370 -> 103 (assets/one.zagura.IonLauncher-wave329-fed8ee75d-regressed.png) |
+| `org.stendhalgame.client` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 53010 -> 105 (assets/org.stendhalgame.client-wave329-fed8ee75d-regressed.png) |
+| `dev.atajan.lingva_android` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 1564 -> 478 (assets/dev.atajan.lingva_android-wave329-fed8ee75d-regressed.png) |
