@@ -32183,3 +32183,9 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 - org.lichess.mobileV2: blank white — Flutter-family exclusion confirmed.
 - org.nuclearfog.smither: dark navy login wizard renders with correct theme/icons but severe layout scatter (measure collapse family).
 - MAINCORO SIGBUS still unfixed at current main — libresudoku maincoro-on still dies at window creation; OVELO_MAINCORO=0 remains mandatory for compose probing.
+
+## cont.5826 — wave377 harvest: privatelock onboarding fidelity, painlessmesh correct offline degradation, vibe measure overlap
+
+- com.wesaphzt.privatelock: high-fidelity onboarding — full-bleed blue, shield+lock vector art with correct transparency layering, page dots, advance arrow.
+- tk.giesecke.painlessmesh: mesh-network controller correct offline degradation — "Not connected" status, node selector grid (1-5/NSR/TSR), event log chrome.
+- me.lucky.vibe: settings render with correct checkbox states but labels overlap checkboxes (measure defect family).
