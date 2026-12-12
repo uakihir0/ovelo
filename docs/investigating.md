@@ -28367,3 +28367,29 @@ cont.5554 — NewPipe dialog-input still blocked post-merges; feed rows improved
 - org.schabi.newpipe refreshed-probe: feed rows now STRUCTURED (title/channel/watching-count laid out properly, LIVE badges) — improvement vs earlier overlapping-text rows. BUT the "Keep Android Open" dialog now renders TRANSPARENT — text floating over feed, no scrim/card (earlier it was a proper white card). Either a dialog-background regression or theme-resolution change across the 82 merges. OK tapview still doesn't dismiss — dialog-window input remains blocked (lane). Row tap targets unreachable behind modal.
 
 cont.5555 — resumebuilder form input validated (2026-12-12, non-lane verification): coordinate tap into Name field + type "Jane Doe" lands correctly in the floating-label EditText. Second-field tap missed (capture-size variance across runs — logical conversion drift), consistent with known coordinate-methodology limits.
+
+## cont.1785 — probe9 anomaly + keying ledger; next discrimination refined (2026-12-12)
+
+- probe9 (ACTDBG with the new no-content keys instrumentation):
+  anomalous run — total log only 254 lines (vs thousands in healthy
+  runs); EntryActivity launched via **startActivityForResult** (not
+  plain startActivity — the for-result lane is a different drain path
+  and a suspect in its own right), `(started)` fired once, then the
+  log silently ends — process died or deadlocked right after the
+  launch. eprintln evidence cannot be buffer-lost, so the silence is
+  real: neither content-resolve nor no-content prints post-transition.
+  INCONCLUSIVE for keying — but a new fact: intermittent post-launch
+  death/hang exists. Check /tmp/kped9.log tail before reuse.
+- CONSOLIDATED KEYING EVIDENCE across probes: registration keys seen
+  pre-transition include small/early handles (249 = first activity,
+  plus dialog handles 16829516/16832212 etc). cur_activity IS correctly
+  set per-callback (main.rs 1894) and the registration fallback keys on
+  it — the window's P_WIN_OWNER chain is the remaining unaudited hop.
+- NEXT EXACT STEPS (cheap-first): (1) STATIC: read the
+  startActivityForResult drain lane vs the plain one in main.rs — a
+  missing teardown/registration half there would explain both the
+  no-content AND the intermittent hang; (2) probe once more with
+  ACTDBG — a healthy run will now print `[actdbg] no-content
+  activity= keys=` every frame post-transition, directly naming the
+  foreign key the content registered under (or proving none). THEN
+  fix + failing-first test. Suite 708+37 green; pushed cont.1784.
