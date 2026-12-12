@@ -15636,13 +15636,19 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getLocalHost" | "getLoopbackAddress" => Some(Some(host(
             vm,
-            "Ljava/net/InetAddress;",
+            "Ljava/net/Inet4Address;",
             HostState::StrBuf("localhost".into()),
         ))),
         "getAddress" => {
-            // 127.0.0.1 as signed bytes — the only address the loopback
-            // model carries.
-            let vals: Vec<V> = [127i8, 0, 0, 1].iter().map(|b| V::I32(*b as i32)).collect();
+            let stored = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            let bytes = inet_literal_bytes(&stored).unwrap_or_else(|| vec![127, 0, 0, 1]);
+            let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
             Some(Some(arr(vm, "B", vals)))
         }
         // The host object stores the name/address it was created with —
@@ -15739,19 +15745,21 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             "getHostName" | "getCanonicalHostName" => {
             let stored = match args.first() {
-                Some(V::Ref(h)) => match vm.heap.get(*h) {
-                    Some(Obj::Host {
-                        state: HostState::StrBuf(s),
-                        ..
-                    }) => s.clone(),
-                    _ => "localhost".into(),
-                },
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_INET_HOST)
+                    .and_then(|v| sv(vm, v))
+                    .or_else(|| match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => Some(s.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "localhost".into()),
                 _ => "localhost".into(),
             };
             Some(Some(jstr(vm, &stored)))
         }
-        "isLoopbackAddress" => Some(Some(V::I32(1))),
-        "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
+        "isMulticastAddress" => Some(Some(V::I32(0))),
         "getByName" | "getByAddress" => {
             // getByAddress takes a byte[]: 4 bytes is an Inet4Address, 16 an
             // Inet6Address — real Java semantics, and minidns's DnsRootServer
@@ -15761,7 +15769,8 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // every downstream consumer (connect, send, inet_addr_of) work
             // through the existing literal-parsing path.
             if name == "getByAddress" {
-                if let Some(&V::Ref(bh)) = args.get(1) {
+                let bytes_arg = args.get(1).or_else(|| args.first());
+                if let Some(&V::Ref(bh)) = bytes_arg {
                     if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
                         let bytes: Vec<u8> = data
                             .iter()
@@ -15770,25 +15779,13 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                                 _ => None,
                             })
                             .collect();
-                        if bytes.len() == 4 {
-                            let dotted = format!("{}.{}.{}.{}", bytes[0], bytes[1], bytes[2], bytes[3]);
-                            return Some(Some(host(
-                                vm,
-                                "Ljava/net/Inet4Address;",
-                                HostState::StrBuf(dotted),
-                            )));
-                        }
-                        if bytes.len() == 16 {
-                            let mut groups = [0u16; 8];
-                            for i in 0..8 {
-                                groups[i] = ((bytes[i * 2] as u16) << 8) | bytes[i * 2 + 1] as u16;
-                            }
-                            let v6 = std::net::Ipv6Addr::from(groups);
-                            return Some(Some(host(
-                                vm,
-                                "Ljava/net/Inet6Address;",
-                                HostState::StrBuf(v6.to_string()),
-                            )));
+                        let hostname = if args.len() >= 2 {
+                            args.first().copied().and_then(|v| sv(vm, v))
+                        } else {
+                            None
+                        };
+                        if let Some(addr) = inet_host_from_bytes(vm, &bytes, hostname) {
+                            return Some(Some(addr));
                         }
                     }
                 }
@@ -15814,15 +15811,96 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let _ = host_name_s;
             Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one])))
         }
-        "getHostName" | "getHostAddress" | "toString" => {
+        "getHostAddress" => {
             let h = args.first().copied().unwrap_or(V::Ref(0));
             let host = match h {
                 V::Ref(h) => s(vm, h).unwrap_or_else(|| "localhost".into()),
                 _ => "localhost".into(),
             };
-            Some(Some(jstr(vm, &host)))
+            let text = inet_literal_text(&host).unwrap_or(host);
+            Some(Some(jstr(vm, &text)))
+        }
+        "toString" => {
+            let h = args.first().copied().unwrap_or(V::Ref(0));
+            let stored = match h {
+                V::Ref(h) => s(vm, h).unwrap_or_else(|| "localhost".into()),
+                _ => "localhost".into(),
+            };
+            let host = match h {
+                V::Ref(h) => pseudo_get(vm, h, P_INET_HOST)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| stored.clone()),
+                _ => stored.clone(),
+            };
+            let text = match inet_literal_text(&stored) {
+                Some(ip) => format!("{host}/{ip}"),
+                None => host,
+            };
+            Some(Some(jstr(vm, &text)))
         }
         _ => None,
+    }
+}
+
+fn inet_host_from_bytes(vm: &mut Vm, bytes: &[u8], hostname: Option<String>) -> Option<V> {
+    let (desc, text) = match bytes.len() {
+        4 => (
+            "Ljava/net/Inet4Address;",
+            format!("{}.{}.{}.{}", bytes[0], bytes[1], bytes[2], bytes[3]),
+        ),
+        16 => {
+            let mut groups = [0u16; 8];
+            for i in 0..8 {
+                groups[i] = ((bytes[i * 2] as u16) << 8) | bytes[i * 2 + 1] as u16;
+            }
+            (
+                "Ljava/net/Inet6Address;",
+                std::net::Ipv6Addr::from(groups).to_string(),
+            )
+        }
+        _ => return None,
+    };
+    let out = host(vm, desc, HostState::StrBuf(text));
+    if let (V::Ref(h), Some(hostname)) = (out, hostname) {
+        if h != 0 {
+            let hv = jstr(vm, &hostname);
+            pseudo_set(vm, h, P_INET_HOST, hv);
+        }
+    }
+    Some(out)
+}
+
+fn inet_literal_addr(name: &str) -> Option<std::net::IpAddr> {
+    let bare = name.trim_start_matches('[').trim_end_matches(']');
+    if bare.eq_ignore_ascii_case("localhost") {
+        return Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+    }
+    if let Ok(v4) = bare.parse::<std::net::Ipv4Addr>() {
+        return Some(std::net::IpAddr::V4(v4));
+    }
+    if let Ok(v6) = bare.parse::<std::net::Ipv6Addr>() {
+        return Some(std::net::IpAddr::V6(v6));
+    }
+    None
+}
+
+fn inet_literal_bytes(name: &str) -> Option<Vec<u8>> {
+    match inet_literal_addr(name)? {
+        std::net::IpAddr::V4(v4) => Some(v4.octets().to_vec()),
+        std::net::IpAddr::V6(v6) => Some(v6.octets().to_vec()),
+    }
+}
+
+fn inet_literal_text(name: &str) -> Option<String> {
+    match inet_literal_addr(name)? {
+        std::net::IpAddr::V4(v4) => Some(v4.to_string()),
+        std::net::IpAddr::V6(v6) => Some(
+            v6.segments()
+                .iter()
+                .map(|seg| format!("{seg:x}"))
+                .collect::<Vec<_>>()
+                .join(":"),
+        ),
     }
 }
 
@@ -15833,7 +15911,7 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// base-typed — resolution happens at connect time.
 fn inet_desc_for(name: &str) -> &'static str {
     let bare = name.trim_start_matches('[').trim_end_matches(']');
-    if bare.parse::<std::net::Ipv4Addr>().is_ok() {
+    if bare.eq_ignore_ascii_case("localhost") || bare.parse::<std::net::Ipv4Addr>().is_ok() {
         "Ljava/net/Inet4Address;"
     } else if bare.parse::<std::net::Ipv6Addr>().is_ok() {
         "Ljava/net/Inet6Address;"
@@ -21045,6 +21123,121 @@ fn host_iface_prefix_broadcast(addr: &str) -> (i32, Option<String>) {
         }
         libc::freeifaddrs(ifas);
         out
+    }
+}
+
+#[cfg(test)]
+mod inet_address_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn inet_call(vm: &mut Vm, name: &str, args: &[V]) -> V {
+        match call(vm, "Ljava/net/InetAddress;", name, "", args) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("InetAddress.{name} unresolved"),
+        }
+    }
+
+    fn inet_string(vm: &mut Vm, addr: V, name: &str) -> String {
+        let v = inet_call(vm, name, &[addr]);
+        sv(vm, v).unwrap_or_default()
+    }
+
+    fn bytes_of(vm: &Vm, v: V) -> Vec<u8> {
+        match v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => data
+                    .iter()
+                    .map(|v| i32v(*v) as i8 as u8)
+                    .collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        }
+    }
+
+    #[test]
+    fn numeric_ipv4_literals_expose_their_real_bytes_and_text_form() {
+        let mut vm = test_vm();
+        let name = jstr(&mut vm, "192.0.2.1");
+        let addr = inet_call(&mut vm, "getByName", &[name]);
+        let raw = inet_call(&mut vm, "getAddress", &[addr]);
+        assert_eq!(bytes_of(&vm, raw), vec![192, 0, 2, 1]);
+        assert_eq!(inet_string(&mut vm, addr, "getHostAddress"), "192.0.2.1");
+        assert_eq!(inet_string(&mut vm, addr, "toString"), "192.0.2.1/192.0.2.1");
+    }
+
+    #[test]
+    fn numeric_ipv6_literals_expose_16_bytes_and_expanded_java_text() {
+        let mut vm = test_vm();
+        let name = jstr(&mut vm, "2001:db8::1");
+        let addr = inet_call(&mut vm, "getByName", &[name]);
+        let raw = inet_call(&mut vm, "getAddress", &[addr]);
+        assert_eq!(
+            bytes_of(&vm, raw),
+            vec![0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+        );
+        assert_eq!(
+            inet_string(&mut vm, addr, "getHostAddress"),
+            "2001:db8:0:0:0:0:0:1"
+        );
+    }
+
+    #[test]
+    fn one_argument_get_by_address_uses_the_byte_array() {
+        let mut vm = test_vm();
+        let bytes = arr(
+            &mut vm,
+            "B",
+            [192u8, 0, 2, 1]
+                .iter()
+                .map(|b| V::I32(*b as i8 as i32))
+                .collect(),
+        );
+        let addr = inet_call(&mut vm, "getByAddress", &[bytes]);
+        let raw = inet_call(&mut vm, "getAddress", &[addr]);
+        assert_eq!(bytes_of(&vm, raw), vec![192, 0, 2, 1]);
+        assert_eq!(inet_string(&mut vm, addr, "getHostAddress"), "192.0.2.1");
+    }
+
+    #[test]
+    fn two_argument_get_by_address_preserves_the_supplied_hostname() {
+        let mut vm = test_vm();
+        let hostname = jstr(&mut vm, "example.com");
+        let bytes = arr(
+            &mut vm,
+            "B",
+            [192u8, 0, 2, 1]
+                .iter()
+                .map(|b| V::I32(*b as i8 as i32))
+                .collect(),
+        );
+        let addr = inet_call(&mut vm, "getByAddress", &[hostname, bytes]);
+        assert_eq!(inet_string(&mut vm, addr, "getHostName"), "example.com");
+        assert_eq!(inet_string(&mut vm, addr, "getHostAddress"), "192.0.2.1");
+        assert_eq!(inet_string(&mut vm, addr, "toString"), "example.com/192.0.2.1");
+    }
+
+    #[test]
+    fn localhost_exposes_loopback_bytes() {
+        let mut vm = test_vm();
+        let addr = inet_call(&mut vm, "getLoopbackAddress", &[]);
+        let raw = inet_call(&mut vm, "getAddress", &[addr]);
+        assert_eq!(bytes_of(&vm, raw), vec![127, 0, 0, 1]);
+        assert_eq!(inet_string(&mut vm, addr, "getHostAddress"), "127.0.0.1");
+        assert_eq!(inet_string(&mut vm, addr, "toString"), "localhost/127.0.0.1");
     }
 }
 
