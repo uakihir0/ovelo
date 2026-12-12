@@ -31804,3 +31804,12 @@ Follow-up to cont.5805: the universal-dispatch exemption only covered direct vir
   unfolding at bank time (log /tmp/kped13.log, check entry-open depth
   and whether the editor + EDITED type events land; then run the TIL
   width-chain check per kicker item 4).
+
+## cont.5808 — wave372 final harvest: passwordgenerator regeneration chain verified
+
+- org.wbftw.weil.passwordgenerator: genuinely working — boot auto-generates a 40-char password matching the slider position; tapview GENERATE RANDOM PASSWORD regenerates a completely different one (`4Z,P&.l%bFvNEt,!B[Oc2r.68XtC^3D9pFhiR,6i`). SecureRandom seeding, charset filtering, click chain all live. Census recorded 0 colors for this package — a measurement artifact (probe timing), worth remembering when triaging future zero rows. Honest defects: checkbox labels wrap awkwardly, slider-thumb area overlaps.
+- com.blankdev.sidestep: text input chain verified ("Alex" lands in the field); the submit arrow does not react — custom hit depth or IME-action-only submission, unverified.
+- com.alaskalinuxuser.rilcontrol: SIM toggle buttons with decoded icon art render; telephony-dependent function untestable; labels missing.
+- org.savapage.android.print: correct empty-state chrome (toolbar, overflow, FAB).
+- app.crescentcash.src: silent no-window boot (dexes verify, SLF4J noise, then nothing) — scheduler-adjacent lane.
+- com.eneko.hexcolortimewallpaper: toolbar only — live-wallpaper service app, activity content thin by design.
