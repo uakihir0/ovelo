@@ -29501,3 +29501,6 @@ cont.5639 — mastodon zero-stub milestone (2026-12-12):
 
 cont.5640 — quaap.primary fully validated (2026-12-12):
 - Complete chain: tapview DON'T RECORD dismisses the CSV-consent dialog → main screen with subject selection (Math +-25 pre-selected) → tapview GO! navigates to the LEVEL SELECTION screen listing 13 levels with difficulty descriptions. Kids educational app working end-to-end.
+
+cont.5641 — wave361 batch 1 (2026-12-12):
+- mentalmath: settings screen renders with seekbars (tick marks correct) but operation icons missing (empty circles — vector glyph resolution gap) and Start washed/disabled-looking. Marginal.
