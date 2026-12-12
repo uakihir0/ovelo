@@ -12091,13 +12091,16 @@ fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
     // authority exists only when introduced by `//` — relative
     // references (`index.html`) and opaque URIs (`mailto:x`) carry no
     // authority component at all.
+    // Authority exists ONLY behind a genuine `//` introducer — with
+    // strictly positional scheme extraction `rest` can never lose its
+    // slashes any other way. A whole-string contains() probe would
+    // find `://` inside the query of relative URIs and mislabel the
+    // first path segment as the host (oracle: in
+    // docs/index.html?next=https://x the path is the whole
+    // docs/index.html, with no authority at all).
     let (authority, after) = if let Some(authored) = rest.strip_prefix("//") {
         let aend = authored.find(['/', '?', '#']).unwrap_or(authored.len());
         (&authored[..aend], &authored[aend..])
-    } else if u.contains("://") {
-        // scheme:// was consumed by the split above
-        let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        (&rest[..aend], &rest[aend..])
     } else {
         ("", rest)
     };
@@ -22795,6 +22798,12 @@ mod regex_matcher_tests {
             url_parts("//example.com/page?next=https://other.example");
         assert_eq!(s2, "");
         assert_eq!(path2, "/page");
+        // oracle: RELATIVE uri with a url-bearing query keeps its whole
+        // path and carries no authority — the first segment is not a host
+        let (_s3, host3, _p3, path3, _q3, _f3) =
+            url_parts("docs/index.html?next=https://example.org/home");
+        assert_eq!(host3, "", "no authority without a // introducer");
+        assert_eq!(path3, "docs/index.html");
     }
 
     #[test]
