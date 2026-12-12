@@ -27593,3 +27593,9 @@ completely before SplashActivity's first clinit — resembles a startup lock
 wait or host-callback dependency, distinct from the accept() family fixed
 earlier (that one had dispatch output). Evidence: /tmp/glu*.log probes with
 STUBDBG/TRACE_THROW/CLINITDBG all silent. com.yash.xpenc is Flutter (excluded).
+
+UPDATE (same window): root cause confirmed lane — the APK ships
+lib/arm64-v8a/librealm-jni.so (Realm database). The [mach-exc] line that
+appears ONLY in glucosio's log is the JNI execution watcher installing
+exception ports: the freeze is the app entering native Realm init, which is
+the excluded native-ARM64-ELF lane. Not a non-lane runtime defect.
