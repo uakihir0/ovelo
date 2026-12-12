@@ -33464,3 +33464,10 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.luncher.launcher: LANDSCAPE launcher home with correct live clock (3:02 PM Saturday, December 12 — matches real time) and settings gear. Landscape + live clock correct.
 - com.leestarb.fourthtools: vibrant color-blocked calculator renders (orange/green/blue rows) — coordinate-tap chains miss due to y-log conversion uncertainty; input unproven.
 - com.lukeneedham.vibrator: blank.
+
+## cont.5904 — glucoglance correct BT degradation; sensorssandbox sees ovelo sensor
+
+- com.mohasi.glucoglance: correct graceful degradation — Bluetooth radar animation + "Searching for your sensor…" UX in no-hardware environment.
+- com.mustafaali.sensorssandbox: sensor detail form renders, correctly enumerates "Ovelo motion sensor" — sensor framework surface alive but values empty.
+- com.nathaniel.motus.cavevin: dark wine-cellar chrome. com.mkulesh.micromath.plus: keypad fragments only. com.neyhard.hamstudy: blank.
+- com.moimob.drinkable: correct modal+scrim rendering (Welcome/measurement selection over dimmed content) but compose indexing gap blocks tapview (Metric -> None).
