@@ -3840,8 +3840,29 @@ fn map_pairs(vm: &Vm, h: u32) -> Vec<(V, V)> {
 /// the guest's own `Comparable.compareTo` when it answers.
 fn key_cmp(vm: &mut Vm, a: V, b: V) -> std::cmp::Ordering {
     use std::cmp::Ordering;
+    // BigDecimal keys must reach compareTo — the f64 fast path
+    // collapses precision distinctions TreeMap is contract-bound to
+    // honor (1 vs 1.0000000000000001 are different keys).
+    fn is_bd(vm: &crate::Vm, v: V) -> bool {
+        match v {
+            V::Ref(h) => matches!(
+                vm.heap.get(h),
+                Some(crate::value::Obj::Host { desc, .. }) if desc == "Ljava/math/BigDecimal;"
+            ),
+            _ => false,
+        }
+    }
+    // BigDecimal-vs-BigDecimal ordering is exact-decimal compareTo —
+    // before any string coercion can lexicographically misorder them.
+    if is_bd(vm, a) && is_bd(vm, b) {
+        if let V::Ref(ha) = a {
+            if let Ok(Some(c)) = vm.call_virtual(ha, "compareTo", &[b]) {
+                return i32v(c).cmp(&0);
+            }
+        }
+    }
     let unbox = |v: V| match v {
-        V::Ref(h) => slot_of(vm, h).unwrap_or(v),
+        V::Ref(h) if !is_bd(vm, v) => slot_of(vm, h).unwrap_or(v),
         _ => v,
     };
     let (pa, pb) = (unbox(a), unbox(b));
@@ -9912,6 +9933,29 @@ mod tests {
             methods: vec![],
         }]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // Review regression: BigDecimal keys must order exactly — the f64
+    // fast path collapses 1 and 1.0000000000000001 into one key.
+    #[test]
+    fn treemap_bigdecimal_keys_order_exactly() {
+        let mut vm = mkvm();
+        let mk = |vm: &mut Vm, text: &str| {
+            let jv = jstr(vm, text);
+            let obj = host(vm, "Ljava/math/BigDecimal;", HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(vm, "Ljava/math/BigDecimal;", "<init>", "(Ljava/lang/String;)V", &[obj, jv]);
+            obj
+        };
+        let one = mk(&mut vm, "1");
+        let precise = mk(&mut vm, "1.0000000000000001");
+        let ord = key_cmp(&mut vm, one, precise);
+        assert_eq!(ord, std::cmp::Ordering::Less, "1 < 1.0000000000000001 exactly");
+        let ord2 = key_cmp(&mut vm, precise, one);
+        assert_eq!(ord2, std::cmp::Ordering::Greater);
+        // and scale-equal values compare equal numerically
+        let a = mk(&mut vm, "1.5");
+        let b = mk(&mut vm, "1.50");
+        assert_eq!(key_cmp(&mut vm, a, b), std::cmp::Ordering::Equal);
     }
 
     #[test]
