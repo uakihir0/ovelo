@@ -31935,3 +31935,9 @@ wavegen.py and wave373.sh now probe with OVELO_MAINCORO=0 until the maincoro/mem
 - eu.jonahbauer.qed.fdroid: toolbar + spinner with blank content — network data load never completes (loading state stuck).
 - io.github.datastopwatch: dark chrome + bottom nav render, content area empty.
 - org.purple.smoke: settings screen renders crypto parameters (PBKDF2/RSA iteration count) — real configuration values visible; layout has overlapping labels (measure defects).
+
+## cont.5813 — wave373 harvest tail: phonesaver changelog rendering, negatives recorded
+
+- link.standen.michael.phonesaver: changelog dialog renders full version history (5.2.1→5.0.0) with correct bullet structure and translated-content credits — BAOS-family content pipeline alive in another app. Honest defects: title overlaps behind-dialog text, changelog viewport clipped.
+- com.srkovnar.legacyphotoframe: black blank — photo frame with no photos is arguably correct empty-state, unverifiable.
+- ru.hyst329.openfool: LANDSCAPE window orientation correct (card game) but content blank white — rendering failure.
