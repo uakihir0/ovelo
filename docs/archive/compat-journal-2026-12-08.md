@@ -23865,3 +23865,25 @@ Consistent mechanical theories, unresolved:
 
 Next instrument needed: eprintln-based (flush-safe) tracing at the
 continuation-resume machinery plus the room3 driver's execute path.
+
+## cont.1724 — firstboot leaf: quantum-suspension refuted; native driver confirmed live
+
+Two more discriminators on the firstboot insert leaf:
+
+- OVELO_WORKER_QUANTUM=100000000 (forced worker preemption effectively
+  disabled): leaf reproduces identically (add_task fires, zero rows,
+  no Navigating). **The quantum suspend/resume machinery is NOT the
+  mechanism** — the regression-era suspicions are fully closed.
+- tasks.org bundles lib/arm64-v8a/libsqliteJni.so and it LOADS in
+  firstboot (291 exports) — the room3 BundledSQLiteDriver write path
+  is mechanically live, and caldav rows prove native writes land in
+  the same boot. The task-insert failure is therefore purely dex-side:
+  the native write is never invoked for the task chain.
+
+One unexplained trace anomaly: CoroutineScheduler.createNewWorker
+fires 10+ times per boot — workers churn (die and respawn) far more
+than a healthy boot should. If the transaction-body worker dies or is
+descheduled after a spurious/early resumption posts the continuation,
+every observation is explained (coroutine completes, body never runs).
+This is now the prime mechanical suspect — but proving it needs
+flush-safe resumption-order tracing, deferred as the next instrument.
