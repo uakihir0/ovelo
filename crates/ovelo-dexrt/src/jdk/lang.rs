@@ -1219,6 +1219,9 @@ pub(crate) fn call(
                     .unwrap_or_else(|| "Ljava/lang/Object;".to_string());
                 let handler = args.get(2).copied().unwrap_or(V::Ref(0));
                 let pv = host(vm, &first, HostState::Empty);
+                if crate::dbg_flag("OVELO_IFACEDBG") {
+                    eprintln!("[iface] newProxyInstance ifaces={} first={first}", ifaces.len());
+                }
                 if let V::Ref(ph) = pv {
                     pseudo_set(vm, ph, P_PROXY_HANDLER, handler);
                     let fj = jstr(vm, &first);
@@ -4752,7 +4755,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // subclassing (e.g. a generated protobuf class extending
             // GeneratedMessageLite) needs assignable_desc's dex walk.
             let ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
-            if crate::dbg_flag("OVELO_ISASSIGN") && a.contains("Structure") || crate::dbg_flag("OVELO_ISASSIGN") && b.contains("uniffi") {
+            if crate::dbg_flag("OVELO_ISASSIGN") && (a.contains("Structure") || b.contains("uniffi") || a.contains("TiView") || b.contains("TiView") || a.contains("SplashScreen") || b.contains("SplashScreen")) {
                 eprintln!("[isassign] {a} .isAssignableFrom {b} -> {ok}");
             }
             Some(Some(V::I32(ok as i32)))
@@ -4912,6 +4915,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     .map(|x| (*x).to_string())
                     .collect(),
             };
+            if crate::dbg_flag("OVELO_IFACEDBG") {
+                eprintln!("[iface] getInterfaces({d}) -> {:?}", names);
+            }
             let items = names
                 .iter()
                 .map(|x| class_obj(vm, x.clone()))

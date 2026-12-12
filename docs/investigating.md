@@ -28227,3 +28227,14 @@ cont.5536 — getInterfaces dex fix: endoscope crash advances one layer (2026-12
 - Kicker item 3 CLOSED: regression tests for cs_arg height fix,
   damper deletion and statelist rest-state all exist and pass
   (verified green this segment). Suite 708+37 green; pushed cont.1780.
+
+cont.5537 — endoscope wrap-layer forensics: precise evidence state (2026-12-12, non-lane):
+- Runtime tracing (OVELO_IFACEDBG + OVELO_ISASSIGN, both new/existing debug flags — IFACEDBG added this fix) proves the getInterfaces fix WORKS: getInterfaces(SplashScreenActivity) correctly returns [SplashScreenView], and TiView.isAssignableFrom resolves true for BOTH the activity and the interface (interface-extends-interface walk works).
+- Puzzle: the util getInterfaceOfClassExtendingGivenInterface succeeds TWICE (provideView + first interceptor wrap) with correct traces, yet DistinctUntilChangedInterceptor.wrap still throws "interface could not be found". The trace shows NO third isassign(activity) — the third getInterfaces(activity) call is inside hasObjectMethodWithAnnotation (the annotation scan phase of the SECOND interceptor), meaning the first interceptor PASSED the null check and either returned a proxy or raw view. The DUC.wrap invocation then crashes BEFORE reaching any traced reflection call — impossible per static reading (the throw requires the util to run and return null). Leading suspects: (1) the proxy object identity/getClass semantics diverge for chained proxies, (2) annotation-scan reflection (getMethods on interface class objects) returns wrong shape and corrupts control flow, (3) an interpreter-level move-result/invoke-interface edge in chained interceptor dispatch. Needs targeted tracing of getClass results on proxy objects — left as the open thread.
+
+cont.5538 — transdroid full form navigation; rakkyo overlap (2026-12-12, non-lane verification):
+- org.transdroid.full: tapview "Add server" navigates empty state → full "New server" form — multi-section form at HIGH fidelity: Xirvik seedbox card, Client type dropdown (Transmission), Detected settings card with icons, Override expander. View-based material forms render and navigate correctly — another verified workflow.
+- org.mhatta.rakkyo: onboarding pager renders but text blocks overlap (z-order/layout depth in pager, lane family).
+
+cont.5539 — argentum WebView fully live: JS timers+-carousel running (2026-12-12, non-lane verification):
+- org.strawberryforum.argentum: WebView loads the LIVE American Girl store — full e-commerce page with logo/icons/promo banners. PROOF OF LIVE JAVASCRIPT: countdown timer ticks between captures (17:27:59 → 17:27:31) and promo carousel rotates ("Holiday Shipping Upgrade" → "20% off orders \$150+"). WebView rendering+JS pipeline works; cookie-consent dialog renders with formatted bold links. tapview "Accept all" doesn't dismiss — web-content input forwarding (deep WebView lane) rather than native hit-testing.

@@ -946,3 +946,6 @@ bisected instead of rediscovered.
 | `com.kingalex.kingpong` | 2026-12-12 | `6bbc6341b` | dense 4511 colors (assets/com.kingalex.kingpong-wave341-6bbc6341b.png) |
 | `com.rabbitcompany.passky` | 2026-12-12 | `6bbc6341b` | dense 1576 colors (assets/com.rabbitcompany.passky-wave341-6bbc6341b.png) |
 | `org.mhatta.rakkyo` | 2026-12-12 | `6bbc6341b` | dense 1500 colors (assets/org.mhatta.rakkyo-wave341-6bbc6341b.png) |
+| `org.strawberryforum.argentum` | 2026-12-12 | `1b4111cd0` | dense 6493 colors (assets/org.strawberryforum.argentum-wave342-1b4111cd0.png) |
+| `app.rapidsplit` | 2026-12-12 | `1b4111cd0` | dense 2816 colors (assets/app.rapidsplit-wave342-1b4111cd0.png) |
+| `com.anysoftkeyboard.theme.three_d` | 2026-12-12 | `1b4111cd0` | dense 2307 colors (assets/com.anysoftkeyboard.theme.three_d-wave342-1b4111cd0.png) |
