@@ -29209,3 +29209,7 @@ cont.5616 — wave356 batch 3 (2026-12-12):
 - motionEye: correct dark empty state + blue FAB — high fidelity. FAB coordinate tap inconclusive (coordinate lottery, tapview n/a for icon-only FAB).
 - VES Image Compare: sparse empty layout, placeholder glyphs (no images loaded — expected without user content).
 - STUBDBG sweep on voyager/antennapod: ZERO stubs — clean. F-Droid hits org.xmlpull.v1.sax2.Driver stubs (excluded SAX lane).
+
+cont.5617 — VLC onboarding navigation verified (2026-12-12):
+- VLC: onboarding renders correctly (cone logo, SKIP/NEXT). tapview SKIP bypasses the wizard into the main screen — correct bottom navigation labels (Video/Audio/Browse/Playlists/More). Honest degradation: nav icons missing (text-only), content empty (no media, native libvlc excluded). Wizard navigation in a major mainstream app proven.
+- STUBDBG sweep across 6 high-color catalog apps (mhgendatabase, voyagerfiles, arity, tinyweatherforecast, livetempo, logos): ZERO stubs — non-lane framework surface is clean for well-rendering mainstream apps.
