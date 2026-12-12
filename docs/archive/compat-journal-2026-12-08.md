@@ -23027,3 +23027,15 @@ Key constraining inference: the editor's own remembers SURVIVE (typed text accum
 SNAPFAST=1 experiment confounded: zero registrations in both attempts, but tap hits drop 3→1 — the read bypass starves read-observation (documented in-source) and navigation dies upstream before the dialog exists. Inconclusive for the churn; documented so nobody repeats it.
 
 The instrumentation (dismiss-caller stack print under OVELO_TOUCHDBG) is durable tooling for any dialog/popup lifetime question.
+
+## cont.966 — first-boot leaf narrowed to: the written state flow is never collected (lifecycle-aware collection never reaches collect)
+
+Same-run correlated StateFlow tracing (METHDBG now covers static/direct; filter `StateFlowImpl;.collect,StateFlowImpl;.compareAndSet` — shell-quote the semicolon):
+
+1. **ONE MainActivityViewModel instance only** (`<init>` count 1) and **setTask IS invoked on it in first boot** — the inner coroutine runs; duplicate-viewmodel and dead-coroutine theories both dead.
+2. **The write fires**: compareAndSet on the viewmodel's state flow lands after the FAB tap (recv h26516, post-tap position) in first boot.
+3. **Nothing ever collects that flow in first boot**: StateFlowImpl.collect receivers across the whole boot never include the written flow. Control (second boot, same probe family): the written flow IS collected and the reaction fires. So the leaf is exactly: the compose-side collection of the activity state flow never starts in first boot.
+4. **repeatOnLifecycle IS entered 635x in first boot** — the lifecycle-aware collection machinery is being invoked, but never reaches the inner collect call. Consistent with the compose-side LifecycleOwner's state never reading STARTED at observation time (the registries observed reaching RESUMED in the lc1 trace belong to other objects — activity/fragments). The initial render does NOT contradict this: collectAsStateWithLifecycle yields the flow's synchronous current value before any collection starts, and `hasAccount` is already true by the time Home composes (account creation precedes the navigation), so no update delivery is needed for the initial pass — exactly the mask that hides this leaf until the first state UPDATE.
+5. Upstream wiring confirmed: composition reads the activity's own `by viewModels()` instance (`MainActivity.kt:146`) — instance sharing is correct in the app; the divergence is purely the missing collection.
+
+Open mechanism: why the compose-side lifecycle owner (or the repeatOnLifecycle observation) never reaches STARTED in first boot only. Next experiment candidates: identify which LifecycleRegistry the NavBackStackEntry/compose LocalLifecycleOwner is in first boot vs second; or trace the state-check outcome inside repeatOnLifecycle.

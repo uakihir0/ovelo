@@ -842,3 +842,7 @@ bisected instead of rediscovered.
 | `eu.veldsoft.svarka.odds.calculator` | 2026-12-11 | `24c4b761e` | dense 12995 colors (assets/eu.veldsoft.svarka.odds.calculator-wave311-24c4b761e.png) |
 | `com.markusborg.test` | 2026-12-11 | `24c4b761e` | dense 2431 colors (assets/com.markusborg.test-wave311-24c4b761e.png) |
 | `ro.bucharest.transit` | 2026-12-11 | `24c4b761e` | dense 2262 colors (assets/ro.bucharest.transit-wave311-24c4b761e.png) |
+| `de.chadenas.cpudefense` | 2026-12-11 | `c60b9af9b` | dense 3749 colors (assets/de.chadenas.cpudefense-wave312-c60b9af9b.png) |
+| `com.imi.smartedge.sidebar.panel` | 2026-12-11 | `c60b9af9b` | dense 2489 colors (assets/com.imi.smartedge.sidebar.panel-wave312-c60b9af9b.png) |
+| `com.groce.app` | 2026-12-11 | `c60b9af9b` | dense 2431 colors (assets/com.groce.app-wave312-c60b9af9b.png) |
+| `com.example.booklistingapk` | 2026-12-11 | `c60b9af9b` | REGRESSION SUSPECT: best 56457 -> 958 (assets/com.example.booklistingapk-wave312-c60b9af9b-regressed.png) |
