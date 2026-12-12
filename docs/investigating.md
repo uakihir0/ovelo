@@ -29616,3 +29616,27 @@ cont.5645 — wave361 batch 4: fsclock (2026-12-12):
   or is_worker misregistration). /tmp/kpsample.txt from kpprobe11 may
   already hold this — READ IT FIRST.
 - Suite green 752+37; pushed through cont.1804.
+
+cont.5646 — activeTAN honest re-assessment (2026-12-12):
+- Current state: welcome flow renders with correct German typography (umlauts), laptop+phone QR vector art, gold CTA button — RECOGNIZABLE and mostly correct content.
+- HONEST fidelity verdict — NOT pixel-perfect: (1) right-edge clipping of the pager illustration (the phone card bleeds off-screen — viewpager page offset/clip defect); (2) large vertical spacing gaps vs the compact real layout; (3) no visible app bar/title branding; (4) page indicators not visible. No fastlane reference available in-apk for quantitative pixcmp. This corrects any earlier overstatement: it is a good-fidelity rendering with measurable layout defects, not a pixel-perfect one.
+
+cont.5647 — wave361 batch 5 (2026-12-12):
+- shopt2: expandable shopping list renders seeded data correctly — Grocery Store (3) with Milk/Eggs/Cookies checkboxes, Hardware Store (1), expand arrows, undo icons. Row tap outcome inconclusive (no visible toggle). Minor title overlap.
+- bookcase: tab structure renders but action buttons show drawable corruption (barcode fragments bleeding over OPEN LIBRARY / black block over MANUAL ENTRY) — drawable rendering lane.
+- keeply: blank content despite wizard-unlocked.
+
+cont.5648 — digitalvalut logos showcase (2026-12-12):
+- STUNNING flawless-grade rendering: dark onboarding with logo, welcome card, orange CTA, 2x2 colorful action grid with correct icons — 16785 colors. Compose text-field input blocked (type doesn't land — lane), the recurring render/input gap at peak visual quality.
+- easy_xkcd: browser shows comic #3336 (current — live network chain) but image decode missing; shuffle FAB renders.
+
+cont.5649 — countaway navigation validated, form input blocked (2026-12-12):
+- tapview ADD EVENT navigates to the complete New event form (type chips, title, mode, date, repeat, reminder, SAVE/SHARE) — navigation chain works.
+- HONEST: form text input does NOT land (title stays "Trip" after type Birthday) and SAVE doesn't complete — compose input-depth blockage on the form surface. Mixed picture: navigation live, form entry blocked.
+
+cont.5650 — wave361 final batch (2026-12-12):
+- lnaddr2invoice: onboarding renders with rich explanatory typography and a decoded profile photo (avatar image) — image decode + text layout both correct.
+
+cont.5651 — NewPipe regression check (2026-12-12):
+- Live feed healthy: real current streams with decoded thumbnails, LIVE badges, watcher counts (UFC 335: 24069 watching) — row layout now properly structured (thumbnail-left/text-right), improved vs earlier overlapping-text state.
+- The "Keep Android Open" custom overlay still renders as transparent text-over-feed (app-specific overlay, documented) with washed OK/Details — input still blocked (lane).
