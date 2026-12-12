@@ -6172,6 +6172,10 @@ pub(crate) fn call(
     {
         let already = this != 0
             && pseudo_get(vm, this, u32::MAX - 983).is_some();
+        if crate::dbg_flag("OVELO_FACTDBG") {
+            let ctx = pseudo_get(vm, this, P_CONTEXT);
+            eprintln!("[factdbg] {name} this=h{this} already={already} ctx={ctx:?}");
+        }
         if already {
             return Err(vm.throw_builtin(
                 "Ljava/lang/IllegalStateException;",
@@ -8437,7 +8441,13 @@ pub(crate) fn call(
         }
         "setFactory2" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
+                // AOSP setFactory2 assigns BOTH mFactory and mFactory2 —
+                // getFactory() must observe a factory2 install, or
+                // appcompat's installViewFactory null-check never fires
+                // and the one-shot guard throws on the delegate install
+                // (fossify crash-loop).
                 chain_factory_install(vm, this, u32::MAX - 981, v);
+                chain_factory_install(vm, this, u32::MAX - 980, v);
                 if crate::dbg_flag("OVELO_FACTDBG") {
                     eprintln!("[factdbg] setFactory2 this=h{this} v={v:?}");
                 }
