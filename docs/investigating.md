@@ -28380,3 +28380,6 @@ cont.5558 — King Post caption input+live counter validated (2026-12-12, non-la
 
 cont.5559 — OpenSetlist chord-sheet detail: preseeded DB rows render + tapview navigation (2026-12-12, non-lane verification):
 - com.opensetlist.app: PRESEEDED database content renders as a correct row list (6 Brazilian songs with proper accents Construção/Leãozinho/Águas, chord keys in purple, delete icons, sort dropdown) — a counterexample to the row-overlap pattern: simple two-line rows CAN render correctly. tapview "Roda Viva" navigates into the chord-sheet detail: full lyrics with positioned chords (G/Bm/C/D over lines, inline Cm/G/E7 within lines), transpose/font/autoscroll/bluetooth-pedal toolbar. Musician-grade chordpro typography structurally correct. uncaught 0.
+
+cont.5560 — soothingloop: transparent-notice-dialog pattern now cross-app (2026-12-12, non-lane verification):
+- ie.delilahsthings.soothingloop: noise-mixer rows render (custom waveform/wind/stream/bird icons + volume slider tracks). BUT the Google-verification notice renders TRANSPARENT overlapping content with no scrim/card — the SAME pattern as NewPipe post-merges (cont.5554). Two independent apps → systemic dialog-background regression or theme-resolution change in recent lane merges; strong lane evidence. Before the merge batch both rendered as proper cards.
