@@ -27739,3 +27739,23 @@ stub-shell hits remaining anywhere: View.getAttributeSourceResourceMap
 stub in the catalog is WebView.getWebViewClassLoader (lane). Verification:
 gpstest.osmdroid — previously hitting the attr-map stub — now runs with
 ZERO stub lines. Tests 704.
+
+## cont.1766 — v6.xml/mP.xml innocent: white is INVENTED by resolution lanes, not app data (2026-12-12)
+
+- FILEMAP probe (file_paths_iter accessor added): v6.xml =
+  `view_screenshot_mode_banner` — a legitimate dark-banner layout where
+  colorOnTertiary white is correct; mP.xml has no layout mapping
+  (unindexed type — likely a color/statelist xml). NEITHER is an entry
+  row. Combined with cont.1765's zero-direct-binding scan: the app data
+  never asks for white labels — the white is invented inside ovelo's
+  resolution lanes. Defect is conclusively runtime-side.
+- LANE MAP (remaining suspects, in order): (a) the textAppearance lane
+  in the constructor cascade — dex TextView applies the appearance
+  style's textColor; if the style resolution picks a wrong variant
+  (post-cont.1743 chase over-resolution candidate), white lands;
+  (b) host fallback lane themed_widget_style_in for material widget
+  families — MaterialTextView constructor paths may bind
+  colorControlActivated/tertiary variants wrongly. NOTE the containers
+  resolve correct dark ff3c423a through the theme fallbacks, so the
+  generic chain is healthy — the defect is specific to text views in
+  rows. Suite 695+37 green; all pushed through cont.1765.

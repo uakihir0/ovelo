@@ -570,6 +570,11 @@ impl ApkResources {
         self.typed_id_named(name, "attr")
     }
 
+    /// res_id → xml file path (layouts, colors, drawables).
+    pub fn file_paths_iter(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.file_paths.iter().map(|(k, v)| (*k, v.as_str()))
+    }
+
     /// res_id → entry key name.
     pub fn entry_names_iter(&self) -> impl Iterator<Item = (u32, &str)> {
         self.entry_names.iter().map(|(k, v)| (*k, v.as_str()))
@@ -5515,6 +5520,11 @@ mod tint_style_probe {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        for (id, path) in res.file_paths_iter() {
+            if path.ends_with("mP.xml") || path.ends_with("v6.xml") {
+                eprintln!("FILEMAP {id:#x} -> {path} name={}", res.entry_name(id).unwrap_or("?"));
+            }
+        }
         for id in [0x7f06010bu32, 0x7f04011a, 0x7f120146] {
             let nm = res.entry_name(id).unwrap_or("?");
             let ev = res.entry_value(id).map(|e| format!("dt={:#x} data={:#x} str={:?}", e.data_type, e.data, e.string));
