@@ -23731,3 +23731,33 @@ Control experiments on the regression question:
   change that broke the pins this morning is unproven but suspicious),
   or (c) an older lane regression. Bisecting further back requires a
   known-render-era binary against the same fixture.
+
+## cont.1720 — REGRESSION FOUND AND FIXED: activation-scoped quantum accounting (9980a292a) blanked every tasks.org boot
+
+Automated render-bisect across 422 revisions (blue-checkmark pixel
+discriminator on the first-boot welcome screen: blank=0, rendered=4113;
+each step boot-tested twice to absorb flakiness) isolated the first bad
+commit: **9980a292a "activation-scoped quantum accounting" (cont.1806)**.
+The change moved the worker timeslice check from the frame-local step
+counter to a VM-wide `total_steps - quantum_anchor` measure. Mechanism
+of the regression: the frame-local counter never accumulated across
+deep recursive invoke trees, so worker coroutines in practice almost
+never hit the 1k quantum inside real workloads — the suspension
+machinery only ever fired for shallow game-loop spins. With activation
+scoping, EVERY worker activation deeper than 1k total instructions —
+i.e. all of tasks.org's kotlinx boot/initialization work — suspends
+constantly, and the mass suspension/resumption cycle either loses
+coroutines or starves progress below the noise floor: the boot dies to
+a blank window with the frame chain idle. Notably this also explains
+the cont.1717-1718 evidence shape (frame pulses firing empty because
+the coroutines that should re-register frame work never complete their
+activations) — the "inner BroadcastFrameClock driver stall" was a
+downstream symptom of chopped worker activations, not a compose leaf.
+
+Fix: the activation scope is now opt-in (`OVELO_ACTIVATION_QUANTUM`),
+default restored to the frame-local counter. Verified: fresh first boot
+renders the welcome screen again (blue=4113) on main+fix. The KeePassDX
+monopolization problem the commit addressed (cont.1805) is re-open for
+the default configuration — the correct fix must make mass worker
+suspension SAFE before re-enabling activation scoping (suspend/resume
+loss analysis in the worker coroutine machinery).
