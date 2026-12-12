@@ -29550,3 +29550,7 @@ cont.5642 — billthefarmer print markdown fidelity (2026-12-12):
 
 cont.5643 — wave361 batch 2: tally flawless-but-blocked (2026-12-12):
 - tally expenses: pixel-clean compose onboarding (notebook art, dropdown, indigo CTA) but "Add first account" compose clickable blocked — the recurring compose-input lane pattern. Rendering quality is essentially flawless; input depth is the sole gap.
+
+cont.5644 — wave361 batch 3: diatronome gauge (2026-12-12):
+- diatronome: pitch-tuner gauge renders with correct scale geometry, red zones, needle, big note readout (Sol#4/+15c/19999Hz) — custom canvas + typography correct. Honest caveat: the Hz reading is noise-analysis garbage (no real mic signal in VM), so the audio pipeline output is meaningless though the display chain is live.
+- flashcard: Folders screen mostly empty, gray content card missing text, FAB icon missing — content depth marginal.
