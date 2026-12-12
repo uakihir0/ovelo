@@ -868,3 +868,7 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.languagepack.catalan` | 2026-12-11 | `3244ed56b` | dense 5759 colors (assets/com.anysoftkeyboard.languagepack.catalan-wave318-3244ed56b.png) |
 | `com.tengu.sharetoclipboard` | 2026-12-11 | `3244ed56b` | dense 1765 colors (assets/com.tengu.sharetoclipboard-wave318-3244ed56b.png) |
 | `com.quaap.computationaldemonology` | 2026-12-11 | `3244ed56b` | dense 1052 colors (assets/com.quaap.computationaldemonology-wave318-3244ed56b.png) |
+| `com.damiengo.websiterss` | 2026-12-12 | `65225afd5` | dense 25748 colors (assets/com.damiengo.websiterss-wave319-65225afd5.png) |
+| `com.wirelessalien.android.bhagavadgita` | 2026-12-12 | `65225afd5` | dense 12421 colors (assets/com.wirelessalien.android.bhagavadgita-wave319-65225afd5.png) |
+| `io.github.u_20240816.trovepass` | 2026-12-12 | `65225afd5` | dense 1464 colors (assets/io.github.u_20240816.trovepass-wave319-65225afd5.png) |
+| `barilyuk.mobilosignal` | 2026-12-12 | `65225afd5` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave319-65225afd5-regressed.png) |
