@@ -31919,3 +31919,22 @@ design (cont.5798).
   of param descriptors), applied per call without dex re-reads or
   per-param String clones. Suite 809/809 green. Microbench numbers
   pending a quiet machine window.
+
+## cont.1846 — editor fragment chain FULLY completes post-fix (2026-12-12)
+
+- probe15 (900s cap, still running at bank time): both editor
+  fragments reach onViewCreated — EntryHistoryFragment onViewCreated
+  ok (line 13878) AND EntryFragment onViewCreated ok (line 13884),
+  with attachController correctly skipped-already-attached (the
+  cont.1790 fix holding). The full chain nested1 -> unlock -> Sub ->
+  NestedEntry -> EntryActivity -> both fragments now executes — the
+  first time the editor surface has ever been reached in any probe.
+  Input script click chain all hit=true.
+- Remaining tail: the Nbvcxz PasswordEntropy coroutine still grinds
+  in the log tail (worker-queue, no longer blocking main) — the
+  type-EDITED script events hadn't fired yet at bank time; check
+  /tmp/kped15.log tail for them and then run the TIL width-chain
+  check (kicker item 4 completion). The entropy build duration is
+  now the dominant wall-clock cost — compact_args memoization
+  (cont.1845) plus further invoke-path work chip at it; consider
+  whether Nbvcxz construction can be lazily shortened legitimately.
