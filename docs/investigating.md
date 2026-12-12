@@ -26708,3 +26708,22 @@ saw id=0 → null → the NPE storm survived the first fix attempt.
 its earlier "verification" never exercised the size argument.
 When a builtin "resolves" but behaves like a null-returning stub,
 check static-vs-instance arg indexing FIRST.
+
+cont.1739 — fresh-store throw census (TRACE_THROW, 50s anki run):
+(1) BouncyCastleJsseProvider CNFE is LEGITIMATE — the class is
+genuinely absent from the anki dexes (verified offline: 3 dexes, zero
+hits) — app-optional dependency, not an ovelo defect.
+(2) CNFE Landroidx/fragment/app/Fragment; is SUSPICIOUS — the name IS
+present in one dex — possible classloader-lane lookup hole; needs a
+resolution-path probe before any fix.
+(3) The material TextAppearance crash REPRODUCES on fresh store (6
+fires/run: y00.n x4, jq8.m x2) — contradicting the earlier
+unreproduced status; it is timing-dependent. Crucially the throw is
+DEX-side material ThemeEnforcement code executing correctly — the
+failure is upstream in theme attribute resolution producing 0 for
+whatever attr the component checks. Next probe: THEMEDBG + identify
+the exact attribute id at the failing obtainStyledAttributes site
+(offline dex disassembly of jq8.m around +0042).
+(4) TypeCastException null-Handler x3 traces to
+leakcanary MainProcessAppWatcherInstaller chain — leakcanary is
+debug-only noise, deprioritized.
