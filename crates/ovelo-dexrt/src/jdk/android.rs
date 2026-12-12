@@ -4321,6 +4321,52 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)?
+    } else if class == "Landroid/os/SharedMemory;" {
+        // In-process shared memory is observably a private mmap here —
+        // there is no second process to share with — so an honest
+        // backing is a zero-filled ByteBuffer of the requested size.
+        match name {
+            "create" => {
+                let size = args.get(1).copied().map(i64v).unwrap_or(0).max(0);
+                let h = host(vm, class, HostState::Empty);
+                if let V::Ref(hh) = h {
+                    pseudo_set(vm, hh, P_DATA, V::I64(size));
+                }
+                Some(Some(h))
+            }
+            "mapReadWrite" | "mapReadOnly" | "map" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let size = match pseudo_get(vm, this, P_DATA) {
+                    Some(V::I64(s)) => s as i32,
+                    _ => 0,
+                };
+                let out = crate::jdk::io::nio_call(
+                    vm,
+                    "Ljava/nio/ByteBuffer;",
+                    "allocate",
+                    &[V::Ref(0), V::I32(size)],
+                );
+                match out {
+                    Some(Some(v)) => Some(Some(v)),
+                    _ => Some(Some(V::Ref(0))),
+                }
+            }
+            "getSize" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(match pseudo_get(vm, this, P_DATA) {
+                    Some(V::I64(s)) => V::I32(s as i32),
+                    _ => V::I32(0),
+                }))
+            }
+            "close" | "setProtect" | "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/os/StatFs;" {
         // Real host volume statistics keyed off the probed path — the
         // fixed constants made free == total == 4GiB everywhere (Material
