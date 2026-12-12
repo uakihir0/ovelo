@@ -26597,3 +26597,23 @@ list at record time; setPosition carries nothing in this lane and the
 capture-expansion compositor correctly relies on the baked offsets.
 No fix needed — the lane is correct as implemented. This removes the
 last open question from the hwaccel landing.
+
+cont.1736 — NO_MEAS_MEMO experiment: memo-staleness theory REFUTED.
+keepass + DAMPEN_OFF + NO_MEAS_MEMO (every measure re-executes the full
+dex onMeasure chain — memo disabled): file-picker rows render PERFECTLY
+(evidence keepass-picker-nomemo-cont1736.png — correct heights, no
+collapse) but entry-list rows STILL collapse identically
+(evidence keepass-entrylist-nomemo-dampenoff-cont1736.png — same
+clipped fragments). Conclusion: the collapsed measurement is not a
+stale-cache artifact — the dex measurement output itself is genuinely
+small/unstable for entry rows at measure time, fresh or not. Refined
+structural picture: measurement is BISTABLE (correct 780 occurs —
+the damper-on baseline works precisely because rejection preserves
+those) and the host layout pass ADOPTS measured sizes as frames,
+while real Android's frames come from the dex ViewGroup.layout chain
+executing synchronously after in-pass binding. The structural fix is
+therefore NOT about measure timing/memo but about frame authority:
+host must composite dex-computed layout frames, not host-measured
+sizes — requires the dex layout traversal lane to cover the tree
+(the cont.1730 multi-session work, now precisely scoped). Per kicker:
+recording exact blocking evidence and moving to other queue items.
