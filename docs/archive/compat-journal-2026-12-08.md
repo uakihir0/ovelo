@@ -24099,3 +24099,22 @@ the leaf is downstream of maincoro resume corruption, which the lane
 is now positioned to fix (cont.1731 discriminator). Once maincoro is
 fixed, the firstboot navigation leaf should close with it — re-verify
 then.
+
+## cont.1734 — frame-chain experiments graduation analysis: the kill sequence is NORMAL dispatch-pair behavior
+
+Re-evaluating the tombstone re-arm (OVELO_TOMBSTONE_REARM) and
+NO_FCB_REMOVE experiments in light of cont.1731-1733: the observed
+"kill sequence" — dispatchCallback pushed as frame callback, then
+REMOVEd when its runnable twin fires — is compose AndroidUiDispatcher's
+NORMAL dual-post discipline (post both, whichever fires first cancels
+the other). It was never a defect. The reason the re-arm experiments
+never fixed anything: the actual leaf was maincoro resume corruption
+silently killing the coroutines that would re-post the dispatch pair —
+no amount of frame-callback bookkeeping can revive a chain whose owner
+coroutine is dead. Graduation verdict once crates/ editable again:
+REMOVE both experiments (they treat a non-defect and add drain-path
+complexity); the cont.88-era dead-chain re-arm stays reverted for its
+original documented reasons. The CORRECT invariant going forward: a
+pushed frame callback that never fires is a symptom of scheduler/
+coroutine death upstream, never of the frame queue itself — debug
+there first.
