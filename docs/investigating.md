@@ -33317,3 +33317,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.gitlab.dibdib.dib2calc: dense retro keypad UI with EN/DE license text renders correctly — unusual custom interface alive.
 - com.github.muellerma.stopwatch: broken minimal layout ("Tap me" debug-ish) — measure collapse family.
 - com.emmanuelmess.itsdicey: red appbar only.
+
+## cont.5891 — piratedice compass wheel render
+
+- com.igormaznitsa.piratedice: compass-wheel canvas renders correctly — 8 direction labels (N/NO/O/SO/S/SW/W/NW) with correct rotation, radial divisions, blue needle. Rich custom canvas alive.
+- com.github.characterdog.bmicalculator: teal appbar + METRIC/IMPERIAL tabs but content overlap defect.
+- com.neumorphic.calculator, com.farmerbb.notepad: blank.
