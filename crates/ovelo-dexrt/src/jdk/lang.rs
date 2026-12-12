@@ -4752,7 +4752,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // subclassing (e.g. a generated protobuf class extending
             // GeneratedMessageLite) needs assignable_desc's dex walk.
             let ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
-            if crate::dbg_flag("OVELO_ISASSIGN") && a.contains("Structure") || crate::dbg_flag("OVELO_ISASSIGN") && b.contains("uniffi") {
+            if crate::dbg_flag("OVELO_ISASSIGN") && (a.contains("TiView") || b.contains("TiView") || a.contains("SplashScreen") || b.contains("SplashScreen")) {
                 eprintln!("[isassign] {a} .isAssignableFrom {b} -> {ok}");
             }
             Some(Some(V::I32(ok as i32)))
@@ -4912,6 +4912,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     .map(|x| (*x).to_string())
                     .collect(),
             };
+            if crate::dbg_flag("OVELO_IFACEDBG") {
+                eprintln!("[iface] getInterfaces({d}) -> {:?}", names);
+            }
             let items = names
                 .iter()
                 .map(|x| class_obj(vm, x.clone()))
