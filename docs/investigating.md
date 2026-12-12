@@ -33245,3 +33245,44 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.martinmimigames.littlemusicplayer: how-to-use screen renders with correct structure.
 - com.cookiegames.smartcookie: onboarding renders with decoded phone mockup + page dots.
 - com.games.boardgames.aeonsend: appbar only.
+## cont.5865 — view-family catch-all broke Object identity: equals=false for the SAME handle (fossify measure collapse root cause)
+
+The fossify-family measure collapse (search-bar-only rendering across
+contacts/messages, content views zero-height despite full inflation) traced
+to a single catch-all in `view::call`: any method not explicitly implemented
+on a view-family object was answered by return-type stub — including
+`equals` (boolean → false) and `hashCode` (int → 0).
+
+Failure chain, fully decoded: CoordinatorLayout.onMeasure builds its
+dependency DAG in `t()` — keys are child views in an androidx.collection
+SimpleArrayMap. The dex `indexOf` probes hash buckets with kotlin's
+`areEqual`, which calls virtual `key.equals(stored)` even for the identical
+object. With the stub answering false reflexively, put-then-containsKey
+missed on the SAME handle, and the graph threw `IllegalArgumentException:
+All nodes must be present in the graph before being added as an edge` —
+dex measure died, children stayed zero-height.
+
+Resolution path (the subtle part): invoke-virtual Object.equals on a dex
+view receiver fails the dex chain walk at the framework boundary, so
+`call_builtin` retries receiver-first for equals/hashCode/toString/
+compareTo — keyed on the dex class descriptor. `android::call` routes view
+subclasses (loose `is_viewish` assignability) into `view::call`, whose
+final catch-all claimed EVERYTHING unimplemented — shadowing the correct
+universal identity implementation in the mod.rs tail before it could
+answer. Empirically verified: `jdk::call("LMySearchMenu;", "hashCode")`
+returned I32(0) vs correct handle from the Object-keyed call; MTRACERET in
+the real app showed views hashing 0; lang::hashcode never fired.
+
+Fix: the catch-all now declines equals/hashCode/toString (returns outer
+None), letting the universal identity semantics answer. Regression test
+`view_like_instance_object_methods_keep_identity` pins all three identity
+properties plus the preserved benign-stub behavior for ordinary unimplemented
+getters.
+
+Verification: fossify contacts renders the full UI for the first time —
+contact list entries with avatars, both FABs, bottom tab bar; messages shows
+empty-state content + FAB; zero "All nodes" throws; calendar unaffected;
+822+1 tests green. This unblocks content rendering across the whole
+fossify family (shared fossify-commons layouts) and any other app whose
+dex containers key on view objects — kotlin areEqual reflexive-equality is
+a load-bearing invariant for EVERY dex hash container.
