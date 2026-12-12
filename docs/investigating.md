@@ -33705,3 +33705,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - org.gc.networktester: "%1$s" leak root-caused — updateNetworkType() crashes in onCreate with NPE (null receiver String.length()), so the XML template label is never replaced. String.format positional support verified present in simple_format; empty-string stubs can't be the null source. The null originates deeper in the network-info surface (uninvestigated which exact getter). Network type itself is synth'd correctly (WIFI). Recorded as network-info-fidelity evidence.
 - fr.neamar.kiss: black window. org.transdroid.lite: green appbar only.
+
+## cont.5932 — aod/arbeitszeit render partial; dialog-inline family keeps recurring
+
+- askanimus.arbeitszeiterfassung2: setup wizard renders (overlap defects).
+- com.zoffcc.applications.aod: settings render but notification-access dialog inline-overlaps — dialog-inline-render family recurs at high frequency across first-run UX (aod/spencerpages/simpill/numericriddle/screentimetracker). Highest-frequency visual defect family this window.
+- io.github.v2compose: blank.
