@@ -13770,7 +13770,7 @@ fn empty_view(vm: &mut Vm) -> V {
 /// return or a throw both mean "fall back to default construction",
 /// matching AOSP's null-check). Tries the Factory2 four-arg overload
 /// first, then the legacy Factory three-arg one.
-fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
+fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) -> Option<V> {
     if crate::dbg_flag("OVELO_FACTDBG") {
         let fc = vm.inflate_factory.map(|fv| class_of(vm, fv)).unwrap_or_default();
         eprintln!("[factdbg] create tag={tag} factory={:?} fcls={fc}", vm.inflate_factory);
@@ -13781,7 +13781,7 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
     }
     let bare = tag.split_once('\u{0}').map(|(t, _)| t).unwrap_or(tag);
     let name = jstr(vm, bare);
-    let args4 = [V::Ref(0), name, ctx, attrs];
+    let args4 = [V::Ref(parent), name, ctx, attrs];
     let r4 = vm.call_virtual_sig(
         f,
         "onCreateView",
@@ -20591,7 +20591,15 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             el.name.clone()
         };
         let attrs = attrset_of(vm, el);
-        let v = factory_create_view(vm, &name, attrs, ctx)
+        // AOSP passes the real parent view to Factory2.onCreateView —
+        // support-lib chaining logic branches on it.
+        let parent_v = stack
+            .iter()
+            .rev()
+            .find(|(d, _)| *d < el.depth)
+            .map(|(_, h)| *h)
+            .unwrap_or(0);
+        let v = factory_create_view(vm, &name, attrs, ctx, parent_v)
             .unwrap_or_else(|| make_view_named(vm, &name, attrs, ctx));
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!(

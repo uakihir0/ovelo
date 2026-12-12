@@ -26312,3 +26312,13 @@ fragment-side inflater chain should reach the appcompat delegate
 cloneInContext now copies Factory/Factory2/Filter per AOSP (shipped);
 the parent-argument passed to Factory2.onCreateView is currently always
 null, which may matter for support-lib internal chaining — next lead.
+
+cont.1494b — parent-argument fix shipped (Factory2.onCreateView now
+receives the real inflation parent instead of null) — correct per AOSP
+but NOT sufficient for the diaspora chain: FragmentManagerImpl-as-factory
+still declines plain widgets and nothing in the guest chain re-consults
+the appcompat delegate. Next lead: read the support-v4
+FragmentManagerImpl.onCreateView dex to see what it falls back to (the
+activity dispatch or a chained factory) — the delegation on real devices
+must be guest-internal, so something it calls is likely stubbed or
+misrouted.
