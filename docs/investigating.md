@@ -32195,3 +32195,10 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 - com.nathaniel.motus.umlclasseditor: VERIFIED DEEP CHAIN — correct arrow palette (inheritance/aggregation/composition vectors with dashes+diamonds) → tapview "+ CLASS" → placement mode prompt "Locate the new class" appears → coordinate tap on canvas → CLASS PLACED and edit state entered. Custom-canvas hit testing works here (view-backed canvas), contrasting with dead-hit game canvases. Honest defects: overlapping "New class"/"Update class" labels (measure family).
 - org.herrlado.ask.languagepack.czech: full welcome content — embedded keyboard screenshot artwork, feature text, correct theme. Language-pack companion correct.
 - io.github.deweyreed.clipboardcleaner: renders + shortcut buttons, but shows a failure dialog containing `[Ljava/lang/CharSequence;@782` — array-identity string surfacing. NOTE: plain array toString producing that form IS correct java behavior; the real defect is whatever clipboard-access failure the dialog reports. Needs deeper investigation, recorded.
+
+## cont.5828 — wave376/377 harvest tail: lws server console, archerystats keypad, babyname loading-stuck
+
+- net.basov.lws.fdroid: dark server console correct — document root path, syntax-colored status (red "not running"/green port 8080), SEND/QR CODE/BROWSER/SETTINGS actions.
+- de.neuwirthinformatik.alexander.archerystats: custom scoring keypad renders in archery order (10 top, DEL). Chain unclear — tapping 10 raised a "Start New Session" dialog; score entry requires session creation first, deeper flow unverified.
+- fr.hnit.babyname: stuck at "Loading…" — name-database load never completes (asset/db pipeline suspect, uninvestigated).
+- io.github.deweyreed.clipboardcleaner followup (cont.5827): boot log clean — zero uncaught, zero stubs. The failure dialog is the app's own clipboard-access diagnostic (clipboard genuinely restricted/empty), not a runtime defect; the array-identity string is correct java array toString behavior.
