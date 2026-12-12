@@ -26869,3 +26869,10 @@ CookieSyncManager: deprecated API 21 with functionality removed —
 AOSP itself no-ops sync, so instance+noop is exact. Lane test
 probe_anki_theme_layers made environment-tolerant (skip when the
 fixture blob is absent from the install store).
+
+## cont.1504 — Bitmap.getColorSpace + RenderNode position readbacks
+
+getColorSpace: every backing store is RGBA8888-sRGB — the runtime's
+only color space — so the sRGB object is exact, not approximation
+(coil/glide probe it per decode). RenderNode getLeft/getTop: pure
+readbacks of the values setLeft/setTop/setPosition already record.

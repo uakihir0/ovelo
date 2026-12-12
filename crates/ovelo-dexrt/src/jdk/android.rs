@@ -27240,6 +27240,13 @@ fn graphics_call(
             }
         }
         ("Landroid/graphics/Bitmap;", "recycle") => Some(None),
+        // Every bitmap backing store here is RGBA8888 in sRGB — the
+        // runtime's only color space — so the sRGB ColorSpace object is
+        // the exact answer, not an approximation (10 hits in one wave —
+        // coil/glide decode pipelines probe it per bitmap).
+        ("Landroid/graphics/Bitmap;", "getColorSpace") => {
+            Some(Some(host(vm, "Landroid/graphics/ColorSpace;", HostState::Empty)))
+        }
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
         // Reusing a bitmap for a differently-sized decode target — the
         // host backing store is size-agnostic, so a no-op preserves the
