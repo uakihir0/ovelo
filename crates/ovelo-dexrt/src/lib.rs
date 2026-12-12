@@ -3107,7 +3107,24 @@ impl Vm {
             .type_index_of(class_desc)
             .ok_or_else(|| errd("dexrt.class.missing", class_desc.to_string()))?;
         if self.def_of(ty).is_none() {
-            return Err(errd("dexrt.class.missing", class_desc.to_string()));
+            // A type present in the dex type table with no class_def is a
+            // host-provided JDK/framework class (java.util.HashSet is the
+            // androidx synchronized-collection victim): mirror the
+            // new-instance opcode — allocate the correct host state
+            // instead of erroring. ReflectiveInstantiationException on a
+            // core JDK class breaks every library that clones a
+            // collection reflectively. Absent optional deps never reach
+            // here: they are absent from the type table entirely.
+            let desc = self.type_desc_of(ty)?;
+            let state = Self::host_state_for(&desc);
+            let h = self.heap.alloc(Obj::Host {
+                class_idx: self.canon(ty),
+                desc,
+                fields: HashMap::new(),
+                state,
+            });
+            self.mark_view_alloc(h, ty);
+            return Ok(h);
         }
         match self.ensure_init(ty) {
             Ok(()) => {}
@@ -3174,7 +3191,19 @@ impl Vm {
                     state: HostState::Empty,
                 }));
             }
-            return Err(errd("dexrt.class.missing", class_desc.to_string()));
+            // See instantiate(): host-provided class present in the type
+            // table — allocate the correct host state (the Constructor.
+            // newInstance path lands here for java.util.* victims).
+            let desc2 = self.type_desc_of(ty)?;
+            let state2 = Self::host_state_for(&desc2);
+            let hh = self.heap.alloc(Obj::Host {
+                class_idx: self.canon(ty),
+                desc: desc2,
+                fields: HashMap::new(),
+                state: state2,
+            });
+            self.mark_view_alloc(hh, ty);
+            return Ok(hh);
         }
         match self.ensure_init(ty) {
             Ok(()) => {}
