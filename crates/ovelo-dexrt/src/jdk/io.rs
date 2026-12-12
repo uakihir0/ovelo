@@ -2076,6 +2076,16 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/URLConnection;" || vm.assignable_desc(class, "Ljava/net/URLConnection;") {
         match name {
+            "getRequestMethod" => {
+                // Read-back of the setter, defaulting to GET — the exact
+                // AOSP field contract (method starts null, reads as GET
+                // until the first setRequestMethod).
+                let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+                match pseudo_get(vm, this, P_URLCONN_METHOD) {
+                    Some(v) if v != V::Ref(0) => Some(Some(v)),
+                    _ => Some(Some(jstr(vm, "GET"))),
+                }
+            }
             "setRequestMethod" => {
                 let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
                 let m = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
