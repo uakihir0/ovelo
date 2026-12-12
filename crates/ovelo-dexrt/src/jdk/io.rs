@@ -9233,18 +9233,38 @@ fn parse_date_pattern_lenient(
             continue;
         }
         if c == 'M' && n >= 3 {
-            let word: String = t[ti..t.len().min(ti + 3)]
-                .iter()
-                .collect::<String>()
-                .to_ascii_lowercase();
-            let names = [
+            // Text months longest-match against BOTH the full and the
+            // abbreviated names regardless of the pattern width — the
+            // oracle accepts `January` and `Jan` under MMM and MMMM
+            // alike, consuming exactly the matched letters.
+            let rest: String = t[ti..].iter().collect::<String>().to_ascii_lowercase();
+            const FULL: [&str; 12] = [
+                "january", "february", "march", "april", "may", "june", "july", "august",
+                "september", "october", "november", "december",
+            ];
+            const SHORT: [&str; 12] = [
                 "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
             ];
-            let Some(idx) = names.iter().position(|m| *m == word) else {
+            let mut hit: Option<(usize, usize)> = None;
+            for (idx, name) in FULL.iter().enumerate() {
+                if rest.starts_with(name) {
+                    hit = Some((idx, name.chars().count()));
+                    break;
+                }
+            }
+            if hit.is_none() {
+                for (idx, name) in SHORT.iter().enumerate() {
+                    if rest.starts_with(name) {
+                        hit = Some((idx, 3));
+                        break;
+                    }
+                }
+            }
+            let Some((idx, len)) = hit else {
                 return Err(ti);
             };
             mo = idx as i64 + 1;
-            ti += 3;
+            ti += len;
             pi += n;
             continue;
         }
@@ -21958,6 +21978,56 @@ mod sdf_tests {
         // Lenient widths: single-digit month/day parse.
         let (ms, idx, _err) = parse_at(&mut vm, "2024-1-5", 0);
         assert!(ms.is_some() && idx == 8, "lenient width idx=8: {ms:?} idx={idx}");
+    }
+
+    #[test]
+    fn parse_text_months_longest_match_full_and_short_names() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = match host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("MMM d yyyy".into())) {
+            V::Ref(h) => h,
+            _ => panic!(),
+        };
+        // Oracle: `January` under a 3-letter MMM pattern parses fully —
+        // the month scanner longest-matches full names before short
+        // ones regardless of the pattern width.
+        for (text, end) in [("January 15 2024", 11usize), ("Jan 15 2024", 7)] {
+            let t = jstr(&mut vm, text);
+            let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+            let V::Ref(pos) = pv else { panic!() };
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Ljava/text/ParsePosition;",
+                "<init>",
+                "(I)V",
+                &[V::Ref(pos), V::I32(0)],
+            );
+            let r = format_call(&mut vm, "parse", &[V::Ref(h), t, V::Ref(pos)]);
+            let ms = match r {
+                Ok(Some(Some(V::Ref(dh)))) if dh != 0 => match vm.heap.get(dh) {
+                    Some(Obj::Host {
+                        state: HostState::Millis(ms),
+                        ..
+                    }) => Some(*ms),
+                    _ => None,
+                },
+                _ => None,
+            };
+            // Both forms land on 2024-01-15 — the end index differs by
+            // exactly the extra month letters.
+            assert!(ms.is_some(), "{text} must parse");
+            let idx = crate::jdk::pseudo_get(&vm, pos, crate::jdk::text::P_PARSE_INDEX).map(i32v);
+            let want = end + 4; // ` 15 2024` tail after the month letters
+            assert_eq!(idx, Some(want as i32), "{text} end index: got {idx:?}");
+        }
     }
 
     #[test]
