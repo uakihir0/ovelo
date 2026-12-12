@@ -4698,6 +4698,7 @@ pub(crate) fn call(
         || class == "Landroid/media/MediaPlayer;"
         || class == "Landroid/media/MediaTimestamp;"
         || class.starts_with("Landroid/media/Audio")
+        || class.starts_with("Landroid/media/Spatializer")
         || class.starts_with("Landroid/media/SoundPool")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
@@ -5650,7 +5651,7 @@ pub(crate) fn call(
             // for adb-sideloaded apps. getPackageSource reads as
             // INSTALL_SOURCE_OTHER on real devices for such installs.
             "getInstallingPackageName" | "getInitiatingPackageName"
-            | "getOriginatingPackageName" => Some(Some(V::Ref(0))),
+            | "getOriginatingPackageName" | "getUpdateOwnerPackageName" => Some(Some(V::Ref(0))),
             "getPackageSource" => Some(Some(V::I32(2))),
             _ => None,
         }
@@ -26232,6 +26233,58 @@ fn graphics_call(
                 }
             }
             Some(Some(found))
+        }
+        ("Landroid/graphics/drawable/LayerDrawable;", "setDrawableByLayerId") => {
+            // AOSP: replace the layer whose id matches, answering whether
+            // a match existed — progress bars swap their progress layer
+            // through exactly this call.
+            let want = args.get(1).copied().map(i32v).unwrap_or(0);
+            let replacement = args.get(2).copied().unwrap_or(V::Ref(0));
+            let mut hit = false;
+            if let Some(V::Ref(this)) = args.first() {
+                let mut carriers = vec![*this];
+                if pseudo_get(vm, *this, P_LAYERS).is_none() {
+                    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                        vm.heap.get(*this)
+                    {
+                        for v in fields.values() {
+                            if let V::Ref(nh) = v {
+                                if *nh != 0 && pseudo_get(vm, *nh, P_LAYERS).is_some() {
+                                    carriers.push(*nh);
+                                }
+                            }
+                        }
+                    }
+                }
+                'outer: for c in carriers {
+                    if let Some(V::Ref(layers)) = pseudo_get(vm, c, P_LAYERS) {
+                        let mut data = match vm.heap.get(layers) {
+                            Some(Obj::Array { data, .. }) => Some(data.clone()),
+                            _ => None,
+                        };
+                        if let Some(d) = data.as_mut() {
+                            for slot in d.iter_mut() {
+                                if let V::Ref(dh) = *slot {
+                                    if pseudo_get(vm, dh, view::P_VIEW_ID).map(i32v) == Some(want) {
+                                        *slot = replacement;
+                                        hit = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if hit {
+                            if let Some(Obj::Array { data: live, .. }) = vm.heap.get_mut(layers) {
+                                if let Some(d) = data {
+                                    *live = d;
+                                }
+                            }
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(hit as i32)))
         }
         ("Landroid/graphics/drawable/BitmapDrawable;", "getBitmap") => {
             Some(Some(match args.first() {
