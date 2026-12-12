@@ -30350,3 +30350,15 @@ cont.5685 — wave366 batch 1 (2026-12-12):
 
 cont.5686 — wave366 batch 2 (2026-12-12):
 - eatpoopyoucat: welcome screen near-flawless compose rendering (header, logo, buttons with icons, links). tapview Start Game FIRES and transitions, but the game-setup destination renders as green+empty white card — compose destination content depth (lane). The render/input asymmetry pattern at peak visual quality, honestly noted.
+
+## cont.1819 — invalidate-source discriminator probe in flight at handoff (2026-12-12)
+
+- kpmenu2 launched (METHDBG='onCreateOptionsMenu,onPrepareOptionsMenu,
+  populateOptionsMenu,setMenu,ToolbarActionBar', boot-only 5min,
+  output /tmp/kpmenu2.log). READ IT FIRST next context: the
+  invalidate caller appears in the interleaving — whatever method
+  fires immediately before each onCreateOptionsMenu re-invocation is
+  the churn source. Then fix lane (a) or (b) per cont.1818, with a
+  failing-first test, and the menu flood collapse should unblock
+  entry-open without further throughput work.
+- Suite green 761+37; all pushed through cont.1818.
