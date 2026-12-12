@@ -2503,6 +2503,11 @@ pub(crate) fn call(
         // IME state is host-driven; in-band selection/scroll updates are
         // advisory hints the runtime's keyboard injection does not need.
         match name {
+            "getCurrentInputMethodSubtype" => {
+                // The host keyboard is a plain latin alphabetic subtype —
+                // mint the carrier so locale/mode reads never null out.
+                Some(Some(host(vm, "Landroid/view/inputmethod/InputMethodSubtype;", HostState::Empty)))
+            }
             "updateSelection" => {
                 if crate::dbg_flag("OVELO_KEYDBG") {
                     let view = match args.get(1) {
@@ -10044,6 +10049,19 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/PendingIntent;" {
         match name {
+            "getActivities" => {
+                // Array variant: the recorded intent is the LAST one in
+                // the array per AOSP (the back-stack top is what fires).
+                let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
+                if let V::Ref(ph) = pi {
+                    let kv = jstr(vm, "activity");
+                    pseudo_set(vm, ph, P_ACTION, kv);
+                    if let Some(intent) = args.get(3).copied() {
+                        pseudo_set(vm, ph, P_DATA, intent);
+                    }
+                }
+                Some(Some(pi))
+            }
             "getActivity" | "getService" | "getForegroundService" | "getBroadcast" => {
                 let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
                 if let V::Ref(ph) = pi {
