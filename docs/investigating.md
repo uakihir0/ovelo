@@ -29864,3 +29864,7 @@ cont.5663 — fossify filemanager VALIDATED navigation + live storage stats (202
 cont.5664 — wave363 batch 3 (2026-12-12):
 - fourthtools: colorful calculator keypad renders near-faithfully (blue digits/green operators/orange functions) but tapview digit chain did NOT land in the display (stayed 0) — keypad click depth unvalidated; toolbar icons shifted suggesting taps hit wrong targets.
 - smither: PIN-login setup renders with scattered text placement — measure collapse, marginal.
+
+cont.5665 — wave363 batch 4 (2026-12-12):
+- portknocker: correct dark empty-state with FAB; coordinate FAB tap missed (window-width nondeterminism invalidates cross-run coordinates — known methodology limit).
+- wifisetup (37C3): logo bitmap + instructions render; connection-profile spinner missing; wifi-dependent utility.
