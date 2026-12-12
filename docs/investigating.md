@@ -32033,3 +32033,12 @@ siblings. Verified: readout now "62.1GB" matching df truth.
 ## cont.5818 — NON-LANE FIX: UTF-32 charset family — okhttp clinit crash killed catalog-wide
 
 nyaapantsu's log exposed `UnsupportedCharsetException: UTF-32BE` thrown in `okhttp3.internal.Util.<clinit>` — okhttp statically probes the UTF-32BE/LE charsets at class-init, so EVERY app on affected okhttp versions had its OkHttpClient.Builder constructor crash the moment the upload/network stack initialized. The charset table simply lacked the UTF-32 family. Implemented faithfully: canonical names (utf32/be/le, alias-normalized), encode (BE/LE unit emission, UTF-32 emitting the big-endian BOM per java), decode (BOM sniffing both endiannesses, non-scalar codepoints — surrogates and beyond-U+10FFFF — leniently replaced per java's default CodingErrorAction). Oracle-verified unit test battery added (byte-exact: "A" UTF-32BE = [0,0,0,65], BOM forms, astral U+1F600). Tests 813/813 green. Live verification: nyaapantsu's `Initializer onCreate failed` uncaught is GONE (0 occurrences vs the crashing baseline). Impact reaches every okhttp-carrier with the probing Util version — one of the widest-reaching single-line gaps closed this session.
+
+## cont.1848 — DexUnsupported drain errors are benign park miscategorization (2026-12-12)
+
+- The repeated 'DexUnsupported' errors in probe tails are just
+  ovelo.park@mod coroutine-yield signals wearing the wrong error
+  category (cosmetic miscategorization, not a defect — the yield
+  mechanism working as designed). Noted for a future cleanup:
+  park errors should carry their own category. The charAt empty-
+  string regression test (item 4) confirmed present in suite.
