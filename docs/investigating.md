@@ -29204,3 +29204,8 @@ cont.5615 — getBestDateTimePattern implemented via system ICU (2026-12-12):
   minutes-scale invoke overhead if extraction keeps missing —
   extraction fidelity is the single highest-leverage throughput fix.
 - Suite green 731+37; all pushed.
+
+cont.5616 — wave356 batch 3 (2026-12-12):
+- motionEye: correct dark empty state + blue FAB — high fidelity. FAB coordinate tap inconclusive (coordinate lottery, tapview n/a for icon-only FAB).
+- VES Image Compare: sparse empty layout, placeholder glyphs (no images loaded — expected without user content).
+- STUBDBG sweep on voyager/antennapod: ZERO stubs — clean. F-Droid hits org.xmlpull.v1.sax2.Driver stubs (excluded SAX lane).
