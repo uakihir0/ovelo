@@ -30849,6 +30849,36 @@ cont.5783 — wave370 batch (2026-12-12):
 - ecwt: menu card tap enters MorseTrainer screen (pink appbar, AUTO SEND checkbox correctly checked) — navigation validated, sparse content.
 - OPMT: custom wave-art menu renders but tapview matched zero-frame button (0,0,0,0) — measure-collapse artifact; input negative.
 
+## cont.1829 — backing lanes PROVEN coherent; suspicion moves to menu_of misrouting (2026-12-12)
+
+- New test host_array_list_positional_add_size_coherent GREEN: the
+  exact lane pair MenuBuilder.addInternal exercises (positional add
+  then size on a host ArrayList) is correct — the backing-store
+  incoherence theory is DEAD for the host lanes. Combined with
+  new-instance host allocation for JDK classes (lib.rs:3266 lane),
+  dex MenuBuilder mItems backing must be coherent.
+- RE-EXAMINED EVIDENCE leading theory: the churn inflates TWO
+  DIFFERENT resources alternately into the SAME menu handle 6389
+  (res 0x7f0e000f doc-2 and 0x7f0e0000 doc-3 alternating) — a single
+  activity menu has ONE resource. Two resources in one MenuBuilder
+  means TWO inflation call sites (two activities' onCreateOptionsMenu
+  or activity+popup) are misrouted to one shared menu object — audit
+  view::menu_of keying: if it keys the menu store by anything other
+  than the exact activity/menu object pair (e.g. falls back to a
+  shared default when the dex menu lookup misses), both activities
+  fight over one builder — each invalidation cycle inflating its own
+  resource, items mixing, presenters never settling. This also
+  explains why size reads inconsistent values: the menu alternates
+  between two legitimate population states.
+- NEXT EXACT STEP: read view::menu_of + menu_store keying; check
+  whether the dex menu object identity (the MenuBuilder the activity
+  created in onCreatePanelMenu) is threaded through or a fallback
+  store is shared. Then probe validate: TRACE_MENU already prints
+  menu_h — correlate inflation call sites (which activity is current)
+  with the two resource ids in kped14.
+- Suite green 789+37 incl. the new coherence test; pushed through
+  cont.1828.
+
 cont.5784 — wave370 batch 2 (2026-12-12): roamingborders rule UI renders (toggle on, action buttons) but ADD tap no-effect; sexytopo bluetooth-pairing workflow correct structural degradation ("no device"). Both marginal.
 
 cont.5785 — CPR Beat FULLY VALIDATED (2026-12-12): coordinate tap START → metronome running: STOP button (red), pacing circle, CPR timer counting (00:08), SWITCH IN countdown live (02:00→01:52), start timestamp. Compose input validated again (compose class). Workflow catalog 54+.
@@ -31059,3 +31089,35 @@ cont.5788 — wave371 batch (2026-12-12):
 cont.5789 — wave372 batch (2026-12-12):
 - noter VALIDATED: near-perfect compose rendering (search pill, error+link, correct empty state) AND tapview New note navigates to note editor (Title/tags fields) — another compose-navigation app (cofi class). Text input depth partial.
 - cityzen: gorgeous 18-tile category grid with correct vector icons, but tile taps ineffective (both tapview and coordinate) — input negative recorded honestly.
+
+## cont.1830 — menu_store keying is per-instance: misrouting eliminated (2026-12-12)
+
+- menu_store_of/menu_store audit: the backing store is keyed by
+  P_MENU_STORE pseudo ON THE MENU INSTANCE ITSELF — each dex
+  MenuBuilder gets its own store, no cross-activity sharing. The
+  cont.1829 misrouting theory is ELIMINATED. The two-resource
+  alternation in one menu must then be legitimate-ish (activity menu
+  + appcompat internal re-inflation paths) or dex-side logic error
+  in keepass/appcompat triggered by state misreports.
+- REMAINING core mystery (sharpened): backing coherent, store
+  per-instance, exceptions absent — yet onCreateOptionsMenu re-fires
+  6220x. The ONLY remaining driver family: dex-visible STATE
+  MISREPORTS making appcompat believe the menu is perpetually
+  unprepared — candidates in priority order: (i) menu size()/item
+  readback THROUGH THE DEX MENU OBJECT ITSELF (MenuBuilder.size is
+  pure dex reading mItems — if mItems host list is fine, size is
+  fine — but MenuBuilder.getItem/visible-items iteration lanes may
+  misreport through presenter-facing interfaces); (ii) the
+  onPrepareOptionsMenu RETURN VALUE chain — if it returns false in
+  dex due to misreported item visibility, appcompat treats menu as
+  not-ready and re-populates on every frame-ish pulse; (iii)
+  TapTargetView education overlay's view-tree attachment never
+  completing (cont.1818 lane b) keeping the education chain alive
+  and invalidating.
+- NEXT EXACT STEP: METHDBG probe 'onPrepareOptionsMenu' capturing
+  whether it even fires and its frequency vs onCreate — in AOSP
+  prepare fires per invalidate while create fires once; if CREATE
+  outpaces prepare massively, the created-flag reset lane is the
+  bug — then disassemble appcompat's create-flag logic to find the
+  exact misreporting read.
+- Suite green 789+37; pushed through cont.1829.
