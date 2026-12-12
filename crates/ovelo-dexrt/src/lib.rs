@@ -16940,6 +16940,9 @@ impl Vm {
                     _ => InvokeKind::Interface,
                 };
                 let midx = gi(ins.idx.unwrap_or(0));
+                if std::env::var_os("OVELO_INVDBG").is_some() {
+                    eprintln!("[invdbg] op={:#x} fmt={:?} regs={:?} count_lit={:?}", op, ins.format, ins.regs, ins.lit);
+                }
                 let args: Vec<V> = if ins.format == ovelo_dex::Format::F3rc {
                     // {vCCCC..+AA}: `regs`=[range start], `lit`=reg count
                     let (first, n) = (regs[0] as usize, ins.lit.unwrap_or(0) as usize);
@@ -20259,7 +20262,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "cont.1882 wip: harness dex-build reg_idx — typed-catch chain unfinished"]
     fn to_formatted_color_int_empty_string_catch_lane_engages() {
         // cont.1882 failing-first regression lock: KeePassDX's
         // StringUtil.toFormattedColorInt does an unguarded `this[0]` inside a
@@ -20269,28 +20271,41 @@ mod tests {
         // catch lane fails to match StringIndexOutOfBoundsException (a
         // hierarchy/lookup regression), the exception escapes and the
         // settings parse dies — exactly the failure shape this pins.
+        let mut catm = virt("charAt", vec![0x000e]);
+        catm.params = &["I"];
         let strcls = C {
             ext: true,
             class: "Ljava/lang/String;",
-            methods: vec![virt("charAt", vec![0x000e])],
+            methods: vec![catm],
             ..cls("Ljava/lang/String;", vec![])
         };
-        let mut m = dir(
+        let mut m0 = dir(
             "f",
             0,
             vec![
                 0x001a, 0x0000, // const-string v0,"" (patched)        unit0
-                0x1012, // const/4 v1,0                                unit1
+                0x0112, // const/4 v1,0 — dex 11n high byte is B<<4|A
                 0x206e, 0x0000, 0x0010, // invoke-virtual {v0,v1},charAt unit2-3
-                0x1312, // const/4 v1,3  (fell through — no throw)     unit4
+                0x3112, // const/4 v1,3  (fell through — no throw)
                 0x010f, // return v1                                   unit5
                 0x020d, // move-exception v2  (handler)                unit6
-                0x1712, // const/4 v1,7  (caught correctly)            unit7
+                0x7112, // const/4 v1,7  (caught correctly)
                 0x010f, // return v1                                   unit8
+                0x0000, // nop pad — odd unit count harness probe      unit9
             ],
         );
-        m.tries = vec![(3, 6, vec![], Some(8))];
-        m.lits = &[""];
+        let m = M {
+            name: m0.name,
+            ret: m0.ret,
+            params: m0.params,
+            is_virtual: m0.is_virtual,
+            regs: 6,
+            ins: 0,
+            outs: 3,
+            insns: m0.insns.clone(),
+            tries: vec![(3, 6, vec![], Some(8))],
+            lits: &[""],
+        };
         let entry = cls("LT;", vec![m]);
         let (mut b, ix) = build(&[strcls, entry]);
         let si = ix.s_idx("");
