@@ -30485,3 +30485,5 @@ cont.5750 — KanaQuiz answer-loop validated with corrected delta timing (2026-1
   in the project: breaking this cycle should collapse BOTH hogs,
   end the invalidation storm, and let entry-open proceed unimpeded.
 - Suite green 761+37; all pushed through cont.1820.
+
+cont.5751 — REGRESSION evidence for lanes (2026-12-12): org.tasks rendered high-fidelity setup + main-screen navigation pre-rebuild (probe Dec 12 08:42); after rebuild with latest lane merges (incl. husk-CSL minting, setBackgroundTintList), blank screen across two cold boots, zero uncaught, WorkManager churning in log. Compose/hybrid lane territory — recorded not fixed.
