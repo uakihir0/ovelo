@@ -28953,3 +28953,7 @@ cont.5599 — planisphere live star chart (2026-12-12):
 - Planisphere renders a full computed star chart: real star field, constellation lines+labels, planets (Jupiter/Mars), coordinate grid, and a live header with current UTC time/location/magnitude — custom canvas + computational depth both working.
 - Music (muntashirakon): empty-state degradation honest (bottom nav, no media content).
 - pl.lebihan.network zero-color triage: activity self-finishes after onCreate (radio/telephony feature absent) — needs-feature pattern.
+
+cont.5600 — twistcubee playable entry + 3d drag (2026-12-12):
+- Twist Cubee: tapview PLAY enters the game — scramble logic ran (mixed cube), timer/move counter chrome, Undo/Redo/Scramble/Hint/Solve actions. A swipe drag ROTATED THE CUBE in 3D (orbit gesture pipeline works end-to-end); layer-turn hit depth unverified.
+- Social Deduction: watercolor menu at near-perfect fidelity incl. correct disabled primary-button state; New game tap unfired (compose clickable, lane).
