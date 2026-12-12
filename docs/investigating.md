@@ -25541,3 +25541,36 @@ happened, and costs at most one frame otherwise.
 - x.t note: nonconfig structural scan on the parent still reads h0 — the
   parent's own nonconfig may genuinely be absent while the CHILD's exists
   (enough for the noteStateNotSaved chain). Unverified; currently harmless.
+
+
+## cont.1708 — post-launch window decoded: DeckPicker blocked by material TextAppearance hole; prefs write chain invisible
+
+- TRACE_THROW probe after "Launching DeckPicker": DeckPicker inflation CRASHES
+  in `BottomNavigationView.<init>` — IllegalArgumentException "This component
+  requires that you specify a valid TextAppearance attribute" thrown by
+  material ThemeEnforcement (jq8.m / y00.n). This is the known LEAF-C material
+  TextAppearance theme hole (cont.1493 family) — now confirmed as THE blocker
+  for the entire post-intro anki experience, not a cosmetic nit. Priority
+  raised: fixing it unblocks DeckPicker end-to-end.
+- Also in window: `NoSuchMethodException FitWindowsFrameLayout
+  .makeOptionalFitsSystemWindows` (reflection by unobfuscated name on an
+  appcompat-internal class — ovelo lacks this method; probably benign-ish
+  since appcompat guards it, but worth a stub), `RuntimeException EmojiCompat
+  font provider not available` (vp.run — emoji2 lane absent; low priority),
+  and the benign "Already attached" from the shape-invoke fallback.
+- PREFS WRITE MYSTERY DEEPENED: zero exceptions in the write chain AND zero
+  putBoolean prints for IntroductionSlidesShown, yet startDeckPicker runs
+  through startActivity. KTX `edit{}` inlines to straight bytecode
+  (edit/putBoolean/apply — no lambda class), so the write should print if it
+  executed. Hypotheses ranked: (1) the write genuinely never runs because
+  the IntroductionActivity-side chain breaks silently upstream — e.g. the
+  FRAGMENT_RESULT listener lambda never fires and "Launching DeckPicker"
+  comes from a DIFFERENT path (verify: grep which code prints "Launching
+  DeckPicker" in 2.25.3 — the fragment result listener vs direct onCreate
+  path!); (2) putBoolean dispatches through an interface lane without prints.
+  DECISIVE NEXT PROBE: find the exact call-site of the "Launching DeckPicker"
+  Timber log in the dex (search string xref) and check whether the write is
+  before/after it; plus METHDBG filtered on putBoolean/apply around the tap.
+- NOTE: startDeckPicker name is R8-obfuscated in the dex (name scan found
+  nothing) — string xref on "IntroductionSlidesShown" is the way to find the
+  write site.
