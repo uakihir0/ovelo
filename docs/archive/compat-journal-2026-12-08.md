@@ -23731,3 +23731,56 @@ Control experiments on the regression question:
   change that broke the pins this morning is unproven but suspicious),
   or (c) an older lane regression. Bisecting further back requires a
   known-render-era binary against the same fixture.
+
+## cont.1720 — REGRESSION FOUND AND FIXED: activation-scoped quantum accounting (9980a292a) blanked every tasks.org boot
+
+Automated render-bisect across 422 revisions (blue-checkmark pixel
+discriminator on the first-boot welcome screen: blank=0, rendered=4113;
+each step boot-tested twice to absorb flakiness) isolated the first bad
+commit: **9980a292a "activation-scoped quantum accounting" (cont.1806)**.
+The change moved the worker timeslice check from the frame-local step
+counter to a VM-wide `total_steps - quantum_anchor` measure. Mechanism
+of the regression: the frame-local counter never accumulated across
+deep recursive invoke trees, so worker coroutines in practice almost
+never hit the 1k quantum inside real workloads — the suspension
+machinery only ever fired for shallow game-loop spins. With activation
+scoping, EVERY worker activation deeper than 1k total instructions —
+i.e. all of tasks.org's kotlinx boot/initialization work — suspends
+constantly, and the mass suspension/resumption cycle either loses
+coroutines or starves progress below the noise floor: the boot dies to
+a blank window with the frame chain idle. Notably this also explains
+the cont.1717-1718 evidence shape (frame pulses firing empty because
+the coroutines that should re-register frame work never complete their
+activations) — the "inner BroadcastFrameClock driver stall" was a
+downstream symptom of chopped worker activations, not a compose leaf.
+
+Fix: the activation scope is now opt-in (`OVELO_ACTIVATION_QUANTUM`),
+default restored to the frame-local counter. Verified: fresh first boot
+renders the welcome screen again (blue=4113) on main+fix. The KeePassDX
+monopolization problem the commit addressed (cont.1805) is re-open for
+the default configuration — the correct fix must make mass worker
+suspension SAFE before re-enabling activation scoping (suspend/resume
+loss analysis in the worker coroutine machinery).
+
+## cont.1721 — post-regression leaf re-evaluation: everything diagnosed in the 40h window is suspect
+
+The quantum regression (9980a292a, landed Dec 12 08:14) means every
+leaf diagnosis, probe result, and negative verdict produced in the
+~40h window before the cont.1720 fix may be a regression symptom
+rather than a real defect — mass worker-coroutine suspension corrupts
+exactly the coroutine/frame machinery most leaves were attributed to.
+Re-evaluation queue, highest value first:
+
+1. first-boot navigation leaf (cont.956 family) — RETESTED: still
+   present post-fix (firstboot-verify FAILs consistently: add_task
+   fires, Navigating to Primary never does, no persisted row) while
+   the seeded-boot create flow passes end-to-end (Navigating to
+   Primary visible in timber, row persisted). The residual leaf is
+   real but narrow: post-setup first-boot context only. Hypotheses:
+   the welcome→list initial navigation leaves the scaffold/nav state
+   inconsistent, or the heavier post-setup boot load changes timing.
+2. dialog churn leaf (cont.965) — untested post-fix.
+3. AnkiDroid deck-list leaf — untested post-fix; the json/backing
+   fixes were pre-regression-window or inside it — needs a fresh look.
+4. tasks-firstboot harness timing — the save-tap timing may simply be
+   racing the heavier post-setup boot; capture evidence pending.

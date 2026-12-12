@@ -31271,6 +31271,8 @@ cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiM
 - Main chrome renders: appbar icons, bottom nav Discover/Search/My apps correct icons, "Fetching app repositories…" + spinner. RepoUpdateWorker enqueued.
 - HONEST caveat: second boot renders blank (warm-start compose path fails); repo fetch completion unverified; app list not yet reached. The "app list missing" state the user remembered is partially cured — chrome + settings + dialog all work now; remaining gap is the warm-start/repo-content path.
 
+cont.5798 — dialog-input nuance mapped (2026-12-12): F-Droid's compose AlertDialog accepts clicks (breakthrough) but SkyTube's view-system dialog still blocked — tapview searches only the MAIN window tree, matches a background TabView instead of the dialog's OK. View-dialog input routing remains lane-blocked; compose-dialog input is partially solved.
+
 ## cont.1835 — LEADING THEORY: main-coroutine resume restarts run() from scratch (2026-12-12)
 
 - Cross-lane evidence converges: BOTH repetition hogs use DIFFERENT
@@ -31360,3 +31362,9 @@ cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiM
   test either refactor to a Vm field (preferred, enables the
   flip-to-default regression test too) or accept process latch.
 - Suite green 789+37; pushed through cont.1835.
+
+cont.5799 — wave372 tail (2026-12-12): babytouchlock near-perfect compose (warning card, settings list correct icons, ADD chip) but toggles render as circles not switches (minor defect); rilcontrol SIM control circles correct (radio-dependent). Both marginal-input.
+
+cont.5800 — thirukuraldaily VALIDATED (2026-12-12): bundled-database beneficiary — Tamil script fully correct (திருக்குறள் title, குறள் 1118 verse + explanation) served from thirukural.db. Complex-script rendering + asset-database chain. Workflow catalog 59+.
+
+cont.5801 — pilldroid VALIDATED (2026-12-12): tapview SKIP dismisses onboarding wizard → main screen (appbar, correct empty list, + FAB). Caveat: text blocks render as white boxes (font/measure defect). Workflow catalog 60+.
