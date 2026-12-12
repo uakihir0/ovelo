@@ -19957,6 +19957,75 @@ mod tests {
     }
 
     #[test]
+    fn main_coroutine_park_never_double_tracked() {
+        // cont.1849 convergence regression for the keepass churn hogs:
+        // a suspended main-queue coroutine must occupy EXACTLY ONE wake
+        // slot — coroutine_sleepers — and never appear in
+        // delayed_runnables at the same time. The cont.1840 root cause
+        // was double-tracking: both lanes re-dispatched the runnable and
+        // the second entry restarted the coroutine's work, which is what
+        // kept ToolbarActionBar$1's populate and the education-lambda
+        // chain alive forever (14646 onCreateOptionsMenu calls; 23295
+        // reposts — cont.1841 counters).
+        let spin = C {
+            ext: false,
+            class: "Ltest/SpinDT;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0213, 0x7530, // const/16 v2,30000 (over quantum)
+                    0x0012, // const/4 v0,0
+                    0x0112, // const/4 v1,0
+                    0x2135, 0x0006, // if-ge v1,v2,+6
+                    0x10b0, // add-int/2addr v0,v1
+                    0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                    0xfb28, // goto -5
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (b, _ix) = build(&[spin]);
+        let mut v = vm(b);
+        v.maincoro = true;
+        v.stable_worker_vm = true;
+        let rh = v.instantiate("Ltest/SpinDT;").expect("spin instance");
+        v.enqueue_runnable(rh, true);
+        // pump exactly one pass — enough to start and quantum-suspend
+        v.drain_runnables(50);
+        if v.coroutine_sleepers.contains_key(&rh) {
+            let in_delayed = v.delayed_runnables.iter().any(|(h, _, _)| *h == rh);
+            assert!(
+                !in_delayed,
+                "suspended main coroutine must not double-track into delayed_runnables"
+            );
+        }
+        // and across further passes the invariant must hold at every
+        // pass boundary until completion
+        for _ in 0..50 {
+            v.drain_runnables(50);
+            if v.coroutine_sleepers.contains_key(&rh) {
+                let in_delayed = v.delayed_runnables.iter().any(|(h, _, _)| *h == rh);
+                assert!(
+                    !in_delayed,
+                    "double-tracking reappeared mid-resumption"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn main_nocoro_spinner_completes_without_coroutine() {
         // cont.1842 no-gate regression: with maincoro DISABLED the same
         // spinner must still complete — the plain (non-coroutine) main
