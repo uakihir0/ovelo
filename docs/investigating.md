@@ -33641,3 +33641,22 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   field's class + visibility + scan-root membership directly.
   probe34 final log gzipping at /tmp/kped34.log.gz — archive-worthy
   for the test1234 delivery validation chain.
+
+## cont.1884 — editor screen has NO TextInputEditText at all (2026-12-13)
+
+- probe34 editor-phase evidence: zero TextInputEditText anywhere
+  after EntryFragment onViewCreated — KeePassDX's editor password
+  field is NOT that class (the database screen's was). The
+  key-scan fallback finding nothing is consistent: is_edit_text's
+  ancestry check doesn't cover whatever custom class the editor
+  uses, OR the field isn't in scan roots. probe34 still running
+  (pid in ps) — its end-of-probe tree dump will name the class;
+  read the treedbg section once it lands, then extend is_edit_text
+  or the scan-root coverage accordingly with a failing-first test.
+- wip note: the toFormattedColorInt typed-catch test is written but
+  the harness dex build rejects it with dex.code.reg_idx despite
+  statically-correct register usage — parked behind #[ignore] with
+  the investigation note; suspect the testdex builder's encoding of
+  multi-unit instructions before try blocks or the padding path.
+  The div-by-zero catchall test passes, so the harness handles
+  simple cases; isolate by mutating the div test one unit at a time.
