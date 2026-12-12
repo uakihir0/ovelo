@@ -29446,3 +29446,7 @@ cont.5633 — wave360 batch 2 (2026-12-12):
 
 cont.5634 — Lantern Sudoku full gameplay re-validated on current build (2026-12-12):
 - tapview Play → daily puzzle board (pixel-faithful: grid, digits, timer 0:03 ticking, mistakes counter, coach-marks), tapview Skip dismisses tutorial, coordinate tap selects a cell, tapview 5 places the digit — the complete play loop fires end-to-end. Board rendering is near-exact versus real Android: proper grid weights, digit centering, number-pad remaining-count subscripts, Undo/Redo/Erase/Notes/Hint rail.
+
+cont.5635 — wave360 batch 3: astroclock showcase + dsaassistent validated (2026-12-12):
+- astroclock STUNNING: full 24h astronomical dial — compass rose (German N/NO/O/SO...), star field, Saturn marker with rise time, sun/moon hands, live date+time+location (51.22°N 12.32°O), ECHTZEIT playback controls. Real astronomical computation on custom canvas at 8989 colors, visually near-flawless.
+- dsaassistent VALIDATED input chain: coordinate tap focuses the Courage EditText, typed "12" lands in the field. RPG character-sheet form input works.
