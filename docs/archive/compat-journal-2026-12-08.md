@@ -24145,3 +24145,28 @@ OVELO_GC_NOSCANCACHE=1 — survival pins the cache as the corruption.
 If pinned, candidate correct fixes: increment the generation BEFORE
 the resume (making mid-resume GCs always scan fresh), or drop the
 cache entries for any coroutine while it is running.
+
+## cont.1736 — correction: the scan-cache stale window theory is WEAKENED — GC never runs mid-resume in the cli configuration
+
+Follow-up on cont.1735: the only GC trigger in the cli frame loop is
+`vm.heap.occupied() >= vm.gc_mark` evaluated between drain passes
+(main.rs:3626) — strictly outside any coroutine activation, so the
+mid-resume stale-cache window does not open in this configuration and
+the cache invalidation logic (gen increments after every resume,
+entries dropped on Return) is correct as far as static review can
+tell. The scan-cache theory is therefore NOT sufficient as stated.
+Remaining viable corruption classes, unranked: (a) the
+without_vm_lock release-across-suspension discipline mismatching
+lock-level restoration on resume — recursive-mutex accounting errors
+would expose the VM to concurrent JNI-thread access; (b) corosensei
+context-switch machinery interacting with the reentrant drain
+(nested drain_worker_runnables resuming coroutines from a different
+drain level than the one that suspended them — the Rust frames frozen
+in the coroutine belong to a drain pass whose locals no longer exist
+in any meaningful sense, though raw-pointer-wise they are
+self-contained); (c) handle-reuse in a keyed structure missing from
+the GC roots that static review hasn't spotted. Empirical discriminators
+queued for when the gates release the machine: OVELO_GC_NOSCANCACHE=1
+(cheap even with the weakened theory — eliminates scan caching
+entirely), plus a repeat of the segv with SUSPENDDBG/stalldbg to
+capture exactly which activation is mid-coroutine at the crash.
