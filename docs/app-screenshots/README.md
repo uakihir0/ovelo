@@ -1015,3 +1015,7 @@ bisected instead of rediscovered.
 | `tranquvis.simplesmsremote` | 2026-12-12 | `5694181f4` | dense 878 colors (assets/tranquvis.simplesmsremote-wave362-5694181f4.png) |
 | `me.hackerchick.sharetoinputstick` | 2026-12-12 | `5694181f4` | dense 646 colors (assets/me.hackerchick.sharetoinputstick-wave362-5694181f4.png) |
 | `at.h4x.awhip` | 2026-12-12 | `5694181f4` | REGRESSION SUSPECT: best 3356 -> 276 (assets/at.h4x.awhip-wave362-5694181f4-regressed.png) |
+| `net.gsantner.markor` | 2026-12-12 | `ad476c5f8` | dense 2766 colors (assets/net.gsantner.markor-wave363-ad476c5f8.png) |
+| `org.fossify.filemanager` | 2026-12-12 | `ad476c5f8` | dense 754 colors (assets/org.fossify.filemanager-wave363-ad476c5f8.png) |
+| `org.nuclearfog.smither` | 2026-12-12 | `ad476c5f8` | dense 635 colors (assets/org.nuclearfog.smither-wave363-ad476c5f8.png) |
+| `net.gitsaibot.af` | 2026-12-12 | `ad476c5f8` | REGRESSION SUSPECT: best 6139 -> 206 (assets/net.gitsaibot.af-wave363-ad476c5f8-regressed.png) |

@@ -356,3 +356,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.varengold.activeTAN wave361: diff=0.430 ref_cov=0.399 cap_cov=0.426
 - org.billthefarmer.print wave361: diff=0.494 ref_cov=0.342 cap_cov=0.575
 - me.hackerchick.sharetoinputstick wave362: diff=0.517 ref_cov=0.347 cap_cov=0.437
+- net.gitsaibot.af wave363: diff=0.539 ref_cov=0.599 cap_cov=0.358
+- org.fossify.filemanager wave363: diff=0.317 ref_cov=0.656 cap_cov=0.426
