@@ -24053,3 +24053,45 @@ equipment following the MEASWHO pattern.
 - NOTE the first throw: isAutoStorageOptedIn PackageManager exception
   is upstream-benign (appcompat catches it), not the defect.
 
+## cont.1678 — sweep batch 2: wikipedia/redreader/2048/tasks all boot clean; ViewPager2 onboarding is a MULTI-APP lane
+
+Four-app boot sweep, all four render first-run correctly:
+
+- **org.wikipedia**: onboarding page 1 near-perfect — headline, body,
+  link, the complex wikipedia-globe raster illustration, and the
+  bottom-right arrow FAB. **The onboarding is the same ViewPager2
+  advance-pattern as aegis** — the lane is now confirmed multi-app and
+  wikipedia is the highest-profile specimen.
+- org.quantumbadger.redreader: Reddit User Agreement screen correct —
+  DECLINE/ACCEPT buttons render and are positioned properly (minor
+  cosmetic: button shapes are plain rounded rather than material).
+- org.secuso.privacyfriendly2048: production-quality — full game board
+  with colored tiles, grid, page dots, START NEW GAME/CONTINUE GAME.
+  The board-size selector is itself a pager (dots + edge chevron).
+- org.tasks: setup screen correct — logo, Add account / Continue
+  without sync / Import backup, material3 styling intact.
+
+ViewPager2 probe state (wikipedia): METHDBG shows zero hits for
+scrollBy/onLayoutChildren/setCurrentItemInternal even with
+OVELO_NO_AOT=1 — but getItemCount DOES trace hot on the dex adapter
+(androidx virtual invokes ARE traced, and dex RecyclerView layout
+provably works in list cases — foxydroid/Material Files), so negative
+evidence here is meaningful but its interpretation is open: either the
+pager's dex layout pass never runs (page 1 possibly host-fallback
+laid-out, which would explain the missing page 2), or the click chain
+never reaches setCurrentItem. performClick fired once on a 320,740 tap
+but no setCurrentItemInternal followed in wikipedia (in aegis the chain
+reached computeScrollVectorForPosition — different break points in the
+two apps, or the wikipedia tap missed the FAB).
+
+Tooling friction banked: the /tmp/ovelo-dump-now one-shot tree dump did
+not fire for wikipedia — treedbg shows `gcs=0 mounted=0` on the resume
+passes despite the window rendering; the dump trigger/materialize
+interaction needs a look before tree-shape evidence is cheap here.
+
+NEXT: (1) static disassembly of wikipedia's FAB click listener to pin
+the intended chain; (2) trace whether RecyclerView.onLayout /
+LayoutManager.onLayoutChildren execute AT ALL for the pager
+(positive/negative both decisive); (3) compare against a WORKING
+vertical RecyclerView's trace profile in foxydroid as the control.
+
