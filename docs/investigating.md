@@ -29368,3 +29368,24 @@ IMPLEMENTATION PLAN (next turn — do not re-deliberate):
 
 Also in tree: uncommitted examples/resdump.rs + classlist.rs (dex
 investigation tools from prior thread — decide keep/drop at commit).
+
+## cont.1801 — Nbvcxz churn discriminator inconclusive: R8 renames the library classes (2026-12-12)
+
+- METHDBG='Nbvcxz,PasswordEntropy' probe: zero Nbvcxz hits — the
+  library is R8-renamed in the release build so name-filter tracing
+  cannot see it; PasswordEntropy hits are only coroutine-machinery
+  signature mentions, not constructions. The view-churn multiplier
+  question stays OPEN. Correct next discriminator: scan the keepass
+  dex for the Nbvcxz package — the library ships resource files
+  (frequency/wordlist paths) whose string constants sit next to the
+  obfuscated classes; find the class owning those string refs, then
+  METHDBG on the obfuscated name. Cheaper alternative: count distinct
+  receiver handles in the compareTo storm — the dictionary build's
+  sorted structure is per-instance, so multiple independent build
+  interleavings would show interleaved target sequences.
+- Also banked from the profiler read (cont.1800 followup): per-invoke
+  unconditional dex lookups in call_builtin (the org/json z_params
+  scan does method/type_descriptor/string resolution on EVERY invoke
+  before checking relevance) — a memoization candidate for the
+  throughput project, not worth it as an isolated constant factor.
+- Suite green; all pushed through compat.md currency update.
