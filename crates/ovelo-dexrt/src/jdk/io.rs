@@ -13399,7 +13399,10 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         // guests pool-vs-copy on this (Korge picks a shared pool when
         // a buffer reports non-direct, splitting read/write sites).
         "isDirect" => Some(Some(V::I32(1))),
-        "isReadOnly" => Some(Some(V::I32(class.contains("MappedByteBuffer") as i32))),
+        "isReadOnly" => Some(Some(V::I32(
+            (class.contains("MappedByteBuffer")
+                || pseudo_get(vm, this, P_BBUF_RO).is_some()) as i32,
+        ))),
         "arrayOffset" => Some(Some(V::I32(0))),
         "capacity" => {
             let n = backing(vm)
@@ -13414,14 +13417,30 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         }
         "limit" => {
             if args.len() > 1 {
+                // java: negative limits and limits beyond capacity throw
+                // IAE with the buffer state untouched — silently clamping
+                // corrupts every following position computation.
+                let nl = i32v(args[1]);
+                let cap = blim_capacity(vm) as i32;
+                if nl < 0 || nl > cap {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "limit out of range",
+                    ));
+                }
                 // java: lowering the limit below the position clamps the
                 // position down to it — a following get() must never read
-                // past the new limit.
-                pseudo_set(vm, this, P_BBUF_LIM, args[1]);
-                let nl = i32v(args[1]).max(0);
+                // past the new limit. A mark beyond the new limit is
+                // discarded.
+                pseudo_set(vm, this, P_BBUF_LIM, V::I32(nl));
                 let pos = bpos(vm) as i32;
                 if pos > nl {
                     pseudo_set(vm, this, P_BBUF_POS, V::I32(nl));
+                }
+                if let Some(m) = pseudo_get(vm, this, P_BBUF_MARK) {
+                    if i32v(m) > nl {
+                        pseudo_remove(vm, this, P_BBUF_MARK);
+                    }
                 }
                 Some(Some(args[0]))
             } else {
@@ -13431,10 +13450,25 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         "remaining" => Some(Some(V::I32(blim(vm).saturating_sub(bpos(vm)) as i32))),
         "position" => {
             if args.len() > 1 {
+                // java: positions outside 0..=limit throw IAE with the
+                // state untouched; a mark beyond the new position is
+                // discarded.
+                let np = i32v(args[1]);
+                if np < 0 || np as usize > blim(vm) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "position out of range",
+                    ));
+                }
                 if crate::dbg_flag("OVELO_NIODBG") {
                     eprintln!("[nio] position#{this} {} -> {}", bpos(vm), i32v(args[1]));
                 }
                 pseudo_set(vm, this, P_BBUF_POS, args[1]);
+                if let Some(m) = pseudo_get(vm, this, P_BBUF_MARK) {
+                    if i32v(m) > np {
+                        pseudo_remove(vm, this, P_BBUF_MARK);
+                    }
+                }
                 Some(Some(args[0]))
             } else {
                 Some(Some(V::I32(bpos(vm) as i32)))
@@ -13442,7 +13476,8 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         }
         "flip" => {
             // limit = position, position = 0 — the written region
-            // becomes the readable one.
+            // becomes the readable one. java discards the mark.
+            pseudo_remove(vm, this, P_BBUF_MARK);
             let pos = bpos(vm) as i32;
             if crate::dbg_flag("OVELO_NIODBG") {
                 eprintln!("[nio] flip#{this} pos={pos} lim={}", blim(vm));
@@ -13452,19 +13487,28 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             Some(Some(args[0]))
         }
         "clear" => {
-            // position = 0, limit = capacity.
+            // position = 0, limit = capacity — java discards the mark.
+            pseudo_remove(vm, this, P_BBUF_MARK);
             pseudo_set(vm, this, P_BBUF_POS, V::I32(0));
             pseudo_set(vm, this, P_BBUF_LIM, V::I32(blim_capacity(vm) as i32));
             Some(Some(args[0]))
         }
         "rewind" => {
+            // java discards the mark.
+            pseudo_remove(vm, this, P_BBUF_MARK);
             pseudo_set(vm, this, P_BBUF_POS, V::I32(0));
             Some(Some(args[0]))
         }
         "reset" => {
-            // position = mark (0 when none was taken).
-            let m = i32v(pseudo_get(vm, this, P_BBUF_MARK).unwrap_or(V::I32(0)));
-            pseudo_set(vm, this, P_BBUF_POS, V::I32(m.max(0)));
+            // java: reset without a valid mark throws InvalidMarkException —
+            // warping to 0 silently replays consumed input.
+            let Some(mv) = pseudo_get(vm, this, P_BBUF_MARK) else {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/InvalidMarkException;",
+                    "no valid mark",
+                ));
+            };
+            pseudo_set(vm, this, P_BBUF_POS, V::I32(i32v(mv).max(0)));
             Some(Some(args[0]))
         }
         "nativeOrder" => {
@@ -13530,6 +13574,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             let b = backing(vm).map(V::Ref).unwrap_or(V::I32(0));
             let v = host(vm, &desc, HostState::Slot(b));
             if let V::Ref(h) = v {
+                if name == "asReadOnlyBuffer" {
+                    pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                }
                 if base_new != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base_new as i32));
                 }
@@ -13568,6 +13615,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         }
         "putInt" | "putLong" | "putShort" | "putDouble" | "putFloat" | "putChar" | "putByte"
         | "put" => {
+            // java: writes through a read-only view throw before any byte lands.
+            if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/ReadOnlyBufferException;",
+                    "read-only buffer",
+                ));
+            }
             let (pos0, es) = (bpos(vm), esz(vm));
             // One V -> `es` bytes, endian-adjusted like `put`'s reverse.
             let elem_bytes = |vm: &Vm, v: V| -> Vec<u8> {
@@ -13646,6 +13700,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                 bytes.len()
                             );
                         }
+                        let avail = blim(vm).saturating_sub(pos0);
+                        if len > avail {
+                            return Err(vm.throw_builtin(
+                                "Ljava/nio/BufferOverflowException;",
+                                "bulk put past limit",
+                            ));
+                        }
                         if let Some(bh) = backing(vm) {
                             let bb = base(vm);
                             if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
@@ -13719,6 +13780,15 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             v => elem_bytes(vm, v.unwrap_or(V::I32(0))),
                         };
                         let len = bytes.len();
+                        // java: writing past the limit throws before any
+                        // byte lands — partial writes corrupt framed data.
+                        let avail = blim(vm).saturating_sub(pos0).saturating_mul(es);
+                        if len > avail {
+                            return Err(vm.throw_builtin(
+                                "Ljava/nio/BufferOverflowException;",
+                                "put past limit",
+                            ));
+                        }
                         if let Some(bh) = backing(vm) {
                             let bb = base(vm);
                             if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
@@ -13761,6 +13831,21 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     } else {
                         bytes
                     };
+                    // java: overflow throws before any byte lands —
+                    // indexed writes are IndexOutOfBounds, relative ones
+                    // BufferOverflowException.
+                    let end_pos = pos + bytes.len();
+                    let lim_bytes = blim(vm).saturating_mul(es);
+                    if end_pos > lim_bytes {
+                        return Err(vm.throw_builtin(
+                            if args.len() > 2 {
+                                "Ljava/lang/IndexOutOfBoundsException;"
+                            } else {
+                                "Ljava/nio/BufferOverflowException;"
+                            },
+                            "put past limit",
+                        ));
+                    }
                     put(vm, pos, &bytes);
                     if adv > 0 {
                         pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + adv) as i32));
@@ -28151,6 +28236,64 @@ mod nio_buffer_oracle_tests {
             // reading past region must not see parent bytes beyond index 16
         } else {
             panic!("asLongBuffer unresolved");
+        }
+    }
+
+    // second battery — mark/compact/rewind/duplicate/readonly/validation
+    #[test]
+    fn buffer_oracle_semantics_2() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let mkwrap = |vm: &mut Vm, bytes: &[u8]| -> V {
+            let arr = vm.heap.alloc(Obj::Array {
+                elem: "B".into(),
+                data: bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+            });
+            match call(vm, bc, "wrap", "", &[V::Ref(arr)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("wrap unresolved"),
+            }
+        };
+        // put overflow throws
+        let b = alloc_bb(&mut vm, 2);
+        let _ = call(&mut vm, bc, "put", "", &[b, V::I32(1)]);
+        let _ = call(&mut vm, bc, "put", "", &[b, V::I32(2)]);
+        let r = call(&mut vm, bc, "put", "", &[b, V::I32(3)]);
+        assert!(r.is_err(), "oracle: put overflow throws BufferOverflowException");
+        // mark/reset
+        let m = mkwrap(&mut vm, &[1, 2, 3, 4]);
+        let _ = call(&mut vm, bc, "get", "", &[m]);
+        let _ = call(&mut vm, bc, "mark", "", &[m]);
+        let _ = call(&mut vm, bc, "get", "", &[m]);
+        let _ = call(&mut vm, bc, "reset", "", &[m]);
+        let pos = call(&mut vm, bc, "position", "", &[m]);
+        assert!(matches!(pos, Ok(Some(Some(V::I32(1))))), "oracle: reset returns to mark 1");
+        // compact: position 2 of [1,2,3,4] -> remaining copied, pos 2 lim 4 first 3
+        let c = mkwrap(&mut vm, &[1, 2, 3, 4]);
+        let _ = call(&mut vm, bc, "position", "", &[c, V::I32(2)]);
+        let _ = call(&mut vm, bc, "compact", "", &[c]);
+        let cpos = call(&mut vm, bc, "position", "", &[c]);
+        let clim = call(&mut vm, bc, "limit", "", &[c]);
+        let cfirst = call(&mut vm, bc, "get", "", &[c, V::I32(0)]);
+        assert!(matches!(cpos, Ok(Some(Some(V::I32(2))))), "oracle: compact position 2");
+        assert!(matches!(clim, Ok(Some(Some(V::I32(4))))), "oracle: compact limit capacity");
+        assert!(matches!(cfirst, Ok(Some(Some(V::I32(3))))), "oracle: compact copies remaining");
+        // rewind
+        let r = mkwrap(&mut vm, &[1, 2, 3]);
+        let _ = call(&mut vm, bc, "position", "", &[r, V::I32(2)]);
+        let _ = call(&mut vm, bc, "rewind", "", &[r]);
+        let rpos = call(&mut vm, bc, "position", "", &[r]);
+        assert!(matches!(rpos, Ok(Some(Some(V::I32(0))))), "oracle: rewind to 0");
+        // position beyond limit throws IAE
+        let pp = alloc_bb(&mut vm, 4);
+        let r2 = call(&mut vm, bc, "position", "", &[pp, V::I32(5)]);
+        assert!(r2.is_err(), "oracle: position beyond limit throws IAE");
+        // read-only buffer put throws
+        let ro = mkwrap(&mut vm, &[1, 2]);
+        let rov = call(&mut vm, bc, "asReadOnlyBuffer", "", &[ro]);
+        if let Ok(Some(Some(rv))) = rov {
+            let rp = call(&mut vm, bc, "put", "", &[rv, V::I32(1)]);
+            assert!(rp.is_err(), "oracle: read-only put throws");
         }
     }
 }
