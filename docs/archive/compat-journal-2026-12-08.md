@@ -23972,3 +23972,28 @@ suspects: (a) the collecting composition is a zombie/disposed instance
 from the onboarding→home transition (emissions reach it but a disposed
 composition never recomposes), (b) snapshot apply-observer registration
 missing for this composition's scope.
+
+## cont.1728 — discriminator found: recordInvalidation fires in BOTH boots but performRecompose/runRecompose only in seeded
+
+fb-rz (firstboot) vs seed-rc (seeded) comparison, same filter
+(setTask,Recomposer,performRecompose,runRecompose,recordInvalidation):
+
+- firstboot post-setTask: notifyWrite(GlobalSnapshot) fires,
+  SnapshotStateObserver.drainChanges fires, recordInvalidation fires
+  across a dozen+ ObservedScopeMaps — yet performRecompose 0,
+  runRecompose 0. The invalidation is recorded but the Recomposer
+  NEVER executes a recompose pass.
+- seeded post-setTask: performRecompose ×127, runRecompose ×135,
+  recordInvalidation ×6990 — machinery hyperactive, navigation
+  completes (ZZVERIFY rows land in sqlite).
+
+The residual leaf is EXACTLY the invalidation→Recomposer scheduling
+link in firstboot: scopes invalidate, but nothing ever schedules or
+runs the recompose. Leading theory: the home composition in post-setup
+first boot is attached to a composition context / Recomposer whose
+run loop is dead or never started — a zombie-composition structure
+created by the setup→home transition (in seeded boots the home is
+composed directly and its Recomposer loop is live). The recompose
+execution depends on the AndroidUiDispatcher frame-clock machinery —
+the same machinery family as the frame-chain leaf — so a dead
+recomposer effect coroutine in firstboot is a concrete suspect.
