@@ -28332,3 +28332,6 @@ cont.5552 — fossify calc regression-free across 82 lane merges (2026-12-12): r
 cont.5553 — circletoshare/hktransport high-fidelity first screens (2026-12-12, non-lane verification):
 - eu.woshicado.circletoshare: long scrolling setup guide near-perfect — formatted rich text, red warning inline, purple pill buttons. Text layout engine strong evidence.
 - app.hkTransport: bilingual welcome card perfect fidelity (正體中文/ENGLISH buttons, checkbox) but tapview ENGLISH doesn't navigate — dialog-window or compose-family input blockage (lane consistent).
+
+cont.5554 — NewPipe dialog-input still blocked post-merges; feed rows improved; dialog transparency regression? (2026-12-12, non-lane verification):
+- org.schabi.newpipe refreshed-probe: feed rows now STRUCTURED (title/channel/watching-count laid out properly, LIVE badges) — improvement vs earlier overlapping-text rows. BUT the "Keep Android Open" dialog now renders TRANSPARENT — text floating over feed, no scrim/card (earlier it was a proper white card). Either a dialog-background regression or theme-resolution change across the 82 merges. OK tapview still doesn't dismiss — dialog-window input remains blocked (lane). Row tap targets unreachable behind modal.
