@@ -8105,6 +8105,24 @@ pub(crate) fn call(
         // fall through to the stub shell, which both fabricated null and
         // spammed stub-shell-named logs (wave316). Answer the shared
         // context exactly like the marked arm's fallback does.
+        // WindowManager.LayoutParams.copyFrom — exact AOSP compare-copy
+        // with the change bitmask (lp_copy_from). Gated on the WM class
+        // because ViewGroup.LayoutParams.copyFrom is a different
+        // (protected, void) contract — the one case where owner gating
+        // is legitimate.
+        "copyFrom" if class.contains("WindowManager$LayoutParams")
+            || vm.assignable_desc(class, "Landroid/view/WindowManager$LayoutParams;") =>
+        {
+            let src_h = match args.get(1).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            Some(Some(V::I32(if src_h != 0 {
+                lp_copy_from(vm, this, src_h)
+            } else {
+                0
+            })))
+        }
         // AOSP's base View.hasOverlappingRendering() literally returns
         // true — it is a conservative rendering-optimization hint that
         // only specific view subclasses override. Dex classes that
@@ -20241,6 +20259,130 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
 /// instance's field map under every canon key the app's field refs
 /// use — dex `iget` reads `Ly70.width`, `MarginLayoutParams.width`
 /// and friends by exact canon key, and R8 names the owners freely.
+/// WindowManager.LayoutParams.copyFrom — the exact AOSP field set and
+/// change bitmask (frameworks/base WindowManager.java): each field is
+/// copied only when it differs, OR-ing the field's change bit. token /
+/// packageName copy only when the recipient lacks one; the title copies
+/// only when the source set one. Bits: LAYOUT 1<<0, TYPE 1<<1, FLAGS
+/// 1<<2, FORMAT 1<<3, ANIMATION 1<<4, DIM 1<<5, TITLE 1<<6, ALPHA 1<<7,
+/// SOFT_INPUT 1<<9, SCREEN_ORIENTATION 1<<10, SCREEN_BRIGHTNESS 1<<11,
+/// ROTATION_ANIMATION 1<<12, BUTTON_BRIGHTNESS 1<<13, SYSTEM_UI_VIS
+/// 1<<14, INPUT_FEATURES 1<<16, PRIVATE_FLAGS 1<<17, USER_ACTIVITY_TIMEOUT
+/// 1<<18, TRANSLUCENT_FLAGS 1<<19, PREFERRED_REFRESH_RATE 1<<21.
+fn lp_copy_from(vm: &mut Vm, this: u32, src_h: u32) -> i32 {
+    let read = |vm: &Vm, h: u32, name: &str, ty: &str| -> Option<V> {
+        let fields = match vm.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields,
+            _ => return None,
+        };
+        vm.field_keys_named(name, ty)
+            .iter()
+            .find_map(|(_, g)| fields.get(g).copied())
+    };
+    let mut changes: i32 = 0;
+    let mut writes: Vec<(String, String, V)> = Vec::new();
+    // (field, type, bit) — bit 0 means LAYOUT_CHANGED accumulation.
+    const LAYOUT: i32 = 1;
+    let int_fields: &[(&str, i32)] = &[
+        ("width", 0), ("height", 0), ("x", 0), ("y", 0),
+        ("type", 1 << 1), ("format", 1 << 3), ("windowAnimations", 1 << 4),
+        ("softInputMode", 1 << 9), ("screenOrientation", 1 << 10),
+        ("rotationAnimation", 1 << 12), ("systemUiVisibility", 1 << 14),
+        ("inputFeatures", 1 << 16), ("privateFlags", 1 << 17),
+        ("gravity", 0), ("layoutInDisplayCutoutMode", 0),
+    ];
+    let float_fields: &[(&str, i32)] = &[
+        ("horizontalWeight", 0), ("verticalWeight", 0),
+        ("horizontalMargin", 0), ("verticalMargin", 0),
+        ("dimAmount", 1 << 5), ("alpha", 1 << 7),
+        ("screenBrightness", 1 << 11), ("buttonBrightness", 1 << 13),
+        ("preferredRefreshRate", 1 << 21),
+    ];
+    // Java fields always exist — never-written ones carry the type
+    // default. Normalize absent slots to the default so an explicitly
+    // stored zero does not false-positive the change bit.
+    for (f, bit) in int_fields.iter().copied() {
+        let d = read(vm, this, f, "I").map(i32v).unwrap_or(0);
+        let s = read(vm, src_h, f, "I").map(i32v).unwrap_or(0);
+        if d != s {
+            writes.push((f.to_string(), "I".to_string(), V::I32(s)));
+            changes |= if bit == 0 { LAYOUT } else { bit };
+        }
+    }
+    for (f, bit) in float_fields.iter().copied() {
+        let d = read(vm, this, f, "F").unwrap_or(V::F32(0.0));
+        let s = read(vm, src_h, f, "F").unwrap_or(V::F32(0.0));
+        if d != s {
+            writes.push((f.to_string(), "F".to_string(), s));
+            changes |= if bit == 0 { LAYOUT } else { bit };
+        }
+    }
+    // flags: the translucent-status/navigation diff ORs its own bit on
+    // top of FLAGS_CHANGED — the only multi-bit field in the contract.
+    let df = read(vm, this, "flags", "I").map(i32v).unwrap_or(0);
+    let sf = read(vm, src_h, "flags", "I");
+    if let Some(sfv) = sf.map(i32v) {
+        if df != sfv {
+            let diff = df ^ sfv;
+            if diff & (0x0400_0000 | 0x0800_0000) != 0 {
+                changes |= 1 << 19;
+            }
+            writes.push(("flags".to_string(), "I".to_string(), sf.unwrap()));
+            changes |= 1 << 2;
+        }
+    }
+    // userActivityTimeout is a long.
+    {
+        let d = read(vm, this, "userActivityTimeout", "J").map(i64v).unwrap_or(0);
+        let s = read(vm, src_h, "userActivityTimeout", "J").map(i64v).unwrap_or(0);
+        if d != s {
+            writes.push(("userActivityTimeout".to_string(), "J".to_string(), V::I64(s)));
+            changes |= 1 << 18;
+        }
+    }
+    // Copy-if-absent fields: token, packageName — no change bits.
+    for (f, ty) in [("token", "Landroid/os/IBinder;"), ("packageName", "Ljava/lang/String;")] {
+        if read(vm, this, f, ty).is_none() {
+            if let Some(s) = read(vm, src_h, f, ty) {
+                writes.push((f.to_string(), ty.to_string(), s));
+            }
+        }
+    }
+    // Title copies only when the source set one, with TITLE_CHANGED.
+    if let Some(s) = read(vm, src_h, "mTitle", "Ljava/lang/CharSequence;") {
+        if !matches!(s, V::Ref(0)) && read(vm, this, "mTitle", "Ljava/lang/CharSequence;") != Some(s) {
+            writes.push(("mTitle".to_string(), "Ljava/lang/CharSequence;".to_string(), s));
+            changes |= 1 << 6;
+        }
+    }
+    // Apply writes under every key the receiver's hierarchy can name —
+    // the lp_ctor pattern — and mirror dims onto the layout pseudos.
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(this)));
+    let cls_desc = class_of(vm, V::Ref(this));
+    for (name, ty, v) in writes {
+        match (name.as_str(), ty.as_str()) {
+            ("width", "I") => pseudo_set(vm, this, P_LP_WIDTH, v),
+            ("height", "I") => pseudo_set(vm, this, P_LP_HEIGHT, v),
+            ("weight", "F") => pseudo_set(vm, this, P_LP_WEIGHT, v),
+            _ => {}
+        }
+        let keys: Vec<GIdx> = vm
+            .field_keys_named(&name, &ty)
+            .iter()
+            .filter(|pair| hier.contains(pair.0.as_str()) || pair.0.ends_with("LayoutParams;") || pair.0 == cls_desc)
+            .map(|(_, g)| *g)
+            .collect();
+        for g in keys {
+            if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                vm.heap.get_mut(this)
+            {
+                fields.insert(g, v);
+            }
+        }
+    }
+    changes
+}
+
 fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,

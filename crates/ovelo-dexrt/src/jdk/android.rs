@@ -18039,8 +18039,25 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             HostState::List(vec![]),
         ))),
         ("Landroid/net/wifi/WifiManager;", "startScan") => Some(Some(V::I32(1))),
+        // AOSP: `public static ConnectivityManager from(Context ctx)` —
+        // literally getSystemService(CONNECTIVITY_SERVICE). Static, so
+        // args[0] is the context; reflective invokes (captiveportallogin
+        // resolves it via Class.getMethod("from")) land here through the
+        // same static host dispatch.
+        ("Landroid/net/ConnectivityManager;", "from") => Some(Some(host(
+            vm,
+            "Landroid/net/ConnectivityManager;",
+            HostState::Empty,
+        ))),
         ("Landroid/net/ConnectivityManager;", "getActiveNetwork") => {
             Some(Some(active_network(vm, args[0])))
+        }
+        // bindProcessToNetwork / setProcessDefaultNetwork: on a host
+        // with exactly one network the bind trivially succeeds — AOSP's
+        // true contract. (Binding null clears the binding, also true.)
+        ("Landroid/net/ConnectivityManager;", "bindProcessToNetwork")
+        | ("Landroid/net/ConnectivityManager;", "setProcessDefaultNetwork") => {
+            Some(Some(V::I32(1)))
         }
         ("Landroid/net/ConnectivityManager;", "getNetworkCapabilities") => match args.get(1) {
             Some(V::Ref(0)) => Some(Some(V::Ref(0))),
