@@ -26333,6 +26333,16 @@ activity dispatch or a chained factory) — the delegation on real devices
 must be guest-internal, so something it calls is likely stubbed or
 misrouted.
 
+
+## cont.1728 — anki post-hwaccel: DeckPicker IMPROVED — star icon now renders
+
+- Post-fix anki probe (intro already completed in prefs — boots straight
+  to DeckPicker): the empty-collection STAR icon now renders (was missing
+  pre-fix), all positioning correct (evidence:
+  docs/evidence/anki-deckpicker-hwaccel-cont1727.png). The hwaccel lane is
+  a strict improvement across every probed app so far — zero regressions
+  in Pie/KISS/anki/flashlight/shadereditor.
+
 cont.1494c — privateFactory fallback shipped: when the registered factory
 declines, inflation now consults the context activity's own onCreateView
 (the AOSP mPrivateFactory path — AppCompatActivity routes it to the
