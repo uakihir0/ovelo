@@ -53,9 +53,10 @@ fn bi_pos(vm: &Vm, this: u32) -> i64 {
 const P_DF_MINFRAC: u64 = 0xFFFD_FF10;
 const P_DF_MAXFRAC: u64 = 0xFFFD_FF11;
 const P_DF_MININT: u64 = 0xFFFD_FF12;
-const P_DF_GROUPING: u64 = 0xFFFD_FF13;
+pub(crate) const P_DF_GROUPING: u64 = 0xFFFD_FF13;
 const P_DFS_SYM: u64 = 0xFFFD_FF14;
 const P_DF_SEP_ALWAYS: u64 = 0xFFFD_FF15;
+pub(crate) const P_DF_INT_ONLY: u64 = 0xFFFD_FF16;
 const P_DFS_MONTHS: u32 = u32::MAX - 1106;
 const P_DFS_SHORT_MONTHS: u32 = u32::MAX - 1107;
 const P_DFS_WEEKDAYS: u32 = u32::MAX - 1108;
@@ -338,14 +339,47 @@ fn dfs_sep(vm: &Vm, h: u32, key: u64, default: i64) -> i64 {
 }
 
 fn df_format(vm: &Vm, this: u32, val: f64) -> String {
+    use crate::jdk::io::{
+        decimal_affix_compare_key, decimal_affix_locale, decimal_core_parts,
+        decimal_pattern_multiplier, split_decimal_subpatterns,
+    };
     let pat = pseudo_get(vm, this, P_DATA)
         .and_then(|v| sv(vm, v))
         .unwrap_or_else(|| "#,##0.###".to_string());
     if val.is_nan() {
         return "NaN".to_string();
     }
+    // Affixes come from the same pattern machinery the parse engine
+    // compiles, so a formatter can read its own output back. The digit
+    // logic below is unchanged — only the literal wrapping is new.
+    let (pos_sub, neg_sub) = split_decimal_subpatterns(&pat);
+    let positive_parts = decimal_core_parts(pos_sub);
+    let neg_val = val.is_sign_negative();
+    let negative_parts = if neg_val {
+        neg_sub
+            .and_then(decimal_core_parts)
+            .filter(|parts| {
+                positive_parts.as_ref().is_some_and(|pp| {
+                    decimal_affix_compare_key(&parts.prefix) != decimal_affix_compare_key(&pp.prefix)
+                        || decimal_affix_compare_key(&parts.suffix) != decimal_affix_compare_key(&pp.suffix)
+                })
+            })
+    } else {
+        None
+    };
+    let affix_parts = negative_parts.as_ref().or(positive_parts.as_ref());
+    let (prefix_owned, suffix_owned) = match affix_parts {
+        Some(parts) => (
+            decimal_affix_locale(&parts.prefix, "USD", "$"),
+            decimal_affix_locale(&parts.suffix, "USD", "$"),
+        ),
+        None => (String::new(), String::new()),
+    };
     if val.is_infinite() {
-        return if val > 0.0 { "\u{221e}".to_string() } else { "-\u{221e}".to_string() };
+        // Infinity renders inside the affixes; the default negative
+        // format prepends its minus ahead of the positive prefix.
+        let sign = if neg_val && negative_parts.is_none() { "-" } else { "" };
+        return format!("{sign}{prefix_owned}\u{221e}{suffix_owned}");
     }
     let syms = match pseudo_get(vm, this, P_DFS_SYM) {
         Some(V::Ref(h)) => h,
@@ -353,8 +387,8 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
     };
     let dec = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF20u64, b'.' as i64) as u32).unwrap_or('.');
     let grp = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF21u64, b',' as i64) as u32).unwrap_or(',');
-    let pct = pat.contains('%');
-    let v = if pct { val * 100.0 } else { val };
+    let scale = decimal_pattern_multiplier(pos_sub) as f64;
+    let v = val * scale;
     let mantissa = pat.trim_start_matches(|c: char| c != '0' && c != '#' && c != '.' && c != ',');
     let mantissa = mantissa.trim_end_matches(|c: char| c != '0' && c != '#');
     let grouping_pat = mantissa.contains(',');
@@ -397,25 +431,22 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
     while (fs.len() as i64) < minfrac {
         fs.push('0');
     }
-    let mut out = String::new();
-    if neg {
-        out.push('-');
-    }
-    out.push_str(&is);
+    let mut digits = String::new();
+    digits.push_str(&is);
     if !fs.is_empty() {
-        out.push(dec);
-        out.push_str(&fs);
+        digits.push(dec);
+        digits.push_str(&fs);
     } else if pseudo_get(vm, this, P_DF_SEP_ALWAYS).map(i64v).unwrap_or(0) != 0
         && pat.contains('.')
     {
         // AOSP: with the always-shown flag a pattern carrying a decimal
         // point emits the separator even for integral values ("1.").
-        out.push(dec);
+        digits.push(dec);
     }
-    if pct {
-        out.push('%');
-    }
-    out
+    // Percent/permille signs live inside the affix literals — the
+    // suffix expansion already carries them, so no manual emission.
+    let sign = if neg && negative_parts.is_none() { "-" } else { "" };
+    format!("{sign}{prefix_owned}{digits}{suffix_owned}")
 }
 
 fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
@@ -517,7 +548,13 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "isDecimalSeparatorAlwaysShown" => Some(Some(V::I32(
             (pseudo_get(vm, this, P_DF_SEP_ALWAYS).map(i64v).unwrap_or(0) != 0) as i32,
         ))),
-        "setGroupingSize" | "setRoundingMode" | "setParseIntegerOnly" | "setParseBigDecimal"
+        "setParseIntegerOnly" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_INT_ONLY, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setGroupingSize" | "setRoundingMode" | "setParseBigDecimal"
         | "setCurrency" | "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
         | "setNegativeSuffix" | "setMultiplier" => Some(None),
         // The format's currency is the default locale's — the same
