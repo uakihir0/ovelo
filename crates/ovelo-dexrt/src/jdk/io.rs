@@ -12714,7 +12714,11 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
             *b,
             i32v(pseudo_get(vm, h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize,
             i32v(pseudo_get(vm, h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize,
+            // Views created without an explicit limit (asCharBuffer on a
+            // wrapped array) still have a finite window — fall back to the
+            // capacity before treating the backing as unbounded.
             pseudo_get(vm, h, P_BBUF_LIM)
+                .or_else(|| pseudo_get(vm, h, P_BBUF_CAP))
                 .map(|v| i32v(v).max(0) as usize)
                 .unwrap_or(usize::MAX),
         ),
@@ -12730,7 +12734,10 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
         Some(Obj::Array { data, .. }) => {
             let mut units = Vec::new();
             if es == 1 {
-                for v in data.iter().skip(base + pos).take(lim.saturating_sub(pos)) {
+                // backing availability bounds the iteration even when no
+                // explicit limit exists — usize::MAX must never drive it.
+                let avail = data.len().saturating_sub(base + pos);
+                for v in data.iter().skip(base + pos).take(lim.saturating_sub(pos).min(avail)) {
                     let x = i32v(*v) as u32;
                     if x <= 0xffff {
                         units.push(x as u16);
@@ -12742,7 +12749,11 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
                     }
                 }
             } else {
-                for k in 0..lim.saturating_sub(pos) {
+                // Never iterate past the backing: without an explicit limit
+                // the window is floor((len - base) / es) elements.
+                let avail = data.len().saturating_sub(base) / es;
+                let count = lim.saturating_sub(pos).min(avail.saturating_sub(pos));
+                for k in 0..count {
                     let at = base + (pos + k) * es;
                     let lo = data.get(at).map(|v| i32v(*v) as u8).unwrap_or(0);
                     let hi = data.get(at + 1).map(|v| i32v(*v) as u8).unwrap_or(0);
@@ -13294,6 +13305,82 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         // CharSequence surface — length/charAt/subSequence operate on the
         // REMAINING window in unit slots (oracle: wrap("hello").position(2)
         // answers length 3, toString "llo").
+        // Appendable contract — append writes through the put path and
+        // returns this buffer for chaining (oracle: allocate(8).append("hi")
+        // then flip answers "hi").
+        "append" if class.contains("CharBuffer") => {
+            if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/ReadOnlyBufferException;",
+                    "read-only buffer",
+                ));
+            }
+            let text = if args.len() > 2 {
+                // append(csq, start, end)
+                let whole = match args[1] {
+                    V::Ref(0) => "null".to_string(),
+                    V::Ref(h) => crate::jdk::s(vm, h).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let (st, en) = (
+                    i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
+                    args.get(3).map(|v| i32v(*v).max(0) as usize).unwrap_or(usize::MAX),
+                );
+                let units: Vec<u16> = whole.encode_utf16().collect();
+                let end = en.min(units.len());
+                let start = st.min(end);
+                String::from_utf16_lossy(&units[start..end])
+            } else {
+                match args.get(1).copied().unwrap_or(V::I32(0)) {
+                    V::Ref(0) => "null".to_string(),
+                    V::Ref(h) => crate::jdk::s(vm, h).unwrap_or_default(),
+                    v => {
+                        // append(char) — single unit
+                        let mut b = [0u8; 4];
+                        let ch = char::from_u32(i32v(v) as u32).unwrap_or(' ');
+                        ch.encode_utf8(&mut b).to_string()
+                    }
+                }
+            };
+            let units: Vec<i32> = text.encode_utf16().map(|u| u as i32).collect();
+            let pos0 = bpos(vm);
+            let n = units.len();
+            let avail = blim(vm).saturating_sub(pos0);
+            if n > avail {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/BufferOverflowException;",
+                    "append past limit",
+                ));
+            }
+            let bb = base(vm);
+            let es = esz(vm);
+            let le = little(vm);
+            if let Some(bh) = backing(vm) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+                    for (i, u) in units.iter().enumerate() {
+                        if es == 1 {
+                            if let Some(slot) = data.get_mut(bb + pos0 + i) {
+                                *slot = V::I32(*u);
+                            }
+                        } else {
+                            let at = bb + (pos0 + i) * es;
+                            let bytes = if le {
+                                (*u as u16).to_le_bytes()
+                            } else {
+                                (*u as u16).to_be_bytes()
+                            };
+                            for (j, byte) in bytes.iter().enumerate() {
+                                if let Some(slot) = data.get_mut(at + j) {
+                                    *slot = V::I32(*byte as i8 as i32);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + n) as i32));
+            Some(Some(args[0]))
+        }
         "length" if class.contains("CharBuffer") => {
             let pos = bpos(vm);
             let lim = blim(vm);
@@ -13626,15 +13713,45 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if at + es > data.len() {
                     return None;
                 }
-                // Unit-backed buffers (CharBuffer over char[]) store whole
-                // UTF-16 units per slot — truncating them to bytes makes
-                // 'Ł' compare equal to 'A'. Byte-backed views assemble
-                // their elements from individual byte slots instead.
-                let unit_backed = matches!(
-                    vm.heap.get(h),
-                    Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
-                );
-                if unit_backed && es == 1 {
+                // Element-backed wraps store WHOLE elements per slot —
+                // truncating to bytes makes IntBuffer.wrap([257]) compare
+                // equal to a view containing 1. Byte-backed views (and
+                // allocated typed buffers) assemble elements from byte
+                // slots instead. Detection: RAW marks wrap(); allocated
+                // typed buffers carry esz > 1 and assemble bytes.
+                let fam = match vm.heap.get(h) {
+                    Some(Obj::Host { desc, .. }) => desc.clone(),
+                    _ => String::new(),
+                };
+                let elem_backed = es == 1
+                    && pseudo_get(vm, h, P_BBUF_RAW).is_some()
+                    && !fam.contains("ByteBuffer");
+                if elem_backed {
+                    let v = data[at];
+                    return Some(if fam.contains("CharBuffer") {
+                        // UTF-16 units are UNSIGNED in both representations.
+                        i32v(v) as u16 as i64
+                    } else if fam.contains("LongBuffer") {
+                        i64v(v)
+                    } else if fam.contains("ShortBuffer") {
+                        i32v(v) as i16 as i64
+                    } else if fam.contains("FloatBuffer") {
+                        // Bit-pattern identity — NaN canonicalization is a
+                        // deeper java subtlety documented as marginal.
+                        match v {
+                            V::F32(f) => f.to_bits() as i64,
+                            _ => i32v(v) as i64,
+                        }
+                    } else if fam.contains("DoubleBuffer") {
+                        match v {
+                            V::F64(f) => f.to_bits() as i64,
+                            _ => i64v(v),
+                        }
+                    } else {
+                        i32v(v) as i64
+                    });
+                }
+                if fam.contains("CharBuffer") && es == 1 {
                     return Some(i32v(data[at]) as u16 as i64);
                 }
                 let mut e: Vec<u8> = data[at..at + es]
@@ -13649,6 +13766,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 Some(match es {
                     8 => i64::from_be_bytes(e[..8].try_into().unwrap_or([0; 8])),
                     4 => i32::from_be_bytes(e[..4].try_into().unwrap_or([0; 4])) as i64,
+                    // UTF-16 code units are unsigned in BOTH representations —
+                    // a signed assembly makes U+8000 compare unequal across
+                    // storage widths. ShortBuffer elements stay signed.
+                    2 if fam.contains("CharBuffer") => {
+                        u16::from_be_bytes(e[..2].try_into().unwrap_or([0; 2])) as i64
+                    }
                     2 => i16::from_be_bytes(e[..2].try_into().unwrap_or([0; 2])) as i64,
                     _ => e[0] as i8 as i64,
                 })
@@ -29813,6 +29936,120 @@ mod nio_buffer_oracle_tests {
         assert!(sc.is_err(), "oracle: self-copy throws");
         let spos = call(&mut vm, cc, "position", "", &[buf]);
         assert!(matches!(spos, Ok(Some(Some(V::I32(0))))), "oracle: position untouched on self-copy");
+    }
+
+    // eighteenth battery — Appendable contract (oracle: allocate(8).append("hi").flip() -> "hi")
+    #[test]
+    fn charbuffer_append_contract() {
+        let mut vm = test_vm();
+        let cc = "Ljava/nio/CharBuffer;";
+        let cb = match call(&mut vm, cc, "allocate", "", &[V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let hi = crate::jdk::jstr(&mut vm, "hi");
+        let r = call(&mut vm, cc, "append", "", &[cb, hi]);
+        assert!(matches!(r, Ok(Some(Some(v))) if v == cb), "oracle: append returns this for chaining");
+        let _ = call(&mut vm, cc, "flip", "", &[cb]);
+        let ts = call(&mut vm, cc, "toString", "", &[cb]);
+        if let Ok(Some(Some(V::Ref(sh)))) = ts {
+            let txt = crate::jdk::s(&vm, sh).unwrap_or_default();
+            assert_eq!(txt, "hi", "oracle: append then flip reads back");
+        }
+        // append(char) single unit
+        let cb2 = match call(&mut vm, cc, "allocate", "", &[V::I32(4)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let _ = call(&mut vm, cc, "append", "", &[cb2, V::I32('x' as i32)]);
+        let g = call(&mut vm, cc, "get", "", &[cb2, V::I32(0)]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(v)))) if v == 'x' as i32), "oracle: append char");
+        // overflow throws
+        let small = match call(&mut vm, cc, "allocate", "", &[V::I32(1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let long = crate::jdk::jstr(&mut vm, "toolong");
+        let ovf = call(&mut vm, cc, "append", "", &[small, long]);
+        assert!(ovf.is_err(), "oracle: append overflow throws");
+    }
+
+    // nineteenth battery — review reds: bounded extraction, element-aware valueOf, full-width equality
+    #[test]
+    fn buffer_review_regressions_4() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let cc = "Ljava/nio/CharBuffer;";
+        // wrap(byte[]).asCharBuffer().toString() must terminate with exactly "A"
+        let barr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0), V::I32(65)],
+        });
+        let bb = match call(&mut vm, bc, "wrap", "", &[V::Ref(barr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let view = match call(&mut vm, bc, "asCharBuffer", "", &[bb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        let ts = call(&mut vm, cc, "toString", "", &[view]);
+        if let Ok(Some(Some(V::Ref(sh)))) = ts {
+            let txt = crate::jdk::s(&vm, sh).unwrap_or_default();
+            assert_eq!(txt, "A", "oracle: view toString bounded and correct");
+        } else {
+            panic!("toString unresolved");
+        }
+        // BitSet.valueOf(LongBuffer.wrap(long[]{1})) sets bit 0
+        let larr = vm.heap.alloc(Obj::Array {
+            elem: "J".into(),
+            data: vec![V::I64(1)],
+        });
+        let lb = match call(&mut vm, "Ljava/nio/LongBuffer;", "wrap", "", &[V::Ref(larr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongBuffer.wrap unresolved"),
+        };
+        let bs = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/BitSet;",
+            "valueOf",
+            "(Ljava/nio/LongBuffer;)Ljava/util/BitSet;",
+            &[lb],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("valueOf unresolved"),
+        };
+        let g0 = crate::jdk::call(&mut vm, "Ljava/util/BitSet;", "get", "(I)Z", &[bs, V::I32(0)]);
+        assert!(matches!(g0, Ok(Some(Some(V::I32(1))))), "oracle: valueOf element-backed bit 0 set");
+        // full-width equality: wrap(int[]{257}) NOT equal to a view containing 1
+        let iarr = vm.heap.alloc(Obj::Array {
+            elem: "I".into(),
+            data: vec![V::I32(257)],
+        });
+        let ib = match call(&mut vm, "Ljava/nio/IntBuffer;", "wrap", "", &[V::Ref(iarr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("IntBuffer.wrap unresolved"),
+        };
+        let par = alloc_bb(&mut vm, 4);
+        let _ = call(&mut vm, bc, "putInt", "", &[par, V::I32(1)]);
+        let _ = call(&mut vm, bc, "flip", "", &[par]);
+        let iview = match call(&mut vm, bc, "asIntBuffer", "", &[par]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let eq = call(&mut vm, "Ljava/nio/IntBuffer;", "equals", "", &[ib, iview]);
+        assert!(matches!(eq, Ok(Some(Some(V::I32(0))))), "oracle: 257 != 1 across representations");
+        // but wrap(int[]{1}) IS equal to the same view
+        let iarr1 = vm.heap.alloc(Obj::Array {
+            elem: "I".into(),
+            data: vec![V::I32(1)],
+        });
+        let ib1 = match call(&mut vm, "Ljava/nio/IntBuffer;", "wrap", "", &[V::Ref(iarr1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let eq1 = call(&mut vm, "Ljava/nio/IntBuffer;", "equals", "", &[ib1, iview]);
+        assert!(matches!(eq1, Ok(Some(Some(V::I32(1))))), "oracle: equal content across representations");
     }
 }
 
