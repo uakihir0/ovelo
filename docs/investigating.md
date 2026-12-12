@@ -29133,3 +29133,7 @@ in PR).
 **Debug flags added**: OVELO_UIBORROWDBG (defer/replay trace),
 OVELO_HOSTRETRYDBG (host-retry drain), OVELO_TEXTSTACK (set_text_value
 stack capture), INFLDBG extended with caller stack.
+
+cont.5611 — wave356 batch (2026-12-12):
+- fossify Clock: live-ticking clock (15:00:42 -> 15:01:09 across probes, correct JST) + date correct; bottom tabs render but Stopwatch label text overlaps/clipped; Timer tab tap did not switch (tab input depth, lane-adjacent). Appbar missing title (empty green bar).
+- Duck.ai (DuckDuckGo): near-perfect visual fidelity — logo, input field, model selector (6 Luna), disabled Ask state, inline underlined privacy links, suggestion chips all correct. Input does NOT reach the field (tap+type produced nothing) — WebView content input forwarding (lane).
