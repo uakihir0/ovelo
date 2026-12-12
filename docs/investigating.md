@@ -25054,3 +25054,24 @@ from the historical best-rendered baseline.
   TextPaint (glyph measurement) or the width arithmetic that decides
   layout width. This is the cross-app AOSP-text-measurement lane.
 
+## cont.1695 — anki: makeNewLayout NEVER runs — the dex constructor-chain hole confirmed as root
+
+- METHDBG=makeNewLayout: ZERO hits across the whole anki run. In AOSP
+  the TextView constructor builds mLayout via setText→makeNewLayout;
+  ovelo's inflation mints the view without executing the full dex
+  constructor body (the same hole family as cont.1676's appcompat
+  srcCompat skip), so TextView's internal layout machinery is half-dead
+  and dex onMeasure falls back to degenerate height. Most apps never
+  notice because the HOST text extraction/render lanes draw text
+  independently — the hole only bites where dex-internal measurement
+  results are consumed (onMeasure height arithmetic here).
+- FIX SHAPE OPTIONS (next segment must decide): (a) execute the full
+  dex constructor chain at inflation — architecturally correct, large;
+  (b) pragmatic — for TextView-descendant dex views, prefer the host
+  measure lane (widget.rs already computes correct multiline height
+  from synced text/size) over the dex onMeasure result, or floor the
+  dex result by the host computation; (b) is compensating-heuristic
+  territory but bounded and verifiable against the 22-app sweep.
+  Decide with the damper-deletion philosophy in mind: (a) is the real
+  fix, (b) only if (a) proves multi-session.
+
