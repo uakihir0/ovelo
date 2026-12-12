@@ -935,3 +935,8 @@ bisected instead of rediscovered.
 | `eu.veldsoft.tuty.fruty.slot` | 2026-12-12 | `f93bdb7a6` | dense 25752 colors (assets/eu.veldsoft.tuty.fruty.slot-wave338-f93bdb7a6.png) |
 | `net.opendsp.x4x4` | 2026-12-12 | `f93bdb7a6` | dense 3465 colors (assets/net.opendsp.x4x4-wave338-f93bdb7a6.png) |
 | `org.billthefarmer.buses` | 2026-12-12 | `f93bdb7a6` | dense 2460 colors (assets/org.billthefarmer.buses-wave338-f93bdb7a6.png) |
+| `org.schabi.newpipe` | 2026-12-12 | `bbe8be283` | dense 18635 colors (assets/org.schabi.newpipe-wave339-bbe8be283.png) |
+| `org.malinux.lectureFrancais.actLecture` | 2026-12-12 | `bbe8be283` | dense 4888 colors (assets/org.malinux.lectureFrancais.actLecture-wave339-bbe8be283.png) |
+| `au.com.wallaceit.reddinator` | 2026-12-12 | `bbe8be283` | dense 2770 colors (assets/au.com.wallaceit.reddinator-wave339-bbe8be283.png) |
+| `au.com.wallaceit.reddinator` | 2026-12-12 | `bbe8be283` | REGRESSION SUSPECT: best 9254 -> 2770 (assets/au.com.wallaceit.reddinator-wave339-bbe8be283-regressed.png) |
+| `net.xtlive.EDL.Dashboard` | 2026-12-12 | `bbe8be283` | REGRESSION SUSPECT: best 1459 -> 265 (assets/net.xtlive.EDL.Dashboard-wave339-bbe8be283-regressed.png) |
