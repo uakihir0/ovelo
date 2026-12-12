@@ -29783,3 +29783,8 @@ lane drops its payload (inflation coverage defect).
 
 cont.5655 — awhip validated (2026-12-12):
 - tapview UNDERSTOOD dismisses the safety notice → main screen with decoded whip illustration. Overlay-dismiss chain works.
+
+cont.5656 — wave362 batch 3 (2026-12-12):
+- periodical: calendar math correct (Dec 2026 current month, proper day grid) but layout clips right columns (measure lane).
+- bote: FAB coordinate-tap missed (coordinate lottery, no text label for tapview) — unverified.
+- KanaQuiz regression check passed — quiz rendering intact across all merges.
