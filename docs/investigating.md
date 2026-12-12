@@ -26353,6 +26353,29 @@ needs guest-side support-lib control-flow archaeology; parked with full
 evidence. Factory machinery itself is verified working — dex
 AppCompatButtons ARE constructed wherever the delegate is consulted.
 
+
+## cont.1728b — damper experiment partial: unlock chain works dampen-off; entry-list mangling is suggestive but depth mismatch blocks the verdict
+
+- Probe with OVELO_MEAS_DAMPEN_OFF=1 + kpscript7: unlock chain COMPLETES —
+  test1234 unlocks nested1.kdbx (toolbar shows nested1.kdbx + edit affordance)
+  — so scripted TIL-chain reachability is restored infrastructure-wise.
+  BUT the capture caught the ENTRY LIST not the NestedEntry detail (the
+  clickview Sub/NestedEntry chain did not complete in the window — the
+  boot-marathon timing again), and the list rows render MANGLED — tiny
+  text fragments at row left edges (evidence:
+  docs/evidence/keepass-entrylist-dampen-off-cont1728.png). Compare
+  determinism-navfix-run1-kpnav1.png (older, damper-on): NestedEntry detail
+  fully rendered with Username/Password rows.
+- VERDICT STATUS: inconclusive-but-suggestive — the dampen-off list
+  mangling is consistent with the damper being load-bearing in the list
+  chain, but the depth mismatch (list vs detail) and marathon timing make
+  it non-decisive. NEXT exact step: rerun with the same script and capture
+  LATER (or extend trailing waitidle) so both dampen-on/off captures land
+  at NestedEntry-detail depth; if dampen-off detail mangles the TIL fields
+  while dampen-on renders them, the damper stays pending the real-chain
+  completion; if both render, delete damper + the damper-spec test in one
+  commit.
+
 cont.1495 — org.surrel.facebooknotifications RingtonePreference inflation
 is an APP-SIDE defect, not a runtime gap: androidx.preference.
 RingtonePreference is genuinely absent from the app's dex (verified in
@@ -26377,3 +26400,21 @@ shells. Solar Orrery IMPROVED without the hook (3487→3959 on first probe,
 3056 on cold-boot repeat), so the removal is a strict win. Reinstating
 requires reentrancy-safe construction: factory results must only be trusted
 when the returned object is a fully-constructed dex instance.
+
+
+## cont.1728c — damper experiment leans LOAD-BEARING: dampen-off entry list rows collapse and navigation cannot complete
+
+- Extended-script dampen-off probe (kpscript-long, extra NestedEntry
+  retries + trailing waits): capture STILL at the entry list — rows render
+  collapsed/mangled (tiny fragments only) and the NestedEntry navigation
+  never completes (evidence:
+  docs/evidence/keepass-entrylist-dampen-off-extended-cont1728.png).
+  CAUSALITY NOTE: clickview matches text in the view TREE regardless of
+  rendering, so the navigation failure is not proof of collapse by itself
+  — but the visual row collapse is direct evidence. Lean: the damper IS
+  load-bearing in the entry-list chain (rows collapse without it) —
+  deletion must wait for the real-chain fix (the measure oscillation root
+  cause), matching the methodology lesson: complete the real chain first.
+- The experiment infrastructure is now proven end-to-end though: scripted
+  unlock works (test1234), so once the real oscillation chain is fixed the
+  before/after verification is a two-probe exercise.
