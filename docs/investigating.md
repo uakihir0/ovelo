@@ -33602,3 +33602,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.swatian.oceannex.free: login renders but label/input text overlap defects.
 - com.swim.abrechnung: blank.
 - com.stoptheballs: duplicate probe of already-recorded landscape game (still rendering correctly).
+
+## cont.5924 — probe rebuilt (#966-967, 845 tests); tunerly partial; timerdroid headers
+
+- Probe binary rebuilt with lane merges #966-967 (catchable guest exceptions, surrogate-faithful extraction). 845 tests pass.
+- com.tunerly: instrument tuner renders (Guitar/Standard selectors, logo). tapview Play matches and causes a state change (back arrow appears in toolbar) but resulting content unclear — honest partial.
+- com.tomatodev.timerdroid: section headers render, content empty. com.tmendes.birthdaydroid: blank.
