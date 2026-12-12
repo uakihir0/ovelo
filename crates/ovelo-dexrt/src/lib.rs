@@ -1625,7 +1625,7 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
                             },
                             ev.data,
                         );
-                        if std::env::var_os("OVELO_SELDBG").is_some() {
+                        if dbg_flag("OVELO_SELDBG") {
                             eprintln!("[seldbg] matbase {base} attr={cur:#x} ref={:#x} -> {rc:?}", ev.data);
                         }
                         if let Some(c) = rc {
@@ -5257,7 +5257,7 @@ impl Vm {
             // continuous pulses starve real work in other apps. See
             // compat.md cont.90-91 for the full evidence chain.
             if due_frame_cbs.is_empty()
-                && std::env::var_os("OVELO_REARM").is_some()
+                && dbg_flag("OVELO_REARM")
             {
                 self.rearm_dead_frame_chain(now);
             }
@@ -5645,7 +5645,7 @@ impl Vm {
         notify: bool,
     ) {
         if parent != 0 && child != 0 {
-            if std::env::var("OVELO_VTDBG").is_ok() {
+            if dbg_flag("OVELO_VTDBG") {
                 eprintln!(
                     "[vtdbg] attach parent=h{}:{} child=h{}:{} notify={}",
                     parent,
@@ -5694,7 +5694,7 @@ impl Vm {
     /// removeView-vs-detachViewFromParent split).
     pub fn view_tree_detach(&mut self, parent: u32, child: u32, notify: bool) {
         if parent != 0 && child != 0 {
-            if std::env::var("OVELO_VTDBG").is_ok() {
+            if dbg_flag("OVELO_VTDBG") {
                 eprintln!(
                     "[vtdbg] detach parent=h{}:{} child=h{}:{} notify={}",
                     parent,
@@ -5718,8 +5718,8 @@ impl Vm {
     /// `layout()` call, so `getWidth()`/`getHeight()` would read 0
     /// (Korge's GL view NaN'd its ortho matrix exactly so).
     pub fn view_set_frame(&mut self, h: u32, l: i32, t: i32, r: i32, b: i32) {
-        if std::env::var_os("OVELO_MCDBG").is_some() {
-            if let Ok(target) = std::env::var("OVELO_FRAMETRACE") {
+        if dbg_flag("OVELO_MCDBG") {
+            if let Some(target) = dbg_value("OVELO_FRAMETRACE") {
                 if target.parse::<u32>().ok() == Some(h) {
                     eprintln!("[frametrace] h{h} set_frame {l},{t},{r},{b} w={}", r - l);
                 }
@@ -5964,12 +5964,12 @@ impl Vm {
                 }
             }
         }
-        if std::env::var_os("OVELO_DECORDBG").is_some() {
+        if dbg_flag("OVELO_DECORDBG") {
             eprintln!("[decordbg] sync w{w} h{h} views={views:?} cf_all={:?}", self.content_frames.iter().map(|(o,c)| (*o,*c)).collect::<Vec<_>>());
             // Deep tree dump on demand: the frozen-frame leaf (cont.846)
             // needs the real structure — which decor descendants are
             // host/dex, with what frames, and who is parented to whom.
-            if std::env::var_os("OVELO_DECORTREE").is_some() {
+            if dbg_flag("OVELO_DECORTREE") {
                 fn dump(vm: &crate::Vm, h: u32, depth: usize) {
                     if depth > 8 {
                         return;
@@ -6443,7 +6443,7 @@ impl Vm {
     /// broken ordering is repaired.
     pub fn backfill_activity_fragment_manager(&mut self, activity: u32) {
         let r = self.call_virtual(activity, "getSupportFragmentManager", &[]);
-        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+        if dbg_flag("OVELO_FRAGDBG") {
             eprintln!("[fragdbg] backfill top: getSupportFragmentManager -> {:?}", r.as_ref().map(|x| x.is_some()));
         }
         if let Ok(Some(V::Ref(m))) = r {
@@ -6755,7 +6755,7 @@ impl Vm {
             .unwrap_or_else(|| nslots.to_string());
         let key = (class_idx, name.to_string(), pat.clone());
         if let Some(hit) = self.named_chain_cache.borrow().get(&key) {
-            if std::env::var("OVELO_CHAINDBG").is_ok() && matches!(name, "hashCode" | "onViewAdded") {
+            if dbg_flag("OVELO_CHAINDBG") && matches!(name, "hashCode" | "onViewAdded") {
                 eprintln!("[chaindbg] HIT ci={class_idx:#x} name={name} pat={pat}");
             }
             return Ok(*hit);
@@ -6780,7 +6780,7 @@ impl Vm {
                     // browser boot); gate on the explicit opt-in flag and
                     // resolve the descriptor so real failures (a dex class
                     // missing its def) stay diagnosable.
-                    if std::env::var("OVELO_OPSDBG").is_ok() {
+                    if dbg_flag("OVELO_OPSDBG") {
                         let desc = self.type_desc_of(ci).unwrap_or_else(|_| "?".into());
                         eprintln!("[chainwalk-dead] ci={ci:#x} desc={desc} name={name}");
                     }
@@ -6808,10 +6808,10 @@ impl Vm {
         }
         if let Ok(mut cache_guard) = self.named_chain_cache.try_borrow_mut() {
             cache_guard.insert(key, out);
-        } else if std::env::var("OVELO_CHAINDBG").is_ok() {
+        } else if dbg_flag("OVELO_CHAINDBG") {
             eprintln!("[chaindbg] insert-skipped (reentrant) ci={class_idx:#x} name={name}");
         }
-        if std::env::var("OVELO_CHAINDBG").is_ok() && matches!(name, "hashCode" | "onViewAdded") {
+        if dbg_flag("OVELO_CHAINDBG") && matches!(name, "hashCode" | "onViewAdded") {
             eprintln!("[chaindbg] walk-ci={class_idx:#x} name={name} pat={pat} out={out:?}");
         }
         Ok(out)
@@ -9069,7 +9069,7 @@ impl Vm {
             // exact-class arm above never fires — match every kotlinx
             // dispatcher dispatch and steer by the receiver's class.
             (c, "dispatch" | "dispatchYield")
-                if std::env::var_os("OVELO_HOSTIO").is_some()
+                if dbg_flag("OVELO_HOSTIO")
                     && c.starts_with("Lkotlinx/coroutines/")
                     && !c.contains("MainCoroutine")
                     && matches!(args.first(), Some(V::Ref(h)) if *h != 0
@@ -9090,7 +9090,7 @@ impl Vm {
             }
             ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatch")
             | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield")
-                if std::env::var_os("OVELO_HOSTIO").is_some() =>
+                if dbg_flag("OVELO_HOSTIO") =>
             {
                 if let Some(&V::Ref(r)) = args.get(2) {
                     if r != 0 {
@@ -9448,7 +9448,7 @@ impl Vm {
             }
             r if r.starts_with('L') => {
                 let desc = r.to_string();
-                if std::env::var_os("OVELO_HOSTWATCH").is_some()
+                if dbg_flag("OVELO_HOSTWATCH")
                     && (desc == "Lcom/sun/jna/ToNativeConverter;"
                         || desc == "Lcom/sun/jna/TypeMapper;"
                         || desc == "Lcom/sun/jna/FromNativeConverter;")
@@ -9469,7 +9469,7 @@ impl Vm {
                     };
                     eprintln!("[hostwatch] converter-stub from {class}.{name} receiver={recv}");
                 }
-                if std::env::var_os("OVELO_HOSTWATCH").is_some() && desc == "Ljava/lang/Class;" {
+                if dbg_flag("OVELO_HOSTWATCH") && desc == "Ljava/lang/Class;" {
                     let recv = match args.first() {
                         Some(V::Ref(h)) if *h != 0 => jdk::class_of(self, V::Ref(*h)),
                         other => format!("{other:?}"),
@@ -10293,7 +10293,7 @@ impl Vm {
         // completely invisible to it; zero-count evidence was meaningless
         // for exactly the snapshot bookkeeping chain under investigation.
         if matches!(kind, InvokeKind::Static | InvokeKind::Direct) {
-            if let Ok(filter) = std::env::var("OVELO_METHDBG") {
+            if let Some(filter) = dbg_value("OVELO_METHDBG") {
                 if !filter.is_empty() {
                     if let Ok(ms) = self.method_sig(midx) {
                         let matches_filter = filter.split(',').any(|t| {
@@ -12716,7 +12716,7 @@ impl Vm {
                 // `Aot` so each method is attempted at most once.
                 if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
                     let eligible = self.sig_int_typed(loc.midx);
-                    if eligible && std::env::var_os("OVELO_AOTDBG").is_some() {
+                    if eligible && dbg_flag("OVELO_AOTDBG") {
                         eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
                     }
                     if eligible {
@@ -12738,7 +12738,7 @@ impl Vm {
                 // counts per dispatch, printed periodically when
                 // OVELO_AOTDBG — the baseline the coverage-expansion
                 // units are measured against.
-                if std::env::var_os("OVELO_AOTDBG").is_some() {
+                if dbg_flag("OVELO_AOTDBG") {
                     static AHIT: std::sync::atomic::AtomicU64 =
                         std::sync::atomic::AtomicU64::new(0);
                     let n = AHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -12750,7 +12750,7 @@ impl Vm {
                     .run_native(f, loc.midx, loc.em.code_off, args)
                     .map(void_resolved);
             }
-            if std::env::var_os("OVELO_AOTDBG").is_some() {
+            if dbg_flag("OVELO_AOTDBG") {
                 static AMIS: std::sync::atomic::AtomicU64 =
                     std::sync::atomic::AtomicU64::new(0);
                 let n = AMIS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -12786,7 +12786,7 @@ impl Vm {
         // prints the decoded TextFieldValue the read RESOLVED to — the
         // read-side counterpart of the cont.755 write decode, settling
         // whether the collapse recomposition's read falls through.
-        if std::env::var("OVELO_METHDBG").is_ok_and(|f| f.split(',').any(|t| t == "getValue")) {
+        if dbg_value("OVELO_METHDBG").is_some_and(|f| f.split(',').any(|t| t == "getValue")) {
             if let Ok(ms) = self.method_sig(loc.midx) {
                 if ms.1 == "getValue" {
                     if let Ok(Some(V::Ref(h))) = invoke_out.as_ref().copied() {
@@ -13987,7 +13987,7 @@ impl Vm {
         // nest far deeper than 1024 frames legitimately, and capping
         // there threw StackOverflowError in a hot recompose loop.
         if self.depth >= 16384 {
-            if std::env::var_os("OVELO_SOFDBG").is_some() {
+            if dbg_flag("OVELO_SOFDBG") {
                 let mut chain = String::new();
                 for m in self.stack.iter().rev().take(40) {
                     chain.push_str(&format!("{}<-", self.describe_method(*m)));
@@ -15426,7 +15426,7 @@ impl Vm {
                     let want = self
                         .type_desc_of(gi(ins.idx.unwrap_or(0)))
                         .unwrap_or_else(|_| "?".to_string());
-                    if std::env::var_os("OVELO_CASTDBG").is_some() {
+                    if dbg_flag("OVELO_CASTDBG") {
                         eprintln!("[castdbg] FAIL h{h} have={have} want={want}");
                     }
                     return Err(self.throw_builtin(
@@ -15443,7 +15443,7 @@ impl Vm {
                     V::Ref(h) => h != 0 && self.is_instance(h, gi(ins.idx.unwrap_or(0))),
                     v => self.scalar_is_instance(v, gi(ins.idx.unwrap_or(0))),
                 };
-                if std::env::var_os("OVELO_IODBG").is_some() {
+                if dbg_flag("OVELO_IODBG") {
                     if let V::Ref(h) = r(1)? {
                         if h != 0 {
                             let want = self
@@ -15902,7 +15902,7 @@ impl Vm {
                         )));
                     }
                 };
-                if std::env::var_os("OVELO_TMDBG").is_some() {
+                if dbg_flag("OVELO_TMDBG") {
                     let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));
                     if fname.contains("typeMapper") {
                         eprintln!("[tmdbg] iget {fname} h{h} stored={stored:?} in {}",
@@ -15980,7 +15980,7 @@ impl Vm {
                         self.describe_method(fr.loc.midx)
                     );
                 }
-                if std::env::var_os("OVELO_TMDBG").is_some() {
+                if dbg_flag("OVELO_TMDBG") {
                     let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));
                     if fname.contains("typeMapper") {
                         eprintln!("[tmdbg] iput {fname} h{h} val={:?} in {}",
@@ -16044,8 +16044,8 @@ impl Vm {
                 {
                     eprintln!("[ffdbg] sget {} = {:?}", self.dbg_field_name(f), stored);
                 }
-                if let Some(flt) = std::env::var("OVELO_FFDBG_FILTER").ok().filter(|v| !v.is_empty()) {
-                    if self.dbg_field_name(f).contains(&flt) {
+                if let Some(flt) = dbg_value("OVELO_FFDBG_FILTER").filter(|v| !v.is_empty()) {
+                    if self.dbg_field_name(f).contains(flt.as_ref()) {
                         eprintln!(
                             "[ffdbg] sget {} = {:?} in {}",
                             self.dbg_field_name(f),
@@ -16133,8 +16133,8 @@ impl Vm {
                         self.describe_method(fr.loc.midx)
                     );
                 }
-                if let Some(flt) = std::env::var("OVELO_FFDBG_FILTER").ok().filter(|v| !v.is_empty()) {
-                    if self.describe_field(gi(fl)).contains(&flt) {
+                if let Some(flt) = dbg_value("OVELO_FFDBG_FILTER").filter(|v| !v.is_empty()) {
+                    if self.describe_field(gi(fl)).contains(flt.as_ref()) {
                         eprintln!(
                             "[ffdbg] sput {} <- {:?} in {}",
                             self.describe_field(gi(fl)),

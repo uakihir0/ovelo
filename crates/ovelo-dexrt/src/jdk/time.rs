@@ -23,7 +23,7 @@ pub(crate) fn call(
             timezone_call(vm, name, args)
         } else if class.starts_with("Ljava/time/") {
             let r = jtime_call(vm, class, name, args)?;
-            if r.is_none() && std::env::var("OVELO_TIMEDBG").is_ok() {
+            if r.is_none() && crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] UNHANDLED {class}#{name}");
             }
             r
@@ -966,7 +966,7 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 Some(Some(zh))
             }
             "now" => {
-                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                if crate::dbg_flag("OVELO_TIMEDBG") {
                     eprintln!("[time] ZonedDateTime.now");
                 }
                 let n = now_ms();
@@ -1083,7 +1083,7 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 },
                 _ => host_tz_offset_ms(ms),
             };
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] ZonedDateTime.toInstant ms={ms} off={off}");
             }
             Some(Some(host(
@@ -1098,7 +1098,7 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             HostState::StrBuf("UTC".into()),
         ))),
         "getYear" => {
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] getYear ms={ms} -> {y}");
             }
             Some(Some(V::I32(y as i32)))
@@ -1233,7 +1233,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 let nanos = args.get(1).copied().map(i64v).unwrap_or(0);
                 i64v(args[0]) * 1000 + nanos.div_euclid(1_000_000)
             };
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] Instant.{name} -> ms={ms}");
             }
             Some(Some(host(vm, class, HostState::Millis(ms))))
@@ -1966,7 +1966,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 )))
             }
             "of" => {
-                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                if crate::dbg_flag("OVELO_TIMEDBG") {
                     eprintln!(
                         "[time] LocalDate.of y={} m={:?} d={}",
                         i64v(args.first().copied().unwrap_or(V::I32(1970))),
@@ -1991,7 +1991,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 )))
             }
             "ofEpochDay" => {
-                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                if crate::dbg_flag("OVELO_TIMEDBG") {
                     eprintln!(
                         "[time] LocalDate.ofEpochDay {}",
                         i64v(args.first().copied().unwrap_or(V::I64(0)))
@@ -2026,7 +2026,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     let (y, mo, d, ..) = ms_fields(ms);
     Ok(match name {
         "getYear" => {
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] getYear ms={ms} -> {y}");
             }
             Some(Some(V::I32(y as i32)))
@@ -2110,7 +2110,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(day_of_week_obj(vm, dow)))
         }
         "toEpochDay" => {
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] LocalDate.toEpochDay ms={ms} days={}", ldate_days(ms));
             }
             Some(Some(V::I64(ldate_days(ms))))
@@ -2184,7 +2184,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             HostState::Millis(ms),
         ))),
         "atStartOfDay" => {
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] atStartOfDay in={ms} zoned={}", args.len() > 1);
             }
             let zoned = args.len() > 1;
@@ -2301,7 +2301,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             "ofInstant" => {
                 // ofInstant(Instant, ZoneId) — apply the zone offset like
                 // LocalDate.ofInstant so both agree near midnight.
-                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                if crate::dbg_flag("OVELO_TIMEDBG") {
                     let desc = match args.first() {
                         Some(V::Ref(h)) => match vm.heap.get(*h) {
                             Some(Obj::Host { desc, state, .. }) => {
@@ -2391,7 +2391,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         // tasks.org's midnight() land before the present and looped
         // its WorkManager backup reschedule chain.
         let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
-        if std::env::var("OVELO_TIMEDBG").is_ok() {
+        if crate::dbg_flag("OVELO_TIMEDBG") {
             eprintln!("[time] atZone in={ms} off={off} out={ms}");
         }
         let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(ms));
@@ -2409,7 +2409,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             .get(1)
             .map(|v| zone_off_ms(vm, *v))
             .unwrap_or_else(|| host_tz_offset_ms(ms));
-        if std::env::var("OVELO_TIMEDBG").is_ok() {
+        if crate::dbg_flag("OVELO_TIMEDBG") {
             eprintln!("[time] LDT.toInstant ms={ms} off={off} nargs={}", args.len());
         }
         return Ok(Some(Some(host(
@@ -2449,7 +2449,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             )))
         }
         "getYear" => {
-            if std::env::var("OVELO_TIMEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] getYear ms={ms} -> {y}");
             }
             Some(Some(V::I32(y as i32)))

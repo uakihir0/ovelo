@@ -588,7 +588,7 @@ fn icon_cache_write(key: &str, w: u32, h: u32, rgba: &[u8]) {
 }
 
 pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
-    let idbg = std::env::var_os("OVELO_ICONDBG").is_some();
+    let idbg = crate::dbg_flag("OVELO_ICONDBG");
     // AOSP ApplicationInfo.loadIcon is specified NON-NULL for any
     // installed package — unresolvable or iconless apps fall back to
     // the system default activity icon. Apps hold exactly that
@@ -891,7 +891,7 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
                     HostState::Empty,
                 )
             } else if is_vector {
-                if std::env::var("OVELO_VECFORCEHOST").is_ok() {
+                if crate::dbg_flag("OVELO_VECFORCEHOST") {
                     host(
                         vm,
                         "Landroid/graphics/drawable/VectorDrawable;",
