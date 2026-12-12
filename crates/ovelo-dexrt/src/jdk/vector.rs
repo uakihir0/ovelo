@@ -2414,56 +2414,60 @@ fn parse_path(d: &str) -> Vec<Sub> {
         }
         end
     }
-    fn compact_arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
-        let mut pos = start;
+    fn arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
+        // Flag styles are ambiguous locally and need not be uniform
+        // across implicit repetitions, so classify each group with the
+        // whole remainder in mind: compact fixed-width flags win when
+        // the rest of the segment still parses, numeric float flags are
+        // the fallback. Memoized by position so adversarial digit runs
+        // stay linear in the segment length.
+        fn parseable(b: &[u8], pos: usize, end: usize, memo: &mut [u8]) -> bool {
+            let mut p = pos;
+            skip(b, &mut p);
+            if p >= end {
+                return true;
+            }
+            if memo[p] != 0 {
+                return memo[p] == 1;
+            }
+            let mut ok = false;
+            for compact in [true, false] {
+                if let Some(a) = arc_args(b, p, compact) {
+                    if parseable(b, a.end, end, memo) {
+                        ok = true;
+                        break;
+                    }
+                }
+            }
+            memo[p] = if ok { 1 } else { 2 };
+            ok
+        }
+        let mut memo = vec![0u8; end + 1];
+        if !parseable(b, start, end, &mut memo) {
+            return None;
+        }
         let mut out = Vec::new();
+        let mut pos = start;
         loop {
-            let mut next = pos;
-            skip(b, &mut next);
-            if next >= end {
-                pos = next;
+            let mut p = pos;
+            skip(b, &mut p);
+            if p >= end {
                 break;
             }
-            let a = arc_args(b, next, true)?;
+            let mut chosen = None;
+            for compact in [true, false] {
+                if let Some(a) = arc_args(b, p, compact) {
+                    if parseable(b, a.end, end, &mut memo) {
+                        chosen = Some(a);
+                        break;
+                    }
+                }
+            }
+            let a = chosen?;
             pos = a.end;
             out.push(a);
         }
-        let mut tail = pos;
-        skip(b, &mut tail);
-        (!out.is_empty() && tail == end).then_some(out)
-    }
-    fn numeric_arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
-        let mut vals = Vec::new();
-        let mut pos = start;
-        while pos < end {
-            let Some((v, next)) = num_at(b, pos) else {
-                break;
-            };
-            if next > end {
-                return None;
-            }
-            vals.push(v);
-            pos = next;
-        }
-        let mut tail = pos;
-        skip(b, &mut tail);
-        if vals.is_empty() || vals.len() % 7 != 0 || tail != end {
-            return None;
-        }
-        let out = vals
-            .chunks_exact(7)
-            .map(|c| ArcArgs {
-                rx: c[0],
-                ry: c[1],
-                rot: c[2],
-                large_arc: c[3] != 0.0,
-                sweep: c[4] != 0.0,
-                x: c[5],
-                y: c[6],
-                end,
-            })
-            .collect();
-        Some(out)
+        (!out.is_empty()).then_some(out)
     }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
         if !cur.is_empty() {
@@ -2622,15 +2626,13 @@ fn parse_path(d: &str) -> Vec<Sub> {
             }
             b'A' => {
                 // Arc flags cannot be classified locally: `0.5` may be a
-                // numeric sweep flag or the compact flag 0 followed by x=.5.
+                // numeric sweep flag or the compact flag 0 followed by x=.5,
+                // and implicit repetitions may even mix the two styles.
                 // Only the complete operand segment up to the next command
-                // disambiguates those readings. Compact SVG flags win when
-                // they consume the whole segment; Android's float operands
-                // are the fallback.
+                // disambiguates those readings, so each group is classified
+                // with backtracking over the remainder.
                 let end = command_end(b, i);
-                let Some(args) = compact_arc_sequence(b, i, end)
-                    .or_else(|| numeric_arc_sequence(b, i, end))
-                else {
+                let Some(args) = arc_sequence(b, i, end) else {
                     return out_done(out, cur, false);
                 };
                 i = end;
@@ -2916,6 +2918,23 @@ mod intrinsic_tests {
             "decimal-flag arc must reach endpoint (18,2): {:?}",
             subs[0].pts
         );
+    }
+
+    #[test]
+    fn mixed_arc_flag_styles_parse_group_by_group() {
+        // Implicit repetition does not force a uniform flag style: the
+        // first group compacts its flags (`0118` = 0,1 then x=18) while
+        // the second writes them as decimal numbers. Each group must be
+        // classified with the whole remainder in mind.
+        let subs = super::parse_path("M2,2 A10,10 0 0118,2 10,10 0 0.0 1.0 20,5 L22,6 Z");
+        assert_eq!(subs.len(), 1, "mixed-style arcs must keep their subpath");
+        for (ex, ey) in [(18.0, 2.0), (20.0, 5.0), (22.0, 6.0)] {
+            let hit = subs[0]
+                .pts
+                .iter()
+                .any(|(x, y)| (*x - ex).abs() < 0.01 && (*y - ey).abs() < 0.01);
+            assert!(hit, "missing point ({ex},{ey}): {:?}", subs[0].pts);
+        }
     }
 
     #[test]
