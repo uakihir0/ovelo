@@ -7,6 +7,13 @@ use crate::value::{HostState, Obj, V};
 const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
 /// AQS synchronization state cell (AbstractQueuedSynchronizer.state).
 const P_AQS_STATE: u32 = u32::MAX - 1205;
+// ReentrantLock ownership slots — owner thread handle (0 = free) and
+// reentrant hold count. The 513-515 range sits in the crate-wide free
+// gap 504..600 (510-512 are Period's); 5132+ is io.rs's, distinct.
+const P_LOCK_OWNER: u32 = u32::MAX - 513;
+const P_LOCK_HOLDS: u32 = u32::MAX - 514;
+const P_COND_LOCK: u32 = u32::MAX - 515;
+const P_COND_SIGNALED: u32 = u32::MAX - 516;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
 const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
 const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
@@ -2113,6 +2120,7 @@ pub(crate) fn call(
                 | "readLockCount"
                 | "getWriteHoldCount"
                 | "getReadHoldCount"
+                | "getHoldCount"
                 | "isWriteLocked"
                 | "isWriteLockedByCurrentThread"
                 | "signal"
@@ -2120,30 +2128,171 @@ pub(crate) fn call(
                 | "await"
                 | "awaitNanos"
                 | "awaitUntil" => {
-                    if matches!(
-                        name,
-                        "tryLock" | "isWriteLocked" | "isWriteLockedByCurrentThread" | "await" | "isHeldByCurrentThread" | "isLocked"
-                    ) {
-                        Some(Some(V::I32(1)))
-                    } else if matches!(name, "isFair") {
-                        Some(Some(V::I32(0)))
-                    } else if matches!(name, "newCondition") {
-                        Some(Some(host(
-                            vm,
-                            "Ljava/util/concurrent/locks/Condition;",
-                            HostState::Empty,
-                        )))
-                    } else if matches!(name, "readLock" | "writeLock") {
-                        // ReentrantReadWriteLock.readLock()/writeLock() return
-                        // the Lock views — a no-op Lock host object keeps
-                        // `lock.lock(); …; lock.unlock()` chains flowing.
-                        Some(Some(host(
-                            vm,
-                            "Ljava/util/concurrent/locks/Lock;",
-                            HostState::Empty,
-                        )))
-                    } else {
-                        Some(None)
+                    // Real reentrant mutual exclusion — the constant-answer
+                    // stub made `lock(); …; unlock()` chains completely
+                    // inert: no ownership, no exclusion, races in guest
+                    // critical sections. Owner + hold count live in
+                    // pseudo slots; contention parks on the nested-runnable
+                    // pump like CountDownLatch/Semaphore.
+                    let this = match args.first().copied() {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    // shifted by one — thread handle 0 (the main thread
+                    // in minimal test vms) must not collide with the
+                    // free sentinel.
+                    let cur_tid = vm.cur_thread as i64 + 1;
+                    let owner = pseudo_get(vm, this, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                    let holds = pseudo_get(vm, this, P_LOCK_HOLDS).map(i32v).unwrap_or(0);
+                    match name {
+                        "lock" | "lockInterruptibly" => {
+                            if owner == 0 {
+                                pseudo_set(vm, this, P_LOCK_OWNER, V::I64(cur_tid));
+                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
+                            } else if owner == cur_tid {
+                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds + 1));
+                            } else {
+                                // contended — pump until the owner releases
+                                let mut idle = 0u32;
+                                loop {
+                                    let o = pseudo_get(vm, this, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                    if o == 0 {
+                                        pseudo_set(vm, this, P_LOCK_OWNER, V::I64(cur_tid));
+                                        pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
+                                        break;
+                                    }
+                                    let ran = vm.drain_nested_runnables(16);
+                                    if ran == 0 {
+                                        idle += 1;
+                                        if idle > 10_000 {
+                                            // deadlock avoidance — barging is
+                                            // wrong but non-crashing; better
+                                            // than hanging the VM forever.
+                                            break;
+                                        }
+                                        std::thread::sleep(std::time::Duration::from_millis(1));
+                                    } else {
+                                        idle = 0;
+                                    }
+                                }
+                            }
+                            Some(None)
+                        }
+                        "tryLock" => {
+                            if owner == 0 {
+                                pseudo_set(vm, this, P_LOCK_OWNER, V::I64(cur_tid));
+                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
+                                Some(Some(V::I32(1)))
+                            } else if owner == cur_tid {
+                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds + 1));
+                                Some(Some(V::I32(1)))
+                            } else {
+                                Some(Some(V::I32(0)))
+                            }
+                        }
+                        "unlock" => {
+                            // oracle: unlocking a lock not held by the
+                            // current thread throws IllegalMonitorState.
+                            if owner != cur_tid {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalMonitorStateException;",
+                                    "unlock without ownership",
+                                ));
+                            }
+                            if holds <= 1 {
+                                pseudo_set(vm, this, P_LOCK_OWNER, V::I64(0));
+                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(0));
+                            } else {
+                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds - 1));
+                            }
+                            Some(None)
+                        }
+                        "isHeldByCurrentThread" => {
+                            Some(Some(V::I32((owner == cur_tid && owner != 0) as i32)))
+                        }
+                        "isLocked" | "isWriteLocked" => Some(Some(V::I32((owner != 0) as i32))),
+                        "isWriteLockedByCurrentThread" => {
+                            Some(Some(V::I32((owner == cur_tid && owner != 0) as i32)))
+                        }
+                        "getWriteHoldCount" | "getHoldCount" => {
+                            Some(Some(V::I32(if owner == cur_tid { holds } else { 0 })))
+                        }
+                        "isFair" => Some(Some(V::I32(0))),
+                        "newCondition" => {
+                            // condition bound back to its lock — await
+                            // releases and reacquires the lock's holds.
+                            let c = host(
+                                vm,
+                                "Ljava/util/concurrent/locks/Condition;",
+                                HostState::Empty,
+                            );
+                            if let V::Ref(ch) = c {
+                                pseudo_set(vm, ch, P_COND_LOCK, V::Ref(this));
+                            }
+                            Some(Some(c))
+                        }
+                        "signal" | "signalAll" => {
+                            pseudo_set(vm, this, P_COND_SIGNALED, V::I32(1));
+                            Some(None)
+                        }
+                        "await" | "awaitNanos" | "awaitUntil" => {
+                            // release the lock fully, pump until signaled,
+                            // then reacquire with the original hold count.
+                            let lockh = match pseudo_get(vm, this, P_COND_LOCK) {
+                                Some(V::Ref(l)) => l,
+                                _ => this,
+                            };
+                            let saved = pseudo_get(vm, lockh, P_LOCK_HOLDS).map(i32v).unwrap_or(1);
+                            pseudo_set(vm, lockh, P_LOCK_OWNER, V::I64(0));
+                            pseudo_set(vm, lockh, P_LOCK_HOLDS, V::I32(0));
+                            let deadline = now_ms() + 5_000;
+                            loop {
+                                let sig = pseudo_get(vm, this, P_COND_SIGNALED).map(i32v).unwrap_or(0);
+                                if sig != 0 {
+                                    pseudo_set(vm, this, P_COND_SIGNALED, V::I32(0));
+                                    break;
+                                }
+                                if now_ms() >= deadline {
+                                    break; // timeout/spurious wakeup — both legal
+                                }
+                                let ran = vm.drain_nested_runnables(16);
+                                if ran == 0 {
+                                    std::thread::sleep(std::time::Duration::from_millis(1));
+                                }
+                            }
+                            // reacquire — wait out any current owner
+                            loop {
+                                let o = pseudo_get(vm, lockh, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                if o == 0 || o == cur_tid {
+                                    pseudo_set(vm, lockh, P_LOCK_OWNER, V::I64(cur_tid));
+                                    pseudo_set(vm, lockh, P_LOCK_HOLDS, V::I32(saved));
+                                    break;
+                                }
+                                let ran = vm.drain_nested_runnables(16);
+                                if ran == 0 {
+                                    std::thread::sleep(std::time::Duration::from_millis(1));
+                                }
+                            }
+                            // await() void vs await(time,unit) boolean —
+                            // arity distinguishes the overloads.
+                            if args.len() > 1 {
+                                Some(Some(V::I32(1)))
+                            } else {
+                                Some(None)
+                            }
+                        }
+                        "readLock" | "writeLock" => {
+                            // ReentrantReadWriteLock views — sharing the
+                            // owner's pseudo slots would need a distinct
+                            // design; the views carry no state of their own
+                            // here, which keeps simple chains flowing.
+                            Some(Some(host(
+                                vm,
+                                "Ljava/util/concurrent/locks/Lock;",
+                                HostState::Empty,
+                            )))
+                        }
+                        _ => Some(None),
                     }
                 }
                 _ => None,
@@ -2439,6 +2588,41 @@ mod currency_tests {
             .flatten()
             .flatten()
             .expect("getInstance")
+    }
+
+    // oracle: real mutual exclusion — ownership tracking, reentrant
+    // holds, tryLock honesty, unlock-without-ownership throws
+    // IllegalMonitorStateException.
+    #[test]
+    fn reentrantlock_oracle_semantics() {
+        let mut vm = test_vm();
+        let lc = "Ljava/util/concurrent/locks/ReentrantLock;";
+        let lock = crate::jdk::host(&mut vm, lc, HostState::Empty);
+        // initially unlocked
+        let r = crate::jdk::call(&mut vm, lc, "isLocked", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "starts unlocked");
+        // lock acquires
+        let _ = crate::jdk::call(&mut vm, lc, "lock", "()V", &[lock]);
+        let r = crate::jdk::call(&mut vm, lc, "isLocked", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "locked after lock()");
+        let r = crate::jdk::call(&mut vm, lc, "isHeldByCurrentThread", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "held by locker");
+        // reentrant: tryLock by owner succeeds and increments
+        let r = crate::jdk::call(&mut vm, lc, "tryLock", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "reentrant tryLock succeeds");
+        let r = crate::jdk::call(&mut vm, lc, "getHoldCount", "()I", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(2))))), "hold count 2 after reentrant acquire");
+        // one unlock stays locked (hold 1 remains)
+        let _ = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
+        let r = crate::jdk::call(&mut vm, lc, "isLocked", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "still locked with one hold");
+        // final unlock frees
+        let _ = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
+        let r = crate::jdk::call(&mut vm, lc, "isLocked", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "free after final unlock");
+        // oracle: unlock without ownership throws IllegalMonitorState
+        let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
+        assert!(r.is_err(), "unlock of free lock throws");
     }
 
     #[test]
