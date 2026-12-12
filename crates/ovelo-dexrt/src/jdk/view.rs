@@ -18436,6 +18436,9 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
         Some(V::Ref(h)) if h != 0 => Some(h),
         _ => None,
     };
+    if crate::dbg_flag("OVELO_TVLDBG") && text.chars().count() > 40 {
+        eprintln!("[tvldbg] h{this} outer={outer} pad_l={pad_l} pad_r={pad_r} width={width} t={:?}", text.chars().take(40).collect::<String>());
+    }
     let layout = text::sync_static_layout(vm, existing, &text, width, size);
     pseudo_set(vm, this, P_TEXT_LAYOUT, layout);
     layout

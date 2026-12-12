@@ -31496,3 +31496,45 @@ possible bitmap transparency-handling artifact, unverified. Both are
 small cosmetic lanes. The fastscroll-thumb oversize in fossify and the
 MeasuredText input-timing big-infra items remain the significant open
 lanes. Husk-CSL lanes closed as correct-by-design (cont.5788).
+
+## cont.5790 text-wrap truncation lane (aegis intro) — probe state
+
+DEFECT (high-confidence visual): aegis IntroActivity body text
+("Want to import from a different 2FA app? Complete the setup first…")
+wraps at a width clearly WIDER than the 360-logical window — the first
+line carries ~66 chars and cuts mid-word at the window edge; correct
+wrap would break near "setup". The wrap machinery itself works (the
+text does break onto a second line) — the width feeding it is wrong.
+
+LANE MAP: TextView.getLayout → view_text_layout (view.rs:18405) derives
+layout width as `P_MEAS_W - padding`; sync_static_layout carries it to
+layout_lines which word-wraps at that width. Suspect chain: either
+P_MEAS_W itself is over-wide (measure lane: wrap_content TextView with
+long text measured unconstrained at full single-line width — the
+classic wrap_content+AT_MOST mishandling), or the padding subtraction
+is wrong. NEW PROBE in tree: OVELO_TVLDBG prints
+(measured outer, padding, width, text) at view_text_layout for
+len>40 texts. FIRST RESULT: zero hits in aegis boot — the intro text
+either never reaches view_text_layout (P_MEAS_W unset → getLayout
+returns null and the text renders through the fallback draw lane with
+no constraint) or aegis uses a different render path entirely.
+NEXT: check whether aegis IntroActivity text views ever get measured
+(MEASDBG filter), and whether the visible text renders via the
+compose/canvas lane rather than the TextView layout lane.
+
+## cont.5791 text-wrap lane — measure specs are CORRECT; defect is downstream
+
+MEASDBG on aegis: intro TextViews receive sane constraints —
+width spec AT_MOST 296 (0x80000128), later EXACTLY 296/266 — the
+measure lane constrains them within the window correctly. Yet the
+visible wrap happens far wider than 296. Combined with the TVLDBG
+zero-hit result (cont.5790), the strongest hypothesis: the visible
+intro text does NOT render through the TextView-layout lane at all —
+it draws through the fallback canvas text lane (which wraps by the
+view frame or not at all), or dex-side measurement never consults the
+host layout so P_TEXT_LAYOUT is never minted. NEXT PROBE: trace the
+draw lane for the intro text — does DrawText/drawTextRun for these
+strings carry a layout width, and does the canvas wrap implementation
+read it. Also candidate: dex TextView.onMeasure never runs (host
+measure shortcut) so the dex never calls getLayout — check whether
+host TextView measure sets P_MEAS_W without invoking dex onMeasure.
