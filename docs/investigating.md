@@ -27358,3 +27358,24 @@ line, highest priority for the next non-lane work cycle.
   the resolution result of attrs in the 0x7f04xxxx app range (or key on
   0x7f04011a), run the clickview-nested1 unlock chain, read the hop log.
 - Suite 695+37 green; all pushed through cont.1754.
+
+## cont.1756 — color chain resolved to ONE hop: white comes from color 0x7f06010b resolution (2026-12-12)
+
+- Runtime chain probe (themedbg print landed in theme_color_apk, keyed on
+  the attr): `0x7f04011a dt=0x1 data=0x7f06010b theme=0x7f120146` — the
+  attr resolves in ONE TYPE_REFERENCE hop to color resource 0x7f06010b.
+  The white is whatever resolve_ref_color/drawable_flat_color yields for
+  that target — the chase machinery is NOT the hole.
+- Python arsc decoder proved UNRELIABLE for the target's identity (type
+  chunks repeat per config; first-chunk-only reads misname entries —
+  decoded 'notification_template_big_media' which is obviously wrong for
+  a keepass color). Do not trust it; the rust res.rs lane is the correct
+  reader. NEXT EXACT STEP: offline-rust probe (probe_anki_theme_layers
+  pattern) printing res.entry_value(0x7f06010b) — dtype+data — plus what
+  resolve_ref_color yields. If the target is a colorstatelist XML, check
+  drawable_flat_color's state-selection against on-device expectations;
+  if it's a literal white, the defect is surface-side (inversion
+  hypothesis at cont.1754) not text-side.
+- The debug print in theme_color_apk is gated on OVELO_TCOLORDBG +
+  attr==0x7f04011a — harmless to keep, but the attr key is keepass-specific;
+  generalize or drop when the lane closes. Suite 695+37 green.
