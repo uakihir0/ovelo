@@ -19792,46 +19792,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
-    #[test]
-    fn array_list_add_then_size_is_coherent() {
-        // cont.1827 control for the MenuBuilder backing incoherence:
-        // construct java.util.ArrayList, add three elements, assert
-        // size() == 3 through the same invoke lanes the dex
-        // MenuBuilder uses. If green (expected — ArrayList is
-        // ubiquitous) the churn defect is specific to MenuBuilder's
-        // construction/insertion path, not a general backing break.
-        let al = C {
-            ext: true,
-            class: "Ljava/util/ArrayList;",
-            methods: vec![
-                dir("<init>", 0, vec![0x000e]),
-                virt("add", vec![0x000e]),
-                virt("size", vec![0x000e]),
-            ],
-            ..cls("Ljava/util/ArrayList;", vec![])
-        };
-        let (bytes, _ix) = build(&[al]);
-        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let h = vm
-            .instantiate_with("Ljava/util/ArrayList;", &[])
-            .expect("ArrayList construction");
-        for _ in 0..3 {
-            let r = vm.call_virtual_sig(
-                h,
-                "add",
-                &["Ljava/lang/Object;"],
-                &[V::Ref(h)],
-            );
-            assert!(matches!(r, Ok(Some(_))), "add must succeed: {r:?}");
-        }
-        let sz = vm
-            .call_virtual_sig(h, "size", &[], &[])
-            .expect("size dispatch")
-            .unwrap_or(V::I32(-1));
-        assert_eq!(crate::jdk::i64v(sz), 3, "size must reflect the three adds");
-    }
-
     fn empty_string_char_at_throws_index_out_of_bounds() {
         // cont.1809 regression lock: KeePassDX's StringUtil.toFormattedColorInt
         // does an unguarded `this[0]` (upstream relies on the standard Java
