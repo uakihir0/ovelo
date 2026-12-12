@@ -24987,3 +24987,20 @@ confirmed and the fix is the materialization coverage.
   fragment's view creation aborts it could cost real UI — worth a
   separate probe lane later.
 
+## cont.1692 — anki: Layout.getHeight never called during measure — short-circuit theory
+
+- TEXTMEAS probe: zero hits for Layout.getHeight/getLineForVertical
+  across the whole anki run; the only Layout-family calls are two
+  getLineWidth(0) queries on host StaticLayouts. So the dex AOSP
+  TextView.onMeasure either (a) measures through a different lane
+  entirely (BoringLayout fast path / desired-width-only math that
+  never resolves real line counts), or (b) the measure bails early on
+  some other guest divergence before reaching the height arithmetic.
+  The host StaticLayout line machinery itself is therefore unproven in
+  this lane, not yet guilty. NEXT: METHDBG with filter "BoringLayout"
+  + "TextView;.onMeasure" + "getDesiredWidth" to map the exact path
+  the dex measure walks; candidate fix shape: if BoringLayout metrics
+  width/height are synthesized from single-line assumptions, multiline
+  text never gets real height — check metrics_call/boring lane width
+  inputs.
+

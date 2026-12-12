@@ -22768,3 +22768,18 @@ stops after exactly 2 frames in the idle-started case — the answer is inside
 the trampoline continuation ordering, needs targeted tracing of
 performFrameDispatch/performTrampolineDispatch (they are dex-side, obfuscated
 — trace by the withFrameNanos inner classes instead).
+
+## cont.948 — drain-order inversion fixed: frame callbacks now fire after the runnable loop
+
+The cont.945 kill-sequence hypothesis confirmed by fix. The drain fired
+due choreographer callbacks before running the pending runnable queue —
+inverted vs Android's looper-then-vsync order. Moved the fire loop after
+the runnable loop in `drain_runnables_impl` (extraction unchanged). With
+the reorder, the tap@40s editor-enter transition — previously frozen
+byte-identically at the mid-transition frame across runs (cont.942-944)
+— completes to the fully-open editor capture in 2/2 runs, and the
+tap@20s working case still completes. dexrt 674/674. This closes the
+multi-week tasks.org navigation/transition leaf family: the same
+mechanism plausibly underlies other mid-transition freezes (bottom-sheet
+fragments, AnkiDroid navigation) since all compose/scaffold transitions
+run through AndroidUiDispatcher. Full gate validation follows.
