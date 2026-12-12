@@ -26404,3 +26404,32 @@ Removed from runtime-bug suspects.
 - The experiment infrastructure is now proven end-to-end though: scripted
   unlock works (test1234), so once the real oscillation chain is fixed the
   before/after verification is a two-probe exercise.
+
+
+## cont.1729 — measure oscillation root cause localized: constraint is STABLE, dex measure output is not
+
+- MEASDBG probe (dampen-off, keepass): COLLAPSE traces with full spec
+  context — ConstraintLayout h3113 measured with spec
+  EXACTLY 360 x AT_MOST 780 (full, NOT tightened) still returns 360x48
+  after having been 780 — the constraint-feedback theory is DEAD for this
+  chain: the spec never degrades, the dex measure OUTPUT oscillates at the
+  same spec. MaterialToolbar collapses 141 -> 56 similarly.
+- ROOT CAUSE STATEMENT: the instability is INSIDE the dex measurement
+  execution, not the constraint lane. Children measured before their bind
+  content lands report small intrinsic sizes; parents (solver-driven
+  ConstraintLayout) adopt those; the composite result depends on WHEN in
+  the bind/measure interleaving the pass ran — bind-timing noise exactly as
+  the damper comment says, now with spec-level proof. Architectural root:
+  ovelo runs host measure sweeps on its own frame schedule, interleaved
+  with chunked dex execution — in real Android measure+bind are one
+  synchronous sequence on the UI thread, so a measurement NEVER observes a
+  half-bound child. The damper compensates precisely this ordering gap.
+- STRUCTURAL FIX DIRECTION (multi-session): measure passes must observe
+  bind-complete children — either (a) drive the measure sweep only at dex
+  execution quiescence points (after the current drain completes — the
+  sweep already runs at drain boundaries but bind can span MULTIPLE drains
+  when the adapter chain yields), or (b) treat measurement of a child
+  whose bind chain is mid-flight as pending and defer the parent pass.
+  Cheap probe to nail (a)-vs-(b): correlate rowsmall/COLLAPSE events with
+  the drain index — if collapses cluster in sweeps that fire mid-drain
+  (bind chain incomplete), ordering is confirmed as THE root.
