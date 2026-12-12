@@ -22911,3 +22911,19 @@ specifically. Next step: method-level trace of createWithValues in both
 data states. Probe-hygiene lesson banked: always cross-check capture-
 pixel tap targets against the `[touchdbg] try` frame dump before
 theorizing hit-test defects.
+
+## cont.954 — fresh-state createNewTask coroutine: churn evidence
+
+TRACE_THROW probe of the fresh-state FAB tap: no createWithValues/host
+exception appears, but the volume signature is abnormal for a 42s window —
+300 JobCancellationException + 104 LeftCompositionCancellationException
+(plus 366 benign AbortFlowException control-flow throws). Working theory:
+the empty-state list invalidates its data flows continuously, driving
+composition/fragment churn that cancels lifecycle-launched coroutines —
+including createNewTask's — before they execute; the seeded state's data
+is stable, so coroutines complete there. This is the same perpetual-
+invalidation family observed in the K-9 caret spin (cont.949), which
+suggests a shared root in flow/snapshot invalidation rather than anything
+task-specific. Next: confirm by counting fragment onCreateView/
+onDestroyView cycles in the fresh state; if churn is confirmed, trace
+what invalidates the list flow when the result set is empty.
