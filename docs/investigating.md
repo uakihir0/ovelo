@@ -26147,3 +26147,18 @@ during boot benefits (termux.api family pattern).
   widget host), but the ACRA hole is a real cross-app defect class:
   annotation-interface reflection (annotationType on the annotation class
   itself) — cheap to fix structurally later.
+
+cont.1493 — appcompat/butterknife substitution chain (diaspora_android):
+evidence gathered with OVELO_FACTDBG (new flag). The Factory2 machinery
+WORKS for most layouts: interned-per-context inflaters carry the
+appcompat factory and `<Button>` inflates to a real dex AppCompatButton
+(check-cast correct). The residual failure: multiple inflater objects
+exist (clones — factories 220/2297/2967 in one boot) and at least one
+factory (2967) legitimately DECLINES plain widget tags (4-arg call
+returns null, no throw) — its podselection buttons then materialize as
+host android.widget.Button and butterknife's typed cast dies. Open
+questions: what guest object factory 2967 is (a non-appcompat wrapper or
+a clone that missed the appcompat install), and whether cloneInContext
+propagates factories the way AOSP does. setContentView now routes
+through the interned inflater's factory (AOSP-correct regardless —
+previously bypassed entirely).
