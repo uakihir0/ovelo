@@ -32128,3 +32128,7 @@ fits — unverified against upstream, unscoped.
 ## cont.5820 — factory-contract fix impact confirmed: dandelior (gsantner fork) also zero-crash
 
 net.gsantner.dandelior: previously crashed with the same ButterKnife cast chain — now boots zero-crash, dark-themed CUSTOM POD screen renders, and tapview OK dismisses the license dialog cleanly (view-system dialog buttons DO hit here — contrasting with silinote's dead dialog buttons; the difference is which window hosts the dialog). Honest gap: the pod list area is empty black — content population unverified (network fetch or list-adapter depth).
+
+## cont.5821 — wave375 harvest: gpscockpit instrument panel verified partial-chain
+
+org.woheller69.gpscockpit: high-fidelity instrument dashboard — big speedometer gauge with needle + teal arc, compass rose with cardinal tick marks, telemetry grid (time/distance/speed/ascent/descent), correct no-GPS degradation ("Not supported" red label). tapview OK dismisses the developer-verification notice dialog revealing the full panel. START produces no visible state change — consistent with no-GPS refusal, honest partial verification.
