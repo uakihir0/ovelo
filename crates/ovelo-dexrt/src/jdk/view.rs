@@ -14159,17 +14159,31 @@ fn new_fragment_host_callbacks(vm: &mut Vm, activity: u32) -> Option<u32> {
 /// manager's own attach chain aborted earlier (or never ran), that read
 /// NPEs the child attach, cascading into every noteStateNotSaved
 /// dispatch (babybook onStart crash chain).
+fn nonconfig_type(vm: &Vm) -> String {
+    vm.declared_field_type("mNonConfig")
+        .filter(|t| t.starts_with('L'))
+        .unwrap_or_else(|| "Landroidx/fragment/app/FragmentManagerViewModel;".to_string())
+}
+
 pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
     if manager == 0 {
         return;
     }
-    let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+    // Obfuscation-resilient type discovery: R8 renames the holder class
+    // itself (`x` in anki), so matching the unobfuscated type name misses
+    // — but field names survive, and the declared type of the manager's
+    // mNonConfig field IS the (possibly renamed) holder class
+    // (cont.1704).
+    let ncd = vm
+        .declared_field_type("mNonConfig")
+        .filter(|t| t.starts_with('L'))
+        .unwrap_or_else(|| "Landroidx/fragment/app/FragmentManagerViewModel;".to_string());
     // Type-driven, name-agnostic: androidx renamed the holder across
     // versions (mNonConfig in 1.1/1.2, mViewModelStore-backed variants
     // later) and app bundling sometimes renames fields — the manager's
     // instance field TYPED FragmentManagerViewModel is the invariant.
     let mdesc = class_of(vm, V::Ref(manager));
-    let fgopt = vm.find_field_by_type(&mdesc, ncd, false);
+    let fgopt = vm.find_field_by_type(&mdesc, &ncd, false);
     if std::env::var_os("OVELO_FRAGDBG").is_some() {
         eprintln!("[fragdbg] backfill mgr class={} field-found={}", mdesc, fgopt.is_some());
     }
@@ -14185,7 +14199,7 @@ pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
     }
     // Constructor shape varies too — prefer the (Z) form, fall back to
     // the no-arg form.
-    let ctors = vm.ctor_list(ncd);
+    let ctors = vm.ctor_list(&ncd);
     let picked = ctors
         .iter()
         .find(|(_, ps)| ps.as_slice() == ["Z"])
@@ -14193,7 +14207,7 @@ pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
         .cloned();
     if let Some((ncctor, ps)) = picked {
         let argv: Vec<V> = ps.iter().map(|_| V::I32(0)).collect();
-        if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &argv) {
+        if let Ok(nc) = vm.instantiate_ctor(&ncd, ncctor, &argv) {
             let cf = vm.canon_field(fg);
             if let Some(m) = crate::jdk::fields_mut(vm, manager) {
                 m.insert(cf, V::Ref(nc));
@@ -14454,14 +14468,14 @@ fn inflate_static_fragment(
             None | Some(V::Ref(0)) | Some(V::I32(0))
         );
         if missing_nc {
-            let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+            let ncd = nonconfig_type(vm);
             if let Some((ncctor, _)) = vm
-                .ctor_list(ncd)
+                .ctor_list(&ncd)
                 .iter()
                 .find(|(_, ps)| ps.as_slice() == ["Z"])
                 .cloned()
             {
-                if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &[V::I32(0)]) {
+                if let Ok(nc) = vm.instantiate_ctor(&ncd, ncctor, &[V::I32(0)]) {
                     vm.set_object_field(
                         child_mgr,
                         "Landroidx/fragment/app/FragmentManagerImpl;",
@@ -14543,14 +14557,14 @@ fn inflate_static_fragment(
             None | Some(V::Ref(0)) | Some(V::I32(0))
         );
         if missing_nc {
-            let ncd = "Landroidx/fragment/app/FragmentManagerViewModel;";
+            let ncd = nonconfig_type(vm);
             if let Some((ncctor, _)) = vm
-                .ctor_list(ncd)
+                .ctor_list(&ncd)
                 .iter()
                 .find(|(_, ps)| ps.as_slice() == ["Z"])
                 .cloned()
             {
-                if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &[V::I32(0)]) {
+                if let Ok(nc) = vm.instantiate_ctor(&ncd, ncctor, &[V::I32(0)]) {
                     vm.set_object_field(
                         child_mgr,
                         "Landroidx/fragment/app/FragmentManagerImpl;",

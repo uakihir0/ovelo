@@ -22808,3 +22808,58 @@ targeting in the caret gate or idle-tolerant waitidle; deferred as a
 harness improvement, evidence here. The perpetual-blink CPU cost itself
 is the known whole-tree materialization-per-frame architecture cost, not
 a regression.
+
+## cont.950 — save-path truth retest: boundary sharpened, fresh-install FAB leaf found
+
+Post-drain-fix retest of the task-creation save flow with truth-driven
+targeting. Established: (1) the editor-enter transition now completes and
+typing lands (drain fix holding across 4+ runs); (2) tapview semantic
+targeting works through compose — "Continue without sync" resolved and
+dismissed the setup screen; (3) the fresh-boot setup screen renders
+byte-close to the Revyl truth (Add account / Continue without sync /
+Import Tasks.org backup) — truth item 3 resolved: not broken, merely
+suppressed by install state; (4) the Save icon tap — delivered correctly
+into compose per TOUCHDBG (hit chain reaches AndroidViewsHandler at the
+tapped logical position over the rendered glyph) — does NOT close the
+editor, and nothing ever persists: tasks table stays 0 rows including
+WAL. The save chain breaks somewhere inside compose hit-testing/click or
+the save action itself, not in input delivery. (5) NEW LEAF: in the
+fresh-install state (post Continue-without-sync), the FAB tap NEVER opens
+the editor across repeated runs and tap positions, while in the
+seeded-install state it opens reliably — the empty-list composition
+either consumes or misroutes the tap, or the create chain no-ops without
+seeded data. The save-flow investigation is now bounded to compose-
+internal click resolution on two fronts (editor top-bar IconButton,
+empty-state FAB).
+
+## cont.951 — fresh-install FAB leaf diagnosed: hit-test/render divergence in the bottom bar
+
+Upstream source read (tasks/tasks@15.14.1) established the wiring: the
+list UI is a classic TaskListFragment embedded in compose via
+AndroidFragment; the FAB is a classic FloatingActionButton anchored to
+the BottomAppBar inside a CoordinatorLayout, wired
+`fab.setOnClickListener { createNewTask() }` in onCreateView.
+createNewTask inserts immediately (addTask("")) then navigates — so a
+working FAB tap leaves a db row even before any save.
+
+Decisive evidence chain: (1) db writes DO work in ovelo tasks.org —
+the fresh-install setup ("Continue without sync") persisted
+caldav_accounts=1 and caldav_lists=1 rows, so the persistence machinery
+is fine and earlier "nothing persists" evidence was measuring downstream
+of broken navigation, not a write-path defect; (2) TOUCHDBG on the FAB
+tap at its rendered position (logical 169,736 — the + glyph renders
+center-ish) hits `ActionMenuPresenter$OverflowMenuButton` inside
+ActionMenuView (frame 159,0,360,80 within BottomAppBar 0,700,360,780) —
+the FAB is absent from the hit chain at its own rendered position;
+(3) tapping the truth position (logical 320,736 — bottom-right) also
+opens nothing. Net: the bottom bar's child layout diverges — the FAB's
+hit frame is not where it renders (or zero/misplaced via the
+CoordinatorLayout anchor pass), and the ActionMenu items are clustered
+starting at x=159 instead of spread across the bar. This is a
+CoordinatorLayout/BottomAppBar measure-layout defect — the same leaf
+family as the appbar layout issues the lane has been closing — not an
+input or persistence defect. The seeded-state FAB working is explained
+by the different layout path (populated list vs empty-state bodies are
+two different included layouts; the bottom bar layout apparently only
+resolves correctly in one of them — worth verifying whether the seeded
+bottom bar even matches truth).
