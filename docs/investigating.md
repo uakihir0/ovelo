@@ -28858,3 +28858,8 @@ cont.5590 — proxy composition fixed; endoscope unblocked (2026-12-12):
 
 cont.5591 — endoscope onboarding navigates (2026-12-12):
 - tapview SKIP advances endoscope onboarding to the final page (HypeApp credit, DONE, contact). Regression check: Lantern Sudoku menu intact, zero uncaught.
+
+cont.5592 — wave352 batch post-proxy-fix (2026-12-12):
+- wave351 final: 24/24, zero <100c, 6 >=1000c — catalog-wide rendering health holds.
+- Hungarian Rings: custom-canvas menu renders (colored ball-ring typography); menu tap unreached — coordinate variance + custom hit depth (lane).
+- mpvremote: remote-control UI renders with seekbar blue fill + green checked checkbox; layout sparse.
