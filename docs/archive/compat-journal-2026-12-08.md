@@ -24099,3 +24099,74 @@ the leaf is downstream of maincoro resume corruption, which the lane
 is now positioned to fix (cont.1731 discriminator). Once maincoro is
 fixed, the firstboot navigation leaf should close with it — re-verify
 then.
+
+## cont.1734 — frame-chain experiments graduation analysis: the kill sequence is NORMAL dispatch-pair behavior
+
+Re-evaluating the tombstone re-arm (OVELO_TOMBSTONE_REARM) and
+NO_FCB_REMOVE experiments in light of cont.1731-1733: the observed
+"kill sequence" — dispatchCallback pushed as frame callback, then
+REMOVEd when its runnable twin fires — is compose AndroidUiDispatcher's
+NORMAL dual-post discipline (post both, whichever fires first cancels
+the other). It was never a defect. The reason the re-arm experiments
+never fixed anything: the actual leaf was maincoro resume corruption
+silently killing the coroutines that would re-post the dispatch pair —
+no amount of frame-callback bookkeeping can revive a chain whose owner
+coroutine is dead. Graduation verdict once crates/ editable again:
+REMOVE both experiments (they treat a non-defect and add drain-path
+complexity); the cont.88-era dead-chain re-arm stays reverted for its
+original documented reasons. The CORRECT invariant going forward: a
+pushed frame callback that never fires is a symptom of scheduler/
+coroutine death upstream, never of the frame queue itself — debug
+there first.
+
+## cont.1735 — maincoro corruption mechanism candidate: the GC scan-cache stale window DURING resume
+
+Static analysis of the corruption: worker_scan_cache memoizes the
+conservative stack scan per resume generation, justified by "a suspended
+coroutine's stack memory cannot change". TRUE while suspended — but the
+resume generation increments only AFTER a resume returns
+(`co.resume()` then `worker_resume_gen += 1`), so DURING a resume the
+generation still matches the pre-resume cache. A GC triggered
+mid-resume (any allocation in the re-entered interpreter) hits the
+STALE cached scan: dex frames pushed since the cache was taken are
+never scanned, their temporaries — referenced nowhere else — get
+collected, handles recycle, and the frozen frames resume execution
+with type-confused objects. Signature match: corruption only in heavy
+compose boots (deep frame churn + high allocation rate = GC mid-resume
+near-certain), pc jumping to recycled/poison memory, both crash AND
+silent-corruption outcomes (the dead dispatcher coroutines of the
+navigation leaf). Worker coroutines share the machinery but suspend
+far less often in practice; maincoro made every main-queue activation
+a suspend/resume customer — matching the regression window exactly.
+The lane left the perfect bisect flag in place: OVELO_GC_NOSCANCACHE=1
+forces fresh scans every collection. EXPERIMENT QUEUED (needs idle
+machine, gates running): tasks.org boot with maincoro ON +
+OVELO_GC_NOSCANCACHE=1 — survival pins the cache as the corruption.
+If pinned, candidate correct fixes: increment the generation BEFORE
+the resume (making mid-resume GCs always scan fresh), or drop the
+cache entries for any coroutine while it is running.
+
+## cont.1736 — correction: the scan-cache stale window theory is WEAKENED — GC never runs mid-resume in the cli configuration
+
+Follow-up on cont.1735: the only GC trigger in the cli frame loop is
+`vm.heap.occupied() >= vm.gc_mark` evaluated between drain passes
+(main.rs:3626) — strictly outside any coroutine activation, so the
+mid-resume stale-cache window does not open in this configuration and
+the cache invalidation logic (gen increments after every resume,
+entries dropped on Return) is correct as far as static review can
+tell. The scan-cache theory is therefore NOT sufficient as stated.
+Remaining viable corruption classes, unranked: (a) the
+without_vm_lock release-across-suspension discipline mismatching
+lock-level restoration on resume — recursive-mutex accounting errors
+would expose the VM to concurrent JNI-thread access; (b) corosensei
+context-switch machinery interacting with the reentrant drain
+(nested drain_worker_runnables resuming coroutines from a different
+drain level than the one that suspended them — the Rust frames frozen
+in the coroutine belong to a drain pass whose locals no longer exist
+in any meaningful sense, though raw-pointer-wise they are
+self-contained); (c) handle-reuse in a keyed structure missing from
+the GC roots that static review hasn't spotted. Empirical discriminators
+queued for when the gates release the machine: OVELO_GC_NOSCANCACHE=1
+(cheap even with the weakened theory — eliminates scan caching
+entirely), plus a repeat of the segv with SUSPENDDBG/stalldbg to
+capture exactly which activation is mid-coroutine at the crash.
