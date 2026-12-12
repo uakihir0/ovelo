@@ -33420,3 +33420,11 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 
 - Harness finding: parallel probe batches intermittently lose windows because a later-opening window steals focus and the earlier app receives onStop/onDestroy — explaining flaky empty captures. Solo probing is reliable.
 - com.icesu.kinnaid: food randomizer renders functionally — RANDOM/ELIMINATE mode buttons, food input + ADD FOOD, START RANDOM. Text-contrast defect on the title (white on light gray).
+
+## cont.5900 — jellodog stunning login fidelity; ukweather/indigenous/hmdm renders
+
+- com.jellodog.chat: high-fidelity dark login screen — live server connection indicator ("Connected to http://127.0.0.1:51497"), Email/Password fields with correct borders, password visibility toggle, Remember-me checkbox, full button stack with correct icons. Compose/Material3 rendering at its best.
+- com.haringeymobile.ukweather: World Weather chrome with London entry (data not loaded in probe window).
+- com.indieweb.indigenous: onboarding with ADD ACCOUNT, overlap defects.
+- com.hmdm.launcher: correct unknown-sources permission explanation screen.
+- com.iskrembilen.quasseldroid: blank.
