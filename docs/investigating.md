@@ -32322,3 +32322,9 @@ ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, c
 
 - org.catrobat.paintroid (Pocket Paint): VERIFIED NAV CHAIN — onboarding → tapview SKIP → main drawing interface: correct bottom bar (Tools/Brush/Color/Layers icons accurate), brush-size slider, color preview widgets. HONEST PARTIAL: swipe stroke on the canvas left no visible mark — drawing input does not reach the custom canvas (same family as other custom-canvas input gaps); also grey canvas background and misplaced black/teal fragments indicate measure defects.
 - org.fedorahosted.freeotp: FreeOTP 2.0 welcome with accurate logo vector; bottom button is a measure-collapsed grey box without visible label text — partial.
+
+## cont.5840 — wave379 harvest: accurate-degradation and clock typography
+
+- de.drmaxnix.futharkboard: ACCURATE DEGRADATION — runic keyboard app correctly detects it is not enabled as a system IME ("FutharkBoard is not enabled in your System Settings" in red, correct since our runtime doesn't register IMEs), rune glyphs in the title decode correctly, sections well-formed.
+- eu.mirkodi.swatchbeatclock: @529.49 beats in clean large typography with Clock/Converter tabs. Caveat noted: the beat value matches local-as-Biel time rather than true UTC+1 conversion — possible timezone-conversion fidelity question, recorded unverified (capture-time dependent).
+- com.appmindlab.nano (neutriNote CE): real note content with correct live timestamp, but raw date-pattern template names leak into the UI ("JustNowPattern JustNowPastSuffix") — pattern-substitution fidelity defect recorded; overlapping black blocks indicate measure defects.
