@@ -8070,7 +8070,8 @@ pub(crate) fn literal_match(pat: &str, text: &str) -> bool {
 fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "compile" => {
-            let pat = sv(vm, args[0]).unwrap_or_default();
+            let orig_pat = sv(vm, args[0]).unwrap_or_default();
+            let pat = orig_pat.clone();
             // compile(regex, flags) silently dropped the flags —
             // CASE_INSENSITIVE matching never happened. Translate the
             // bitmask to inline regex flags so every downstream matcher
@@ -8118,11 +8119,16 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             } else {
                 pat
             };
-            Some(Some(host(
-                vm,
-                "Ljava/util/regex/Pattern;",
-                HostState::Regex(format!("{prefix}{pat}")),
-            )))
+            let mangled = format!("{prefix}{pat}");
+            let obj = host(vm, "Ljava/util/regex/Pattern;", HostState::Regex(mangled));
+            // `Pattern.pattern()`/`toString()` must echo the ORIGINAL
+            // regex — the flag prefix and LITERAL quoting are compile
+            // plumbing, not the pattern the caller wrote.
+            if let V::Ref(ph) = obj {
+                let orig = jstr(vm, &orig_pat);
+                pseudo_set(vm, ph, P_RX_ORIG, orig);
+            }
+            Some(Some(obj))
         }
         "matches" => {
             if args.len() == 1 {
@@ -8147,14 +8153,12 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(V::Ref(h)))
         }
         "pattern" | "toString" => {
-            let t = s(
-                vm,
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-            )
-            .unwrap_or_default();
+            let h = match args[0] {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let orig = pseudo_get(vm, h, P_RX_ORIG).and_then(|v| sv(vm, v));
+            let t = orig.or_else(|| s(vm, h)).unwrap_or_default();
             Some(Some(jstr(vm, &t)))
         }
         "split" => {
@@ -8187,6 +8191,7 @@ const P_RX_HI: u64 = 0xFFFD_FEF6;
 const P_RX_FROM: u64 = 0xFFFD_FEF7;
 const P_RX_APPEND_POS: u64 = 0xFFFD_FEF8;
 const P_RX_PATTERN: u64 = 0xFFFD_FE60;
+const P_RX_ORIG: u64 = 0xFFFD_FE61;
 
 /// Persist a search result on the matcher: `Ref(0)` = searched, no
 /// match; `Ref([I)` = flat slot array `[g0s, g0e, g1s, g1e, …]`, -1 for
@@ -8330,16 +8335,40 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         r
     };
+    // The original, unmangled regex — compile() stashes it on the
+    // Pattern object because flag prefixes and LITERAL quoting are
+    // compile plumbing, not pattern text.
+    let orig_pat = |vm: &Vm, h: u32, mangled: &str| -> String {
+        let ph = pseudo_get(vm, h, P_RX_PATTERN);
+        ph.and_then(|v| match v {
+            V::Ref(ph) => pseudo_get(vm, ph, P_RX_ORIG).and_then(|o| sv(vm, o)),
+            _ => None,
+        })
+        .unwrap_or_else(|| mangled.to_string())
+    };
     Ok(match name {
         "matches" => {
-            let m = rx().and_then(|rx| rx.matches(&t, lo, hi));
-            let found = m.is_some() || literal_match(&pat, &text);
+            // The compiled engine is authoritative when it compiles —
+            // the literal mini-matcher is strictly a fallback for
+            // uncompilable patterns, and runs on the ORIGINAL regex
+            // text (compile plumbing like LITERAL quoting would
+            // otherwise leak in as matchable literal characters).
+            let compiled = rx();
+            let m = compiled.as_ref().and_then(|rx| rx.matches(&t, lo, hi));
+            let found = match compiled {
+                Some(_) => m.is_some(),
+                None => literal_match(&orig_pat(vm, h, &pat), &text),
+            };
             rx_store(vm, h, m);
             Some(Some(V::I32(found as i32)))
         }
         "lookingAt" => {
-            let m = rx().and_then(|rx| rx.looking_at(&t, lo, lo, hi));
-            let found = m.is_some() || literal_match(&pat, &text);
+            let compiled = rx();
+            let m = compiled.as_ref().and_then(|rx| rx.looking_at(&t, lo, lo, hi));
+            let found = match compiled {
+                Some(_) => m.is_some(),
+                None => literal_match(&orig_pat(vm, h, &pat), &text),
+            };
             rx_store(vm, h, m);
             Some(Some(V::I32(found as i32)))
         }
@@ -21253,6 +21282,41 @@ mod regex_matcher_tests {
             .flatten()
             .unwrap();
         assert_eq!(sv(&vm, out).as_deref(), Some("[hello]!"), "named expansion");
+    }
+
+    // compile(LITERAL) must match the literal text only — and
+    // `pattern()` must echo the original regex, not compile plumbing.
+    #[test]
+    fn literal_flag_and_pattern_echo() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let pat = jstr(&mut vm, "foo");
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat, V::I32(16)]).unwrap().unwrap();
+        // pattern() echoes the original — no \Q…\E plumbing leaks.
+        let echoed = pattern_call(&mut vm, "pattern", &[pat_obj]).unwrap().unwrap();
+        assert_eq!(sv(&vm, echoed).as_deref(), Some("foo"), "pattern() echo");
+        let text = jstr(&mut vm, "foo");
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text]).unwrap().unwrap();
+        let hit = matcher_call(&mut vm, "matches", &[m_obj])
+            .ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(hit), 1, "literal text matches");
+        // …but the quoting characters themselves must NOT match.
+        let pat2 = jstr(&mut vm, "foo");
+        let pat_obj2 = pattern_call(&mut vm, "compile", &[pat2, V::I32(16)]).unwrap().unwrap();
+        let text2 = jstr(&mut vm, "QfooE");
+        let m2 = pattern_call(&mut vm, "matcher", &[pat_obj2, text2]).unwrap().unwrap();
+        let hit2 = matcher_call(&mut vm, "matches", &[m2])
+            .ok().flatten().flatten().unwrap();
+        assert_eq!(i32v(hit2), 0, "quoting plumbing is not literal input");
     }
 
     #[test]

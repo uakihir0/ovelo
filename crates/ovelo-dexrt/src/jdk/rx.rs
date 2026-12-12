@@ -39,21 +39,26 @@ impl ClassItem {
         }
     }
 
-    /// Case-folded membership for `(?i)` scopes: the probe char counts
-    /// when ANY of its case variants belongs — crucially folding the
-    /// raw category BEFORE the item's negation flips it, so java's
-    /// `(?i)\P{Lower}` correctly refuses `A` (whose fold is lowercase).
+    /// Case-folded membership for `(?i)` scopes. java's plain flag is
+    /// ASCII-only — `(?i)k` does not match the KELVIN sign — and even
+    /// `(?iu)` category tests do not fold exotic pairs like roman
+    /// numerals, so folding is the ASCII case swap, applied to the raw
+    /// category BEFORE the item's negation flips it (hence java's
+    /// `(?i)\P{Lower}` correctly refuses `A`, whose fold is lowercase).
     fn test_ci(&self, c: char) -> bool {
-        if !c.is_alphabetic() {
+        if !c.is_ascii_alphabetic() {
             return self.test(c);
         }
-        let lo = c.to_lowercase().next().unwrap_or(c);
-        let hi = c.to_uppercase().next().unwrap_or(c);
+        let partner = if c.is_ascii_lowercase() {
+            c.to_ascii_uppercase()
+        } else {
+            c.to_ascii_lowercase()
+        };
         match self {
             ClassItem::UClass(k, neg) => {
-                (uclass_hit(*k, c) || uclass_hit(*k, lo) || uclass_hit(*k, hi)) != *neg
+                (uclass_hit(*k, c) || uclass_hit(*k, partner)) != *neg
             }
-            _ => self.test(c) || (lo != c && self.test(lo)) || (hi != c && self.test(hi)),
+            _ => self.test(c) || self.test(partner),
         }
     }
 }
@@ -205,16 +210,19 @@ impl<'a> Parser<'a> {
     /// letters become a two-member class, everything else stays a
     /// plain char (matching the runtime's ASCII-fold approximation).
     fn lit_char(&self, c: char) -> Ast {
-        if self.ci && c.is_alphabetic() {
-            let mut items = vec![ClassItem::Char(c)];
-            for f in c.to_lowercase().chain(c.to_uppercase()) {
-                if f != c && !items.contains(&ClassItem::Char(f)) {
-                    items.push(ClassItem::Char(f));
-                }
-            }
+        if self.ci && c.is_ascii_alphabetic() {
+            // java's plain `(?i)` folds ASCII pairs only — and even
+            // `(?iu)` never expands multi-char mappings like ß→SS.
+            // Emit the case pair as a ci class so match-time folding
+            // and parse-time emission agree.
+            let partner = if c.is_ascii_lowercase() {
+                c.to_ascii_uppercase()
+            } else {
+                c.to_ascii_lowercase()
+            };
             Ast::Class {
                 neg: false,
-                items,
+                items: vec![ClassItem::Char(c), ClassItem::Char(partner)],
                 intersect: Vec::new(),
                 ci: true,
             }
@@ -1760,6 +1768,17 @@ mod tests {
         assert_eq!(find_span("[\\v-\\r]", "\n"), None);
         // …while a standalone `[\v]` is the whitespace class.
         assert_eq!(find_span("[\\v]", "\n"), Some((0, 1)));
+    }
+
+    // java caseless folding is ASCII-scoped: `(?i)k` does not match
+    // the KELVIN sign, `ß` never folds through its multi-char mapping,
+    // and categories refuse exotic pairs like roman numerals.
+    #[test]
+    fn caseless_folding_is_ascii_scoped() {
+        assert_eq!(find_span("(?i)k", "K"), Some((0, 1)));
+        assert_eq!(find_span("(?i)k", "\u{212a}"), None);
+        assert_eq!(find_span("(?i)s", "\u{df}"), None);
+        assert_eq!(find_span("(?i)\\p{Ll}", "\u{2160}"), None);
     }
 
     #[test]
