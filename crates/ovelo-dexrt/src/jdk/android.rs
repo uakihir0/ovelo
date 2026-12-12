@@ -6079,7 +6079,8 @@ pub(crate) fn call(
                 };
                 Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri))))
             }
-            "buildTreeDocumentUri"
+            "buildRootUri"
+            | "buildTreeDocumentUri"
             | "buildDocumentUri"
             | "buildDocumentUriUsingTree"
             | "buildChildDocumentsUri"
@@ -6103,6 +6104,8 @@ pub(crate) fn call(
                     }
                 } else if name.starts_with("buildChild") {
                     format!("content://{a0}/document/{id}/children")
+                } else if name == "buildRootUri" {
+                    format!("content://{a0}/root/{id}")
                 } else {
                     let seg = if name == "buildTreeDocumentUri" {
                         "tree"
