@@ -26342,3 +26342,13 @@ misrouted.
   docs/evidence/anki-deckpicker-hwaccel-cont1727.png). The hwaccel lane is
   a strict improvement across every probed app so far — zero regressions
   in Pie/KISS/anki/flashlight/shadereditor.
+
+cont.1494c — privateFactory fallback shipped: when the registered factory
+declines, inflation now consults the context activity's own onCreateView
+(the AOSP mPrivateFactory path — AppCompatActivity routes it to the
+appcompat delegate). Correct per AOSP but diaspora STILL casts-fails —
+the chain breaks elsewhere (candidates: ctx being a ContextThemeWrapper
+rather than the activity, or the dex override resolution). This family
+needs guest-side support-lib control-flow archaeology; parked with full
+evidence. Factory machinery itself is verified working — dex
+AppCompatButtons ARE constructed wherever the delegate is consulted.
