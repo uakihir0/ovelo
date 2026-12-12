@@ -28160,3 +28160,34 @@ cont.5535 — privacyfriendlydame full navigation chain; probe refreshed (2026-1
 - Probe binary refreshed to 04:08 build (95 lane-merge commits in the preceding 2h — staleness hazard materialized, refresh cadence validated).
 - com.github.libretube: app bar + Home label + loading spinner — waiting on Piped network data (same posture as F-Droid repo fetch).
 - livio.rssreader: app bar + FAB render, spinner — no feeds configured initially, minimal content is honest initial state.
+
+## cont.1780 — SMOKING GUN: entry color parsing crashes in display path (2026-12-12)
+
+- METHDBG probe: setContentView fires 26 times in the run — content
+  registration happens (per-activity discrimination still pending).
+- TRACE_THROW decisive haul in the entry display path:
+  `StringUtil.toFormattedColorInt(Ljava/lang/String;)I +0006` throws
+  StringIndexOutOfBoundsException, called from BOTH
+  `Entry.getBackgroundColor()` and `Entry.getForegroundColor()` — the
+  entry's color string parsing crashes when the entry is displayed.
+  Hypotheses: (a) the dex expects null/empty-guarded color strings and
+  our field/string lane delivers a wrong short/empty value that slips
+  past the guard; (b) the color string content itself is mis-extracted
+  (KDBX decryption/string lane defect — the vault content IS decrypted
+  per earlier lanes, but string field reads may be off); (c) genuine
+  app-data emptiness the dex code would survive on real android because
+  the guard differs. +0006 is very early in the method — likely a
+  substring/charAt on a string shorter than expected.
+- Also present: JobCancellationException in RepeatOnLifecycle —
+  probably benign lifecycle cancels, but they confirm the coroutine
+  lanes ARE actively cancelling/restarting in loops (the DatabaseTask
+  spam correlation).
+- NEXT EXACT STEPS (cheap first): (1) read what toFormattedColorInt
+  does — the keepass source is public: github.com/Kunzisoft/KeePassDX
+  StringUtil.toFormattedColorInt — determines which input shapes crash;
+  (2) METHDBG probe on toFormattedColorInt/getBackgroundColor printing
+  the INPUT STRING the lane delivers — discriminates bad-string-content
+  vs bad-guard in one run; (3) if the string is empty where real
+  android has null — the String null/empty semantics lane in the dex
+  field reads is the defect. THEN fix + failing-first test.
+- Suite 708+37 green; pushed through cont.1779.
