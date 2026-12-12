@@ -24019,3 +24019,25 @@ drain_runnables stops being called/being effective in the quiet state
 path fails. MAINPIN no-effect, ALLWORKER regresses boot (inconclusive
 both). The fb-pass probe (pass# census lines) is the decisive next
 measurement.
+
+## cont.1730 — tasks.org boot segv regression on current main; quantum exonerated; notes survives
+
+While probing the frame-pulse leaf the tasks.org boot began crashing
+DETERMINISTICALLY on current main (452064db2): segv immediately after
+"dispatch done — opening window", pc jumping to garbage/poisoned
+addresses (two signatures observed: lr=0x45 with l1 pointing into
+"androidx/compos" string memory; pc=ad6c43d9a32c98c4) — memory-
+corruption class, varying symptoms, deterministic occurrence. Plain
+boot (no debug flags) crashes identically; OVELO_ACTIVATION_QUANTUM=0
+does NOT help (quantum machinery exonerated this time).
+org.fossify.notes boots ALIVE with zero segv on the same binary — the
+regression is not universal even across compose apps; something in
+tasks.org's heavier boot path (ProfileInstaller frame-callback era)
+triggers it. Prime suspects per the lane's parallel investigation
+(cont.1860/1861, KeePassDX boot regression — same concurrent-merge
+window): #949 multiword BitSet and #951 ReentrantReadWriteLock view
+merges. The frame-pulse leaf endgame (wo/depth census probe) is
+blocked behind this regression. NOTE for the bisect: the leaf probes
+that reached the quiet state successfully (fb-drain/fb-pass, zero
+crashes across ~6 boots) ran on the pre-lane-flood binary built from
+the a7103f6b5-era tree this morning.
