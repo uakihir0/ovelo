@@ -28205,3 +28205,6 @@ cont.5537 — endoscope wrap-layer forensics: precise evidence state (2026-12-12
 cont.5538 — transdroid full form navigation; rakkyo overlap (2026-12-12, non-lane verification):
 - org.transdroid.full: tapview "Add server" navigates empty state → full "New server" form — multi-section form at HIGH fidelity: Xirvik seedbox card, Client type dropdown (Transmission), Detected settings card with icons, Override expander. View-based material forms render and navigate correctly — another verified workflow.
 - org.mhatta.rakkyo: onboarding pager renders but text blocks overlap (z-order/layout depth in pager, lane family).
+
+cont.5539 — argentum WebView fully live: JS timers+-carousel running (2026-12-12, non-lane verification):
+- org.strawberryforum.argentum: WebView loads the LIVE American Girl store — full e-commerce page with logo/icons/promo banners. PROOF OF LIVE JAVASCRIPT: countdown timer ticks between captures (17:27:59 → 17:27:31) and promo carousel rotates ("Holiday Shipping Upgrade" → "20% off orders \$150+"). WebView rendering+JS pipeline works; cookie-consent dialog renders with formatted bold links. tapview "Accept all" doesn't dismiss — web-content input forwarding (deep WebView lane) rather than native hit-testing.
