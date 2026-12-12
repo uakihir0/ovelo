@@ -2,7 +2,7 @@
 //! groups, character classes, lazy quantifiers and alternation — the
 //! subset `java.util.regex`/`kotlin.text.Regex` APIs actually exercise.
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum ClassItem {
     Char(char),
     Range(char, char),
@@ -53,7 +53,15 @@ enum Ast {
     Empty,
     Char(char),
     Any,
-    Class { neg: bool, items: Vec<ClassItem> },
+    Class {
+        neg: bool,
+        items: Vec<ClassItem>,
+        /// Intersection parts from `&&[...]` — a char must satisfy the
+        /// base items AND every part (whose own negation flips it).
+        /// Associativity lets nested intersections flatten into the
+        /// same list.
+        intersect: Vec<(bool, Vec<ClassItem>)>,
+    },
     Group(usize, Box<Ast>),
     Cat(Vec<Ast>),
     Alt(Vec<Ast>),
@@ -76,7 +84,11 @@ enum Ast {
 enum Inst {
     Char(char),
     Any,
-    Class { neg: bool, items: Vec<ClassItem> },
+    Class {
+        neg: bool,
+        items: Vec<ClassItem>,
+        intersect: Vec<(bool, Vec<ClassItem>)>,
+    },
     Bol,
     Eol,
     WordB(bool),
@@ -95,6 +107,12 @@ struct Parser<'a> {
     p: &'a [char],
     i: usize,
     groups: usize,
+    /// Named capture groups in declaration order — `(?<name>…)`.
+    names: Vec<(String, usize)>,
+    /// Case-insensitive mode from scoped/inline `(?i)` flags — applied
+    /// at parse time by expanding literals into case-paired classes,
+    /// so the runtime's global folding stays scoped-flag-correct.
+    ci: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -112,6 +130,27 @@ impl<'a> Parser<'a> {
             true
         } else {
             false
+        }
+    }
+
+    /// Literal atom honoring the scoped case-insensitive flag: cased
+    /// letters become a two-member class, everything else stays a
+    /// plain char (matching the runtime's ASCII-fold approximation).
+    fn lit_char(&self, c: char) -> Ast {
+        if self.ci && c.is_alphabetic() {
+            let mut items = vec![ClassItem::Char(c)];
+            for f in c.to_lowercase().chain(c.to_uppercase()) {
+                if f != c && !items.contains(&ClassItem::Char(f)) {
+                    items.push(ClassItem::Char(f));
+                }
+            }
+            Ast::Class {
+                neg: false,
+                items,
+                intersect: Vec::new(),
+            }
+        } else {
+            Ast::Char(c)
         }
     }
 
@@ -133,6 +172,15 @@ impl<'a> Parser<'a> {
             if c == ')' || c == '|' {
                 break;
             }
+            // Bare inline flag groups `(?i)` `(?-i)` flip the fold state
+            // for the rest of the enclosing group — they consume no
+            // input and produce no atom.
+            if c == '('
+                && self.p.get(self.i + 1) == Some(&'?')
+                && self.try_inline_flags()
+            {
+                continue;
+            }
             v.push(self.parse_rep()?);
         }
         Ok(match v.len() {
@@ -140,6 +188,45 @@ impl<'a> Parser<'a> {
             1 => v.pop().unwrap(),
             _ => Ast::Cat(v),
         })
+    }
+
+    /// Consume a bare `(?flags)` / `(?-flags)` inline flag clause,
+    /// flipping the parser fold state. Answers false when the text is
+    /// not an inline-flag clause (caller parses it as a group instead).
+    fn try_inline_flags(&mut self) -> bool {
+        let save = self.i;
+        self.i += 2; // `(?`
+        let mut negate = false;
+        let mut saw = false;
+        let mut ci_delta: Option<bool> = None;
+        loop {
+            match self.peek() {
+                Some('i') => {
+                    saw = true;
+                    ci_delta = Some(!negate);
+                    self.i += 1;
+                }
+                Some('s') | Some('m') | Some('u') | Some('x') | Some('d') => {
+                    saw = true;
+                    self.i += 1;
+                }
+                Some('-') if !negate => {
+                    negate = true;
+                    self.i += 1;
+                }
+                Some(')') if saw => {
+                    self.i += 1;
+                    if let Some(v) = ci_delta {
+                        self.ci = v;
+                    }
+                    return true;
+                }
+                _ => {
+                    self.i = save;
+                    return false;
+                }
+            }
+        }
     }
 
     fn parse_rep(&mut self) -> Result<Ast, String> {
@@ -220,6 +307,53 @@ impl<'a> Parser<'a> {
         match self.next() {
             Some('(') => {
                 if self.eat('?') {
+                    // Scoped flag groups `(?i:…)` `(?-i:…)`: the fold
+                    // state applies to the group body and is restored
+                    // at the close — flags letters other than i are
+                    // accepted and ignored like the leading form.
+                    let save = self.i;
+                    let mut negate = false;
+                    let mut ci_delta: Option<bool> = None;
+                    let mut flags_ok = false;
+                    let mut j = self.i;
+                    let mut saw_flag = false;
+                    while let Some(c) = self.p.get(j).copied() {
+                        match c {
+                            'i' => {
+                                saw_flag = true;
+                                ci_delta = Some(!negate);
+                                j += 1;
+                            }
+                            's' | 'm' | 'u' | 'x' | 'd' => {
+                                saw_flag = true;
+                                j += 1;
+                            }
+                            '-' if !negate => {
+                                negate = true;
+                                j += 1;
+                            }
+                            ':' if saw_flag => {
+                                flags_ok = true;
+                                j += 1;
+                                break;
+                            }
+                            _ => break,
+                        }
+                    }
+                    if flags_ok {
+                        self.i = j;
+                        let outer = self.ci;
+                        if let Some(v) = ci_delta {
+                            self.ci = v;
+                        }
+                        let inner = self.parse_alt()?;
+                        self.ci = outer;
+                        if !self.eat(')') {
+                            return Err("unclosed (?flags:)".into());
+                        }
+                        return Ok(inner);
+                    }
+                    let _ = save;
                     if self.eat(':') {
                         let inner = self.parse_alt()?;
                         if !self.eat(')') {
@@ -230,6 +364,34 @@ impl<'a> Parser<'a> {
                         // Lookaround: (?=…) (?!…) (?<=…) (?<!…) —
                         // zero-width assertions evaluated by a nested
                         // Pike-VM at the assertion position.
+                        // `(?<name>…)` is a NAMED capture, not a
+                        // lookbehind: `<` followed by neither `=` nor
+                        // `!` opens a group whose name runs to `>`.
+                        if self.peek() == Some('<')
+                            && self.p.get(self.i + 1) != Some(&'=')
+                            && self.p.get(self.i + 1) != Some(&'!')
+                        {
+                            self.i += 1; // consume '<'
+                            let mut name = String::new();
+                            loop {
+                                match self.next() {
+                                    Some('>') => break,
+                                    Some(c) if c.is_alphanumeric() || c == '_' => name.push(c),
+                                    _ => return Err("bad group name".into()),
+                                }
+                            }
+                            if name.is_empty() {
+                                return Err("empty group name".into());
+                            }
+                            self.groups += 1;
+                            let g = self.groups;
+                            let inner = self.parse_alt()?;
+                            if !self.eat(')') {
+                                return Err("unclosed named group".into());
+                            }
+                            self.names.push((name, g));
+                            return Ok(Ast::Group(g, Box::new(inner)));
+                        }
                         let (ahead, positive) = if self.p[self.i - 1] == '=' {
                             (true, true)
                         } else if self.p[self.i - 1] == '!' {
@@ -271,7 +433,7 @@ impl<'a> Parser<'a> {
             Some('^') => Ok(Ast::Bol),
             Some('$') => Ok(Ast::Eol),
             Some('\\') => self.parse_escape(),
-            Some(c) => Ok(Ast::Char(c)),
+            Some(c) => Ok(self.lit_char(c)),
             None => Err("unexpected end".into()),
         }
     }
@@ -283,6 +445,7 @@ impl<'a> Parser<'a> {
                 Ok(Ast::Class {
                     neg: false,
                     items: vec![ClassItem::Set(k)],
+                    intersect: Vec::new(),
                 })
             }
             Some('b') => Ok(Ast::WordB(true)),
@@ -367,11 +530,12 @@ impl<'a> Parser<'a> {
                     Some((k, inner_neg)) => Ok(Ast::Class {
                         neg: false,
                         items: vec![ClassItem::UClass(k, outer_neg != inner_neg)],
+                        intersect: Vec::new(),
                     }),
                     None => Err("bad \\p category".into()),
                 }
             }
-            Some(c) => Ok(Ast::Char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
+            Some(c) => Ok(self.lit_char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
             None => Err("trailing \\".into()),
         }
     }
@@ -384,7 +548,33 @@ impl<'a> Parser<'a> {
             items.push(ClassItem::Char(']'));
             self.i += 1;
         }
+        let mut intersect: Vec<(bool, Vec<ClassItem>)> = Vec::new();
         loop {
+            // `&&` followed by a nested class is intersection: the char
+            // must satisfy the base items AND the nested class. Nested
+            // intersections flatten in (associativity); a nested class
+            // carrying both negation and intersection approximates the
+            // negation onto its base items only — a rare corner.
+            if self.peek() == Some('&')
+                && self.p.get(self.i + 1) == Some(&'&')
+                && self.p.get(self.i + 2) == Some(&'[')
+            {
+                self.i += 3;
+                if let Ast::Class {
+                    neg: nneg,
+                    items: nitems,
+                    intersect: ninter,
+                } = self.parse_class()?
+                {
+                    intersect.push((nneg, nitems));
+                    intersect.extend(ninter);
+                }
+                if self.peek() == Some(']') {
+                    self.i += 1;
+                    break;
+                }
+                continue;
+            }
             let Some(mut lo) = self.next() else {
                 return Err("unclosed class".into());
             };
@@ -435,11 +625,35 @@ impl<'a> Parser<'a> {
                     hi = self.next().unwrap_or(hi);
                 }
                 items.push(ClassItem::Range(lo, hi));
+                // Scoped case folding mirrors ASCII-cased ranges into
+                // the opposite case (`a-z` gains `A-Z`).
+                if self.ci && lo.is_ascii_lowercase() && hi.is_ascii_lowercase() {
+                    items.push(ClassItem::Range(
+                        lo.to_ascii_uppercase(),
+                        hi.to_ascii_uppercase(),
+                    ));
+                } else if self.ci && lo.is_ascii_uppercase() && hi.is_ascii_uppercase() {
+                    items.push(ClassItem::Range(
+                        lo.to_ascii_lowercase(),
+                        hi.to_ascii_lowercase(),
+                    ));
+                }
             } else {
                 items.push(ClassItem::Char(lo));
+                if self.ci && lo.is_alphabetic() {
+                    for f in lo.to_lowercase().chain(lo.to_uppercase()) {
+                        if f != lo && !items.contains(&ClassItem::Char(f)) {
+                            items.push(ClassItem::Char(f));
+                        }
+                    }
+                }
             }
         }
-        Ok(Ast::Class { neg, items })
+        Ok(Ast::Class {
+            neg,
+            items,
+            intersect,
+        })
     }
 }
 
@@ -490,9 +704,14 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         Ast::Empty => {}
         Ast::Char(c) => out.push(Inst::Char(*c)),
         Ast::Any => out.push(Inst::Any),
-        Ast::Class { neg, items } => out.push(Inst::Class {
+        Ast::Class {
+            neg,
+            items,
+            intersect,
+        } => out.push(Inst::Class {
             neg: *neg,
             items: items.clone(),
+            intersect: intersect.clone(),
         }),
         Ast::Look {
             ahead,
@@ -610,6 +829,8 @@ pub(crate) struct Rx {
     insts: Vec<Inst>,
     nslots: usize,
     caseless: bool,
+    /// Named capture groups (`(?<name>…`) in declaration order.
+    names: Vec<(String, usize)>,
 }
 
 impl Rx {
@@ -640,6 +861,8 @@ impl Rx {
             p: &chars,
             i: 0,
             groups: 0,
+            names: Vec::new(),
+            ci: caseless,
         };
         let ast = p.parse_alt()?;
         if p.i < chars.len() {
@@ -649,10 +872,16 @@ impl Rx {
         emit(&ast, &mut insts);
         insts.push(Inst::Save(1));
         insts.push(Inst::Match);
+        // Folding is compile-time authoritative: the parser desugars
+        // cased literals into case-paired classes wherever the (scoped
+        // or global) insensitive flag applies, so the runtime flag is
+        // pinned off — otherwise global folding would re-fold literals
+        // a `(?-i)` scope explicitly excluded.
         Ok(Rx {
             insts,
             nslots: 2 * (p.groups + 1),
-            caseless,
+            caseless: false,
+            names: p.names,
         })
     }
 
@@ -680,6 +909,23 @@ impl Rx {
 
     pub(crate) fn ngroups(&self) -> usize {
         self.nslots / 2 - 1
+    }
+
+    /// Capture index of a named group — `group("name")` resolves
+    /// through it, exactly like java.util.regex.
+    pub(crate) fn group_index(&self, name: &str) -> Option<usize> {
+        self.names
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, i)| *i)
+    }
+
+    /// Name of the capture at `index`, when it was declared named.
+    pub(crate) fn group_name(&self, index: usize) -> Option<&str> {
+        self.names
+            .iter()
+            .find(|(_, i)| *i == index)
+            .map(|(n, _)| n.as_str())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -810,18 +1056,29 @@ impl Rx {
                             }
                     }
                     Inst::Any => sp < hi && text[sp] != '\n',
-                    Inst::Class { neg, items } => {
-                        sp < hi
-                            && items.iter().any(|i| {
-                                i.test(text[sp])
+                    Inst::Class {
+                        neg,
+                        items,
+                        intersect,
+                    } => {
+                        let item_hit = |set: &[ClassItem], c: char| {
+                            set.iter().any(|i| {
+                                i.test(c)
                                     || (caseless
-                                        && (text[sp].is_ascii_alphabetic()
-                                            && i.test(if text[sp].is_ascii_lowercase() {
-                                                text[sp].to_ascii_uppercase()
+                                        && (c.is_ascii_alphabetic()
+                                            && i.test(if c.is_ascii_lowercase() {
+                                                c.to_ascii_uppercase()
                                             } else {
-                                                text[sp].to_ascii_lowercase()
+                                                c.to_ascii_lowercase()
                                             })))
-                            }) != *neg
+                            })
+                        };
+                        sp < hi
+                            && (item_hit(items, text[sp])
+                                && intersect
+                                    .iter()
+                                    .all(|(n, set)| item_hit(set, text[sp]) != *n))
+                                != *neg
                     }
                     _ => false,
                 };
@@ -967,6 +1224,59 @@ mod tests {
     fn t(s: &str) -> Vec<char> {
         s.chars().collect()
     }
+    fn find_span(pat: &str, input: &str) -> Option<(usize, usize)> {
+        let rx = super::Rx::compile(pat).unwrap();
+        let chars = t(input);
+        let m = rx.find(&chars, 0, 0, chars.len())?;
+        Some((m[0].unwrap(), m[1].unwrap()))
+    }
+
+    // `[a-z&&[def]]` used to parse the intersection away and never
+    // match — java.util.regex treats `&&[` as class intersection.
+    #[test]
+    fn class_intersection_matches_java() {
+        // Oracle: `[a-z&&[def]]+` on `abcdefg` finds `def` at 3-6.
+        assert_eq!(find_span("[a-z&&[def]]+", "abcdefg"), Some((3, 6)));
+        // Intersection with a negated nested class subtracts it.
+        assert_eq!(find_span("[a-z&&[^def]]+", "abcdefg"), Some((0, 3)));
+        // Plain `&` without a nested class is a literal ampersand.
+        assert_eq!(find_span("[a&]+", "a&a"), Some((0, 3)));
+    }
+
+    // `(?<name>…)` was a hard compile error; java.util.regex numbers
+    // named groups in order like plain captures.
+    #[test]
+    fn named_groups_compile_and_capture() {
+        let rx = super::Rx::compile("(?<word>\\w+)\\s+(\\w+)").unwrap();
+        assert_eq!(rx.ngroups(), 2);
+        assert_eq!(rx.group_index("word"), Some(1));
+        assert_eq!(rx.group_name(1), Some("word"));
+        assert_eq!(rx.group_index("missing"), None);
+        let chars = t("hello world");
+        let m = rx.find(&chars, 0, 0, chars.len()).expect("match");
+        assert_eq!(m[2], Some(0));
+        assert_eq!(m[3], Some(5));
+    }
+
+    // Scoped flags `(?i:…)` and mid-pattern `(?i)` were compile errors;
+    // the parser now desugars cased literals into case-paired classes
+    // inside the flag scope only.
+    #[test]
+    fn scoped_and_inline_case_flags() {
+        // Oracle: `(?i:abc)def` matches `ABCdef` — the scope folds abc
+        // but not def.
+        assert_eq!(find_span("(?i:abc)def", "ABCdef"), Some((0, 6)));
+        assert_eq!(find_span("(?i:abc)def", "ABCDEF"), None);
+        // Mid-pattern `(?i)` flips folding for the rest of the group.
+        assert_eq!(find_span("ab(?i)cd", "abCD"), Some((0, 4)));
+        assert_eq!(find_span("ab(?i)cd", "ABCD"), None);
+        // `(?-i)` inside a globally-folding pattern turns folding off.
+        assert_eq!(find_span("(?i)ab(?-i)cd", "ABcd"), Some((0, 4)));
+        assert_eq!(find_span("(?i)ab(?-i)cd", "ABCD"), None);
+        // Folding applies inside classes too: `(?i)[a-z]` matches uppercase.
+        assert_eq!(find_span("(?i)[a-z]+", "ABC"), Some((0, 3)));
+    }
+
     #[test]
     fn split_trailing_empty_strip_matches_java() {
         assert_eq!(super::regex_split(",", "a,b,", 0), vec!["a", "b"]);

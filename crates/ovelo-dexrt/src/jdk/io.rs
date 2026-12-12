@@ -8216,7 +8216,7 @@ fn append_to_strbuf(vm: &mut Vm, mut h: u32, add: &str) {
     }
 }
 
-fn rx_expand_replacement(t: &[char], m: &[Option<usize>], rep: &str) -> String {
+fn rx_expand_replacement(t: &[char], m: &[Option<usize>], rep: &str, rx: Option<&Rx>) -> String {
     let mut out: Vec<char> = Vec::new();
     let rep_chars: Vec<char> = rep.chars().collect();
     let mut i = 0;
@@ -8232,7 +8232,14 @@ fn rx_expand_replacement(t: &[char], m: &[Option<usize>], rep: &str) -> String {
             if rep_chars[i + 1] == '{' {
                 if let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') {
                     let name: String = rep_chars[i + 2..i + 2 + close].iter().collect();
-                    if let Ok(g) = name.parse::<usize>() {
+                    // `${n}` is numeric, `${name}` resolves through the
+                    // pattern's named captures — java.util.regex accepts
+                    // both in replacement text.
+                    let g = name
+                        .parse::<usize>()
+                        .ok()
+                        .or_else(|| rx.and_then(|r| r.group_index(&name)));
+                    if let Some(g) = g {
                         if 2 * g + 1 < m.len() {
                             if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
                                 out.extend_from_slice(&t[a..b]);
@@ -8378,7 +8385,25 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(found as i32)))
         }
         "group" => {
-            let i = i32v(*args.get(1).unwrap_or(&V::I32(0))).max(0) as usize;
+            // group(String) resolves the named capture through the
+            // compiled pattern's name table; an unknown name throws
+            // IllegalArgumentException in the JDK, but a null-tolerant
+            // miss is kinder to apps that probe optionally-present
+            // groups.
+            let arg1 = args.get(1).copied().unwrap_or(V::I32(0));
+            let i = match arg1 {
+                V::Ref(rh) if rh != 0 => match sv(vm, arg1) {
+                    Some(name) => match rx().and_then(|r| r.group_index(&name)) {
+                        Some(gi) => gi,
+                        None => usize::MAX,
+                    },
+                    None => 0,
+                },
+                _ => i32v(arg1).max(0) as usize,
+            };
+            if i == usize::MAX {
+                return Ok(Some(Some(V::Ref(0))));
+            }
             let chars: Vec<char> = text.chars().collect();
             let out = match rx_spans(vm, h) {
                 Some(sp) if 2 * i + 1 < sp.len() && sp[2 * i] >= 0 => {
@@ -8402,17 +8427,33 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // Spans are scalar indexes internally; Java callers see
             // UTF-16 code units — convert at the boundary, like the
             // String/StringBuilder sweep.
-            let i = i32v(*args.get(1).unwrap_or(&V::I32(0))).max(0) as usize;
-            let v = match rx_spans(vm, h) {
-                Some(sp) if 2 * i + 1 < sp.len() && sp[2 * i] >= 0 => {
-                    let scalar = sp[if name == "start" { 2 * i } else { 2 * i + 1 }] as usize;
-                    if text.is_ascii() {
-                        scalar as i32
-                    } else {
-                        text.chars().take(scalar).map(ovelo_dex::char_unit_len).sum::<usize>() as i32
+            let arg1 = args.get(1).copied().unwrap_or(V::I32(0));
+            let i = match arg1 {
+                // start(String)/end(String) resolve named captures the
+                // same way group(String) does.
+                V::Ref(rh) if rh != 0 => match sv(vm, arg1) {
+                    Some(gname) => match rx().and_then(|r| r.group_index(&gname)) {
+                        Some(gi) => gi,
+                        None => usize::MAX,
+                    },
+                    None => 0,
+                },
+                _ => i32v(arg1).max(0) as usize,
+            };
+            let v = if i == usize::MAX {
+                -1
+            } else {
+                match rx_spans(vm, h) {
+                    Some(sp) if 2 * i + 1 < sp.len() && sp[2 * i] >= 0 => {
+                        let scalar = sp[if name == "start" { 2 * i } else { 2 * i + 1 }] as usize;
+                        if text.is_ascii() {
+                            scalar as i32
+                        } else {
+                            text.chars().take(scalar).map(ovelo_dex::char_unit_len).sum::<usize>() as i32
+                        }
                     }
+                    _ => -1,
                 }
-                _ => -1,
             };
             Some(Some(V::I32(v)))
         }
@@ -8535,7 +8576,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             m.push(None);
                         }
                     }
-                    let expanded = rx_expand_replacement(&t, &m, &rep);
+                    let expanded = rx_expand_replacement(&t, &m, &rep, rx().as_deref());
                     append_to_strbuf(vm, sb, &(before + &expanded));
                     pseudo_set(vm, h, P_RX_APPEND_POS, V::I32(me as i32));
                 }
@@ -8557,7 +8598,17 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(out))
         }
         "requireEnd" | "hasAnchoringBounds" | "hasTransparentBounds" => Some(Some(V::I32(0))),
-        "namedGroups" => Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![])))),
+        "namedGroups" => {
+            let names: Vec<V> = rx()
+                .map(|r| {
+                    (1..=r.ngroups())
+                        .filter_map(|g| r.group_name(g))
+                        .map(|n| jstr(vm, n))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(Some(host(vm, "Ljava/util/Set;", HostState::List(names))))
+        }
         _ => None,
     })
 }
@@ -8572,7 +8623,7 @@ pub(crate) fn rx_replace(rx: &Rx, t: &[char], rep: &str, first_only: bool) -> St
     while let Some(m) = rx.find(t, 0, pos, hi) {
         let (ms, me) = (m[0].unwrap_or(pos), m[1].unwrap_or(pos));
         out.extend_from_slice(&t[pos..ms]);
-        out.extend(rx_expand_replacement(t, &m, rep).chars());
+        out.extend(rx_expand_replacement(t, &m, rep, Some(rx)).chars());
         if first_only {
             pos = me;
             break;
@@ -21125,6 +21176,57 @@ mod regex_matcher_tests {
             &[V::Ref(jh), V::Ref(missing), V::I32(7)],
         );
         assert!(matches!(r.ok().flatten().flatten(), Some(V::I32(7))));
+    }
+
+    #[test]
+    fn matcher_named_groups_resolve_and_expand() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let pat = jstr(&mut vm, "(?<word>\\w+)\\s+(\\w+)");
+        let text = jstr(&mut vm, "hello world!");
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat]).unwrap().unwrap();
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text])
+            .unwrap()
+            .unwrap();
+        let found = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found), 1);
+        // group(String) resolves the named capture.
+        let name = jstr(&mut vm, "word");
+        let g = matcher_call(&mut vm, "group", &[m_obj, name])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(sv(&vm, g).as_deref(), Some("hello"), "named group must capture");
+        // start/end with a name resolve too.
+        let name2 = jstr(&mut vm, "word");
+        let st = matcher_call(&mut vm, "start", &[m_obj, name2])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(st), 0);
+        // replaceAll expands ${name} references.
+        let rep = jstr(&mut vm, "[${word}]");
+        let out = matcher_call(&mut vm, "replaceAll", &[m_obj, rep])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(sv(&vm, out).as_deref(), Some("[hello]!"), "named expansion");
     }
 
     #[test]
