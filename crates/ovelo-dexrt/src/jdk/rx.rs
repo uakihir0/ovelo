@@ -53,6 +53,14 @@ enum Ast {
     Empty,
     Char(char),
     Any,
+    /// Dotall `.` — line terminators included.
+    AnyAll,
+    /// Multiline `^` — after any line terminator.
+    BolMl,
+    /// Multiline `$` — before any line terminator.
+    EolMl,
+    /// `\z` — absolute end of input, no final-terminator leniency.
+    EolAbs,
     Class {
         neg: bool,
         items: Vec<ClassItem>,
@@ -84,6 +92,10 @@ enum Ast {
 enum Inst {
     Char(char),
     Any,
+    AnyAll,
+    BolMl,
+    EolMl,
+    EolAbs,
     Class {
         neg: bool,
         items: Vec<ClassItem>,
@@ -113,6 +125,10 @@ struct Parser<'a> {
     /// at parse time by expanding literals into case-paired classes,
     /// so the runtime's global folding stays scoped-flag-correct.
     ci: bool,
+    /// Multiline anchors `(?m)` and dotall `(?s)` parse state — like
+    /// ci they steer which atom variant the parser emits.
+    ml: bool,
+    dotall: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -199,6 +215,8 @@ impl<'a> Parser<'a> {
         let mut negate = false;
         let mut saw = false;
         let mut ci_delta: Option<bool> = None;
+        let mut dotall_delta: Option<bool> = None;
+        let mut ml_delta: Option<bool> = None;
         loop {
             match self.peek() {
                 Some('i') => {
@@ -206,7 +224,17 @@ impl<'a> Parser<'a> {
                     ci_delta = Some(!negate);
                     self.i += 1;
                 }
-                Some('s') | Some('m') | Some('u') | Some('x') | Some('d') => {
+                Some('s') => {
+                    saw = true;
+                    dotall_delta = Some(!negate);
+                    self.i += 1;
+                }
+                Some('m') => {
+                    saw = true;
+                    ml_delta = Some(!negate);
+                    self.i += 1;
+                }
+                Some('u') | Some('x') | Some('d') => {
                     saw = true;
                     self.i += 1;
                 }
@@ -218,6 +246,12 @@ impl<'a> Parser<'a> {
                     self.i += 1;
                     if let Some(v) = ci_delta {
                         self.ci = v;
+                    }
+                    if let Some(v) = dotall_delta {
+                        self.dotall = v;
+                    }
+                    if let Some(v) = ml_delta {
+                        self.ml = v;
                     }
                     return true;
                 }
@@ -429,9 +463,9 @@ impl<'a> Parser<'a> {
                 }
             }
             Some('[') => self.parse_class(),
-            Some('.') => Ok(Ast::Any),
-            Some('^') => Ok(Ast::Bol),
-            Some('$') => Ok(Ast::Eol),
+            Some('.') => Ok(if self.dotall { Ast::AnyAll } else { Ast::Any }),
+            Some('^') => Ok(if self.ml { Ast::BolMl } else { Ast::Bol }),
+            Some('$') => Ok(if self.ml { Ast::EolMl } else { Ast::Eol }),
             Some('\\') => self.parse_escape(),
             Some(c) => Ok(self.lit_char(c)),
             None => Err("unexpected end".into()),
@@ -451,7 +485,11 @@ impl<'a> Parser<'a> {
             Some('b') => Ok(Ast::WordB(true)),
             Some('B') => Ok(Ast::WordB(false)),
             Some('A') => Ok(Ast::Bol),
-            Some('z') | Some('Z') => Ok(Ast::Eol),
+            // `\z` is the absolute end; `\Z` shares the default `$`
+            // leniency of "before one final line terminator" — java
+            // keeps both unaffected by the multiline flag.
+            Some('z') => Ok(Ast::EolAbs),
+            Some('Z') => Ok(Ast::Eol),
             Some('n') => Ok(Ast::Char('\n')),
             Some('r') => Ok(Ast::Char('\r')),
             Some('t') => Ok(Ast::Char('\t')),
@@ -704,6 +742,10 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         Ast::Empty => {}
         Ast::Char(c) => out.push(Inst::Char(*c)),
         Ast::Any => out.push(Inst::Any),
+        Ast::AnyAll => out.push(Inst::AnyAll),
+        Ast::BolMl => out.push(Inst::BolMl),
+        Ast::EolMl => out.push(Inst::EolMl),
+        Ast::EolAbs => out.push(Inst::EolAbs),
         Ast::Class {
             neg,
             items,
@@ -821,6 +863,12 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
     }
 }
 
+/// java.util.regex line terminators: `\n \r \r\n \u0085 \u2028 \u2029`
+/// (`\r\n` as a unit is handled by the callers).
+fn is_line_term(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
 type Saves = std::rc::Rc<Vec<Option<usize>>>;
 
 /// A compiled pattern: `find`, `looking_at` and `matches` all return the
@@ -836,11 +884,13 @@ pub(crate) struct Rx {
 impl Rx {
     pub(crate) fn compile(pat: &str) -> Result<Rx, String> {
         // Leading inline flags `(?i)` `(?s)` `(?m)` — java.util.regex
-        // exposes them both in-pattern and through compile(regex, flags);
-        // CASE_INSENSITIVE is the one real code actually uses, so it is
-        // modeled exactly (ASCII case folding); s/m adjust the Any/Bol
-        // semantics the engine already approximates.
+        // exposes them both in-pattern and through compile(regex, flags).
+        // They seed the parser's scoped-flag state so the desugaring
+        // (case folding) and instruction selection (anchors, dot) treat
+        // a leading flag exactly like an in-pattern one.
         let mut caseless = false;
+        let mut ml = false;
+        let mut dotall = false;
         let mut rest = pat;
         while let Some(inner) = rest.strip_prefix("(?") {
             let end = match inner.find(')') {
@@ -854,6 +904,12 @@ impl Rx {
             if flags.contains('i') || flags.contains('u') {
                 caseless = true;
             }
+            if flags.contains('m') {
+                ml = true;
+            }
+            if flags.contains('s') {
+                dotall = true;
+            }
             rest = &inner[end + 1..];
         }
         let chars: Vec<char> = rest.chars().collect();
@@ -863,6 +919,8 @@ impl Rx {
             groups: 0,
             names: Vec::new(),
             ci: caseless,
+            ml,
+            dotall,
         };
         let ast = p.parse_alt()?;
         if p.i < chars.len() {
@@ -962,7 +1020,30 @@ impl Rx {
                 }
             }
             Inst::Eol => {
+                // java.util.regex `$` (and `\Z`) outside multiline mode
+                // matches at the end of input OR just before one final
+                // line terminator — `c$` finds `c` in `c\n` but not in
+                // `c\n\n`. `\r\n` counts as a single terminator.
+                let rem = hi - sp;
+                let eol = sp == hi
+                    || (rem == 1 && is_line_term(text[sp]))
+                    || (rem == 2 && text[sp] == '\r' && text[sp + 1] == '\n');
+                if eol {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                }
+            }
+            Inst::EolAbs => {
                 if sp == hi {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                }
+            }
+            Inst::BolMl => {
+                if sp == lo || (sp > 0 && is_line_term(text[sp - 1])) {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                }
+            }
+            Inst::EolMl => {
+                if sp == hi || is_line_term(text[sp]) {
                     Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
@@ -1056,6 +1137,7 @@ impl Rx {
                             }
                     }
                     Inst::Any => sp < hi && text[sp] != '\n',
+                    Inst::AnyAll => sp < hi,
                     Inst::Class {
                         neg,
                         items,
@@ -1275,6 +1357,52 @@ mod tests {
         assert_eq!(find_span("(?i)ab(?-i)cd", "ABCD"), None);
         // Folding applies inside classes too: `(?i)[a-z]` matches uppercase.
         assert_eq!(find_span("(?i)[a-z]+", "ABC"), Some((0, 3)));
+    }
+
+    fn find_all(pat: &str, input: &str) -> Vec<(usize, usize)> {
+        let rx = super::Rx::compile(pat).unwrap();
+        let chars = t(input);
+        let mut out = Vec::new();
+        let mut pos = 0;
+        while let Some(m) = rx.find(&chars, 0, pos, chars.len()) {
+            let (ms, me) = (m[0].unwrap(), m[1].unwrap());
+            out.push((ms, me));
+            pos = if me > ms { me } else { me + 1 };
+            if pos > chars.len() {
+                break;
+            }
+        }
+        out
+    }
+
+    // Multiline anchors were silently unimplemented — `(?m)` survived
+    // parsing but `^`/`$` kept their input-edge semantics.
+    #[test]
+    fn multiline_anchors_and_dotall_match_java() {
+        // Oracle: `(?m)^b` on `a\nb\nb` -> [2-3, 4-5]
+        assert_eq!(find_all("(?m)^b", "a\nb\nb"), vec![(2, 3), (4, 5)]);
+        // Without the flag `^` is input-start only.
+        assert_eq!(find_all("^b", "a\nb"), vec![]);
+        // Oracle: `(?m)c$` on `c\nc` -> [0-1, 2-3]
+        assert_eq!(find_all("(?m)c$", "c\nc"), vec![(0, 1), (2, 3)]);
+        // Oracle: `(?s)a.c` matches across the newline; plain `.` does not.
+        assert_eq!(find_all("(?s)a.c", "a\nc"), vec![(0, 3)]);
+        assert_eq!(find_all("a.c", "a\nc"), vec![]);
+    }
+
+    // java.util.regex `$` outside multiline leniently matches before one
+    // final line terminator — unlike the strict `\z`.
+    #[test]
+    fn end_anchor_terminator_leniency_matches_java() {
+        // Oracle: `c$` finds `c` in `c\n` but not in `c\n\n`.
+        assert_eq!(find_all("c$", "c\n"), vec![(0, 1)]);
+        assert_eq!(find_all("c$", "c\n\n"), vec![]);
+        // `\Z` shares the leniency; `\z` is the absolute end.
+        assert_eq!(find_all("c\\Z", "c\n"), vec![(0, 1)]);
+        assert_eq!(find_all("c\\z", "c\n"), vec![]);
+        assert_eq!(find_all("c\\z", "c"), vec![(0, 1)]);
+        // `\r\n` counts as ONE final terminator.
+        assert_eq!(find_all("c$", "c\r\n"), vec![(0, 1)]);
     }
 
     #[test]
