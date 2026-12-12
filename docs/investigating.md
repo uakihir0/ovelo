@@ -31998,3 +31998,8 @@ siblings. Verified: readout now "62.1GB" matching df truth.
 
 - cat.pantsu.nyaapantsu: VERIFIED CHAIN — welcome gate (Megumin character art + Japanese logo text ニャーパンツ decoded perfectly, 6406 colors) instructs "(click) Megumin to have full access"; coordinate tap on the character image ADVANCES to the main screen — lavender toolbar, hamburger/refresh/overflow, loading spinner for the torrent list. Image-button hit testing works here (view-system ImageView click), contrasting with spacetraderclassic's dead canvas hit — the discrimination is view-backed vs canvas-drawn hit targets.
 - nodo.crogers.exercisereminders: consent chain partial — tapview I AGREE dismisses the liability disclaimer, revealing main screen with correct empty state. Deeper chain blocked: ADD EXERCISE button is half-clipped off-screen left (measure collapse) and its tap does not navigate.
+
+## cont.5816 — wave374 probes: train_manager correct discovery-empty, meteroid setup screen
+
+- cz.mendelu.xmarik.train_manager: server-select screen correct — green chrome, Discovered/Saved tabs, active network scan spinner, correct empty state (no hscale servers on this network), refresh FAB.
+- de.chaosdorf.meteroid: dark-themed setup screen with pre-filled default server URL; text clipped at field edge (measure defect) but content present.
