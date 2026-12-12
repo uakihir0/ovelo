@@ -26132,3 +26132,18 @@ foreground-service audio router whose activity exits after starting the
 service); the residual non-rendering is the service having no audio
 hardware, not a lifecycle defect. Any app opening a listener socket
 during boot benefits (termux.api family pattern).
+
+
+## cont.1721b — sweep: simpledecredwidget reviewed (was the only unreviewed installed app)
+
+- Widget-provider app: WidgetConfigurator opens, window appears briefly,
+  then onPause/onStop/onDestroy — root activity finishes with no services.
+  `attachBaseContext` dies on unresolved ACRA annotation reflection —
+  `Lorg/acra/annotation/ReportsCrashes;.annotationType()` — annotation
+  TYPE resolution hole in the dex runtime (annotation class itself is a
+  dex annotation interface; reflection on annotation types is
+  unimplemented). Row added to compat.md 🟡. The early finish may be
+  correct widget behavior (configurers finish when not launched from the
+  widget host), but the ACRA hole is a real cross-app defect class:
+  annotation-interface reflection (annotationType on the annotation class
+  itself) — cheap to fix structurally later.
