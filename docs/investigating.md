@@ -27659,3 +27659,20 @@ adapter row materialization depth — lane-adjacent (cf. closed PR #161).
 Lesson: the diff metric is only meaningful when app STATE matches; the
 pipeline must drive the app to the reference's state first (as done for the
 calculator via scripted taps).
+
+## cont.5523 — ocelot classification + calculator result chain verified
+
+org.shirakumo.ocelot's null-ToggleButton crash: decisive probe showed setTag
+NEVER fires in the whole run while showChannel's findViewWithTag searches
+for channel tags. dxdis of ensureChannel shows channel UI is created via
+Channel.newInstance fragments through FragmentTransaction — the tags are set
+inside the fragment's own view creation. Fragments never instantiate =
+fragment-lifecycle lane, not a view-tree tag defect.
+
+fossify.math result chain VERIFIED working: scripted taps 123×456 then =
+produce the reference layout exactly (small formula 123×456, large result
+56,088 with correct thousands grouping). The earlier "missing result line"
+in the pixcmp comparison was live-recomposition latency, not a functional
+defect. Remaining fidelity deltas vs the fastlane reference: button pill
+backgrounds (gfx-pipeline lane, zero drawRoundRect ops emitted) and the
+green-vs-white app bar.
