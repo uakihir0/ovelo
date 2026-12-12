@@ -33341,3 +33341,10 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 
 - com.github.muellerma.tabletoptools: dice configuration renders — "Number of dice: 1" with seekbar tick marks (seekbar surface from lane merges visible).
 - com.github.ashutoshgngwr.noice: title only. com.github.iamrezamousavi.mafia: blank. com.ghisguth.sun: no window (live-wallpaper family).
+
+## cont.5895 — cetoolbox/ghostsq/gotify renders
+
+- com.github.cetoolbox: scientific form renders — Injection/Conductivity/Flowrate/Mobility tabs + capillary parameter rows in dark cards.
+- com.ghostsq.commander: favorites list with all icons decoded (star/SAF/FTP/SFTP/Windows/Apps/Exit).
+- com.github.gotify: gopher mascot illustration decoded, URL form with CHECK URL button (overlap defect on button).
+- com.geovnn.vapetools: blank.
