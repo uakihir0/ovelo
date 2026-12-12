@@ -22957,3 +22957,15 @@ Re-reading `TaskCreator.kt` carefully: the FAB path is `createWithValues(filter,
 - The editor opening with an in-memory task in seeded/second-boot state means the ENTIRE FAB chain — click, lifecycleScope.launch, coroutine body, createWithValues, navigation — is healthy there.
 - The leaf structure simplifies to exactly two divergences: (1) FIRST-BOOT leaf: after the setup flow completes in the same boot, the coroutine never executes — the genuine fresh-state defect; (2) SAVE leaf: confirming/closing the editor never persists the task.
 - Bonus evidence from the capture: the editor's list chip correctly shows "Default list" — the caldav db read path feeding the editor is healthy.
+
+## cont.958 — ROOT CAUSE + FIX: AndroidViewsHandler swallowed every compose-content touch; tasks.org create→save→persist now works end-to-end
+
+The whole save/dialog dead-end family was ONE hit-test defect. Compose's `AndroidViewsHandler` — the full-screen container hosting embedded classic views — has dex `dispatchTouchEvent`/`onTouchEvent` overrides (compose-android ships in the apk), so `interactive_view` judged it interactive. When a tap landed over pure compose content, the structural hit was the handler itself, the classic-target walk stopped at it immediately, and the event was delivered to a container that has no children at that point — compose's pointer input never ran. Every pure-compose clickable in any screen mixing interop classic views was dead: the editor save IconButton, priority circles, dialog buttons. Classic targets (the FAB) and interop children (the title EditText) were unaffected, which masked the shape.
+
+Fix: `interactive_view` returns false for `AndroidViewsHandler` — it never consumes touches itself in AOSP; only its interop children do, and those are hit directly. Three visible lines.
+
+Verification (seeded install): FAB tap → editor opens → `type SPV6` → tap the save IconButton at logical (24,42) — hit now correctly targets `AndroidComposeView` — **`tasks` table contains the row `SPV6`**. The full chain — click, lifecycleScope coroutine, editViewModel.save, Room insert, editor close navigation — completes. dexrt 676/676 green.
+
+Probe-hygiene correction: earlier "save doesn't work" evidence was fatally confounded — the focused title field's caret blink keeps the frame generation advancing forever, so `waitidle` held to its cap (quiet×10+5s, up to 20s per wait) and my 32-36s probe windows killed the process before the post-typing taps ever fired. touchdbg proved only the pre-typing taps had ever hit-tested. Scripts interacting with focused text fields must use fixed-cadence taps, not waitidle.
+
+Open remainder: the first-boot-after-setup coroutine leaf (cont.956) is a genuinely separate mechanism — the FAB click fired there but the coroutine body never ran; not touch-related.
