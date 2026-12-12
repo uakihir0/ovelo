@@ -1063,3 +1063,6 @@ bisected instead of rediscovered.
 | `v4lpt.vpt.pwg` | 2026-12-12 | `1df3b7ab4` | dense 1075 colors (assets/v4lpt.vpt.pwg-wave378-1df3b7ab4.png) |
 | `v4lpt.vpt.f003.gdp` | 2026-12-12 | `1df3b7ab4` | dense 1045 colors (assets/v4lpt.vpt.f003.gdp-wave378-1df3b7ab4.png) |
 | `dnsfilter.android` | 2026-12-12 | `1df3b7ab4` | dense 800 colors (assets/dnsfilter.android-wave378-1df3b7ab4.png) |
+| `org.afrikalan.tuxmath` | 2026-12-12 | `9a994a19e` | dense 50772 colors (assets/org.afrikalan.tuxmath-wave379-9a994a19e.png) |
+| `com.hos_dvk.easyphone.full` | 2026-12-12 | `9a994a19e` | dense 25285 colors (assets/com.hos_dvk.easyphone.full-wave379-9a994a19e.png) |
+| `com.appmindlab.nano` | 2026-12-12 | `9a994a19e` | dense 938 colors (assets/com.appmindlab.nano-wave379-9a994a19e.png) |
