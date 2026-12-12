@@ -28245,3 +28245,7 @@ cont.5540 — birthdayadapter tab navigation verified; rapidsplit blur backdrop 
 
 cont.5541 — 2048 SWIPE GAMEPLAY VALIDATED (2026-12-12, non-lane verification):
 - org.secuso.privacyfriendly2048: scripted swipe (upward) on the game board MERGED TILES — Points 4 / Record 4 after one swipe from fresh game, board shows post-move state with respawned tile. Full gesture chain: swipe motion event → game gesture detection → tile slide/merge logic → score update → new tile spawn → re-render. First validated gesture-driven gameplay in the catalog.
+
+cont.5542 — QuickDic LIST SCROLL validated; sqliteviewer file browser (2026-12-12, non-lane verification):
+- de.reimardoeffinger.quickdic: scripted upward swipe SCROLLS the dictionary list — post-swipe capture shows later alphabet entries (Dutch/Finnish/French/German/Greek/Hawaiian/Hebrew/Hindi) beyond the initial viewport (Arabic/Cantonese/Chinese). Second validated gesture type: ListView scroll fling chain. Flags decode perfectly throughout; purple size pills still overlap rows (z-order, lane).
+- com.orpheusdroid.sqliteviewer: file browser renders (folder row, app bar actions) — sparse but functional; wizard-unlocked per census.
