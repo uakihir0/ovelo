@@ -23681,3 +23681,19 @@ decor chain) or a host fallback not routing through measure_child.
 Next probe: backtrace-printing measure entry (the EXACTWRAP tracer
 pattern in the measure dispatcher is the template) filtered to h2162
 or ButtonBarLayout, one run gives exact attribution.
+
+## cont.1669 — PIE LAUNCHER END-TO-END VERIFIED — pie menu renders with app icons
+
+- Input-script probe (waitidle + edge swipe + tap): the pie menu OPENS
+  and renders the ring of installed-app icons around the touch point —
+  chess clock, triplecamel, alarmclock, RPN, aegis tiles all visible,
+  settings gear top-right (evidence:
+  pielauncher-pie-menu-working-cont1669.png, before:
+  pielauncher-loading-before-fix-cont1669.png). The full chain works:
+  enumerate → index → cache in sqlite (CONFLICT_REPLACE) → menu
+  fill/serialize (backing scan unpolluted) → render on gesture.
+- The cross-app impact of the two fixes extends far beyond pie: the
+  backing-scan sibling exclusion protects every guest collection
+  subclass with sibling collection fields; insertWithOnConflict's
+  algorithm honors every app using CONFLICT_REPLACE/IGNORE bulk loads.
+
