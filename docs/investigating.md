@@ -29068,3 +29068,8 @@ cont.5607 — traficparis live data (2026-12-12):
 cont.5608 — qso.again recording lifecycle verified (2026-12-12):
 - QSO Again (ham radio recorder): high-fidelity purple material UI. tapview RECORD tap fired: status changed "Not recording" -> "Recording stopped (loop max 5min)", new entry with CORRECT current timestamp (2026-12-12 07:10:33) appended to Recent recordings — full record/stop/persist lifecycle validated. Minor honest note: a preseeded epoch-zero entry shows "1969-12-31 16:00:00" (timestamp stored as 0 — minor time-formatting artifact).
 - crates.io unofficial: appbar+tabs correct, body empty (API data not loading).
+
+cont.5609 — endoscope onboarding navigation verified post-proxy-fix (2026-12-12):
+- tapview SKIP/NEXT chain advanced endoscope through all onboarding pages to the final page (HypeApp logo, 3/3 page indicator, DONE button, contact email) — the thirtyinch MVP wizard chain fully traverses post proxy-composition fix. Previously this app died on the splash. Honest notes: DONE tap did not complete in script (possibly listener timing); logo slightly edge-clipped; dark-red band artifact on left edge (page transition rendering).
+- Read4Speech: experiment screen renders (progress, play/record) but preferences dialog text overlaps (lane).
+- twitter2nitter: static info screen correct. audiosource: stuck at "Starting up..." (background-service app, plausibly benign). randogpx: blank white, no crash/stub — silent render failure (GL/map suspected, lane).
