@@ -33184,3 +33184,9 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.ahorcado: blank.
 - F-Droid insertion measurement: after 3+ minutes post-launch the fdroid_db WAL is frozen at 193KB with zero writes since creation while the probe burns 86% CPU — the JSON parse phase itself (before any insertion) is interpreter-bound at this scale, or stalled. WorkManager foreground service is active and the integrity check passed, so the worker lifecycle is correct; the parse/insert pipeline is the bottleneck. Probe left running for long-horizon measurement.
 - Regression checks PASSED on latest build: com.chess.clock (both clocks 10:00 correct), org.baitmooth.snow (full Home layout with nebula banner + cards — improved vs earlier).
+
+## cont.5879 — alarmclock FAB hit-depth negative, amaze partial
+
+- com.angrydoughnuts.android.alarmclock: FAB visually centered coordinate tap (174,686 logical) produces no effect — custom FAB hit-depth family.
+- com.amaze.filemanager: appbar renders; content blank (permission-dependent), odd magenta check FAB visible.
+- com.akylas.aard2: no window.
