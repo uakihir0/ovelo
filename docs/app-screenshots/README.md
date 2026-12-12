@@ -986,3 +986,7 @@ bisected instead of rediscovered.
 | `io.github.jens_3.socialdeductiongame` | 2026-12-12 | `e2f37ba00` | dense 42802 colors (assets/io.github.jens_3.socialdeductiongame-wave354-e2f37ba00.png) |
 | `net.ebt.muzei.miyazaki` | 2026-12-12 | `e2f37ba00` | dense 1806 colors (assets/net.ebt.muzei.miyazaki-wave354-e2f37ba00.png) |
 | `io.github.zk_haunt.twistcubee` | 2026-12-12 | `e2f37ba00` | dense 1179 colors (assets/io.github.zk_haunt.twistcubee-wave354-e2f37ba00.png) |
+| `io.github.digitalvalut.logos` | 2026-12-12 | `518813aa9` | dense 16785 colors (assets/io.github.digitalvalut.logos-wave355-518813aa9.png) |
+| `nl.devluuk.sleepywifi` | 2026-12-12 | `518813aa9` | dense 3433 colors (assets/nl.devluuk.sleepywifi-wave355-518813aa9.png) |
+| `com.ghstudios.android.mhgendatabase` | 2026-12-12 | `518813aa9` | dense 1737 colors (assets/com.ghstudios.android.mhgendatabase-wave355-518813aa9.png) |
+| `com.prhlt.aemus.Read4SpeechExperiments` | 2026-12-12 | `518813aa9` | REGRESSION SUSPECT: best 1161 -> 342 (assets/com.prhlt.aemus.Read4SpeechExperiments-wave355-518813aa9-regressed.png) |

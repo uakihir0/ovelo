@@ -29089,3 +29089,9 @@ cont.5609 — endoscope onboarding navigation verified post-proxy-fix (2026-12-1
 - tapview SKIP/NEXT chain advanced endoscope through all onboarding pages to the final page (HypeApp logo, 3/3 page indicator, DONE button, contact email) — the thirtyinch MVP wizard chain fully traverses post proxy-composition fix. Previously this app died on the splash. Honest notes: DONE tap did not complete in script (possibly listener timing); logo slightly edge-clipped; dark-red band artifact on left edge (page transition rendering).
 - Read4Speech: experiment screen renders (progress, play/record) but preferences dialog text overlaps (lane).
 - twitter2nitter: static info screen correct. audiosource: stuck at "Starting up..." (background-service app, plausibly benign). randogpx: blank white, no crash/stub — silent render failure (GL/map suspected, lane).
+
+cont.5610 — mastodon onboarding fidelity + input notes (2026-12-12):
+- Official Mastodon onboarding renders with elephant artwork (slightly washed-out vs real), but logo text invisible (white-on-light), and the bottom buttons (LEARN MORE/LOG IN) are clipped at the window edge — bottom-inset/window-sizing mismatch (lane-adjacent). tapview LOG IN did not fire — plausibly the clipped hit region; recorded as evidence.
+- fossify calc pixcmp after another ~50 lane merges: 33.1/27.3% — identical to baseline, zero regression.
+- Open non-lane lead: mastodon hits a stub for framework method sig (Ljava/util/Locale;Ljava/lang/String;)Ljava/lang/String; — unidentified because release-frame inlining hides the caller in the stub backtrace. No dispatch arm in the runtime has that sig, so it is an entirely unimplemented framework method; impact unclear (onboarding renders regardless).
+- OVELO_RESMISS triage: entries (Thread/String hashCode, ViewGroup.onViewAdded) are log noise — the fallback path below the log handles them correctly (identity hashCode for dex receivers, host fallback for host-backed). No action.
