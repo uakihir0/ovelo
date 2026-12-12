@@ -1033,6 +1033,103 @@ pub(crate) fn call(
         enum_call(vm, class, name, args)?
     } else if class == "Lsun/misc/Unsafe;" {
         unsafe_call(vm, name, args)?
+    } else if class == "Ljava/lang/StackWalker;" {
+        // Java 9 caller-sensitive stack access — logging frameworks
+        // (log4j2's location resolution) drive it hard. walk runs the
+        // caller's function over a stream of live frames; the frames are
+        // the same StackTraceElement data Throwable traces expose, each
+        // wrapped in a StackFrame carrier.
+        match name {
+            "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
+            "walk" => {
+                let fh = match args.get(1) {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/NullPointerException;",
+                            "StackWalker.walk null function",
+                        ));
+                    }
+                };
+                let descs = vm.describe_stack();
+                let mut frames: Vec<V> = Vec::new();
+                for d in descs.into_iter().rev() {
+                    let (cn, mn) = d
+                        .strip_prefix('L')
+                        .and_then(|r| r.split_once(";."))
+                        .map(|(c, r)| {
+                            (
+                                c.replace('/', "."),
+                                r.split('(').next().unwrap_or("").to_string(),
+                            )
+                        })
+                        .unwrap_or((d.clone(), String::new()));
+                    let ste = host(vm, "Ljava/lang/StackTraceElement;", HostState::StrBuf(cn));
+                    if let V::Ref(sh) = ste {
+                        let m = jstr(vm, &mn);
+                        pseudo_set(vm, sh, P_COMPONENT, m);
+                    }
+                    let fr = host(vm, "Ljava/lang/StackWalker$StackFrame;", HostState::Slot(ste));
+                    frames.push(fr);
+                }
+                let stream = host(vm, "Ljava/util/stream/Stream;", HostState::List(frames));
+                match vm.call_virtual_rt(fh, "apply", &[stream])? {
+                    Some(r) => Some(Some(r)),
+                    None => Some(Some(V::Ref(0))),
+                }
+            }
+            _ => None,
+        }
+    } else if class == "Ljava/lang/StackWalker$StackFrame;" {
+        match name {
+            // The carrier embeds its StackTraceElement in the slot.
+            "toStackTraceElement" => {
+                let v = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::Slot(v), .. }) => *v,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                Some(Some(v))
+            }
+            "getClassName" | "getMethodName" => {
+                let ste = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::Slot(v), .. }) => *v,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                let out = if let V::Ref(sh) = ste {
+                    if name == "getClassName" {
+                        let cn = match vm.heap.get(sh) {
+                            Some(Obj::Host { state: HostState::StrBuf(cn), .. }) => {
+                                Some(cn.clone())
+                            }
+                            _ => None,
+                        };
+                        match cn {
+                            Some(cn) => jstr(vm, &cn),
+                            _ => V::Ref(0),
+                        }
+                    } else {
+                        match pseudo_get(vm, sh, P_COMPONENT) {
+                            Some(v) => v,
+                            _ => V::Ref(0),
+                        }
+                    }
+                } else {
+                    V::Ref(0)
+                };
+                Some(Some(out))
+            }
+            // Frames synthesized from the interpreter stack carry no
+            // bytecode index/line information.
+            "getLineNumber" | "getByteCodeIndex" => Some(Some(V::I32(-1))),
+            "isNativeMethod" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Ljava/lang/StackTraceElement;" {
         stacktrace_call(vm, name, args)
     } else if class == "Ljava/lang/ClassValue;" {
