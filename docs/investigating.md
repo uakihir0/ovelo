@@ -27599,3 +27599,22 @@ lib/arm64-v8a/librealm-jni.so (Realm database). The [mach-exc] line that
 appears ONLY in glucosio's log is the JNI execution watcher installing
 exception ports: the freeze is the app entering native Realm init, which is
 the excluded native-ARM64-ELF lane. Not a non-lane runtime defect.
+
+## cont.5521 — color-count regression false positive (lingva verdict)
+
+wave329 flagged dev.atajan.lingva_android as REGRESSION SUSPECT (best 1564 →
+478). Visual comparison of both captures proves the opposite: wave237's
+1564-color render was a BROKEN overlapping-text mess (theme-selection labels
+stacked on top of each other, floating radio buttons — density inflated by
+the breakage itself), while wave329's 478-color render is a clean correct
+Lingva translation UI (Detect/Spanish pills, swap arrows, source-text field).
+The regression-detection heuristic (color count drop) false-positives exactly
+when an app IMPROVES from broken-dense to correct-minimal — direct evidence
+for the standing criticism that color counts do not measure fidelity. The
+ncdfe control fired twice (expected slf4j probes), uncaught zero. Verdict:
+NOT a regression; the app converted correctly.
+
+stendhal (53010 → 105): regression REPRODUCES with the current binary (116
+colors) but the drop was already present at wave269 on 2026-12-11 — BEFORE
+the ncdfe change landed (wave327+). ncdfe fires zero. Lane-suspect bisect
+material; window wave126..wave269.
