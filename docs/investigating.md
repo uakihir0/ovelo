@@ -26975,3 +26975,25 @@ The dense main UI likely never renders because the permission grant
 flow can't be completed in a fresh-boot probe — a measurement-state
 artifact, arguably MORE correct behavior rather than a runtime
 regression. Lane-adjacent if anything (permission grant UX depth).
+
+## cont.1747 — TEXTMEAS census anomaly: zero non-empty measureText calls on text-rich screen (2026-12-12)
+
+- keepass.libre file-picker probe (no script, 35s): 62 measureText calls,
+  ALL len=0 empty_extract=true — but extraction is CORRECT (arg is a
+  genuine empty java/lang/String, not a failed extraction). ZERO non-empty
+  measurements on a screen visibly full of filenames.
+- INTERPRETATION FORK: either (a) visible text measurement flows through a
+  different, non-instrumented lane (StaticLayout/MeasuredText/getTextRunAdvances
+  host or dex paths bypassing Paint.measureText), meaning the measureText
+  lane is not the row-measure authority at all, or (b) text genuinely
+  measures empty in the paths that matter for wrap_content height — empty
+  text → 0 lines → height collapses to padding/minimum — which IS the
+  entry-row collapse mechanism candidates narrowed to height (not width):
+  rows are match_parent width so text width never affects frames; only
+  font/line height matters.
+- NEXT EXACT PROBE: instrument the height-side chain — TextView measure
+  height path (dex static layout line count) or grep which measurement
+  entry points exist unimplemented (getTextRunAdvances, MeasuredText,
+  StaticLayout host lanes). The width-side measureText lane is a dead end
+  for row height collapse.
+- Suite 694+37 green; pushed through cont.1746.
