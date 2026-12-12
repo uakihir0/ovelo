@@ -31320,3 +31320,43 @@ cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiM
   FIRST park branch — they fall into the GENERIC park branch which
   re-runs run() fresh!).
 - Suite green 789+37; pushed through cont.1834.
+
+## cont.1836 — discriminator-test harness knowledge banked (2026-12-12)
+
+- Test-harness encoding patterns secured for the cont.1835
+  discriminator test: (a) backward-branch loop encoding from
+  aot_branch_and_loop_match_interp: const/4 vN,lit = 0x0N12 high
+  nibble lit; add-int/lit8 vA,vB,lit = 0xAAB8? NO — exact:
+  `0x01d8, 0x0101` = add-int/lit8 v1,v1,+1 (first u16 low byte op
+  0xd8, high byte reg pair; second u16 lit in high byte);
+  if-ge vA,vB,+off = 0xBB35? exact `0x3135, 0x0006`; goto -5 =
+  `0xfb28` (low byte op 0x28, high byte signed offset).
+  (b) external-method invoke patching from the charAt test:
+  encode placeholder 0x206e,0x0000,0x0010 then patch the method
+  index post-build via ix.m(owner,name) — same pattern patches
+  const-string via ix.s_idx.
+- REMAINING harness question for next context (the only unknown):
+  how sget/sput field references are encoded/patched in the build()
+  harness — grep existing tests for 0x60/0x69 usage or whether the
+  builder wires field ids like method ids; ALTERNATIVELY avoid
+  fields entirely: the cleanest observability is a dex GETTER
+  METHOD invoked post-drain via vm.run (reads its own class static
+  through dex-internal lanes — still needs sget encoding) — OR
+  simplest of all: completion observable WITHOUT dex state by
+  watching vm-internal queues: enqueue the spinner, pump
+  drain_runnables N times, then assert the handle is absent from
+  worker_coroutines + delayed_runnables + pending (completed) vs
+  present-but-restarting. For re-entry counting, DRAINDBG-style
+  host-side counting inside run_on_main can be asserted via a
+  test-only counter hook (add a cfg(test) counter in run_on_main
+  keyed by handle — simple, no dex observability needed).
+- NEXT EXACT STEP: implement the test with the cfg(test) counter
+  approach — no dex field encoding needed at all: dex run() is a
+  pure finite arithmetic loop (sum to 200000, way over the 1000
+  quantum) encoded exactly like the aot loop above scaled up, in a
+  Runnable-typed object; enqueue via enqueue_runnable(h, true);
+  pump drain; assert completions==1 AND entries==1.
+- ALSO NOTE: MAINCORO gate is a process-wide OnceLock — for the
+  test either refactor to a Vm field (preferred, enables the
+  flip-to-default regression test too) or accept process latch.
+- Suite green 789+37; pushed through cont.1835.
