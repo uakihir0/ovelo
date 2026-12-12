@@ -27997,3 +27997,16 @@ normal catch-and-fallback probes. Lane-classified.
   fix + failing-first test. ALSO unexplained: tight "Database file
   saved" loop — separate hunt.
 - Suite 708+37 green, all pushed through cont.1774.
+
+## cont.5529 wave337 triage: two more NavController lanes + mpvremote open
+
+`com.pierspad.betterlauncher` (olauncher) and
+`io.github.randomfilemaker` both crash with "does not have a
+NavController set" — androidx Navigation lane, no further work.
+`miccah.mpvremote` crashes in
+`ActionBarDrawerToggleJellybeanMR2.getThemeUpIndicator` with a null
+receiver on `Context.obtainStyledAttributes` — support-v4's method
+invokes it on the passed Activity, so the null means the activity
+reference itself never reached the caller chain. Left OPEN as a
+possible non-lane context-chain defect (low priority: legacy
+support-v4 app, old pattern rare in the modern catalog).
