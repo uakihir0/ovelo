@@ -27974,6 +27974,30 @@ normal catch-and-fallback probes. Lane-classified.
   unblocks (kicker item 2).
 - Everything through cont.1773 pushed; suite 708+37 green.
 
+## cont.1775 — entry-open chase: lifecycle INNOCENT, narrowed to window/content (2026-12-12)
+
+- Read the lifecycle driver (ovelo-cli/src/main.rs drain_pending_activity
+  ~1620-1714): the sequencing is CORRECT AOSP order — outgoing gets
+  onPause before, new resumes, THEN outgoing gets onStop/
+  onSaveInstanceState guarded by `old != *this`. The log's onStop was
+  the OLD GroupActivity's — lifecycle is INNOCENT. EntryActivity is
+  properly resumed yet nothing renders.
+- Evidence: zero fragment-inflation/entry content lines in the log
+  after EntryActivity starts; screen byte-identical before/after.
+  TWO remaining candidates: (a) EntryActivity's content tree is EMPTY
+  (its fragment never inflates — KeePassDX hosts EntryFragment inside
+  EntryActivity), or (b) the window materialization lane never switches
+  the visible tree to the resumed activity (the host materializes "the
+  VM's dex view tree" singular — one tree per VM, keyed to
+  cur_activity via set_activity).
+- NEXT EXACT STEP: one VIEWDBG/TREEDBG probe on kpedit2.txt capturing
+  the tree AFTER the NestedEntry click — if the tree carries
+  EntryActivity decor with children, the defect is windowing/z-order;
+  if empty/none, fragment inflation inside the second activity. THEN
+  fix + failing-first test. ALSO unexplained: tight "Database file
+  saved" loop — separate hunt.
+- Suite 708+37 green, all pushed through cont.1774.
+
 ## cont.5529 wave337 triage: two more NavController lanes + mpvremote open
 
 `com.pierspad.betterlauncher` (olauncher) and
