@@ -32693,3 +32693,8 @@ properly-seeded receivers are unchanged (slot path wins). Regression test:
 unseeded receiver yields bound-respecting advancing sequences. Verified:
 fossify contacts boot now completes the full activity lifecycle instead of
 hanging; messages boot unaffected; 819+1 tests green.
+
+## cont.5863 — jiofibatterynotifier Start chain verified
+
+espero.jiofibatterynotifier: VERIFIED CHAIN — tapview Start flips status "Stopped" → "JioFi Not Connected" (correct no-device degradation — the monitoring state machine started and probed the network) and the button reactively relabels to "Stop".
+- it.livetempo.app: high-fidelity dark login render, but input blocked (compose-depth family). Honest negative.
