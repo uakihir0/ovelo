@@ -30555,3 +30555,6 @@ cont.5763 — tempusromanum Roman-date computation validated (2026-12-12): defau
 - skytube: main UI with Trending/Feed/Bookmarks/Downloads tabs renders behind privacy dialog, but dialog OK blocked (real-dialog lane) + tapview mis-targeted a toolbar item — targeting ambiguity evidence.
 
 cont.5764 — wave368 batch (2026-12-12): mebis login dialog renders with measure collapse — credential-dependent, marginal. krassesSpiel capture failed (window collision).
+
+cont.5765 — barcodegen full generation chain validated (2026-12-12): typed "678" appended to default "12345" → CODE_128 barcode rendered live with correct bar patterns — input→generation→canvas chain complete. Note: initial state renders no barcode (generation triggers on text-change only) — matches Android behavior. Screenshot docs/app-screenshots/de.cryptobitch.muelli.barcodegen-live-barcode-generation-941400c33.png.
+- PROBE INFRASTRUCTURE NOTE: system load avg 44 (CoreSimulator runtimes) is starving probes — windows need 15-20s to appear vs 5s before. Census unaffected (longer timeouts).
