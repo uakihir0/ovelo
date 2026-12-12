@@ -15634,11 +15634,20 @@ fn inet_host_port(vm: &Vm, v: V) -> Option<(String, u16)> {
 
 fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
-        "getLocalHost" | "getLoopbackAddress" => Some(Some(host(
-            vm,
-            "Ljava/net/Inet4Address;",
-            HostState::StrBuf("localhost".into()),
-        ))),
+        "getLocalHost" | "getLoopbackAddress" => {
+            let out = host(
+                vm,
+                "Ljava/net/Inet4Address;",
+                HostState::StrBuf("127.0.0.1".into()),
+            );
+            if let V::Ref(h) = out {
+                if h != 0 {
+                    let hostname = jstr(vm, "localhost");
+                    pseudo_set(vm, h, P_INET_HOST, hostname);
+                }
+            }
+            Some(Some(out))
+        }
         "getAddress" => {
             let stored = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -15729,7 +15738,7 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     },
                     _ => String::new(),
                 };
-                let r = a.starts_with("127.") || a == "::1" || a == "0:0:0:0:0:0:0:1";
+                let r = inet_literal_addr(&a).map(|ip| ip.is_loopback()).unwrap_or(false);
                 Some(Some(V::I32(i32::from(r))))
             }
             "isAnyLocalAddress" => {
@@ -15740,7 +15749,7 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     },
                     _ => String::new(),
                 };
-                let r = a == "0.0.0.0" || a == "::" || a == "0:0:0:0:0:0:0:0";
+                let r = inet_literal_addr(&a).map(|ip| ip.is_unspecified()).unwrap_or(false);
                 Some(Some(V::I32(i32::from(r))))
             }
             "getHostName" | "getCanonicalHostName" => {
@@ -15759,7 +15768,17 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             Some(Some(jstr(vm, &stored)))
         }
-        "isMulticastAddress" => Some(Some(V::I32(0))),
+        "isMulticastAddress" => {
+            let a = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            let r = inet_literal_addr(&a).map(|ip| ip.is_multicast()).unwrap_or(false);
+            Some(Some(V::I32(i32::from(r))))
+        }
         "getByName" | "getByAddress" => {
             // getByAddress takes a byte[]: 4 bytes is an Inet4Address, 16 an
             // Inet6Address — real Java semantics, and minidns's DnsRootServer
@@ -21238,6 +21257,20 @@ mod inet_address_tests {
         assert_eq!(bytes_of(&vm, raw), vec![127, 0, 0, 1]);
         assert_eq!(inet_string(&mut vm, addr, "getHostAddress"), "127.0.0.1");
         assert_eq!(inet_string(&mut vm, addr, "toString"), "localhost/127.0.0.1");
+        assert!(matches!(inet_call(&mut vm, "isLoopbackAddress", &[addr]), V::I32(1)));
+    }
+
+    #[test]
+    fn wildcard_and_multicast_literals_answer_family_predicates() {
+        let mut vm = test_vm();
+        let wildcard_name = jstr(&mut vm, "0.0.0.0");
+        let wildcard = inet_call(&mut vm, "getByName", &[wildcard_name]);
+        assert!(matches!(inet_call(&mut vm, "isAnyLocalAddress", &[wildcard]), V::I32(1)));
+
+        let multicast_name = jstr(&mut vm, "224.0.0.1");
+        let multicast = inet_call(&mut vm, "getByName", &[multicast_name]);
+        assert!(matches!(inet_call(&mut vm, "isMulticastAddress", &[multicast]), V::I32(1)));
+        assert!(matches!(inet_call(&mut vm, "isMulticastAddress", &[wildcard]), V::I32(0)));
     }
 }
 
