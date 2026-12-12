@@ -32162,3 +32162,11 @@ org.secuso.privacyfriendlyboardgameclock: VERIFIED DEEP CHAIN — onboarding SKI
 ## cont.5823 — wave375 harvest: stoptheballs landscape game rendering live
 
 com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress map (water/terrain/buildings), rotating aim indicator, live HUD (pause, gem count, ball count x57, rotate/settings), correct landscape window aspect. The game loop is visibly running. Landscape-orientation apps render correctly when they do — contrast with openfool's blank landscape (wave373) for the failure family.
+
+## cont.1851 — activation quantum default-on (2026-12-12)
+
+- OVELO_ACTIVATION_QUANTUM flipped to default-on (=0 opts out): the
+  legacy per-frame counter never fires in deep recursion, which is
+  the cont.1806 hole — with it active-by-missed-env, any single
+  frame recursing past the quantum stalls its queue forever, the
+  suspected probe16 post-entry log freeze. Suite 815/815 green.
