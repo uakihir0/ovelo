@@ -3174,6 +3174,17 @@ pub(crate) fn call(
             "getCookie" => Some(Some(V::Ref(0))),
             _ => Some(Some(V::I32(1))),
         }
+    } else if class == "Landroid/webkit/CookieSyncManager;" {
+        // Deprecated in API 21 with the sync functionality removed —
+        // AOSP's own implementation answers an instance and every sync
+        // operation is a no-op, so this is exact, not a stub.
+        match name {
+            "createInstance" | "getInstance" => {
+                Some(Some(host(vm, class, HostState::Empty)))
+            }
+            "sync" | "startSync" | "stopSync" | "resetSync" | "run" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/webkit/URLUtil;" {
         match name {
             // isValidUrl: the platform accepts anything with a scheme
@@ -27229,6 +27240,13 @@ fn graphics_call(
             }
         }
         ("Landroid/graphics/Bitmap;", "recycle") => Some(None),
+        // Every bitmap backing store here is RGBA8888 in sRGB — the
+        // runtime's only color space — so the sRGB ColorSpace object is
+        // the exact answer, not an approximation (10 hits in one wave —
+        // coil/glide decode pipelines probe it per bitmap).
+        ("Landroid/graphics/Bitmap;", "getColorSpace") => {
+            Some(Some(host(vm, "Landroid/graphics/ColorSpace;", HostState::Empty)))
+        }
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
         // Reusing a bitmap for a differently-sized decode target — the
         // host backing store is size-agnostic, so a no-op preserves the

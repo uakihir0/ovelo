@@ -5394,6 +5394,17 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             };
             Some(Some(alpha))
         }
+        // Position readbacks — setLeft/setTop/setPosition already record
+        // these exact values, so the getters are pure bookkeeping (36
+        // hits in one wave318 app reading its own layout back).
+        "getLeft" => Some(Some(match arg(args, 0) {
+            V::Ref(rh) => pseudo_get(vm, rh, PK_RN_LEFT).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
+        "getTop" => Some(Some(match arg(args, 0) {
+            V::Ref(rh) => pseudo_get(vm, rh, PK_RN_TOP).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
         // Remaining transform/outline mutations are visual refinements
         // we do not yet model.
         "getScaleX" | "getScaleY" => Some(Some(V::F32(1.0))),

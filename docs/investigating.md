@@ -26874,3 +26874,22 @@ Test gap (honest): a true unit regression test needs an arsc fixture
 with attr-aliased styles — the offline probe harness
 (probe_anki_theme_layers) pins the data invariants instead; runtime
 evidence is the throw count. Suite 694+37 green.
+
+## cont.1503 — scrollbar metrics + CookieSyncManager exact surface
+
+View.getScrollBarSize/getScrollBarFadeDuration/getScrollBarDefaultDelayBeforeFade:
+AOSP platform-theme scrollbarSize is 4dp (4px at runtime density 1.0,
+styled attr wins when present), config_scrollbarFadeDuration 300ms,
+config_scrollbarDefaultDelayBeforeFade 1200ms — documented config
+values, not approximations. fulguris+nclientv3 storms gone.
+CookieSyncManager: deprecated API 21 with functionality removed —
+AOSP itself no-ops sync, so instance+noop is exact. Lane test
+probe_anki_theme_layers made environment-tolerant (skip when the
+fixture blob is absent from the install store).
+
+## cont.1504 — Bitmap.getColorSpace + RenderNode position readbacks
+
+getColorSpace: every backing store is RGBA8888-sRGB — the runtime's
+only color space — so the sRGB object is exact, not approximation
+(coil/glide probe it per decode). RenderNode getLeft/getTop: pure
+readbacks of the values setLeft/setTop/setPosition already record.

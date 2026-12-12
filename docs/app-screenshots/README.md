@@ -858,3 +858,6 @@ bisected instead of rediscovered.
 | `com.saiga.find.messagefinder` | 2026-12-11 | `84da7f1be` | dense 11202 colors (assets/com.saiga.find.messagefinder-wave316-84da7f1be.png) |
 | `org.sosalerter.app` | 2026-12-11 | `84da7f1be` | dense 3006 colors (assets/org.sosalerter.app-wave316-84da7f1be.png) |
 | `com.theforeveriris.simplevoicetool` | 2026-12-11 | `84da7f1be` | dense 2176 colors (assets/com.theforeveriris.simplevoicetool-wave316-84da7f1be.png) |
+| `com.stoptheballs` | 2026-12-11 | `5c3efa736` | dense 10829 colors (assets/com.stoptheballs-wave317-5c3efa736.png) |
+| `net.vantulder.tessel` | 2026-12-11 | `5c3efa736` | dense 1833 colors (assets/net.vantulder.tessel-wave317-5c3efa736.png) |
+| `tmendes.com.analyticalbalancedroid` | 2026-12-11 | `5c3efa736` | dense 973 colors (assets/tmendes.com.analyticalbalancedroid-wave317-5c3efa736.png) |
