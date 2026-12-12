@@ -29111,6 +29111,19 @@ mod network_interface_tests {
 mod nio_buffer_oracle_tests {
     use super::*;
 
+    // Exercise the PRODUCTION dispatch path (universal preemption, module
+    // fan-out order) rather than the io-module-local entry — dispatch
+    // shadowing defects are invisible through the local shortcut.
+    fn call(
+        vm: &mut Vm,
+        class: &str,
+        name: &str,
+        sig: &str,
+        args: &[V],
+    ) -> Rt<Option<Option<V>>> {
+        crate::jdk::call(vm, class, name, sig, args)
+    }
+
     fn test_vm() -> Vm {
         let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -30054,6 +30067,57 @@ mod nio_buffer_oracle_tests {
         if let V::Ref(vh) = view {
             let txt = crate::jdk::s(&vm, vh).unwrap_or_default();
             assert_eq!(txt, "A", "oracle: s() on byte-backed view assembles pairs");
+        }
+    }
+
+    // twentieth battery — typed-view slice/compact oracle contracts
+    #[test]
+    fn typed_view_slice_compact() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let ic = "Ljava/nio/IntBuffer;";
+        // oracle: view slice capacity = view remaining at slice time, element units
+        let parent = alloc_bb(&mut vm, 16);
+        for i in 0..4 {
+            let _ = call(&mut vm, bc, "putInt", "", &[parent, V::I32(100 + i)]);
+        }
+        let _ = call(&mut vm, bc, "flip", "", &[parent]);
+        let view = match call(&mut vm, bc, "asIntBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        // advance view position by 1, then slice — capacity 3 elements
+        let _ = call(&mut vm, ic, "get", "", &[view]);
+        let sl = match call(&mut vm, ic, "slice", "", &[view]) {
+            Ok(Some(Some(v))) => v,
+            other => {
+                let _ = other;
+                panic!("slice unresolved");
+            }
+        };
+        let cap = call(&mut vm, ic, "capacity", "", &[sl]);
+        assert!(matches!(cap, Ok(Some(Some(V::I32(3))))), "oracle: view slice capacity in elements");
+        // slice element 0 is parent element 1 (value 101)
+        let g = call(&mut vm, ic, "get", "", &[sl, V::I32(0)]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(101))))), "oracle: slice reads from view position");
+        // cursor independence: parent view position unaffected by slice reads
+        let vp = call(&mut vm, ic, "position", "", &[view]);
+        assert!(matches!(vp, Ok(Some(Some(V::I32(1))))), "oracle: cursors independent");
+        // compact on a byte-backed view preserves remaining elements at the window start
+        let parent2 = alloc_bb(&mut vm, 16);
+        for i in 0..4 {
+            let _ = call(&mut vm, bc, "putInt", "", &[parent2, V::I32(200 + i)]);
+        }
+        let _ = call(&mut vm, bc, "flip", "", &[parent2]);
+        let view2 = match call(&mut vm, bc, "asIntBuffer", "", &[parent2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let _ = call(&mut vm, ic, "get", "", &[view2]);
+        let cp = call(&mut vm, ic, "compact", "", &[view2]);
+        if cp.is_ok() {
+            let g0 = call(&mut vm, ic, "get", "", &[view2, V::I32(0)]);
+            assert!(matches!(g0, Ok(Some(Some(V::I32(201))))), "oracle: compact shifts remaining to front");
         }
     }
 }
