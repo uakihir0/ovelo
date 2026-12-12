@@ -29383,3 +29383,24 @@ cont.5630 — wave359 interaction harvest (2026-12-12):
 - freemaps.datum: stunning satellite basemap (Leaflet WebView) renders at 24443 colors with correct attribution text; the "Got it" overlay button is unreachable — WebView-content input forwarding (excluded lane).
 - subster: beautiful dark compose UI renders pixel-clean but "Connect your server" compose clickable blocked (lane).
 - Census stub mine post-ShortcutQuery: top remaining hits are RenderNode setters (6/wave, single-app) and ThreadGroup.enumerate (single-app) — no catalog-wide non-lane leverage left at the stub level; framework surface effectively clean.
+## cont.5586 — dialog window-bg chain: incremental fixes + remaining gap
+
+Shipped incrementally correct pieces (this branch):
+1. window→decor bg propagation: setBackground on a Window object mirrors
+   the drawable onto the decor — required because the window host object
+   never joins the composited tree
+2. mine_dex_fill_color: DrawableWrapper descent — pseudo P_WRAPPED_DRAWABLE
+   first, dex getDrawable() invoke fallback — depth-capped with the layer
+   descent
+3. XML `<inset>`/wrapper inflation records the android:drawable child
+   reference as P_WRAPPED_DRAWABLE
+
+REMAINING GAP (why the fossify dialog is STILL white post-patch):
+the dialog surface InsetDrawable objects are HOST objects whose
+P_WRAPPED_DRAWABLE is never populated — via-wrapper fires zero times.
+The material dialog bg chain does not flow through the constructor arm
+nor the XML-inset branch as written. Next: trace the exact creation
+site of the window-bg InsetDrawable (fillmine-try shows them as host
+objects — find which host() call site mints them: material lib dex path
+vs framework inflation) — likely the MaterialShapeDrawable/edge-treatment
+lane in material components, which builds the inset programmatically.
