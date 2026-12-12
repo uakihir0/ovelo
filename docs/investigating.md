@@ -32236,3 +32236,7 @@ br.com.gualandi.dailypill: VERIFIED COMPLETE CHAIN — prompt "Have you taken yo
 - eu.veldsoft.no.thanks: menu renders; tapview SINGLE PLAYER GAME cleared the menu content but the game canvas is blank — same custom-canvas family pattern as brainstonz (veldsoft games).
 - com.farmerbb.secondscreen.free: appbar only, content blank — DisplayManager-dependent app, structural.
 - com.blogspot.developersu.ns_usbloader: red chrome + accurate empty state (no files); deeper flow needs system file picker (structural).
+
+## cont.5832 — SimpleLogin login input chain VERIFIED
+
+io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand color, SIGN IN / LOG IN WITH PROTON / API key rows, version string). VERIFIED INPUT CHAIN: tapview Email address + type → "user@example.com" lands in the field; the validation error icon visible at rest disappears reactively once text is present (correct reactive validation behavior). Honest defects: password field's error-icon overlap, FORGOT PASSWORD text wrapping (measure).
