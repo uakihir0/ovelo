@@ -25798,3 +25798,36 @@ lanes have better expected value per unit effort.
   (AndroidComposeView "root", MeasureAndLayoutDelegate fields) is dead on
   this app and needs the structural-resolution treatment proven in the
   fragment fixes (cont.1698-1707). This is the dominant compose-lane cost.
+
+
+## cont.1713 — compose FINAL SYNTHESIS: ops are correct end-to-end; the collapse is the host VIEW-FRAME positioning of the layer views
+
+- OPSDBG with translate detail on flashlight final op streams: the top bar
+  (h15703, 360x64, 44 ops) carries correct positioning — X(0,32), X(12,32),
+  **X(212,8)** (the gear icon at x=212!) — and the SOS label node reads
+  X(0,0), T(0,22,SOS) exactly as it should locally. Recording AND playback
+  expansion are HEALTHY end-to-end. The rasterizer (widget.rs) applies
+  Translate to the affine matrix correctly.
+- THE ACTUAL DEFECT: each Lt1/v2 compose layer view renders its local
+  content correctly, but the views' FRAMES in the window view tree never
+  leave the origin — h15651 (0,0,56,33), icons (0,0,40,40) — so the final
+  compositor piles every correctly-rendered layer at the top-left corner.
+  Exactly matches the visual. The exception proves the lane: the ONE
+  offsetLeftAndRight call in a whole run (a1=-30 on the window-sized layer)
+  is the one nonzero frame (-30,-30,390,746).
+- OPEN STRUCTURAL QUESTION (next segment's entry point): are these v2 views
+  real compose layers that placement should position via offset/layout calls
+  (then the leaf is: placement mostly never runs — consistent with
+  measureAndLayout never printing + only one offset call), OR are they
+  ovelo's per-LayoutNode capture materialization that should NOT render as
+  separately positioned children at all (then the leaf is capture scoping —
+  the root should expand nested content rather than stacking child views)?
+  DECIDE by reading how v2 views enter the tree: grep the host-view creation
+  lane for compose node attachment; compare against upstream
+  AndroidComposeView/ViewLayer semantics (ViewLayer is only created for
+  explicit graphicsLayer nodes — most content must be baked into the parent
+  display list). Upstream composeui sources fetchable via jsdelivr.
+- Input-script hygiene lesson banked in passing: prefer tapview/clickview
+  always — coordinate taps silently hit wrong views (the 715-vs-634 anki bug).
+- All instrumentation (RNPOSDBG/XLATEDBG/opsdbg translate detail) committed
+  in-tree behind env flags.

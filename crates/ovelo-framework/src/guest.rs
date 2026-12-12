@@ -2946,6 +2946,9 @@ impl GuestUi {
                 let details: Vec<String> = ops
                     .iter()
                     .filter_map(|o| match o {
+                        ovelo_dexrt::CanvasOp::Translate { dx, dy } => {
+                            Some(format!("X({dx:.0},{dy:.0})"))
+                        }
                         ovelo_dexrt::CanvasOp::Text { text, x, y, .. } => {
                             Some(format!("T({x:.0},{y:.0},{text})"))
                         }
