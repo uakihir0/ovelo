@@ -11586,7 +11586,13 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
             Some(i) => &base[..=i],
             None => "",
         };
-        let full = format!("{scheme_bit}//{suffix}");
+        // Oracle: an empty authority (`///etc/config` — the third slash
+        // starts the path) collapses away entirely in resolution.
+        let full = if suffix.starts_with('/') {
+            format!("{scheme_bit}{suffix}")
+        } else {
+            format!("{scheme_bit}//{suffix}")
+        };
         return uri_normalize(&full);
     }
     // Split ref into path/query/fragment parts.
@@ -12108,7 +12114,13 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             };
             Some(Some(V::I32(eq as i32)))
         }
-        "hashCode" => Some(Some(V::I32(uri_hash(&t)))),
+        // Oracle: URL hashes exclude userinfo (alice/bob hash equal,
+        // matching their equality) while URI hashes include it.
+        "hashCode" => Some(Some(V::I32(if class == "Ljava/net/URI;" {
+            uri_hash(&t)
+        } else {
+            url_hash(&t)
+        }))),
         // Opaque URIs (mailto:, urn:) — no //-authority, so the whole
         // post-scheme text is the scheme-specific part.
         "isOpaque" => Some(Some(V::I32(
@@ -12198,6 +12210,22 @@ pub(crate) fn url_eq(a: &str, b: &str) -> bool {
         && apath == bpath
         && aq == bq
         && af == bf
+}
+
+/// Consistent with url_eq — the userinfo-free canonical form feeds
+/// the hash so the equals/hashCode contract holds for URLs.
+pub(crate) fn url_hash(u: &str) -> i32 {
+    let (scheme, host, port, path, query, frag) = url_parts(u);
+    let canon = format!(
+        "{}://{}:{}:{}?{}#{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
+        port,
+        path,
+        query,
+        frag
+    );
+    canon.bytes().fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32))
 }
 
 /// Consistent with uri_eq — case-folded scheme/host feed the hash so
