@@ -867,6 +867,7 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     if !vm.extends_named(desc, "Button") && !desc.contains("FloatingActionButton") {
         return 0;
     }
+
     if let Some(V::I32(raw)) = attr_find(vm, h, "cornerRadius") {
         if raw != 0 {
             let px = crate::res::complex_to_float(raw as u32);
@@ -899,13 +900,29 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     // the canonical case. Mine the overlay when the primary chain misses.
     let overlay_attr = res.attr_id_named("shapeAppearanceOverlay");
     let mut shape_ev = res.style_item(style, shape_attr).cloned();
-    if shape_ev.as_ref().is_none_or(|e| e.data_type != 0x01) {
+    // A type-reference entry with data 0 is not a real binding — it is
+    // the absent-item zero fill some styles materialize (`@null`). The
+    // overlay fallback fires only for genuinely missing bindings AND the
+    // overlay itself must bind a nonzero reference — M3 styles compile
+    // shapeAppearanceOverlay to literal `@null` while the real shape
+    // rides the shapeAppearance TYPE_ATTRIBUTE indirection, and the
+    // naive fallback destroyed that valid chain (fossify FAB square,
+    // cont.5659).
+    if shape_ev.as_ref().is_none_or(|e| (e.data_type == 0x01 && e.data == 0)) {
         if let Some(oa) = overlay_attr {
             if let Some(oe) = res.style_item(style, oa).cloned() {
-                if oe.data_type == 0x01 {
+                if oe.data_type == 0x01 && oe.data != 0 {
                     shape_ev = Some(oe);
                 }
             }
+        }
+    }
+    // TYPE_ATTRIBUTE indirection: `shapeAppearance = ?attr/shapeAppearanceMedium`
+    // compiles to type 2 — resolve through the theme to the style it names.
+    if shape_ev.as_ref().is_some_and(|e| e.data_type == 0x02) {
+        let attr_target = shape_ev.as_ref().map(|e| e.data).unwrap_or(0);
+        if let Some(resolved) = theme_attr_entry(vm, attr_target) {
+            shape_ev = Some(resolved);
         }
     }
     let Some(shape_ev) = shape_ev else {
@@ -914,8 +931,15 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     if shape_ev.data_type != 0x01 {
         return 0;
     }
-    let Some(ev) = res.style_item(shape_ev.data, corner_attr).cloned() else {
+    let Some(corner_raw) = res.style_item(shape_ev.data, corner_attr).cloned() else {
         return 0;
+    };
+    // cornerSize itself is typically another theme-attr indirection in
+    // M3 (`?attr/shapeCornerMedium` family) — resolve the same hop.
+    let ev = if corner_raw.data_type == 0x02 {
+        theme_attr_entry(vm, corner_raw.data).unwrap_or(corner_raw)
+    } else {
+        corner_raw
     };
     match ev.data_type {
         0x06 => {
