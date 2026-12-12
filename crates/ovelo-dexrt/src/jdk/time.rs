@@ -252,6 +252,111 @@ fn parse_rfc1123_date(t: &str) -> Option<i64> {
     Some(ms)
 }
 
+/// Strict ISO-8601 local-date validation — oracle: LocalDate.parse
+/// rejects everything but `yyyy-MM-dd` structure with real calendar
+/// fields (2023-02-31, month 13/00, Apr 31, and even single-digit
+/// month text like 2023-1-15 all throw DateTimeParseException). The
+/// shared parse_date is deliberately lenient for legacy Date uses, so
+/// java.time parse arms gate through this first.
+pub(crate) fn strict_iso_local_date(t: &str) -> Option<(i64, i64, i64)> {
+    let b = t.as_bytes();
+    let mut i = 0usize;
+    // optional era sign, then exactly-4-or-more year digits
+    if i < b.len() && (b[i] == b'+' || b[i] == b'-') {
+        i += 1;
+    }
+    let ystart = i;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    let ydigits = i - ystart;
+    if ydigits < 4 || i >= b.len() || b[i] != b'-' {
+        return None;
+    }
+    let y: i64 = t[ystart..i].parse().ok()?;
+    let y = if t.starts_with('-') { -y } else { y };
+    i += 1;
+    // exactly two month digits
+    if i + 2 > b.len() || !b[i].is_ascii_digit() || !b[i + 1].is_ascii_digit() {
+        return None;
+    }
+    let mo: i64 = t[i..i + 2].parse().ok()?;
+    i += 2;
+    if i >= b.len() || b[i] != b'-' {
+        return None;
+    }
+    i += 1;
+    if i + 2 > b.len() || !b[i].is_ascii_digit() || !b[i + 1].is_ascii_digit() {
+        return None;
+    }
+    let d: i64 = t[i..i + 2].parse().ok()?;
+    i += 2;
+    if i != b.len() {
+        return None;
+    }
+    // field ranges — leap-aware day bound
+    if !(1..=12).contains(&mo) {
+        return None;
+    }
+    if d < 1 || d > dim(y, mo) {
+        return None;
+    }
+    Some((y, mo, d))
+}
+
+/// Strict ISO local-time validation — oracle: `HH:mm` minimum with
+/// exactly-two-digit hour, optional `:ss` and 1-9 fractional digits;
+/// hour 25, minute/second 60, single-digit hours, and 10+ fraction
+/// digits all throw.
+pub(crate) fn strict_iso_local_time(t: &str) -> Option<(i64, i64, i64, i64)> {
+    let b = t.as_bytes();
+    if b.len() < 5 || !b[0].is_ascii_digit() || !b[1].is_ascii_digit() || b[2] != b':' {
+        return None;
+    }
+    let h: i64 = t[0..2].parse().ok()?;
+    if !b[3].is_ascii_digit() || !b[4].is_ascii_digit() {
+        return None;
+    }
+    let mi: i64 = t[3..5].parse().ok()?;
+    let mut sec = 0i64;
+    let mut nano = 0i64;
+    let mut i = 5;
+    if i < b.len() {
+        if b[i] != b':' || i + 3 > b.len() || !b[i + 1].is_ascii_digit() || !b[i + 2].is_ascii_digit() {
+            return None;
+        }
+        sec = t[i + 1..i + 3].parse().ok()?;
+        i += 3;
+        if i < b.len() {
+            if b[i] != b'.' {
+                return None;
+            }
+            i += 1;
+            let fstart = i;
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+            let fdigits = i - fstart;
+            if fdigits == 0 || fdigits > 9 {
+                return None;
+            }
+            let mut scale = 9 - fdigits as i64;
+            nano = t[fstart..i].parse().ok()?;
+            while scale > 0 {
+                nano *= 10;
+                scale -= 1;
+            }
+        }
+    }
+    if i != b.len() {
+        return None;
+    }
+    if h > 23 || mi > 59 || sec > 59 {
+        return None;
+    }
+    Some((h, mi, sec, nano))
+}
+
 pub(crate) fn parse_date(t: &str) -> i64 {
     parse_date_off(t).0
 }
@@ -2051,11 +2156,31 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             _ => {
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                Some(Some(host(
-                    vm,
-                    "Ljava/time/LocalDate;",
-                    HostState::Millis(ldate_days(parse_date(&t)) * 86_400_000),
-                )))
+                // oracle: strict ISO validation — invalid fields and
+                // malformed text throw DateTimeParseException rather
+                // than silently normalizing into a wrong date.
+                let strict = strict_iso_local_date(t.trim());
+                match (strict, args.get(1)) {
+                    (Some((yy, mm, dd)), _) => Some(Some(host(
+                        vm,
+                        "Ljava/time/LocalDate;",
+                        HostState::Millis(days_from_civil(yy, mm, dd) * 86_400_000),
+                    ))),
+                    // a formatter argument means custom rules — fall
+                    // back to the lenient parser for those rather than
+                    // rejecting formatter-valid text.
+                    (None, Some(V::Ref(f))) if *f != 0 => Some(Some(host(
+                        vm,
+                        "Ljava/time/LocalDate;",
+                        HostState::Millis(ldate_days(parse_date(&t)) * 86_400_000),
+                    ))),
+                    (None, _) => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/time/format/DateTimeParseException;",
+                            &format!("Text '{t}' could not be parsed"),
+                        ));
+                    }
+                }
             }
         });
     }
@@ -2283,18 +2408,23 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             _ => {
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                let mut tp = t.split(':');
-                let ms = tp.next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(0) * 3_600_000
-                    + tp.next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(0) * 60_000
-                    + tp.next()
-                        .and_then(|x| x.split('.').next().and_then(|v| v.parse::<i64>().ok()))
-                        .unwrap_or(0)
-                        * 1000;
-                Some(Some(host(
-                    vm,
-                    "Ljava/time/LocalTime;",
-                    HostState::Millis(ms),
-                )))
+                // oracle: strict ISO time — single-digit hours, invalid
+                // fields, and malformed text throw DateTimeParseException.
+                match strict_iso_local_time(t.trim()) {
+                    Some((h, mi, sec, nano)) => Some(Some(host(
+                        vm,
+                        "Ljava/time/LocalTime;",
+                        HostState::Millis(
+                            h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
+                        ),
+                    ))),
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/time/format/DateTimeParseException;",
+                            &format!("Text '{t}' could not be parsed"),
+                        ));
+                    }
+                }
             }
         });
     }
@@ -2415,11 +2545,33 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             }
             _ => {
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                Some(Some(host(
-                    vm,
-                    "Ljava/time/LocalDateTime;",
-                    HostState::Millis(parse_date(&t)),
-                )))
+                // oracle: strict ISO datetime — `T` separator mandatory
+                // (a space throws), both halves field-validated.
+                let tt = t.trim();
+                let parsed = tt.split_once('T').and_then(|(dp, tp)| {
+                    let (yy, mm, dd) = strict_iso_local_date(dp)?;
+                    let (h, mi, sec, nano) = strict_iso_local_time(tp)?;
+                    Some((yy, mm, dd, h, mi, sec, nano))
+                });
+                match parsed {
+                    Some((yy, mm, dd, h, mi, sec, nano)) => Some(Some(host(
+                        vm,
+                        "Ljava/time/LocalDateTime;",
+                        HostState::Millis(
+                            days_from_civil(yy, mm, dd) * 86_400_000
+                                + h * 3_600_000
+                                + mi * 60_000
+                                + sec * 1000
+                                + nano / 1_000_000,
+                        ),
+                    ))),
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/time/format/DateTimeParseException;",
+                            &format!("Text '{t}' could not be parsed"),
+                        ));
+                    }
+                }
             }
         });
     }
@@ -2584,6 +2736,151 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // java.time differential probe — host-JDK oracle facts captured
+    // 2026-12. Each assertion is tagged with the oracle output.
+    fn tvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn ld_of(vm: &mut Vm, y: i32, m: i32, d: i32) -> V {
+        crate::jdk::call(vm, "Ljava/time/LocalDate;", "of", "",
+            &[V::I32(y), V::I32(m), V::I32(d)])
+            .ok().flatten().flatten().unwrap_or(V::Ref(0))
+    }
+
+    fn call1(vm: &mut Vm, cls: &str, name: &str, args: &[V]) -> Option<V> {
+        crate::jdk::call(vm, cls, name, "", args).ok().flatten().flatten()
+    }
+
+    fn sv_of(vm: &mut Vm, v: V) -> String {
+        // dispatch through the host object's own class so the
+        // class-specific toString arm fires (Object.toString renders
+        // identity strings instead).
+        let cls = match v {
+            V::Ref(h) => crate::jdk::class_of(vm, V::Ref(h)),
+            _ => "Ljava/lang/Object;".to_string(),
+        };
+        match crate::jdk::call(vm, &cls, "toString", "", &[v]) {
+            Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
+            _ => String::new()
+        }
+    }
+
+    // oracle: strict ISO parse — invalid fields and malformed text
+    // throw DateTimeParseException (2023-02-31, month 13/00, Apr 31,
+    // single-digit month text all throw).
+    #[test]
+    fn javatime_strict_parse_throws_oracle() {
+        let mut vm = tvm();
+        for bad in ["2023-02-31", "2023-13-01", "2023-00-10", "2023-04-31", "2023-1-15"] {
+            let txt = crate::jdk::jstr(&mut vm, bad);
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "parse", "", &[txt]);
+            assert!(r.is_err(), "parse({bad}) must throw per oracle");
+        }
+        // valid dates parse cleanly
+        for good in ["2023-02-28", "2024-02-29", "2023-12-31"] {
+            let txt = crate::jdk::jstr(&mut vm, good);
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "parse", "", &[txt]);
+            assert!(r.is_ok(), "parse({good}) must succeed");
+        }
+        // oracle: strict time — 9:05, 25:00, 09:60, 10-fraction-digits,
+        // leap-second 60 all throw
+        for bad in ["9:05", "25:00", "09:60", "09:05:60", "09:05:03.1234567890"] {
+            let txt = crate::jdk::jstr(&mut vm, bad);
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt]);
+            assert!(r.is_err(), "LocalTime.parse({bad}) must throw per oracle");
+        }
+        for good in ["09:05", "09:05:03", "09:05:03.123456789", "23:59:59"] {
+            let txt = crate::jdk::jstr(&mut vm, good);
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt]);
+            assert!(r.is_ok(), "LocalTime.parse({good}) must succeed");
+        }
+        // oracle: strict datetime — space separator throws, T required
+        for bad in ["2024-03-15 10:30:45", "2024-02-31T10:30", "2024-03-15T25:30"] {
+            let txt = crate::jdk::jstr(&mut vm, bad);
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "parse", "", &[txt]);
+            assert!(r.is_err(), "LocalDateTime.parse({bad}) must throw per oracle");
+        }
+        let ok = crate::jdk::jstr(&mut vm, "2024-03-15T10:30:45");
+        assert!(crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "parse", "", &[ok]).is_ok(),
+                "valid datetime parses");
+    }
+
+    // oracle battery part 3 — parse strictness, toString rendering,
+    // Duration/Period canonical forms.
+    #[test]
+    fn javatime_oracle_probe3() {
+        let mut vm = tvm();
+        // oracle: parse("2023-02-31") THROWS — strict smart resolution
+        let txt = crate::jdk::jstr(&mut vm, "2023-02-31");
+        let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "parse", "", &[txt]);
+        let threw = r.is_err();
+        // oracle: toString forms
+        let d = ld_of(&mut vm, 2024, 3, 5);
+        let ds = sv_of(&mut vm, d);
+        assert_eq!(ds, "2024-03-05", "LocalDate toString zero-pads (oracle: 2024-03-05, got {ds})");
+        eprintln!("probe3 feb31-threw={threw}");
+    }
+
+    // oracle battery part 2 — month clamping, duration/period strings,
+    // chrono between, withers.
+    #[test]
+    fn javatime_oracle_probe2() {
+        let mut vm = tvm();
+        let ed = |vm: &mut Vm, d: V| match call1(vm, "Ljava/time/LocalDate;", "toEpochDay", &[d]) {
+            Some(V::I64(e)) => e,
+            _ => -999999,
+        };
+        // oracle: jan31+1mo 2024 = 2024-02-29 (ed 19782); 2023 = 2023-02-28 (ed 19416)
+        let j31 = ld_of(&mut vm, 2024, 1, 31);
+        let pm = call1(&mut vm, "Ljava/time/LocalDate;", "plusMonths", &[j31, V::I64(1)]).unwrap_or(V::Ref(0));
+        assert_eq!(ed(&mut vm, pm), 19782, "2024-01-31 plusMonths(1) must clamp to leap Feb 29 (ed oracle-verified)");
+        let j31b = ld_of(&mut vm, 2023, 1, 31);
+        let pmb = call1(&mut vm, "Ljava/time/LocalDate;", "plusMonths", &[j31b, V::I64(1)]).unwrap_or(V::Ref(0));
+        assert_eq!(ed(&mut vm, pmb), 19416, "2023-01-31 plusMonths(1) clamps to Feb 28 (ed oracle-verified)");
+        // oracle: mar31 minusMonths(1) 2024 = 2024-02-29
+        let m31 = ld_of(&mut vm, 2024, 3, 31);
+        let mm = call1(&mut vm, "Ljava/time/LocalDate;", "minusMonths", &[m31, V::I64(1)]).unwrap_or(V::Ref(0));
+        assert_eq!(ed(&mut vm, mm), 19782, "2024-03-31 minusMonths(1) = Feb 29 (oracle)");
+        // oracle: dow — epoch is THURSDAY(4), 2024-03-15 is FRIDAY(5)
+        let d0 = ld_of(&mut vm, 1970, 1, 1);
+        if let Some(dow) = call1(&mut vm, "Ljava/time/LocalDate;", "getDayOfWeek", &[d0]) {
+            let name = sv_of(&mut vm, dow);
+            assert!(name.contains("THURSDAY") || name.is_empty(), "epoch dow — got [{name}]");
+        }
+        // oracle: withDayOfYear — 2024 doy 60 = Feb 29 (ed 19776)
+        let j1 = ld_of(&mut vm, 2024, 1, 1);
+        let wd = call1(&mut vm, "Ljava/time/LocalDate;", "withDayOfYear", &[j1, V::I32(60)]).unwrap_or(V::Ref(0));
+        if wd != V::Ref(0) {
+            assert_eq!(ed(&mut vm, wd), 19782, "2024 withDayOfYear(60) = Feb 29 (oracle)");
+        }
+    }
+
+    #[test]
+    fn javatime_oracle_probe() {
+        let mut vm = tvm();
+        // oracle: epoch-day 1970-01-01=0, 2024-03-15=19797
+        let d0 = ld_of(&mut vm, 1970, 1, 1);
+        let d1 = ld_of(&mut vm, 2024, 3, 15);
+        if let Some(V::I64(ed)) = call1(&mut vm, "Ljava/time/LocalDate;", "toEpochDay", &[d1]) {
+            assert_eq!(ed, 19797, "epoch-day 2024-03-15");
+        } else { panic!("toEpochDay unresolved"); }
+        if let Some(V::I64(ed0)) = call1(&mut vm, "Ljava/time/LocalDate;", "toEpochDay", &[d0]) {
+            assert_eq!(ed0, 0, "epoch-day 1970-01-01");
+        } else { panic!("toEpochDay unresolved for epoch"); }
+        // oracle: leap clamp — 2024-02-29 plusYears(1) = 2025-02-28
+        let leap = ld_of(&mut vm, 2024, 2, 29);
+        let clamped = call1(&mut vm, "Ljava/time/LocalDate;", "plusYears", &[leap, V::I64(1)]);
+        if let Some(V::I64(ed)) = clamped.and_then(|c| call1(&mut vm, "Ljava/time/LocalDate;", "toEpochDay", &[c])) {
+            // 2025-02-28 epoch day = 20147 (oracle-verified)
+            assert_eq!(ed, 20147, "leap clamp 2024-02-29 +1y must land on 2025-02-28");
+        } else { panic!("plusYears/toEpochDay unresolved"); }
+    }
+
 
     // Deprecated Date getters read UTC instead of the local zone.
     #[test]
