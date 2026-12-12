@@ -29829,3 +29829,6 @@ cont.5660 — wave363 batch 1 (2026-12-12):
 - tinykeepass: correct locked-state UI with proper enabled/disabled button states (RESET CONFIGURE correctly grayed).
 - spider (kknickkk): SSH-connection app not solitaire — network-dependent form, marginal.
 - retromusic: bottom nav barely renders, content white-on-white/empty — content depth failure.
+
+cont.5661 — markor renders tutorial showcase with faithful markdown typography (2026-12-12):
+- Major markdown editor renders its first-run showcase: file-browser preview page (folders/files with dates, bottom nav Files/To-Do/QuickNote/LinkBox/More, red FAB) then swipe pagination ADVANCES to the View page — markdown reference content renders with correct italic/bold/strikethrough/blockquote/inline-code/list typography. Honest note: pagination advanced exactly once across 9 scripted swipes — deeper pages never reached (pager depth unclear). The showcase itself is faithful.
