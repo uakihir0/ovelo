@@ -13194,6 +13194,30 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     }
 }
 
+// Extract a CharSequence argument as UTF-16 units: host strings and
+// buffers read directly; guest instances (custom implementations
+// carrying text in dex fields) answer through their own toString.
+fn charseq_units(vm: &mut Vm, h: u32) -> Vec<i32> {
+    if let Some(t) = crate::jdk::s(vm, h) {
+        if !t.is_empty() {
+            return t.encode_utf16().map(|u| u as i32).collect();
+        }
+    }
+    let is_guest = matches!(vm.heap.get(h), Some(Obj::Instance { .. }));
+    if is_guest {
+        if let Ok(Some(r)) = vm.call_virtual(h, "toString", &[]) {
+            if let Some(t) = crate::jdk::sv(vm, r) {
+                return t.encode_utf16().map(|u| u as i32).collect();
+            }
+        }
+    }
+    crate::jdk::s(vm, h)
+        .unwrap_or_default()
+        .encode_utf16()
+        .map(|u| u as i32)
+        .collect()
+}
+
 pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -13315,34 +13339,35 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     "read-only buffer",
                 ));
             }
-            let text = if args.len() > 2 {
+            // Units-first extraction: the java char type IS a UTF-16 code
+            // unit — lone surrogates included — and Rust String cannot
+            // carry those. CharBuffer sources likewise yield their units
+            // directly; only non-buffer CharSequences go through s().
+            let units: Vec<i32> = if args.len() > 2 {
                 // append(csq, start, end)
-                let whole = match args[1] {
-                    V::Ref(0) => "null".to_string(),
-                    V::Ref(h) => crate::jdk::s(vm, h).unwrap_or_default(),
-                    _ => String::new(),
+                let whole: Vec<i32> = match args[1] {
+                    V::Ref(0) => "null".encode_utf16().map(|u| u as i32).collect(),
+                    V::Ref(h) => charseq_units(vm, h),
+                    _ => Vec::new(),
                 };
                 let (st, en) = (
                     i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
                     args.get(3).map(|v| i32v(*v).max(0) as usize).unwrap_or(usize::MAX),
                 );
-                let units: Vec<u16> = whole.encode_utf16().collect();
-                let end = en.min(units.len());
+                let end = en.min(whole.len());
                 let start = st.min(end);
-                String::from_utf16_lossy(&units[start..end])
+                whole[start..end].to_vec()
             } else {
                 match args.get(1).copied().unwrap_or(V::I32(0)) {
-                    V::Ref(0) => "null".to_string(),
-                    V::Ref(h) => crate::jdk::s(vm, h).unwrap_or_default(),
+                    V::Ref(0) => "null".encode_utf16().map(|u| u as i32).collect(),
+                    V::Ref(h) => charseq_units(vm, h),
                     v => {
-                        // append(char) — single unit
-                        let mut b = [0u8; 4];
-                        let ch = char::from_u32(i32v(v) as u32).unwrap_or(' ');
-                        ch.encode_utf8(&mut b).to_string()
+                        // append(char) — a raw UTF-16 unit, never a scalar
+                        // value conversion: lone surrogates append as-is.
+                        vec![(i32v(v) as u16) as i32]
                     }
                 }
             };
-            let units: Vec<i32> = text.encode_utf16().map(|u| u as i32).collect();
             let pos0 = bpos(vm);
             let n = units.len();
             let avail = blim(vm).saturating_sub(pos0);
@@ -13538,7 +13563,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // can never reach past the parent's limit. Whole-element
                 // alignment drops trailing partial elements.
                 let rem_bytes = blim(vm).saturating_sub(bpos(vm)).saturating_mul(esz(vm));
-                pseudo_set(vm, h, P_BBUF_CAP, V::I32((rem_bytes / w as usize) as i32));
+                let vcap = (rem_bytes / w as usize) as i32;
+                pseudo_set(vm, h, P_BBUF_CAP, V::I32(vcap));
+                // java: the view's initial LIMIT equals its capacity — the
+                // parent's limit at creation time bounds the content, so a
+                // parent limited below its capacity exposes only the
+                // window inside that limit.
+                pseudo_set(vm, h, P_BBUF_LIM, V::I32(vcap));
                 if let Some(o) = pseudo_get(vm, this, P_BBUF_ORD) {
                     pseudo_set(vm, h, P_BBUF_ORD, o);
                 }
@@ -30119,6 +30150,44 @@ mod nio_buffer_oracle_tests {
             let g0 = call(&mut vm, ic, "get", "", &[view2, V::I32(0)]);
             assert!(matches!(g0, Ok(Some(Some(V::I32(201))))), "oracle: compact shifts remaining to front");
         }
+    }
+
+    // twenty-first battery — view creation-time limit + surrogate-faithful append
+    #[test]
+    fn buffer_review_regressions_5() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let cc = "Ljava/nio/CharBuffer;";
+        // oracle: parent limit at creation bounds the view — wrap([0,65,0,66]).limit(2)
+        // exposes only 'A' through asCharBuffer
+        let barr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0), V::I32(65), V::I32(0), V::I32(66)],
+        });
+        let bb = match call(&mut vm, bc, "wrap", "", &[V::Ref(barr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let _ = call(&mut vm, bc, "limit", "", &[bb, V::I32(2)]);
+        let view = match call(&mut vm, bc, "asCharBuffer", "", &[bb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        if let V::Ref(vh) = view {
+            let txt = crate::jdk::s(&vm, vh).unwrap_or_default();
+            assert_eq!(txt, "A", "oracle: view bounded by parent limit at creation");
+        }
+        // oracle: append((char)0xD83D) writes the lone surrogate unit as-is
+        let cb = match call(&mut vm, cc, "allocate", "", &[V::I32(4)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let _ = call(&mut vm, cc, "append", "", &[cb, V::I32(0xD83D)]);
+        let _ = call(&mut vm, cc, "append", "", &[cb, V::I32(0xDE00)]);
+        let g0 = call(&mut vm, cc, "get", "", &[cb, V::I32(0)]);
+        let g1 = call(&mut vm, cc, "get", "", &[cb, V::I32(1)]);
+        assert!(matches!(g0, Ok(Some(Some(V::I32(0xD83D))))), "oracle: lone high surrogate appended as-is");
+        assert!(matches!(g1, Ok(Some(Some(V::I32(0xDE00))))), "oracle: lone low surrogate appended as-is");
     }
 }
 
