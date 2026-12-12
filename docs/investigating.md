@@ -26042,3 +26042,39 @@ allocation reduction, not micro-tweaks.
   `layer` field (null forever = layered path never activates = the layers
   exist for a different reason — e.g. material3 elevation/ripple forcing
   explicit graphicsLayer usage).
+
+
+## cont.1719 — refined visual model: fullscreen backbone layer is correct at origin; small layers need real positions
+
+- OPSDBG per-view dump: h15560 is a FULLSCREEN (360x780) Lt1/v2 whose 26 ops
+  carry correct internal translates (X(0,64) etc) — at frame origin that is
+  the CORRECT position, so the backbone (background, top bar region) renders
+  right. h15686 is 360x64 (the top bar, correct at origin too). The visible
+  breakage is the SMALLER layers (SOS text 56x33, icons 40x40) whose real
+  positions are nonzero — they pile at origin and the center/bottom UI
+  (torch button, controls) never reaches its place.
+- So the fix target is unchanged and now sharply scoped: positions of small
+  layer views must flow from placement. Everything still converges on the
+  dead move lane (cont.1717-1718: never even invoked at creation).
+- Dex RE state: crude scan finds exactly ONE new-instance of Lt1/v2 — in
+  Ls1/v0 at code-unit ~0xad (Ls1/v0 is the layer factory — probably the
+  obfuscated AndroidComposeView-layer-creation helper). The proper
+  disassembly walk did NOT relocate the hit (switch-payload alignment
+  drift); next segment should disassemble ALL Ls1/v0 methods raw and inspect
+  the construction tail — what happens between the v2 constructor return
+  and the resize/move apply — looking for the throwing or short-circuiting
+  step. Also check WHO calls Ls1/v0's factory method and whether THAT
+  invocation completes.
+- Cheap alternative probe banked: METHDBG filter on "v0;" receiver class —
+  count which Ls1/v0 methods fire at runtime and compare with the factory
+  path expectation.
+
+
+## cont.1720 — Ls1/v0 runtime census: hyperactive (4116 invokes/run; I0 x1952, B0 x566, D0 x301)
+
+- METHDBG "s1/v0" receiver census: the factory class is alive on hot paths —
+  it is not a dead lane. Whatever it is (layer factory or core compose
+  helper), execution flows through it constantly. The createLayer-path
+  failure, if any, is INSIDE specific methods, not class-level starvation.
+  Next: raw-disassemble all Ls1/v0 methods, locate the v2-construction tail,
+  and compare required callees against observed activity.
