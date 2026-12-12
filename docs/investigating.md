@@ -27781,3 +27781,21 @@ ZERO stub lines. Tests 704.
   in the FILEMAP data; the recycler row layout is findable via
   entry_name entries containing 'entry'/'item'/'row') and evaluate its
   textColor offline. Suite 704+37 green; all pushed through cont.1766.
+
+## cont.5526 pomfshare NPE = view-tree attach lane
+
+`science.itaintrocket.pomfshare` crashes in `MainActivity.onCreate`:
+`findViewById` for `0x7f050010` / `0x7f050023` followed by kotlin
+`Objects.requireNonNull` — the null receiver kills the activity.
+
+Evidence chain: the layout inflates correctly — `[viewdbg] P_VIEW_ID
+h42 <- I32(2131034128)` and `h46 <- I32(2131034147)` show both buttons
+created WITH the exact ids the lookups seek. Yet the only findViewById
+misses logged are for framework id `0x1020014` on hosts whose
+`kids=[]` — the window decor tree has no attached children at all.
+Verdict: inflation is healthy, id seeding is healthy; the failure is
+that inflated views never attach into the window decor tree — the
+view-tree-attach family, which is a designated lane. Non-lane surface
+stays clean. `de.qwerty287.ftpclient` uncaught in the same wave is
+`Navigation.findNavController` — androidx Navigation lane, no
+investigation needed.

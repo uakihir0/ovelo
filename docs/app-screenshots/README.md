@@ -919,3 +919,6 @@ bisected instead of rediscovered.
 | `com.smorgasbork.hotdeath` | 2026-12-12 | `cf568d4e3` | dense 1974 colors (assets/com.smorgasbork.hotdeath-wave333-cf568d4e3.png) |
 | `de.varengold.activeTAN` | 2026-12-12 | `cf568d4e3` | dense 1379 colors (assets/de.varengold.activeTAN-wave333-cf568d4e3.png) |
 | `io.github.codeg0blin.videowallpaper` | 2026-12-12 | `cf568d4e3` | dense 1038 colors (assets/io.github.codeg0blin.videowallpaper-wave333-cf568d4e3.png) |
+| `cz.kyblsoft.meshcore.signaltester` | 2026-12-12 | `76908bf40` | dense 3179 colors (assets/cz.kyblsoft.meshcore.signaltester-wave334-76908bf40.png) |
+| `com.raiiware.forcestophelper` | 2026-12-12 | `76908bf40` | dense 1676 colors (assets/com.raiiware.forcestophelper-wave334-76908bf40.png) |
+| `eu.veldsoft.complica4` | 2026-12-12 | `76908bf40` | dense 1177 colors (assets/eu.veldsoft.complica4-wave334-76908bf40.png) |
