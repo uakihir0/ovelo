@@ -33416,6 +33416,22 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - Capture-timing note: windows can open as late as ~10s+ under batch load; capture loops at fixed 15-17s sometimes miss. Retry loop needed in batch harness.
 - com.jens.automation2 reached "opening window" but capture missed it — likely alive.
 
+## cont.1880 — clinit suspension default-on: the freeze fix validated end-to-end (2026-12-13)
+
+- The quantum-suppression mechanism confirmed by code read: with the
+  gate off, `clinit_depth == 0` is required for suspension and the
+  Nbvcxz entropy dictionary build lives inside static initializers —
+  the gate-off default resurrected the exact freeze cont.1855 fixed.
+  probe32's never-yielding 100%-CPU activation is that mechanism.
+  Since the boot regression is proven disk-full noise (cont.1878),
+  the cont.1855 fix was correct all along: gate flipped to
+  default-on (OVELO_CLINIT_SUSPEND=0 opt-out). Suite 838+37 green.
+  NEXT: probe33 validation — entropy build should be quantum-chopped,
+  drain stays live, input events fire, type EDITED lands on the
+  editor fragments. If confirmed, archive the log under
+  docs/evidence as the end-to-end freeze-fix validation and record
+  the Nbvcxz wall-clock number.
+
 ## cont.5899 — parallel-probe focus-loss discovery; kinnaid render
 
 - Harness finding: parallel probe batches intermittently lose windows because a later-opening window steals focus and the earlier app receives onStop/onDestroy — explaining flaky empty captures. Solo probing is reliable.

@@ -15620,16 +15620,16 @@ impl Vm {
             } else {
                 steps > quantum
             };
-            // cont.1859: clinit suspension is opt-in (OVELO_CLINIT_SUSPEND=1)
-            // — the cont.1855 removal of the guard froze-fixed the entropy
-            // build but broke boot deterministically (probe19-21: the file
-            // picker never renders). The ownership+retry lane (cont.1857-58)
-            // stays in place for when the gate is on; default keeps the
-            // pre-existing uninterruptible-clinit semantics until the boot
-            // regression mechanism is understood.
+            // cont.1880: clinit suspension DEFAULT-ON — the boot regression that
+            // motivated the opt-in gate (cont.1859) is now proven to have been
+            // the disk-full episode, not this lane (cont.1878 bisect). With the
+            // gate off the quantum suppression inside clinit resurrects the
+            // entropy-build freeze wholesale (probe32: 100% CPU never-yielding
+            // activation). OVELO_CLINIT_SUSPEND=0 restores the legacy behavior
+            // for debugging.
             static CLINITSUS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             let clinit_suspend_ok = *CLINITSUS
-                .get_or_init(|| std::env::var("OVELO_CLINIT_SUSPEND").map(|v| v == "1").unwrap_or(false));
+                .get_or_init(|| std::env::var("OVELO_CLINIT_SUSPEND").map(|v| v != "0").unwrap_or(true));
             if over_quantum && (clinit_suspend_ok || self.clinit_depth == 0) {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
