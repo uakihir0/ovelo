@@ -28011,6 +28011,15 @@ reference itself never reached the caller chain. Left OPEN as a
 possible non-lane context-chain defect (low priority: legacy
 support-v4 app, old pattern rare in the modern catalog).
 
+## cont.5530 uhabits = silent pre-lifecycle hang (scheduler family)
+
+`org.isoron.uhabits` produces exactly three log lines (ready /
+activity / dexes verified) and nothing more — no lifecycle callbacks,
+no clinit debug output even with OVELO_CLINITDBG, zero stubs, zero
+uncaughts. The stall is before the activity's class initialization
+even begins — pre-dispatch scheduler/startup depth (lane family).
+No non-lane method surface involved.
+
 ## cont.1776 — discrimination: transition starts, content never swaps (2026-12-12)
 
 - VIEWDBG+FRAGDBG+INPUTDBG probe on kpedit2.txt (log /tmp/kped2.log):

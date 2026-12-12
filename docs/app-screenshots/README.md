@@ -932,3 +932,6 @@ bisected instead of rediscovered.
 | `com.wirelessalien.android.bhagavadgita` | 2026-12-12 | `16c65860c` | dense 12447 colors (assets/com.wirelessalien.android.bhagavadgita-wave337-16c65860c.png) |
 | `de.HS_Aalen.don` | 2026-12-12 | `16c65860c` | dense 12305 colors (assets/de.HS_Aalen.don-wave337-16c65860c.png) |
 | `io.github.ukpratik.lanternsudoku` | 2026-12-12 | `16c65860c` | dense 1402 colors (assets/io.github.ukpratik.lanternsudoku-wave337-16c65860c.png) |
+| `eu.veldsoft.tuty.fruty.slot` | 2026-12-12 | `f93bdb7a6` | dense 25752 colors (assets/eu.veldsoft.tuty.fruty.slot-wave338-f93bdb7a6.png) |
+| `net.opendsp.x4x4` | 2026-12-12 | `f93bdb7a6` | dense 3465 colors (assets/net.opendsp.x4x4-wave338-f93bdb7a6.png) |
+| `org.billthefarmer.buses` | 2026-12-12 | `f93bdb7a6` | dense 2460 colors (assets/org.billthefarmer.buses-wave338-f93bdb7a6.png) |
