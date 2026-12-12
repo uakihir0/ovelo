@@ -23017,3 +23017,13 @@ Reading AndroidDialog.android.kt (androidx-main): the DialogWrapper instance is 
 Post-gate decisive experiment: verify whether remember survives a recomposition in a controlled compose context (or trace group-level composition restart evidence). If restart is confirmed, the root is in the snapshot/slot-table application machinery — the deepest and most valuable compose leaf currently open.
 
 Also documented: tasks-firstboot-verify.sh added as a durable regression probe for the first-boot leaf (timber witness based, exit 0 when leaf closes).
+
+## cont.965 — dialog churn: mechanism precisely characterized as spurious per-frame forget during applyChanges
+
+Dismiss-caller instrumentation (dex stack printed at the dismiss arm) catches the loop red-handed: every churn dismiss is invoked from `AndroidDialog$Dialog$lambda onDispose.dispose` ← `DisposableEffectImpl.onForgotten` ← `dispatchRememberObservers` ← `CompositionImpl.applyChangesInLocked/applyChanges` ← frame callback. The dialog composable is genuinely FORGOTTEN by recomposition every frame and recreated the next — not host-auto-dismissed, not remember-key instability (all four keys statically stable: same view object, value-equal density, constant null windowType/windowToken; ovelo getWindowToken caches per root).
+
+Key constraining inference: the editor's own remembers SURVIVE (typed text accumulates in the title field across the same frames — rememberSaveable state persists), so positional memoization works in the main composition generally. The forget is specific to the dialog subtree — the conditional `if (showDiscardConfirmation) { Dialog }` group at the composition fringe. Prime suspect: slot-table/gapbuffer change application producing spurious structural diffs for conditional groups (the dex record-chain resolution divergence family of cont.294-295), not composition restart.
+
+SNAPFAST=1 experiment confounded: zero registrations in both attempts, but tap hits drop 3→1 — the read bypass starves read-observation (documented in-source) and navigation dies upstream before the dialog exists. Inconclusive for the churn; documented so nobody repeats it.
+
+The instrumentation (dismiss-caller stack print under OVELO_TOUCHDBG) is durable tooling for any dialog/popup lifetime question.
