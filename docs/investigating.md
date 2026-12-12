@@ -33147,3 +33147,9 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - ca.cmetcalfe.locationshare: clean Material UI — indigo appbar, TURN ON GPS + SHARE/COPY/VIEW buttons in correct disabled-looking state without GPS. Hardware degradation correct.
 - btools.routingapp: first-run "Choose brouter data base dir" dialog renders.
 - audio.omgsoundboard: dark blank.
+
+## cont.5877 — randomlydie high-fidelity compose but input blocked; adfree permission render
+
+- ca.vaults.randomlydie: high-fidelity Material 3 UI — Tap to Roll card, range/type dropdown chips, number-of-items stepper, die-face chips (2-100, 6 selected teal), 2d6 FAB. But compose input fully blocked: tapview "Tap to Roll" -> None (not indexed) and coordinate tap dead — custom compose input family.
+- ch.abertschi.adfree: dark permission-grant screen renders correctly.
+- ca.rmen.android.scrumchatter, cc.occm.app: blank.
