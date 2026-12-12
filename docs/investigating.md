@@ -33348,3 +33348,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.ghostsq.commander: favorites list with all icons decoded (star/SAF/FTP/SFTP/Windows/Apps/Exit).
 - com.github.gotify: gopher mascot illustration decoded, URL form with CHECK URL button (overlap defect on button).
 - com.geovnn.vapetools: blank.
+
+## cont.5896 — HashDroid input verified, fragment duplication blocks end-to-end
+
+- com.hobbyone.HashDroid: text input chain verified ("hello" typed into the hash field) — but the window-size nondeterminism exposes a fragment duplication defect: in the large-window layout the entire form renders twice (fragment duplication family) and tapview CALCULATE hits the first copy while input landed in the second — end-to-end hash verification blocked by the duplication, not by input or crypto. Defect signature recorded.
+- com.jacquesb.planetario_a: world map with satellite imagery + lat/lon grid decoded correctly, "Touch a location" chrome alive.
+- com.hardcodecoder.pulsemusic: correct bottom-nav icons, blank content. com.hebrewcal: black.
