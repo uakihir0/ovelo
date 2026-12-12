@@ -25609,3 +25609,32 @@ field read. Unlike field_keys it has no memo at all — the hierarchy
 is per-OBJECT-CLASS not per-field, so the right design is a
 class -> ancestor-set memo keyed by descriptor, shared across all
 field reads of that class.
+
+## cont.1722 — ancestor_set_of memo: the lp_field_t residual
+## eliminated — measure-path hierarchy walks are now O(1) amortized
+
+The cont.1721 followup: after the field_keys Rc conversion,
+lp_field_t's residual (103 samples) was the class-hierarchy walk —
+every LayoutParams field read/write allocated a fresh HashSet and
+walked up to 32 superclass links with a String clone per hop, and
+the setMargins arm did so INSIDE the four-field loop (4x per call).
+The walk is a pure function of the object class (hierarchies are
+immutable after dex load — the #895 invariant), so ancestor_set_of
+memos it VM-wide keyed by start descriptor, sharing an immutable
+Rc<HashSet>. One correctness subtlety: the lp_ctor_keys site used
+to insert the static receiver class into its LOCAL set — the shared
+memo must not be mutated, so that one addition moved inline into
+the filter predicate (and it is normally redundant anyway: the
+runtime class derives from the static type). The setMargins hoist
+out of the four-field loop is trivially correct since the object
+does not change across iterations.
+
+Measured, same aegis workload, caller-attributed:
+```
+samples under lp_field_t    103 -> 20   (-81%)
+samples under ancestor_set_of         0  (below the sampling floor)
+```
+The residual 20 is now honest field-read machinery (hash lookups,
+V copies) rather than repeated derivation. The measure-path
+allocation lane opened in cont.1721 is closed: both the keys clone
+and the hierarchy walk are amortized away.
