@@ -11967,7 +11967,23 @@ pub(crate) fn call(
                                 .unwrap_or(-2),
                             _ => attr_find(vm, ch, "layout_width").map(|f| len_v(vm, f)).unwrap_or(-2),
                         };
+                        // A match-constraint child carrying an explicit
+                        // width percent resolves below the inner width BY
+                        // DESIGN — the solver's percent resolution is
+                        // intentional, not a collapse (aegis intro:
+                        // percent 0.9 in a padded 360-wide parent emits
+                        // 266 < 270 = inner*3/4, and the respread overwrote
+                        // the correct frame with a window-width one).
+                        let width_percented = match pseudo_get(vm, ch, P_LP) {
+                            Some(V::Ref(lp)) if lp != 0 => {
+                                lp_field_t(vm, lp, "matchConstraintPercentWidth", "F")
+                                    .map(|v| lp_weight(vm, v) < 1.0)
+                                    .unwrap_or(false)
+                            }
+                            _ => false,
+                        };
                         if (lpw == -1 || lpw == 0)
+                            && !width_percented
                             && inner_w > 0
                             && cr - cl > 0
                             && cr - cl < inner_w * 3 / 4
@@ -18436,6 +18452,9 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
         Some(V::Ref(h)) if h != 0 => Some(h),
         _ => None,
     };
+    if crate::dbg_flag("OVELO_TVLDBG") && text.chars().count() > 40 {
+        eprintln!("[tvldbg] h{this} outer={outer} pad_l={pad_l} pad_r={pad_r} width={width} t={:?}", text.chars().take(40).collect::<String>());
+    }
     let layout = text::sync_static_layout(vm, existing, &text, width, size);
     pseudo_set(vm, this, P_TEXT_LAYOUT, layout);
     layout

@@ -31450,3 +31450,225 @@ Verified by drdbg trace: buffers now reset cleanly per title (`buf="2026"` then 
   fix whichever lane is broken (likely: route park@main through the
   coroutine-preserving first branch by dropping the !on_main
   condition, or fix suspend_worker_until's yielder lookup for main).
+## cont.5787 post-fix baseline notes (unverified hypotheses)
+
+After #935: fossify main screen is consistently dark-themed. Remaining
+visual questions for next investigation: (1) the top search bar renders
+light lavender — fossify material-you may genuinely use a light accent
+surface for the search pill in dark mode, OR the toolbar/appbar
+elevation-overlay husk lanes (cont.5710-5712) have an independent
+residual — the boot-time csldbg hits were MaterialToolbar.U /
+drawable/d.g / x3 ripple paths whose attr consumption predated the
+theme fix; re-run CSLDBG on current main to see whether those husk
+minting lanes still fire now that the dark theme is active. (2) the
+fastscroll thumb is correctly lavender-tinted post-#926 but renders
+oversized — the track/thumb width measure lane may feed it wrong
+dimensions. Both unverified.
+
+## cont.5788 husk-CSL lanes re-examined post-#935: mostly correct-by-design
+
+Post-fix re-run of CSLDBG: the same three boot-time husk lanes still
+fire, but static decoding shows they are upstream-exact behavior, NOT
+defects: (1) MaterialToolbar.U = upstream initBackground — when the
+toolbar has no background attr, material mints
+`ColorStateList.valueOf(Color.TRANSPARENT)` as the base fill and the
+visible color comes from the elevation-overlay composite at draw time
+(decoded invoke sequence matches upstream material source exactly).
+(2) x3/a.a RippleUtils husks feed fossify's `app:tabRippleColor="@null"`
+— an intentional transparent ripple. (3) drawable/d.g is the same
+transparent-base pattern for appbar lift states. Do not chase these as
+coloring defects. The toolbar lavender color visible in captures is
+fossify's own dynamic-theme design (light search pill on dark), not a
+husk artifact — verified against fossify layout structure.
+
+## cont.5789 post-#935 census sweep — maturity checkpoint
+
+Visual census after the uiMode fix: K-9 Mail (thunderbird) renders its
+welcome screen essentially perfectly — dark theme, crisp text, correct
+material button styling. simplemobiletools calculator renders full
+layout with correct colors. STUBDBG mining yields no unimplemented-
+surface hits in early boot for either app — the framework surface is
+broadly complete for these lanes. Remaining minor artifact candidates:
+(1) calculator `=` key renders dark-on-dark — upstream gives it the
+accent background; unverified whether a real resolution defect or a
+correct-by-theme rendering; (2) K9 logo shows a light backing square —
+possible bitmap transparency-handling artifact, unverified. Both are
+small cosmetic lanes. The fastscroll-thumb oversize in fossify and the
+MeasuredText input-timing big-infra items remain the significant open
+lanes. Husk-CSL lanes closed as correct-by-design (cont.5788).
+
+## cont.5790 text-wrap truncation lane (aegis intro) — probe state
+
+DEFECT (high-confidence visual): aegis IntroActivity body text
+("Want to import from a different 2FA app? Complete the setup first…")
+wraps at a width clearly WIDER than the 360-logical window — the first
+line carries ~66 chars and cuts mid-word at the window edge; correct
+wrap would break near "setup". The wrap machinery itself works (the
+text does break onto a second line) — the width feeding it is wrong.
+
+LANE MAP: TextView.getLayout → view_text_layout (view.rs:18405) derives
+layout width as `P_MEAS_W - padding`; sync_static_layout carries it to
+layout_lines which word-wraps at that width. Suspect chain: either
+P_MEAS_W itself is over-wide (measure lane: wrap_content TextView with
+long text measured unconstrained at full single-line width — the
+classic wrap_content+AT_MOST mishandling), or the padding subtraction
+is wrong. NEW PROBE in tree: OVELO_TVLDBG prints
+(measured outer, padding, width, text) at view_text_layout for
+len>40 texts. FIRST RESULT: zero hits in aegis boot — the intro text
+either never reaches view_text_layout (P_MEAS_W unset → getLayout
+returns null and the text renders through the fallback draw lane with
+no constraint) or aegis uses a different render path entirely.
+NEXT: check whether aegis IntroActivity text views ever get measured
+(MEASDBG filter), and whether the visible text renders via the
+compose/canvas lane rather than the TextView layout lane.
+
+## cont.5791 text-wrap lane — measure specs are CORRECT; defect is downstream
+
+MEASDBG on aegis: intro TextViews receive sane constraints —
+width spec AT_MOST 296 (0x80000128), later EXACTLY 296/266 — the
+measure lane constrains them within the window correctly. Yet the
+visible wrap happens far wider than 296. Combined with the TVLDBG
+zero-hit result (cont.5790), the strongest hypothesis: the visible
+intro text does NOT render through the TextView-layout lane at all —
+it draws through the fallback canvas text lane (which wraps by the
+view frame or not at all), or dex-side measurement never consults the
+host layout so P_TEXT_LAYOUT is never minted. NEXT PROBE: trace the
+draw lane for the intro text — does DrawText/drawTextRun for these
+strings carry a layout width, and does the canvas wrap implementation
+read it. Also candidate: dex TextView.onMeasure never runs (host
+measure shortcut) so the dex never calls getLayout — check whether
+host TextView measure sets P_MEAS_W without invoking dex onMeasure.
+
+## cont.5792 text-wrap lane — CORRUPTION LOCALIZED: measure correct, draw-width wrong
+
+LAYOUT GROUND TRUTH (aegis fragment_welcome_slide.xml): the truncated
+text is txtDetails — `layout_width="0dp"` with
+`constraintStart_toStartOf + constraintEnd_toEndOf` +
+`constraintWidth_percent="0.9"` inside a ConstraintLayout padded 32dp.
+Correct geometry on a 360-wide window: width = 0.9×(360-64) ≈ 266,
+centered x = 32+15 = 47.
+
+RUNTIME EVIDENCE (POSDBG): the view draws at x=47 — CORRECT — but
+measured width is 360 — WRONG (should be 266). Wrap avail derives from
+the 360 width, so the first line runs past the window edge.
+MEASDBG evidence: TextViews DO receive the correct EXACTLY 266 spec
+(0x4000010a) during the measure pass. CONCLUSION: the dex-side
+ConstraintLayout measure resolves constraints correctly, but the
+correct width is LOST between dex measure and the host draw — the
+host widget's measured width ends up window-wide. Prime suspect: the
+dex-frame pinning lane (`AbsView.measure pins host measured to the
+dex frame` per widget.rs comment) — either the dex frame the
+ConstraintLayout assigns is wrong (its layout pass re-derives width
+differently than its measure pass — hmm, unlikely since both are dex),
+or the pinning reads the wrong field/never runs and the host falls
+back to the parent-imposed EXACTLY-window-width measure from the
+host-side fallback measure pass. NEXT: trace what frame the dex
+layout() assigns to this view (layout_l/t/r/b pseudo fields vs the
+measured width overwrite order) — one probe at the pinning site.
+
+## cont.5793 text-wrap lane — dex frame itself is wrong; corruption is INSIDE dex ConstraintLayout layout
+
+DECISIVE: `[viewdbg] frame h7734 = (47, 645, 407, 673)` — the dex
+`layout()` call on the intro text view assigns right=407 — width 360.
+The host pinning lane is FAITHFUL (it copies whatever frame dex
+assigns). But MEASDBG showed the measure pass computing EXACTLY 266
+correctly. CONTRADICTION inside the dex flow: measure correct, layout
+wrong. Hypotheses in order: (a) the ConstraintLayout measure pass
+never reaches a real resolution — the EXACTLY-266 spec seen in the
+trace came from the HOST fallback measure, not the dex pass, and the
+dex ConstraintLayout measure actually fails/skips (then its layout
+spreads children at unconstrained widths — 0dp-width child gets the
+full constraint width without percent resolution); (b) dex measure
+runs but ConstraintLayout re-resolves at layout time using a stale
+solver state; (c) the width_percent attr (0x9) never reaches the dex
+solver — the XML attr `layout_constraintWidth_percent` parsing drops
+it, so the child falls back to wrap/match behavior. NOTE for next
+probe: the sibling frames look sane — titleText (32,62,328,93) width
+296 = parent-padded match_parent CORRECT — so the constraint engine
+partially works; the 0dp+percent combination is the specific failure.
+Probe plan: disassemble androidx ConstraintLayout measure lane for
+width_percent handling vs check host XML attr extraction of
+constraintWidth_percent (0dp match-constraint lane in
+ConstraintLayout.LayoutParams construction).
+
+## cont.5794 width_percent lane — attr extraction facts
+
+Facts established via VIEWDBG on aegis: (1) the txtDetails attribute
+set (set=7733) DOES carry `layout_constraintWidth_percent` in its keys
+alongside the constraint attrs — XML attr extraction is intact.
+(2) width_percent lookups fire ONLY against other children's sets
+(5733/5815/5972/6385 — correct misses); NO direct ta_lookup for
+width_percent ever targets set 7733. (3) Zero ta_hit/ta_map_hit lines
+appear for set 7733 at all — yet the constraints obviously resolve
+(x=47 correct) — meaning the ConstraintLayout LayoutParams extraction
+does NOT go through the per-name ta_lookup path for this set. STRONG
+HYPOTHESIS: androidx ConstraintLayout.LayoutParams extracts attrs by
+INDEX ITERATION (`getIndexCount`/`getIndex` loop) rather than direct
+attr lookups, and width_percent resolution inside that iteration reads
+the styleable-index → attr mapping. If the index iteration maps
+indices wrong (or getIndexCount answers 0/the wrong count), percent
+silently never applies while start/end constraints resolve through a
+DIFFERENT lane (perhaps direct-resource-id defaults or the solver's
+own attrs). NEXT PROBE: instrument getIndexCount/getIndex/getFloat
+arms for a run — check count and index mapping for the Constraint
+LayoutParams TA; disassemble androidx LayoutParams ctor to confirm the
+extraction lane.
+
+## cont.5795 width_percent lane — extraction PROVEN WORKING; solver x/width inconsistency isolated
+
+CORRECTION of cont.5794: the "no hits against 7733" reading was a grep
+artifact — `ta_miss` lines carry the set id but the subsequent
+`ta_map_hit` line does not, so filtering by both tokens missed the
+hits. Direct evidence: `ta_lookup[102] attr_id=0x7f040346
+layout_constraintWidth_percent` fires against set=7733 and resolves
+`ta_map_hit = F32(0.9)` — CORRECT value, 3 times. XML float decode,
+attrset map keys, TA index iteration all PROVEN working. The dex reads
+percent correctly.
+
+THE TRUE ANOMALY (geometric proof): txtDetails frame = (47, 645, 407,
+673). x=47 is EXACTLY correct for width 266 centered in the padded
+content width (32 padding + (296-266)/2 = 32+15 = 47) — the solver DID
+resolve the percent width 266 and centered it. But r-x = 360 means
+`widget.getWidth()` returned 360 at layout time while `getX()`
+returned the width-266-consistent position. ConstraintLayout.onLayout
+(disassembled): `child.layout(w.getX(), w.getY(), w.getX()+w.getWidth(),
+...)` — x and width are INCONSISTENT within one solver state. Siblings
+without percent resolve correctly (h7659 width 296 exact). Height 28 =
+single-line — consistent with width-360 wrapping, yet MEASDBG showed
+EXACTLY 266 reaching the TextView.
+
+NEXT PROBE (scoped): the solver is pure-dex (androidx constraintlayout
+core) — host probes cannot see inside. Options: (a) OVELO_METHDBG trace
+of ConstraintWidget.getWidth/getX during the layout pass; (b) examine
+whether percent widgets resolve mWidth correctly in the solver —
+specifically whether the measure pass uses the CORRECT percent-resolved
+dimension while the widget's persistent mWidth stays at the unresolved
+MATCH_CONSTRAINT spread (window width) — i.e. measure spec generation
+uses `getChildMeasureSpec`-side percent logic but the solver resolution
+itself never applies percent — hypothesis: androidx applies percent in
+the VIEW-system measure lane (ConstraintLayout.Measurer), not the
+solver core — so measure correct + layout wrong = percent never enters
+solver resolution at all. Check androidx Measurer/percent lane in dex.
+
+## cont.5796 FIXED: aegis text-wrap — host respread fixup misfired on percent-resolved frames
+
+ROOT CAUSE: the ConstraintLayout degenerate-frame rescue in the host
+`layout` arm respreads any match-constraint child whose frame width is
+below `inner_w * 3/4` to the full inner width. For aegis intro's
+txtDetails (`width=0dp` + `constraintWidth_percent=0.9` in a padded
+360-wide root): the dex solver correctly resolved 266 (0.9 x 296) and
+centered at x=47, but 266 < 270 (= 360*3/4) tripped the rescue, which
+overwrote the frame to `cl + inner_w` = (47, 645, 407, 673) — window
+width at a centered left offset, the exact frame captured in cont.5793.
+The percent extraction lane itself was always correct (cont.5795:
+`ta_map_hit layout_constraintWidth_percent = F32(0.9)` against the
+view's own set; the earlier "no lookups" reading was a grep artifact —
+ta_map_hit lines don't carry the set id).
+
+FIX: skip the respread when the child's LayoutParams carries an
+explicit `matchConstraintPercentWidth` < 1.0 — a percent resolution is
+intentional by design. Verified: frame h7734 = (47, 645, 313, 673) —
+width exactly 266 — and the intro help text visually wraps inside the
+margins instead of clipping mid-word at the window edge. The
+degenerate-collapse rescue (kp880-882: widths 100/12 in a 360 parent)
+is untouched — those children carry no percent.
