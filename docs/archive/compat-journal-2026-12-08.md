@@ -24337,3 +24337,24 @@ one being written. NOTE: observations use identity-keyed scatter sets —
 ANY object-identity instability in ovelo (host/dex identity divergence)
 breaks this match silently. fb-read probe in flight measures
 recordReadOf/drain/invalidate post-setTask.
+
+## cont.1745 — the drain runs, the match fails: written value absent from every composition's observations
+
+fb-read probe (firstboot bigq): post-setTask — recordModificationsOf ×9,
+drainPendingModificationsLocked ×9 (the AtomicReference CAS/getAndSet
+drain machinery is FINE — hypothesis (i) of cont.1744 DEAD),
+addPendingInvalidationsLocked ×18 — the per-value invalidation pass
+EXECUTES — yet `CompositionImpl.invalidate` ZERO post-setTask (vs ×595
+during boot). CompositionImpl source: addPendingInvalidationsLocked
+iterates `observations.forEachScopeOf(value)` — empty when the written
+instance is not a key in the composition's observation map. The leaf
+is now exactly: **the written state instance is absent from all nine
+compositions' observation sets** — either the reading composable never
+recorded the read against this instance in firstboot (transition-path
+composition divergence: the setup→home recomposition in firstboot
+vs direct-home in seeded) or instance identity diverges between the
+remembered state the composable reads and the instance the collector
+writes (slot-table misalignment — but note seeded passes with the same
+composition code, so any identity divergence is path-dependent not
+structural). Seeded control probe (same filter) in flight to confirm
+CompositionImpl.invalidate fires post-setTask there.
