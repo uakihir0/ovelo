@@ -29060,3 +29060,7 @@ cont.5606 — wave355 batch (2026-12-12):
 - OpenNoteScanner: camera toolbar + shutter render (preview black, no camera) but two stacked first-run dialogs overlap illegibly — dialog stacking fidelity (lane).
 - SleepyWifi: status screen honest (service OFF).
 - wave354 uncaught scan: all crashes are lane patterns (androidx Navigation NavController/NavHostFragment x2 families, lateinit lifecycle timing) — zero non-lane surface crashes.
+
+cont.5607 — traficparis live data (2026-12-12):
+- Trafic Paris renders LIVE disruption notices with correct French accents and dates matching the actual current date (Dec 2026) — fresh API fetch + card layout correct, no overlap. Fully working live-data app.
+- crates.io unofficial: appbar+tabs correct, body empty (API data not loading).
