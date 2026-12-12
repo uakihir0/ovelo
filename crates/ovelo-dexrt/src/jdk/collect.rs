@@ -1435,6 +1435,31 @@ pub(crate) fn call(
                     }
                     return Err(crate::E::Vm(crate::err("ovelo.park@collect")));
                 }
+                // Untimed park() and lapsed deadlines reach here with no
+                // suspend_due branch taken. Coroutine-hosted runnables
+                // still propagate the drain error (it is their
+                // requeue-and-restart unwind), but every other parker —
+                // main-thread frames, activity callbacks, nested drain
+                // chains — is destroyed by that unwind exactly like the
+                // non-coroutine branch above: drain what is runnable and
+                // return in place as a spurious wakeup (legal per the
+                // park contract) so the guest re-checks and re-parks.
+                // AnkiDroid DeckPicker.onCreate crashed here: runBlocking's
+                // event loop calls untimed LockSupport.park() on the main
+                // thread, which bypassed every discrimination gate above
+                // (cont.972-3).
+                if vm.cur_runnable == 0
+                    || !vm.worker_yielders.contains_key(&vm.cur_runnable)
+                {
+                    match vm.park_drain() {
+                        Ok(()) => {}
+                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                        Err(e) => return Err(e),
+                    }
+                    return Ok(Some(None));
+                }
                 vm.park_drain()?;
                 Some(None)
             }
