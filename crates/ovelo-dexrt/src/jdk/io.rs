@@ -1542,7 +1542,7 @@ pub(crate) fn call(
         || class == "Ljava/net/Inet4Address;"
         || class == "Ljava/net/Inet6Address;"
     {
-        inet_address_call(vm, name, args)?
+        inet_address_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/net/http/HttpEngine") {
         // android.net.http.HttpEngine (API 34 cronet wrapper). The
         // builder is a pure config bean; the engine's openConnection
@@ -15628,7 +15628,7 @@ fn inet_host_port(vm: &Vm, v: V) -> Option<(String, u16)> {
     }
 }
 
-fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "getLocalHost" | "getLoopbackAddress" => {
             let out = host(
@@ -15825,7 +15825,19 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
                         } else {
                             None
                         };
-                        if let Some(addr) = inet_host_from_bytes(vm, &bytes, hostname) {
+                        let scoped_v6_factory = class == "Ljava/net/Inet6Address;" && args.len() >= 3;
+                        if scoped_v6_factory && bytes.len() != 16 {
+                            return Err(vm.throw_builtin(
+                                "Ljava/net/UnknownHostException;",
+                                "addr is of illegal length",
+                            ));
+                        }
+                        if let Some(addr) = inet_host_from_bytes(
+                            vm,
+                            &bytes,
+                            hostname,
+                            !scoped_v6_factory,
+                        ) {
                             return Ok(Some(Some(addr)));
                         }
                     }
@@ -15907,8 +15919,14 @@ fn inet_host_from_name(vm: &mut Vm, host_name: &str) -> V {
     out
 }
 
-fn inet_host_from_bytes(vm: &mut Vm, bytes: &[u8], hostname: Option<String>) -> Option<V> {
-    let mapped_v4 = bytes.len() == 16
+fn inet_host_from_bytes(
+    vm: &mut Vm,
+    bytes: &[u8],
+    hostname: Option<String>,
+    collapse_mapped_v4: bool,
+) -> Option<V> {
+    let mapped_v4 = collapse_mapped_v4
+        && bytes.len() == 16
         && bytes[..10].iter().all(|b| *b == 0)
         && bytes[10] == 0xff
         && bytes[11] == 0xff;
@@ -21281,6 +21299,59 @@ mod inet_address_tests {
         }
         let out = inet_call(&mut vm, "getAddress", &[addr]);
         assert_eq!(bytes_of(&vm, out), vec![192, 0, 2, 1]);
+    }
+
+    #[test]
+    fn scoped_inet6_factory_preserves_ipv4_mapped_ipv6_bytes() {
+        let mut vm = test_vm();
+        let mut raw = [0u8; 16];
+        raw[10] = 0xff;
+        raw[11] = 0xff;
+        raw[12..16].copy_from_slice(&[192, 0, 2, 1]);
+        let bytes = arr(
+            &mut vm,
+            "B",
+            raw.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        );
+        let addr = match call(
+            &mut vm,
+            "Ljava/net/Inet6Address;",
+            "getByAddress",
+            "",
+            &[V::Ref(0), bytes, V::I32(0)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("Inet6Address.getByAddress unresolved"),
+        };
+        if let V::Ref(h) = addr {
+            match vm.heap.get(h) {
+                Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Ljava/net/Inet6Address;"),
+                _ => panic!("InetAddress result must be a host object"),
+            }
+        }
+        let out = inet_call(&mut vm, "getAddress", &[addr]);
+        assert_eq!(bytes_of(&vm, out), raw);
+    }
+
+    #[test]
+    fn scoped_inet6_factory_rejects_ipv4_sized_byte_arrays() {
+        let mut vm = test_vm();
+        let bytes = arr(
+            &mut vm,
+            "B",
+            [192u8, 0, 2, 1]
+                .iter()
+                .map(|b| V::I32(*b as i8 as i32))
+                .collect(),
+        );
+        let r = call(
+            &mut vm,
+            "Ljava/net/Inet6Address;",
+            "getByAddress",
+            "",
+            &[V::Ref(0), bytes, V::I32(0)],
+        );
+        assert!(r.is_err(), "IPv4-sized input must throw UnknownHostException");
     }
 
     #[test]
