@@ -1466,6 +1466,28 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(host(vm, class, HostState::Millis(i64v(args[0]) * f))))
         }
+        ("Ljava/time/temporal/ChronoUnit;", "valueOf") => {
+            // enum lookup — host object carrying the constant name in
+            // P_DATA (the enum_name convention) so between() can read it.
+            let nm = sv(vm, args.first().copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            const VALID: &[&str] = &[
+                "NANOS", "MICROS", "MILLIS", "SECONDS", "MINUTES", "HOURS",
+                "HALF_DAYS", "DAYS", "WEEKS", "MONTHS", "YEARS", "DECADES",
+                "CENTURIES", "MILLENNIA", "ERAS", "FOREVER",
+            ];
+            if !VALID.contains(&nm.as_str()) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("No enum constant java.time.temporal.ChronoUnit.{nm}"),
+                ));
+            }
+            let h = host(vm, "Ljava/time/temporal/ChronoUnit;", HostState::Millis(0));
+            if let V::Ref(hh) = h {
+                let ns = jstr(vm, &nm);
+                pseudo_set(vm, hh, crate::jdk::P_DATA, ns);
+            }
+            Some(Some(h))
+        }
         ("Ljava/time/temporal/ChronoUnit;", "between") => {
             // amount = (end - start) in the receiver unit. Host temporals
             // are millisecond-backed, so fixed-duration units convert
@@ -1479,6 +1501,27 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let end = millis_of(vm, args.get(2).copied().unwrap_or(V::I32(0)));
             let diff = end - start;
             let v = match uname.as_str() {
+                // oracle: calendar units count COMPLETED units —
+                // Jan31→Feb29 is 0 months (the partial trailing month
+                // never counts) even though mean-length division would
+                // round to 1. Computed on the civil calendar.
+                "MONTHS" | "YEARS" | "DECADES" | "CENTURIES" | "MILLENNIA" => {
+                    let (sy, sm, sd) = civil_from_days(start.div_euclid(86_400_000));
+                    let (ey, em, ed) = civil_from_days(end.div_euclid(86_400_000));
+                    let mut months = (ey - sy) * 12 + (em - sm);
+                    if months > 0 && ed < sd {
+                        months -= 1;
+                    } else if months < 0 && ed > sd {
+                        months += 1;
+                    }
+                    match uname.as_str() {
+                        "YEARS" => months / 12,
+                        "DECADES" => months / 120,
+                        "CENTURIES" => months / 1200,
+                        "MILLENNIA" => months / 12000,
+                        _ => months,
+                    }
+                }
                 "NANOS" => diff.saturating_mul(1_000_000),
                 "MICROS" => diff.saturating_mul(1_000),
                 "MILLIS" => diff,
@@ -1488,11 +1531,6 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 "HALF_DAYS" => diff / 43_200_000,
                 "DAYS" => diff / 86_400_000,
                 "WEEKS" => diff / 604_800_000,
-                "MONTHS" => diff / 2_629_800_000,
-                "YEARS" => diff / 31_557_600_000,
-                "DECADES" => diff / 315_576_000_000,
-                "CENTURIES" => diff / 3_155_760_000_000,
-                "MILLENNIA" => diff / 31_557_600_000_000,
                 _ => diff,
             };
             Some(Some(V::I64(v)))
@@ -2953,6 +2991,38 @@ mod tests {
         match crate::jdk::call(vm, &cls, "toString", "", &[v]) {
             Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
             _ => String::new()
+        }
+    }
+
+    // oracle: ChronoUnit.between calendar semantics — partial units
+    // never count: Jan31→Feb29 is 0 MONTHS, Jun15→Jun14-next-year is
+    // 0 YEARS; fixed units divide exactly.
+    #[test]
+    fn javatime_chrono_between_oracle() {
+        let mut vm = tvm();
+        let mkdate = |vm: &mut Vm, y: i64, m: i64, d: i64|
+            call1(vm, "Ljava/time/LocalDate;", "of", &[V::I32(y as i32), V::I32(m as i32), V::I32(d as i32)]).unwrap_or(V::Ref(0));
+        let mkunit = |vm: &mut Vm, n: &str| {
+            let nm = crate::jdk::jstr(vm, n);
+            call1(vm, "Ljava/time/temporal/ChronoUnit;", "valueOf", &[nm]).unwrap_or(V::Ref(0))
+        };
+        let jan31 = mkdate(&mut vm, 2024, 1, 31);
+        let feb29 = mkdate(&mut vm, 2024, 2, 29);
+        let mar2 = mkdate(&mut vm, 2024, 3, 2);
+        let months = mkunit(&mut vm, "MONTHS");
+        // Jan31→Feb29: 0 completed months (oracle)
+        if let Some(V::I64(v)) = call1(&mut vm, "Ljava/time/temporal/ChronoUnit;", "between", &[months, jan31, feb29]) {
+            assert_eq!(v, 0, "partial month does not count");
+        }
+        // Jan31→Mar2: exactly 1 completed month
+        let months2 = mkunit(&mut vm, "MONTHS");
+        if let Some(V::I64(v)) = call1(&mut vm, "Ljava/time/temporal/ChronoUnit;", "between", &[months2, jan31, mar2]) {
+            assert_eq!(v, 1, "Jan31 to Mar2 is 1 month");
+        }
+        // DAYS divides exactly: 31 days
+        let days = mkunit(&mut vm, "DAYS");
+        if let Some(V::I64(v)) = call1(&mut vm, "Ljava/time/temporal/ChronoUnit;", "between", &[days, jan31, mar2]) {
+            assert_eq!(v, 31, "31 days between");
         }
     }
 
