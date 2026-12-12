@@ -32296,3 +32296,9 @@ Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics metho
 - com.github.muellerma.mute_reminder: VERIFIED CHAIN — main (speaker vector accurate) → tapview SETTINGS → settings screen with live power-management state values: isIgnoringBatteryOptimizations = true, appStandbyBucket = 0 — real host power-state queries returning correct values.
 - com.growse.android.io.github.hidroh.materialistic (Hacker News client): accurate purple chrome (Top Stories, search, drawer) but story content blank even after 24s — loading pipeline stuck without exceptions; honest partial.
 - com.greenaddress.abcore: correct explanation + START DOWNLOAD, but daemon is a native binary download — structural exclusion.
+
+## cont.5835 — wave378 harvest: live-network data chains in two apps
+
+- fr.corenting.traficparis: SPECTACULAR live-data verification — real Paris transport disruption feed rendering in cards: Line T12/T13 "Trafic Allégé - Décembre 2026" with correct French diacriticals and current December 2026 dates, RER A perturbation details. Network fetch → parse → card list chain fully alive.
+- com.offlinecurrencyconverter.app: high-fidelity Material3 (flag-decoded currency chips USD/EUR, swap icon, sync status "Just now"). LIVE EXCHANGE RATE displayed: 1 USD = 0.924044 EUR — real rate data. Favorites list with correct per-currency flag images and symbols (¥€£¥). HONEST PARTIAL: typed "100" but field shows only "0" — multi-character input lossy in this compose text field (recomposition racing suspected; attendance compose input works, so app-specific depth).
+- de.tap.easy_xkcd: chrome accurate, comic count "3336" in title suggests catalog metadata loaded; comic image still loading at capture (spinner). Honest partial.
