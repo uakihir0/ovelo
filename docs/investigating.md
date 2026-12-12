@@ -26876,3 +26876,11 @@ getColorSpace: every backing store is RGBA8888-sRGB — the runtime's
 only color space — so the sRGB object is exact, not approximation
 (coil/glide probe it per decode). RenderNode getLeft/getTop: pure
 readbacks of the values setLeft/setTop/setPosition already record.
+
+## cont.1505 — Toast/ActivityOptions bean contracts
+
+Toast: makeText now mints the standard-layout default TextView (AOSP
+inflates one — getView must answer it), setView overrides on the same
+key, X/Y offsets are recorded ints. ActivityOptions: makeCustomAnimation
+records type+anim ids, toBundle mirrors them into a real Bundle under
+the platform keys.
