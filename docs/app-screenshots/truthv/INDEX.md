@@ -330,3 +330,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.theme.three_d wave342: diff=0.265 ref_cov=0.616 cap_cov=0.721
 - org.strawberryforum.argentum wave342: diff=0.338 ref_cov=0.876 cap_cov=0.711
 - app.vger.voyager wave343: diff=0.439 ref_cov=0.693 cap_cov=0.605
+- com.arslan.shizuwall wave344: diff=0.371 ref_cov=0.278 cap_cov=0.422
+- com.qralarm.app wave344: diff=0.229 ref_cov=0.197 cap_cov=0.256
+- eu.woshicado.circletoshare wave344: diff=0.443 ref_cov=0.699 cap_cov=0.722

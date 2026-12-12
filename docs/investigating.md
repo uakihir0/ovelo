@@ -28393,3 +28393,19 @@ cont.5555 — resumebuilder form input validated (2026-12-12, non-lane verificat
   activity= keys=` every frame post-transition, directly naming the
   foreign key the content registered under (or proving none). THEN
   fix + failing-first test. Suite 708+37 green; pushed cont.1784.
+
+cont.5556 — qralarm/pin partial states (2026-12-12, non-lane verification):
+- com.qralarm.app: renders with HONEST permission degradation ("Full-screen display is not allowed" banner — correct for macOS host) but permission dialog texts overlap badly (z-order family, lane).
+- org.secuso.privacyfriendlypin: wizard SKIP works (3rd secuso-app validation of tapview-SKIP chain), keypad renders but digit tapview taps don't register in the PIN field — custom keypad input depth (lane-adjacent; keys may be disabled pending focus or hit-depth issue).
+
+cont.5557 — suntimescalendars raw-%s templates are NOT a formatting defect (2026-12-12, non-lane investigation, negative result):
+- Symptom: preference summaries show literal "%s"/"%1$s" templates. OVELO_FMTDBG trace: simple_format NEVER fires in the whole run — the app never even calls getString(id, args). The summary-composition chain (listeners/data providers) never runs upstream — app-logic depth (lane-adjacent), not a dexrt formatting defect. Positional-arg formatting itself is implemented (simple_format handles %<n>$) and exercised elsewhere (monocles "Detected language: English").
+
+cont.5558 — King Post caption input+live counter validated (2026-12-12, non-lane verification):
+- com.kingalexgilbert.kingpost: complex gold/black themed workflow UI renders high fidelity (numbered step cards, disabled-state Play Preview correct). Coordinate tap into caption editor + type "Hello world" lands AND the character counter live-updates "0 characters" → "11 characters" — textwatcher chain validated.
+
+cont.5559 — OpenSetlist chord-sheet detail: preseeded DB rows render + tapview navigation (2026-12-12, non-lane verification):
+- com.opensetlist.app: PRESEEDED database content renders as a correct row list (6 Brazilian songs with proper accents Construção/Leãozinho/Águas, chord keys in purple, delete icons, sort dropdown) — a counterexample to the row-overlap pattern: simple two-line rows CAN render correctly. tapview "Roda Viva" navigates into the chord-sheet detail: full lyrics with positioned chords (G/Bm/C/D over lines, inline Cm/G/E7 within lines), transpose/font/autoscroll/bluetooth-pedal toolbar. Musician-grade chordpro typography structurally correct. uncaught 0.
+
+cont.5560 — soothingloop: transparent-notice-dialog pattern now cross-app (2026-12-12, non-lane verification):
+- ie.delilahsthings.soothingloop: noise-mixer rows render (custom waveform/wind/stream/bird icons + volume slider tracks). BUT the Google-verification notice renders TRANSPARENT overlapping content with no scrim/card — the SAME pattern as NewPipe post-merges (cont.5554). Two independent apps → systemic dialog-background regression or theme-resolution change in recent lane merges; strong lane evidence. Before the merge batch both rendered as proper cards.
