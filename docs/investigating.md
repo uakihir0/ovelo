@@ -30161,3 +30161,7 @@ cont.5677 — cryptopass partial input validation (2026-12-12):
   and the education-lambda repost storm (cont.1813) and crowds out
   entry-open.
 - Suite green 761+37; all pushed through cont.1813.
+
+cont.5678 — wave365 validations (2026-12-12):
+- pigrid VALIDATED: tapview SKIP dismisses the onboarding wizard → main screen (PiGrid Devices, hamburger app bar, correct empty device-list state). Wizard-dismissal + navigation chain.
+- activitylauncher: disclaimer dialog dismissed via tapview OK; activity list empty (single-app enumeration, structural).
