@@ -121,7 +121,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Godot lifecycle completes, but the verified window remains blank/GL-limited and lifecycle error surface remains. |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard and logo/content render with ViewPager2 materialization; header overlap remains. |
 | Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Scanner chrome, flash control, zoom slider, and scan frame render; preview is black because camera hardware is absent. |
-| Pie Launcher | `de.markusfisch.android.pielauncher` | 🟡 | Welcome screen renders, but startup is slow on populated stores and pie-menu interaction is unverified. |
+| Pie Launcher | `de.markusfisch.android.pielauncher` | 🟢 | Fully working: indexing completes and the edge-swipe pie menu renders installed-app icons (backing-scan sibling exclusion + insertWithOnConflict conflict algorithms). |
 | Orgzly Revived | `com.orgzlyrevived` | 🟢 | Main notebook list renders real seeded content; drawer/editor interactions are still unverified and minor UI glitches remain. |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Full toolbar, editor surface, and FAB render; empty content is correct for a fresh install. |
 | Fossify Camera | `org.fossify.camera` | 🟡 | Camera chrome renders, but mode labels overlap and preview is black without camera hardware. |

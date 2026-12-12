@@ -11108,6 +11108,25 @@ pub(crate) fn call(
                     }
                 }
             }
+            if std::env::var_os("OVELO_MEASWHO").is_some() {
+                let cd2 = crate::jdk::class_of(vm, V::Ref(this));
+                let (wsx, hsx) = (vint(args.get(1)), vint(args.get(2)));
+                if cd2.contains("ButtonBar")
+                    && hsx as u32 & 0xC000_0000 == 0x4000_0000
+                    && hsx & 0x3FFF_FFFF > 100
+                {
+                    let bt = std::backtrace::Backtrace::force_capture().to_string();
+                    let frames: Vec<&str> = bt
+                        .lines()
+                        .filter(|l| l.contains("ovelo") && !l.contains("backtrace"))
+                        .take(14)
+                        .collect();
+                    eprintln!(
+                        "[measwho] EXACTH h{this} spec={wsx:#x},{hsx:#x} frames:{}",
+                        frames.join(" | ").chars().take(700).collect::<String>()
+                    );
+                }
+            }
             // EXPERIMENT (env-gated): compose owners measured wrap-content
             // collapse to a small deterministic height even when the
             // composition fills available space. OVELO_COMPOSE_EXACT
@@ -17193,7 +17212,24 @@ fn measure_child(
     // the viewport, remeasure it at the viewport extent so match_parent
     // weighted content still fills the visible window.
     let fill_viewport = matches!(attr_find(vm, parent, "fillViewport"), Some(V::I32(v)) if v != 0);
-    if fill_viewport && parent_desc.contains("ScrollView") {
+    // AOSP gates the fill on the scrollview's OWN measured extent — the
+    // re-measure runs in ScrollView.onMeasure after super.onMeasure,
+    // comparing the child against getMeasuredHeight/Width. Under an
+    // AT_MOST parent spec the viewport collapses to the content extent,
+    // so the child is never smaller and the fill never fires; only an
+    // EXACTLY spec gives the viewport a size independent of the content.
+    // Using the offered AT_MOST size as the viewport here re-measured
+    // wrap content at the full offer: the appcompat alert-dialog button
+    // strip (fillViewport=true) offered AT_MOST 364 by the dialog chain
+    // re-measured its 56px ButtonBarLayout EXACTLY 364, and the bar's
+    // bottom-gravity buttons landed outside the 56px strip viewport —
+    // phyphox's first-run OK button invisible and untouchable.
+    let axis_exactly = if parent_desc.contains("HorizontalScrollView") {
+        pw as u32 & 0xC000_0000 == 0x4000_0000
+    } else {
+        ph as u32 & 0xC000_0000 == 0x4000_0000
+    };
+    if fill_viewport && axis_exactly && parent_desc.contains("ScrollView") {
         const EXACTLY: i32 = 1 << 30;
         const SIZE_MASK: i32 = 0x3FFF_FFFF;
         let horizontal = parent_desc.contains("HorizontalScrollView");

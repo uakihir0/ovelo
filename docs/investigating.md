@@ -23703,3 +23703,97 @@ attached to parent h147. The crash therefore means the parent chain of
 h147 does not reach the window content root that findViewById traverses
 — view-tree attach/intermediate-container family, NOT id resolution.
 Lane-adjacent (view inflation); recorded for the tree lane.
+
+## cont.1669 — PIE LAUNCHER END-TO-END VERIFIED — pie menu renders with app icons
+
+- Input-script probe (waitidle + edge swipe + tap): the pie menu OPENS
+  and renders the ring of installed-app icons around the touch point —
+  chess clock, triplecamel, alarmclock, RPN, aegis tiles all visible,
+  settings gear top-right (evidence:
+  pielauncher-pie-menu-working-cont1669.png, before:
+  pielauncher-loading-before-fix-cont1669.png). The full chain works:
+  enumerate → index → cache in sqlite (CONFLICT_REPLACE) → menu
+  fill/serialize (backing scan unpolluted) → render on gesture.
+- The cross-app impact of the two fixes extends far beyond pie: the
+  backing-scan sibling exclusion protects every guest collection
+  subclass with sibling collection fields; insertWithOnConflict's
+  algorithm honors every app using CONFLICT_REPLACE/IGNORE bulk loads.
+
+## cont.1670 — anki intro scoped: images framed-but-empty, body text one line short
+
+- Probe evidence: both AppCompatImageViews measure+layout CORRECTLY
+  (h17679 frame 0,0,360,348 top illustration; h17715 105,273,255,423
+  centered badge) yet paint nothing; png payloads in the obfuscated
+  res/ pool are valid PNGs (magic-verified), and png decoding provably
+  works elsewhere (pie menu icons render). So the failure is upstream
+  of decode: either srcCompat attr resolution into P_IMAGE (view.rs
+  20346 lane — fires only on ovelo's inflation path; anki uses view
+  binding/dex inflation which may bypass it), resource-id → drawable
+  minting for obfuscated res ids, or the dex-side setImage* lane
+  (view.rs 9471). NEXT PROBE: VIEWDBG/pseudo-dump whether P_IMAGE is
+  set on the two image handles at tree time; if set, trace the
+  drawable paint lane; if unset, trace which inflation path the intro
+  fragment uses.
+- Body text clip: FixedTextView h17879 frame height 69px for a 4-line
+  body — one line short; the multiline measure underestimates line
+  count or line height for this text size. NEXT: measure probe on the
+  exact string (visible in the screenshot) with the view's text size.
+
+## cont.1671 — anki illustration PINNED: VectorDrawable rasterize lane is the hole
+
+- IMGDBG2 decisive: the intro illustration IS set —
+  `setImageDrawable <- VectorDrawable 200x140` on the AppCompatImageView
+  (plus five 24x24 vectors elsewhere). Resource resolution AND vector
+  decode both work; the views have correct frames. The hole is the
+  PAINT lane for dex-inflated VectorDrawable objects: androidx
+  VectorDrawableCompat parses path data in guest bytecode (gfx.rs
+  5440 createPathFromPathData lane exists) and its draw() emits canvas
+  path ops — verify whether the capture lane records drawPath/fill ops
+  and whether the rasterizer paints them. This is the same family as
+  kicker item (4) (ActionBarBackgroundDrawable/empty-24x24) — the dex
+  custom-drawable paint lane. NEXT PROBE: capture-census the canvas ops
+  recorded while drawing one of these ImageViews (DRAWDBG-ish), check
+  for path ops vs empty; if empty, trace whether VectorDrawable.draw
+  even runs (METHDBG filter VectorDrawable) — a silent skip in the
+  capture lane for drawable objects not rooted at a view is likely.
+- Body-text clip still open (h17879 one line short — measure lane).
+
+
+### cont.1670 — fillViewport AT_MOST corruption: phyphox invisible OK button FIXED end-to-end
+
+**The chain closes**: cont.1669's attribution probe (new OVELO_MEASWHO
+backtrace tracer, same pattern as EXACTWRAP) captured the corrupting
+measure's issuer — the fillViewport re-measure in measure_child
+(view.rs:17239):
+
+```
+measureChild h2162 in=0x400000f8/0x8000016c -> 0x400000f8/0x0  (correct UNSPEC conversion)
+measure h2162 spec=...,0x0 -> meas=248x56                       (correct content height)
+measure h2162 spec=0x400000f8,0x4000016c   EXACTLY 364 — fillViewport enforcement
+meas=248x364 -> groupLayout reads 364 -> frame spreads beyond strip viewport
+```
+
+**Semantic bug**: the enforcement used the height spec OFFERED to the
+ScrollView (`ph & SIZE_MASK` — AT_MOST 364 in the dialog chain) as the
+viewport size. AOSP runs the fillViewport re-measure in
+ScrollView.onMeasure against `getMeasuredHeight()` — the scrollview's
+FINAL measured extent. Under AT_MOST the viewport collapses to content,
+the child is never smaller, and AOSP's fill never fires — only EXACTLY
+gives the viewport a content-independent size. The appcompat alert
+dialog button strip declares fillViewport=true; offered AT_MOST 364,
+its correctly-measured 56px ButtonBarLayout was re-measured EXACTLY 364
+and bottom-gravity buttons landed outside the 56px strip viewport —
+invisible and untouchable.
+
+**Fix**: gate the enforcement on the scroll-axis spec being EXACTLY —
+exactly the cases where AOSP's fill can fire. Validated end-to-end:
+phyphox OK button VISIBLE at the dialog's bottom-right, tapview "OK"
+dismisses the warning dialog, experiment browser renders and is usable.
+Calculator (the rpn fillViewport consumer family) renders perfectly;
+668+1 green.
+
+**Lane status**: phyphox first-run flow CLOSED. The appcompat dialog
+measurement chain is now correct for the first time — every app using
+real AlertDialog (unobfuscated androidx) benefits. Remaining cosmetic:
+dialog panel background indistinct in dark theme, experiment list item
+subtitle overlap (measurement lane).
