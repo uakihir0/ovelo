@@ -5617,6 +5617,21 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Opti
             *v = V::I64(s as i64);
         }
     }
+    if name == "setSeed" {
+        // Honest reseed: replace the slot outright — the next draw
+        // scrambles off exactly this state, matching the deterministic
+        // reseeding contract tests rely on.
+        if let V::Ref(h) = args[0] {
+            if let Some(Obj::Host {
+                state: HostState::Slot(v),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                *v = V::I64(args.get(1).copied().map(i64v).unwrap_or(0));
+            }
+        }
+        return Some(None);
+    }
     Some(Some(match name {
         "nextInt" => {
             let v = (s >> 33) as i32;
@@ -6258,6 +6273,27 @@ fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             let old = slot_of(vm, h).unwrap_or(V::I32(0));
             slot_put(vm, h, width_coerce(class, args[1]));
             Some(width_coerce(class, old))
+        }
+        "updateAndGet" | "getAndUpdate" => {
+            // x = f(x) through the unary operator: single-threaded
+            // interpreter steps make read-modify-write atomic in
+            // practice. updateAndGet returns the NEW value, getAndUpdate
+            // the previous one.
+            let old = slot_of(vm, h).unwrap_or(V::I32(0));
+            let updated = match args.get(1).copied() {
+                Some(V::Ref(fh)) if fh != 0 => {
+                    match vm.call_virtual_rt(fh, "apply", &[old]) {
+                        Ok(Some(v)) => v,
+                        _ => old,
+                    }
+                }
+                _ => old,
+            };
+            slot_put(vm, h, width_coerce(class, updated));
+            Some(width_coerce(
+                class,
+                if name == "updateAndGet" { updated } else { old },
+            ))
         }
         "compareAndSet"
         | "weakCompareAndSet"
