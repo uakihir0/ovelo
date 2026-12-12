@@ -27951,3 +27951,25 @@ normal catch-and-fallback probes. Lane-classified.
   defect: the note editor is unreachable until entry-open works.
   Recorded per queue rules; evidence captures at /tmp/kped-editor.png
   (copied next push) and inputdbg ledger in /tmp/kped.log.
+
+## cont.1774 — entry-open root-caused to lifecycle/window handoff (2026-12-12)
+
+- The entry-open lane is NOT dead: INPUTDBG + activity ledger prove
+  `EntryActivity` STARTS and runs onCreate/onStart/onResume/
+  onPostResume — then IMMEDIATELY onStop + onSaveInstanceState with no
+  user interaction. The activity resumes and is yanked in the same
+  breath: its window never becomes the visible/focused surface, so the
+  screen keeps showing GroupActivity. THE STRUCTURAL DEFECT is the
+  multi-activity window handoff: a second activity's window never
+  replaces the first (or focus loss instantly stops it).
+- Also observed: tight repeating "Database file saved" loop in the log
+  (~every second) — possibly a save-loop defect worth its own hunt.
+- NEXT EXACT STEP: read the activity-window management lane — how a new
+  activity's decor window is installed/focused over the previous one
+  (grep window install/focus handoff in runtime host or the activity
+  lifecycle driver in dexrt). Probe with window/focus debug flags if
+  any exist. The fix target: second activity window must become
+  visible+focused and the FIRST activity should be the one stopped,
+  not the new one. THEN the note-editor/TIL width verification
+  unblocks (kicker item 2).
+- Everything through cont.1773 pushed; suite 708+37 green.
