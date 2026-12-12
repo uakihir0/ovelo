@@ -26929,3 +26929,16 @@ post-intro defect — always run the interaction chain before trusting
 a zero-throw result. Next: trace which exact value the enforcement's
 getResourceId receives for 0x7f040366 inside y00's caller — extend
 lane4/lane-chase probing there.
+
+## cont.1506 — sudoq kotlin-null chain narrowed (parked, lane-adjacent)
+
+`Lv3/a;.d()` reads `profiles.xml` through an XML deserializer wrapper
+(`a1/d.p(File)`) and kotlin-checkNotNulls the result — the null-crash
+means the parse produced null rather than throwing. FileInputStream's
+FNFE contract is already exact, so the failure is inside XML pull
+parsing depth (silent null instead of parsed content or exception) —
+lane-adjacent (xml state machine family). Not view-context related;
+the getContext fix does not cover it. Note the catch in d() wraps
+IOExceptions in IllegalStateException, so on-device the first-boot
+path must produce a parseable-or-absent profile without throwing —
+suggesting the file may exist but parse to nothing under ovelo.
