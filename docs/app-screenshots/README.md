@@ -1044,3 +1044,6 @@ bisected instead of rediscovered.
 | `com.cityzen.cityzen` | 2026-12-12 | `d86392f5d` | dense 3187 colors (assets/com.cityzen.cityzen-wave372-d86392f5d.png) |
 | `io.github.jeffin_v.apiflow` | 2026-12-12 | `d86392f5d` | dense 2175 colors (assets/io.github.jeffin_v.apiflow-wave372-d86392f5d.png) |
 | `com.babytouchlock` | 2026-12-12 | `d86392f5d` | dense 2168 colors (assets/com.babytouchlock-wave372-d86392f5d.png) |
+| `io.github.lunchwine.spacetraderclassic` | 2026-12-12 | `e30a706fb` | dense 48791 colors (assets/io.github.lunchwine.spacetraderclassic-wave373-e30a706fb.png) |
+| `io.github.digitalvalut.logos` | 2026-12-12 | `e30a706fb` | dense 16785 colors (assets/io.github.digitalvalut.logos-wave373-e30a706fb.png) |
+| `com.theforeveriris.simplevoicetool` | 2026-12-12 | `e30a706fb` | dense 2072 colors (assets/com.theforeveriris.simplevoicetool-wave373-e30a706fb.png) |

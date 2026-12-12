@@ -31941,3 +31941,9 @@ wavegen.py and wave373.sh now probe with OVELO_MAINCORO=0 until the maincoro/mem
 - link.standen.michael.phonesaver: changelog dialog renders full version history (5.2.1→5.0.0) with correct bullet structure and translated-content credits — BAOS-family content pipeline alive in another app. Honest defects: title overlaps behind-dialog text, changelog viewport clipped.
 - com.srkovnar.legacyphotoframe: black blank — photo frame with no photos is arguably correct empty-state, unverifiable.
 - ru.hyst329.openfool: LANDSCAPE window orientation correct (card game) but content blank white — rendering failure.
+
+## cont.5814 — wave373 high-color harvest: solar orrery VERIFIED CHAIN + spacetrader gorgeous-but-blocked
+
+- solar.orrery.android: VERIFIED CHAIN — real-time solar system tour renders today's date (12 December 2026), moon phase (Waxing Crescent 17%), orbital speed (379 km/s), textured planets on orbit lines; tapview "Skip tour" dismisses the tour and the interactive main view appears: Earth textured with Asia/Australia (correct geography for the epoch), the Moon beside it, orbit paths, full control bar (Explore/zoom/Sky/Tour/Hide). Input → state transition → re-render all confirmed in a custom-canvas astronomy app.
+- io.github.lunchwine.spacetraderclassic: title screen STUNNING — 48791 colors, full starfield with nebula glows, textured planets, spaceship sprite, retro pixel-font title. BUT input blocked: both tapview START and coordinate tap failed to advance — the canvas-drawn text is not a view and hit-testing into the custom game surface is dead (custom-canvas hit depth, lane). Gorgeous rendering, zero interaction: the canonical current gap.
+- MAINCORO SIGBUS still unfixed at 127faee02: libresudoku maincoro-on still dies before window (no window at 16s, last log "dispatch done — opening window"); MAINCORO=0 control renders the onboarding perfectly. Opt-out path itself shows no regression.
