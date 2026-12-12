@@ -1622,16 +1622,18 @@ pub(crate) fn call(
                 / 10f64.powi(td.scale);
             Some(Some(if name == "doubleValue" { V::F64(f) } else { V::F32(f as f32) }))
         }
-        "intValue" => {
-            let scaled = td.with_scale(0, ROUND_DOWN).unwrap_or_else(Dec::zero);
-            let n: i128 = scaled.unscaled.to_string().parse().unwrap_or(0);
-            Some(Some(V::I32(n as i32)))
-        }
-        "longValue" => {
-            let scaled = td.with_scale(0, ROUND_DOWN).unwrap_or_else(Dec::zero);
-            let n: i128 = scaled.unscaled.to_string().parse().unwrap_or(0);
-            Some(Some(V::I64(n as i64)))
-        }
+        // Width-wrapping extractors — oracle: the fraction truncates
+        // toward zero, then the LOW bits of the two's-complement
+        // representation survive at the target width, with sign
+        // extension back into the slot. String-parsing an i128 breaks
+        // for huge values (10^50 longValue must be -5376172055173529600,
+        // not a parse failure); modular arithmetic is exact at any
+        // magnitude. Oracle matrix: 2^32.intValue()=0, (2^32+5)=5,
+        // -(2^32+1)=-1, 65536.shortValue()=0, 256.byteValue()=0.
+        "intValue" => Some(Some(V::I32(dec_low_bits(&td, 32) as i32))),
+        "longValue" => Some(Some(V::I64(dec_low_bits(&td, 64)))),
+        "shortValue" => Some(Some(V::I32(dec_low_bits(&td, 16) as i16 as i32))),
+        "byteValue" => Some(Some(V::I32(dec_low_bits(&td, 8) as i8 as i32))),
         // Exact extractors throw ArithmeticException when any nonzero
         // fraction would be discarded — oracle: 1.5.intValueExact() throws.
         "intValueExact" | "longValueExact" | "shortValueExact" | "byteValueExact" => {
@@ -1653,6 +1655,17 @@ pub(crate) fn call(
         }
         _ => None,
     })
+}
+
+/// Low `bits` of a decimal's truncated integer value, as signed
+/// two's-complement — mod_floor keeps the result canonical for both
+/// signs before the width cast reinterprets it.
+fn dec_low_bits(d: &Dec, bits: u32) -> i64 {
+    use num_integer::Integer;
+    let scaled = d.with_scale(0, ROUND_DOWN).unwrap_or_else(Dec::zero);
+    let modulus = num_bigint::BigInt::from(1u8) << bits as usize;
+    let r = scaled.unscaled.mod_floor(&modulus);
+    r.iter_u64_digits().next().unwrap_or(0) as i64
 }
 
 /// Plain-notation rendering for toPlainString — never scientific.
@@ -1771,6 +1784,24 @@ mod tests {
             }) => assert_eq!(text, "15", "7+8 under DECIMAL128 must be exactly 15"),
             other => panic!("unexpected sum object: {other:?}"),
         }
+    }
+
+    // Width-wrapping extractor oracle — 2^32.intValue()=0,
+    // (2^32+5)=5, -(2^32+1)=-1, 65536.shortValue()=0, 256.byteValue()=0,
+    // and huge values wrap rather than parse-fail to zero.
+    #[test]
+    fn bigdecimal_extractors_wrap_to_width() {
+        let d = |t: &str| Dec::parse(t).expect("parse");
+        assert_eq!(dec_low_bits(&d("4294967296"), 32) as i32, 0);
+        assert_eq!(dec_low_bits(&d("4294967301"), 32) as i32, 5);
+        assert_eq!(dec_low_bits(&d("-4294967297"), 32) as i32, -1);
+        assert_eq!(dec_low_bits(&d("-1.9"), 32) as i32, -1, "fraction truncates toward zero first");
+        assert_eq!(dec_low_bits(&d("65536"), 16) as i16 as i32, 0);
+        assert_eq!(dec_low_bits(&d("256"), 8) as i8 as i32, 0);
+        let huge = format!("1{}", "0".repeat(50));
+        assert_eq!(dec_low_bits(&d(&huge), 64), -5376172055173529600i64,
+                   "10^50 wraps to its true low 64 bits, not a parse-failure zero");
+        assert_eq!(dec_low_bits(&d(&huge), 32) as i32, 0);
     }
 
     fn mkvm() -> Vm {
