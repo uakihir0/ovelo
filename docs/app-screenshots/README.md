@@ -929,3 +929,6 @@ bisected instead of rediscovered.
 | `com.vulnerabbity.geoperion` | 2026-12-12 | `ddde4a9e8` | dense 1646 colors (assets/com.vulnerabbity.geoperion-wave336-ddde4a9e8.png) |
 | `com.oF2pks.jquarks` | 2026-12-12 | `ddde4a9e8` | dense 1538 colors (assets/com.oF2pks.jquarks-wave336-ddde4a9e8.png) |
 | `de.wuapps.moredays` | 2026-12-12 | `ddde4a9e8` | dense 1341 colors (assets/de.wuapps.moredays-wave336-ddde4a9e8.png) |
+| `com.wirelessalien.android.bhagavadgita` | 2026-12-12 | `16c65860c` | dense 12447 colors (assets/com.wirelessalien.android.bhagavadgita-wave337-16c65860c.png) |
+| `de.HS_Aalen.don` | 2026-12-12 | `16c65860c` | dense 12305 colors (assets/de.HS_Aalen.don-wave337-16c65860c.png) |
+| `io.github.ukpratik.lanternsudoku` | 2026-12-12 | `16c65860c` | dense 1402 colors (assets/io.github.ukpratik.lanternsudoku-wave337-16c65860c.png) |
