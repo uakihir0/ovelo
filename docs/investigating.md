@@ -28820,3 +28820,33 @@ fresh; if (2), the dialog creation ordering is the target.
   kpedit2.txt; byte-identical capture sizes across runs mean identical
   screen content.
 - Suite green (731+3 new attach_gate tests); fix + evidence pushed.
+
+cont.5584 — endoscope thirtyinch deep-dive: getGenericInterfaces FIXED + proxy-typing flaw isolated (2026-12-12, non-lane):
+- FIXED (non-lane, tests 731 pass): getGenericInterfaces read only the host hardcoded table — dex classes scanned as interface-less. Extracted shared interface_descs_of helper (dex class_def interfaces_off walk) used by both getInterfaces and getGenericInterfaces. Broad reflection impact (Retrofit/Guice-style generic interface scans).
+- endoscope crash isolated precisely via dxdis + GETCLASSDBG/ISASSIGN/IFACEDBG traces: thirtyinch's wrap() scans `view.getClass()` interfaces for one extending TiView. Scanning the RAW activity SUCCEEDS (traces confirm correct getInterfaces + isAssignableFrom). The crash scan input is `CallOnMainThreadInvocationHandler` — the chaining passes an object our runtime types incorrectly. ROOT CAUSE HYPOTHESIS: real-java proxy.getClass() is a synthetic class whose getInterfaces() returns the PROXIED interface set; ours types proxies as the first interface, so chained scans diverge (discovery over the interface itself returns TiView instead of the specific view interface, degrading subsequent wraps). Full proxy-class identity semantics = deep runtime work, documented for the reflection lane.
+- SECONDARY BUG spotted: getSuperclass returns Object for interfaces (should be null) — minor, noted.
+
+cont.5585 — wave350 heavyweights: AntennaPod/Aegis (2026-12-12):
+- AntennaPod MAIN SCREEN + bottom-nav navigation validated: correct empty state, tapview Subscriptions navigates (title change, filter empty-state, FAB, nav selection). Zero uncaught. Major real-world app interactive.
+- Aegis onboarding high fidelity (logo/import/pager dots). Zero uncaught.
+- wave349 final: 24/24, 1 <100c (clock31 benign widget-only), 4 ≥1000c. wave350: zero <100c, 5 ≥1000c.
+- getSuperclass interface-null fix committed (734 tests pass); endoscope unchanged (proxy-typing composition is the remaining blocker, lane-documented).
+
+cont.5586 — wave350 sweep: fok/acrylicons (2026-12-12):
+- FoK firewall: full PackageManager enumeration with REAL row layout — app icons decoding (football fixtures/37C3/3D Model Viewer), correct icon+title+toggle rows, red status banner. Third strong row-layout counterexample.
+- Acryl Icons: hand-painted acrylic texture icons render with paint detail (19148 colors).
+
+cont.5587 — wave351 batch: cryptomator wizard nav validated (2026-12-12):
+- Cryptomator Lite: tapview NEXT advances wizard to page 2 — feature checklist, trial/license options, BACK/NEXT buttons. Wizard progression input chain works.
+- Cointrend: dark compose UI with correct bottom nav + error snackbar (network degradation) — input untested (compose class).
+- spaRSS DecSync: purple onboarding high fidelity.
+
+cont.5588 — wave351 batch continued (2026-12-12):
+- DartChecker: game-config form renders with dartboard canvas (segment colors correct); START tap fires and lifecycle transitions to the game activity (onStop observed) but the game screen renders black — custom canvas/game rendering depth (lane).
+- Poet Assistant: Rhymer/Thesaurus/Dictionary tab bar + search chrome render; SearchView input expansion blocked — tap/tapview on the search field never focuses (action-view expansion depth, lane-adjacent).
+- Amarok/DNSToggle/exa/sinhala keyboard in wave queue.
+
+cont.5589 — amarok wizard nav works + corruption lead (2026-12-12):
+- Amarok: tapview OK advances wizard to main screen (Visible state, HIDE button, SET HIDDEN FILES/APPS rows). Input chain works.
+- Fidelity lead: main-screen rows are overlaid with jagged black horizontal bands (diagonal tearing pattern, resembles stride-mismatch bitmap corruption). Wolf illustration decodes correctly, so not all bitmap paths affected. Uncaught zero. Unattributed — possible bitmap-decode stride issue (cf. music-player striped artwork, fixed) or compose surface corruption (lane).
+- DNSToggle in queue.

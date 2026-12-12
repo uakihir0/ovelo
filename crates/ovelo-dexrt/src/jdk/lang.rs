@@ -660,6 +660,38 @@ fn parameterized_host_type(vm: &mut Vm, raw_desc: &str, args: Vec<V>) -> V {
     V::Ref(h)
 }
 
+/// Directly-declared interface descriptors of a class: the dex class_def
+/// `interfaces_off` list when the type has a dex definition, else the
+/// host-only hardcoded table. Shared by getInterfaces/getGenericInterfaces —
+/// the generic variant originally read only the host table, so dex classes
+/// scanned as interface-less (thirtyinch's TiView discovery crash).
+fn interface_descs_of(vm: &Vm, d: &str) -> Vec<String> {
+    let dex_ifaces: Option<Vec<String>> = (|| {
+        let g = vm.type_index_of(d)?;
+        let (cg, def) = vm.def_loc_of(g)?;
+        if def.interfaces_off == 0 {
+            return Some(Vec::new());
+        }
+        let dex = vm.dex_of(cg)?;
+        let list = dex.type_list(def.interfaces_off).ok()?;
+        let mut out = Vec::new();
+        for i in list {
+            let gi = crate::gx(crate::gd(cg), i as u32);
+            if let Ok(idesc) = vm.type_desc_of(gi) {
+                out.push(idesc);
+            }
+        }
+        Some(out)
+    })();
+    match dex_ifaces {
+        Some(list) => list,
+        None => direct_interface_names(d)
+            .iter()
+            .map(|x| (*x).to_string())
+            .collect(),
+    }
+}
+
 fn class_is_interface(vm: &Vm, desc: &str) -> bool {
     if let Some(cg) = vm.class_gidx_of(desc) {
         if let Some((_, def)) = vm.def_loc_of(cg) {
@@ -4776,11 +4808,18 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
+            // Interfaces have no superclass — the JLS/reflect contract is
+            // null, not Object. Answering Object made hierarchy walks
+            // (thirtyinch's TiView scan recursing into superinterfaces)
+            // wander into a dead Object branch instead of terminating.
+            let is_iface =
+                !d.is_empty() && !d.starts_with('[') && class_is_interface(vm, &d);
             let sup = host_supers(&d)
                 .first()
                 .map(|x| (*x).to_string())
                 .or_else(|| vm.super_desc(&d));
             match sup {
+                _ if is_iface => Some(Some(V::Ref(0))),
                 Some(sup) => Some(Some(class_obj(vm, sup))),
                 None if !d.is_empty() && d != OBJ => Some(Some(class_obj(vm, OBJ.into()))),
                 None => Some(Some(V::Ref(0))),
@@ -4883,38 +4922,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
-            // Dex classes carry their real `implements` list in the
-            // class_def — the hardcoded host table below only knows
-            // java.util collection types, so a dex class always read as
-            // interface-less. Reflection-driven interface walks
-            // (thirtyinch's TiView discovery in endoscope) then found
-            // nothing and crashed the activity. Read the dex list when
-            // the class has a dex definition; fall back to the host
-            // table only for host-only types.
-            let dex_ifaces: Option<Vec<String>> = (|| {
-                let g = vm.type_index_of(&d)?;
-                let (cg, def) = vm.def_loc_of(g)?;
-                if def.interfaces_off == 0 {
-                    return Some(Vec::new());
-                }
-                let dex = vm.dex_of(cg)?;
-                let list = dex.type_list(def.interfaces_off).ok()?;
-                let mut out = Vec::new();
-                for i in list {
-                    let gi = crate::gx(crate::gd(cg), i as u32);
-                    if let Ok(idesc) = vm.type_desc_of(gi) {
-                        out.push(idesc);
-                    }
-                }
-                Some(out)
-            })();
-            let names: Vec<String> = match dex_ifaces {
-                Some(list) => list,
-                None => direct_interface_names(&d)
-                    .iter()
-                    .map(|x| (*x).to_string())
-                    .collect(),
-            };
+            let names: Vec<String> = interface_descs_of(vm, &d);
             if crate::dbg_flag("OVELO_IFACEDBG") {
                 eprintln!("[iface] getInterfaces({d}) -> {:?}", names);
             }
@@ -4949,7 +4957,8 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             )
             .unwrap_or_default();
             let owner_params = class_type_param_names(vm, &d);
-            let items = direct_interface_names(&d)
+            let iface_names = interface_descs_of(vm, &d);
+            let items = iface_names
                 .iter()
                 .map(|x| {
                     let target_params = class_type_param_names(vm, x);
@@ -4960,7 +4969,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                             .collect();
                         parameterized_host_type(vm, x, targs)
                     } else {
-                        class_obj(vm, (*x).to_string())
+                        class_obj(vm, x.clone())
                     }
                 })
                 .collect();
