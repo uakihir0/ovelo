@@ -28287,6 +28287,23 @@ cont.5543 — transdroid BACK-KEY navigation validated (2026-12-12, non-lane ver
 cont.5544 — QuickDic SEARCH FILTER validated (2026-12-12, non-lane verification):
 - de.reimardoeffinger.quickdic: tapview Search Text + type "french" FILTERS the dictionary list live — only French-family rows remain (French/English-French/French-Arabic/.../French-Swedish, correct flags), section headers "Dictionaries on device"/"Downloadable dictionaries" with green check appear, X clear button present. Full chain: text input → filter logic → adapter refresh → re-render.
 
+## cont.1783 — probe8 inconclusive (flaky chain); rerun instructions (2026-12-12)
+
+- probe8 (ACTDBG+FRAGDBG): the unlock chain broke at `clickview Sub` —
+  hit never fired, EntryActivity never started this run. Cold-boot
+  flakiness (banked lesson: repeat before trusting negatives). The
+  actdbg content-resolve lines captured only cover the first three
+  activities — inconclusive for the registration-keying question.
+- RERUN EXACTLY: `/tmp/kpprobe8.sh` (self-driving, ACTDBG+FRAGDBG+
+  INPUTDBG on kpedit2.txt, touches the treedump trigger at 305s).
+  Success check: `grep -c 'NestedEntry" fired' /tmp/kped8.log` ≥ 1 AND
+  `grep 'EntryActivity; (started)' /tmp/kped8.log` non-empty — then the
+  `actdbg content-resolve` line for the EntryActivity handle
+  discriminates the three keying failure modes in cont.1782. Probes
+  3/4/5 reached EntryActivity fine, so a rerun usually passes; retry
+  up to 3x before doubting the chain itself.
+- Suite 708+37 green; everything through cont.1782 pushed.
+
 cont.5545 — quickdic download-tap inconclusive; compact row layout anomaly (2026-12-12, non-lane verification):
 - Tapping filtered rows (French-Arabic) does not visibly start a download — inconclusive whether row taps resolve. NOTE: with few filtered results, rows render in a COMPACT mode (centered text, no flags/size pills) vs the rich layout when unfiltered — either an intentional adaptive layout or a measure-collapse manifestation (lane-adjacent; recorded for pattern evidence).
 
