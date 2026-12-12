@@ -538,6 +538,10 @@ pub struct Vm {
     stack: Vec<GIdx>,
     /// handle → guest method that `athrow`ed it (for uncaught reports).
     throw_sites: HashMap<u32, String>,
+    /// handle → ParseException error offset — throwable objects carry
+    /// no pseudo-field map, so parse failures record the offset here
+    /// for `getErrorOffset` to read back.
+    parse_error_offsets: HashMap<u32, i32>,
     /// Last framework stub calls (callee only), for uncaught reports —
     /// a crash usually follows a stub that returned a placeholder.
     stub_trace: Vec<String>,
@@ -1831,6 +1835,7 @@ impl Vm {
             depth: 0,
             stack: Vec::new(),
             throw_sites: HashMap::new(),
+            parse_error_offsets: HashMap::new(),
             stub_trace: Vec::new(),
             main_thread_h: 0,
             snapfast_vals: HashMap::new(),
@@ -4974,6 +4979,7 @@ impl Vm {
             .retain(|(h, _), _| self.heap.get(*h).is_some());
         self.obj_db.retain(|h, _| self.heap.get(*h).is_some());
         self.throw_sites.retain(|h, _| self.heap.get(*h).is_some());
+        self.parse_error_offsets.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
         self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
         self.typevar_cache
@@ -8533,6 +8539,17 @@ impl Vm {
     }
 
     /// Allocate a builtin throwable.
+    /// Record a thrown ParseException's error offset — see
+    /// [`Vm::parse_error_offsets`].
+    pub(crate) fn set_parse_error_offset(&mut self, h: u32, offset: i32) {
+        self.parse_error_offsets.insert(h, offset);
+    }
+
+    /// The error offset recorded for a thrown ParseException, if any.
+    pub(crate) fn parse_error_offset(&self, h: u32) -> Option<i32> {
+        self.parse_error_offsets.get(&h).copied()
+    }
+
     pub(crate) fn throw_builtin(&mut self, descriptor: &str, detail: &str) -> E {
         if crate::dbg_flag("OVELO_THROWDBG") {
             let site = if self.stack.is_empty() {
