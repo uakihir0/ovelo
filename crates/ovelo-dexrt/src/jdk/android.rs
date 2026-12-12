@@ -4439,6 +4439,45 @@ pub(crate) fn call(
                 // as separate devices.
                 Some(Some(arr(vm, "I", vec![V::I32(-1)])))
             }
+            "getDevice" => {
+                // AOSP: getDevice(id) answers the device object for a
+                // live id, null for an absent one. Only the virtual
+                // keyboard (-1) exists here; anything else is honestly
+                // null. The object is cached per id — identity matters
+                // for listeners comparing devices — and guests poll
+                // getDevice+getSources thousands of times per boot
+                // (wave314, 2316 hits).
+                let id = args.first().copied().map(i32v).unwrap_or(0);
+                if id != -1 {
+                    Some(Some(V::Ref(0)))
+                } else if vm.input_device_h != 0 {
+                    Some(Some(V::Ref(vm.input_device_h)))
+                } else {
+                    let d = host(vm, class, HostState::Empty);
+                    if let V::Ref(dh) = d {
+                        pseudo_set(vm, dh, u32::MAX - 5358, V::I32(id));
+                        vm.input_device_h = dh;
+                    }
+                    Some(Some(d))
+                }
+            }
+            "getSources" => {
+                // SOURCE_KEYBOARD (0x101) — the virtual keyboard's exact
+                // sources bitmask per inputflinger.
+                Some(Some(V::I32(0x101)))
+            }
+            "getId" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                match pseudo_get(vm, this, u32::MAX - 5358) {
+                    Some(v) => Some(Some(v)),
+                    None => Some(Some(V::I32(-1))),
+                }
+            }
+            "isVirtual" => Some(Some(V::I32(1))),
+            "getName" => Some(Some(jstr(vm, "Virtual"))),
             _ => None,
         }
     } else if class == "Landroid/os/SharedMemory;" {
@@ -4447,7 +4486,8 @@ pub(crate) fn call(
         // backing is a zero-filled ByteBuffer of the requested size.
         match name {
             "create" => {
-                let size = args.get(1).copied().map(i64v).unwrap_or(0).max(0);
+                // static: no receiver slot — first param is args[0]
+                let size = args.first().copied().map(i64v).unwrap_or(0).max(0);
                 let h = host(vm, class, HostState::Empty);
                 if let V::Ref(hh) = h {
                     pseudo_set(vm, hh, P_DATA, V::I64(size));

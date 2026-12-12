@@ -26665,3 +26665,26 @@ the DeckPicker deck-list RecyclerView never gets its adapter attached
 attached even for an empty collection. Whether the empty-state render
 is genuinely app-intended or a symptom of a setAdapter hole is the
 next discriminator — check setAdapter dispatch + attach timing.
+
+## cont.1501 — InputDevice NPE storm + static-arg indexing bug pattern
+
+wave314 showed `InputDevice.getSources`/`getDevice` at 2316 hits —
+initially read as a missing-implementation stub storm. Actually the
+hits were **NPEs**: `null receiver calling getSources` — game2048
+polls `InputDevice.getDevice(id)` per frame in onDrawFrame and the
+null return fed straight into `.getSources()`.
+
+Fix: honest per-AOSP implementation — the virtual keyboard (id -1,
+sources SOURCE_KEYBOARD=0x101) as a cached singleton
+(`vm.input_device_h`), absent ids honestly null. NPE storm 821→0
+verified on game2048, uncaught 0.
+
+**Systemic bug pattern discovered**: static builtin methods must read
+their first parameter at `args[0]` — `compact_args` only inserts a
+receiver slot for instance methods. `InputDevice.getDevice` initially
+read `args.get(1)` (copying the instance-method idiom) and so always
+saw id=0 → null → the NPE storm survived the first fix attempt.
+`SharedMemory.create` had the same latent bug (fixed same commit);
+its earlier "verification" never exercised the size argument.
+When a builtin "resolves" but behaves like a null-returning stub,
+check static-vs-instance arg indexing FIRST.
