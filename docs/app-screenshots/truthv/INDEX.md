@@ -287,3 +287,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.example.booklistingapk wave312: diff=0.255 ref_cov=0.375 cap_cov=0.722
 - com.imi.smartedge.sidebar.panel wave312: diff=0.348 ref_cov=0.243 cap_cov=0.417
 - de.chadenas.cpudefense wave312: diff=0.209 ref_cov=0.274 cap_cov=0.241
+- net.opendsp.x4x4 wave313: diff=0.168 ref_cov=0.265 cap_cov=0.316
+- org.xbmc.kore wave313: diff=0.330 ref_cov=0.461 cap_cov=0.646
+- ua.com.radiokot.lnaddr2invoice wave313: diff=0.321 ref_cov=0.497 cap_cov=0.577

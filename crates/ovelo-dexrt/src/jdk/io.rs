@@ -1760,11 +1760,11 @@ pub(crate) fn call(
         // interface carrying the host's real outbound address answers
         // the overwhelmingly common iteration pattern.
         match name {
-            "getByInetAddress" | "getByName" => {
+            "getByInetAddress" => {
                 // Honest lookup against the one-interface model: match the
                 // host's real outbound address or loopback, else null —
                 // the exact AOSP answer when no interface carries it.
-                let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let want = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 let local = std::net::UdpSocket::bind("0.0.0.0:0")
                     .and_then(|s| {
                         s.connect("8.8.8.8:80")?;
@@ -21417,6 +21417,51 @@ mod inet_address_tests {
         let multicast = inet_call(&mut vm, "getByName", &[multicast_name]);
         assert!(matches!(inet_call(&mut vm, "isMulticastAddress", &[multicast]), V::I32(1)));
         assert!(matches!(inet_call(&mut vm, "isMulticastAddress", &[wildcard]), V::I32(0)));
+    }
+}
+
+#[cfg(test)]
+mod network_interface_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn netif_call(vm: &mut Vm, name: &str, args: &[V]) -> V {
+        match call(vm, "Ljava/net/NetworkInterface;", name, "", args) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("NetworkInterface.{name} unresolved"),
+        }
+    }
+
+    #[test]
+    fn get_by_name_reaches_the_interface_name_lookup() {
+        let mut vm = test_vm();
+        let en0 = jstr(&mut vm, "en0");
+        let iface = netif_call(&mut vm, "getByName", &[en0]);
+        assert!(!matches!(iface, V::Ref(0)), "getByName(en0) must not be shadowed by address lookup");
+    }
+
+    #[test]
+    fn get_by_inet_address_still_matches_loopback() {
+        let mut vm = test_vm();
+        let localhost = jstr(&mut vm, "127.0.0.1");
+        let addr = match call(&mut vm, "Ljava/net/InetAddress;", "getByName", "", &[localhost]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("InetAddress.getByName unresolved"),
+        };
+        let iface = netif_call(&mut vm, "getByInetAddress", &[addr]);
+        assert!(!matches!(iface, V::Ref(0)), "loopback must remain part of the interface model");
     }
 }
 

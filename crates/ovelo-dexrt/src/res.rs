@@ -2415,7 +2415,6 @@ mod chain_probe {
     }
 
     #[test]
-    #[test]
     fn toolbar_button_bg_probe() {
         // What background does the toolbar's icon-button chain resolve?
         // actionBarItemBackground / selectItemBackgroundBorderless in
@@ -2450,7 +2449,6 @@ mod chain_probe {
         }
     }
 
-    #[test]
     #[test]
     fn vector_raster_size_alpha_probe() {
         // Real-size raster dump (cont.1013): scan every plain-vector
@@ -2592,7 +2590,6 @@ mod chain_probe {
         assert_eq!(crate::res::framework_attr_color(16842808), Some(0x8a00_0000));
     }
 
-    #[test]
     #[test]
     fn pcinpact_theme_census_probe() {
         // cont.1501: census the NextInpactThemeFonce chain — which attrs it
@@ -3885,7 +3882,6 @@ mod chain_probe {
         }
     }
 
-    #[test]
     #[test]
     fn color_container_resolution_probe() {
         // Offline resolution audit for the black-key-glyph lane (cont.1399):

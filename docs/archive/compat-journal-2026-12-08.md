@@ -23039,3 +23039,11 @@ Same-run correlated StateFlow tracing (METHDBG now covers static/direct; filter 
 5. Upstream wiring confirmed: composition reads the activity's own `by viewModels()` instance (`MainActivity.kt:146`) — instance sharing is correct in the app; the divergence is purely the missing collection.
 
 Open mechanism: why the compose-side lifecycle owner (or the repeatOnLifecycle observation) never reaches STARTED in first boot only. Next experiment candidates: identify which LifecycleRegistry the NavBackStackEntry/compose LocalLifecycleOwner is in first boot vs second; or trace the state-check outcome inside repeatOnLifecycle.
+
+## cont.967 — mid-transition finish() teardown leaf FIXED (cross-app structural)
+
+Leaf: an activity that calls startActivity()+finish() in the same beat (the universal navigate-and-close pattern) evaporated untracked — drain_pending_activity excluded finishing activities from `outgoing`, so they were never pushed to the back stack AND never received any teardown: zero onPause/onStop/onDestroy, fragment autosave/dex cleanup never ran, retire never happened. The tick-loop pop only watches the CURRENT activity, so once the new activity displaced the finishing one the finish was never processed at all. Evidence: cbdbg showed four activities created in the AnkiDroid intro flow with zero teardown callbacks ever delivered.
+
+Fix (ovelo-cli drain_pending_activity): capture the finishing outgoing activity separately, deliver onPause before instantiation and the onStop/onDestroy cascade after the new activity's resume (AOSP order, P_TEARDOWN_DONE-guarded against double-delivery with the pop path), then retire it. Verified: cbdbg now shows onPause + onStop/onDestroy delivered for each finishing activity in the intro flow.
+
+Remaining gaps: (a) finish() called on a mid-back-stack activity AFTER it was displaced (not the outgoing one at drain time) is still unhandled — the back stack is never scanned for finishing entries; (b) the AnkiDroid intro still visually persists post-fix because the successor DeckPicker's first render is minutes away at interpreter speed (100M+ instruction init) — the stale-frame artifact is a PERFORMANCE leaf, not a windowing leaf: logical teardown is now correct.

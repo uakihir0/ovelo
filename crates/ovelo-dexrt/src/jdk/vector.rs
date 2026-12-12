@@ -2950,7 +2950,6 @@ mod intrinsic_tests {
     }
 
     #[test]
-    #[test]
     fn keepass_menu_doc_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

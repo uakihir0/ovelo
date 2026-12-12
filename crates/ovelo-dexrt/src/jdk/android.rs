@@ -16915,20 +16915,6 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             vm.pending_jobs.clear();
             Some(None)
         }
-        ("Landroid/app/job/JobScheduler;", "getAllPendingJobs") => {
-            // Never null per the platform contract — WorkManager
-            // reconciles against this list on startup.
-            let items: Vec<V> = vm
-                .pending_jobs
-                .iter()
-                .map(|(jh, _, _)| V::Ref(*jh))
-                .collect();
-            Some(Some(host(
-                vm,
-                "Ljava/util/ArrayList;",
-                HostState::List(items),
-            )))
-        }
         ("Landroid/app/job/JobService;", "jobFinished") => Some(None),
         ("Landroid/app/job/JobService;", "enqueueWork") => {
             // enqueueWork(service, intent) — static helper; queue the
@@ -18293,7 +18279,6 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     V::I32(_) => name == "getInt" || name == "getBoolean",
                     V::I64(_) => name == "getLong",
                     V::F32(_) | V::F64(_) => name == "getFloat",
-                    _ => false,
                 });
                 let v = typed
                     .or_else(|| args.get(2).copied())
@@ -20702,7 +20687,6 @@ fn context_call(
         | "isChangingConfigurations"
         | "isInMultiWindowMode"
         | "isInPictureInPictureMode"
-        | "isChild"
         | "isLaunchedFromBubble"
         | "isLocalVoiceInteractionSupported"
         | "hasWindowFocus"
@@ -27192,7 +27176,6 @@ fn graphics_call(
             }
         }
         ("Landroid/graphics/Bitmap;", "recycle") => Some(None),
-        ("Landroid/graphics/Bitmap;", "isRecycled") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
         // Reusing a bitmap for a differently-sized decode target — the
         // host backing store is size-agnostic, so a no-op preserves the
@@ -30200,7 +30183,7 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "onStart" | "onResume" | "onPause" | "onStop" | "onDestroy" | "onDestroyView"
         | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
-        | "onViewStateRestored" | "onSaveInstanceState" | "onPrepareOptionsMenu" => Some(None),
+        | "onViewStateRestored" | "onSaveInstanceState" => Some(None),
         // DialogFragment.show(fm, tag): AOSP builds a transaction adding
         // the fragment and commits it — the dialog itself is created in
         // the fragment's lifecycle (`onCreateDialog`) when the
@@ -31195,7 +31178,6 @@ mod host_field_tests {
     // the fragment and attach re-adds it against the recorded container,
     // so a tab listener's detach/attach swap round-trips through the
     // fragment manager instead of vanishing.
-    #[test]
     // Regression test for the zombie-screen fix (cont.1079):
     // FragmentTransaction.hide must park the fragment view at GONE
     // without unregistering the fragment; show must restore VISIBLE.
@@ -31257,6 +31239,7 @@ mod host_field_tests {
         );
     }
 
+    #[test]
     fn fragment_detach_attach_ops_round_trip() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -34680,7 +34663,6 @@ mod drawable_container_tests {
     }
 
     #[test]
-    #[test]
     fn render_target_bitmaps_are_skipped_in_nested_scans() {
         // cont.1018/1026: bitmaps painted as dex-canvas render targets
         // (material shape caches) are artifacts, never content — the
@@ -34708,6 +34690,7 @@ mod drawable_container_tests {
         );
     }
 
+    #[test]
     fn ripple_inset_layer_topology_unwraps_material_shape_drawable() {
         let mut vm = test_vm();
         let stroke = host(&mut vm, "Lcom/google/android/material/shape/MaterialShapeDrawable;", HostState::Empty);

@@ -846,3 +846,6 @@ bisected instead of rediscovered.
 | `com.imi.smartedge.sidebar.panel` | 2026-12-11 | `c60b9af9b` | dense 2489 colors (assets/com.imi.smartedge.sidebar.panel-wave312-c60b9af9b.png) |
 | `com.groce.app` | 2026-12-11 | `c60b9af9b` | dense 2431 colors (assets/com.groce.app-wave312-c60b9af9b.png) |
 | `com.example.booklistingapk` | 2026-12-11 | `c60b9af9b` | REGRESSION SUSPECT: best 56457 -> 958 (assets/com.example.booklistingapk-wave312-c60b9af9b-regressed.png) |
+| `net.opendsp.x4x4` | 2026-12-11 | `b36f11d08` | dense 3557 colors (assets/net.opendsp.x4x4-wave313-b36f11d08.png) |
+| `org.xbmc.kore` | 2026-12-11 | `b36f11d08` | dense 2539 colors (assets/org.xbmc.kore-wave313-b36f11d08.png) |
+| `ua.com.radiokot.lnaddr2invoice` | 2026-12-11 | `b36f11d08` | dense 2328 colors (assets/ua.com.radiokot.lnaddr2invoice-wave313-b36f11d08.png) |
