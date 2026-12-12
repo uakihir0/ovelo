@@ -26962,3 +26962,22 @@ The dense main UI likely never renders because the permission grant
 flow can't be completed in a fresh-boot probe — a measurement-state
 artifact, arguably MORE correct behavior rather than a runtime
 regression. Lane-adjacent if anything (permission grant UX depth).
+
+## cont.1509 — AdapterView selection getters: the ViewGroup-owner ref gap
+
+wave320: `ViewGroup.getSelectedItemPosition` stub hits in
+fr.bellev.stdatmosphere. Same shape as the fossify getContext gap
+(cont.1500e): the selection arms were gated on
+`class.contains("AdapterView")`/Spinner/assignable, but dex method-refs
+for inherited methods can carry any supertype owner the compiler wrote
+— ViewGroup-owned refs fell through every gate to the stub shell. On
+AOSP only AdapterView has getSelectedItemPosition/getSelectedItemId/
+getItemAtPosition/getSelectedItem at all, so ANY resolution to a
+framework class implies an adapter-view receiver regardless of the ref
+owner: dropped the gates entirely. Absent selection pseudo now answers
+INVALID_POSITION (-1) instead of falling through — AOSP's exact
+no-selection contract. Verified: stdatmosphere 252 colors, zero stubs,
+uncaught 0. GENERAL RULE (third arm-coverage lesson): gating a method
+arm on the ref-owner class is only safe when the method genuinely
+exists on classes OUTSIDE the gated family; for family-exclusive
+methods the gate can only create false-negative fallthroughs.
