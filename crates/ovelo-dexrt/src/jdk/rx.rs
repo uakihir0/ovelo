@@ -337,6 +337,20 @@ impl<'a> Parser<'a> {
         Some((lo, hi.parse().ok().map(Some).unwrap_or(None)))
     }
 
+    /// Parses a group's inner alternation. java.util.regex scopes
+    /// bare inline-flag flips like `(?i)` to the enclosing group —
+    /// `((?i)a)b` does not fold the outer `b` — so the flag state is
+    /// snapshotted on entry and restored here, however the body left
+    /// it. Scoped `(?flags:…)` groups layer their own restore on top.
+    fn parse_group_body(&mut self) -> Result<Ast, String> {
+        let (ci, ml, dotall) = (self.ci, self.ml, self.dotall);
+        let inner = self.parse_alt()?;
+        self.ci = ci;
+        self.ml = ml;
+        self.dotall = dotall;
+        Ok(inner)
+    }
+
     fn parse_atom(&mut self) -> Result<Ast, String> {
         match self.next() {
             Some('(') => {
@@ -348,6 +362,8 @@ impl<'a> Parser<'a> {
                     let save = self.i;
                     let mut negate = false;
                     let mut ci_delta: Option<bool> = None;
+                    let mut ml_delta: Option<bool> = None;
+                    let mut dotall_delta: Option<bool> = None;
                     let mut flags_ok = false;
                     let mut j = self.i;
                     let mut saw_flag = false;
@@ -358,7 +374,17 @@ impl<'a> Parser<'a> {
                                 ci_delta = Some(!negate);
                                 j += 1;
                             }
-                            's' | 'm' | 'u' | 'x' | 'd' => {
+                            'm' => {
+                                saw_flag = true;
+                                ml_delta = Some(!negate);
+                                j += 1;
+                            }
+                            's' => {
+                                saw_flag = true;
+                                dotall_delta = Some(!negate);
+                                j += 1;
+                            }
+                            'u' | 'x' | 'd' => {
                                 saw_flag = true;
                                 j += 1;
                             }
@@ -376,12 +402,18 @@ impl<'a> Parser<'a> {
                     }
                     if flags_ok {
                         self.i = j;
-                        let outer = self.ci;
+                        let outer = (self.ci, self.ml, self.dotall);
                         if let Some(v) = ci_delta {
                             self.ci = v;
                         }
+                        if let Some(v) = ml_delta {
+                            self.ml = v;
+                        }
+                        if let Some(v) = dotall_delta {
+                            self.dotall = v;
+                        }
                         let inner = self.parse_alt()?;
-                        self.ci = outer;
+                        (self.ci, self.ml, self.dotall) = outer;
                         if !self.eat(')') {
                             return Err("unclosed (?flags:)".into());
                         }
@@ -389,20 +421,31 @@ impl<'a> Parser<'a> {
                     }
                     let _ = save;
                     if self.eat(':') {
-                        let inner = self.parse_alt()?;
+                        let inner = self.parse_group_body()?;
                         if !self.eat(')') {
                             return Err("unclosed (?:)".into());
                         }
                         Ok(inner)
-                    } else if self.eat('=') || self.eat('!') || self.peek() == Some('<') {
-                        // Lookaround: (?=…) (?!…) (?<=…) (?<!…) —
-                        // zero-width assertions evaluated by a nested
-                        // Pike-VM at the assertion position.
-                        // `(?<name>…)` is a NAMED capture, not a
-                        // lookbehind: `<` followed by neither `=` nor
-                        // `!` opens a group whose name runs to `>`.
-                        if self.peek() == Some('<')
-                            && self.p.get(self.i + 1) != Some(&'=')
+                    } else if self.eat('=') || self.eat('!') {
+                        // Pure lookahead (?=…) (?!…) — `=`/`!` is
+                        // consumed, so whatever follows (even `<`) is
+                        // assertion content, never a group name.
+                        let positive = self.p[self.i - 1] == '=';
+                        let inner = self.parse_group_body()?;
+                        if !self.eat(')') {
+                            return Err("unclosed lookahead".into());
+                        }
+                        Ok(Ast::Look {
+                            ahead: true,
+                            positive,
+                            inner: Box::new(inner),
+                        })
+                    } else if self.peek() == Some('<') {
+                        // `(?<name>…)` is a NAMED capture when `<` is
+                        // followed by neither `=` nor `!`; anything else
+                        // is a lookbehind (?<=…) (?<!…) — a zero-width
+                        // assertion evaluated by a nested Pike-VM.
+                        if self.p.get(self.i + 1) != Some(&'=')
                             && self.p.get(self.i + 1) != Some(&'!')
                         {
                             self.i += 1; // consume '<'
@@ -419,33 +462,27 @@ impl<'a> Parser<'a> {
                             }
                             self.groups += 1;
                             let g = self.groups;
-                            let inner = self.parse_alt()?;
+                            let inner = self.parse_group_body()?;
                             if !self.eat(')') {
                                 return Err("unclosed named group".into());
                             }
                             self.names.push((name, g));
                             return Ok(Ast::Group(g, Box::new(inner)));
                         }
-                        let (ahead, positive) = if self.p[self.i - 1] == '=' {
-                            (true, true)
-                        } else if self.p[self.i - 1] == '!' {
-                            (true, false)
+                        self.i += 1; // consume '<'
+                        let positive = if self.eat('=') {
+                            true
+                        } else if self.eat('!') {
+                            false
                         } else {
-                            self.i += 1; // consume '<'
-                            if self.eat('=') {
-                                (false, true)
-                            } else if self.eat('!') {
-                                (false, false)
-                            } else {
-                                return Err("unsupported (?< construct".into());
-                            }
+                            return Err("unsupported (?< construct".into());
                         };
-                        let inner = self.parse_alt()?;
+                        let inner = self.parse_group_body()?;
                         if !self.eat(')') {
-                            return Err("unclosed lookaround".into());
+                            return Err("unclosed lookbehind".into());
                         }
                         Ok(Ast::Look {
-                            ahead,
+                            ahead: false,
                             positive,
                             inner: Box::new(inner),
                         })
@@ -455,7 +492,7 @@ impl<'a> Parser<'a> {
                 } else {
                     self.groups += 1;
                     let g = self.groups;
-                    let inner = self.parse_alt()?;
+                    let inner = self.parse_group_body()?;
                     if !self.eat(')') {
                         return Err("unclosed group".into());
                     }
@@ -505,7 +542,7 @@ impl<'a> Parser<'a> {
                     }
                 }
                 char::from_u32(v)
-                    .map(Ast::Char)
+                    .map(|c| self.lit_char(c))
                     .ok_or_else(|| "bad \\u".into())
             }
             Some('x') => {
@@ -539,7 +576,7 @@ impl<'a> Parser<'a> {
                     return Err("bad \\x escape".into());
                 }
                 char::from_u32(v)
-                    .map(Ast::Char)
+                    .map(|c| self.lit_char(c))
                     .ok_or_else(|| "bad \\x".into())
             }
             Some('Q') => {
@@ -552,7 +589,7 @@ impl<'a> Parser<'a> {
                             self.i += 1;
                             break;
                         }
-                        Some(c) => v.push(Ast::Char(c)),
+                        Some(c) => v.push(self.lit_char(c)),
                     }
                 }
                 Ok(match v.len() {
@@ -1403,6 +1440,38 @@ mod tests {
         assert_eq!(find_all("c\\z", "c"), vec![(0, 1)]);
         // `\r\n` counts as ONE final terminator.
         assert_eq!(find_all("c$", "c\r\n"), vec![(0, 1)]);
+    }
+
+    // A lookahead whose content starts with `<` — `foo(?=<br>)` —
+    // was misread as a named group because the name detection ran even
+    // after the lookahead's `=` had been consumed.
+    #[test]
+    fn lookahead_content_angle_bracket_is_not_a_named_group() {
+        assert_eq!(find_span("foo(?=<br>)", "foo<br>"), Some((0, 3)));
+        // And lookbehinds still work alongside named groups.
+        assert_eq!(find_span("(?<=foo)bar", "foobar"), Some((3, 6)));
+        assert_eq!(find_span("(?<!foo)bar", "xxbar"), Some((2, 5)));
+    }
+
+    // Bare inline flags are scoped to the enclosing group in
+    // java.util.regex: `((?i)a)b` must not fold the outer `b`.
+    #[test]
+    fn inline_flags_scoped_to_enclosing_group() {
+        assert_eq!(find_span("((?i)a)b", "Ab"), Some((0, 2)));
+        assert_eq!(find_span("((?i)a)b", "AB"), None);
+        // Top-level flips still run to the end of the pattern.
+        assert_eq!(find_span("(?i)ab", "AB"), Some((0, 2)));
+    }
+
+    // Cased literals reached through escapes fold under (?i) exactly
+    // like literal source characters.
+    #[test]
+    fn escape_literals_fold_case_insensitively() {
+        assert_eq!(find_span("(?i)\\x61", "A"), Some((0, 1)));
+        assert_eq!(find_span("(?i)\\u0062", "B"), Some((0, 1)));
+        assert_eq!(find_span("(?i)\\Qabc\\E", "ABC"), Some((0, 3)));
+        // Outside the flag scope they stay exact.
+        assert_eq!(find_span("\\x61", "A"), None);
     }
 
     #[test]
