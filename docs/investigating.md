@@ -33583,3 +33583,10 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.smorgasbork.hotdeath (UNO clone): menu renders with correct custom game font; tapview returns None (canvas bitmap font, no TextViews) BUT coordinate tap on NEW GAME enters the game — green felt table texture, DRAW button with card-back art, PASS/HELP buttons. Menu-to-game chain verified for custom-canvas game. Honest defects: landscape game squeezed into portrait aspect; no cards/hands visible on table yet (deal may not have run or cards render offscreen).
 - com.stealthcotper.networktools: input pre-filled with actual subnet address 172.16.4.2 — network interface detection working. PING/WOL/PORT SCAN buttons render.
 - com.southerntemp.thermocouples: bottom nav present, content empty.
+
+## cont.5921 — spencerpages dialog-inline-render recurrence; networktools ping silent
+
+- com.spencerpages: settings menu with correct icons BUT first-run info dialog renders inline overlapping the menu — dialog modality inline-render defect recurs (family: journal/notecryptpro/pilltime/screenrecorder).
+- com.stealthcotper.networktools: PING tap lands (inputdbg a0/a1) but no visible output — silent degradation.
+- com.sunilpaulmathew.snotz: color customization screen renders.
+- com.soumikshah.investmenttracker: blank.
