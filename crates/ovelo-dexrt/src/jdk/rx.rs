@@ -24,6 +24,12 @@ impl ClassItem {
                 b'W' => !(c.is_alphanumeric() || c == '_'),
                 b's' => c.is_whitespace(),
                 b'S' => !c.is_whitespace(),
+                // java's regex \h/\v are whitespace SUBCLASSES — not
+                // the control-char literals the letters suggest.
+                b'h' => is_hspace(c),
+                b'H' => !is_hspace(c),
+                b'v' => is_vspace(c),
+                b'V' => !is_vspace(c),
                 _ => false,
             },
             // Rust char classification maps the common general categories
@@ -40,6 +46,14 @@ impl ClassItem {
                     b'P' => c.is_ascii_punctuation(),
                     b'S' => c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation(),
                     b'C' => c.is_control(),
+                    // POSIX names are ASCII-scoped in java.util.regex
+                    // unless UNICODE_CHARACTER_CLASS is set.
+                    b'A' => c.is_ascii_alphabetic(),
+                    b'a' => c.is_ascii_alphanumeric(),
+                    b'b' => c == ' ' || c == '\t',
+                    b'x' => c.is_ascii_hexdigit(),
+                    b'U' => c.is_ascii_uppercase(),
+                    b'O' => c.is_ascii_lowercase(),
                     _ => false,
                 };
                 yes != *neg
@@ -55,10 +69,15 @@ enum Ast {
     Any,
     /// Dotall `.` — line terminators included.
     AnyAll,
-    /// Multiline `^` — after any line terminator.
-    BolMl,
-    /// Multiline `$` — before any line terminator.
-    EolMl,
+    /// UNIX_LINES `.` — only `\n` excluded.
+    AnyLf,
+    /// Multiline `^` — after any line terminator, never at input end.
+    /// bool = UNIX_LINES scope.
+    BolMl(bool),
+    /// Multiline `$` — before any line terminator. bool = UNIX_LINES.
+    EolMl(bool),
+    /// Default `$`/`\Z` — end-of-input or before one final terminator.
+    EolLenient(bool),
     /// `\z` — absolute end of input, no final-terminator leniency.
     EolAbs,
     Class {
@@ -75,7 +94,6 @@ enum Ast {
     Alt(Vec<Ast>),
     Rep(Box<Ast>, u32, Option<u32>, bool),
     Bol,
-    Eol,
     WordB(bool),
     /// Zero-width lookaround assertion. `ahead` selects lookahead vs
     /// lookbehind, `positive` the polarity. Capturing groups inside are
@@ -93,8 +111,13 @@ enum Inst {
     Char(char),
     Any,
     AnyAll,
-    BolMl,
-    EolMl,
+    /// UNIX_LINES `.` — every terminator except `\n` is ordinary input.
+    AnyLf,
+    /// The bool pins whether the emitting scope was UNIX_LINES.
+    BolMl(bool),
+    EolMl(bool),
+    /// Default `$` / `\Z` — terminator-lenient; bool = UNIX_LINES.
+    EolLenient(bool),
     EolAbs,
     Class {
         neg: bool,
@@ -129,6 +152,8 @@ struct Parser<'a> {
     /// ci they steer which atom variant the parser emits.
     ml: bool,
     dotall: bool,
+    /// UNIX_LINES `(?d)` — only `\n` counts as a line terminator.
+    unix: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -217,6 +242,7 @@ impl<'a> Parser<'a> {
         let mut ci_delta: Option<bool> = None;
         let mut dotall_delta: Option<bool> = None;
         let mut ml_delta: Option<bool> = None;
+        let mut unix_delta: Option<bool> = None;
         loop {
             match self.peek() {
                 Some('i') => {
@@ -234,7 +260,12 @@ impl<'a> Parser<'a> {
                     ml_delta = Some(!negate);
                     self.i += 1;
                 }
-                Some('u') | Some('x') | Some('d') => {
+                Some('d') => {
+                    saw = true;
+                    unix_delta = Some(!negate);
+                    self.i += 1;
+                }
+                Some('u') | Some('x') => {
                     saw = true;
                     self.i += 1;
                 }
@@ -252,6 +283,9 @@ impl<'a> Parser<'a> {
                     }
                     if let Some(v) = ml_delta {
                         self.ml = v;
+                    }
+                    if let Some(v) = unix_delta {
+                        self.unix = v;
                     }
                     return true;
                 }
@@ -343,11 +377,9 @@ impl<'a> Parser<'a> {
     /// snapshotted on entry and restored here, however the body left
     /// it. Scoped `(?flags:…)` groups layer their own restore on top.
     fn parse_group_body(&mut self) -> Result<Ast, String> {
-        let (ci, ml, dotall) = (self.ci, self.ml, self.dotall);
+        let outer = (self.ci, self.ml, self.dotall, self.unix);
         let inner = self.parse_alt()?;
-        self.ci = ci;
-        self.ml = ml;
-        self.dotall = dotall;
+        (self.ci, self.ml, self.dotall, self.unix) = outer;
         Ok(inner)
     }
 
@@ -364,6 +396,7 @@ impl<'a> Parser<'a> {
                     let mut ci_delta: Option<bool> = None;
                     let mut ml_delta: Option<bool> = None;
                     let mut dotall_delta: Option<bool> = None;
+                    let mut unix_delta: Option<bool> = None;
                     let mut flags_ok = false;
                     let mut j = self.i;
                     let mut saw_flag = false;
@@ -384,7 +417,12 @@ impl<'a> Parser<'a> {
                                 dotall_delta = Some(!negate);
                                 j += 1;
                             }
-                            'u' | 'x' | 'd' => {
+                            'd' => {
+                                saw_flag = true;
+                                unix_delta = Some(!negate);
+                                j += 1;
+                            }
+                            'u' | 'x' => {
                                 saw_flag = true;
                                 j += 1;
                             }
@@ -402,7 +440,7 @@ impl<'a> Parser<'a> {
                     }
                     if flags_ok {
                         self.i = j;
-                        let outer = (self.ci, self.ml, self.dotall);
+                        let outer = (self.ci, self.ml, self.dotall, self.unix);
                         if let Some(v) = ci_delta {
                             self.ci = v;
                         }
@@ -412,8 +450,11 @@ impl<'a> Parser<'a> {
                         if let Some(v) = dotall_delta {
                             self.dotall = v;
                         }
+                        if let Some(v) = unix_delta {
+                            self.unix = v;
+                        }
                         let inner = self.parse_alt()?;
-                        (self.ci, self.ml, self.dotall) = outer;
+                        (self.ci, self.ml, self.dotall, self.unix) = outer;
                         if !self.eat(')') {
                             return Err("unclosed (?flags:)".into());
                         }
@@ -500,9 +541,23 @@ impl<'a> Parser<'a> {
                 }
             }
             Some('[') => self.parse_class(),
-            Some('.') => Ok(if self.dotall { Ast::AnyAll } else { Ast::Any }),
-            Some('^') => Ok(if self.ml { Ast::BolMl } else { Ast::Bol }),
-            Some('$') => Ok(if self.ml { Ast::EolMl } else { Ast::Eol }),
+            Some('.') => Ok(if self.dotall {
+                Ast::AnyAll
+            } else if self.unix {
+                Ast::AnyLf
+            } else {
+                Ast::Any
+            }),
+            Some('^') => Ok(if self.ml {
+                Ast::BolMl(self.unix)
+            } else {
+                Ast::Bol
+            }),
+            Some('$') => Ok(if self.ml {
+                Ast::EolMl(self.unix)
+            } else {
+                Ast::EolLenient(self.unix)
+            }),
             Some('\\') => self.parse_escape(),
             Some(c) => Ok(self.lit_char(c)),
             None => Err("unexpected end".into()),
@@ -526,12 +581,32 @@ impl<'a> Parser<'a> {
             // leniency of "before one final line terminator" — java
             // keeps both unaffected by the multiline flag.
             Some('z') => Ok(Ast::EolAbs),
-            Some('Z') => Ok(Ast::Eol),
+            Some('Z') => Ok(Ast::EolLenient(self.unix)),
             Some('n') => Ok(Ast::Char('\n')),
             Some('r') => Ok(Ast::Char('\r')),
             Some('t') => Ok(Ast::Char('\t')),
             Some('f') => Ok(Ast::Char('\x0C')),
-            Some('v') => Ok(Ast::Char('\x0B')),
+            Some('h') | Some('H') | Some('v') | Some('V') => {
+                let k = self.p[self.i - 1] as u8;
+                Ok(Ast::Class {
+                    neg: false,
+                    items: vec![ClassItem::Set(k)],
+                    intersect: Vec::new(),
+                })
+            }
+            Some('R') => {
+                // Any unicode linebreak SEQUENCE — `\r\n` must
+                // match as a unit, so it leads the alternation.
+                Ok(Ast::Alt(vec![
+                    Ast::Cat(vec![Ast::Char('\r'), Ast::Char('\n')]),
+                    Ast::Class {
+                        neg: false,
+                        items: vec![ClassItem::Set(b'v')],
+                        intersect: Vec::new(),
+                    },
+                ]))
+            }
+
             Some('0') => Ok(Ast::Char('\0')),
             Some('u') => {
                 let mut v = 0u32;
@@ -658,7 +733,8 @@ impl<'a> Parser<'a> {
             }
             if lo == '\\' {
                 match self.next() {
-                    Some('d') | Some('D') | Some('w') | Some('W') | Some('s') | Some('S') => {
+                    Some('d') | Some('D') | Some('w') | Some('W') | Some('s') | Some('S')
+                    | Some('h') | Some('H') | Some('v') | Some('V') => {
                         let k = self.p[self.i - 1] as u8;
                         items.push(ClassItem::Set(k));
                         continue;
@@ -769,6 +845,12 @@ fn parse_uclass(p: &mut Parser) -> Option<(u8, bool)> {
         "P" | "Punctuation" | "Punct" => b'P',
         "S" | "Symbol" => b'S',
         "C" | "Cc" | "Control" => b'C',
+        "Alpha" | "Alphabetic" => b'A',
+        "Alnum" => b'a',
+        "Blank" => b'b',
+        "Hex" | "HexDigit" | "XDigit" => b'x',
+        "Upper" => b'U',
+        "Lower" => b'O',
         _ => return None,
     };
     Some((key, neg))
@@ -780,8 +862,10 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         Ast::Char(c) => out.push(Inst::Char(*c)),
         Ast::Any => out.push(Inst::Any),
         Ast::AnyAll => out.push(Inst::AnyAll),
-        Ast::BolMl => out.push(Inst::BolMl),
-        Ast::EolMl => out.push(Inst::EolMl),
+        Ast::AnyLf => out.push(Inst::AnyLf),
+        Ast::BolMl(u) => out.push(Inst::BolMl(*u)),
+        Ast::EolMl(u) => out.push(Inst::EolMl(*u)),
+        Ast::EolLenient(u) => out.push(Inst::EolLenient(*u)),
         Ast::EolAbs => out.push(Inst::EolAbs),
         Ast::Class {
             neg,
@@ -807,7 +891,6 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
             });
         }
         Ast::Bol => out.push(Inst::Bol),
-        Ast::Eol => out.push(Inst::Eol),
         Ast::WordB(w) => out.push(Inst::WordB(*w)),
         Ast::Group(i, inner) => {
             out.push(Inst::Save(2 * i));
@@ -906,6 +989,26 @@ fn is_line_term(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
+/// java.util.regex `\h` — horizontal whitespace per the class doc.
+fn is_hspace(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '\t'
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{180e}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
+}
+
+/// java.util.regex `\v` — vertical whitespace per the class doc.
+fn is_vspace(c: char) -> bool {
+    matches!(c, '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
 type Saves = std::rc::Rc<Vec<Option<usize>>>;
 
 /// A compiled pattern: `find`, `looking_at` and `matches` all return the
@@ -928,6 +1031,7 @@ impl Rx {
         let mut caseless = false;
         let mut ml = false;
         let mut dotall = false;
+        let mut unix = false;
         let mut rest = pat;
         while let Some(inner) = rest.strip_prefix("(?") {
             let end = match inner.find(')') {
@@ -935,10 +1039,12 @@ impl Rx {
                 None => break,
             };
             let flags = &inner[..end];
-            if flags.is_empty() || !flags.chars().all(|c| matches!(c, 'i' | 's' | 'm' | 'u')) {
+            if flags.is_empty() || !flags.chars().all(|c| matches!(c, 'i' | 's' | 'm' | 'u' | 'd')) {
                 break;
             }
-            if flags.contains('i') || flags.contains('u') {
+            // `(?u)` alone does NOT enable case folding — it only
+            // switches the folding rules once `(?i)` is in effect.
+            if flags.contains('i') {
                 caseless = true;
             }
             if flags.contains('m') {
@@ -946,6 +1052,9 @@ impl Rx {
             }
             if flags.contains('s') {
                 dotall = true;
+            }
+            if flags.contains('d') {
+                unix = true;
             }
             rest = &inner[end + 1..];
         }
@@ -958,6 +1067,7 @@ impl Rx {
             ci: caseless,
             ml,
             dotall,
+            unix,
         };
         let ast = p.parse_alt()?;
         if p.i < chars.len() {
@@ -1056,15 +1166,22 @@ impl Rx {
                     Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
-            Inst::Eol => {
+            Inst::EolLenient(unix) => {
                 // java.util.regex `$` (and `\Z`) outside multiline mode
                 // matches at the end of input OR just before one final
                 // line terminator — `c$` finds `c` in `c\n` but not in
-                // `c\n\n`. `\r\n` counts as a single terminator.
+                // `c\n\n`. `\r\n` counts as a single terminator, so
+                // the position between `\r` and `\n` never qualifies.
                 let rem = hi - sp;
-                let eol = sp == hi
-                    || (rem == 1 && is_line_term(text[sp]))
-                    || (rem == 2 && text[sp] == '\r' && text[sp + 1] == '\n');
+                let eol = if *unix {
+                    sp == hi || (rem == 1 && text[sp] == '\n')
+                } else {
+                    sp == hi
+                        || (rem == 1
+                            && is_line_term(text[sp])
+                            && !(text[sp] == '\n' && sp > 0 && text[sp - 1] == '\r'))
+                        || (rem == 2 && text[sp] == '\r' && text[sp + 1] == '\n')
+                };
                 if eol {
                     Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
@@ -1074,13 +1191,33 @@ impl Rx {
                     Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
-            Inst::BolMl => {
-                if sp == lo || (sp > 0 && is_line_term(text[sp - 1])) {
+            Inst::BolMl(unix) => {
+                // Multiline `^` never matches at the very end of input —
+                // `(?m)^` finds nothing in `a\n` past the trailing line
+                // break — and `\r\n` is a single terminator unit, so
+                // the position between them is not a line start either.
+                let after_break = if sp == 0 || sp >= hi {
+                    false
+                } else if *unix {
+                    text[sp - 1] == '\n'
+                } else {
+                    is_line_term(text[sp - 1]) && !(text[sp - 1] == '\r' && text[sp] == '\n')
+                };
+                if (sp == lo && sp < hi) || after_break {
                     Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
-            Inst::EolMl => {
-                if sp == hi || is_line_term(text[sp]) {
+            Inst::EolMl(unix) => {
+                // Multiline `$` — before any line terminator or at the
+                // end of input; the middle of a `\r\n` pair is neither.
+                let before_break = if sp >= hi {
+                    false
+                } else if *unix {
+                    text[sp] == '\n'
+                } else {
+                    is_line_term(text[sp]) && !(text[sp] == '\n' && sp > 0 && text[sp - 1] == '\r')
+                };
+                if sp == hi || before_break {
                     Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
@@ -1173,8 +1310,11 @@ impl Rx {
                                 text[sp] == *c
                             }
                     }
-                    Inst::Any => sp < hi && text[sp] != '\n',
+                    // `.` excludes every java line terminator — not
+                    // just `\n` — per the java.util.regex class doc.
+                    Inst::Any => sp < hi && !is_line_term(text[sp]),
                     Inst::AnyAll => sp < hi,
+                    Inst::AnyLf => sp < hi && text[sp] != '\n',
                     Inst::Class {
                         neg,
                         items,
@@ -1472,6 +1612,69 @@ mod tests {
         assert_eq!(find_span("(?i)\\Qabc\\E", "ABC"), Some((0, 3)));
         // Outside the flag scope they stay exact.
         assert_eq!(find_span("\\x61", "A"), None);
+    }
+
+    // `\h`/`\v` are whitespace subclasses in java.util.regex — not
+    // control-char literals — and `\R` matches a linebreak sequence,
+    // with `\r\n` consumed as a unit.
+    #[test]
+    fn whitespace_subclasses_and_linebreak_sequence() {
+        // Oracle: `\h+` on `a  b` -> the two spaces.
+        assert_eq!(find_span("\\h+", "a  b"), Some((1, 3)));
+        assert_eq!(find_span("\\h+", "a\tb"), Some((1, 2)));
+        assert_eq!(find_span("\\h", "a\nb"), None);
+        // Oracle: `\v+` matches the newline in `a\nb`.
+        assert_eq!(find_span("\\v", "a\nb"), Some((1, 2)));
+        // `\R` consumes `\r\n` as ONE unit (1-3).
+        assert_eq!(find_span("\\R", "a\r\nb"), Some((1, 3)));
+        assert_eq!(find_span("\\R", "a\nb"), Some((1, 2)));
+        // Inside character classes the same subclasses apply.
+        assert_eq!(find_span("[\\h]+", "a  b"), Some((1, 3)));
+    }
+
+    // POSIX names in \p{…} are ASCII-scoped.
+    #[test]
+    fn posix_unicode_classes() {
+        assert_eq!(find_span("\\p{Alpha}+", "abc123"), Some((0, 3)));
+        assert_eq!(find_span("\\p{Digit}+", "abc123"), Some((3, 6)));
+        assert_eq!(find_span("\\p{Alnum}+", "abc123"), Some((0, 6)));
+        assert_eq!(find_span("\\p{Upper}+", "abCD"), Some((2, 4)));
+    }
+
+    // CRLF is one terminator unit in java.util.regex: positions
+    // between `\r` and `\n` are neither line starts nor line ends,
+    // and multiline `^` never fires at end-of-input.
+    #[test]
+    fn crlf_aware_multiline_anchors() {
+        // Oracle: `(?m)^` on `a\r\nb` finds positions 0 and 3 only.
+        assert_eq!(find_all("(?m)^", "a\r\nb"), vec![(0, 0), (3, 3)]);
+        // Oracle: `(?m)$` on `a\r\nb` finds positions 1 and 4 only.
+        assert_eq!(find_all("(?m)$", "a\r\nb"), vec![(1, 1), (4, 4)]);
+        // Oracle: `(?m)^` on `a\n` finds ONLY position 0 — never the end.
+        assert_eq!(find_all("(?m)^", "a\n"), vec![(0, 0)]);
+        // Oracle: empty input has no multiline anchor positions at all.
+        assert_eq!(find_all("(?m)^", ""), vec![]);
+        // Plain `^` still matches empty input start.
+        assert_eq!(find_all("^", ""), vec![(0, 0)]);
+        // Default `$` positions in `a\r\n`: before the CRLF unit and at end.
+        assert_eq!(find_all("$", "a\r\n"), vec![(1, 1), (3, 3)]);
+    }
+
+    // `.` excludes every java line terminator, and `(?d)` restricts
+    // terminator recognition to `\n` alone.
+    #[test]
+    fn dot_excludes_all_terminators_and_unix_lines() {
+        assert_eq!(find_all("a.c", "a\rc"), vec![]);
+        assert_eq!(find_all("a.c", "a\u{85}c"), vec![]);
+        assert_eq!(find_all("a.c", "a\u{2028}c"), vec![]);
+        // (?d): CR is ordinary input, so the dot matches it.
+        assert_eq!(find_all("(?d)a.c", "a\rc"), vec![(0, 3)]);
+        assert_eq!(find_all("(?d)a.c", "a\nc"), vec![]);
+        // (?d) anchors recognize only LF.
+        assert_eq!(find_all("(?dm)^b", "a\rb"), vec![]);
+        assert_eq!(find_all("(?dm)^b", "a\nb"), vec![(2, 3)]);
+        assert_eq!(find_all("(?d)x$", "x\r"), vec![]);
+        assert_eq!(find_all("(?d)x$", "x\n"), vec![(0, 1)]);
     }
 
     #[test]
