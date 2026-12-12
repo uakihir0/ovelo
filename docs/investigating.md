@@ -32724,3 +32724,9 @@ hanging; messages boot unaffected; 819+1 tests green.
 
 espero.jiofibatterynotifier: VERIFIED CHAIN — tapview Start flips status "Stopped" → "JioFi Not Connected" (correct no-device degradation — the monitoring state machine started and probed the network) and the button reactively relabels to "Stop".
 - it.livetempo.app: high-fidelity dark login render, but input blocked (compose-depth family). Honest negative.
+
+## cont.5864 — minedmonero input partial; privacyfriendlynotes wizard partial
+
+- com.vgorcum.minedmonero: INPUT CHAIN — wallet address typed correctly; OK tap produced no transition, plausibly correct validation rejecting a short invalid XMR address. Honest partial.
+- org.secuso.privacyfriendlynotes: tapview SKIP breaks the wizard but main content invisible (white-on-white — theme fidelity family). Navigation chain works, content doesn't. Honest partial.
+- cx.vmx.sdcontacts: renders correctly; SELECT DIRECTORY needs system picker — dead end by design.
