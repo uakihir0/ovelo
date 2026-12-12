@@ -32730,3 +32730,21 @@ espero.jiofibatterynotifier: VERIFIED CHAIN — tapview Start flips status "Stop
 - com.vgorcum.minedmonero: INPUT CHAIN — wallet address typed correctly; OK tap produced no transition, plausibly correct validation rejecting a short invalid XMR address. Honest partial.
 - org.secuso.privacyfriendlynotes: tapview SKIP breaks the wizard but main content invisible (white-on-white — theme fidelity family). Navigation chain works, content doesn't. Honest partial.
 - cx.vmx.sdcontacts: renders correctly; SELECT DIRECTORY needs system picker — dead end by design.
+### cont.5850 — LayoutInflater.setFactory2 must mirror into mFactory: fossify contacts crash-loop
+
+After #952 cleared the Random spin, fossify contacts crash-looped instead:
+`IllegalStateException: A factory has already been set on this
+LayoutInflater` inside appcompat `installViewFactory`, on the FIRST
+MainActivity — splash restarted it forever and the window never stabilized.
+
+Probe evidence: the same interned inflater received TWO setFactory2 calls
+in one activity startup — fossify commons installs its own viewpump-style
+factory first, then appcompat's installViewFactory runs. AOSP ground truth
+(LayoutInflater.java): setFactory2 assigns BOTH mFactory and mFactory2 —
+so appcompat's `getFactory() == null` probe observes the earlier install
+and skips gracefully. ovelo wrote only the factory2 slot, the probe stayed
+null forever, the one-shot guard threw.
+
+Fix: setFactory2 now chains into both slots. Verified: crash-loop gone,
+window renders stable (dark theme, search bar), process idles at low cpu;
+messages/calendar regression clean; 820+1 tests green.
