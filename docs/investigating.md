@@ -30162,6 +30162,34 @@ cont.5677 — cryptopass partial input validation (2026-12-12):
   entry-open.
 - Suite green 761+37; all pushed through cont.1813.
 
+## cont.1815 — menu churn discriminated: re-inflation into ROTATING MenuBuilder instances (2026-12-12)
+
+- kped14.log decisive: 83549 menu trace lines, alternating doc
+  2/3-element inflations of the SAME two item ids (2131296829 /
+  2131296825) — RE-INFLATION CHURN confirmed (not in-loop stall).
+  Crucially `dex add result: ok` everywhere (11937 ok, zero err) —
+  items DO register into the dex MenuBuilder. But the target menu
+  handle ROTATES (menu=4746 then menu=6389 …): new MenuBuilder
+  instances keep appearing, meaning the menu/activity/toolbar chain
+  is being recreated or the activity's menu is reset — each new
+  menu triggers a fresh onCreateOptionsMenu → fresh inflation →
+  fresh education-lambda post. The churn driver is therefore UPSTREAM
+  of inflation: whatever recreates the MenuBuilder (or re-calls
+  onCreateOptionsMenu with new instances).
+- NEXT EXACT STEP: correlate menu handle allocation with activity
+  lifecycle in kped14 — count distinct menu handles and match
+  creation order against onCreate/onCreateOptionsMenu callbacks; if
+  ONE activity owns rotating menus, the dex invalidateOptionsMenu /
+  supportInvalidateOptionsMenu lane is recreating rather than
+  reusing (audit the host invalidate lane); if multiple activities,
+  an activity-recreate loop is the driver (audit config-change /
+  recreate paths). Discriminator probe: METHDBG filter
+  'invalidateOptionsMenu,MenuBuilder' on a short boot-only script.
+- ToolbarActionBar$1's stall is a downstream victim of the same
+  churn (its menu-populate runnable never finishes because the menu
+  it populates is recreated underneath it).
+- Suite green 761+37; pushed through cont.1814.
+
 cont.5678 — wave365 validations (2026-12-12):
 - pigrid VALIDATED: tapview SKIP dismisses the onboarding wizard → main screen (PiGrid Devices, hamburger app bar, correct empty device-list state). Wizard-dismissal + navigation chain.
 - activitylauncher: disclaimer dialog dismissed via tapview OK; activity list empty (single-app enumeration, structural).

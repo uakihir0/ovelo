@@ -23494,3 +23494,34 @@ probes, tasks.org — real androidx names):
   Candidates: (a) child launch during registry dispatch is lost,
   (b) the collector starts but the flow's first emission resumption
   dies in the compose-effect coroutine context.
+
+## cont.1713 — collect and emit BOTH fire; leaf is emission→resumption delivery
+
+METHDBG onStateChanged/collect probe on the blank first boot:
+
+* onStateChanged x113 — observers fire, incl. on MainActivity-attached ones.
+* StateFlowImpl.collect INVOKED (51+ direct hits; the repeatOnLifecycle
+  inner block DOES reach the collect call).
+* StateFlowImpl.setValue x69 — EMISSIONS HAPPEN. getValue x361,
+  updateState x205, compareAndSet x19.
+* Yet the collector's downstream never reaches composition (drawText 0,
+  content permanently empty). Everything upstream of the emission works;
+  the emission happens; what is missing is the COLLECTOR RESUMPTION —
+  the suspended collect loop never wakes with the new value, or wakes
+  and mis-compares it.
+* Disassembly note: StateFlowImpl.collect reads `_state` via
+  sun.misc.Unsafe.getObjectVolatile(obj, _state$volatile$FU$offset) —
+  the atomic-FU offset machinery (same family as the protobuf
+  objectFieldOffset leaf, already fixed memory-faithfully). The CAS/
+  volatile read offsets are internally consistent, so the plain offset
+  theory is weak; BUT setValue x69 vs compareAndSet x19 is a odd ratio
+  worth a second look, and the `equals` mis-compare path (0085:
+  oldState.equals(newState) deciding "nothing changed") is a live
+  candidate for value types with broken equality. ALSO unexplained:
+  instance handle h50392467 in traces — either the heap really is tens
+  of millions of objects deep at boot or a value-tagging anomaly.
+* NEXT PROBE: trace resumption after emission — the collect loop's
+  StateFlowSlot await machinery (slot-based suspension, not the state
+  read itself) is the top suspect: StateFlowSlot uses its own atomic
+  pending-state CAS; if the slot wake signal is lost, collectors park
+  forever with emissions flowing past them.
