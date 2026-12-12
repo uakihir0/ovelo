@@ -2957,6 +2957,18 @@ pub(crate) fn call(
             let v = pseudo_get(vm, h, P_CRITERIA0 - bean_key).unwrap_or(V::I32(0));
             Some(Some(v))
         }
+    } else if class == "Landroid/location/GnssCapabilities;" {
+        // Zero-bitfield capabilities object: every hasX()/isX() query is
+        // false and count queries are 0 — exactly what an empty bitfield
+        // means on AOSP hardwareless builds.
+        match name {
+            n if n.starts_with("has") || n.starts_with("is") => Some(Some(V::I32(0))),
+            "getMeasurementCorrectionCount" | "getCarrierFrequenciesCount" => {
+                Some(Some(V::I32(0)))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/location/LocationManager;" {
         // ovelo surfaces no location hardware, so the correct-negative
         // contract is: no providers, registration/removal are no-ops,
@@ -2985,6 +2997,12 @@ pub(crate) fn call(
             // contract answer for devices without a GNSS chipset.
             // No GNSS hardware exists on this host — null/0 are the
             // contract answers for devices without a GNSS chipset.
+            // GnssCapabilities is never null on API31+, but it IS a
+            // capabilities bitfield of zero on hardwareless devices —
+            // every hasX() query then correctly reads false.
+            "getGnssCapabilities" => {
+                Some(Some(host(vm, "Landroid/location/GnssCapabilities;", HostState::Empty)))
+            }
             "getGnssHardwareModelName" => Some(Some(V::Ref(0))),
             "getGnssYearOfHardware" => Some(Some(V::I32(0))),
             "getLastKnownLocation" | "getCurrentLocation" | "getLastLocation" => Some(Some(V::Ref(0))),

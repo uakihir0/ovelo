@@ -8858,18 +8858,21 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             Some(Some(jstr(vm, &authority)))
         }
-        "getUserInfo" => {
+        "getUserInfo" | "getRawUserInfo" => {
+            // AOSP contract: null when the authority carries no userinfo
+            // segment — userinfo-less URIs are the common case, and callers
+            // null-check before splitting credentials.
             let ui = if let Some(i) = t.find("://") {
                 let rest = &t[i + 3..];
                 let e = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-                match rest[..e].rfind('@') {
-                    Some(j) => rest[..j].to_string(),
-                    None => String::new(),
-                }
+                rest[..e].rfind('@').map(|j| rest[..j].to_string())
             } else {
-                String::new()
+                None
             };
-            Some(Some(jstr(vm, &ui)))
+            match ui {
+                Some(u) => Some(Some(jstr(vm, &u))),
+                None => Some(Some(V::Ref(0))),
+            }
         }
         // Raw getters return the still-encoded component — exactly what
         // the stored spec carries (the non-raw getters should decode
