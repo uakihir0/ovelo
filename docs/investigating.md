@@ -27714,3 +27714,28 @@ green-vs-white app bar.
   color at runtime: keyed print in the constructor cascade (the lane
   that writes P_TCOLOR outside setTextColor) dumping the resolution
   source for one entry-label view. Suite 695+37 green; pushed cont.1764.
+
+## cont.5524 — tacticmaster verdict: async-seeding timing (lane suspect)
+
+Deepened the cont.1521 thread with full cp/z7 disassembly. The puzzle cache
+(cp: LinkedHashMap c, index e init -1) is seeded by cp.d() (reset-and-reseed:
+clears, sets e=0, loops b()) — but the crash chain is z7.a() → cp.a() throwing
+"NoSuchElementException: Invalid puzzle index", meaning the reader runs while
+the cache is still empty. The DB layer itself is certified good (cont.1521:
+36MB puzzle.db byte-identical copy, queries return rows). The only consistent
+explanation: puzzle loading is asynchronous (background executor/coroutine)
+and in the runtime the async seeding never completes before the UI-layer
+reader fires — on device the seeding wins the race. That places the defect in
+the scheduler/async-completion timing family = lane territory. Closing as
+lane-suspect; not a non-lane runtime defect.
+
+## cont.5525 — final non-lane stub surface closed
+
+Corpus-wide scan across all wave33x logs found exactly three non-lane
+stub-shell hits remaining anywhere: View.getAttributeSourceResourceMap
+(API 31+ inspection hook), ImageView.getImageMatrix, Display$Mode.getModeId
+— all small bean contracts, implemented with contract-is-trivial exactness
+(empty map / identity matrix / synthetic mode id 0). The only remaining
+stub in the catalog is WebView.getWebViewClassLoader (lane). Verification:
+gpstest.osmdroid — previously hitting the attr-map stub — now runs with
+ZERO stub lines. Tests 704.

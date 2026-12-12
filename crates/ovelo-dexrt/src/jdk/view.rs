@@ -7016,6 +7016,12 @@ pub(crate) fn call(
         "getRefreshRate" if class == "Landroid/view/Display$Mode;" => {
             Some(Some(V::F32(60.0)))
         }
+        "getModeId" if class == "Landroid/view/Display$Mode;" => {
+            // AOSP: the mode id identifies a display mode within its
+            // display; a single synthetic mode per display is trivially
+            // id 0 (contract-is-trivial exactness).
+            Some(Some(V::I32(0)))
+        }
         "getMode" if class == "Landroid/view/Display;" => {
             let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
             if let V::Ref(h) = mode {
@@ -10867,6 +10873,20 @@ pub(crate) fn call(
         // this replaces fed contentless Empties into hit-testing math
         // (calendar interaction census ×20, cont.523).
         "getMatrix" => Some(Some(host(vm, "Landroid/graphics/Matrix;", HostState::Empty))),
+        "getImageMatrix" => {
+            // AOSP ImageView.getImageMatrix returns the drawing matrix —
+            // the identity when no explicit matrix/scale-type transform
+            // is in effect.
+            Some(Some(host(vm, "Landroid/graphics/Matrix;", HostState::Empty)))
+        }
+        "getAttributeSourceResourceMap" => {
+            // API 31+ View inspection hook: attribute source resource
+            // ids for tooling. Host-inflated views keep no per-attribute
+            // source table, so the honest contract answer is an empty map
+            // (the same answer programmatically-created views give on
+            // device).
+            Some(Some(host(vm, "Ljava/util/HashMap;", HostState::Map(vec![]))))
+        }
         "setClipChildren" => {
             pseudo_set(
                 vm,

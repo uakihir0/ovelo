@@ -913,3 +913,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.fish.rings` | 2026-12-12 | `5fdce83dc` | dense 5914 colors (assets/eu.veldsoft.fish.rings-wave331-5fdce83dc.png) |
 | `crypto.o0o0o0o0o.games.blackjack` | 2026-12-12 | `5fdce83dc` | dense 1122 colors (assets/crypto.o0o0o0o0o.games.blackjack-wave331-5fdce83dc.png) |
 | `com.anysoftkeyboard.languagepack.german` | 2026-12-12 | `5fdce83dc` | dense 939 colors (assets/com.anysoftkeyboard.languagepack.german-wave331-5fdce83dc.png) |
+| `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-12 | `51c4f26ac` | dense 1816 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave332-51c4f26ac.png) |
+| `ch.cryptobit.letterbox` | 2026-12-12 | `51c4f26ac` | dense 1570 colors (assets/ch.cryptobit.letterbox-wave332-51c4f26ac.png) |
+| `com.bobek.compass` | 2026-12-12 | `51c4f26ac` | dense 710 colors (assets/com.bobek.compass-wave332-51c4f26ac.png) |

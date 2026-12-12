@@ -312,3 +312,6 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.fm619.paperphoneplus wave329: diff=0.201 ref_cov=0.446 cap_cov=0.819
 - org.strawberryforum.argentum wave329: diff=0.306 ref_cov=0.876 cap_cov=0.621
 - com.anysoftkeyboard.languagepack.german wave331: diff=0.261 ref_cov=0.593 cap_cov=0.595
+- ch.cryptobit.letterbox wave332: diff=0.638 ref_cov=0.278 cap_cov=0.526
+- com.bobek.compass wave332: diff=0.707 ref_cov=0.101 cap_cov=0.406
+- com.jakubhlavacek.gtfsrealtimemap wave332: diff=0.455 ref_cov=0.581 cap_cov=0.585
