@@ -24661,3 +24661,28 @@ view.rs — trace element progression and the null-fallback path. The
 fix is in host inflation control flow, not dex resolution. All
 virtual-resolution machinery is hereby EXONERATED in this lane —
 the delegation dispatch landed correctly on the 4-arg every time.
+
+## cont.1702 — recursion evidence QUALIFIED: build_tree fallback is correct — open question re-scoped
+
+Reading the host inflation (view.rs:20281): the null-fallback IS
+correct — `factory_create_view(...).unwrap_or_else(|| make_view_named(...))`
+— no host loop there. And SecuritySetupSlide.onCreateView appears
+exactly ONCE — the outer fragment chain does NOT recurse. Re-scoped
+possibilities, in order:
+1. LEGITIMATE-BUT-HUGE inflation: the slide layout may simply have
+   many elements — 36 factory entries could be real element iteration.
+   DISCRIMINATOR: count the slide layout's elements (resdump the
+   aegis layout XML for the security-setup slide) vs the factory
+   entry count in a full uncapped trace. If entries >> elements — true loop.
+2. Element-level recursion: one element's construction re-triggers
+   inflation of the same layout (FragmentContainerView path) — but
+   the traced tag was neither fragment-family, weakening this.
+3. The inflation completes and the wedge is AFTER — ruled out by
+   timing: 10.5s post-tap window ends still producing entries
+   (inflation of a small layout is millisecond-scale even interpreted).
+Note: the two-overload delegation adds a constant 2x multiplier to
+entry counts (small+big per element) — calibrate the discriminator.
+ALSO: the pctrace evidence shows each individual element inflating
+in microseconds-worth of instructions — the entries-per-second rate
+in the window bounds whether 36 entries could be legitimate progress
+rate or must be a tight loop. Compute from timestamps next turn.
