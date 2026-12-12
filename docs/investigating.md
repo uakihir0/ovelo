@@ -29016,3 +29016,36 @@ cont.5603 — wave354 tail (2026-12-12):
 
 cont.5604 — searchview input blockage confirmed non-conversion (2026-12-12):
 - Poet Assistant: tapping the magnifier at corrected logical coords + typing still never focuses the SearchView, while plain EditText apps (transit, weatherusa) accept input fine — SearchView expansion/focus semantics is a distinct blockage class, candidate for widget-level (possibly non-lane) investigation.
+
+## cont.1795 — threading model confirmed cooperative; throughput is the real frontier (2026-12-12)
+
+- `Thread.start` (lang.rs:6046) enqueues guest runnables onto the
+  main-loop drain — ovelo's threading is COOPERATIVE: no preemptive
+  guest pthreads for dex code, so `withContext(Dispatchers.IO)` can
+  never leave the main loop. Nbvcxz dictionary construction therefore
+  serializes onto the frame thread regardless of dispatcher fidelity.
+  Real preemptive dex threading is a project-sized architectural
+  change (shared VM state everywhere), not a session fix.
+- No restarts in the compare sequence (63/63 distinct consecutive
+  targets) — the work is pure dictionary-construction throughput:
+  ~1.7M+ sort/index comparisons at ~1400 compareTo-invokes/sec.
+  Even correct threading only helps responsiveness, not latency.
+- THROUGHPUT EVIDENCE FOR THE NEXT INVESTIGATION: the stall sample's
+  hot host frames were class_of / desc_is_a / pseudo_get /
+  comparator_dispatch wrapping every single compare — per-invoke
+  resolution overhead dominates the interpreter cost. The natural_cmp
+  string fast lane exists (natural_cmp_rt line ~1830) but the
+  observed compares still roundtrip through full virtual invokes —
+  either guest-code compareTo loops (unavoidable) or a comparator
+  lane missing the fast path (fixable). NEXT EXACT STEP: (1) audit
+  comparator_dispatch/host_comparator_cmp for whether dictionary
+  sorts hit the String fast lane; (2) profile whether method
+  resolution (resolve_defined/call_virtual lookups) is cached per
+  callsite — a missing-resolution cache is the highest-leverage
+  interpreter-throughput fix available and benefits every app;
+  (3) only then consider the cooperative-threading architecture.
+- COMPAT NOTE for keepass: the entry screen is expected to render
+  after the entropy dictionary build completes (minutes-scale) —
+  slow-but-correct, evidence chain cont.1790-1795. compat.md update
+  pending verification.
+- Suite green 731+37; everything pushed.
