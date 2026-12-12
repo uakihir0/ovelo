@@ -33190,3 +33190,9 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.angrydoughnuts.android.alarmclock: FAB visually centered coordinate tap (174,686 logical) produces no effect — custom FAB hit-depth family.
 - com.amaze.filemanager: appbar renders; content blank (permission-dependent), odd magenta check FAB visible.
 - com.akylas.aard2: no window.
+
+## cont.5880 — thud onboarding fidelity, quandointv chain partial
+
+- com.aerotoad.thud: high-fidelity onboarding — screenshot carousel with decoded news-app preview images, "Streamline your feeds" headline, Skip/Next page dots. Compose input blocked (tapview Skip -> None).
+- com.agatamessina.quandointv: rough but correct content — indigo appbar, "Programmi da cercare", blue Aggiungi programma cards. tapview hit lands (back arrow appears = navigation state change) but behavior ambiguous — partial.
+- com.aidinhut.simpletextcrypt: blank. com.alxgnon.postwriter: bare "Write" label.
