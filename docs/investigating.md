@@ -27017,3 +27017,21 @@ AKTIVIERUNG STARTEN via tapview navigated WelcomeActivity to the
 activation screen ("Bitte Aktivierungs-E-Mail scannen") — the
 interaction chain works end-to-end; the sparse screen content is
 partly honest (no camera exists for the QR scanner preview).
+
+## cont.1512 — wave321 stub batch: buildRootsUri, Geocoder, URL factory
+
+Three small-contract surfaces closed from wave321's stub scan:
+- DocumentsContract.buildRootsUri(authority) — `content://<auth>/roots`,
+  no id segment at all (distinct from buildRootUri's /root/{id}).
+- Geocoder — no backend exists on this host, so isPresent=false is the
+  honest AOSP contract (the method reports backend registration, not
+  capability wishes); lookups answer empty lists.
+- URL.setURLStreamHandlerFactory — the AOSP contract is largely the
+  REGISTRATION semantics: set exactly once per process, second call
+  throws Error("factory already defined") — apps use this to guard
+  networking-layer double init. Registration recorded on the vm;
+  scheme-dispatch consultation is the deep half (not yet needed by any
+  catalog app — recorded here so the partial is explicit).
+WindowManager.LayoutParams.copyFrom deliberately NOT done: AOSP returns
+a diff bitmask driving relayout decisions — a wrong mask is worse than
+a missing method (silent layout corruption vs visible stub hit).

@@ -2736,6 +2736,18 @@ pub(crate) fn call(
             "<init>" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/location/Geocoder;" {
+        // No geocoder backend exists on this host — isPresent false is
+        // the honest AOSP contract (the method reports whether a backend
+        // implementation is registered, and none is). The lookup methods
+        // answer empty lists, AOSP's documented no-results outcome.
+        match name {
+            "isPresent" => Some(Some(V::I32(0))),
+            "getFromLocation" | "getFromLocationName" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::Empty)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/location/Location;" {
         // Location bean — lat/lon/altitude/accuracy/time live in pseudo
         // slots; convert() is AOSP's sexagesimal parser verbatim (GPS
@@ -6276,6 +6288,7 @@ pub(crate) fn call(
                 Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri))))
             }
             "buildRootUri"
+            | "buildRootsUri"
             | "buildTreeDocumentUri"
             | "buildDocumentUri"
             | "buildDocumentUriUsingTree"
@@ -6300,6 +6313,10 @@ pub(crate) fn call(
                     }
                 } else if name.starts_with("buildChild") {
                     format!("content://{a0}/document/{id}/children")
+                } else if name == "buildRootsUri" {
+                    // (authority) — the provider's roots listing; no id
+                    // segment at all, exactly `content://<auth>/roots`.
+                    format!("content://{a0}/roots")
                 } else if name == "buildRootUri" {
                     format!("content://{a0}/root/{id}")
                 } else {
