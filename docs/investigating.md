@@ -33005,3 +33005,25 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
   cont.1840 drain branch interaction with the merge-window changes
   to run_on_main/jdk/mod.rs (the OnceLock removal etc). probe
   scripts in /tmp/kpprobe2*.sh; input /tmp/kpedit3.txt; logs gzipped.
+
+## cont.1872 — continuations COMPLETE: the stall is downstream of successful resume (2026-12-13)
+
+- Code read (lib.rs:5771): `[drain] ran` is logged on `Ok(_)` —
+  i.e. COMPLETION. probe24's DatabaseFilesViewModel/FileDatabase
+  History continuations therefore RAN TO COMPLETION successfully —
+  the resume machinery is fine everywhere. The failure is downstream:
+  the continuations complete but the UI either never receives the
+  data-binding post, or receives it and the binding itself no-ops.
+  Since identical cursor data flows in both probes, suspect a state
+  read inside the completed continuation yielding different values
+  (a field-lane or collection-semantics regression from the merge
+  window — e.g. BitSet/collection changes altering a size()/isEmpty()
+  read that gates the adapter submit), OR a LiveData/observer
+  notification path silently dropping emissions.
+- NEXT EXACT STEP: METHDBG the adapter submit path — filter
+  'submitList,ListAdapter,DatabaseFile' in a fresh probe; in
+  probe18 the submit call must appear near the continuation
+  completion; check presence in probe24. If absent, trace which
+  guard inside the viewmodel suppresses it — that guard's inputs
+  are the regression. This is now a data-semantics hunt, not a
+  scheduling hunt.
