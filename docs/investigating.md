@@ -29863,3 +29863,13 @@ cont.5660 — wave363 batch 1 (2026-12-12):
   the guard item is test-locked rather than defect-bearing.
 - kpprobe12 (560s window) still in flight for editor-reachability.
 - Suite green 754+37; pushed through cont.1808.
+
+cont.5661 — markor renders tutorial showcase with faithful markdown typography (2026-12-12):
+- Major markdown editor renders its first-run showcase: file-browser preview page (folders/files with dates, bottom nav Files/To-Do/QuickNote/LinkBox/More, red FAB) then swipe pagination ADVANCES to the View page — markdown reference content renders with correct italic/bold/strikethrough/blockquote/inline-code/list typography. Honest note: pagination advanced exactly once across 9 scripted swipes — deeper pages never reached (pager depth unclear). The showcase itself is faithful.
+
+cont.5662 — wave363 batch 2 (2026-12-12):
+- permissionchecker: app bar renders but permission-group list empty — same single-app-model enumeration emptiness as IonLauncher.
+- vertretungsplan: blank white window.
+
+cont.5663 — fossify filemanager VALIDATED navigation + live storage stats (2026-12-12):
+- tapview "Storage" switches bottom-nav selection correctly and the Storage tab shows REAL host disk statistics (34.4 GB free / total 68.7 GB) with per-category breakdown rows (Images 119.3 kB, Audio 26.7 MB) — statfs data flows end-to-end. Navigation chain validated on a major practical app. Honest notes: Files tab content empty (scoped-storage model — structurally expected), FAB renders as square not rounded, one red rectangle artifact mid-list.
