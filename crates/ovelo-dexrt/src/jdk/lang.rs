@@ -7161,11 +7161,27 @@ fn reflect_call(
             Some(Some(v))
         }
         "isAnnotationPresent" => {
+            // Same contract as getAnnotation != null, for method AND
+            // field mirrors — ORM entity scans gate columns on
+            // `field.isAnnotationPresent(Column.class)` (ActiveAndroid
+            // created tables with zero columns when this fell through
+            // to false for every field).
             let v = match (meth_idx(vm, h), args.get(1)) {
                 (Some(m), Some(V::Ref(c))) => class_desc_of(vm, *c)
                     .map(|d| vm.method_annotation(m, &d))
                     .unwrap_or(V::Ref(0)),
-                _ => V::Ref(0),
+                _ => {
+                    let fidx = match pseudo_get(vm, h, P_DATA) {
+                        Some(V::I64(x)) => Some(x as crate::GIdx),
+                        _ => None,
+                    };
+                    match (fidx, args.get(1)) {
+                        (Some(f), Some(V::Ref(c))) => class_desc_of(vm, *c)
+                            .map(|d| vm.field_annotation(f, &d))
+                            .unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    }
+                }
             };
             Some(Some(V::I32(if matches!(v, V::Ref(0)) { 0 } else { 1 })))
         }
