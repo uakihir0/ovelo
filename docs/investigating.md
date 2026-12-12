@@ -33052,3 +33052,19 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
   viewmodel's transform methods — compare return shapes. Once the
   culprit collection is named, write the failing-first unit test
   for its broken operation directly.
+
+## cont.1874 — probe25 (ACTQ=0) launched; #947 audit clean-ish (2026-12-13)
+
+- Timeline evidence: probe17/18 ran WITH activation-quantum
+  default-on already (commit 12:08, probe17 log 12:13) — ACTQ is
+  weakly exonerated but probe25 (OVELO_ACTIVATION_QUANTUM=0, all
+  else default) launched anyway as a zero-cost control; read
+  /tmp/kped25.log around the 6min mark for hit=true as the
+  discriminator. If probe25 boots clean, ACTQ interaction is the
+  regression despite the timeline — quantum suspension inside the
+  viewmodel continuation would exactly produce completed-looking
+  dispatches with lost data effects.
+- #947 audit: capacity gate semantics look correct for the standard
+  ctor shapes (args[1] capacity, i32::MAX default harmless) — not
+  the suspect. Remaining unread: #948 queue-ctor/interrupt fidelity
+  diff — read after probe25 verdict.
