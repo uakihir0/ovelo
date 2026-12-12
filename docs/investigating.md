@@ -30778,3 +30778,5 @@ cont.5771 — wave369 batch (2026-12-12): contactevents onboarding renders (cake
 cont.5772 — wave369 batch 2 (2026-12-12): mensaguthaben correctly degrades with "NFC is off" (hardware-dependent); cpuspy renders structure but no /sys cpu data (host-integration gap). Both marginal.
 
 cont.5773 — noirgym visual fidelity top-tier but input blocked (2026-12-12): near-perfect compose rendering (stat cards, muscle-group chips with correct selection states, bottom nav icons) — but tapview finds no text nodes, compose input blocked. Visual-only validation. Screenshot docs/app-screenshots/com.noirgym.app-high-fidelity-compose-172b78b57.png.
+
+cont.5774 — ethiccompass instrument rendering validated (2026-12-12): compass dial with correct degree marks/cardinals, needle at 0° North (correct no-magnetometer degradation), offline status accurate. Custom canvas instrument high fidelity. Sensor-dependent, visual validation. Screenshot docs/app-screenshots/org.jpi59.ethiccompass-compass-instrument-1e1fa2c05.png.
