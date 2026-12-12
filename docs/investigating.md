@@ -30315,3 +30315,6 @@ cont.5684 — quaap.primary DEEP gameplay validation (2026-12-12):
 cont.5685 — wave366 batch 1 (2026-12-12):
 - lifecounter: SKIP dismisses wizard → main 2-player counter screen, but player areas severely measure-collapsed (life totals/controls squished to thin strips — lane). Navigation validated, fidelity poor.
 - rechnen: tapview "Create user" fires → modal bottom sheet begins rising with correct scrim+handle, but sheet content renders as grey placeholder (compose sheet-content depth, lane). Partial.
+
+cont.5686 — wave366 batch 2 (2026-12-12):
+- eatpoopyoucat: welcome screen near-flawless compose rendering (header, logo, buttons with icons, links). tapview Start Game FIRES and transitions, but the game-setup destination renders as green+empty white card — compose destination content depth (lane). The render/input asymmetry pattern at peak visual quality, honestly noted.
