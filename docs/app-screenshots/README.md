@@ -829,3 +829,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.brainstonz` | 2026-12-11 | `8cc2b14c3` | dense 8580 colors (assets/eu.veldsoft.brainstonz-wave289-8cc2b14c3.png) |
 | `wtf.chihuahua.huallet` | 2026-12-11 | `8cc2b14c3` | dense 1718 colors (assets/wtf.chihuahua.huallet-wave289-8cc2b14c3.png) |
 | `com.dtsykunov.pause` | 2026-12-11 | `8cc2b14c3` | dense 1457 colors (assets/com.dtsykunov.pause-wave289-8cc2b14c3.png) |
+| `org.billthefarmer.melodeon` | 2026-12-11 | `130831742` | dense 19094 colors (assets/org.billthefarmer.melodeon-wave290-130831742.png) |
+| `com.geauxweather.app` | 2026-12-11 | `130831742` | dense 1695 colors (assets/com.geauxweather.app-wave290-130831742.png) |
+| `com.raiiware.forcestophelper` | 2026-12-11 | `130831742` | dense 1676 colors (assets/com.raiiware.forcestophelper-wave290-130831742.png) |
