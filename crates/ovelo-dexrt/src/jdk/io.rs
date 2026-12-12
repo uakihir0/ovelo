@@ -11956,13 +11956,52 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     out
 }
 
+/// Structural URI slicing — scheme/authority/path extracted by
+/// position rather than url_parts' whole-string `://` scan, which a
+/// scheme-like text inside the query (`?next=https://x`) confuses.
+/// Returns (scheme_prefix_with_slashes, authority, path).
+fn uri_structure(u: &str) -> (String, String, String, String, String) {
+    let scheme_len = uri_scheme_end(u).map(|i| i + 1).unwrap_or(0);
+    let rest = &u[scheme_len..];
+    let (prefix_end, authority) = if let Some(a) = rest.strip_prefix("//") {
+        let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+        (scheme_len + 2, &a[..aend])
+    } else {
+        (scheme_len, "")
+    };
+    let after = &u[prefix_end + authority.len()..];
+    let pend = after.find(['?', '#']).unwrap_or(after.len());
+    // query/fragment slice off the tail by position — the fragment
+    // always wins over the query when both markers appear.
+    let tail = &after[pend..];
+    let (query, frag) = if let Some(qs) = tail.strip_prefix('?') {
+        match qs.find('#') {
+            Some(fi) => (qs[..fi].to_string(), qs[fi + 1..].to_string()),
+            None => (qs.to_string(), String::new()),
+        }
+    } else if let Some(fs) = tail.strip_prefix('#') {
+        (String::new(), fs.to_string())
+    } else {
+        (String::new(), String::new())
+    };
+    (
+        u[..prefix_end].to_string(),
+        authority.to_string(),
+        after[..pend].to_string(),
+        query,
+        frag,
+    )
+}
+
 /// `URI.relativize(target)` — java only strips when scheme+authority
 /// match and the base path is a strict prefix of the target path; no
 /// `..` synthesis. Otherwise the target returns unchanged.
 pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
-    let (bs, bh, bp, bpath, _, _) = url_parts(base);
-    let (ts, th, tp, tpath, tquery, tfrag) = url_parts(target);
-    let same_authority = bs == ts && bh == th && bp == tp;
+    let (bpre, bauth, bpath, _, _) = uri_structure(base);
+    let (tpre, tawt, tpath, tquery, tfrag) = uri_structure(target);
+    // scheme+authority equality — the structural slice makes port and
+    // host one unit, which is exactly java's authority comparison.
+    let same_authority = bpre == tpre && bauth == tawt;
     // Oracle: the prefix must land on a segment boundary — `/a/b` does
     // NOT relativize `/a/bc` (java returns the absolute target), but
     // `/a/b` against itself strips to empty and `/a/b/` strips `/a/b/c`.
