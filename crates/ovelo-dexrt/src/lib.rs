@@ -295,7 +295,7 @@ type MethodSigRc = std::rc::Rc<(String, String, String)>;
 /// `(field_name, type_desc)` → `(owner_desc, canon key)` for every
 /// field across loaded dexes (owners differ under R8; the name+type is
 /// what identifies the logical field).
-pub(crate) type FieldsByName = HashMap<(String, String), Vec<(String, GIdx)>>;
+pub(crate) type FieldsByName = HashMap<(String, String), std::rc::Rc<Vec<(String, GIdx)>>>;
 /// `class_idx`/`type_idx` sentinel for descriptors absent from every dex.
 pub(crate) const GX_NONE: GIdx = u64::MAX;
 pub(crate) fn gx(di: usize, i: u32) -> GIdx {
@@ -2393,7 +2393,7 @@ impl Vm {
             .map(|(_, _, t)| t.clone())
     }
 
-    pub(crate) fn field_keys_named(&self, name: &str, ty: &str) -> Vec<(String, GIdx)> {
+    pub(crate) fn field_keys_named(&self, name: &str, ty: &str) -> std::rc::Rc<Vec<(String, GIdx)>> {
         let key = (name.to_string(), ty.to_string());
         if let Some(hit) = self
             .fields_named_cache
@@ -2430,11 +2430,17 @@ impl Vm {
         }
         out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         out.dedup();
+        let rc = std::rc::Rc::new(out);
         self.fields_named_cache
             .borrow_mut()
             .get_or_insert_with(HashMap::new)
-            .insert(key, out.clone());
-        out
+            .insert(key, rc.clone());
+        // The cache hit path above returns the shared Rc; the miss
+        // path inserts the same allocation and hands back the other
+        // reference — hits are refcount bumps, not the Vec<String>
+        // deep copies that topped measure-heavy allocation profiles
+        // (cont.1721).
+        rc
     }
 
     /// Descriptor for a global `type_idx`.

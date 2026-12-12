@@ -22948,3 +22948,12 @@ Reframe: after "Continue without sync" completes setup, lifecycle-launched corou
 Also measured in passing:
 - cdl_access in this fresh run was already 0 (ACCESS_OWNER) before patching — the -1 in cont.955's older copy was transient or stale; the access-value theory is dead.
 - The editor opening does NOT persist a row (`tasks` count 0 even reading with the wal present) — consistent with the separate save/persistence leaf documented in cont.950: `createWithValues` should insert before navigating, so the insert chain itself is suspect even when navigation works. This is now the sharpest open inconsistency: editor opens ⟹ addTask returned ⟹ insert must have run — yet no row. Either the insert silently no-ops in the db layer, or it goes to a different database file/handle than the one being read.
+
+## cont.957 — CORRECTION: no insert is EXPECTED on editor open; the FAB chain was never broken in second-boot state
+
+Re-reading `TaskCreator.kt` carefully: the FAB path is `createWithValues(filter, "")` → `create(...)` which only builds the Task **in memory** — no dao insert at all. The insert chain I previously attributed to it (`configure` → `taskDao.createNew` → tag/caldav inserts) belongs to `basicQuickAddTask`, a different caller — my earlier sed matched its first `createWithValues` occurrence and I read the wrong function body. The task is actually inserted when the editor SAVES (taskSaver.save downstream of the edit screen). Consequences:
+
+- Zero INSERT INTO tasks on editor open is correct real-device behavior, not a defect — the cont.956 "insert chain suspect" note is retracted.
+- The editor opening with an in-memory task in seeded/second-boot state means the ENTIRE FAB chain — click, lifecycleScope.launch, coroutine body, createWithValues, navigation — is healthy there.
+- The leaf structure simplifies to exactly two divergences: (1) FIRST-BOOT leaf: after the setup flow completes in the same boot, the coroutine never executes — the genuine fresh-state defect; (2) SAVE leaf: confirming/closing the editor never persists the task.
+- Bonus evidence from the capture: the editor's list chip correctly shows "Default list" — the caldav db read path feeding the editor is healthy.
