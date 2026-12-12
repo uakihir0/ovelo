@@ -31128,3 +31128,5 @@ cont.5791 — wave371/372 batch (2026-12-12):
 - chmupocasi VALIDATED live data: full Czech weather forecast with correct diacritics, correct temporal frame (sobota=Saturday forecast on Friday), real network chain. Caveats honestly recorded: duplicated "Předpověď na noc" section (list duplication defect), hyperlink-over-text overlap.
 - tvremote: correct TV-aspect landscape window honored, faithful dark UI (warning banner, server status card "Stopped") — correct degradation for TV-server app.
 - disk crisis mitigated: purged fdref/fdidx/compares + stale caches, 116Mi→1.2Gi free.
+
+cont.5792 — wave372 batch 2 (2026-12-12): blackbox PIN keypad renders (ghost duplication defect) but digit taps ineffective (compose custom input class); dozenalclock computes dozenal time live (10;5760) but layout collapsed; uclock Tap me ineffective. Negatives honestly recorded.
