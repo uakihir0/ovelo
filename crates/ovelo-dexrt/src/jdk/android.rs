@@ -8662,7 +8662,21 @@ pub(crate) fn call(
             // desktop host, so null is the contract-correct answer for every
             // name; setenv is absorbed — the process environment is not a
             // guest-observable surface here.
-            "getenv" => Some(Some(V::Ref(0))),
+            "getenv" => {
+                let key = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let value = match key.as_str() {
+                    "EXTERNAL_STORAGE" => Some("/sdcard"),
+                    "ANDROID_DATA" => Some("/data"),
+                    "ANDROID_ROOT" => Some("/system"),
+                    "ANDROID_STORAGE" => Some("/storage"),
+                    "PATH" => Some("/system/bin"),
+                    _ => None,
+                };
+                match value {
+                    Some(v) => Some(Some(jstr(vm, v))),
+                    None => Some(Some(V::Ref(0))),
+                }
+            }
             "setenv" => Some(None),
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
