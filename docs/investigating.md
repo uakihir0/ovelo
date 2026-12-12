@@ -32140,3 +32140,8 @@ org.secuso.privacyfriendlyboardgameclock: VERIFIED DEEP CHAIN — onboarding SKI
 ## cont.5823 — wave375 harvest: stoptheballs landscape game rendering live
 
 com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress map (water/terrain/buildings), rotating aim indicator, live HUD (pause, gem count, ball count x57, rotate/settings), correct landscape window aspect. The game loop is visibly running. Landscape-orientation apps render correctly when they do — contrast with openfool's blank landscape (wave373) for the failure family.
+
+## cont.5824 — wave375 harvest: Open Beauty Facts FULL CHAIN verified + privacyfriendlydame in-game
+
+- openfoodfacts.github.scrachx.openbeauty: VERIFIED FULL CHAIN — pink onboarding (barcode icon, tagline) → tapview SKIP → analytics consent page → tapview DECLINE → MAIN SCREEN: colorful cosmetics-barcode vector logo, search bar, complete bottom navigation (Scan/Compare/Home/History/Your lists) with correct icons. Major OpenFoodFacts-family app boots end-to-end with high fidelity.
+- org.secuso.privacyfriendlydame: verified chain into gameplay state — "Black player's turn" state label live, checker pieces render. Honest defect: board grid severely measure-collapsed (single row of pieces, grid squashed) — game state machine alive, visual fidelity poor (lane-adjacent measure family).
