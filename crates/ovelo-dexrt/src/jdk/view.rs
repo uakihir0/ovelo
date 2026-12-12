@@ -12599,6 +12599,19 @@ pub(crate) fn call(
                     pseudo_set(vm, dh, P_DRAWABLE_CALLBACK, V::Ref(this));
                 }
             }
+            // Window receivers: the window background is what paints the
+            // dialog/panel surface in Android — the DecorView draws it
+            // behind the content. The window host object never joins the
+            // composited tree, so mirroring the drawable onto the decor is
+            // what lets the bg-sync machinery paint the surface at all
+            // (fossify dialog panels: white window base showing through
+            // instead of the material-you colorSurface fill, cont.5585).
+            if class_of(vm, V::Ref(this)) == WINDOW {
+                if let Some(decor) = decor_of(vm, this) {
+                    pseudo_set(vm, decor, P_BACKGROUND_DRAWABLE, bg);
+                    bump_invalid_seq(vm, decor);
+                }
+            }
             bump_invalid_seq(vm, this);
             Some(None)
         }
@@ -35993,6 +36006,38 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
                 break;
             }
             _ => break,
+        }
+    }
+    // DrawableWrapper family (InsetDrawable, ScaleDrawable, material
+    // `DrawableWrapperCompat`): the visible fill lives in the WRAPPED
+    // drawable — the wrapper itself has no fill getter, so the loop above
+    // misses and the panel/background never paints (fossify material
+    // dialog: the window surface is an InsetDrawable around the
+    // colorSurface-filled shape, cont.5585). Host-modeled wrappers carry
+    // the inner drawable in a pseudo slot; dex wrappers answer it from
+    // `getDrawable()`. Shares the depth cap with the layer descent.
+    if pseudo_get(vm, dh, P_DRAW_COLOR).is_none() {
+        let inner = match pseudo_get(vm, dh, P_WRAPPED_DRAWABLE) {
+            Some(V::Ref(h)) if h != 0 && h != dh => Some(h),
+            _ => {
+                if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, "getDrawable", &[]) {
+                    match vm.invoke_pub(midx, vec![V::Ref(dh)], crate::InvokeKind::Virtual) {
+                        Ok(Some(V::Ref(h))) if h != 0 && h != dh => Some(h),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(inner) = inner {
+            mine_dex_fill_color(vm, inner);
+            if let Some(c) = pseudo_get(vm, inner, P_DRAW_COLOR) {
+                pseudo_set(vm, dh, P_DRAW_COLOR, c);
+                if fm {
+                    eprintln!("[fillmine] h{dh} via-wrapper h{inner} -> {c:?}");
+                }
+            }
         }
     }
 }

@@ -7477,6 +7477,20 @@ pub(crate) fn call(
             "addService" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/content/pm/LauncherApps$ShortcutQuery;" {
+        // Fluent builder per AOSP: every setter mutates the receiver and
+        // returns THIS object. The generic stub fabricated a fresh shell
+        // instead, so `new ShortcutQuery().setPackage(x).setQueryFlags(y)`
+        // dropped every constraint and the final query object was
+        // stateless — a 2587-hit-per-wave storm from launcher retry loops.
+        if matches!(
+            name,
+            "setPackage" | "setComponent" | "setQueryFlags" | "setChangedSince" | "setActivity"
+        ) {
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        } else {
+            None
+        }
     } else if class == "Landroid/content/pm/LauncherApps;" {
         if name == "isPackageEnabled" || name == "isActivityEnabled" {
             // every installed package is enabled in the runtime's store.

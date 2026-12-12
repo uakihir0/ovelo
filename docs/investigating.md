@@ -29299,6 +29299,10 @@ cont.5626 — flagship regression check + tip calculator (2026-12-12):
 cont.5627 — object@N identity-leak investigation (2026-12-12):
 - noisecancel shows object@1277 in its Configured Headphones row — the identity-leak class. Root-caused: adapter-row stringification (view.rs) calls virtual toString on the item; for dex instances with NO override the chain-walk misses host Object entirely and silent-nulls into the bare fallback.
 - FIXED the plain-Object-subclass case: call_virtual now answers the AOSP-contract ClassName@hexhash identity directly. Honest residual: noisecancel's row is UNCHANGED because its item is not a plain Object subclass (framework/dex-chain parent) — and per AOSP the correct rendering for such an object is still an identity string, i.e. the visible row is near-faithful debris of the no-headphones-configured state. The fix is semantic correctness, not cosmetics, for this app; it does fix other plain-object stringifications catalog-wide.
+
+cont.5628 — ShortcutQuery fluent builder implemented (2026-12-12):
+- LauncherApps$ShortcutQuery setters now return the mutated receiver per AOSP builder semantics — previously every chained constraint dropped into a fabricated shell (2587-hit-per-wave stub storm). Honest scope: chain integrity fixed; constraint state is still not recorded (getShortcuts answers null regardless) so this is correctness-of-flow, not shortcut content.
+- tictactoe zero triaged: libGDX game, SEGV at pc=0x0 jumping into missing native code — native-ELF excluded lane, benign.
 ## cont.5584 — filter-dialog white-surface lane: forensics at the write/paint fork
 
 Post-#917 state: checkbox label writes land + paint ops emit, but text is
@@ -29389,3 +29393,40 @@ investigation tools from prior thread — decide keep/drop at commit).
   before checking relevance) — a memoization candidate for the
   throughput project, not worth it as an isolated constant factor.
 - Suite green; all pushed through compat.md currency update.
+
+cont.5629 — wave358 batch 2 + poetassistant re-verification (2026-12-12):
+- Poet Assistant SearchView input blockage CONFIRMED as genuine (not coordinate noise): the embedded search field is visible/expanded yet typed text does not land — action-view focus class stands as a distinct lane-adjacent blocker. Also noted: the empty-state hint "Tap on [icon] to look up a word" is missing its inline ImageSpan icon — image-in-text rendering gap, single-instance observation.
+- G2L: permission dialog renders but layout degraded (full-width stretch, text clipped at right edge — dialog layout fidelity, lane).
+- touchdroid/raumballer: splash/loading states render; network/file dependent depth unverified.
+
+cont.5630 — wave359 interaction harvest (2026-12-12):
+- trackworktime VALIDATED workflow: tapview NOT NOW dismisses the storage-permission rationale overlay (embedded overlay input confirmed again), then tapview START TRACKING fires and the button retitles to "START NEW PERIOD" — tracking state machine live. Honest caveat: legacy-layout measure collapse is severe (cramped overlapping rows, unlabeled checkboxes) — visual fidelity poor despite functional chain (lane: measure collapse).
+- freemaps.datum: stunning satellite basemap (Leaflet WebView) renders at 24443 colors with correct attribution text; the "Got it" overlay button is unreachable — WebView-content input forwarding (excluded lane).
+- subster: beautiful dark compose UI renders pixel-clean but "Connect your server" compose clickable blocked (lane).
+- Census stub mine post-ShortcutQuery: top remaining hits are RenderNode setters (6/wave, single-app) and ThreadGroup.enumerate (single-app) — no catalog-wide non-lane leverage left at the stub level; framework surface effectively clean.
+
+cont.5631 — wave359 batch 3 (2026-12-12):
+- wattz VALIDATED: live battery stats chain — plausible real values (-20W charging, 100%, ac, 5.0V, 30°C) plus a live toast; host battery integration works end-to-end.
+- scid chess: board renders but pieces are raw letters (P/R/Q/S...) — the app uses Typeface.createFromAsset with bundled ChessCases.ttf; the custom-font pipeline gap (cont.1369, gfx-lane-adjacent) confirmed as the cause, not pursued per lane boundary.
+- concertdiary: main screen renders with bottom nav + FAB (icon missing); coordinate-tap evidence ambiguous, no workflow validated.
+## cont.5586 — dialog window-bg chain: incremental fixes + remaining gap
+
+Shipped incrementally correct pieces (this branch):
+1. window→decor bg propagation: setBackground on a Window object mirrors
+   the drawable onto the decor — required because the window host object
+   never joins the composited tree
+2. mine_dex_fill_color: DrawableWrapper descent — pseudo P_WRAPPED_DRAWABLE
+   first, dex getDrawable() invoke fallback — depth-capped with the layer
+   descent
+3. XML `<inset>`/wrapper inflation records the android:drawable child
+   reference as P_WRAPPED_DRAWABLE
+
+REMAINING GAP (why the fossify dialog is STILL white post-patch):
+the dialog surface InsetDrawable objects are HOST objects whose
+P_WRAPPED_DRAWABLE is never populated — via-wrapper fires zero times.
+The material dialog bg chain does not flow through the constructor arm
+nor the XML-inset branch as written. Next: trace the exact creation
+site of the window-bg InsetDrawable (fillmine-try shows them as host
+objects — find which host() call site mints them: material lib dex path
+vs framework inflation) — likely the MaterialShapeDrawable/edge-treatment
+lane in material components, which builds the inset programmatically.

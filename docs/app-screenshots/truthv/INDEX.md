@@ -350,3 +350,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.kaffeemitkoffein.tinyweatherforecastgermany wave356: diff=0.272 ref_cov=0.132 cap_cov=0.397
 - com.anysoftkeyboard.theme.israel64 wave357: diff=0.236 ref_cov=0.351 cap_cov=0.721
 - org.mhatta.rakkyo wave358: diff=0.627 ref_cov=0.149 cap_cov=0.477
+- com.santiagorodriguez.countaway wave359: diff=0.323 ref_cov=0.158 cap_cov=0.356
+- ua.com.radiokot.lnaddr2invoice wave359: diff=0.321 ref_cov=0.497 cap_cov=0.577
