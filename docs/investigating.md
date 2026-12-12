@@ -31085,3 +31085,35 @@ id list; decoded the full backgroundTint→macro→colorSurfaceContainerHigh
 cont.5788 — wave371 batch (2026-12-12):
 - chogan: near-perfect compose welcome (13 languages correct scripts فاریس/中文/العربية/हिन्दी, pill selection state, vector mascot) but tapview Next None — custom-drawn compose input blocked class.
 - K-9 Mail: reaches "Upgrading databases…" then stalls; SQLDBG shows preferences_storage create+insert+delete traffic working then silence after 7 statements — migration continuation stuck (threading/lock depth, lane-adjacent). Evidence recorded.
+
+## cont.1830 — menu_store keying is per-instance: misrouting eliminated (2026-12-12)
+
+- menu_store_of/menu_store audit: the backing store is keyed by
+  P_MENU_STORE pseudo ON THE MENU INSTANCE ITSELF — each dex
+  MenuBuilder gets its own store, no cross-activity sharing. The
+  cont.1829 misrouting theory is ELIMINATED. The two-resource
+  alternation in one menu must then be legitimate-ish (activity menu
+  + appcompat internal re-inflation paths) or dex-side logic error
+  in keepass/appcompat triggered by state misreports.
+- REMAINING core mystery (sharpened): backing coherent, store
+  per-instance, exceptions absent — yet onCreateOptionsMenu re-fires
+  6220x. The ONLY remaining driver family: dex-visible STATE
+  MISREPORTS making appcompat believe the menu is perpetually
+  unprepared — candidates in priority order: (i) menu size()/item
+  readback THROUGH THE DEX MENU OBJECT ITSELF (MenuBuilder.size is
+  pure dex reading mItems — if mItems host list is fine, size is
+  fine — but MenuBuilder.getItem/visible-items iteration lanes may
+  misreport through presenter-facing interfaces); (ii) the
+  onPrepareOptionsMenu RETURN VALUE chain — if it returns false in
+  dex due to misreported item visibility, appcompat treats menu as
+  not-ready and re-populates on every frame-ish pulse; (iii)
+  TapTargetView education overlay's view-tree attachment never
+  completing (cont.1818 lane b) keeping the education chain alive
+  and invalidating.
+- NEXT EXACT STEP: METHDBG probe 'onPrepareOptionsMenu' capturing
+  whether it even fires and its frequency vs onCreate — in AOSP
+  prepare fires per invalidate while create fires once; if CREATE
+  outpaces prepare massively, the created-flag reset lane is the
+  bug — then disassemble appcompat's create-flag logic to find the
+  exact misreporting read.
+- Suite green 789+37; pushed through cont.1829.
