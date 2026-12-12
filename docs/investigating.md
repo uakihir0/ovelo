@@ -30369,3 +30369,7 @@ cont.5687 — pwg password generation VALIDATED (2026-12-12):
 cont.5688 — wave366 batch 3 (2026-12-12):
 - poleidoscope: welcome overlay dismissed via tapview OK; camera-dependent content structurally blank on VM.
 - screentime: custom 24-hour circular dial canvas renders correctly (hour positions, Day Reset marker, slider) — usage data structurally zero.
+
+cont.5689 — wave366 batch 4 (2026-12-12):
+- nitterizeme: high-fidelity dark settings list — redirect rows with toggles + expandable instance rows showing real default instances. Complex nested list rendering nearly flawless.
+- mentalmath: setup renders but mode-select circles are blank (custom-view content missing); Start stays inert without selection — validation blocked by rendering gap.
