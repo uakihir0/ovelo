@@ -33653,3 +33653,22 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.tortel.syslog: full settings form — checkboxes correct checked states, TAKE LOG button, text fields.
 - com.trianguloy.numericriddlegenerator: digit-input UI visible but readme dialog inline-overlaps content — dialog-inline-render family again.
 - com.tughi.aggregator: dark theme with blue bottom bar, content empty.
+
+## cont.1884 — editor screen has NO TextInputEditText at all (2026-12-13)
+
+- probe34 editor-phase evidence: zero TextInputEditText anywhere
+  after EntryFragment onViewCreated — KeePassDX's editor password
+  field is NOT that class (the database screen's was). The
+  key-scan fallback finding nothing is consistent: is_edit_text's
+  ancestry check doesn't cover whatever custom class the editor
+  uses, OR the field isn't in scan roots. probe34 still running
+  (pid in ps) — its end-of-probe tree dump will name the class;
+  read the treedbg section once it lands, then extend is_edit_text
+  or the scan-root coverage accordingly with a failing-first test.
+- wip note: the toFormattedColorInt typed-catch test is written but
+  the harness dex build rejects it with dex.code.reg_idx despite
+  statically-correct register usage — parked behind #[ignore] with
+  the investigation note; suspect the testdex builder's encoding of
+  multi-unit instructions before try blocks or the padding path.
+  The div-by-zero catchall test passes, so the harness handles
+  simple cases; isolate by mutating the div test one unit at a time.
