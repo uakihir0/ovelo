@@ -814,3 +814,6 @@ bisected instead of rediscovered.
 | `com.destructo.botox` | 2026-12-11 | `cd62c9e81` | dense 2101 colors (assets/com.destructo.botox-wave284-cd62c9e81.png) |
 | `com.ghstudios.android.mhgendatabase` | 2026-12-11 | `cd62c9e81` | dense 1737 colors (assets/com.ghstudios.android.mhgendatabase-wave284-cd62c9e81.png) |
 | `io.github.kennethchoinfosec.haven` | 2026-12-11 | `cd62c9e81` | dense 1515 colors (assets/io.github.kennethchoinfosec.haven-wave284-cd62c9e81.png) |
+| `org.freemaps.datum` | 2026-12-11 | `4ce2643c6` | dense 24439 colors (assets/org.freemaps.datum-wave285-4ce2643c6.png) |
+| `com.fm619.paperphoneplus` | 2026-12-11 | `4ce2643c6` | dense 8607 colors (assets/com.fm619.paperphoneplus-wave285-4ce2643c6.png) |
+| `io.github.nyxar77.pulse` | 2026-12-11 | `4ce2643c6` | dense 1499 colors (assets/io.github.nyxar77.pulse-wave285-4ce2643c6.png) |
