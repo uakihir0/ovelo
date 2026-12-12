@@ -29466,3 +29466,6 @@ cont.5639 — mastodon zero-stub milestone (2026-12-12):
 - Official Mastodon now has ZERO stub hits across a full onboarding probe (was 2 getBestDateTimePattern before the ICU fix) — the non-lane framework surface for this major Retrofit/compose app is completely clean.
 - Visual: full mascot illustration renders (three elephants, landscape, clouds) with correct button layout; minor white-on-white washout on the wordmark. Buttons remain compose-clickable blocked (lane).
 - canidrive: setup form renders with radio selection states but heavy measure collapse overlap (lane).
+
+cont.5640 — quaap.primary fully validated (2026-12-12):
+- Complete chain: tapview DON'T RECORD dismisses the CSV-consent dialog → main screen with subject selection (Math +-25 pre-selected) → tapview GO! navigates to the LEVEL SELECTION screen listing 13 levels with difficulty descriptions. Kids educational app working end-to-end.
