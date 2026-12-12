@@ -25024,3 +25024,14 @@ confirmed and the fix is the materialization coverage.
   same invalidation lane as direct setText — cross-app for every dex
   view overriding setText/onMeasure.
 
+
+cont.1493 — amaze filemanager null-activity chain (parked, deep):
+onCreate dies on invoke-null NPE in androidx.legacy
+ActionBarDrawerToggle.getThemeUpIndicator — mActivity reads null at
+obtainStyledAttributes. Strictness is AOSP-correct (real Android NPEs
+on a null receiver there too); the upstream question is why the
+legacy toggle's activity field is null after construction — dex field
+ordering or constructor chaining, unresolved (dxdis output too noisy
+for the obfuscated build). No regression evidence: wave286-289 all
+ran with the strictness, catalog-wide zero regressions; amaze absent
+from the historical best-rendered baseline.

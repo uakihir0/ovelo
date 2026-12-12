@@ -7687,6 +7687,11 @@ pub(crate) fn call(
                     let perm = host(vm, "Landroid/content/UriPermission;", HostState::Empty);
                     if let (V::Ref(ph), V::Ref(uh)) = (perm, uri) {
                         pseudo_set(vm, ph, P_DATA, V::Ref(uh));
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0);
+                        pseudo_set(vm, ph, P_COMPONENT, V::I64(now_ms));
                         items.push(V::Ref(ph));
                     }
                 }
@@ -9858,6 +9863,19 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
+            }
+            // Grant wall-clock recorded in P_COMPONENT at mint time.
+            // Apps polling this on a stub answer re-query in a tight
+            // loop (hundreds of hits per boot — musictagger).
+            "getPersistedTime" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(match pseudo_get(vm, this, P_COMPONENT) {
+                    Some(v) => v,
+                    _ => V::I64(0),
+                }))
             }
             "isReadPermission" | "isWritePermission" => Some(Some(V::I32(1))),
             _ => None,

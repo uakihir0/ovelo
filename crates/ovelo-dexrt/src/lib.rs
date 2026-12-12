@@ -5110,6 +5110,15 @@ impl Vm {
                 }
             }
         }
+        // Frame-callback firing is deferred until after the runnable loop
+        // below: Android runs looper messages before the vsync callbacks,
+        // and the AndroidUiDispatcher dispatchCallback (both a Runnable and
+        // a FrameCallback) depends on that order — when doFrame fires first,
+        // the trailing runnable copy observes an empty trampoline and calls
+        // removeFrameCallback, silently deleting the re-registered next-frame
+        // callback and killing the animation chain (cont.945).
+        let frame_nanos = V::I64(jdk::now_nanos());
+        let mut due_frame_cbs: Vec<(u32, u64)> = Vec::new();
         if !workers_only {
             // Host-side async deliveries before guest work: finished coil
             // image fetches become drawables, and services that stopped
@@ -5208,8 +5217,7 @@ impl Vm {
             // per frame tick, so a due callback fires on the next pass; one
             // that reposts itself lands in `frame_callbacks` again (the
             // Recomposer's loop works exactly that way).
-            let frame_nanos = V::I64(jdk::now_nanos());
-            let due_cbs: Vec<_> = self
+            due_frame_cbs = self
                 .frame_callbacks
                 .extract_if(.., |(_, t)| *t <= now)
                 .collect();
@@ -5224,53 +5232,17 @@ impl Vm {
             // death every posted callback is already consumed) and the
             // continuous pulses starve real work in other apps. See
             // compat.md cont.90-91 for the full evidence chain.
-            if due_cbs.is_empty()
+            if due_frame_cbs.is_empty()
                 && std::env::var_os("OVELO_REARM").is_some()
             {
                 self.rearm_dead_frame_chain(now);
             }
-            if dbg && !due_cbs.is_empty() {
+            if dbg && !due_frame_cbs.is_empty() {
                 eprintln!(
                     "[drain] framecb due={} pending={}",
-                    due_cbs.len(),
+                    due_frame_cbs.len(),
                     self.frame_callbacks.len()
                 );
-            }
-            for (cb, _) in due_cbs {
-                self.fired_frame_cbs.insert(cb);
-                let before_steps = self.total_steps;
-                // Choreographer callbacks are UI-thread work in Android —
-                // `Looper.myLooper()` and every ThreadLocal (compose's
-                // snapshot state is thread-local!) must resolve against the
-                // main thread while they run. Drains can nest inside worker
-                // dispatch, so without pinning the attribution here frame
-                // processing occasionally executes as a worker thread and
-                // snapshot writes land in the wrong thread-local table.
-                let prev_thread = self.cur_thread;
-                let prev_runnable = self.cur_runnable;
-                self.cur_thread = self.main_thread_h;
-                self.cur_runnable = cb;
-                let cbcls = if dbg {
-                    self.heap
-                        .class_of(cb)
-                        .and_then(|ci| self.type_desc_of(ci).ok())
-                        .unwrap_or_default()
-                } else {
-                    String::new()
-                };
-                let t0 = std::time::Instant::now();
-                let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
-                let wallms = t0.elapsed().as_millis();
-                self.cur_thread = prev_thread;
-                self.cur_runnable = prev_runnable;
-                if dbg {
-                    eprintln!(
-                        "[drain] doFrame h{cb} {cbcls} steps={} wallms={} out={:?}",
-                        self.total_steps - before_steps,
-                        wallms,
-                        out
-                    );
-                }
             }
         }
         let mut ran = 0usize;
@@ -5551,6 +5523,45 @@ impl Vm {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if !workers_only && !due_frame_cbs.is_empty() {
+            for (cb, _) in due_frame_cbs {
+                self.fired_frame_cbs.insert(cb);
+                let before_steps = self.total_steps;
+                // Choreographer callbacks are UI-thread work in Android —
+                // `Looper.myLooper()` and every ThreadLocal (compose's
+                // snapshot state is thread-local!) must resolve against the
+                // main thread while they run. Drains can nest inside worker
+                // dispatch, so without pinning the attribution here frame
+                // processing occasionally executes as a worker thread and
+                // snapshot writes land in the wrong thread-local table.
+                let prev_thread = self.cur_thread;
+                let prev_runnable = self.cur_runnable;
+                self.cur_thread = self.main_thread_h;
+                self.cur_runnable = cb;
+                let cbcls = if dbg {
+                    self.heap
+                        .class_of(cb)
+                        .and_then(|ci| self.type_desc_of(ci).ok())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let t0 = std::time::Instant::now();
+                let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+                let wallms = t0.elapsed().as_millis();
+                self.cur_thread = prev_thread;
+                self.cur_runnable = prev_runnable;
+                if dbg {
+                    eprintln!(
+                        "[drain] doFrame h{cb} {cbcls} steps={} wallms={} out={:?}",
+                        self.total_steps - before_steps,
+                        wallms,
+                        out
+                    );
                 }
             }
         }
