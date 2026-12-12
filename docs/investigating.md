@@ -29236,3 +29236,9 @@ cont.5620 — bikalo random-generation verified (2026-12-12):
 
 cont.5621 — calllimiter onboarding chain (2026-12-12):
 - Call Limiter: tapview chain advanced onboarding multiple pages (welcome -> terms acknowledgment -> App Permissions page) — wizard navigation chain proven. Honest fidelity note: permission-row labels overlap their descriptions (two-line overlap defect). App is telephony-dependent beyond onboarding.
+
+cont.5622 — wave357 zero-triage (2026-12-12):
+- aard2: process alive (lookup adapter logging) but window never materializes — zero colors because literally no window (windowing depth, lane).
+- parkendd: reaches onPostResume but blank — data-fetch or render depth, untriaged further.
+- neatlauncher: home/launcher app class — cannot function as a normal windowed app, benign.
+- wave357 otherwise healthy: VLC/localcrop/bikalo/calllimiter/recknoningskills/keepnc all render.
