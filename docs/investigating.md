@@ -28035,3 +28035,31 @@ support-v4 app, old pattern rare in the modern catalog).
   setContentView — a METHDBG='setContentView|add|commit' filtered probe
   on kpedit2.txt discriminates in one run. THEN fix + failing-first
   test. Suite 708+37 green, pushed through cont.1775.
+
+## cont.1777 — narrowing: NO EntryFragment transaction ever executes (2026-12-12)
+
+- FRAGDBG ledger after EntryActivity starts: fragment machinery ALIVE
+  in the second activity — FragmentController.attachHost,
+  FragmentManager.attachController, beginTransaction/add/commit/
+  executePendingTransactions all fire — but the ONLY tx op is
+  `ReportFragment` (androidx lifecycle reporter, container 0x0). NO
+  EntryFragment add transaction ever executes in 400+ log lines.
+  setContentView fired 8 times total in the run.
+- So the defect is upstream of fragment lifecycle driving: the app's
+  own entry-fragment addition never happens. Two candidates: (a)
+  KeePassDX adds the entry fragment through layout-xml `<fragment>` /
+  FragmentContainerView inflation (lane exists at view.rs 14099-14231)
+  and that inflation silently no-ops in the second activity, or (b) the
+  dex path that would add it (possibly coroutine/nav-graph mediated)
+  dies silently — note the repeating DatabaseTaskProvider
+  onServiceConnected + coroutines Job$Key equals spam in viewdbg,
+  suggesting live coroutine machinery looping.
+- NEXT EXACT STEP: offline-decode EntryActivity's layout — find which
+  layout EntryActivity inflates (probe: METHDBG filtered
+  'setContentView|inflate' on kpedit2.txt gives the res id) and check
+  whether it carries a `<fragment>`/FragmentContainerView with
+  android:name. If yes — the xml-fragment-inflation lane is the defect
+  (test: inflate that layout in a fixture, assert the fragment view
+  exists). If no — the coroutine/nav lane is the suspect.
+- ALSO banked anomaly: repeating "Database file saved" loop deserves
+  its own hunt. Suite 708+37 green; pushed through cont.1776.
