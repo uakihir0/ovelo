@@ -793,3 +793,18 @@ bisected instead of rediscovered.
 | `io.oversec.one` | 2026-12-11 | `263e14ee6` | dense 935 colors (assets/io.oversec.one-wave278-263e14ee6.png) |
 | `org.olgsoft.apipepanic` | 2026-12-11 | `263e14ee6` | REGRESSION SUSPECT: best 1020 -> 204 (assets/org.olgsoft.apipepanic-wave278-263e14ee6-regressed.png) |
 | `org.secuso.privacyfriendlypausinghealthily` | 2026-12-11 | `263e14ee6` | REGRESSION SUSPECT: best 737 -> 268 (assets/org.secuso.privacyfriendlypausinghealthily-wave278-263e14ee6-regressed.png) |
+| `com.sbv.linkdroid` | 2026-12-11 | `9f537c642` | dense 2347 colors (assets/com.sbv.linkdroid-wave279-9f537c642.png) |
+| `org.darknetcrawler.mobile` | 2026-12-11 | `9f537c642` | dense 1677 colors (assets/org.darknetcrawler.mobile-wave279-9f537c642.png) |
+| `de.pritcloud.appstow` | 2026-12-11 | `9f537c642` | dense 1554 colors (assets/de.pritcloud.appstow-wave279-9f537c642.png) |
+| `de.z11.roboyard` | 2026-12-11 | `9f537c642` | REGRESSION SUSPECT: best 1064 -> 228 (assets/de.z11.roboyard-wave279-9f537c642-regressed.png) |
+| `com.julij.arsovreme` | 2026-12-11 | `59d1c94a5` | dense 2562 colors (assets/com.julij.arsovreme-wave280-59d1c94a5.png) |
+| `com.swatian.oceannex.free` | 2026-12-11 | `59d1c94a5` | dense 1643 colors (assets/com.swatian.oceannex.free-wave280-59d1c94a5.png) |
+| `me.zakharenka.sudoku` | 2026-12-11 | `59d1c94a5` | dense 1247 colors (assets/me.zakharenka.sudoku-wave280-59d1c94a5.png) |
+| `io.nandandesai.privacybreacher` | 2026-12-11 | `59d1c94a5` | REGRESSION SUSPECT: best 1455 -> 261 (assets/io.nandandesai.privacybreacher-wave280-59d1c94a5-regressed.png) |
+| `com.github.niccokunzmann.hanumanchalisa` | 2026-12-11 | `5be4a9e09` | dense 179174 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave281-5be4a9e09.png) |
+| `com.oriondev.moneywallet` | 2026-12-11 | `5be4a9e09` | dense 1584 colors (assets/com.oriondev.moneywallet-wave281-5be4a9e09.png) |
+| `codes.swistak.batterymonitor` | 2026-12-11 | `5be4a9e09` | dense 1511 colors (assets/codes.swistak.batterymonitor-wave281-5be4a9e09.png) |
+| `org.billthefarmer.accordion` | 2026-12-11 | `3372c1ed1` | dense 18500 colors (assets/org.billthefarmer.accordion-wave282-3372c1ed1.png) |
+| `eu.quelltext.memory` | 2026-12-11 | `3372c1ed1` | dense 8303 colors (assets/eu.quelltext.memory-wave282-3372c1ed1.png) |
+| `com.blogspot.e_kanivets.moneytracker` | 2026-12-11 | `3372c1ed1` | dense 920 colors (assets/com.blogspot.e_kanivets.moneytracker-wave282-3372c1ed1.png) |
+| `eu.veldsoft.colors.overflow` | 2026-12-11 | `3372c1ed1` | REGRESSION SUSPECT: best 1277 -> 292 (assets/eu.veldsoft.colors.overflow-wave282-3372c1ed1-regressed.png) |
