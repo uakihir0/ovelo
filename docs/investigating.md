@@ -29454,3 +29454,6 @@ cont.5635 — wave360 batch 3: astroclock showcase + dsaassistent validated (202
 cont.5636 — wave360 batch 4 (2026-12-12):
 - forecastie LIVE DATA validated: real London weather fetched and displayed (9.7°C overcast, wind/pressure/humidity/sunrise/UV, "Last update 7:54 AM" current) — but white-on-white text contrast failure (theme-fidelity lane). Data chain end-to-end functional.
 - SicMu Player: seeded tone library enumerated with durations, star ratings, playback controls; media-scan chain live, layout overlapping (measure lane).
+
+cont.5637 — wave360 batch 5: nightdream live clock (2026-12-12):
+- nightdream validated visually: huge blue clock digits with correct current time and date — live-time rendering near-flawless for the clock use case.
