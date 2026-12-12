@@ -26117,3 +26117,18 @@ allocation reduction, not micro-tweaks.
   rounding of x.5 values at density 1.0 vs 0.0 — CHECK the density lane
   first, it is cheap: grep how density is exposed to dex and probe the
   actual value flowing into layout arithmetic.
+
+cont.1492 — fr.dzx.audiosource boot-stall root cause: NOT a deadlock but
+accept() monopolization. A boot-time ServerSocket listener thread parked
+inside accept()'s nested-drain loop, which by design excludes main-loop
+callbacks — the activity lifecycle froze behind the worker's 60s accept
+window at 0.2% cpu (sample: main-thread → drain_runnables_impl →
+run_on_worker → android::call → nanosleep). Fixed by suspend_worker_until
+(yields the coroutine; main loop keeps running; accept still returns null
+after the deadline — identical external semantics). Post-fix audiosource
+reaches dispatch with uncaught zero, shows its "Starting up…" toast, and
+the activity then finishes — consistent with the app's design (a
+foreground-service audio router whose activity exits after starting the
+service); the residual non-rendering is the service having no audio
+hardware, not a lifecycle defect. Any app opening a listener socket
+during boot benefits (termux.api family pattern).

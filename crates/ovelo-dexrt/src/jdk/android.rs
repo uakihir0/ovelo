@@ -4761,11 +4761,22 @@ pub(crate) fn call(
                 // clients connecting.
                 let on_worker = vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h;
                 if on_worker {
-                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-                    while std::time::Instant::now() < deadline {
-                        let ran = vm.drain_nested_runnables(32);
-                        if ran == 0 {
-                            std::thread::sleep(std::time::Duration::from_millis(5));
+                    // Suspend the worker coroutine instead of host-sleeping:
+                    // a nested-drain loop here freezes main-loop callbacks
+                    // for the whole wait (a boot-time listener thread parks
+                    // the activity lifecycle behind its 60s accept —
+                    // audiosource never reached dispatch because of this).
+                    // Suspension yields the coroutine so the main loop
+                    // keeps running; the worker resumes after the deadline
+                    // and accept returns null exactly as before.
+                    let due = crate::jdk::now_ms().saturating_add(60_000) as u64;
+                    if !crate::jdk::suspend_worker_until(vm, due) {
+                        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                        while std::time::Instant::now() < deadline {
+                            let ran = vm.drain_nested_runnables(32);
+                            if ran == 0 {
+                                std::thread::sleep(std::time::Duration::from_millis(5));
+                            }
                         }
                     }
                 }

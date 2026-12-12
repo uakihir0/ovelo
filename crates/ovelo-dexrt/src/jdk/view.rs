@@ -699,6 +699,7 @@ const P_FOREGROUND_DRAWABLE: u32 = u32::MAX - 929;
 const P_ROOT_INSETS: u32 = u32::MAX - 963;
 const P_INPUT_TYPE: u32 = u32::MAX - 964;
 const P_SYSUI_VIS: u32 = u32::MAX - 965;
+const P_LAYOUT_TRANSITION: u32 = u32::MAX - 985;
 const P_LONGCLICKABLE: u32 = u32::MAX - 966;
 const P_PAINT_FLAGS: u32 = u32::MAX - 967;
 const P_TYPEFACE: u32 = u32::MAX - 968;
@@ -10438,7 +10439,36 @@ pub(crate) fn call(
         // calendar interaction census (cont.561) — navigation surface:
         // AOSP defaults: no layout transition unless set, auto autofill
         // importance, parents don't join nested scroll by default.
-        "getLayoutTransition" => Some(Some(V::Ref(0))),
+        // AOSP: a ViewGroup only carries a transition when one was set or
+        // the XML declared animateLayoutChanges=true (the constructor then
+        // installs a default LayoutTransition). Apps that call
+        // getLayoutTransition().enableTransitionType() unguarded rely on
+        // exactly that inflation-time seeding (volumecontrol onCreate).
+        "getLayoutTransition" => {
+            let stored = match pseudo_get(vm, this, P_LAYOUT_TRANSITION) {
+                Some(V::Ref(h)) if h != 0 => Some(h),
+                _ => None,
+            };
+            if let Some(h) = stored {
+                Some(Some(V::Ref(h)))
+            } else {
+                let seeded = matches!(attr_find(vm, this, "animateLayoutChanges"), Some(V::I32(v)) if v != 0);
+                if seeded {
+                    let lt = host(vm, "Landroid/animation/LayoutTransition;", HostState::Empty);
+                    if let V::Ref(h) = lt {
+                        pseudo_set(vm, this, P_LAYOUT_TRANSITION, V::Ref(h));
+                    }
+                    Some(Some(lt))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+        }
+        "setLayoutTransition" => {
+            let lt = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_LAYOUT_TRANSITION, lt);
+            Some(None)
+        }
         "getImportantForAutofill" => Some(Some(V::I32(0))),
         "onStartNestedScroll" => Some(Some(V::I32(0))),
         "getMarginStart" | "getMarginEnd" => {
