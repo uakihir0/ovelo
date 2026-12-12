@@ -5077,12 +5077,27 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/icu/util/Calendar;" {
         // android.icu mirrors java.util.Calendar for the surface apps
-        // actually touch: getInstance + field reads of the current time.
+        // actually touch. Millis-backed like the java.util implementation
+        // in time.rs — setTime/setTimeInMillis MUST move the clock the
+        // field reads resolve against, or every date math the guest does
+        // silently evaluates at the current instant.
         match name {
-            "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
+            "getInstance" => Some(Some(host(vm, class, HostState::Millis(crate::jdk::now_ms())))),
+            "setTime" => {
+                if let Some(&V::Ref(h)) = args.first() {
+                    crate::jdk::time::set_millis(vm, h, crate::jdk::time::millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0))));
+                }
+                Some(None)
+            }
+            "setTimeInMillis" => {
+                if let Some(&V::Ref(h)) = args.first() {
+                    crate::jdk::time::set_millis(vm, h, i64v(args.get(1).copied().unwrap_or(V::I64(0))));
+                }
+                Some(None)
+            }
             "get" => {
                 let field = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-                let now = crate::jdk::now_ms();
+                let now = crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
                 let secs = (now / 1000) as i64;
                 // civil-from-days math (Howard Hinnant's algorithm) in
                 // the GMT timezone the runtime canonicalizes to.
@@ -5111,8 +5126,8 @@ pub(crate) fn call(
                 };
                 Some(Some(V::I32(v)))
             }
-            "getTimeInMillis" => Some(Some(V::I64(crate::jdk::now_ms()))),
-            "getTimeZone" | "setTimeZone" | "setTimeInMillis" | "set" | "clear" => {
+            "getTimeInMillis" => Some(Some(V::I64(crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)))))),
+            "getTimeZone" | "setTimeZone" | "set" | "clear" => {
                 if name == "getTimeZone" {
                     Some(Some(host(vm, "Landroid/icu/util/TimeZone;", HostState::Empty)))
                 } else {

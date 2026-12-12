@@ -333,7 +333,7 @@ pub(crate) fn millis_of(vm: &Vm, v: V) -> i64 {
     }
 }
 
-fn set_millis(vm: &mut Vm, h: u32, ms: i64) {
+pub(crate) fn set_millis(vm: &mut Vm, h: u32, ms: i64) {
     if let Some(Obj::Host {
         state: HostState::Millis(m),
         ..
