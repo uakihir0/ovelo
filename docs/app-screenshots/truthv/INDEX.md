@@ -297,3 +297,7 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.anysoftkeyboard.languagepack.catalan wave318: diff=0.319 ref_cov=0.747 cap_cov=0.713
 - com.damiengo.websiterss wave319: diff=0.339 ref_cov=0.486 cap_cov=0.440
 - io.github.u_20240816.trovepass wave319: diff=0.434 ref_cov=0.291 cap_cov=0.364
+- app.solyto wave320: diff=0.599 ref_cov=0.159 cap_cov=0.306
+- de.varengold.activeTAN wave320: diff=0.430 ref_cov=0.399 cap_cov=0.426
+- org.sw24softwares.starkeverben wave320: diff=0.394 ref_cov=0.526 cap_cov=0.295
+- ch.joshuah.bibleverseapp wave321: diff=0.437 ref_cov=0.250 cap_cov=0.264

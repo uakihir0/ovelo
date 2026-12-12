@@ -6546,18 +6546,16 @@ pub(crate) fn call(
             // Let the dex implementation update its own selection state too.
             None
         }
-        "getSelectedItemPosition"
-            if class.contains("AdapterView")
-                || class.contains("Spinner")
-                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
-        {
-            pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS).map(Some)
+        "getSelectedItemPosition" => {
+            // Ungated: only AdapterView has this method on AOSP, so any
+            // invocation implies an adapter-view receiver regardless of
+            // the ref owner class (wave320: ViewGroup-owned refs fell to
+            // the stub shell). Recorded selection wins; absent means no
+            // selection yet — AOSP INVALID_POSITION (-1).
+            Some(Some(pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS)
+                .unwrap_or(V::I32(-1))))
         }
-        "getSelectedItemId"
-            if class.contains("AdapterView")
-                || class.contains("Spinner")
-                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
-        {
+        "getSelectedItemId" => {
             // AOSP: getItemIdAtPosition(mSelectedPosition) — the adapter's
             // getItemId when a valid selection exists, INVALID_ROW_ID (-1)
             // otherwise. Adapters with stable ids drive re-selection state
@@ -6576,12 +6574,7 @@ pub(crate) fn call(
             };
             Some(Some(V::I64(id)))
         }
-        "getItemAtPosition" | "getSelectedItem"
-            if class.contains("AdapterView")
-                || class.contains("Spinner")
-                || class.contains("ListView")
-                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
-        {
+        "getItemAtPosition" | "getSelectedItem" => {
             let pos = if name == "getSelectedItem" {
                 pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS)
                     .map(i32v)
@@ -8112,6 +8105,12 @@ pub(crate) fn call(
         // fall through to the stub shell, which both fabricated null and
         // spammed stub-shell-named logs (wave316). Answer the shared
         // context exactly like the marked arm's fallback does.
+        // AOSP's base View.hasOverlappingRendering() literally returns
+        // true — it is a conservative rendering-optimization hint that
+        // only specific view subclasses override. Dex classes that
+        // override resolve in dex and never reach this arm, so answering
+        // true here is exact, not approximate.
+        "hasOverlappingRendering" => Some(Some(V::I32(1))),
         "getContext" => {
             if crate::dbg_flag("OVELO_CTXDBG") {
                 eprintln!("[ctxdbg] getContext catch-all receiver class={class}");

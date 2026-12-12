@@ -561,6 +561,9 @@ pub struct Vm {
     /// `Handler.getLooper()` must return the same handle.
     pub(crate) main_looper_h: u32,
     pub(crate) input_device_h: u32,
+    /// URL.setURLStreamHandlerFactory registration — set exactly once
+    /// per process per the AOSP contract (second call throws Error).
+    pub(crate) url_stream_factory: u32,
     pub(crate) main_dispatcher_h: u32,
     /// Interned `Application` — `getApplication[Context]` must return a
     /// real Application-typed object (callers `check-cast` it).
@@ -1827,6 +1830,7 @@ impl Vm {
             next_tid: 2,
             main_looper_h: 0,
             input_device_h: 0,
+            url_stream_factory: 0,
             main_dispatcher_h: 0,
             app_h: 0,
             json_null_h: 0,

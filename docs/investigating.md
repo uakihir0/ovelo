@@ -26997,3 +26997,78 @@ regression. Lane-adjacent if anything (permission grant UX depth).
   StaticLayout host lanes). The width-side measureText lane is a dead end
   for row height collapse.
 - Suite 694+37 green; pushed through cont.1746.
+
+## cont.1509 — AdapterView selection getters: the ViewGroup-owner ref gap
+
+wave320: `ViewGroup.getSelectedItemPosition` stub hits in
+fr.bellev.stdatmosphere. Same shape as the fossify getContext gap
+(cont.1500e): the selection arms were gated on
+`class.contains("AdapterView")`/Spinner/assignable, but dex method-refs
+for inherited methods can carry any supertype owner the compiler wrote
+— ViewGroup-owned refs fell through every gate to the stub shell. On
+AOSP only AdapterView has getSelectedItemPosition/getSelectedItemId/
+getItemAtPosition/getSelectedItem at all, so ANY resolution to a
+framework class implies an adapter-view receiver regardless of the ref
+owner: dropped the gates entirely. Absent selection pseudo now answers
+INVALID_POSITION (-1) instead of falling through — AOSP's exact
+no-selection contract. Verified: stdatmosphere 252 colors, zero stubs,
+uncaught 0. GENERAL RULE (third arm-coverage lesson): gating a method
+arm on the ref-owner class is only safe when the method genuinely
+exists on classes OUTSIDE the gated family; for family-exclusive
+methods the gate can only create false-negative fallthroughs.
+
+## cont.1510 — hasOverlappingRendering: exact-by-contract trivial arms
+
+wave320 stub. AOSP's base View implementation literally returns true —
+it is a conservative rendering hint overridden only by specific
+subclasses; dex overrides resolve in dex and never reach the host arm,
+so the host answer true is exact, not an approximation. Same shape as
+CookieSyncManager no-ops (cont.1503): when the framework contract IS
+the trivial answer, the honest implementation is the trivial answer.
+
+## cont.1511 — activeTAN MainActivity death is fragment-resolution (lane)
+
+dxdis trace of the onCreate+0074 kotlin-null crash: the flow is
+`this.q()` (support fragment manager) `.z(layoutId)` — an obfuscated
+FragmentManager fragment lookup — returning null because the layout's
+fragment was never registered after setContentView. The follow-on
+`result.getClass()` (kotlin checkNotNull intrinsic) then throws. This
+is the fragment-in-layout / NavHostFragment resolution family —
+explicitly lane-owned. POSITIVE evidence regardless: tapping
+AKTIVIERUNG STARTEN via tapview navigated WelcomeActivity to the
+activation screen ("Bitte Aktivierungs-E-Mail scannen") — the
+interaction chain works end-to-end; the sparse screen content is
+partly honest (no camera exists for the QR scanner preview).
+
+## cont.1512 — wave321 stub batch: buildRootsUri, Geocoder, URL factory
+
+Three small-contract surfaces closed from wave321's stub scan:
+- DocumentsContract.buildRootsUri(authority) — `content://<auth>/roots`,
+  no id segment at all (distinct from buildRootUri's /root/{id}).
+- Geocoder — no backend exists on this host, so isPresent=false is the
+  honest AOSP contract (the method reports backend registration, not
+  capability wishes); lookups answer empty lists.
+- URL.setURLStreamHandlerFactory — the AOSP contract is largely the
+  REGISTRATION semantics: set exactly once per process, second call
+  throws Error("factory already defined") — apps use this to guard
+  networking-layer double init. Registration recorded on the vm;
+  scheme-dispatch consultation is the deep half (not yet needed by any
+  catalog app — recorded here so the partial is explicit).
+WindowManager.LayoutParams.copyFrom deliberately NOT done: AOSP returns
+a diff bitmask driving relayout decisions — a wrong mask is worse than
+a missing method (silent layout corruption vs visible stub hit).
+
+## cont.1513 — bibleverseapp stable-low-color pattern characterized
+
+The wave flag (best 786 → stable 239 across waves 117/230/321) is NOT
+flapping — 239 is byte-stable across months, so it is a persistent
+state, not a regression-in-progress. Current-head probe: zero uncaught,
+zero stubs, bottom tab bar (Verse/Settings/Credits) renders but the
+content area is empty white AND tapview on Settings produces no visible
+change or selection-state shift — the content tree never materializes
+and nothing interactive is wired. Same family as the fossify unit
+converter blank screen: silent non-render without exceptions —
+fragment/view-tree materialization depth (lane territory). The 786
+historical best was likely captured in a pre-materialization-strictness
+era. Not a runtime regression in the crash sense; recorded so the
+stable-239 pattern stops re-flagging as a fresh suspect.

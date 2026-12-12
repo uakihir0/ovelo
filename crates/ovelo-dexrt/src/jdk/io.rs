@@ -9049,6 +9049,26 @@ fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
 }
 
 fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    // setURLStreamHandlerFactory is a STATIC — args carry no receiver,
+    // so it must be intercepted before the receiver-string extraction
+    // below. AOSP contract: the factory can be set exactly once per
+    // process; a second call throws Error("factory already defined").
+    // The registration itself is recorded — apps use the contract to
+    // guard double-initialization of their networking layer.
+    if name == "setURLStreamHandlerFactory" {
+        let fac = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        if vm.url_stream_factory != 0 {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/Error;",
+                "factory already defined",
+            ));
+        }
+        vm.url_stream_factory = fac;
+        return Ok(Some(None));
+    }
     let t = s(
         vm,
         match args.first() {
