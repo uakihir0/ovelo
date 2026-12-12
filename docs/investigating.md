@@ -33571,3 +33571,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.secuso.privacyFriendlyCodeScanner: onboarding renders pixel-near-perfect (blue full-bleed, QR vector icon, page dots); SKIP tapview chain reaches main scanner activity. Black viewfinder area is correct camera-less degradation. Blank white bottom strip noted honestly (likely control bar not materialized).
 - com.sanskritbasics: blank. NCBSinfo: partial — logo decoded but content empty.
+
+## cont.5919 — spotit permission-degradation correct; retekey IME settings render
+
+- com.rohit2810.spotit: settings list correct with red-X permission degradation indicator for notification access.
+- com.retekey: custom IME app settings list fully renders (two-line items, version in appbar).
+- com.saha.batchuninstaller: no capture.
