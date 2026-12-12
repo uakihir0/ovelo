@@ -26893,3 +26893,13 @@ getColorSpace: every backing store is RGBA8888-sRGB — the runtime's
 only color space — so the sRGB object is exact, not approximation
 (coil/glide probe it per decode). RenderNode getLeft/getTop: pure
 readbacks of the values setLeft/setTop/setPosition already record.
+
+cont.1744 — Fragment CNFE verdict: BENIGN, not an ovelo defect. Offline
+dex scan (all 3 dexes): the type Landroidx/fragment/app/Fragment; has
+NO type entry and NO class def anywhere in the apk — R8 renamed the
+class hierarchy; the L-format string exists only as a reflection
+constant. On a real device the same lookup throws the same CNFE and
+the app catches it — behavior parity, like the BouncyCastle provider.
+The class-loader-hole hypothesis is closed. Lesson banked: a dex
+string hit is NOT evidence a type exists — check the type table, not
+the bytes.
