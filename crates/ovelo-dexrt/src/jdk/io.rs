@@ -13263,8 +13263,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 data: vec![V::I32(0); (n.max(0) as usize) * w],
             });
             let v = host(vm, desc, HostState::Slot(V::Ref(buf)));
-            if let (V::Ref(h), true) = (v, w > 1) {
-                pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w as i32));
+            if let V::Ref(h) = v {
+                if w > 1 {
+                    pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w as i32));
+                }
+                if name == "allocateDirect" {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
+                }
             }
             Some(Some(v))
         }
@@ -13287,6 +13292,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w));
                 if pseudo_get(vm, this, P_BBUF_RO).is_some() {
                     pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                }
+                if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
                 }
                 if base0 != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base0 as i32));
@@ -13395,14 +13403,34 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             pseudo_set(vm, this, P_BBUF_ORD, ord);
             Some(Some(args[0]))
         }
-        "array" => Some(Some(match vm.heap.get(this) {
-            Some(Obj::Host {
-                state: HostState::Slot(v),
-                ..
-            }) => *v,
-            _ => V::Ref(0),
-        })),
-        "hasArray" => Some(Some(V::I32(1))),
+        "array" => {
+            // java: array() on a direct buffer throws UnsupportedOperation,
+            // on a read-only buffer ReadOnlyBufferException — handing out the
+            // backing either way breaks the access contract.
+            if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "direct buffer has no array",
+                ));
+            }
+            if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/ReadOnlyBufferException;",
+                    "read-only buffer",
+                ));
+            }
+            Some(Some(match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(v),
+                    ..
+                }) => *v,
+                _ => V::Ref(0),
+            }))
+        }
+        "hasArray" => {
+            // java: direct buffers expose no backing array.
+            Some(Some(V::I32(pseudo_get(vm, this, P_BBUF_DIRECT).is_none() as i32)))
+        }
         "hasRemaining" => Some(Some(V::I32((blim(vm) > bpos(vm)) as i32))),
         // Every buffer we mint is array-backed but behaves direct —
         // guests pool-vs-copy on this (Korge picks a shared pool when
@@ -13596,6 +13624,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     || pseudo_get(vm, this, P_BBUF_RO).is_some()
                 {
                     pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                }
+                if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
                 }
                 if base_new != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base_new as i32));
@@ -28550,6 +28581,37 @@ mod nio_buffer_oracle_tests {
         }
         let negp = call(&mut vm, bc, "putInt", "", &[w, V::I32(-1), V::I32(1)]);
         assert!(negp.is_err(), "oracle: negative indexed putInt throws");
+    }
+
+    // sixth battery — direct/read-only array access contracts
+    #[test]
+    fn buffer_array_access_contracts() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        // allocate -> hasArray true
+        let heap = alloc_bb(&mut vm, 8);
+        let ha = call(&mut vm, bc, "hasArray", "", &[heap]);
+        assert!(matches!(ha, Ok(Some(Some(V::I32(1))))), "oracle: heap buffer hasArray");
+        // allocateDirect -> hasArray false, array() throws UnsupportedOperation
+        let dir = match call(&mut vm, bc, "allocateDirect", "", &[V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocateDirect unresolved"),
+        };
+        let hd = call(&mut vm, bc, "hasArray", "", &[dir]);
+        assert!(matches!(hd, Ok(Some(Some(V::I32(0))))), "oracle: direct hasArray false");
+        let arr = call(&mut vm, bc, "array", "", &[dir]);
+        assert!(arr.is_err(), "oracle: direct array() throws");
+        // read-only array() throws ReadOnlyBufferException
+        let rw = alloc_bb(&mut vm, 4);
+        if let Ok(Some(Some(ro))) = call(&mut vm, bc, "asReadOnlyBuffer", "", &[rw]) {
+            let ra = call(&mut vm, bc, "array", "", &[ro]);
+            assert!(ra.is_err(), "oracle: read-only array() throws");
+        }
+        // view of direct inherits arrayless-ness
+        if let Ok(Some(Some(dsl))) = call(&mut vm, bc, "slice", "", &[dir]) {
+            let hs = call(&mut vm, bc, "hasArray", "", &[dsl]);
+            assert!(matches!(hs, Ok(Some(Some(V::I32(0))))), "oracle: slice of direct is arrayless");
+        }
     }
 }
 
