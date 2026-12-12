@@ -15589,15 +15589,20 @@ impl Vm {
             } else {
                 steps > quantum
             };
-            if over_quantum && self.clinit_depth == 0 {
+            if over_quantum {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
                 // `run()` activation, so the budget is a timeslice there —
                 // not a fatal error. Main-thread/deep synchronous activations
                 // still fail loudly because they cannot resume in place.
-                // The suspension is refused while a `<clinit>` is in flight:
-                // initialization must complete atomically or concurrent
-                // readers observe the class stuck half-initialized.
+                // cont.1855: suspension inside `<clinit>` is now ALLOWED —
+                // coroutine suspension preserves the Java stack in place, so
+                // initialization still completes atomically when resumed;
+                // the historical refusal predates coroutine-backed activations
+                // and made any heavy static initializer (KeePassDX's Nbvcxz
+                // dictionary build) an uninterruptible queue-monopolizing
+                // freeze. Concurrent readers see clinit-in-progress exactly as
+                // they would during any long initializer.
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
                     steps = 0;
                     self.quantum_anchor = self.total_steps;
