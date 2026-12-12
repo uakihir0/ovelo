@@ -31322,3 +31322,5 @@ cont.5798 — dialog-input nuance mapped (2026-12-12): F-Droid's compose AlertDi
   FIRST park branch — they fall into the GENERIC park branch which
   re-runs run() fresh!).
 - Suite green 789+37; pushed through cont.1834.
+
+cont.5799 — wave372 tail (2026-12-12): babytouchlock near-perfect compose (warning card, settings list correct icons, ADD chip) but toggles render as circles not switches (minor defect); rilcontrol SIM control circles correct (radio-dependent). Both marginal-input.
