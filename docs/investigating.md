@@ -29372,3 +29372,8 @@ IMPLEMENTATION PLAN (next turn — do not re-deliberate):
 
 Also in tree: uncommitted examples/resdump.rs + classlist.rs (dex
 investigation tools from prior thread — decide keep/drop at commit).
+
+cont.5629 — wave358 batch 2 + poetassistant re-verification (2026-12-12):
+- Poet Assistant SearchView input blockage CONFIRMED as genuine (not coordinate noise): the embedded search field is visible/expanded yet typed text does not land — action-view focus class stands as a distinct lane-adjacent blocker. Also noted: the empty-state hint "Tap on [icon] to look up a word" is missing its inline ImageSpan icon — image-in-text rendering gap, single-instance observation.
+- G2L: permission dialog renders but layout degraded (full-width stretch, text clipped at right edge — dialog layout fidelity, lane).
+- touchdroid/raumballer: splash/loading states render; network/file dependent depth unverified.
