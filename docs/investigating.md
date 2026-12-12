@@ -28660,3 +28660,8 @@ base=Some — so the exemption cannot strip legitimate fills.
 Verified visually: notes editing surface renders transparent over
 the dark theme background (was solid lavender); contacts detail
 view correct. 731+1 green.
+
+cont.5581 — post-monitor-merge regression sweep (2026-12-12):
+- KanaQuiz: regression-free on rebuilt probe (quiz screen + answer buttons intact).
+- uhabits: STILL hangs pre-clinit (3-line log, no window) — monitor semantics merge did not unblock it; scheduler-depth lane attribution stands.
+- wave348 uncaught triage: scrumchatter = android.databinding lane, pomfshare = view-tree attach lane (known cont.5526). Non-lane surface clean.
