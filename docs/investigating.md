@@ -25076,3 +25076,14 @@ from the historical best-rendered baseline.
   fix, (b) only if (a) proves multi-session.
 
 cont.1696 — ANKI BODY CLIP FIXED (b-lane). text_multiline_upfloor in jdk/view.rs: TextView-family leaves whose dex measure chain collapses (constructor-chain hole, cont.1695) get their measured height floored up to a greedy word-wrap simulation with real per-word glyph advances (estimated_text_width); exact-fit single lines stay single (6px epsilon — headings regression in rev1). anki intro body 52/69px -> 96px, all 4 lines incl "strongest" render fully (docs/evidence/anki-body-fixed-cont1696.png; partial intermediate anki-body-partial-cont1695.png). Regression tests: text_multiline_upfloor_raises_wrapped_body_height / leaves_single_line_height (dexrt). NOTE deviates from kicker spec: no constructor-chain-incomplete flag — lane applies unconditionally as an up-floor (contract-directional, only raises). NEXT: (a) full constructor-chain execution structural fix; Compose/RenderNode lane probe; sweep remainder; damper deletion (verify TIL cont.1656 first); detached-fragment ViewModelStore exception.
+
+cont.1494 — app.crescentcash.src regression suspect (236 -> 0):
+wave291 + two re-probes (fresh data, 30s window) — zero dispatch, no
+crash, silent boot stall. Only signal: slf4j LoggerFactory.
+versionSanityCheck NPEs on a null version string — but slf4j CATCHES
+that itself ("Unexpected problem occured" is its own print), and the
+same null plausibly occurs on real Android (dex-loaded classes carry
+no jar implementation version), so the stall is elsewhere: boot never
+proceeds past slf4j init, no uncaught, no dispatch. Bitcoin-wallet
+heavy init vs silent wedge undetermined — needs STALLDBG bisect.
+Parked as deep.
