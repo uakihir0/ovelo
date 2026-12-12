@@ -22882,3 +22882,32 @@ AnkiDroid intro (GET STARTED) is unchanged post drain-fix — the fragment
 vbpd/FragmentManager leaf is independent, as expected. Next enabling
 tool: a view-tree frame dump (positions + classes) to replace pixel
 archaeology with direct frame evidence.
+
+## cont.953 — CORRECTION: no hit-test divergence — FAB click fires in fresh state; the break is inside the createNewTask coroutine
+
+cont.951/952's divergence theory was wrong and is corrected here. The
+`[touchdbg] try` lines already print every visited view's frame, and they
+show the FAB at a perfectly healthy 136,661,192,717 (56x56, center
+logical (164,689)) in the fresh state — the earlier "missing hit frame"
+was an artifact of tapping 19dp below the frame's bottom edge (y=736 vs
+frame bottom 717; the FAB anchors to the bar's TOP edge, overlapping
+upward, so its center is y=689 not ~736). Tapping the true center in the
+fresh state hits `FloatingActionButton` directly AND the click listener
+fires: `onClick result: Ok(...)` for the TaskListFragment synthetic
+lambda. Input, hit-testing, and listener invocation are all healthy in
+both states — there is no render/hit divergence and no layout defect in
+the bottom bar's touch path.
+
+The actual boundary: createNewTask() = `lifecycleScope.launch { if
+(hasWritableList) { …; onTaskListItemClicked(addTask("")) } else {…} }`.
+The lambda returns immediately after launch; the coroutine body never
+completes in the fresh state (tasks table stays 0 rows, no navigation),
+while in the seeded state the same chain completes end-to-end.
+hasWritableList defaults true and is only flipped by a flow collection,
+so the else-branch is not the suspect. The break is inside the coroutine
+body — `taskCreator.createWithValues(filter, "")` (suspend db-insert
+chain) or the downstream navigation — in the fresh-install data state
+specifically. Next step: method-level trace of createWithValues in both
+data states. Probe-hygiene lesson banked: always cross-check capture-
+pixel tap targets against the `[touchdbg] try` frame dump before
+theorizing hit-test defects.
