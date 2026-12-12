@@ -974,3 +974,9 @@ bisected instead of rediscovered.
 | `de.moooon.acrylicons` | 2026-12-12 | `95313c4c8` | dense 19148 colors (assets/de.moooon.acrylicons-wave350-95313c4c8.png) |
 | `net.stargw.fok` | 2026-12-12 | `95313c4c8` | dense 2010 colors (assets/net.stargw.fok-wave350-95313c4c8.png) |
 | `com.beemdevelopment.aegis` | 2026-12-12 | `95313c4c8` | dense 1534 colors (assets/com.beemdevelopment.aegis-wave350-95313c4c8.png) |
+| `eu.quelltext.memory` | 2026-12-12 | `82fb33b82` | dense 7402 colors (assets/eu.quelltext.memory-wave351-82fb33b82.png) |
+| `com.arslan.shizuwall` | 2026-12-12 | `82fb33b82` | dense 1387 colors (assets/com.arslan.shizuwall-wave351-82fb33b82.png) |
+| `com.DartChecker` | 2026-12-12 | `82fb33b82` | dense 1212 colors (assets/com.DartChecker-wave351-82fb33b82.png) |
+| `eu.veldsoft.hungarian.rings` | 2026-12-12 | `e86ad8fd9` | dense 5406 colors (assets/eu.veldsoft.hungarian.rings-wave352-e86ad8fd9.png) |
+| `com.tunefriend.app` | 2026-12-12 | `e86ad8fd9` | dense 2841 colors (assets/com.tunefriend.app-wave352-e86ad8fd9.png) |
+| `ro.bucharest.transit` | 2026-12-12 | `e86ad8fd9` | dense 2264 colors (assets/ro.bucharest.transit-wave352-e86ad8fd9.png) |

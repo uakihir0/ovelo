@@ -28877,3 +28877,11 @@ cont.5589 — amarok wizard nav works + corruption lead (2026-12-12):
   exact hang site (which guest dispatch / lock / ipc). Probe script
   must background-run sample at +330s before killing.
 - Everything pushed; suite green 731+37.
+
+cont.5590 — proxy composition fixed; endoscope unblocked (2026-12-12):
+- Root-caused the thirtyinch chained-interceptor failure end to end: (1) proxies were typed as the first interface, so proxy.getClass() scanned the interface itself; (2) getClass — final in Object — was routed into the InvocationHandler like every proxy invoke; (3) the synthetic proxy class failed the scan's TiView.isAssignableFrom gate.
+- Fixes: newProxyInstance mints a synthetic `$Proxy<hash>` Class mirror carrying the full proxied interface set (P_PROXY_IFACES) and pins it on the instance (P_PROXY_CLASS); Object.getClass answers the mirror; proxy invokes of non-equals/hashCode/toString Object methods bypass the handler, with getClass answered directly; isAssignableFrom on a proxy-mirror argument tests each proxied interface.
+- Result: endoscope zero thirtyinch throws, renders the welcome onboarding screen (was dead at splash). Tests 734 pass. Retrofit/Koin-style chained-proxy libraries benefit broadly.
+
+cont.5591 — endoscope onboarding navigates (2026-12-12):
+- tapview SKIP advances endoscope onboarding to the final page (HypeApp credit, DONE, contact). Regression check: Lantern Sudoku menu intact, zero uncaught.

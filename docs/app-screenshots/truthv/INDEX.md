@@ -339,3 +339,7 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.uli.bokyfivavahana2 wave348: diff=0.286 ref_cov=0.513 cap_cov=0.611
 - biz.binarysolutions.vatcalculator wave349: diff=0.398 ref_cov=0.364 cap_cov=0.418
 - org.billthefarmer.buses wave349: diff=0.213 ref_cov=0.513 cap_cov=0.710
+- com.DartChecker wave351: diff=0.290 ref_cov=0.297 cap_cov=0.405
+- com.arslan.shizuwall wave351: diff=0.371 ref_cov=0.278 cap_cov=0.422
+- com.tunefriend.app wave352: diff=0.237 ref_cov=0.379 cap_cov=0.173
+- ro.bucharest.transit wave352: diff=0.148 ref_cov=0.230 cap_cov=0.722
