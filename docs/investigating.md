@@ -28322,3 +28322,7 @@ cont.5549 — heimdall/onespend high-fidelity empty states; colors.overflow coll
 
 cont.5550 — voyager compose-multiplatform input blocked; rendering/input split (2026-12-12, non-lane verification):
 - voyager re-verified on refreshed probe (82 lane merges): feed re-renders perfectly with fresh live data but NEITHER post-body tapview NOR bottom-nav "Search" tapview navigates. Distinction for the compose-input lane: voyager is compose-MULTIPLATFORM (CMP) while fossify.math digits (working) are androidx-compose — CMP input path is fully unhooked. Rendering is spectacularly ahead of input here.
+
+cont.5551 — spokennumbers navigation validated; 727 tests (2026-12-12, non-lane verification):
+- com.example.spokennumbers: tapview "SPOKEN NUMBERS" navigates menu → game config screen — radio groups with correct selection states (FEMALE VOICE/DECIMAL NUMBERS selected), EVALUATION MODE checkbox, slider, increment field all render. View-based config forms remain the strongest input surface.
+- Test count now 727 (lane merges added 10 since 717), all passing on refreshed probe.
