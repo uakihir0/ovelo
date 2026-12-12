@@ -27574,6 +27574,25 @@ line, highest priority for the next non-lane work cycle.
   the exact row that yields white and whether its spec should match.
 - Suite 695+37 green; all pushed through cont.1761.
 
+## cont.1763 — synthetic-view white writes innocent; dex setTextColor never fires — constructor cascade is the lane (2026-12-12)
+
+- TCDBG unlock-chain probe: ZERO setTextColor calls in the entire run —
+  yet P_TCOLOR direct reads show correct dark for some views. Both white
+  hardcoded writers (view.rs:26217/26311) audited innocent: popup-menu
+  rows and toolbar title sit on dark surfaces by design. The colors
+  therefore enter P_TCOLOR through NON-setTextColor writers — the
+  constructor/applyAttributes cascade — and the white vs dark split is
+  decided there, per-view-family.
+- CONSOLIDATED OPEN QUESTION: h2360 (direct dark, correct) vs the
+  white-painted entry labels — same view family or different? If the
+  labels are dex-drawn (canvas drawText in the display-list path) the
+  host read lane never applies and the white is computed dex-side in
+  the TextView constructor cascade (theme resolution inside dex). NEXT
+  EXACT STEP: correlate — METHDBG or a keyed print on the entry-label
+  TextView constructor path, or simplest: TREEDBG dump of the entry row
+  subtree showing which text views render through host mirror vs dex
+  display lists. Suite 695+37 green; all pushed through cont.1762.
+
 ## cont.5519 — appcompat drawableXxxCompat seeding (ulogger uncaught zero)
 
 Follow-up to cont.1522's XML compound-drawable seeding: ulogger's residual
