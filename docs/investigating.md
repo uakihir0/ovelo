@@ -23717,3 +23717,22 @@ or ButtonBarLayout, one run gives exact attribution.
   count or line height for this text size. NEXT: measure probe on the
   exact string (visible in the screenshot) with the view's text size.
 
+## cont.1671 — anki illustration PINNED: VectorDrawable rasterize lane is the hole
+
+- IMGDBG2 decisive: the intro illustration IS set —
+  `setImageDrawable <- VectorDrawable 200x140` on the AppCompatImageView
+  (plus five 24x24 vectors elsewhere). Resource resolution AND vector
+  decode both work; the views have correct frames. The hole is the
+  PAINT lane for dex-inflated VectorDrawable objects: androidx
+  VectorDrawableCompat parses path data in guest bytecode (gfx.rs
+  5440 createPathFromPathData lane exists) and its draw() emits canvas
+  path ops — verify whether the capture lane records drawPath/fill ops
+  and whether the rasterizer paints them. This is the same family as
+  kicker item (4) (ActionBarBackgroundDrawable/empty-24x24) — the dex
+  custom-drawable paint lane. NEXT PROBE: capture-census the canvas ops
+  recorded while drawing one of these ImageViews (DRAWDBG-ish), check
+  for path ops vs empty; if empty, trace whether VectorDrawable.draw
+  even runs (METHDBG filter VectorDrawable) — a silent skip in the
+  capture lane for drawable objects not rooted at a view is likely.
+- Body-text clip still open (h17879 one line short — measure lane).
+
