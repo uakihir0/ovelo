@@ -872,3 +872,7 @@ bisected instead of rediscovered.
 | `com.wirelessalien.android.bhagavadgita` | 2026-12-12 | `65225afd5` | dense 12421 colors (assets/com.wirelessalien.android.bhagavadgita-wave319-65225afd5.png) |
 | `io.github.u_20240816.trovepass` | 2026-12-12 | `65225afd5` | dense 1464 colors (assets/io.github.u_20240816.trovepass-wave319-65225afd5.png) |
 | `barilyuk.mobilosignal` | 2026-12-12 | `65225afd5` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave319-65225afd5-regressed.png) |
+| `app.solyto` | 2026-12-12 | `835012cfc` | dense 4230 colors (assets/app.solyto-wave320-835012cfc.png) |
+| `net.gsantner.markor` | 2026-12-12 | `835012cfc` | dense 2732 colors (assets/net.gsantner.markor-wave320-835012cfc.png) |
+| `de.varengold.activeTAN` | 2026-12-12 | `835012cfc` | dense 1334 colors (assets/de.varengold.activeTAN-wave320-835012cfc.png) |
+| `org.sw24softwares.starkeverben` | 2026-12-12 | `835012cfc` | REGRESSION SUSPECT: best 718 -> 279 (assets/org.sw24softwares.starkeverben-wave320-835012cfc-regressed.png) |
