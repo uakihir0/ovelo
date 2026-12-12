@@ -28328,3 +28328,7 @@ cont.5551 — spokennumbers navigation validated; 727 tests (2026-12-12, non-lan
 - Test count now 727 (lane merges added 10 since 717), all passing on refreshed probe.
 
 cont.5552 — fossify calc regression-free across 82 lane merges (2026-12-12): refreshed-probe pixcmp 34.0/27.9% vs baseline 33.9/27.8% — no drift; full 123×456=56,088 chain still exact (compose digit input intact). Diff saturated at lane boundary (rounded pastel buttons + appbar tint).
+
+cont.5553 — circletoshare/hktransport high-fidelity first screens (2026-12-12, non-lane verification):
+- eu.woshicado.circletoshare: long scrolling setup guide near-perfect — formatted rich text, red warning inline, purple pill buttons. Text layout engine strong evidence.
+- app.hkTransport: bilingual welcome card perfect fidelity (正體中文/ENGLISH buttons, checkbox) but tapview ENGLISH doesn't navigate — dialog-window or compose-family input blockage (lane consistent).
