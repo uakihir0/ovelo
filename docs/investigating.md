@@ -29431,6 +29431,38 @@ objects — find which host() call site mints them: material lib dex path
 vs framework inflation) — likely the MaterialShapeDrawable/edge-treatment
 lane in material components, which builds the inset programmatically.
 
+## cont.1802 — preemption machinery EXISTS; the defect is dispatch scoping, not absence (2026-12-12)
+
+- `run_on_worker` already runs worker runnables inside corosensei
+  coroutines with a yielder, and the interpreter step loop already
+  timeslices: `quantum = 1000` instructions for `is_worker` runnables
+  (worker_yielders-registered), suspending via
+  `suspend_worker_until` and resuming next drain — the calibrated
+  comment records ~60fps interleave with throughput intact. TRUE
+  cooperative preemption of single guest executions is therefore
+  already built for thread/dispatcher-task runnables.
+- THE ACTUAL HOLE: `is_worker` is false for runnables posted to the
+  MAIN queue — including `Dispatchers.Main`-launched coroutine
+  resumptions — so they get the fatal 500M-instruction budget
+  instead of a timeslice. KeePassDX's PasswordEntropy init is
+  `CoroutineScope(Dispatchers.Main).launch { withContext(IO){…} }`:
+  IF the `withContext(Dispatchers.IO)` hop faithfully moved the
+  Nbvcxz construction onto a dispatcher worker runnable, the existing
+  quantum would timeslice it and the frame loop would interleave —
+  the entire stall reduces to the IO-dispatch hop not reaching a
+  worker-registered execution (or the continuation resuming back on
+  main before the heavy work — resumption scoping).
+- NEXT EXACT STEP: instrument evidence, not speculation — probe with
+  a temporary eprintln in the quantum-exceeded branch printing
+  is_worker/cur_runnable/cur_thread shape plus drain pass counters,
+  OR grep what lane resumes continuations: find where withContext
+  dispatches — kotlinx dex code uses DefaultDispatcher.enqueue — if
+  those tasks land in pending_runnables (main) instead of
+  thread_runnables/worker registration, THAT single misrouting is the
+  root defect. Audit `dispatch`/`enqueue` host lanes for executors:
+  grep jdk for Executor/executor dispatch handling.
+- Suite green; pushed through cont.1801.
+
 cont.5632 — wave360 batch 1 + regression watch (2026-12-12):
 - fossify calc pixcmp 33.1/27.3% — identical to baseline across all recent merges, saturated at lane boundary, no regression.
 - F-Droid re-check: dialog still modally blocking (lane), but bottom-nav icons (compass/magnifier/grid) now render correctly behind the scrim — visual improvement from recent merges.
