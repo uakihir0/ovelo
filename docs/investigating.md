@@ -29261,3 +29261,7 @@ cont.5626 — flagship regression check + tip calculator (2026-12-12):
 cont.5627 — object@N identity-leak investigation (2026-12-12):
 - noisecancel shows object@1277 in its Configured Headphones row — the identity-leak class. Root-caused: adapter-row stringification (view.rs) calls virtual toString on the item; for dex instances with NO override the chain-walk misses host Object entirely and silent-nulls into the bare fallback.
 - FIXED the plain-Object-subclass case: call_virtual now answers the AOSP-contract ClassName@hexhash identity directly. Honest residual: noisecancel's row is UNCHANGED because its item is not a plain Object subclass (framework/dex-chain parent) — and per AOSP the correct rendering for such an object is still an identity string, i.e. the visible row is near-faithful debris of the no-headphones-configured state. The fix is semantic correctness, not cosmetics, for this app; it does fix other plain-object stringifications catalog-wide.
+
+cont.5628 — ShortcutQuery fluent builder implemented (2026-12-12):
+- LauncherApps$ShortcutQuery setters now return the mutated receiver per AOSP builder semantics — previously every chained constraint dropped into a fabricated shell (2587-hit-per-wave stub storm). Honest scope: chain integrity fixed; constraint state is still not recorded (getShortcuts answers null regardless) so this is correctness-of-flow, not shortcut content.
+- tictactoe zero triaged: libGDX game, SEGV at pc=0x0 jumping into missing native code — native-ELF excluded lane, benign.
