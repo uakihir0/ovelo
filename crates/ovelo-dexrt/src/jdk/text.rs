@@ -584,6 +584,86 @@ pub(crate) fn call(
 ) -> Rt<Option<Option<V>>> {
     // ParsePosition/FieldPosition are JDK-side carrier objects minted
     // with an OBJ layout — the accessors are plain field traffic.
+    if class == "Ljava/text/StringCharacterIterator;" {
+        // UTF-16-unit iterator over the constructor string. Index lives
+        // in P_BIPOS (per-object slot — never shared with BreakIterator
+        // instances). DONE is 0xFFFF per the CharacterIterator contract.
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let text_of = |vm: &Vm| -> Vec<u16> {
+            pseudo_get(vm, this, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+                .encode_utf16()
+                .collect()
+        };
+        let pos_of = |vm: &Vm| -> i64 {
+            match pseudo_get(vm, this, P_BIPOS) {
+                Some(V::I64(p)) => p,
+                _ => 0,
+            }
+        };
+        let char_at = |units: &[u16], pos: i64| -> i64 {
+            if pos < 0 || pos as usize >= units.len() {
+                0xFFFF
+            } else {
+                units[pos as usize] as i64
+            }
+        };
+        return Ok(Some(match name {
+            "<init>" => {
+                // (String) or (String, int) or (String, int, int, int)
+                if let Some(v) = args.get(1) {
+                    if !matches!(v, V::Ref(0)) {
+                        pseudo_set(vm, this, P_DATA, *v);
+                    }
+                }
+                let pos = args.get(2).copied().map(i64v).unwrap_or(0);
+                pseudo_set(vm, this, P_BIPOS, V::I64(pos.max(0)));
+                None
+            }
+            "current" => {
+                let units = text_of(vm);
+                Some(V::I32(char_at(&units, pos_of(vm)) as i32))
+            }
+            "first" => {
+                pseudo_set(vm, this, P_BIPOS, V::I64(0));
+                let units = text_of(vm);
+                Some(V::I32(char_at(&units, 0) as i32))
+            }
+            "next" => {
+                let pos = pos_of(vm) + 1;
+                pseudo_set(vm, this, P_BIPOS, V::I64(pos));
+                let units = text_of(vm);
+                Some(V::I32(char_at(&units, pos) as i32))
+            }
+            "previous" => {
+                let pos = pos_of(vm) - 1;
+                pseudo_set(vm, this, P_BIPOS, V::I64(pos.max(-1)));
+                let units = text_of(vm);
+                // previous() at begin returns DONE and leaves index at begin
+                if pos < 0 {
+                    Some(V::I32(0xFFFF))
+                } else {
+                    Some(V::I32(char_at(&units, pos) as i32))
+                }
+            }
+            "getIndex" => Some(V::I32(pos_of(vm).max(0) as i32)),
+            "setIndex" => {
+                let units = text_of(vm);
+                let p = args.get(1).copied().map(i64v).unwrap_or(0);
+                let clamped = p.max(0).min(units.len() as i64);
+                pseudo_set(vm, this, P_BIPOS, V::I64(clamped));
+                Some(V::I32(char_at(&units, clamped) as i32))
+            }
+            "getBeginIndex" => Some(V::I32(0)),
+            "getEndIndex" => Some(V::I32(text_of(vm).len() as i32)),
+            "clone" => args.first().copied().map(|v| v),
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/text/ParsePosition;" {
         let this = match args.first() {
             Some(V::Ref(h)) => *h,
