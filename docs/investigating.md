@@ -33208,3 +33208,9 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 
 - com.cliambrown.pilltime: modality defect evidence — Disclaimer AND New Features dialog contents render overlapping in the same region simultaneously (only one should be modal-visible at a time); Check Permissions/Close buttons visible mid-stack. Dialog z-order/modality family.
 - com.bytehamster.flowitgame: gray blank. com.codedead.advancedpassgen: appbar only. com.cosmos.candle: blank.
+
+## cont.5883 — minesweeper game-logic chain live, kotlinquiz navigation chain verified
+
+- com.joeld.minesweeper: high-fidelity difficulty menu (Easy/Medium/Hard cards with correct board specs). tapview New Game navigates to game screen (mine count 8, mode buttons); board tap starts the game — timer counts up (0s→8s live). Honest partial: the board renders as solid tan — cell grid/reveal states do not visually render (custom canvas cell rendering gap), so the game is logically live but visually broken.
+- com.example.kotlinquiz: input chain verified — "Akihiro" typed into name EditText, START navigates to question screen with option rows + SUBMIT. Honest partial: question/option TEXT does not render (empty boxes) — content rendering broken despite correct structure. Script-timing note: type costs ~160ms/char in the harness clock — taps targeting post-type state need >1s padding after type.
+- com.bagaturchess: Loading... stuck. com.dozingcatsoftware.cardswithcats: blank.
