@@ -31613,3 +31613,39 @@ own attrs). NEXT PROBE: instrument getIndexCount/getIndex/getFloat
 arms for a run — check count and index mapping for the Constraint
 LayoutParams TA; disassemble androidx LayoutParams ctor to confirm the
 extraction lane.
+
+## cont.5795 width_percent lane — extraction PROVEN WORKING; solver x/width inconsistency isolated
+
+CORRECTION of cont.5794: the "no hits against 7733" reading was a grep
+artifact — `ta_miss` lines carry the set id but the subsequent
+`ta_map_hit` line does not, so filtering by both tokens missed the
+hits. Direct evidence: `ta_lookup[102] attr_id=0x7f040346
+layout_constraintWidth_percent` fires against set=7733 and resolves
+`ta_map_hit = F32(0.9)` — CORRECT value, 3 times. XML float decode,
+attrset map keys, TA index iteration all PROVEN working. The dex reads
+percent correctly.
+
+THE TRUE ANOMALY (geometric proof): txtDetails frame = (47, 645, 407,
+673). x=47 is EXACTLY correct for width 266 centered in the padded
+content width (32 padding + (296-266)/2 = 32+15 = 47) — the solver DID
+resolve the percent width 266 and centered it. But r-x = 360 means
+`widget.getWidth()` returned 360 at layout time while `getX()`
+returned the width-266-consistent position. ConstraintLayout.onLayout
+(disassembled): `child.layout(w.getX(), w.getY(), w.getX()+w.getWidth(),
+...)` — x and width are INCONSISTENT within one solver state. Siblings
+without percent resolve correctly (h7659 width 296 exact). Height 28 =
+single-line — consistent with width-360 wrapping, yet MEASDBG showed
+EXACTLY 266 reaching the TextView.
+
+NEXT PROBE (scoped): the solver is pure-dex (androidx constraintlayout
+core) — host probes cannot see inside. Options: (a) OVELO_METHDBG trace
+of ConstraintWidget.getWidth/getX during the layout pass; (b) examine
+whether percent widgets resolve mWidth correctly in the solver —
+specifically whether the measure pass uses the CORRECT percent-resolved
+dimension while the widget's persistent mWidth stays at the unresolved
+MATCH_CONSTRAINT spread (window width) — i.e. measure spec generation
+uses `getChildMeasureSpec`-side percent logic but the solver resolution
+itself never applies percent — hypothesis: androidx applies percent in
+the VIEW-system measure lane (ConstraintLayout.Measurer), not the
+solver core — so measure correct + layout wrong = percent never enters
+solver resolution at all. Check androidx Measurer/percent lane in dex.
