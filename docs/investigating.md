@@ -26994,3 +26994,12 @@ uncaught 0. GENERAL RULE (third arm-coverage lesson): gating a method
 arm on the ref-owner class is only safe when the method genuinely
 exists on classes OUTSIDE the gated family; for family-exclusive
 methods the gate can only create false-negative fallthroughs.
+
+## cont.1510 — hasOverlappingRendering: exact-by-contract trivial arms
+
+wave320 stub. AOSP's base View implementation literally returns true —
+it is a conservative rendering hint overridden only by specific
+subclasses; dex overrides resolve in dex and never reach the host arm,
+so the host answer true is exact, not an approximation. Same shape as
+CookieSyncManager no-ops (cont.1503): when the framework contract IS
+the trivial answer, the honest implementation is the trivial answer.

@@ -8105,6 +8105,12 @@ pub(crate) fn call(
         // fall through to the stub shell, which both fabricated null and
         // spammed stub-shell-named logs (wave316). Answer the shared
         // context exactly like the marked arm's fallback does.
+        // AOSP's base View.hasOverlappingRendering() literally returns
+        // true — it is a conservative rendering-optimization hint that
+        // only specific view subclasses override. Dex classes that
+        // override resolve in dex and never reach this arm, so answering
+        // true here is exact, not approximate.
+        "hasOverlappingRendering" => Some(Some(V::I32(1))),
         "getContext" => {
             if crate::dbg_flag("OVELO_CTXDBG") {
                 eprintln!("[ctxdbg] getContext catch-all receiver class={class}");
