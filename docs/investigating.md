@@ -32480,3 +32480,9 @@ as non-fixes; the evidence package for the coroutine lane is complete:
 (1) suspension not wrapping is the culprit; (2) two crash layers, the
 first native-callback-nested, the second still open; (3) threads,
 lldb/sample unavailable on this machine — in-process probing only.
+
+## cont.5844 — wave380 harvest: speakthat wizard chain, archerystats reactive dialog
+
+- com.micoyc.speakthat: VERIFIED WIZARD SWIPE CHAIN — swipes advance the onboarding pager (Language page → Welcome page with correct speaker-bell logo art and explainer cards).
+- de.neuwirthinformatik.alexander.archerystats: input reaches the numeric keypad — tapping 10 fires the app's reactive "Start New Session?" confirmation dialog. HONEST DEFECT: the dialog's positive (YES) button is missing/collapsed — only NO renders, so the session-creation chain cannot complete (dialog-button measure depth, lane-adjacent).
+- de.dennisguse.opentracks.playstore: onboarding text correct but the next-FAB is a measure-collapsed orange box without icon/label; coordinate-tap advance unverified due to window-size nondeterminism.
