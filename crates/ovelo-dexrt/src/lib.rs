@@ -6919,7 +6919,7 @@ impl Vm {
     /// inherited callback (e.g. onCreate on a DEX parent) still runs.
     fn find_method_on_chain(
         &self,
-        mut class_idx: GIdx,
+        class_idx: GIdx,
         name: &str,
         nslots: usize,
         args: Option<&[V]>,
@@ -6933,12 +6933,17 @@ impl Vm {
                     .map(|v| match v {
                         V::I64(_) => "J".to_string(),
                         V::F64(_) => "D".to_string(),
+                        V::I32(_) => "I".to_string(),
+                        V::F32(_) => "F".to_string(),
                         // The overload pick is reference-type-aware — the
                         // cache key must carry the runtime class or a
                         // SQLiteDatabase call would poison the entry for
                         // a later Database call of the same shape.
-                        &V::Ref(h) if h != 0 => format!("R{:x}", self.heap.class_of(h).unwrap_or(0)),
-                        _ => ".".to_string(),
+                        &V::Ref(h) if h != 0 => format!(
+                            "R{}",
+                            self.runtime_desc_of(h).unwrap_or_else(|| "?".into())
+                        ),
+                        V::Ref(_) => "N".to_string(),
                     })
                     .collect::<Vec<_>>()
                     .join("|")
@@ -6951,52 +6956,130 @@ impl Vm {
             }
             return Ok(*hit);
         }
-        let mut out = None;
-        // Two phases: exact reference-type matches anywhere on the chain
-        // beat legacy first-shape-fits — greenDAO's helper pair overrides
-        // `onCreate(Database)` in the child and `onCreate(SQLiteDatabase)`
-        // in the parent, and the child hit otherwise shadows the correct
-        // parent overload (cont.1306 openhub: schema creation silently
-        // dead because the raw SQLiteDatabase flowed into the wrapper
-        // overload).
-        for exact_pass in [true, false] {
-            let mut ci = class_idx;
-            for _ in 0..64 {
-                let Some((cg, def)) = self.def_loc_of(ci) else {
-                    // The walk terminating at a framework boundary class
-                    // (androidx/android classes are host-implemented, never
-                    // dex-defined) is the EXPECTED end of every successful
-                    // chain — not a defect. Printing it in plain debug
-                    // builds drowned every boot log (366 of 394 lines in a
-                    // browser boot); gate on the explicit opt-in flag and
-                    // resolve the descriptor so real failures (a dex class
-                    // missing its def) stay diagnosable.
-                    if dbg_flag("OVELO_OPSDBG") {
-                        let desc = self.type_desc_of(ci).unwrap_or_else(|_| "?".into());
-                        eprintln!("[chainwalk-dead] ci={ci:#x} desc={desc} name={name}");
-                    }
-                    break;
-                };
-                let sup = def.superclass_idx;
-                let desc = self.type_desc_rc(cg)?;
-                let hit = if exact_pass {
-                    self.find_method_by_name_mode(&desc, name, nslots, args, true)?
-                } else {
-                    self.find_method_by_name(&desc, name, nslots, args)?
-                };
-                if let Some(m) = hit {
-                    out = Some(m);
-                    break;
+
+        // Collect every same-shape declaration on the chain before choosing.
+        // A child class can declare an unrelated same-arity overload; that
+        // declaration is not applicable merely because it is encountered
+        // first, and it must not shadow an inherited overload whose reference
+        // parameters actually accept the runtime arguments.
+        let mut first_shape_fit: Option<GIdx> = None;
+        let mut candidates: Vec<(GIdx, Vec<String>)> = Vec::new();
+        let mut ci = class_idx;
+        for _ in 0..64 {
+            let Some((cg, def)) = self.def_loc_of(ci) else {
+                // The walk terminating at a framework boundary class
+                // (androidx/android classes are host-implemented, never
+                // dex-defined) is the EXPECTED end of every successful
+                // chain — not a defect. Printing it in plain debug
+                // builds drowned every boot log (366 of 394 lines in a
+                // browser boot); gate on the explicit opt-in flag and
+                // resolve the descriptor so real failures (a dex class
+                // missing its def) stay diagnosable.
+                if dbg_flag("OVELO_OPSDBG") {
+                    let desc = self.type_desc_of(ci).unwrap_or_else(|_| "?".into());
+                    eprintln!("[chainwalk-dead] ci={ci:#x} desc={desc} name={name}");
                 }
-                if sup == u32::MAX {
-                    break;
+                break;
+            };
+            let sup = def.superclass_idx;
+            let desc = self.type_desc_rc(cg)?;
+            for (midx, params) in self.methods_by_name_shape(&desc, name, nslots, args)? {
+                if first_shape_fit.is_none() {
+                    first_shape_fit = Some(midx);
                 }
-                ci = gx(gd(cg), sup);
+                candidates.push((midx, params));
             }
-            if out.is_some() {
+            if sup == u32::MAX {
                 break;
             }
+            ci = gx(gd(cg), sup);
         }
+
+        let mut out = first_shape_fit;
+        if let Some(av) = args {
+            let ref_ty = |ty: &str| ty.starts_with('L') || ty.starts_with('[');
+            let exact = |(_, ptypes): &(GIdx, Vec<String>)| {
+                let mut exact_ref_seen = false;
+                let matches = ptypes.iter().zip(av.iter()).all(|(ty, a)| {
+                    if ref_ty(ty) {
+                        match a {
+                            // Null is neutral, not positive evidence for an
+                            // exact overload — otherwise every same-shape
+                            // signature would be "exact" and specificity
+                            // would never apply to null-only calls.
+                            V::Ref(0) => true,
+                            V::Ref(h) => self
+                                .runtime_desc_of(*h)
+                                .map(|rd| {
+                                    let hit = rd == *ty;
+                                    exact_ref_seen |= hit;
+                                    hit
+                                })
+                                .unwrap_or(false),
+                            _ => true,
+                        }
+                    } else {
+                        true
+                    }
+                });
+                matches && exact_ref_seen
+            };
+            let exact_indices: Vec<usize> = candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(i, cand)| exact(cand).then_some(i))
+                .collect();
+            // Reference-type-aware overload pick: same-shape overloads
+            // (`onCreate(SQLiteDatabase)` vs `onCreate(Database)` —
+            // greenDAO's DatabaseOpenHelper pair) are indistinguishable
+            // by slot shape, and picking an inapplicable interface or
+            // unrelated overload hands the raw framework object to guest
+            // code that treats it as another type. Exact reference hits get
+            // priority, but null-neutral positions can make several overloads
+            // exact; reduce those (and otherwise all assignable overloads)
+            // to the most specific reference signature. Ties keep chain
+            // order, so a child override of the same signature still wins
+            // over its parent declaration.
+            let selection = if !exact_indices.is_empty() {
+                exact_indices
+            } else {
+                candidates
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, (_, ptypes))| {
+                        let fits = ptypes.iter().zip(av.iter()).all(|(ty, a)| {
+                            if ref_ty(ty) {
+                                match a {
+                                    V::Ref(0) => true,
+                                    V::Ref(h) => self
+                                        .runtime_desc_of(*h)
+                                        .map(|rd| self.assignable_desc(&rd, ty))
+                                        .unwrap_or(false),
+                                    _ => true,
+                                }
+                            } else {
+                                true
+                            }
+                        });
+                        fits.then_some(i)
+                    })
+                    .collect()
+            };
+            let mut best: Option<usize> = None;
+            for i in selection {
+                let replace = match best {
+                    None => true,
+                    Some(b) => self.params_more_specific(&candidates[i].1, &candidates[b].1),
+                };
+                if replace {
+                    best = Some(i);
+                }
+            }
+            if let Some(i) = best {
+                out = Some(candidates[i].0);
+            }
+        }
+
         if let Ok(mut cache_guard) = self.named_chain_cache.try_borrow_mut() {
             cache_guard.insert(key, out);
         } else if dbg_flag("OVELO_CHAINDBG") {
@@ -7023,42 +7106,48 @@ impl Vm {
         }
     }
 
-    /// First method `name` on `class_desc` whose params occupy exactly
+    /// Whether `cand` is strictly more specific than `best` in the
+    /// reference-parameter positions. Primitive positions carry no useful
+    /// extra information at this resolution layer (scalar values are often
+    /// boxed/unboxed host-side), so only reference types participate.
+    fn params_more_specific(&self, cand: &[String], best: &[String]) -> bool {
+        let mut narrower = false;
+        for (c, b) in cand.iter().zip(best.iter()) {
+            if c == b
+                || !(c.starts_with('L') || c.starts_with('['))
+                || !(b.starts_with('L') || b.starts_with('['))
+            {
+                continue;
+            }
+            if !self.assignable_desc(c, b) {
+                return false;
+            }
+            narrower = true;
+        }
+        narrower
+    }
+
+    /// Every method `name` on `class_desc` whose params occupy exactly
     /// `nslots` registers (J/D params take two) — args pack as a register
     /// image, so a long/double param counts double. When `args` is given
     /// the wide-arg positions must also line up (`doFrame(J)` beats
     /// `doFrame(int,int)` for an `I64` call — same 2 slots, wrong
-    /// method otherwise).
-    fn find_method_by_name(
+    /// method otherwise). Returned candidates carry their declared param
+    /// descriptors for reference-aware overload selection.
+    fn methods_by_name_shape(
         &self,
         class_desc: &str,
         name: &str,
         nslots: usize,
         args: Option<&[V]>,
-    ) -> Result<Option<GIdx>> {
-        self.find_method_by_name_mode(class_desc, name, nslots, args, false)
-    }
-
-    /// `exact_only` restricts the pick to candidates whose reference
-    /// params exactly match the argument runtime classes — the first
-    /// pass of overload resolution; the fallback pass permits the
-    /// legacy first-shape-fit.
-    fn find_method_by_name_mode(
-        &self,
-        class_desc: &str,
-        name: &str,
-        nslots: usize,
-        args: Option<&[V]>,
-        exact_only: bool,
-    ) -> Result<Option<GIdx>> {
+    ) -> Result<Vec<(GIdx, Vec<String>)>> {
         let Some(&(di, def_i)) = self.defs.get(class_desc) else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         let d = &self.dexes[di];
         let def = &d.class_defs()[def_i];
         let cd = d.class_data_rc(def)?;
-        let mut first_shape_fit: Option<GIdx> = None;
-        let mut exact_hit: Option<GIdx> = None;
+        let mut out = Vec::new();
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             let mid = d.method(m.method_idx)?;
             if &*d.string_rc(mid.name_idx)? != name {
@@ -7074,9 +7163,7 @@ impl Vm {
                 } else {
                     1
                 };
-                if args.is_some() {
-                    ptypes.push(ty);
-                }
+                ptypes.push(ty);
             }
             if slots != nslots {
                 continue;
@@ -7086,50 +7173,44 @@ impl Vm {
                     && ptypes.iter().zip(av.iter()).all(|(ty, a)| match a {
                         V::I64(_) => ty == "J",
                         V::F64(_) => ty == "D",
-                        _ => !(ty.starts_with('J') || ty.starts_with('D')),
+                        // Host callback args are typed values, not raw dex
+                        // registers: a scalar must not satisfy a reference
+                        // overload in the unboxed pass (the boxed retry in
+                        // resolve_call_args owns that path), and a reference
+                        // must not satisfy a primitive overload. Narrow
+                        // integer types share I32. Widening conversions are
+                        // deliberately not guessed here: the invocation image
+                        // carries no converted value, so treating an I32 as a
+                        // float would hand the callee raw integer bits.
+                        V::I32(_) => matches!(ty.as_str(), "Z" | "B" | "S" | "C" | "I"),
+                        V::F32(_) => ty == "F",
+                        V::Ref(_) => ty.starts_with('L') || ty.starts_with('['),
                     });
                 if !fits {
                     continue;
                 }
-                // Reference-type-aware overload pick: same-shape overloads
-                // (`onCreate(SQLiteDatabase)` vs `onCreate(Database)` —
-                // greenDAO's DatabaseOpenHelper pair) are indistinguishable
-                // by slot shape, and picking the interface overload hands
-                // the raw framework object to guest code that treats it as
-                // the wrapper — every interface call then dies in the host
-                // surface. Prefer the candidate whose reference params
-                // exactly match the argument runtime classes; fall back to
-                // the first shape-fit when nothing matches exactly.
-                let exact = ptypes.iter().zip(av.iter()).all(|(ty, a)| {
-                    if ty.starts_with('L') || ty.starts_with('[') {
-                        match a {
-                            V::Ref(0) => true, // null fits every reference type
-                            V::Ref(h) => self
-                                .runtime_desc_of(*h)
-                                .map(|rd| rd == *ty)
-                                .unwrap_or(false),
-                            _ => true,
-                        }
-                    } else {
-                        true
-                    }
-                });
-                if exact {
-                    return Ok(Some(gx(di, m.method_idx)));
-                }
-                if first_shape_fit.is_none() {
-                    first_shape_fit = Some(gx(di, m.method_idx));
-                }
-                continue;
             }
-            // No-arg-profile lookups (existence probes) take the first
-            // shape match — exactness is meaningless without args.
-            return Ok(Some(gx(di, m.method_idx)));
+            out.push((gx(di, m.method_idx), ptypes));
         }
-        if exact_only {
-            return Ok(None);
-        }
-        Ok(first_shape_fit)
+        Ok(out)
+    }
+
+    /// First method `name` on `class_desc` whose params occupy exactly
+    /// `nslots` registers. Constructor and existence lookups intentionally
+    /// retain this legacy first-shape behavior; callback dispatch uses the
+    /// chain-aware reference overload selection above.
+    fn find_method_by_name(
+        &self,
+        class_desc: &str,
+        name: &str,
+        nslots: usize,
+        args: Option<&[V]>,
+    ) -> Result<Option<GIdx>> {
+        Ok(self
+            .methods_by_name_shape(class_desc, name, nslots, args)?
+            .into_iter()
+            .next()
+            .map(|(midx, _)| midx))
     }
 
     /// Whether `class_desc` declares a method named `name` at all —
@@ -17231,6 +17312,177 @@ mod tests {
         );
         let vis = crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_VIS);
         assert_eq!(vis, Some(V::I32(8)), "P_VIS must be 8 after setVisibility(8)");
+    }
+
+    // Reference-compatible overloads must beat unrelated same-shape
+    // overloads even when the unrelated declaration sits on the child
+    // class. Host callbacks resolve by name+runtime argument image rather
+    // than a compile-time signature, so `hook(LWrong)` must not shadow an
+    // inherited `hook(LBase)` when the actual argument is an `LSub extends
+    // LBase`.
+    #[test]
+    fn callback_overloads_respect_runtime_argument_applicability() {
+        let base = C {
+            class: "LBase;",
+            sup: Some("Ljava/lang/Object;"),
+            ..cls("LBase;", vec![])
+        };
+        let sub = C {
+            class: "LSub;",
+            sup: Some("LBase;"),
+            ..cls("LSub;", vec![])
+        };
+        let wrong = C {
+            class: "LWrong;",
+            sup: Some("Ljava/lang/Object;"),
+            ..cls("LWrong;", vec![])
+        };
+        let parent = C {
+            class: "LParent;",
+            sup: Some("Ljava/lang/Object;"),
+            methods: vec![M {
+                name: "hook",
+                lits: &[],
+                ret: "I",
+                params: &["LBase;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x2012, // const/4 v0,2
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "choose",
+                lits: &[],
+                ret: "I",
+                params: &["LBase;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x4012, // const/4 v0,4
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "scalar",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x6012, // const/4 v0,6
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mixed",
+                lits: &[],
+                ret: "I",
+                params: &["LSub;", "LBase;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![
+                    0x6012, // const/4 v0,6
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+            ..cls("LParent;", vec![])
+        };
+        let child = C {
+            class: "LChild;",
+            sup: Some("LParent;"),
+            methods: vec![M {
+                name: "hook",
+                lits: &[],
+                ret: "I",
+                params: &["LWrong;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x1012, // const/4 v0,1
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "choose",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x3012, // const/4 v0,3
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "scalar",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x5012, // const/4 v0,5
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "mixed",
+                lits: &[],
+                ret: "I",
+                params: &["LSub;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![
+                    0x5012, // const/4 v0,5
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+            ..cls("LChild;", vec![])
+        };
+        let (bytes, _ix) = build(&[base, sub, wrong, parent, child]);
+        let mut vm = vm(bytes);
+        let target = vm.instantiate("LChild;").unwrap();
+        let arg = vm.instantiate("LSub;").unwrap();
+        let out = vm.call_virtual(target, "hook", &[V::Ref(arg)]).unwrap();
+        assert_eq!(out, Some(V::I32(2)));
+        let out = vm.call_virtual(target, "choose", &[V::Ref(arg)]).unwrap();
+        assert_eq!(out, Some(V::I32(4)));
+        let out = vm.call_virtual(target, "choose", &[V::Ref(0)]).unwrap();
+        assert_eq!(out, Some(V::I32(4)));
+        let out = vm.call_virtual(target, "scalar", &[V::I32(1)]).unwrap();
+        assert_eq!(out, Some(V::I32(6)));
+        let out = vm
+            .call_virtual(target, "mixed", &[V::Ref(arg), V::Ref(0)])
+            .unwrap();
+        assert_eq!(out, Some(V::I32(6)));
     }
 
     // Failing-first regression for cont.1422: androidx declares
