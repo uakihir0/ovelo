@@ -33128,3 +33128,10 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 - atm.nasaimages: chrome renders (appbar, image/download/share/next controls) but image area stays dark through taps — network image load chain dead.
 - axp.tool.apkextractor: defect evidence — "Apk Extractor" label duplicated mid-screen (fragment/menu duplication family), app list empty.
 - br.com.jotdown: blank.
+
+## cont.5875 — identity toString names the class; farrelltonsolar gauge fidelity; nounours
+
+Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-string fallbacks produced  — violating the Object.toString contract (). Now both name the runtime class. Verified on ca.farrelltonsolar.classic: the leaked tab label went from  to  — exposing the true mechanism: the tab-label extraction falls back to stringifying the tab's CONTENT view (a ListView) instead of resolving the indicator text — TabHost extraction gap recorded for the view-tree lane.
+- ca.farrelltonsolar.classic: spectacular canvas fidelity — five analog gauges (Input Volts/Current, big Power dial with green/yellow/red arcs, Battery Volts/Current), brushed-metal texture, correct needles, zero-value degradation correct without Bluetooth. Tab strip overlap defect recorded.
+- ca.rmen.nounours: rainbow gradient + teddy bear photo decode correct, appbar icons render.
+- be.ppareit.swiftp_free, bombvault.halleluja.design: blank.
