@@ -2747,6 +2747,19 @@ pub(crate) fn call(
                 // exact algorithm android.location uses, not a spherical
                 // approximation. results[0]=distance m, [1]=initial
                 // bearing, [2]=final bearing (when present).
+                let results_len = match args.get(4).copied() {
+                    Some(V::Ref(rh)) if rh != 0 => match vm.heap.get(rh) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                if results_len < 1 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "results is null or has length < 1",
+                    ));
+                }
                 let f64a = |i: usize| -> f64 {
                     match args.get(i).copied().unwrap_or(V::F64(0.0)) {
                         V::F64(f) => f,
@@ -27619,8 +27632,12 @@ pub(crate) fn vincenty_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f
     let (sin_u2, cos_u2) = u2.sin_cos();
     let mut lambda = l;
     let mut iter = 0;
-    let (mut sin_sigma, mut cos_sigma, mut sigma, mut sin_alpha, mut cos2_alpha, mut cos2sigmam) =
-        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let mut sin_sigma: f64;
+    let mut cos_sigma: f64;
+    let mut sigma: f64;
+    let mut sin_alpha: f64;
+    let mut cos2_alpha: f64;
+    let mut cos2sigmam: f64;
     loop {
         let (sin_l, cos_l) = lambda.sin_cos();
         sin_sigma = ((cos_u2 * sin_l).powi(2) + (cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_l).powi(2)).sqrt();
@@ -27662,9 +27679,107 @@ pub(crate) fn vincenty_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f
                         * (-3.0 + 4.0 * cos2sigmam * cos2sigmam)));
     let dist = B * big_a * (sigma - delta);
     let deg = 180.0 / std::f64::consts::PI;
-    let init_b = (cos_u2 * l.sin()).atan2(cos_u1 * sin_u2 - sin_u1 * cos_u2 * l.cos()) * deg;
-    let final_b = (cos_u1 * l.sin()).atan2(-(sin_u1 * cos_u2) + cos_u1 * sin_u2 * l.cos()) * deg;
+    let (sin_lambda, cos_lambda) = lambda.sin_cos();
+    let init_b = (cos_u2 * sin_lambda).atan2(cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_lambda) * deg;
+    let final_b = (cos_u1 * sin_lambda).atan2(-(sin_u1 * cos_u2) + cos_u1 * sin_u2 * cos_lambda) * deg;
     (dist, init_b, final_b)
+}
+
+#[cfg(test)]
+mod vincenty_tests {
+    use super::*;
+
+    fn assert_close(actual: f64, expected: f64, tolerance: f64, label: &str) {
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "{label}: actual={actual:.12} expected={expected:.12}"
+        );
+    }
+
+    #[test]
+    fn bearings_use_the_converged_longitude_difference() {
+        let (dist, initial, final_bearing) = vincenty_inverse(45.0, 0.0, 45.0, 90.0);
+        assert_close(dist, 6_690_232.9326, 0.1, "mid-latitude distance");
+        assert_close(initial, 54.726097228, 0.000001, "mid-latitude initial bearing");
+        assert_close(final_bearing, 125.273902772, 0.000001, "mid-latitude final bearing");
+    }
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn distance_args(out: V) -> [V; 5] {
+        [
+            V::F64(45.0),
+            V::F64(0.0),
+            V::F64(45.0),
+            V::F64(90.0),
+            out,
+        ]
+    }
+
+    #[test]
+    fn distance_between_rejects_missing_or_empty_results() {
+        let mut vm = test_vm();
+        for out in [V::Ref(0), arr(&mut vm, "F", vec![])] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Landroid/location/Location;",
+                "distanceBetween",
+                "",
+                &distance_args(out),
+            );
+            assert!(r.is_err(), "missing/empty results must throw IllegalArgumentException");
+        }
+    }
+
+    #[test]
+    fn distance_between_writes_all_requested_result_slots() {
+        let mut vm = test_vm();
+        let out = arr(&mut vm, "F", vec![V::F32(0.0); 3]);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/location/Location;",
+            "distanceBetween",
+            "",
+            &distance_args(out),
+        );
+        assert!(matches!(r, Ok(Some(None))));
+        let V::Ref(rh) = out else { panic!("results array") };
+        let Some(Obj::Array { data, .. }) = vm.heap.get(rh) else {
+            panic!("results array missing")
+        };
+        let f = |v: V| match v {
+            V::F32(f) => f,
+            V::F64(f) => f as f32,
+            _ => 0.0,
+        };
+        assert!(
+            (f(data[0]) - 6_690_232.5).abs() < 1.0,
+            "distance slot: {:?}",
+            data
+        );
+        assert!((f(data[1]) - 54.726097).abs() < 0.0001, "initial slot: {:?}", data);
+        assert!((f(data[2]) - 125.2739).abs() < 0.0001, "final slot: {:?}", data);
+    }
+
+    #[test]
+    fn negative_bearings_follow_the_aosp_vincenty_contract() {
+        let (dist, initial, final_bearing) =
+            vincenty_inverse(35.681, 139.767, 34.693, 135.502);
+        assert_close(dist, 403_584.7997, 0.02, "tokyo-osaka distance");
+        assert_close(initial, -104.521356716, 0.000001, "tokyo-osaka initial bearing");
+        assert_close(final_bearing, -106.979902994, 0.000001, "tokyo-osaka final bearing");
+    }
 }
 
 pub(crate) fn rect_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) {
