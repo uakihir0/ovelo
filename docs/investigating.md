@@ -33176,6 +33176,23 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - ch.abertschi.adfree: dark permission-grant screen renders correctly.
 - ca.rmen.android.scrumchatter, cc.occm.app: blank.
 
+## cont.1877 — #954 exonerated; NIO lane under test (2026-12-13)
+
+- probe29 (fedc+#954): boot works fully (hit=true 4/0, database
+  saved 17) — LayoutInflater.setFactory2 mirror EXONERATED.
+- Bisect scoreboard: #951 clean, #947+#948+#949 clean, #954 clean.
+  Under test: probe30 = fedc+#953+#955+#956 (the NIO buffer lane —
+  cursor/database path). Remaining after that: #952 Random state
+  fallback and MY OWN three clinit commits (cont.1855/1857/1859 —
+  gates exonerated them imperfectly: the owner-lane insert/remove
+  machinery and the ensure_init retry control flow run even when
+  the gates sit at default; a subtle unconditional behavior change
+  there is consistent with every observation so far). If the NIO
+  lane passes too, test fedc+clinit-trio next — the cherry-picks
+  chain cleanly since they are sequential commits.
+- Bisect infrastructure warm in /tmp/ovelo-bisect; each lane costs
+  ~10min build+probe. probe30 verdict at /tmp/kped30.log ~6-10min.
+
 ## cont.5878 — hourglass beautiful vector render, alarmclock faithful empty state; fdroid insertion stall evidence
 
 - com.alaskalinuxuser.hourglass: beautiful high-fidelity render — full hourglass vector art (blue sand, glass shading, shaded caps), 00:00 timer, instructions, ABOUT/BELL buttons. Input negative: tapview "manual entry" -> None (instruction TextViews not indexed/clickable in tree).
