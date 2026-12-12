@@ -32270,3 +32270,17 @@ br.com.gualandi.dailypill: VERIFIED COMPLETE CHAIN — prompt "Have you taken yo
 ## cont.5832 — SimpleLogin login input chain VERIFIED
 
 io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand color, SIGN IN / LOG IN WITH PROTON / API key rows, version string). VERIFIED INPUT CHAIN: tapview Email address + type → "user@example.com" lands in the field; the validation error icon visible at rest disappears reactively once text is present (correct reactive validation behavior). Honest defects: password field's error-icon overlap, FORGOT PASSWORD text wrapping (measure).
+
+## cont.1854 — freeze is inside ONE main-loop iteration (host-side) (2026-12-12)
+
+- Zero stall-pacing shifts in kped17: the pacing mechanism fires only
+  when the loop ITERATES late — zero occurrences with unfired
+  wall-clock-due events means the loop never completed even one
+  iteration after the fragment chain finished. The freeze is inside
+  a single iteration — genuine runtime freeze in host code (layout/
+  measure/draw or a blocking host call), not dex and not harness.
+- NEXT EXACT STEP: probe with periodic `sample` while frozen —
+  capture the host stack. kpprobe scripts already sample at fixed
+  times; add a second sample pass at +60s intervals after the
+  expected fragment completion window. The frozen frame will be in
+  ovelo-cli host code or ovelo-host. Then fix + regression test.
