@@ -1019,3 +1019,6 @@ bisected instead of rediscovered.
 | `org.fossify.filemanager` | 2026-12-12 | `ad476c5f8` | dense 754 colors (assets/org.fossify.filemanager-wave363-ad476c5f8.png) |
 | `org.nuclearfog.smither` | 2026-12-12 | `ad476c5f8` | dense 635 colors (assets/org.nuclearfog.smither-wave363-ad476c5f8.png) |
 | `net.gitsaibot.af` | 2026-12-12 | `ad476c5f8` | REGRESSION SUSPECT: best 6139 -> 206 (assets/net.gitsaibot.af-wave363-ad476c5f8-regressed.png) |
+| `dk.dustytales.sixshooter` | 2026-12-12 | `403efc435` | dense 18601 colors (assets/dk.dustytales.sixshooter-wave364-403efc435.png) |
+| `io.kuenzler.whatsappwebtogo` | 2026-12-12 | `403efc435` | dense 5331 colors (assets/io.kuenzler.whatsappwebtogo-wave364-403efc435.png) |
+| `org.fossify.gallery` | 2026-12-12 | `403efc435` | dense 4905 colors (assets/org.fossify.gallery-wave364-403efc435.png) |

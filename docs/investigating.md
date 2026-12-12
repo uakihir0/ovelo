@@ -30082,3 +30082,8 @@ Probe lzprobe tooling is committed-ready in examples/ for the next round.
 cont.5673 — wave364 batch 5 + regression check (2026-12-12):
 - fossify calc post-BigDecimal-exact-merge regression check: pixcmp 33.1/27.3% — identical to baseline, no regression from the exact-decimal lane merge.
 - abcore: correct daemon-download prompt; native-ELF dependent (excluded lane).
+
+cont.5674 — wave364 batch 6 (2026-12-12):
+- mirror: correct empty-state with hint card and + action.
+- hourly: app bar renders, settings content empty.
+- wave364 uncaught scan: heartbeat = colorSurface theme attr (lane), whatsappwebtogo + ir_remote = null receiver on view lookups (view-tree lane). No non-lane leads this wave.
