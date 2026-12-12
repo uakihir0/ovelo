@@ -3740,10 +3740,32 @@ fn unquote_choice_text(raw: &str) -> String {
     out
 }
 
-fn message_format_choice_text(pattern: &str, num: f64) -> Result<String, String> {
-    let segments = parse_choice_segments(pattern)?;
+enum MessageFormatRuntimeError {
+    IllegalArgument(String),
+    ArrayIndexOutOfBounds { index: usize, length: usize },
+}
+
+fn throw_message_format_runtime_error(vm: &mut Vm, error: MessageFormatRuntimeError) -> crate::E {
+    match error {
+        MessageFormatRuntimeError::IllegalArgument(msg) => {
+            vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg)
+        }
+        MessageFormatRuntimeError::ArrayIndexOutOfBounds { index, length } => vm.throw_builtin(
+            "Ljava/lang/ArrayIndexOutOfBoundsException;",
+            &format!("Index {index} out of bounds for length {length}"),
+        ),
+    }
+}
+
+fn message_format_choice_text(
+    pattern: &str,
+    num: f64,
+) -> Result<String, MessageFormatRuntimeError> {
+
+    let segments = parse_choice_segments(pattern)
+        .map_err(MessageFormatRuntimeError::IllegalArgument)?;
     if segments.is_empty() {
-        return Ok(String::new());
+        return Err(MessageFormatRuntimeError::ArrayIndexOutOfBounds { index: 0, length: 0 });
     }
     let mut chosen = 0usize;
     for (i, (limit, inclusive, _)) in segments.iter().enumerate() {
@@ -3760,11 +3782,12 @@ fn message_format_expand(
     flat: &[V],
     locale_tag: &str,
     pattern_locale_tag: &str,
-) -> Result<String, String> {
+) -> Result<String, MessageFormatRuntimeError> {
     // Scan once: `{N}`, `{N,number}`, `{N,number,#,##0}` all
     // substitute the element at N; `''` collapses to a literal
     // apostrophe and a quoted `{` is not a placeholder.
-    let pieces = parse_message_format_pattern(pat)?;
+    let pieces = parse_message_format_pattern(pat)
+        .map_err(MessageFormatRuntimeError::IllegalArgument)?;
     message_format_expand_pieces(vm, &pieces, flat, locale_tag, pattern_locale_tag, 0)
 }
 
@@ -3775,9 +3798,11 @@ fn message_format_expand_pieces(
     locale_tag: &str,
     pattern_locale_tag: &str,
     depth: usize,
-) -> Result<String, String> {
+) -> Result<String, MessageFormatRuntimeError> {
     if depth > 16 {
-        return Err("MessageFormat choice recursion too deep".into());
+        return Err(MessageFormatRuntimeError::IllegalArgument(
+            "MessageFormat choice recursion too deep".into(),
+        ));
     }
     let mut out = String::new();
     for piece in pieces {
@@ -3806,13 +3831,17 @@ fn message_format_expand_pieces(
                     }
                     MessageFormatKind::Number(style) => {
                         let Some(num) = message_format_number_value(vm, v) else {
-                            return Err("Cannot format given Object as a Number".into());
+                            return Err(MessageFormatRuntimeError::IllegalArgument(
+                                "Cannot format given Object as a Number".into(),
+                            ));
                         };
                         out.push_str(&message_format_number_text(&num, style.as_deref(), pattern_locale_tag));
                     }
                     MessageFormatKind::Date(style) | MessageFormatKind::Time(style) => {
                         let Some(ms) = message_format_date_millis(vm, v) else {
-                            return Err("Cannot format given Object as a Date".into());
+                            return Err(MessageFormatRuntimeError::IllegalArgument(
+                                "Cannot format given Object as a Date".into(),
+                            ));
                         };
                         let is_time = matches!(&arg.kind, MessageFormatKind::Time(_));
                         out.push_str(&message_format_date_text(
@@ -3825,11 +3854,14 @@ fn message_format_expand_pieces(
                     }
                     MessageFormatKind::Choice(pattern) => {
                         let Some(num) = message_format_number_value(vm, v) else {
-                            return Err("Cannot format given Object as a Number".into());
+                            return Err(MessageFormatRuntimeError::IllegalArgument(
+                                "Cannot format given Object as a Number".into(),
+                            ));
                         };
                         let selected = message_format_choice_text(pattern, num.as_f64())?;
                         if selected.contains('{') {
-                            let nested = parse_message_format_pattern(&selected)?;
+                            let nested = parse_message_format_pattern(&selected)
+                                .map_err(MessageFormatRuntimeError::IllegalArgument)?;
                             out.push_str(&message_format_expand_pieces(
                                 vm,
                                 &nested,
@@ -9029,8 +9061,8 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 let subformat_tag = message_format_subformat_tag(vm, this_handle);
                 let out = match message_format_expand(vm, &pattern, &flat, &locale_tag, &subformat_tag) {
                     Ok(out) => out,
-                    Err(msg) => {
-                        return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg));
+                    Err(error) => {
+                        return Err(throw_message_format_runtime_error(vm, error));
                     }
                 };
                 if args.len() >= 3 {
@@ -12381,8 +12413,8 @@ fn message_format_call(
             };
             let out = match message_format_expand(vm, &pattern, &flat, &locale_tag, &subformat_tag) {
                 Ok(out) => out,
-                Err(msg) => {
-                    return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg));
+                Err(error) => {
+                    return Err(throw_message_format_runtime_error(vm, error));
                 }
             };
             if stringbuffer_overload {
@@ -21603,6 +21635,40 @@ mod sdf_tests {
             &[bad, values],
         );
         assert!(matches!(formatted, Err(crate::E::Throw(_))));
+    }
+
+    #[test]
+    fn message_format_empty_choice_throws_at_format_time() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pat = jstr(&mut vm, "{0,choice,}");
+        let values = arr(&mut vm, OBJ, vec![V::I32(1)]);
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "format",
+            "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
+            &[pat, values],
+        );
+        match formatted {
+            Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                Some(Obj::Throwable { descriptor, detail }) => {
+                    assert_eq!(descriptor, "Ljava/lang/ArrayIndexOutOfBoundsException;");
+                    assert_eq!(detail, "Index 0 out of bounds for length 0");
+                }
+                _ => panic!("empty choice threw a non-Throwable"),
+            },
+            _ => panic!("empty choice must throw while formatting"),
+        }
     }
 
     #[test]
