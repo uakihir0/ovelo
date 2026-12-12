@@ -32528,3 +32528,21 @@ lldb/sample unavailable on this machine — in-process probing only.
 - de.georgsieber.ballbreak: black game canvas with only the button bar — game-canvas family negative.
 - com.nicue.onetwo: appbar only, content blank — negative.
 - tn.creativeteam.newyoutubelistingapp: correct error degradation ("Please check your internet connection" + RETRY) — YouTube API needs keys/services, honest structural error state.
+
+## cont.1859 — clinit suspension gated opt-in: boot regression unresolved (2026-12-12)
+
+- probe19/20/21 ALL fail boot deterministically with ungated clinit
+  suspension (file picker never renders, zero hit=true) vs five
+  consecutive pre-change successes — regression real, and the
+  ownership+retry lane did NOT cure it, so the mechanism is not
+  (only) half-initialized reads. Open suspects: init-ORDER
+  perturbation breaking app timing assumptions, or a
+  suspend-resume correctness hole specific to clinit frames.
+  Decision: gate OVELO_CLINIT_SUSPEND=1 opt-in, default restores
+  legacy uninterruptible-clinit semantics — boot reliability takes
+  precedence; the freeze fix path stays available experimentally.
+  The ownership+retry machinery remains in-tree for the gated lane.
+  NEXT on this thread: discriminate mechanism by booting with the
+  gate ON + CLINITDBG and finding the first class whose init
+  ordering diverges; the entropy-freeze question is separable —
+  alternatively attack entropy cost directly (throughput work).
