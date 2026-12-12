@@ -26829,3 +26829,23 @@ colors** (uncaught 0); dandelior's getContext storm gone (its
 remaining uncaught is a pre-existing unrelated PodSelectionFragment
 InstantiationException, same in census). Regression sweep: F-Droid
 585, tarnhelm 814 — both uncaught 0.
+
+cont.1742 — TextAppearance hole: decisive offline chain analysis.
+bottomNavigationStyle RESOLVES in the app theme chain to
+Widget.Material3.BottomNavigationView (0x7f1304ea), and that style
+chain DOES define itemTextAppearanceActive/Inactive — as TYPE_ATTRIBUTE
+references (dt=0x2) to 0x7f04061d needing one more chase hop.
+horizontalItem* and ActiveBoldEnabled attrs are defined only in
+Expressive-variant styles (not in the chain) — benign misses. Since
+the offline lane data is complete, the runtime failure must be in the
+PATH, not the data: either (a) the crashing component's constructor
+never passes defStyleAttr (constructor-chain hole — ta_create evidence
+shows several def_attr=0x0 creates and one set=0), or (b) lane-3's
+theme_item lookup misses at runtime despite chain presence, or
+(c) the TYPE_ATTRIBUTE chase through style_hit! fumbles the hop for
+these ids. Next discriminator: log the lane-3 outcome for attr
+0x7f040366 inside the crashing BottomNavigationView inflate
+(themedbg extension printing which lane produced the final value).
+Probe harness: probe_anki_theme_layers in res.rs is now a permanent
+offline diagnostic (skips silently when the machine-local apk fixture
+is absent). Suite green 694+37 at bank time.
