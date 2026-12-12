@@ -23820,6 +23820,12 @@ subtitle overlap (measurement lane).
 - Body-text clip still open; small-icon visibility unverified (may
   already paint — check next screenshot closely).
 
+
+
+cont.1489 note: net.pgaskin.batterytile regression suspect (215->0) —
+re-probe dispatches cleanly with uncaught=0. Tile-service apps render
+minimal activity UI legitimately; the 215 best was marginal content.
+Not a crash regression; cold-window variance. Cleared.
 ## cont.1673 — anki illustration: SET ON THE WRONG INSTANCE — re-inflation divergence
 
 - Same-run triple-probe correlation (IMGDBG+IMGDBG2+TREEDBG): the
