@@ -29792,3 +29792,6 @@ cont.5656 — wave362 batch 3 (2026-12-12):
 cont.5657 — wave362 batch 4 + vat inconclusive (2026-12-12):
 - VAT calculator input re-test INCONCLUSIVE: coordinate tap can't reliably target the label-less EditText (coordinate lottery) and tapview has no text to match — the earlier "input unreached" attribution can neither be confirmed nor refuted by this harness; noted as methodology-bound.
 - kifossk: activity self-destroys before window opens (launcher-shortcut or early-finish pattern), capture impossible.
+
+cont.5658 — chess clock FULL VALIDATION (2026-12-12):
+- Complete chain: coordinate tap activates the opponent's clock — bottom clock counted down 10:00→9:54 with Moves incrementing to 1, second tap switches active player with correct green highlight. Touch input + timer countdown + state machine + active-player visual all correct end-to-end. One of the cleanest full-app validations in the catalog.
