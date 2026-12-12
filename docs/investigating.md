@@ -29881,3 +29881,6 @@ cont.5664 — wave363 batch 3 (2026-12-12):
 cont.5665 — wave363 batch 4 (2026-12-12):
 - portknocker: correct dark empty-state with FAB; coordinate FAB tap missed (window-width nondeterminism invalidates cross-run coordinates — known methodology limit).
 - wifisetup (37C3): logo bitmap + instructions render; connection-profile spinner missing; wifi-dependent utility.
+
+cont.5666 — eidetic input partially validated (2026-12-12):
+- tapview digit taps DO reach the game: the back arrow appears in the app bar after the first tap (game-active state transition). Full ascending-sequence chain unconfirmed — tiles 1-5 remain visible after tapping 1..5 (mechanics unclear whether correct tiles should hide mid-sequence). Honest: input reaches, gameplay depth unproven.
