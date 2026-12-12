@@ -24815,3 +24815,22 @@ blocking or corrupting state on the nested insertion. NEXT PROBES:
   appears in the trace (virtual dispatch into dex overrides for
   framework-driven measure — capture or live dispatch gap).
 
+
+cont.1491 — Field-mirror isAnnotationPresent (2026-12-12): ORM entity
+scans gate columns on `field.isAnnotationPresent(Column.class)`; the
+arm consulted only method mirrors so every field answered false and
+ActiveAndroid generated zero-column tables — dailydozen `foods` had
+only the inherited `Id`, every query died on no-such-column. Field
+path now mirrors getAnnotation; schema renders exactly (id_name TEXT,
+name TEXT, recommended_servings INTEGER + both indexes), first-boot
+seeding writes real rows. Catalog-wide for annotation-driven ORMs
+(ActiveAndroid/ormlite/greenDAO families). Remaining dailydozen gap:
+content area blank — adapter/list rendering chain, lane-adjacent.
+
+cont.1492 — io.gresse.hugo.anecdote regression suspect (226 -> 0):
+wave288 + two independent re-probes (15s and 40s windows) all show
+zero dispatch, zero colors. Boot reaches onCreate/onPostCreate and
+dex code runs — MainActivity calls changeFragment(WebsiteChooser-
+Fragment) — but no frame ever dispatches. Not slow-boot (40s clean).
+Shape: fragment transaction chain (lane-adjacent — fragment-lifecycle
+internals). No stub hits in probe log; the failure is silent.

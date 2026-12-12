@@ -823,3 +823,6 @@ bisected instead of rediscovered.
 | `io.github.hathibelagal.mykanji` | 2026-12-11 | `3facbf2e2` | dense 5398 colors (assets/io.github.hathibelagal.mykanji-wave287-3facbf2e2.png) |
 | `com.vanillify.app` | 2026-12-11 | `3facbf2e2` | dense 3012 colors (assets/com.vanillify.app-wave287-3facbf2e2.png) |
 | `com.sleistikow.roamingborders` | 2026-12-11 | `3facbf2e2` | dense 1516 colors (assets/com.sleistikow.roamingborders-wave287-3facbf2e2.png) |
+| `de.moooon.acrylicons` | 2026-12-11 | `550aa571a` | dense 19148 colors (assets/de.moooon.acrylicons-wave288-550aa571a.png) |
+| `com.tunefriend.app` | 2026-12-11 | `550aa571a` | dense 2841 colors (assets/com.tunefriend.app-wave288-550aa571a.png) |
+| `com.anysoftkeyboard.theme.classic_pc` | 2026-12-11 | `550aa571a` | dense 2784 colors (assets/com.anysoftkeyboard.theme.classic_pc-wave288-550aa571a.png) |
