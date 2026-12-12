@@ -30198,3 +30198,5 @@ accent lavender matching the FAB/toolbar instead of white.
 Tooling note: `thumbprobe`/`disasmq` dex examples decode library-class
 write paths directly — much cheaper than runtime probes when the
 library is unobfuscated.
+
+cont.5680 — wave365 batch 3 (2026-12-12): awaydoomscrollin blank dark; tblauncher service-connected but window capture missed (launcher structural emptiness expected regardless).
