@@ -30848,3 +30848,33 @@ cont.5782 — spotco.maps WebView fidelity top-tier (2026-12-12): full Google Ma
 cont.5783 — wave370 batch (2026-12-12):
 - ecwt: menu card tap enters MorseTrainer screen (pink appbar, AUTO SEND checkbox correctly checked) — navigation validated, sparse content.
 - OPMT: custom wave-art menu renders but tapview matched zero-frame button (0,0,0,0) — measure-collapse artifact; input negative.
+
+## cont.1829 — backing lanes PROVEN coherent; suspicion moves to menu_of misrouting (2026-12-12)
+
+- New test host_array_list_positional_add_size_coherent GREEN: the
+  exact lane pair MenuBuilder.addInternal exercises (positional add
+  then size on a host ArrayList) is correct — the backing-store
+  incoherence theory is DEAD for the host lanes. Combined with
+  new-instance host allocation for JDK classes (lib.rs:3266 lane),
+  dex MenuBuilder mItems backing must be coherent.
+- RE-EXAMINED EVIDENCE leading theory: the churn inflates TWO
+  DIFFERENT resources alternately into the SAME menu handle 6389
+  (res 0x7f0e000f doc-2 and 0x7f0e0000 doc-3 alternating) — a single
+  activity menu has ONE resource. Two resources in one MenuBuilder
+  means TWO inflation call sites (two activities' onCreateOptionsMenu
+  or activity+popup) are misrouted to one shared menu object — audit
+  view::menu_of keying: if it keys the menu store by anything other
+  than the exact activity/menu object pair (e.g. falls back to a
+  shared default when the dex menu lookup misses), both activities
+  fight over one builder — each invalidation cycle inflating its own
+  resource, items mixing, presenters never settling. This also
+  explains why size reads inconsistent values: the menu alternates
+  between two legitimate population states.
+- NEXT EXACT STEP: read view::menu_of + menu_store keying; check
+  whether the dex menu object identity (the MenuBuilder the activity
+  created in onCreatePanelMenu) is threaded through or a fallback
+  store is shared. Then probe validate: TRACE_MENU already prints
+  menu_h — correlate inflation call sites (which activity is current)
+  with the two resource ids in kped14.
+- Suite green 789+37 incl. the new coherence test; pushed through
+  cont.1828.

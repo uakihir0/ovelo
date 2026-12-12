@@ -19793,6 +19793,34 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn host_array_list_positional_add_size_coherent() {
+        // cont.1829 control for the MenuBuilder backing incoherence:
+        // host-backed ArrayList must keep positional adds visible to
+        // size() — the exact lane pair dex MenuBuilder.addInternal
+        // exercises (mItems.add(index, item) then size()). Failing
+        // here would prove a general backing break; green localizes
+        // the keepass churn defect to construction-path specifics.
+        let (bytes, _ix) = build(&[cls("LT;", vec![])]);
+        let mut vm = vm(bytes);
+        let v = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let V::Ref(h) = v else { panic!("host list ref") };
+        for k in 0..3 {
+            let r = vm.call_virtual_sig(
+                h,
+                "add",
+                &["I", "Ljava/lang/Object;"],
+                &[V::Ref(h), V::I32(k), V::Ref(h)],
+            );
+            assert!(r.is_ok(), "positional add must dispatch: {r:?}");
+        }
+        let sz = vm
+            .call_virtual_sig(h, "size", &[], &[V::Ref(h)])
+            .expect("size dispatch")
+            .unwrap_or(V::I32(-1));
+        assert_eq!(crate::jdk::i64v(sz), 3, "size must reflect positional adds");
+    }
+
     fn empty_string_char_at_throws_index_out_of_bounds() {
         // cont.1809 regression lock: KeePassDX's StringUtil.toFormattedColorInt
         // does an unguarded `this[0]` (upstream relies on the standard Java
