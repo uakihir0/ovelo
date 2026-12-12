@@ -33286,3 +33286,10 @@ empty-state content + FAB; zero "All nodes" throws; calendar unaffected;
 fossify family (shared fossify-commons layouts) and any other app whose
 dex containers key on view objects — kotlin areEqual reflexive-equality is
 a load-bearing invariant for EVERY dex hash container.
+
+## cont.5886 — dodge VERIFIED game chain; speedtest server-selection stuck
+
+- com.dozingcatsoftware.dodge: VERIFIED workflow — tapview NEW GAME dismisses the welcome dialog and the game starts: player dot on the red line, colored enemy particles drifting across the field in different positions frame-to-frame (live animation), Level/Lives HUD correct. Full dialog→game-start→live-canvas chain.
+- com.dosse.speedtest: stuck at "Selecting server" — server discovery network chain dead.
+- com.ei.bmicalc: overlapping table headers (measure collapse) but structure alive.
+- com.emmanuelmess.tictactoe: no window.
