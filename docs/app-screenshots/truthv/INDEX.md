@@ -269,3 +269,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - v4lpt.vpt.f023.MYC retro: diff=0.120 ref_cov=0.398 cap_cov=0.761
 - com.destructo.botox wave284: diff=0.533 ref_cov=0.233 cap_cov=0.529
 - io.github.kennethchoinfosec.haven wave284: diff=0.644 ref_cov=0.123 cap_cov=0.458
+- com.fm619.paperphoneplus wave285: diff=0.252 ref_cov=0.447 cap_cov=0.722

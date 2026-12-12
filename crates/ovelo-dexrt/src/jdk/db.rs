@@ -77,7 +77,26 @@ fn cursorish(vm: &Vm, h: u32, depth: usize) -> bool {
 /// converged. Two different paths sharing a basename also collapse into
 /// one connection under basename keying — an outright wrong database.
 fn db_logical(name: &str) -> String {
-    if name == ":memory:" || name.contains('/') {
+    if name == ":memory:" {
+        return name.to_string();
+    }
+    // Apps probe/open their databases by FULL path
+    // (`dataDir + "/databases/<name>"`) while the SQLiteOpenHelper path
+    // resolves the same database by BARE name — on Android both names
+    // are the same file. Normalize the `/data/data/<pkg>/databases/<file>`
+    // shape onto the canonical location or the two opens diverge: the
+    // helper creates the schema in one file while the full-path probe
+    // keeps missing it (droidshows' first-boot creation loop never
+    // converged).
+    if name.starts_with("/data/data/") {
+        if let Some(pos) = name.find("/databases/") {
+            let rest = &name[pos + "/databases/".len()..];
+            if !rest.is_empty() && !rest.contains('/') {
+                return format!("/data/local/ovelo/databases/{rest}");
+            }
+        }
+    }
+    if name.contains('/') {
         name.to_string()
     } else {
         format!("/data/local/ovelo/databases/{name}")
@@ -1545,6 +1564,35 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .iter()
                 .find_map(|a| sv(vm, *a))
                 .unwrap_or_default();
+            // AOSP openDatabase honors CREATE_IF_NECESSARY (0x10000000):
+            // without it, opening a database file that does not exist
+            // throws SQLiteCantOpenDatabaseException — apps probe for a
+            // pre-existing db this way and fall back to the helper's
+            // creation path in the catch (droidshows ships exactly this
+            // pattern; the lenient create left an empty schema-less file
+            // that poisoned every later query with "no such table").
+            if name == "openDatabase" && n != ":memory:" && !n.is_empty() {
+                // flags is the third parameter of the static overloads
+                // (path, factory, flags[, errorHandler]) — scan order is
+                // not reliable because a null trailing errorHandler can
+                // arrive tagged as I32(0) and impersonate flags=0.
+                let flags = args
+                    .get(2)
+                    .map(|v| i64v(*v))
+                    .unwrap_or(0);
+                const CREATE_IF_NECESSARY: i64 = 0x10000000;
+                if flags & CREATE_IF_NECESSARY == 0 {
+                    let logical = db_logical(&n);
+                    let exists = vm.dbs.contains_key(&logical)
+                        || std::path::Path::new(&fspath(vm, &logical)).exists();
+                    if !exists {
+                        return Err(vm.throw_builtin(
+                            "Landroid/database/sqlite/SQLiteCantOpenDatabaseException;",
+                            &format!("unable to open database file (path {n})"),
+                        ));
+                    }
+                }
+            }
             Some(Some(open_or_create(vm, &n)?))
         }
         "execSQL" => {
