@@ -26386,3 +26386,21 @@ type contract either. On real devices this app crashes the same way
 (bitrot: the class only exists in androidx.preference 1.1+, and the
 framework class is in the wrong type hierarchy for androidx inflation).
 Removed from runtime-bug suspects.
+
+
+## cont.1728c — damper experiment leans LOAD-BEARING: dampen-off entry list rows collapse and navigation cannot complete
+
+- Extended-script dampen-off probe (kpscript-long, extra NestedEntry
+  retries + trailing waits): capture STILL at the entry list — rows render
+  collapsed/mangled (tiny fragments only) and the NestedEntry navigation
+  never completes (evidence:
+  docs/evidence/keepass-entrylist-dampen-off-extended-cont1728.png).
+  CAUSALITY NOTE: clickview matches text in the view TREE regardless of
+  rendering, so the navigation failure is not proof of collapse by itself
+  — but the visual row collapse is direct evidence. Lean: the damper IS
+  load-bearing in the entry-list chain (rows collapse without it) —
+  deletion must wait for the real-chain fix (the measure oscillation root
+  cause), matching the methodology lesson: complete the real chain first.
+- The experiment infrastructure is now proven end-to-end though: scripted
+  unlock works (test1234), so once the real oscillation chain is fixed the
+  before/after verification is a two-probe exercise.
