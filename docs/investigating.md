@@ -30787,3 +30787,5 @@ cont.5775 — wave369 uncaught scan (2026-12-12): keystoneradio null-receiver Im
 cont.5776 — metadataremover (2026-12-12): wizard-unlocked main screen correct (empty state, Open-a-picture bar) — file-picker dependent, structural ceiling in single-app model.
 
 cont.5777 — fossify clock tab input negative (2026-12-12): clock ticks correctly (17:47:01→26 across probes), bottom nav renders with icons, but coordinate tap on Timer tab does not switch — tab-input depth (lane-adjacent). tapview mis-targeted an off-screen FAB at x=1396 — measure-collapse coordinate artifact documented.
+
+cont.5778 — Cofi COMPOSE navigation validated — second compose-input app (2026-12-12): tapview "Ultimate V60" (compose text IS in view tree here) navigated to recipe detail: circular timer track, ratios 30g/500g/1:55, brew steps with correct icons/times. Compose input breakthrough is NOT attendance-only — pattern: apps with proper compose semantics work. Honest caveat: center-circle tap did not start the brew timer (play-button depth or miss). Screenshot docs/app-screenshots/com.omelan.cofi-compose-recipe-navigation-03bc17912.png.
