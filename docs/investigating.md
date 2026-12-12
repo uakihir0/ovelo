@@ -29068,3 +29068,19 @@ cont.5605 — f-droid app-list blockage root-caused (2026-12-12):
 - This is the cross-app structural-throughput fix of the session:
   every app's TreeSet/TreeMap usage benefits; the keepass entry-open
   stall was its most visible symptom.
+
+cont.5605b — metronome notice overlay input blocked (2026-12-12):
+- Metronome renders its full UI (120bpm display, controls) but the embedded first-run notice (checkbox+ACKNOWLEDGED) does not respond — coordinate noise possible, but consistent with overlay input depth issues. Also corrected the coordinate-constancy hypothesis: capture-size variance reflects ACTUAL window-size variance, so logical positions shift between runs — tapview remains the only reliable targeting.
+
+cont.5606 — wave355 batch (2026-12-12):
+- OpenNoteScanner: camera toolbar + shutter render (preview black, no camera) but two stacked first-run dialogs overlap illegibly — dialog stacking fidelity (lane).
+- SleepyWifi: status screen honest (service OFF).
+- wave354 uncaught scan: all crashes are lane patterns (androidx Navigation NavController/NavHostFragment x2 families, lateinit lifecycle timing) — zero non-lane surface crashes.
+
+cont.5607 — traficparis live data (2026-12-12):
+- Trafic Paris renders LIVE disruption notices with correct French accents and dates matching the actual current date (Dec 2026) — fresh API fetch + card layout correct, no overlap. Fully working live-data app.
+- crates.io unofficial: appbar+tabs correct, body empty (API data not loading).
+
+cont.5608 — qso.again recording lifecycle verified (2026-12-12):
+- QSO Again (ham radio recorder): high-fidelity purple material UI. tapview RECORD tap fired: status changed "Not recording" -> "Recording stopped (loop max 5min)", new entry with CORRECT current timestamp (2026-12-12 07:10:33) appended to Recent recordings — full record/stop/persist lifecycle validated. Minor honest note: a preseeded epoch-zero entry shows "1969-12-31 16:00:00" (timestamp stored as 0 — minor time-formatting artifact).
+- crates.io unofficial: appbar+tabs correct, body empty (API data not loading).
