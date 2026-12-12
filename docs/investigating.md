@@ -28542,3 +28542,8 @@ cont.5571 — flagship regression sweep: sudoku intact and improved (2026-12-12,
   right tag to fetch (git fetch origin tag <v>). Get the apk version
   from the manifest probe or store metadata first.
 - Suite 708+37 green; everything through cont.1787 pushed.
+
+cont.5572 — snow icon pack: changelog dismiss + navigation evidence (2026-12-12):
+- Version changelog CLOSE tapview DISMISSED the card (custom embedded overlay — input DOES reach it, consistent with the refined finding that only REAL dialog windows block input).
+- Main UI high fidelity: vector icon grid (globe/network/phone/bird/origami/cactus/camera/castle/bowl/calendar/TV/hexagon) over bokeh banner, share icon, Apply Snow/Custom icons/Icon Request rows. Zero uncaught, 18290 colors.
+- tapview "Icon Request": navigation FIRED (appbar gained back arrow, banner collapsed) but target content empty — depth gap in the destination screen (inconclusive attribution; no uncaught).
