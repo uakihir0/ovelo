@@ -1,0 +1,68 @@
+[drain] ran h=34014054 Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19; main=true
+[drain] enqueue h34013700 main=true Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19;
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=2
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=3
+[drain] ran h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true
+[drain] ran h=34013700 Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19; main=true
+[inputdbg] clickview "Sub" fired hit=false
+[inputdbg] stall-pacing shift 8051ms at pos 21
+[inputdbg] clickview "NestedEntry" fired hit=false
+[drain] enqueue h34013335 main=true Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19;
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=2
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=3
+[drain] ran h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true
+[drain] ran h=34013335 Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19; main=true
+[drain] enqueue h34012924 main=true Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19;
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=2
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=3
+[drain] ran h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true
+[drain] ran h=34012924 Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19; main=true
+[drain] enqueue h34012570 main=true Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19;
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=3
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=4
+[drain] ran h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true
+[drain] ran h=34012570 Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19; main=true
+[drain] enqueue h34012216 main=true Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19;
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=2
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] h=3950 park -> delayed(sleep) wait=3
+[drain] ran h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true
+[drain] ran h=34012216 Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19; main=true
+[drain] enqueue h34011828 main=true Lcom/kunzisoft/keepass/activities/FileDatabaseSelectActivity$$ExternalSyntheticLambda19;
+[drain] h=3950 Landroidx/appcompat/app/ToolbarActionBar$1; main=true err=OveloError { category: DexUnsupported, phase: DexExec, cause: "ovelo.park@main", detail
+[drain] pass#10100 t=1797092326677 q=0 fcb=0 sleepers=4 minwake=-43 mindelayed=-44
+[drain] pass#10120 t=1797092327603 q=0 fcb=0 sleepers=4 minwake=-43 mindelayed=-44
+[drain] pass#10140 t=1797092328527 q=0 fcb=0 sleepers=4 minwake=-42 mindelayed=-43
+[drain] pass#10160 t=1797092329474 q=0 fcb=0 sleepers=4 minwake=-41 mindelayed=-42
+[drain] pass#10180 t=1797092330401 q=0 fcb=0 sleepers=4 minwake=-41 mindelayed=-42
+[drain] pass#10200 t=1797092331331 q=0 fcb=0 sleepers=4 minwake=-44 mindelayed=-45
+[drain] pass#10220 t=1797092332256 q=0 fcb=0 sleepers=4 minwake=-39 mindelayed=-39
+[drain] pass#10240 t=1797092333194 q=0 fcb=0 sleepers=4 minwake=-40 mindelayed=-41
+[drain] pass#10260 t=1797092334134 q=0 fcb=0 sleepers=4 minwake=-44 mindelayed=-45
+[drain] pass#10280 t=1797092335097 q=0 fcb=0 sleepers=4 minwake=-48 mindelayed=-49
+[drain] pass#10300 t=1797092336067 q=0 fcb=0 sleepers=4 minwake=-45 mindelayed=-45
+[drain] pass#10320 t=1797092337017 q=0 fcb=0 sleepers=4 minwake=-44 mindelayed=-45
+[drain] pass#10340 t=1797092337978 q=0 fcb=0 sleepers=4 minwake=-46 mindelayed=-47
+[drain] pass#10360 t=1797092338958 q=0 fcb=0 sleepers=4 minwake=-43 mindelayed=-44
+[drain] pass#10380 t=1797092339915 q=0 fcb=0 sleepers=4 minwake=-47 mindelayed=-48
+[drain] pass#10400 t=1797092340885 q=0 fcb=0 sleepers=4 minwake=-44 mindelayed=-45
+[drain] pass#10420 t=1797092341865 q=0 fcb=0 sleepers=4 minwake=-42 mindelayed=-43
+[drain] pass#10440 t=1797092342822 q=0 fcb=0 sleepers=4 minwake=-46 mindelayed=-47
+[drain] pass#10460 t=1797092343792 q=0 fcb=0 sleepers=4 minwake=-48 mindelayed=-49
+[drain] pass#10480 t=1797092344784 q=0 fcb=0 sleepers=4 minwake=-46 mindelayed=-47
+
+SUMMARY (cont.1806): before the fix, zero [drain] pass lines printed
+after the NestedEntry click (kped10-era probe: last pass at line 7090,
+click at 7097 — total freeze). With activation-scoped quantum +
+OVELO_MAINCORO: click at line 71270, drain passes continue through
+line 80308+ (probe end), 22671 park@main quantum suspensions, content
+frames render in tree, lifecycle and entropy coroutine chains progress.

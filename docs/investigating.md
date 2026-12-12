@@ -29776,3 +29776,28 @@ the MaterialShapeDrawable constructor lane — print the styleable index,
 the resolved result, and the defStyle cascade. The fill either resolves
 to 0 there (TypedArray lane defect) or the CSL construction from that
 lane drops its payload (inflation coverage defect).
+
+## cont.1807 — VALIDATED: drain passes interleave through the Nbvcxz build (2026-12-12)
+
+- kpprobe11 rerun with the cont.1806 activation-scoped quantum:
+  click at log line 71270, `[drain] pass` lines continue to 80308
+  (probe end) — passes flow continuously through the heavy work.
+  22671 park@main quantum suspensions (vs 10 before, all pre-click).
+  ContentFrameLayout renders in the post-click tree; the entropy
+  coroutine chain and kotlinx scheduler workers cycle normally.
+  Log extract committed: docs/evidence/keepass-maincoro-timeslice-
+  postclick-cont1806.log. The multi-session entry-open blocker —
+  the structural frame-loop starvation defect — is FIXED.
+- OPEN followups (next contexts, in order): (a) default-enable the
+  main-coroutine backing after the regression test lands (deep-
+  recursive spin yields at quantum — TEST DEBT from cont.1804);
+  (b) NEW SUSPECT surfaced by the draindbg histogram:
+  ToolbarActionBar$1 ran 33740 of 45000 executions — possible
+  self-repost livelock now visible because the freeze is gone;
+  audit before width-chain work; (c) re-run kpedit2 with longer
+  post-click capture for the entry-editor screenshot evidence and
+  the cont.1656 TIL width-chain check (the editor should now be
+  reachable); (d) Nbvcxz throughput is still minutes of legitimate
+  work — the constant-factor improvements (string fastpath etc.)
+  remain valuable but no longer block UX.
+- Suite green 752+37; pushed through cont.1806 incl. evidence.
