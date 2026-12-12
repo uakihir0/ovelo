@@ -645,7 +645,11 @@ pub(crate) fn call(
         // code (kotlinx) calls current() constantly — a shared plain
         // Random host object carries the same contract here.
         if name == "current" {
-            let h = vm.alloc_host("Ljava/util/Random;", HostState::Empty);
+            // The returned instance must carry mutable draw state —
+            // HostState::Empty lost every step and answered the same
+            // fixed sequence forever.
+            let h = vm.alloc_host("Ljava/util/Random;", HostState::Slot(V::I64(0)));
+            let _ = random_call(vm, "<init>", &[V::Ref(h)], false);
             Some(Some(V::Ref(h)))
         } else {
             return random_call(vm, name, args, false);
@@ -1505,7 +1509,7 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "<init>" if is_blocking_queue(class) && sig.starts_with("(I)") => {
+            "<init>" if is_blocking_queue(class) && sig.starts_with("(I") => {
                 // Capacity-binding constructors ONLY: ArrayBlockingQueue
                 // requires a bound, LinkedBlockingQueue(int) takes one —
                 // but PriorityBlockingQueue(int) is initial storage, NOT
@@ -1525,6 +1529,26 @@ pub(crate) fn call(
                         _ => i32::MAX,
                     };
                     pseudo_set(vm, h, P_QUEUE_CAP, V::I32(cap));
+                    // collection-bearing variants ((C), (IZC)) seed the
+                    // queue's initial elements — the parent-chain copy
+                    // never runs for these intercepted shapes.
+                    let coll = args.iter().skip(1).find_map(|v| match v {
+                        V::Ref(ch) if *ch != 0 => Some(*ch),
+                        _ => None,
+                    });
+                    if let Some(ch) = coll {
+                        // guest collections yield their elements through
+                        // the virtual iterator — a host-List-only read
+                        // silently drops them.
+                        let items = collection_elements_rt(vm, ch)?.unwrap_or_default();
+                        if let Some(Obj::Host { state: HostState::List(l), .. }) = vm.heap.get_mut(h) {
+                            for it in items {
+                                if (l.len() as i32) < cap {
+                                    l.push(it);
+                                }
+                            }
+                        }
+                    }
                 }
                 Some(None)
             }
@@ -6148,7 +6172,10 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
                     loop {
                         let bits = step(&mut st, 31) as i32;
                         let val = bits % bound;
-                        if bits - val + (bound - 1) >= 0 {
+                        // java's signed rejection check WRAPS — the
+                        // negative-when-overflowed result is the rejection
+                        // signal; plain arithmetic panics in checked builds.
+                        if (bits - val).wrapping_add(bound - 1) >= 0 {
                             break V::I32(val);
                         }
                     }
@@ -6625,117 +6652,395 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
         return None;
     };
     let p = params(sig);
+
+    // Multi-word model — java BitSets are unbounded (bit 65 must exist).
+    // The slot carries an array object of I64 words; a legacy scalar
+    // slot migrates to one word. Growth: max(double, needed) — java's
+    // ensureCapacity policy.
+    fn bs_words(vm: &mut Vm, h: u32) -> Vec<u64> {
+        match slot_of(vm, h) {
+            Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => {
+                    data.iter().map(|v| i64v(*v) as u64).collect()
+                }
+                _ => Vec::new(),
+            },
+            Some(V::I64(w)) => {
+                if w == 0 { Vec::new() } else { vec![w as u64] }
+            }
+            _ => Vec::new(),
+        }
+    }
+    fn bs_write(vm: &mut Vm, h: u32, words: Vec<u64>) {
+        // Reuse the existing backing array object when present so the
+        // slot identity is stable across mutations.
+        let vals: Vec<V> = words.iter().map(|w| V::I64(*w as i64)).collect();
+        if let Some(V::Ref(ah)) = slot_of(vm, h) {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                *data = vals;
+                return;
+            }
+        }
+        let arrv = arr(vm, "J", vals);
+        slot_put(vm, h, arrv);
+    }
+    fn bs_ensure(words: &mut Vec<u64>, word_idx: usize) {
+        // java: capacity grows to max(double, needed)
+        if word_idx >= words.len() {
+            let mut newlen = (words.len() * 2).max(1);
+            while newlen <= word_idx {
+                newlen = (newlen * 2).max(word_idx + 1);
+            }
+            words.resize(newlen, 0);
+        }
+    }
+    fn bs_trim_len(words: &[u64]) -> usize {
+        // wordsInUse — trailing zero words don't count
+        let mut n = words.len();
+        while n > 0 && words[n - 1] == 0 {
+            n -= 1;
+        }
+        n
+    }
+
     match name {
         "set" | "clear" | "flip" => {
-            // Two forms each: `(I)` / `(I,Z)` single-bit and `(II)` /
-            // `(IIZ)` range. The receiver's bit word lives in the
-            // slot — `Obj::Instance` BitSets (allocated via
-            // `new-instance`) keep it in P_SLOT via slot_of/slot_put,
-            // not just `Obj::Host`.
-            let p1 = p.get(1).copied();
-            let (lo, hi, on) = if p1 == Some("I") {
-                // range form: (from, to) with optional boolean
-                (
-                    i32v(args[1]),
-                    i32v(args[2]),
-                    if p.len() == 3 {
-                        i32v(args[3]) != 0
-                    } else {
-                        true
-                    },
-                )
-            } else if p1 == Some("Z") {
-                (i32v(args[1]), i32v(args[1]) + 1, i32v(args[2]) != 0)
-            } else {
-                (i32v(args[1]), i32v(args[1]) + 1, true)
+            // Discriminate forms by param count/types: (I) single,
+            // (I,Z) single-with-value, (I,I) range, (I,I,Z)
+            // range-with-value. Index order in args: receiver first.
+            let iparams: Vec<&str> = p.iter().copied().filter(|x| *x == "I" || *x == "Z").collect();
+            let (lo, hi, on) = match iparams.as_slice() {
+                ["I"] => (i32v(args[1]), i32v(args[1]) + 1, true),
+                ["I", "Z"] => (i32v(args[1]), i32v(args[1]) + 1, i32v(args[2]) != 0),
+                ["I", "I"] => (i32v(args[1]), i32v(args[2]), true),
+                ["I", "I", "Z"] => (i32v(args[1]), i32v(args[2]), i32v(args[3]) != 0),
+                _ => (i32v(args[1]), i32v(args[1]) + 1, true),
             };
-            let mut w = slot_of(vm, h).map(i64v).unwrap_or(0);
-            for b in lo.max(0)..hi.clamp(0, 64) {
-                let bit = 1i64 << (b % 64);
-                match name {
-                    "set" => {
-                        if on {
-                            w |= bit;
-                        } else {
-                            w &= !bit;
-                        }
-                    }
-                    "clear" => w &= !bit,
-                    _ => w ^= bit,
+            let mut words = bs_words(vm, h);
+            let lo = lo.max(0);
+            let hi = hi.max(lo);
+            // java: clearing (clear, or set with value=false) never grows
+            // the backing store — it only touches words that exist.
+            let expanding = !(name == "clear" || (name == "set" && !on));
+            if hi > lo {
+                if expanding {
+                    bs_ensure(&mut words, ((hi - 1) / 64) as usize);
                 }
+                let hi_cap = if expanding {
+                    hi
+                } else {
+                    hi.min((words.len() * 64) as i32)
+                };
+                for b in lo..hi_cap {
+                    let wi = (b / 64) as usize;
+                    let bit = 1u64 << (b % 64);
+                    match name {
+                        "set" => {
+                            if on { words[wi] |= bit; } else { words[wi] &= !bit; }
+                        }
+                        "clear" => words[wi] &= !bit,
+                        _ => words[wi] ^= bit,
+                    }
+                }
+                bs_write(vm, h, words);
             }
-            slot_put(vm, h, V::I64(w));
-            // Handled with a void return: the match value feeds
-            // `.map(Some)`, where a bare `None` arm collapses to
-            // None — unhandled — and every BitSet mutator fell through
-            // to the stub placeholder (set(IZ) x8 in tasks.org startup
-            // alone).
             return Some(None);
         }
         "get" => {
+            let iparams: Vec<&str> = p.iter().copied().filter(|x| *x == "I" || *x == "Z").collect();
+            let _ = &iparams;
+            if iparams.as_slice() == ["I", "I"] {
+                // range get(from, to) — answers a NEW BitSet mirror
+                let from = i32v(args[1]).max(0);
+                let to = i32v(args[2]).max(from);
+                let words = bs_words(vm, h);
+                let mut out: Vec<u64> = Vec::new();
+                for b in from..to {
+                    let wi = (b / 64) as usize;
+                    if wi < words.len() && (words[wi] >> (b % 64)) & 1 == 1 {
+                        let ob = b - from;
+                        bs_ensure(&mut out, (ob / 64) as usize);
+                        out[(ob / 64) as usize] |= 1u64 << (ob % 64);
+                    }
+                }
+                let nv = host(vm, "Ljava/util/BitSet;", HostState::Empty);
+                if let V::Ref(nh) = nv {
+                    bs_write(vm, nh, out);
+                }
+                return Some(Some(nv));
+            }
             let b = i32v(args[1]);
-            let v = slot_of(vm, h).map(i64v).unwrap_or(0);
-            Some(V::I32(((v >> (b % 64)) & 1) as i32))
+            if b < 0 {
+                return Some(Some(V::I32(0)));
+            }
+            let words = bs_words(vm, h);
+            let wi = (b / 64) as usize;
+            let v = if wi < words.len() { (words[wi] >> (b % 64)) & 1 } else { 0 };
+            Some(V::I32(v as i32))
         }
-        "isEmpty" => Some(V::I32((slot_of(vm, h).map(i64v).unwrap_or(0) == 0) as i32)),
-        "cardinality" => Some(V::I32(
-            slot_of(vm, h).map(i64v).unwrap_or(0).count_ones() as i32
-        )),
+        "isEmpty" => {
+            let words = bs_words(vm, h);
+            Some(V::I32(words.iter().all(|w| *w == 0) as i32))
+        }
+        "cardinality" => {
+            let words = bs_words(vm, h);
+            Some(V::I32(words.iter().map(|w| w.count_ones() as i32).sum()))
+        }
         "length" => {
-            let w = slot_of(vm, h).map(i64v).unwrap_or(0) as u64;
-            Some(V::I32((64 - w.leading_zeros()) as i32))
+            let words = bs_words(vm, h);
+            let n = bs_trim_len(&words);
+            if n == 0 {
+                Some(V::I32(0))
+            } else {
+                Some(V::I32(((n - 1) * 64 + (64 - words[n - 1].leading_zeros() as usize)) as i32))
+            }
+        }
+        "size" => {
+            let words = bs_words(vm, h);
+            Some(V::I32((words.len().max(1) * 64) as i32))
         }
         "nextSetBit" | "nextClearBit" => {
-            let from = i32v(args[1]).max(0);
-            let w = slot_of(vm, h).map(i64v).unwrap_or(0) as u64;
+            let from = i32v(args[1]).max(0) as usize;
+            let words = bs_words(vm, h);
+            let n = bs_trim_len(&words);
             let mut out = -1i32;
-            for b in from..64 {
-                let has = ((w >> b) & 1) == 1;
-                if (name == "nextSetBit") == has {
-                    out = b;
-                    break;
+            if name == "nextSetBit" {
+                let mut b = from;
+                while b < n * 64 {
+                    let wi = b / 64;
+                    if (words[wi] >> (b % 64)) & 1 == 1 {
+                        out = b as i32;
+                        break;
+                    }
+                    b += 1;
+                }
+            } else {
+                // clear bits exist everywhere beyond the set span
+                let mut b = from;
+                loop {
+                    let wi = b / 64;
+                    let has = wi < words.len() && (words[wi] >> (b % 64)) & 1 == 1;
+                    if !has {
+                        out = b as i32;
+                        break;
+                    }
+                    b += 1;
+                    if b > n * 64 + 64 {
+                        break;
+                    }
                 }
             }
             Some(V::I32(out))
         }
-        "size" => Some(V::I32(64)),
-        // Bitwise combination mutators — same single-word model as the
-        // set/clear/flip family; the operand reads its own slot word.
         "or" | "and" | "xor" | "andNot" => {
             let other = match args.get(1) {
-                Some(V::Ref(oh)) => slot_of(vm, *oh).map(i64v).unwrap_or(0),
-                _ => 0,
+                Some(V::Ref(oh)) => bs_words(vm, *oh),
+                _ => Vec::new(),
             };
-            let mut w = slot_of(vm, h).map(i64v).unwrap_or(0);
+            let mut words = bs_words(vm, h);
             match name {
-                "or" => w |= other,
-                "and" => w &= other,
-                "xor" => w ^= other,
-                _ => w &= !other,
+                "or" | "xor" => {
+                    if other.len() > words.len() {
+                        words.resize(other.len(), 0);
+                    }
+                    for (i, ow) in other.iter().enumerate() {
+                        if name == "or" { words[i] |= ow; } else { words[i] ^= ow; }
+                    }
+                }
+                "and" => {
+                    for i in 0..words.len() {
+                        words[i] &= other.get(i).copied().unwrap_or(0);
+                    }
+                }
+                _ => {
+                    for i in 0..words.len() {
+                        words[i] &= !other.get(i).copied().unwrap_or(0);
+                    }
+                }
             }
-            slot_put(vm, h, V::I64(w));
+            bs_write(vm, h, words);
             return Some(None);
         }
         "intersects" => {
             let other = match args.get(1) {
-                Some(V::Ref(oh)) => slot_of(vm, *oh).map(i64v).unwrap_or(0),
-                _ => 0,
+                Some(V::Ref(oh)) => bs_words(vm, *oh),
+                _ => Vec::new(),
             };
-            let w = slot_of(vm, h).map(i64v).unwrap_or(0);
-            Some(V::I32((w & other != 0) as i32))
+            let words = bs_words(vm, h);
+            let hit = words.iter().enumerate().any(|(i, w)| {
+                *w & other.get(i).copied().unwrap_or(0) != 0
+            });
+            Some(V::I32(hit as i32))
         }
-        "toByteArray" | "toLongArray" => Some(arr(vm, "B", vec![])),
+        "toByteArray" => {
+            let words = bs_words(vm, h);
+            let n = bs_trim_len(&words);
+            let nbytes = if n == 0 {
+                0
+            } else {
+                (n - 1) * 8 + (64 - words[n - 1].leading_zeros() as usize + 7) / 8
+            };
+            let mut out = Vec::with_capacity(nbytes);
+            for i in 0..nbytes {
+                let w = words[i / 8];
+                out.push(V::I32(((w >> ((i % 8) * 8)) & 0xff) as u8 as i8 as i32));
+            }
+            Some(arr(vm, "B", out))
+        }
+        "toLongArray" => {
+            let words = bs_words(vm, h);
+            let n = bs_trim_len(&words);
+            let out: Vec<V> = words[..n].iter().map(|w| V::I64(*w as i64)).collect();
+            Some(arr(vm, "J", out))
+        }
+        "valueOf" => {
+            // static: byte[] / long[] / ByteBuffer / LongBuffer —
+            // little-endian pack. Buffers contribute their REMAINING
+            // elements (position..limit) off the backing array.
+            let mut words: Vec<u64> = Vec::new();
+            if let Some(V::Ref(ah)) = args.get(1).copied().or(args.first().copied()) {
+                let is_buffer = matches!(vm.heap.get(ah), Some(Obj::Host { desc, .. }) if desc.contains("Buffer"));
+                if is_buffer {
+                    let back = match vm.heap.get(ah) {
+                        Some(Obj::Host { state: HostState::Slot(V::Ref(b)), .. }) => Some(*b),
+                        _ => None,
+                    };
+                    if let Some(bh) = back {
+                        let base = i32v(pseudo_get(vm, ah, crate::jdk::P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize;
+                        let pos = i32v(pseudo_get(vm, ah, crate::jdk::P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize;
+                        let lim = pseudo_get(vm, ah, crate::jdk::P_BBUF_LIM).map(|v| i32v(v).max(0) as usize);
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                            let is_longbuf = matches!(vm.heap.get(ah), Some(Obj::Host { desc, .. }) if desc.contains("LongBuffer"));
+                            let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                            if is_longbuf {
+                                // position/limit in ELEMENTS (8 bytes);
+                                // clamp defensively — an inverted
+                                // position/limit pair must not panic.
+                                let start = (base + pos * 8).min(bytes.len());
+                                let end = lim.map(|l| base + l * 8).unwrap_or(bytes.len()).min(bytes.len()).max(start);
+                                let nwords = (end - start) / 8;
+                                // java reads buffer ELEMENTS, not raw
+                                // little-endian bytes — the backing
+                                // store's order marks the decode.
+                                let big_endian = i32v(pseudo_get(vm, ah, crate::jdk::P_BBUF_ORD).unwrap_or(V::I32(0))) == 0;
+                                for w in 0..nwords {
+                                    let mut word = 0u64;
+                                    for k in 0..8 {
+                                        let shift = if big_endian { (7 - k) * 8 } else { k * 8 };
+                                        word |= (bytes[start + w * 8 + k] as u64) << shift;
+                                    }
+                                    words.push(word);
+                                }
+                            } else {
+                                let start = (base + pos).min(bytes.len());
+                                let end = lim.map(|l| base + l).unwrap_or(bytes.len()).min(bytes.len()).max(start);
+                                let region = &bytes[start..end];
+                                let nwords = (region.len() + 7) / 8;
+                                words = vec![0u64; nwords];
+                                for (i, b) in region.iter().enumerate() {
+                                    words[i / 8] |= (*b as u64) << ((i % 8) * 8);
+                                }
+                                if region.is_empty() {
+                                    words = Vec::new();
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    let is_long = sig.contains("[J");
+                    if is_long {
+                        for v in data.iter() {
+                            words.push(i64v(*v) as u64);
+                        }
+                    } else {
+                        let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                        let nwords = (bytes.len() + 7) / 8;
+                        words = vec![0u64; nwords.max(1)];
+                        for (i, b) in bytes.iter().enumerate() {
+                            words[i / 8] |= (*b as u64) << ((i % 8) * 8);
+                        }
+                        if bytes.is_empty() {
+                            words = Vec::new();
+                        }
+                    }
+                }
+            }
+            let nv = host(vm, "Ljava/util/BitSet;", HostState::Empty);
+            if let V::Ref(nh) = nv {
+                bs_write(vm, nh, words);
+            }
+            return Some(Some(nv));
+        }
+        "toString" => {
+            // java: {3, 65} — comma-space separated set-bit indices
+            let words = bs_words(vm, h);
+            let n = bs_trim_len(&words);
+            let mut parts = Vec::new();
+            for wi in 0..n {
+                for b in 0..64 {
+                    if (words[wi] >> b) & 1 == 1 {
+                        parts.push((wi * 64 + b).to_string());
+                    }
+                }
+            }
+            Some(jstr(vm, &format!("{{{}}}", parts.join(", "))))
+        }
+        "equals" => {
+            let same = match args.get(1) {
+                Some(V::Ref(oh)) if *oh != 0 => {
+                    let a = bs_words(vm, h);
+                    let b = bs_words(vm, *oh);
+                    let an = bs_trim_len(&a);
+                    let bn = bs_trim_len(&b);
+                    an == bn && a[..an] == b[..bn]
+                }
+                _ => false,
+            };
+            Some(V::I32(same as i32))
+        }
+        "hashCode" => {
+            // java: word-mixing hash — exact contract for hash-keyed use
+            let words = bs_words(vm, h);
+            let n = bs_trim_len(&words);
+            let mut hsh: i64 = 1234;
+            for i in (0..n).rev() {
+                hsh ^= (words[i] as i64).wrapping_mul((i as i64) + 1);
+            }
+            Some(V::I32(((hsh >> 32) ^ hsh) as i32))
+        }
+        "clone" => {
+            let words = bs_words(vm, h);
+            let nv = host(vm, "Ljava/util/BitSet;", HostState::Empty);
+            if let V::Ref(nh) = nv {
+                bs_write(vm, nh, words);
+            }
+            return Some(Some(nv));
+        }
+        "previousSetBit" | "previousClearBit" => {
+            let from = i32v(args[1]);
+            let words = bs_words(vm, h);
+            let mut out = -1i32;
+            if from >= 0 {
+                let mut b = from;
+                loop {
+                    let wi = (b / 64) as usize;
+                    let has = wi < words.len() && (words[wi] >> (b % 64)) & 1 == 1;
+                    if (name == "previousSetBit") == has {
+                        out = b;
+                        break;
+                    }
+                    if b == 0 {
+                        break;
+                    }
+                    b -= 1;
+                }
+            }
+            Some(V::I32(out))
+        }
         _ => return None,
     }
     .map(Some)
 }
-
-// ---------------------------------------------------------------------
-// Atomics
-
-/// Coerce a slot value to the atomic class's natural width —
-/// `AtomicLong` reads/writes `J`, `AtomicInteger`/`AtomicBoolean` `I`.
-/// Reference-typed atomics pass values through unchanged.
 fn width_coerce(class: &str, v: V) -> V {
     if class.contains("Long") {
         match v {
@@ -10332,6 +10637,95 @@ mod tests {
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
+    #[test]
+    fn bitset_multiword_oracle() {
+        let mut vm = mkvm();
+        let bc = "Ljava/util/BitSet;";
+        let b = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[b]);
+        let _ = crate::jdk::call(&mut vm, bc, "set", "(I)V", &[b, V::I32(3)]);
+        let _ = crate::jdk::call(&mut vm, bc, "set", "(I)V", &[b, V::I32(65)]);
+        let g65 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[b, V::I32(65)]);
+        assert!(matches!(g65, Ok(Some(Some(V::I32(1))))), "oracle: bit 65 settable");
+        let g4 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[b, V::I32(4)]);
+        assert!(matches!(g4, Ok(Some(Some(V::I32(0))))), "bit 4 clear");
+        let card = crate::jdk::call(&mut vm, bc, "cardinality", "", &[b]);
+        assert!(matches!(card, Ok(Some(Some(V::I32(2))))), "cardinality 2");
+        let len = crate::jdk::call(&mut vm, bc, "length", "", &[b]);
+        assert!(matches!(len, Ok(Some(Some(V::I32(66))))), "oracle: length 66");
+        let size = crate::jdk::call(&mut vm, bc, "size", "", &[b]);
+        assert!(matches!(size, Ok(Some(Some(V::I32(128))))), "oracle: size 128 after growth");
+        let ns = crate::jdk::call(&mut vm, bc, "nextSetBit", "(I)I", &[b, V::I32(4)]);
+        assert!(matches!(ns, Ok(Some(Some(V::I32(65))))), "nextSetBit(4) = 65");
+        let nc = crate::jdk::call(&mut vm, bc, "nextClearBit", "(I)I", &[b, V::I32(3)]);
+        assert!(matches!(nc, Ok(Some(Some(V::I32(4))))), "nextClearBit(3) = 4");
+        let ts = crate::jdk::call(&mut vm, bc, "toString", "", &[b]);
+        if let Ok(Some(Some(v))) = ts {
+            assert_eq!(sv(&mut vm, v).unwrap_or_default(), "{3, 65}", "oracle: toString");
+        } else {
+            panic!("toString unresolved");
+        }
+        // oracle: range set(1,5) — cardinality 4, get(1) true, get(5) false
+        let g = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[g]);
+        let _ = crate::jdk::call(&mut vm, bc, "set", "(II)V", &[g, V::I32(1), V::I32(5)]);
+        let card = crate::jdk::call(&mut vm, bc, "cardinality", "", &[g]);
+        assert!(matches!(card, Ok(Some(Some(V::I32(4))))), "oracle: range cardinality 4");
+        let g1 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[g, V::I32(1)]);
+        let g5 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[g, V::I32(5)]);
+        assert!(matches!(g1, Ok(Some(Some(V::I32(1))))) && matches!(g5, Ok(Some(Some(V::I32(0))))), "range boundaries");
+        // flip range: flip(2,6) on empty -> {2,3,4,5}
+        let hf = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[hf]);
+        let _ = crate::jdk::call(&mut vm, bc, "flip", "(I)V", &[hf, V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, bc, "flip", "(II)V", &[hf, V::I32(2), V::I32(6)]);
+        let ts = crate::jdk::call(&mut vm, bc, "toString", "", &[hf]);
+        if let Ok(Some(Some(v))) = ts {
+            assert_eq!(sv(&mut vm, v).unwrap_or_default(), "{3, 4, 5}", "oracle: flip combination");
+        }
+        // review regression: get(from,to) answers a NEW shifted BitSet
+        let gr = crate::jdk::call(&mut vm, bc, "get", "(II)Ljava/util/BitSet;", &[b, V::I32(3), V::I32(66)]);
+        if let Ok(Some(Some(grv))) = gr {
+            // original bits 3,65 -> shifted to 0,62
+            let z0 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[grv, V::I32(0)]);
+            let z62 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[grv, V::I32(62)]);
+            assert!(matches!(z0, Ok(Some(Some(V::I32(1))))) && matches!(z62, Ok(Some(Some(V::I32(1))))), "range get shifts");
+        } else {
+            panic!("range get unresolved");
+        }
+        // review regression: clear never grows the allocation
+        let cb = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[cb]);
+        let _ = crate::jdk::call(&mut vm, bc, "set", "(I)V", &[cb, V::I32(1)]);
+        let sz1 = crate::jdk::call(&mut vm, bc, "size", "", &[cb]);
+        let _ = crate::jdk::call(&mut vm, bc, "clear", "(II)V", &[cb, V::I32(0), V::I32(128)]);
+        let sz2 = crate::jdk::call(&mut vm, bc, "size", "", &[cb]);
+        match (sz1, sz2) {
+            (Ok(Some(Some(V::I32(a)))), Ok(Some(Some(V::I32(c))))) => {
+                assert_eq!(a, c, "oracle: clear must not grow the backing store");
+            }
+            _ => panic!("size unresolved"),
+        }
+        // byte array roundtrip
+        let tba = crate::jdk::call(&mut vm, bc, "toByteArray", "", &[b]);
+        if let Ok(Some(Some(arrv))) = tba {
+            if let V::Ref(ah) = arrv {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    assert_eq!(data.len(), 9, "oracle: 9 bytes for bit 65");
+                }
+                let rt = crate::jdk::call(&mut vm, bc, "valueOf", "([B)Ljava/util/BitSet;", &[arrv]);
+                if let Ok(Some(Some(rtv))) = rt {
+                    let eq = crate::jdk::call(&mut vm, bc, "equals", "", &[b, rtv]);
+                    assert!(matches!(eq, Ok(Some(Some(V::I32(1))))), "oracle: valueOf roundtrip");
+                } else {
+                    panic!("valueOf unresolved");
+                }
+            }
+        } else {
+            panic!("toByteArray unresolved");
+        }
+    }
+
     // Random LCG oracle — bit-exact host JDK sequences. Random(42):
     // nextInt -1170105035, 234785527, -1360544799. Seeded sequences are
     // contractual — games/tests reproduce worlds off them.
@@ -10377,6 +10771,17 @@ mod tests {
         let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r5, V::I64(7)]);
         if let Ok(Some(Some(V::F64(d)))) = crate::jdk::call(&mut vm, jc, "nextDouble", "", &[r5]) {
             assert!((d - 0.7306990420600421).abs() < 1e-15, "oracle: nextDouble got {d}");
+        }
+        // review regression: rejection resampling must not panic and
+        // must match java exactly — seed 42 nextInt(1073741825) is
+        // 117392763 and the next unbounded draw is -1360544799.
+        let rr = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[rr, V::I64(42)]);
+        if let Ok(Some(Some(V::I32(n)))) = crate::jdk::call(&mut vm, jc, "nextInt", "", &[rr, V::I32(1073741825)]) {
+            assert_eq!(n, 117392763, "oracle: rejection-resampled bounded draw");
+        }
+        if let Ok(Some(Some(V::I32(n)))) = crate::jdk::call(&mut vm, jc, "nextInt", "", &[rr]) {
+            assert_eq!(n, -1360544799, "oracle: post-rejection sequence position");
         }
         // nextInt(0) throws IllegalArgumentException
         let r6 = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));

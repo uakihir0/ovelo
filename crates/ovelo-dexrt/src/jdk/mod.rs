@@ -4326,7 +4326,7 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         return Ok(None);
     }
     Ok(match name {
-        "toString" if ret(sig) == STRING && class != STRING => {
+        "toString" if ret(sig) == STRING && class != STRING && class != "Ljava/util/BitSet;" => {
             // JSON containers serialize through `json_dump_v`, not the
             // generic `[a, b]` list format — let io::call see them.
             let is_json = matches!(args[0], V::Ref(h) if matches!(
@@ -4343,7 +4343,7 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         // Exact boxed owners implement value equality themselves below;
         // Object/Number interface dispatches still use this value-aware
         // universal path.
-        "hashCode" if class != STRING && !lang::primitive_type(class) => {
+        "hashCode" if class != STRING && class != "Ljava/util/BitSet;" && !lang::primitive_type(class) => {
             Some(Some(lang::hashcode(vm, args)))
         }
         // `Arrays.equals` is a static deep-ish array comparison, not
@@ -4356,6 +4356,7 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         // class of bug).
         "equals" if class != "Ljava/util/Arrays;"
             && class != "Ljava/util/UUID;"
+            && class != "Ljava/util/BitSet;"
             && !desc_is_a(class, "Landroid/net/Uri;")
             && !lang::primitive_type(class)
             && !dex_instance_equals_defers(vm, args) =>
