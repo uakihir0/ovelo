@@ -24155,6 +24155,25 @@ B. **Stuck suppression** — FragmentStateAdapter suppresses layout
    the animation dying (the scroller would keep animating), so A is
    the primary suspect with B possibly compounding.
 
+
+ADDENDUM (same session, decisive refinement): LinearSmoothScroller
+applies scroll through **RecyclerView.scrollStep** (disassembly of
+onAnimation: computeScrollVectorForPosition -> null/zero-vector skip
+-> scrollStep(signum x, signum y)), not scrollBy — the earlier probe
+filter missed it. Clean re-probe: **scrollStep DOES fire once** on the
+real ViewPager2$RecyclerViewImpl — the application path itself works —
+and **SmoothScroller.stop NEVER fires** — the scroller is still
+logically active when the animation dies. Combined with onAnimation
+running exactly once: the first frame applies scroll correctly, then
+the ViewFlinger re-arm chain never delivers frame two. The break is
+bounded to the re-arm segment: ViewFlinger.run's tail (the
+mReSchedulePostAnimationCallback/mEatRunOnAnimationRequest flag dance
+visible at run+0x0010) or the View.postOnAnimation -> choreographer
+runnable execution on the SECOND post. The pump itself works at least
+once (the first posted run executed), so the prime suspect narrows to
+the re-arm flag logic or re-post execution — dex boolean field
+semantics on the ViewFlinger flags is now a concrete suspect class.
+
 NEXT PROBES: (1) METHDBG ViewFlinger/postOnAnimation/run frame pump —
 count animation-frame re-arms after the tap; (2) disassemble
 LinearSmoothScroller.onAnimation + the ViewFlinger.run chain in
