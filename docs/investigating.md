@@ -28588,6 +28588,32 @@ cont.5573 — scorehub: rich boxart list + player-add workflow (2026-12-12):
 - type "Alice" + tapview ADD → player materializes in list with color dot. Text entry → validation → list update chain complete.
 - HONEST GAP: player checkbox does not toggle (row tapview, coordinate tap 99/173 both fail) and START GAME does not advance with zero selected players — either selection-required validation no-op (correct behavior) or checkbox-toggle depth gap; inconclusive.
 
+## cont.1790 — ROOT CAUSE FIXED: double attachController "Already attached" kills EntryActivity.onCreate (2026-12-12)
+
+- The decisive healthy probe (corrected env names OVELO_INPUT_SCRIPT/
+  OVELO_INPUTDBG/OVELO_ACTDBG — unprefixed names silently no-op'd an
+  entire probe run; probe lifetime must cover the cumulative script
+  clock — NestedEntry clicks at ~268s) finally reached the entry list
+  with FRAGDBG on: `attachController shape-invoke -> Err(uncaught:
+  IllegalStateException: Already attached)` INSIDE
+  AppCompatDelegateImpl.setContentView in EntryActivity.onCreate. The
+  dex's own FragmentController.attachHost chain already runs
+  attachController internally (real androidx behavior); the host
+  static-inflate compensation then re-invoked it on the same manager,
+  the dex guard threw, and the exception escaped uncaught — killing
+  setContentView and onCreate mid-inflation. Content partially
+  registered (hence actdbg content-resolve lines) but the population
+  chain died — the blank entry screen.
+- FIX (view.rs static-inflate lane): structural already-attached gate —
+  once attached, the manager instance fields hold the exact host
+  reference; skip the shape-invoke in that state (pure helper
+  `fields_hold_reference` + 3 unit tests, 731+ lib tests green).
+  Lanes where attachController genuinely never runs still get the
+  compensation (mHost absent -> invoke as before).
+- The cont.1789 inversion was confirmed correct: the color crash is
+  upstream-caught and benign; the save-loop density was a symptom of
+  repeated lifecycle restarts, not the root defect.
+
 cont.5574 — kotlinquiz: click FIRES but question array empty — non-lane lead (2026-12-12):
 - Name entry works ("Devin" in field). tapview/clickview START: the click DOES fire — app's own log shows "[startquiz] Devin / startQuiz: 5" then "Failure(error=aget idx 0 len 0)" x2.
 - KEY EVIDENCE: xml/button click wiring works in main window (corrects overly-broad input blockage assumptions); the failure is DATA: an object-array aget at idx 0 on len 0 — question-list population produces an empty array. Non-lane candidate: array creation/fill in dexrt (filled-new-array or static-init path) or app serialization. The app catches the exception itself so no uncaught.
