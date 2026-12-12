@@ -27525,3 +27525,23 @@ line, highest priority for the next non-lane work cycle.
   fallback lane produces colorOnTertiary and compare with AOSP (should
   be colorOnSurface-control-default for plain TextViews).
 - Suite 695+37 green; all pushed through cont.1759.
+
+## cont.1761 — probe-cap artifact identified; h2360 correlation unresolved (2026-12-12)
+
+- The tcolordbg print is capped at 20 lines/process (atomic N<20) — the
+  cap exhausts on the unlock screen, so ENTRY-LIST views never log their
+  lane. h2360's direct-dark lines fire late but its identity is
+  uncorroborated (could be the toolbar title, which renders correctly
+  dark). NEXT EXACT STEP: raise/retarget the cap (key the print on
+  post-unlock timing or on AppCompatTextView/MaterialTextView only) and
+  re-probe — the lane anatomy of exactly the white-painted labels is the
+  one missing fact. Everything else is established: glyphs pure white
+  (cont.1760), correct dark exists in dex lanes (cont.1759), colorOnTertiary
+  resolves white-correctly-by-design (cont.1757), rows have a light
+  surface bg (cont.1758).
+- ALTERNATE cheap discriminator if the probe iteration is expensive:
+  dump the dex ColorStateList extraction — setTextColor(ColorStateList)
+  host-object lane — whether default-state selection picks white for the
+  keepass statelist (state ordering bug candidate: enabled/disabled state
+  bits mis-weighted).
+- Suite 695+37 green; all pushed through cont.1760.
