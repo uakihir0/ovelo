@@ -29498,3 +29498,43 @@ cont.5639 — mastodon zero-stub milestone (2026-12-12):
 - Official Mastodon now has ZERO stub hits across a full onboarding probe (was 2 getBestDateTimePattern before the ICU fix) — the non-lane framework surface for this major Retrofit/compose app is completely clean.
 - Visual: full mascot illustration renders (three elephants, landscape, clouds) with correct button layout; minor white-on-white washout on the wordmark. Buttons remain compose-clickable blocked (lane).
 - canidrive: setup form renders with radio selection states but heavy measure collapse overlap (lane).
+
+## cont.1803 — the structural fix located: run_on_main lacks coroutine backing (2026-12-12)
+
+- Decisive architecture read (lib.rs:5656): drain dispatches
+  `run_on_main` for on_main runnables and `run_on_worker` for the
+  rest. ONLY run_on_worker wraps execution in a corosensei coroutine
+  and registers worker_yielders — the interpreter timeslice quantum
+  keys on exactly that registration. Main-queue work therefore can
+  never timeslice: it gets the fatal 500M budget, and any long
+  main-attributed guest execution (KeePassDX Nbvcxz build resuming
+  on Main, or ANY heavy main-posted task in any app) freezes the
+  frame loop for its entire duration. This is a cross-app structural
+  defect, not a keepass quirk.
+- The `is_worker` test is really "runs inside a coroutine" — nothing
+  about the timeslice is worker-specific. THE FIX: back run_on_main
+  with the same coroutine machinery (keyed per-runnable like
+  worker_coroutines, or a shared main-coroutine per runnable since
+  main runnables are non-reentrant). Then the existing quantum +
+  suspend_worker_until machinery timeslices main work with zero new
+  mechanism — suspend_worker_until must accept main runnables
+  (currently worker-shaped?), and the Yield path in run_on_main must
+  requeue the runnable instead of erroring. Risks to audit: main
+  lifecycle ordering (onCreate chains must still complete atomically
+  where AOSP requires), GC scan roots (worker_stack_ranges covers
+  coroutine stacks — reuse verbatim), reentrancy guards, and the
+  `clinit_depth` refusal already in place.
+- ALSO banked: attribution lane `runnable_main` records enqueue-time
+  main-ness; kotlinx MainCoroutineDispatcher.dispatch is intercepted
+  (mod.rs:4726, enqueues main=true), while IO/Default dispatch is
+  pure dex CoroutineScheduler machinery — whether that machinery
+  actually threads tasks is UNVERIFIED and irrelevant once main
+  work itself timeslices: even in the worst case (IO hop broken,
+  everything executing on main), the frame loop survives and the
+  app stays interactive, matching real-device UX closely enough.
+- NEXT EXACT STEP: read `run_on_main` + `suspend_worker_until`,
+  implement coroutine-backed main execution behind
+  OVELO_MAINCORO gate first, test suite, then probe keepass — the
+  Nbvcxz build should interleave frames and the entry editor becomes
+  reachable, unblocking the TIL width-chain check too.
+- Suite green; pushed through cont.1802.
