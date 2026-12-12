@@ -23431,3 +23431,30 @@ screen — so the leaf may be specific to the welcome/setup screen's
 composition path rather than boot count. (Note: an earlier probe this
 session captured the setup screen rendered correctly — either flaky or
 state-dependent; the wiped-data repro is the deterministic negative.)
+
+## cont.1711 — tasks.org first-boot: lifecycle EXONERATED, leaf is inside composition
+
+METHDBG probe on the deterministic blank first boot (tasks.org keeps
+real androidx names — no R8 blindness, unlike anki):
+
+* MainActivity's LifecycleRegistry (h6076) receives ON_CREATE x2,
+  ON_START x3, ON_RESUME x3 — the registry fully advances to RESUMED.
+* repeatOnLifecycle invoked on that registry; the observer instance
+  (RepeatOnLifecycleKt$repeatOnLifecycle$3$1) is constructed.
+* setContent chain completes: ComponentActivityKt.setContent$default on
+  MainActivity -> ComposeView.setContent.
+* Tree dump: ComposeView+AndroidComposeView measured to full 360x780 —
+  but the only child is a 1x1 plain android/view/View and the screen is
+  pixel-blank for 5+ minutes. The composition never produces visible
+  content despite every upstream input being present.
+* Leaf model updated: NOT lifecycle, NOT navigation decision, NOT flow
+  collection setup. What remains: (a) the composition never executes/
+  completes (Recomposer coroutine dead or its frame clock starved), or
+  (b) composition executes but its content never materializes to the
+  host mirror. Discriminator probe running: tapview resolution of the
+  welcome screen's static text — raster-text-index hit means draw ran
+  (host mirror gap), miss means composition never drew.
+* IMPLICATION FOR ANKI: tasks.org's lifecycle chain works end-to-end in
+  the SAME binary where anki's deck list stays blank — either anki hits
+  a different leaf (R8-renamed machinery specifics), or the shared leaf
+  is composition/render-side, not lifecycle-side.
