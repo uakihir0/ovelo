@@ -29820,3 +29820,7 @@ cont.5657 — wave362 batch 4 + vat inconclusive (2026-12-12):
 
 cont.5658 — chess clock FULL VALIDATION (2026-12-12):
 - Complete chain: coordinate tap activates the opponent's clock — bottom clock counted down 10:00→9:54 with Moves incrementing to 1, second tap switches active player with correct green highlight. Touch input + timer countdown + state machine + active-player visual all correct end-to-end. One of the cleanest full-app validations in the catalog.
+
+cont.5659 — wave362 final batch (2026-12-12):
+- stately: login form renders with correct theme and fields; network-auth dependent, unverifiable depth.
+- s2tdroid: clean converter rows render; SAF-picker dependent workflow (out of scope).
