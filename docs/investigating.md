@@ -33299,3 +33299,10 @@ a load-bearing invariant for EVERY dex hash container.
 - com.easyfitness: high-fidelity splash — blue full-bleed, bodybuilder vector illustration in circle decoded correctly, welcome text.
 - com.emmanuelmess.simpleaccounting: ledger table chrome (Day/Reference/Description/Debit/Balance headers) with center overlap measure defect.
 - com.easwareapps.quoter, com.edward.studytracker: blank.
+
+## cont.5888 — esperanto dictionary input works but search results dead; dozencalc partial input
+
+- com.esperantajvortaroj.app: search field input verified ("hundo" typed, clear-X reactive) but no results render — even after key enter — dictionary search execution dead despite the databases-fix family. Honest partial.
+- com.example.dozencalc: dozenal calculator grid renders correctly (X/E dozenal digits); coordinate digit taps partially land (a "4" appeared in display) — input chain alive but imprecise.
+- com.example.journal: live guide entry renders with real timestamp BUT overlapping permission dialog (Allow/Deny) — same double-render modality family as pilltime.
+- com.etb.filemanager: live storage stats (119GB used/122GB total — matches host reality) + category icons; overlap defects.
