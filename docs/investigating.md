@@ -32114,3 +32114,25 @@ content (forest.png is a synthetic stripe pattern), NOT a stride defect.
 One cosmetic candidate noted: gallery "Search folders" hint text appears
 to overflow the search bar's top edge where contacts' shorter "Search"
 fits — unverified against upstream, unscoped.
+
+## cont.1850 — probe16: editor reached reproducibly; post-entry log freeze is the new question (2026-12-12)
+
+- probe16 reproduces the editor reach (EntryFragment onViewCreated at
+  line 14342, all clicks hit=true) — cont.1846 is not a flake.
+  However the log FREEZES after the entry click chain: no further
+  output lines for 150+ wall seconds while the process stays alive,
+  and the post-NestedEntry script events (tap 330/180, type EDITED —
+  now padded +60s/+30s) never fire. The input events are wall-clock
+  timed so their absence means the input-injection pump itself is
+  stalled, not the app UI. Suspects: (a) the entropy build starving
+  the main queue again — but cont.1840 fixed resumption; check
+  whether the freeze correlates with a SINGLE main-queue activation
+  that never suspends because it never crosses the quantum in one
+  frame — the OLD pre-activation-quantum hole: OVELO_ACTIVATION_QUANTUM
+  is still opt-in! probe16 didn't set it — the quantum gate env was
+  NOT exported in the probe script, so per-frame accounting is
+  active again and deep single-frame recursion can stall the main
+  queue exactly like pre-cont.1806. NEXT: flip ACTIVATION_QUANTUM to
+  default-on too (same per-Vm treatment as MAINCORO — it is the
+  correct accounting, the per-frame fallback is legacy) — a one-line
+  constructor change plus regression check, then re-probe.
