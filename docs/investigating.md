@@ -29596,3 +29596,7 @@ cont.5647 — wave361 batch 5 (2026-12-12):
 - shopt2: expandable shopping list renders seeded data correctly — Grocery Store (3) with Milk/Eggs/Cookies checkboxes, Hardware Store (1), expand arrows, undo icons. Row tap outcome inconclusive (no visible toggle). Minor title overlap.
 - bookcase: tab structure renders but action buttons show drawable corruption (barcode fragments bleeding over OPEN LIBRARY / black block over MANUAL ENTRY) — drawable rendering lane.
 - keeply: blank content despite wizard-unlocked.
+
+cont.5648 — digitalvalut logos showcase (2026-12-12):
+- STUNNING flawless-grade rendering: dark onboarding with logo, welcome card, orange CTA, 2x2 colorful action grid with correct icons — 16785 colors. Compose text-field input blocked (type doesn't land — lane), the recurring render/input gap at peak visual quality.
+- easy_xkcd: browser shows comic #3336 (current — live network chain) but image decode missing; shuffle FAB renders.
