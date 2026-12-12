@@ -30487,3 +30487,7 @@ cont.5750 — KanaQuiz answer-loop validated with corrected delta timing (2026-1
 - Suite green 761+37; all pushed through cont.1820.
 
 cont.5751 — REGRESSION evidence for lanes (2026-12-12): org.tasks rendered high-fidelity setup + main-screen navigation pre-rebuild (probe Dec 12 08:42); after rebuild with latest lane merges (incl. husk-CSL minting, setBackgroundTintList), blank screen across two cold boots, zero uncaught, WorkManager churning in log. Compose/hybrid lane territory — recorded not fixed.
+
+cont.5752 — wave367 (2026-12-12):
+- blooddonation: MULTI-FIELD form input validated — Jean/Paris/75001 typed into Nom/Ville/Code Postal via coordinate tap+type chains. Plain EditText input pipeline solid. Honest caveat: heavy measure collapse (labels overlap values, spinner exploded into vertical letters); VALIDER outcome unconfirmed.
+- sensors2.osc: renders sensor list + embedded Google-verify notice card, but OK tap did not dismiss — negative.
