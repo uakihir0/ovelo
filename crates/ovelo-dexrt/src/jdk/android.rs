@@ -5952,6 +5952,20 @@ pub(crate) fn call(
         cpo_call(vm, name, args)
     } else if class == "Landroid/content/ContentProviderOperation$Builder;" {
         cpob_call(vm, name, args)
+    } else if class == "Landroid/net/VpnService;" {
+        match name {
+            // AOSP: null means no consent interaction is needed. The
+            // alternative — minting a consent intent — sends apps into a
+            // system permission UI this host does not have, which is the
+            // worse lie. establish() failing downstream is the honest
+            // shape of "VPNs cannot run here".
+            "prepare" => Some(Some(V::Ref(0))),
+            // No tun fd exists — failure null is the exact no-permission
+            // answer rather than a fabricated descriptor.
+            "establish" => Some(Some(V::Ref(0))),
+            "<init>" | "onCreate" | "onDestroy" | "onRevoke" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/InstallSourceInfo;" {
         match name {
             // Honest sideload posture: no store installed these packages,

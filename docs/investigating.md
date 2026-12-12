@@ -25944,3 +25944,17 @@ OVELO_TRACE_THROW probe to pin the exact invocation.
   state observation driving layer updates is a high-probability unimplemented
   lane: positions computed in snapshots never commit observation triggers.
   Grep for snapshot lanes in dexrt before assuming.
+
+### cont.1491 — interpreter perf profile (F-Droid boot, leaf self-times)
+
+sample(8s) during F-Droid busy boot, leaf frames:
+`src_over` 406 (render, lane), Vec spec_from_elem ~340 (per-invoke Frame.regs
+allocation), step self 270, malloc/free/memmove ~500 combined (allocation
+churn), Heap::collect ~200 (GC pressure from the churn), dbg_flag 258 (~5% —
+already RwLock-cached but 320+ call sites in per-invoke paths), Heap::get 129.
+Opcode census same boot: other(moves/arith/branch) 58%, invoke 17%, iget 11%,
+iput 6.5%. Conclusion: no single cheap win — the cost is spread across
+per-invoke allocation, GC churn, and dispatch fixed overhead. AOT covers only
+4.4% of methods BY DESIGN (invokes/objects/arrays stay on the interpreter).
+A meaningful speedup is a multi-hour careful project: frame recycling pool +
+allocation reduction, not micro-tweaks.
