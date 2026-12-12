@@ -25339,3 +25339,37 @@ inherent), BySigCache::hash_key 25 (per-invoke signature hashing —
 NEW QUEUED TARGET: if the sig cache re-hashes the key on every
 invoke instead of once per method, that is another pure-overhead fix
 of the getenv/has_kind class).
+
+## cont.1717 — type_desc_of memmove anatomy: the memo EXISTS but the
+## hit path clones the whole String per call — Rc<str> conversion is
+## the scoped fix lane
+
+memmove attribution (zero-cost, from the cont.1716 after-profile):
+type_desc_of 21 of 41 — the top memmove source BY FAR (softbuffer's
+inherent rendering blit is only 8). But the function is already
+memoized — the cost is `c.get(&g).cloned()` on the hit path: the cache
+stores `Result<String>` and every hit deep-copies the descriptor
+string to satisfy the owned return type. Type descriptors are long
+(`Lcom/example/foo/Bar;`) and the function fires constantly (type
+machinery underlies check-cast, instance-of, resolution, collection
+dispatch). Companion leaves extends_named/field_keys_named/
+resolve_defined are the same cluster — the whole type-resolution
+machinery is ~5-6% of active leaf time even AFTER memoization.
+
+FIX LANE (scoped, next turn): convert the cache + return type to
+Rc<str> — hit cost becomes a refcount bump. Cascade: callers of
+type_desc_of (many, but mostly compare-or-forward uses that auto-deref);
+the sibling memoized descriptors in the same file likely share the
+disease — audit `Result<String>`-returning memos crate-wide in one
+pass. Alternatively where callers only compare, a `GIdx -> interned
+u32` interning table would make comparisons integer-fast — larger
+design, bigger payoff, more invasive.
+
+QUEUE in measured order:
+1. type-desc Rc conversion (21+ samples memmove + alloc churn)
+2. allocation machinery lanes: xzm malloc/free ~65 combined samples —
+   the alloc fast path itself is now a top cost; per-invoke args Vec
+   and string building are the suspects but unscoped
+3. BySigCache::hash_key 25 — byte-wise FNV per resolution lookup
+4. dbg_flag residual 28 — per-callsite OnceLock conversion (mechanical
+   but broad; see cont.1714 lesson)
