@@ -11993,15 +11993,64 @@ fn uri_structure(u: &str) -> (String, String, String, String, String) {
     )
 }
 
+/// True when the scheme prefix denotes a real scheme — the opaque
+/// test needs it because relative references have empty prefixes too.
+fn uri_schemeish(pre: &str) -> bool {
+    pre.strip_suffix("//")
+        .unwrap_or(pre)
+        .strip_suffix(':')
+        .map(|s| !s.is_empty() && s.chars().next().is_some_and(|c| c.is_ascii_alphabetic()))
+        .unwrap_or(false)
+}
+
+/// Authority comparison key — percent-escape hex digits fold to
+/// uppercase so `%2f` and `%2F` compare equal, exactly like java's
+/// authority equality. Other bytes pass through untouched — java does
+/// NOT decode the escapes for comparison.
+fn normalize_authority_escapes(auth: &str) -> String {
+    let bytes = auth.as_bytes();
+    let mut out = String::with_capacity(auth.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = &auth[i + 1..i + 3];
+            if hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                out.push('%');
+                out.push_str(&hex.to_uppercase());
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
+}
+
 /// `URI.relativize(target)` — java only strips when scheme+authority
 /// match and the base path is a strict prefix of the target path; no
 /// `..` synthesis. Otherwise the target returns unchanged.
 pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
     let (bpre, bauth, bpath, _, _) = uri_structure(base);
     let (tpre, tawt, tpath, tquery, tfrag) = uri_structure(target);
-    // scheme+authority equality — the structural slice makes port and
-    // host one unit, which is exactly java's authority comparison.
-    let same_authority = bpre == tpre && bauth == tawt;
+    // Oracle: opaque URIs (mailto:, urn:) never relativize — the
+    // target returns unchanged no matter how the textual parts line up.
+    let opaque = |pre: &str, path: &str| {
+        !pre.is_empty() && !path.starts_with('/') && uri_schemeish(pre)
+    };
+    if opaque(&bpre, &bpath) || opaque(&tpre, &tpath) {
+        return target.to_string();
+    }
+    // scheme+authority equality — compared SEMANTICALLY: the `//`
+    // authority introducer is not part of the scheme (oracle: file:///
+    // and file:/ both carry empty authority and must not differ), and
+    // percent-escape hex case is insignificant inside the authority
+    // (oracle: team%2fbot and team%2Fbot are the same userinfo).
+    fn scheme_of(pre: &str) -> &str {
+        pre.strip_suffix("//").unwrap_or(pre)
+    }
+    let same_authority = scheme_of(&bpre) == scheme_of(&tpre)
+        && normalize_authority_escapes(&bauth) == normalize_authority_escapes(&tawt);
     // Oracle: the prefix must land on a segment boundary — `/a/b` does
     // NOT relativize `/a/bc` (java returns the absolute target), but
     // `/a/b` against itself strips to empty and `/a/b/` strips `/a/b/c`.
@@ -22710,6 +22759,26 @@ mod regex_matcher_tests {
         for (input, want) in cases {
             assert_eq!(uri_normalize(input), want, "normalize {input}");
         }
+    }
+
+    #[test]
+    fn uri_relativize_semantic_authority_oracle() {
+        // oracle: opaque bases never relativize
+        assert_eq!(
+            uri_relativize("mailto:help@example.org", "mailto:help@example.org?body=https://example.org"),
+            "mailto:help@example.org?body=https://example.org");
+        // oracle: file:/// and file:/ share empty authority
+        assert_eq!(
+            uri_relativize("file:///tmp/", "file:/tmp/report.txt"),
+            "report.txt");
+        // oracle: percent-escape hex case insignificant in authority
+        assert_eq!(
+            uri_relativize("https://team%2fbot@example.org/docs/", "https://team%2Fbot@example.org/docs/readme"),
+            "readme");
+        // different escape DIGITS stay distinct
+        assert_eq!(
+            uri_relativize("https://team%2fbot@example.org/docs/", "https://team%20bot@example.org/docs/readme"),
+            "https://team%20bot@example.org/docs/readme");
     }
 
     #[test]
