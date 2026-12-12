@@ -28242,3 +28242,6 @@ cont.5539 — argentum WebView fully live: JS timers+-carousel running (2026-12-
 cont.5540 — birthdayadapter tab navigation verified; rapidsplit blur backdrop (2026-12-12, non-lane verification):
 - org.birthdayadapter: setup wizard renders at HIGH fidelity (numbered steps with icons, live "Next background sync: in 4" state). tapview "Preferences" navigates Main → Preferences tab successfully — another main-window tapview chain. Preferences content renders all sections but rows OVERLAP heavily (recurring list-row overlap pattern in settings screens, lane).
 - app.rapidsplit: language-selection dialog with BLURRED BACKDROP rendering correctly (backdrop blur works!) — dialog itself high fidelity (Sprache/Language options, checkmark, Step 1/3) but input blocked per dialog-input pattern (lane).
+
+cont.5541 — 2048 SWIPE GAMEPLAY VALIDATED (2026-12-12, non-lane verification):
+- org.secuso.privacyfriendly2048: scripted swipe (upward) on the game board MERGED TILES — Points 4 / Record 4 after one swipe from fresh game, board shows post-move state with respawned tile. Full gesture chain: swipe motion event → game gesture detection → tile slide/merge logic → score update → new tile spawn → re-render. First validated gesture-driven gameplay in the catalog.
