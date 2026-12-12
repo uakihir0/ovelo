@@ -336,7 +336,6 @@ enum Inst {
         ci: bool,
     },
     Bol,
-    Eol,
     WordB(bool),
     Save(usize),
     Jmp(usize),
