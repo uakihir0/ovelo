@@ -33554,3 +33554,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.vecturagames.android.app.passwordgenerator: VERIFIED workflow — GENERATE regenerates the password (GFtrmoe7U3QGXNIFEP22 → 3tsUX6OHITXagSPxbQle), correct charset honoring the checked options (lower+upper+digits, no symbols). Defect noted: entropy label shows raw format placeholders "%s (~%d bits)" — String.format gap for that label.
 - com.covertwogames.dozeoff.foss: beautiful dark onboarding with orange dotted-circle icon.
 - Probe binary rebuilt with lane merges through #965; 843 tests pass.
+
+## cont.5916 — gamepad2 custom controller canvas; streamplayer live state
+
+- com.trikset.gamepad2: virtual gamepad renders — dual analog sticks with directional arrows, action buttons, network address display (192.168.77.1 synthetic interface). Custom controller canvas alive.
+- com.streamplayer.app: streaming UI with connecting state machine, PLAY/STOP.
+- com.poupa.vinylmusicplayer, com.martinmimigames.tinymusicplayer: blank/no-window.
