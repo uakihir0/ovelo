@@ -1999,6 +1999,14 @@ impl GuestUi {
             if viewdbg() {
                 eprintln!("[viewdbg] refresh: no content for activity={activity}");
             }
+            // cont.1785: the no-content branch is exactly where the
+            // registration-keying evidence lives — print the owner keys
+            // the registry DOES carry so a failing transition shows
+            // whether content registered under a wrong/foreign key.
+            if std::env::var_os("OVELO_ACTDBG").is_some() {
+                let keys: Vec<u32> = vm.content_view_keys();
+                eprintln!("[actdbg] no-content activity={activity} keys={keys:?}");
+            }
             return false;
         };
         let actdbg = std::env::var_os("OVELO_ACTDBG").is_some();
