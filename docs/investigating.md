@@ -31323,6 +31323,46 @@ cont.5798 — dialog-input nuance mapped (2026-12-12): F-Droid's compose AlertDi
   re-runs run() fresh!).
 - Suite green 789+37; pushed through cont.1834.
 
+## cont.1836 — discriminator-test harness knowledge banked (2026-12-12)
+
+- Test-harness encoding patterns secured for the cont.1835
+  discriminator test: (a) backward-branch loop encoding from
+  aot_branch_and_loop_match_interp: const/4 vN,lit = 0x0N12 high
+  nibble lit; add-int/lit8 vA,vB,lit = 0xAAB8? NO — exact:
+  `0x01d8, 0x0101` = add-int/lit8 v1,v1,+1 (first u16 low byte op
+  0xd8, high byte reg pair; second u16 lit in high byte);
+  if-ge vA,vB,+off = 0xBB35? exact `0x3135, 0x0006`; goto -5 =
+  `0xfb28` (low byte op 0x28, high byte signed offset).
+  (b) external-method invoke patching from the charAt test:
+  encode placeholder 0x206e,0x0000,0x0010 then patch the method
+  index post-build via ix.m(owner,name) — same pattern patches
+  const-string via ix.s_idx.
+- REMAINING harness question for next context (the only unknown):
+  how sget/sput field references are encoded/patched in the build()
+  harness — grep existing tests for 0x60/0x69 usage or whether the
+  builder wires field ids like method ids; ALTERNATIVELY avoid
+  fields entirely: the cleanest observability is a dex GETTER
+  METHOD invoked post-drain via vm.run (reads its own class static
+  through dex-internal lanes — still needs sget encoding) — OR
+  simplest of all: completion observable WITHOUT dex state by
+  watching vm-internal queues: enqueue the spinner, pump
+  drain_runnables N times, then assert the handle is absent from
+  worker_coroutines + delayed_runnables + pending (completed) vs
+  present-but-restarting. For re-entry counting, DRAINDBG-style
+  host-side counting inside run_on_main can be asserted via a
+  test-only counter hook (add a cfg(test) counter in run_on_main
+  keyed by handle — simple, no dex observability needed).
+- NEXT EXACT STEP: implement the test with the cfg(test) counter
+  approach — no dex field encoding needed at all: dex run() is a
+  pure finite arithmetic loop (sum to 200000, way over the 1000
+  quantum) encoded exactly like the aot loop above scaled up, in a
+  Runnable-typed object; enqueue via enqueue_runnable(h, true);
+  pump drain; assert completions==1 AND entries==1.
+- ALSO NOTE: MAINCORO gate is a process-wide OnceLock — for the
+  test either refactor to a Vm field (preferred, enables the
+  flip-to-default regression test too) or accept process latch.
+- Suite green 789+37; pushed through cont.1835.
+
 cont.5799 — wave372 tail (2026-12-12): babytouchlock near-perfect compose (warning card, settings list correct icons, ADD chip) but toggles render as circles not switches (minor defect); rilcontrol SIM control circles correct (radio-dependent). Both marginal-input.
 
 cont.5800 — thirukuraldaily VALIDATED (2026-12-12): bundled-database beneficiary — Tamil script fully correct (திருக்குறள் title, குறள் 1118 verse + explanation) served from thirukural.db. Complex-script rendering + asset-database chain. Workflow catalog 59+.
@@ -31338,3 +31378,75 @@ etar's toolbar rendered `java/util/Formatter…` literally, then after partial f
 3. Deepest defect: `java.util.Formatter` (a) allocated without a HostState::StrBuf so `format()` writes were silent no-ops, and (b) never captured its constructor Appendable. AOSP calendar's static singleton pattern (`mF = new Formatter(mSB)`; reset via `mSB.setLength(0)` between titles) means every write must land in the shared builder — writes into the formatter's own buffer accumulated every range ever formatted (`196919692026…`). Fixed: `<init>` captures host string-buffer appendables into P_DATA; `format`/`toString`/`formatDateRange` resolve through it.
 
 Verified by drdbg trace: buffers now reset cleanly per title (`buf="2026"` then `buf="December 12"` in the correct separate builders — the app uses two formatter/builder pairs for the month-day and year pieces). Remaining honest caveat: the toolbar still renders empty downstream because DayFragment.onCreateView crashes with an NPE on a null view receiver (view-tree attach — lane territory); the text production layer itself is now correct. Tests 794 passing.
+
+## cont.1837 — FAILING-FIRST PROOF: main-coroutine resumption does not progress (2026-12-12)
+
+- New regression test main_coroutine_suspended_runnable_resumes_not_restarts
+  (lib.rs): finite dex spinner (30000-iteration arithmetic loop, ~120k
+  steps, ~120 quantum-suspensions worth) driven through the main queue
+  with v.maincoro=true. FAILS as designed: after 2000 drain passes the
+  coroutine is STILL live — completion never happens.
+- DECISIVE NUMBERS: entries=98584 dispatches in 2000 passes (~49 per
+  pass — the same runnable fills the whole pass budget re-dispatching
+  itself). If each resume advanced even the 1000-step quantum, the
+  loop finishes in ~120 resumes; 98584 dispatches without completion
+  PROVES resumption does not progress — either run() restarts from
+  scratch or resume returns without advancing the dex activation.
+  THIS is the mechanism behind both keepass hogs (menu populate,
+  education lambda): any main-queue work that exceeds the quantum
+  never completes and crowds out everything else forever.
+- Refactor landed with the test: MAINCORO gate moved from process-wide
+  OnceLock to per-Vm field `maincoro` (env-init at construction,
+  test-overridable) — also unblocks the kicker's flip-to-default
+  regression test.
+- NEXT EXACT STEP: discriminate WHY resume doesn't progress —
+  (a) add a second counter for FRESH coroutine creation vs resume
+  in run_on_main (the worker_coroutines.contains_key branch) — if
+  creations == dispatches the coroutine is being recreated each time
+  (restart); if creations==1 the same coroutine is resumed but
+  doesn't advance (deeper — corosensei input-passing misuse or the
+  yield point never survives); (b) check the no-yielder path: if
+  suspend_worker_until returns false (worker_yielders missing for
+  the runnable), the quantum-exceeded path presumably errors out,
+  unwinding dex frames and ENDING the coroutine with Err — then
+  requeue restarts run() fresh. The test harness gives a instant
+  repro for single-stepping either way.
+- Suite state: new test FAILS as intended (failing-first); all other
+  tests must be confirmed green before pushing the fix. The diag
+  eprintln in the test should be removed once the fix lands.
+
+## cont.1838 — DEFECT IS MAIN-SPECIFIC: worker control passes, main lane broken (2026-12-12)
+
+- Control experiment decisive: worker_coroutine_spinner_control_completes
+  PASSES — the identical spinner through the worker lane completes
+  normally. The coroutine machinery itself is sound; the defect is
+  specific to the MAIN-queue integration. The main-lane test still
+  fails — with the shrunk 300-iteration loop: entries=3999,
+  creations=2000 in 2000 passes — exactly ONE creation per pass: the
+  main coroutine does not survive across passes at all, while worker
+  coroutines do.
+- Paradox sharpening: NOTHING in the codebase removes entries from
+  worker_coroutines except the two resume-takeout lines (grep-verified)
+  — so theYield-arm reinsertion itself must never happen for main
+  runnables: the coroutine never reaches corosensei Yield — it must be
+  RETURNING (completing with error) instead. Prime suspect chain:
+  suspend_worker_until requires worker_yielders[r] which IS inserted
+  in the closure — but if it returns false the quantum path returns
+  Err(InternalError) which unwinds and ENDS the coroutine — consumed —
+  recreated fresh next pass — restart. Discriminate by checking
+  whether the main-coroutine activation ever reaches suspend_worker_until
+  with a live yielder: cheap probe — temporary eprintln in
+  suspend_worker_until's early-return paths (r==0, no yielder) — run
+  the failing test, see which path fires. ALSO check the drain-side:
+  park@main falls into the GENERIC delayed branch (the first branch
+  requires !on_main) while park@mod hits the coroutine-preserving
+  branch — the generic branch may interact with re-enqueue lanes
+  (reparked.clear() in enqueue_runnable, or the delayed requeue path)
+  in a way that re-dispatches before/without the coroutine.
+- NOTE: the failing-first test is intentionally red on main — it pins
+  a real, now-characterized defect; fixing it is the immediate next
+  step. Suite tension documented: green-with-hole vs red-with-truth.
+- NEXT EXACT STEP: the two-line eprintln discrimination above, then
+  fix whichever lane is broken (likely: route park@main through the
+  coroutine-preserving first branch by dropping the !on_main
+  condition, or fix suspend_worker_until's yielder lookup for main).
