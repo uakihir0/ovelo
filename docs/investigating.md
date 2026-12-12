@@ -29229,3 +29229,41 @@ cont.5618 — localcrop map+welcome (2026-12-12):
 
 cont.5619 — recknoningskills (2026-12-12):
 - secuso Reckoning Skills: wizard SKIP + setup screen high fidelity (NEW GAME active vs CONTINUE disabled states correct). NEW GAME tap FIRED — transition happened (back arrow, appbar changed) but the game screen renders broken/empty (custom game-view content depth, lane-adjacent). 5th secuso wizard-chain confirmation.
+
+## cont.1800 — throughput frontier mapped; entry-open render DEFERRED with exact requirements (2026-12-12)
+
+- Fastpath verification probe: entry screen still unpainted at +82s
+  post-click and the main thread still spins in the same shape. The
+  cont.1796+cont.1799 fixes are correct but marginal constant factors
+  against the real cost structure. Post-fix profiler sample breakdown
+  of the spin: rustzone allocator 126 samples, invoke_inner 79,
+  call_builtin 56, dbg_flag/env_flag checking ~100 combined (already
+  RwLock-cached — the volume is per-instruction, not a caching
+  defect), string formatting/raw_vec growth ~80. The cost is systemic
+  interpreter allocation+invoke overhead — no single-lane fix exists.
+- THE STRUCTURAL TRUTH: even perfect dispatcher fidelity cannot fix
+  the entry-open stall, because the cooperative drain executes ONE
+  guest runnable to completion — Nbvcxz construction is a single
+  synchronous guest execution that cannot suspend, so the frame loop
+  can never interleave. Only true preemption (project-sized:
+  preemptive dex threading or a JIT) or a 10-100x interpreter
+  constant-factor improvement resolves it. Also unaudited: whether
+  view churn recreates PasswordEntropy instances multiplying the
+  build — cheap discriminator: count `Nbvcxz` constructor invokes in
+  a METHDBG probe (one per PasswordEditView creation); if >1, view
+  churn inflation is a separate fixable defect.
+- DEFERRED per kicker defer-rules: keepass entry-OPEN rendering
+  requires either (a) preemptive guest execution or (b) interpreter
+  throughput work — both multi-session projects. Exact requirement to
+  un-defer: a profiling-driven interpreter optimization pass
+  (allocation reduction in invoke paths is the top target per the
+  sample) or a preemption design. Everything else in the keepass chain
+  is FIXED: attachController double-attach, TreeSet quadratic,
+  statelist inversion, string compare fast paths — all merged with
+  tests green.
+- PIVOT per kicker item ordering: remaining queue items that do NOT
+  depend on the entry screen come first — structural hunting,
+  compat.md currency, the regression-test items. TIL width-chain
+  (cont.1656) depends on the note editor — blocked by the same
+  deferral (recorded).
+- Suite green 736+37 (concurrent session adds); all pushed.
