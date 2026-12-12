@@ -27281,3 +27281,23 @@ line, highest priority for the next non-lane work cycle.
   store apks dir) — name, theme value in the applied theme, and whether
   the value is a colorstatelist XML. probe_anki_theme_layers is the
   fixture pattern. Suite 695+37 green; damper deletion landed (cont.1752).
+
+## cont.1754 — arsc offline decode: attr 0x7f04011a = keepass-custom color_dialog_fragment (2026-12-12)
+
+- Offline arsc decode (keepass apk 8ecc…dd59): attr 0x7f04011a is named
+  `color_dialog_fragment`, declared TYPE_REFERENCE — an app-custom attr,
+  NOT a material textColorPrimary. Its theme value must be read from the
+  applied theme's style item, not the attr declaration (next decode step:
+  walk the theme chain for this attr id and inspect whether the value is
+  a literal color, a color reference, or a colorstatelist XML reference).
+- INTERPRETATION: entry rows are dialog-styled surfaces in keepass and
+  their text pulls this custom attr. White resolution means the theme
+  value chain yields white — either genuinely (dark dialog surface
+  intended, and the SURFACE is what's mis-rendered light!) or through a
+  chase hole. NOTE the inversion hypothesis: perhaps the text color is
+  correct white and the list-item/diff surface background should be dark
+  — check what color_dialog_fragment-the-surface resolves to before
+  touching the text lane. Compare with on-device screenshots of keepass
+  entry lists (material you light theme: dark text on light surface —
+  so a white resolution is wrong EITHER way in light theme).
+- Suite 695+37 green; all pushed through cont.1753.
