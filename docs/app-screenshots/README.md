@@ -958,3 +958,7 @@ bisected instead of rediscovered.
 | `com.kingalexgilbert.kingpost` | 2026-12-12 | `d13bb0d80` | dense 5201 colors (assets/com.kingalexgilbert.kingpost-wave345-d13bb0d80.png) |
 | `com.synsound.app` | 2026-12-12 | `d13bb0d80` | dense 1806 colors (assets/com.synsound.app-wave345-d13bb0d80.png) |
 | `com.rosan.dhizuku` | 2026-12-12 | `d13bb0d80` | dense 1307 colors (assets/com.rosan.dhizuku-wave345-d13bb0d80.png) |
+| `org.schabi.newpipe` | 2026-12-12 | `ae51e856a` | dense 19840 colors (assets/org.schabi.newpipe-wave346-ae51e856a.png) |
+| `io.github.hathibelagal.mykanji` | 2026-12-12 | `ae51e856a` | dense 5681 colors (assets/io.github.hathibelagal.mykanji-wave346-ae51e856a.png) |
+| `com.alaskalinuxuser.rilcontrol` | 2026-12-12 | `ae51e856a` | dense 1854 colors (assets/com.alaskalinuxuser.rilcontrol-wave346-ae51e856a.png) |
+| `barilyuk.mobilosignal` | 2026-12-12 | `ae51e856a` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave346-ae51e856a-regressed.png) |

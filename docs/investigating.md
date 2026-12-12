@@ -28503,3 +28503,12 @@ cont.5568 — My Kanji quiz loop validated (2026-12-12, non-lane verification):
   color lane fixes the save loop AND the starvation in one move —
   making item order: color-crash FIRST. (3) THEN the keying ACTDBG
   probe becomes meaningful. Suite 708+37 green; pushed cont.1786.
+
+cont.5569 — MindfulScale multi-stage wizard validated (2026-12-12, non-lane verification):
+- biz.binarysolutions.mindfulscale: tapview chains through intro → instructions → QUESTIONNAIRE question 1/15 with 6-point radio scale and NEXT button — multi-stage form wizard fully navigable. Progress counter "1/15" correct. Honest note: scale labels truncate ("ALMO/VER/SOMEW…") — measurement depth in dense radio rows (lane-adjacent).
+
+cont.5570 — monocles mail wizard navigation validated (2026-12-12, non-lane verification):
+- de.monocles.mail: welcome → tapview NEXT → account setup screen (email field, MANUAL SETUP/NEXT, SIGN UP offer) — K-9-family wizard chain navigable. divoc.schedule: appbar renders but content void (network-dependent schedule data, unresolved).
+
+cont.5571 — flagship regression sweep: sudoku intact and improved (2026-12-12, non-lane verification):
+- Lantern Sudoku on refreshed probe: tapview Play → DAILY puzzle ("Daily · Tue 12") with live timer, complete given grid, digit pad remaining-counts, full tool row. Regression-free across the merge batch; daily-puzzle chain (date-seeded generation) is new visible evidence. aisleron: NPE in onCreate (null receiver getClass — fragment-family lane pattern), content void.
