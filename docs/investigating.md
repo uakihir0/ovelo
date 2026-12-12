@@ -31911,3 +31911,11 @@ design (cont.5798).
   resumed. Recent concurrent-lane commits d1f380bc0/73318f824 touch
   exactly this machinery — contended lane, left to the owners; noted
   here so it is not mistaken for fallout of #938/#940.
+
+## cont.5810 — wave373 harvest start: silinote dialog text-input chain partial verification
+
+io.github.silinote: NEW NOTE tap opens the New-note dialog and coordinate-tap focuses its input — "TestNote" types INTO THE DIALOG field. So dialog text input is functional at depth; the failure modes are (a) tapview cannot see dialog buttons at all (main-window-tree-only search — OK matched None even though a Cancel button renders) and (b) the dialog itself is width-collapsed/mispositioned (measure lane), clipping the OK button out of reach. Nuance update to cont.5798's dialog-input note: input INTO dialog fields works; BUTTON hit-testing is the blocked layer.
+
+## cont.5811 — MAINCORO regression workaround deployed to census harness
+
+wavegen.py and wave373.sh now probe with OVELO_MAINCORO=0 until the maincoro/memory lane resolves cont.5809's SIGBUS — without the opt-out every compose app's zero-color reading is a crash artifact, not a measurement. Wave373's first ~11 entries ran unpatched; treat compose zero rows in that wave as noise. IMPORTANT for the lane fixing cont.5809: F-Droid (compose) survives maincoro-on while both sudoku apps bus-error — the crash is content-dependent, not universal to compose.
