@@ -31440,3 +31440,39 @@ cont.5801 — pilldroid VALIDATED (2026-12-12): tapview SKIP dismisses onboardin
   fix whichever lane is broken (likely: route park@main through the
   coroutine-preserving first branch by dropping the !on_main
   condition, or fix suspend_worker_until's yielder lookup for main).
+
+## cont.1839 — suspend never fails; the paradox isolates to post-yield lanes (2026-12-12)
+
+- susdiag instrumentation decisive: suspend_worker_until NEVER bails
+  for the main-coroutine spinner — zero r==0/no-yielder early returns
+  across the whole failing test. The yielder exists and
+  yielder.suspend(()) is entered. Yet creations == 1 per pass — the
+  coroutine is recreated constantly. Combined with nothing in the
+  codebase removing worker_coroutines entries, the remaining
+  explanations: (a) the yielder.suspend PANICS or never yields in
+  the main-lane context (e.g. corosensei misuse — resuming with a
+  fresh input tuple each time is fine per corosensei semantics, but
+  the WITHOUT_VM_LOCK wrapper or the main_thread() setup inside
+  run_on_main may interact — main_thread(vm) is called BEFORE the
+  resume each dispatch and may reinitialize per-dispatch state the
+  coroutine depends on); (b) the coroutine yields correctly and IS
+  reinserted, but a drain-side lane re-dispatches the SAME runnable
+  through a path that constructs a SECOND coroutine generation —
+  entries=2/pass + creations=1/pass in the shrunk test hints at a
+  double-dispatch topology: the coroutine is in BOTH
+  coroutine_sleepers AND delayed_runnables simultaneously (the
+  generic park branch pushes delayed while the Yield arm registered
+  the sleeper) — one lane resumes the real coroutine, the other
+  dispatches a fresh run() that errors/replaces. DISCRIMINATOR for
+  next context: log which lane (sleeper sweep at lib.rs:4582 vs
+  delayed expiry) dispatches each run_on_main entry for the same
+  handle within one pass.
+- The cleanest structural fix candidate regardless of which half of
+  (b) is exact: route main-coroutine parks through the SAME first
+  branch as workers (drop the !on_main condition or extend it) so
+  main coroutines are never double-tracked in delayed_runnables —
+  but ONLY after understanding why the branch discriminates
+  (git-blame the !on_main condition first — it was presumably
+  deliberate).
+- Suite: 802 passed + 1 intentionally-failing pin test; worker
+  control green; susdiag eprintlns are cfg(test)-gated.
