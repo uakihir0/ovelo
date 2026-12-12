@@ -24559,3 +24559,105 @@ NEXT: pctrace descent into placeFragmentInViewHolder — expect the
 wedge inside FragmentManager.execActions/executeOps or the
 commit-allowing-state-loss path. Cross-reference keepassdx's
 CREATED-stall machinery (kp494) which lives in the same neighborhood.
+
+## cont.1699 — wedge descended to the lifecycle state machine: createView never returns
+
+pctrace descent chain complete through the fragment transaction core:
+```
+commitNow+0x9 → execSingleAction+0x1c →
+removeRedundantOperationsAndExecute+0x51 → executeOpsTogether+0x407 →
+moveToExpectedState loop — iterations decoded against disassembly:
+  00bb attach              ✓ completes
+  00b6 create              ✓ completes
+  00ae ensureInflatedView  ✓ completes
+  00b1 createView          ✗ NEVER RETURNS — interpreter frozen
+```
+Loop-spinning ruled out by volume: 10.5 post-tap seconds produced only
+~45 tail lines — a true wedge inside the createView invoke, not an
+advancing-but-never-converging state loop. The fragment lifecycle
+driver itself works correctly through three state transitions.
+
+Hypothesis shape: createView inflates the fragment's view hierarchy —
+either (a) the inflation of the page-2 layout XML wedges in the dex
+LayoutInflater chain (view-inflation recursion, factory loops), or
+(b) the fragment's onCreateView app code wedges (aegis intro page
+fragments are simple — unlikely to loop), or (c) the addView of the
+inflated view into the container re-enters the RecyclerView/ViewPager2
+machinery REENTRANTLY — note this entire transaction was triggered
+FROM INSIDE addViewInt of the very RecyclerView — the nested view
+insertion into the same hierarchy is the classic reentrancy trap.
+Hypothesis (c) is structurally attractive: on real Android this exact
+reentrancy is legal and handled; if ovelo's host view insertion or
+the interpreter reentry path deadlocks/corrupts on it, everything fits.
+
+## cont.1700 — WEDGE ROOT CAUSE: infinite self-recursion in FragmentLayoutInflaterFactory.onCreateView
+
+The descent bottomed out. Complete chain:
+```
+performCreateView+0x19 → SecuritySetupSlide.onCreateView (app, runs once)
+  → FragmentLayoutInflaterFactory.onCreateView — RE-ENTERED 36+ times
+  cycle length exactly 2 instructions: pc=0x0(const/4) pc=0x1(invoke)
+  — zero forward progress, pure infinite self-recursion
+```
+Byte-level decode of the recursing overload (idx 10639, code_off
+0x168148 — the SMALL 3-arg-style delegate): pc=0x1 is invoke-virtual
+of method idx 10638 = the same class's BIG onCreateView overload
+(code_off 0x167d84, the real 228-line implementation). Delegation to
+the other overload is the correct pattern — BUT the trace never shows
+the big implementation executing: consecutive re-entries are exactly
+2 instructions apart, meaning the invoke dispatches BACK INTO the
+small overload itself.
+
+**Prime mechanism: virtual-resolution overload confusion.** ovelo's
+resolve_virtual walks comparing name+proto_sig — if the sig comparison
+degenerates (proto_sig mismatch in encoding, or a fallback path
+matching name-only), the 3-arg invoke can bind to the same-name
+wrong-signature method — direct infinite self-recursion. The merged
+R8 dex (cont.1694) makes overload correctness critical everywhere.
+Alternative: the dispatch is correct but the big overload IMMEDIATELY
+re-invokes the small one through the factory chain — ruled out by the
+2-instruction cycle (the big body never appears at all).
+
+NEXT DECISIVE EXPERIMENTS:
+1. Print both proto descriptors fully (ovrprobe proto#997/proto#1009)
+   and compare against what resolution computes — direct evidence of
+   sig confusion.
+2. OVELO_RSLVHIT=onCreateView probe — prints start/hit class per
+   resolution — if hits land on the wrong overload the hit_desc
+   distinguishes only by class, not sig — extend tracer or use
+   resolve-cache awareness.
+3. Read resolve_virtual signature comparison — proto_sig() encoding
+   vs the invoke site's sig string — look for normalization gaps
+   (leading 'L', generics erasure, array encoding).
+FIX SHAPE once confirmed: correct overload-exact resolution — a
+one-line-class fix with ecosystem-wide blast radius — every overloaded
+virtual in every app currently risks misbinding.
+
+## cont.1701 — recursion reframed: factory correctly declines; the host inflation loop re-invokes it forever
+
+Opcode-level cycle analysis (overloads distinguished by entry op —
+small=0x12, big=0x1c) corrected the cont.1700 self-recursion framing:
+```
+SMALL-entry → +0x1 invokes BIG (virtual delegation — resolution CORRECT)
+BIG runs full pass-through: not FragmentContainerView, not "fragment"
+  tag → pc=0x1d0 return-object null — CORRECT per AOSP
+SMALL completes (pc=0x4/0x5) and returns null to host
+→ IMMEDIATELY another SMALL-entry — forever
+```
+The factory chain is healthy — the runaway is in ovelo's HOST
+inflation machinery (view.rs factory_create_view callers): the null
+return must mean "fall through to default construction" but instead
+the element is retried through the factory endlessly. Suspect shape:
+the inflate loop's element-progression — if the null-factory element
+does not advance the XML cursor / child index, or the element is a
+`<fragment>`-family tag whose fallback construction itself re-enters
+fragment inflation (note make_view_named maps "fragment" →
+FragmentContainerView construction at view.rs ~13786 — construction
+of that in the dex triggers ANOTHER inflation cycle — mutual
+host↔dex recursion rather than a same-frame loop).
+
+READ FIRST NEXT TURN: the caller(s) of factory_create_view in
+view.rs — trace element progression and the null-fallback path. The
+fix is in host inflation control flow, not dex resolution. All
+virtual-resolution machinery is hereby EXONERATED in this lane —
+the delegation dispatch landed correctly on the 4-arg every time.
