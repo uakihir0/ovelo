@@ -22863,3 +22863,22 @@ by the different layout path (populated list vs empty-state bodies are
 two different included layouts; the bottom bar layout apparently only
 resolves correctly in one of them — worth verifying whether the seeded
 bottom bar even matches truth).
+
+## cont.952 — FAB divergence is state-dependent: hit frame correct in populated list, absent in empty state
+
+Decisive TOUCHDBG comparison: the SAME tap at logical (164,715) hits
+`FloatingActionButton` directly in the seeded/populated state (hit chain:
+FAB → CoordinatorLayout — correct), but hits `OverflowMenuButton` in the
+fresh/empty state. The FAB's hit frame is correct when the populated
+`body_standard` layout is active and wrong/missing when `body_empty` is.
+The two bodies are sibling includes in one FrameLayout, visibility-
+switched — so the empty-state path either mis-layouts the CoordinatorLayout
+children (anchor pass resolving against the wrong bottom-bar geometry) or
+leaves the FAB un-laid-out. Also note: even in the working seeded state
+the FAB sits center-ish (logical ~164) while truth puts it far-right
+(~306) — the anchor gravity resolution diverges in both states, but only
+the empty state is fatal because render and hit-test disagree there.
+AnkiDroid intro (GET STARTED) is unchanged post drain-fix — the fragment
+vbpd/FragmentManager leaf is independent, as expected. Next enabling
+tool: a view-tree frame dump (positions + classes) to replace pixel
+archaeology with direct frame evidence.
