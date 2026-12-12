@@ -27290,6 +27290,9 @@ fn graphics_call(
                 _ => None,
             });
             let Some(data) = data else {
+                if crate::dbg_flag("OVELO_LAYERDBG") {
+                    eprintln!("[layerdbg] getDrawable h{} NO-LAYERS -> null", this);
+                }
                 return Ok(Some(Some(V::Ref(0))));
             };
             if ix < 0 || ix as usize >= data.len() {
@@ -27297,6 +27300,9 @@ fn graphics_call(
                     "Ljava/lang/ArrayIndexOutOfBoundsException;",
                     "layer index out of bounds",
                 ));
+            }
+            if crate::dbg_flag("OVELO_LAYERDBG") {
+                eprintln!("[layerdbg] getDrawable h{this}[{ix}] len={} -> {:?}", data.len(), data[ix as usize]);
             }
             Some(Some(data[ix as usize]))
         }

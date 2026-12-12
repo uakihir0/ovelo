@@ -11104,13 +11104,34 @@ pub(crate) fn call(
                             d
                         }
                         None => {
-                            let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
-                            if let (V::Ref(dh), V::I32(id)) = (d, av) {
-                                if id > 0 {
-                                    pseudo_set(vm, dh, P_BGRES, V::I32(id));
+                            // Resolve reference backgrounds through the real
+                            // drawable pipeline — a bare `Drawable` stand-in
+                            // here failed every typed cast downstream
+                            // (fossify breadcrumb: `(RippleDrawable)
+                            // background.mutate()` then `getDrawable(0)` —
+                            // the ripple typing AND its layer items both come
+                            // from drawable_for_res_pkg, cont.BC1).
+                            match av {
+                                V::I32(id) if id > 0 => {
+                                    let pkg = match pseudo_get(vm, this, P_CONTEXT) {
+                                        Some(V::Ref(cx)) if cx != 0 => {
+                                            super::android::context_package(vm, cx)
+                                        }
+                                        _ => None,
+                                    };
+                                    let d = vector::drawable_for_res_pkg(vm, id as u32, pkg.as_deref());
+                                    if matches!(d, V::Ref(r) if r != 0) {
+                                        d
+                                    } else {
+                                        let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+                                        if let V::Ref(dh) = d {
+                                            pseudo_set(vm, dh, P_BGRES, V::I32(id));
+                                        }
+                                        d
+                                    }
                                 }
+                                _ => host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty),
                             }
-                            d
                         }
                     };
                     pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, d);

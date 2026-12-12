@@ -33545,3 +33545,78 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
   base implementation but is skipped when the view carries a
   listener — inspect whether the editor field has P_LISTENER).
   probe34 continues; final log at /tmp/kped34.log.
+
+## cont.5911 — itinerary time-aware greeting correct; keytab settings
+
+- com.pixelarry.itinerary_planner: correct time-aware greeting ("Good Afternoon!" at 16h) — live-clock conditional logic working; empty-state + FAB render.
+- com.piotv.keytab: settings with correct green ON toggle switches (overlap defects).
+- com.pdb82.flashlighttiramisu: blank.
+cont.5885 — XML layer-item typing + background materialize through the real pipeline (fossify files list). fossify filemanager's files tab never attached its adapter: `ItemsFragment.addItems` died with an NPE inside `Breadcrumbs.setBreadcrumb` before reaching `ItemsAdapter` construction. dxdis of `setupStickyBreadcrumbBackground` (+0012) showed the exact failure — `ripple.getDrawable(0)` feeding a kotlin null-check intrinsic — with two stacked host defects: (1) `View.getBackground`'s inflate-materialize fallback minted a bare `Drawable` placeholder instead of resolving the attr's resource reference through the real drawable pipeline, so the ripple was untyped and layerless; (2) `record_layer_items` padded every layer with a bare `Drawable` placeholder regardless of the item's XML content, so even a properly-typed ripple failed the guest's `(GradientDrawable) getDrawable(0)` cast. Fix: the materialize fallback resolves references through `drawable_for_res_pkg` (same as `setBackgroundResource`), and layer items are now typed/inflated by their content — `android:drawable` references recurse, inline `<shape>`/`<bitmap>`/`<color>`/`<vector>` children mint correctly-typed hosts. Verification: filemanager renders the full internal-storage listing with icons/counts/dates for the first time; contacts/musicplayer unchanged-or-better (search hints render full text); 834+1 tests green; anki's iterator-remove crash confirmed pre-existing on main.
+
+## cont.5912 — openear compose input fully blocked (both paths)
+
+- com.openear.www: beautiful card-list render (Scale Degrees/Chord Functions/Progressions with correct descriptions + Discord/Twitter/GitHub icons) but BOTH tapview (None — indexing gap) AND coordinate taps (no navigation — hit-routing) fail. Compose input fully blocked, lane-dependent. Render fidelity vs input blockage is the defining split for this family.
+- com.pcinpact: French news reader with dialog overlap defect. com.password.monitor: blank.
+
+## cont.5913 — moneywallet/privacylock/wairtonow blanks
+
+- com.oriondev.moneywallet, com.paranoid.privacylock: blank. com.outerworldapps.wairtonow: dark chrome only.
+
+## cont.5914 — secureotp rich render; game-batch mostly blank
+
+- com.otpextractor.secureotp: rich multi-card onboarding (notification access, Universal OTP feature card, Gmail warning, battery optimization) — colorful informative layout correct.
+- com.quchen.flashcard: Folders + FAB chrome. com.bagaturchess: stuck at Loading. com.aeropayout.game/com.paperknifeplus.app: blank. com.orpheusdroid.screenrecorder: overlapping dialog stack defect.
+
+## cont.5915 — passwordgenerator VERIFIED regeneration chain (fresh binary, 843 tests green)
+
+- com.vecturagames.android.app.passwordgenerator: VERIFIED workflow — GENERATE regenerates the password (GFtrmoe7U3QGXNIFEP22 → 3tsUX6OHITXagSPxbQle), correct charset honoring the checked options (lower+upper+digits, no symbols). Defect noted: entropy label shows raw format placeholders "%s (~%d bits)" — String.format gap for that label.
+- com.covertwogames.dozeoff.foss: beautiful dark onboarding with orange dotted-circle icon.
+- Probe binary rebuilt with lane merges through #965; 843 tests pass.
+
+## cont.5916 — gamepad2 custom controller canvas; streamplayer live state
+
+- com.trikset.gamepad2: virtual gamepad renders — dual analog sticks with directional arrows, action buttons, network address display (192.168.77.1 synthetic interface). Custom controller canvas alive.
+- com.streamplayer.app: streaming UI with connecting state machine, PLAY/STOP.
+- com.poupa.vinylmusicplayer, com.martinmimigames.tinymusicplayer: blank/no-window.
+
+## cont.5917 — reteclock perfect live clock; torchlight2 vector onboarding
+
+- com.reteclock: full-bleed black clock face — giant correct current time (15:28) + correct date (Sat, Dec 12 2026) + live seconds counter. Time-awareness chain perfect.
+- com.secuso.torchlight2: blue onboarding with flashlight vector decoded correctly.
+- com.sanskritbasics.memory: blank.
+
+## cont.5918 — privacyFriendlyCodeScanner onboarding skip chain; camera degradation correct
+
+- com.secuso.privacyFriendlyCodeScanner: onboarding renders pixel-near-perfect (blue full-bleed, QR vector icon, page dots); SKIP tapview chain reaches main scanner activity. Black viewfinder area is correct camera-less degradation. Blank white bottom strip noted honestly (likely control bar not materialized).
+- com.sanskritbasics: blank. NCBSinfo: partial — logo decoded but content empty.
+
+## cont.5919 — spotit permission-degradation correct; retekey IME settings render
+
+- com.rohit2810.spotit: settings list correct with red-X permission degradation indicator for notification access.
+- com.retekey: custom IME app settings list fully renders (two-line items, version in appbar).
+- com.saha.batchuninstaller: no capture.
+
+## cont.5920 — hotdeath menu-to-game chain VERIFIED via coordinate tap; networktools subnet detection
+
+- com.smorgasbork.hotdeath (UNO clone): menu renders with correct custom game font; tapview returns None (canvas bitmap font, no TextViews) BUT coordinate tap on NEW GAME enters the game — green felt table texture, DRAW button with card-back art, PASS/HELP buttons. Menu-to-game chain verified for custom-canvas game. Honest defects: landscape game squeezed into portrait aspect; no cards/hands visible on table yet (deal may not have run or cards render offscreen).
+- com.stealthcotper.networktools: input pre-filled with actual subnet address 172.16.4.2 — network interface detection working. PING/WOL/PORT SCAN buttons render.
+- com.southerntemp.thermocouples: bottom nav present, content empty.
+
+## cont.5921 — spencerpages dialog-inline-render recurrence; networktools ping silent
+
+- com.spencerpages: settings menu with correct icons BUT first-run info dialog renders inline overlapping the menu — dialog modality inline-render defect recurs (family: journal/notecryptpro/pilltime/screenrecorder).
+- com.stealthcotper.networktools: PING tap lands (inputdbg a0/a1) but no visible output — silent degradation.
+- com.sunilpaulmathew.snotz: color customization screen renders.
+- com.soumikshah.investmenttracker: blank.
+
+## cont.5922 — supershopaholic render fidelity high, input blocked; mastercom form; screentimetracker overlap
+
+- com.supershopaholic: menu fidelity high — rainbow gradient title, styled spans (italic/bold) correct, game HUD visible behind semi-transparent overlay. BUT tapview None and coordinate tap no effect — canvas-overlay input routing blocked (custom canvas hit depth family).
+- com.stypox.mastercom_workbook: login form renders with prefill fields.
+- com.soberdigital.screentimetracker: terms text + dialog text badly overlapping — dialog-inline-render defect severe case.
+
+## cont.5923 — oceannex overlap; abrechnung blank; stoptheballs dup
+
+- com.swatian.oceannex.free: login renders but label/input text overlap defects.
+- com.swim.abrechnung: blank.
+- com.stoptheballs: duplicate probe of already-recorded landscape game (still rendering correctly).

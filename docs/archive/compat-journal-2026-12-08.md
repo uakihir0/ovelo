@@ -24314,3 +24314,47 @@ firstboot bigq vs seeded, methdbg filter
 `recordReadIn,isReadIn,sendApplyNotifications,advanceGlobalSnapshot,apply`
 post-setTask — whichever link is absent in firstboot but present in
 seeded IS the leaf.
+
+## cont.1744 — decisive narrowing: invalidations REACH the compositions, then die inside recordModificationsOf
+
+fb-snap probe (firstboot bigq, snapshot-machinery methdbg): post-setTask —
+`advanceGlobalSnapshot` ×2 (the apply notification IS delivered —
+hypothesis (a) of cont.1742 DEAD), `recordModificationsOf` ×9 — the
+change set is propagated to NINE compositions. Yet performRecompose
+zero. CompositionImpl source read: recordModificationsOf CAS-loops an
+AtomicReference `pendingModifications` and the first writer drains via
+`drainPendingModificationsLocked → addPendingInvalidationsLocked` —
+which matches written values against the composition's `observations`
+set and invalidates scopes. The leaf is now exactly inside this match:
+either (i) the drain never runs (AtomicReference CAS/getAndSet shim
+machinery — ovelo jdk territory), or (ii) the drain runs but the
+written state instances are absent from every composition's
+observations — read-recording divergence (the instance the composition
+read ≠ the instance written — slot-table identity corruption, same
+family as the dialog churn leaf), or (iii) read observation was never
+recorded because collectAsState's remembered state instance is not the
+one being written. NOTE: observations use identity-keyed scatter sets —
+ANY object-identity instability in ovelo (host/dex identity divergence)
+breaks this match silently. fb-read probe in flight measures
+recordReadOf/drain/invalidate post-setTask.
+
+## cont.1745 — the drain runs, the match fails: written value absent from every composition's observations
+
+fb-read probe (firstboot bigq): post-setTask — recordModificationsOf ×9,
+drainPendingModificationsLocked ×9 (the AtomicReference CAS/getAndSet
+drain machinery is FINE — hypothesis (i) of cont.1744 DEAD),
+addPendingInvalidationsLocked ×18 — the per-value invalidation pass
+EXECUTES — yet `CompositionImpl.invalidate` ZERO post-setTask (vs ×595
+during boot). CompositionImpl source: addPendingInvalidationsLocked
+iterates `observations.forEachScopeOf(value)` — empty when the written
+instance is not a key in the composition's observation map. The leaf
+is now exactly: **the written state instance is absent from all nine
+compositions' observation sets** — either the reading composable never
+recorded the read against this instance in firstboot (transition-path
+composition divergence: the setup→home recomposition in firstboot
+vs direct-home in seeded) or instance identity diverges between the
+remembered state the composable reads and the instance the collector
+writes (slot-table misalignment — but note seeded passes with the same
+composition code, so any identity divergence is path-dependent not
+structural). Seeded control probe (same filter) in flight to confirm
+CompositionImpl.invalidate fires post-setTask there.
