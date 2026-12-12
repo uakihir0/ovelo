@@ -181,19 +181,55 @@ impl Dec {
     }
 
     pub(crate) fn cmp_dec(&self, other: &Dec) -> std::cmp::Ordering {
-        use num_bigint::BigInt;
-        // align scales
-        let (a, b) = if self.scale == other.scale {
-            (self.unscaled.clone(), other.unscaled.clone())
-        } else if self.scale > other.scale {
-            let k = (self.scale - other.scale) as usize;
-            (self.unscaled.clone(), other.unscaled.clone() * pow10(k))
+        use std::cmp::Ordering;
+        // Digit-level comparison — never align by materializing
+        // pow10(scale-gap): `1E-100000000` has a scale gap of 10^8 and
+        // the naive alignment allocates a 400MB bigint (a guest-input
+        // DoS — review red on the TreeMap/PriorityQueue key path).
+        // Compare sign, then decimal exponent, then digit strings.
+        let sa = self.unscaled.sign();
+        let sb = other.unscaled.sign();
+        if sa != sb {
+            return match (sa, sb) {
+                (num_bigint::Sign::Minus, _) => Ordering::Less,
+                (_, num_bigint::Sign::Minus) => Ordering::Greater,
+                (num_bigint::Sign::NoSign, _) => Ordering::Less,
+                (_, num_bigint::Sign::NoSign) => Ordering::Greater,
+                _ => Ordering::Equal,
+            };
+        }
+        if sa == num_bigint::Sign::NoSign {
+            return Ordering::Equal;
+        }
+        // magnitude comparison, flipped at the end for negatives
+        let da = self.unscaled.magnitude().to_string();
+        let db = other.unscaled.magnitude().to_string();
+        let da = da.trim_start_matches('0');
+        let db = db.trim_start_matches('0');
+        // value = digits × 10^-scale; exponent of the leading digit:
+        let ea = da.len() as i64 - self.scale as i64;
+        let eb = db.len() as i64 - other.scale as i64;
+        let mag = if ea != eb {
+            ea.cmp(&eb)
         } else {
-            let k = (other.scale - self.scale) as usize;
-            (self.unscaled.clone() * pow10(k), other.unscaled.clone())
+            // same magnitude window — compare digit strings padded
+            // to equal length (fractional tails are zero)
+            let max_len = da.len().max(db.len());
+            let mut pa = da.to_string();
+            let mut pb = db.to_string();
+            while pa.len() < max_len {
+                pa.push('0');
+            }
+            while pb.len() < max_len {
+                pb.push('0');
+            }
+            pa.cmp(&pb)
         };
-        let _ = BigInt::default();
-        a.cmp(&b)
+        if sa == num_bigint::Sign::Minus {
+            mag.reverse()
+        } else {
+            mag
+        }
     }
 
     /// equals is scale-sensitive — 1.50 and 1.5 are UNEQUAL under it.
@@ -309,6 +345,34 @@ impl Dec {
             });
         }
         let k = (self.scale - scale) as usize;
+        // Fast path: when the scale reduction exceeds the digit count
+        // plus one, the quotient is zero and every rounding mode's
+        // decision is determined without materializing pow10(k) —
+        // a 1E-100000000 truncation must not allocate a 10^8-digit
+        // bigint (review red: guest-input DoS through Number.intValue).
+        let digitlen = self.unscaled.magnitude().to_string().len();
+        if k > digitlen + 1 {
+            let zero = num_bigint::BigInt::default();
+            if self.unscaled == zero {
+                return Some(Dec { unscaled: zero, scale });
+            }
+            // |value| < 10^(digitlen - k) << 0.05 — below every
+            // rounding threshold — the result is zero except for
+            // modes that round away from zero.
+            let neg = self.unscaled.sign() == num_bigint::Sign::Minus;
+            if mode == ROUND_UNNECESSARY {
+                return None;
+            }
+            let rounded = match mode {
+                ROUND_UP => {
+                    if neg { num_bigint::BigInt::from(-1) } else { num_bigint::BigInt::from(1) }
+                }
+                ROUND_CEILING if !neg => num_bigint::BigInt::from(1),
+                ROUND_FLOOR if neg => num_bigint::BigInt::from(-1),
+                _ => zero,
+            };
+            return Some(Dec { unscaled: rounded, scale });
+        }
         let divisor = pow10(k);
         let (q, r) = num_integer::Integer::div_rem(&self.unscaled, &divisor);
         if r == num_bigint::BigInt::default() {
@@ -1637,6 +1701,30 @@ mod tests {
     // because 10^32 is not exactly representable. Decimal-string rounding
     // is exact at f64 granularity. Failing-first evidence: the binary
     // scaling implementation produces bits 0x402e000000000001 here.
+    // Review-red regression: huge-scale decimals must compare and
+    // convert without materializing gigantic powers of ten.
+    #[test]
+    fn dec_huge_scale_compares_without_materializing() {
+        use std::time::Instant;
+        let huge = Dec::parse("1E-100000000").expect("parse");
+        let one = Dec::parse("1").expect("parse");
+        let t = Instant::now();
+        assert_eq!(huge.cmp_dec(&one), std::cmp::Ordering::Less);
+        assert_eq!(one.cmp_dec(&huge), std::cmp::Ordering::Greater);
+        assert_eq!(huge.cmp_dec(&huge), std::cmp::Ordering::Equal);
+        assert!(t.elapsed().as_millis() < 500, "comparison must be digit-level, took {:?}", t.elapsed());
+        let dv = huge.to_f64();
+        assert_eq!(dv, 0.0);
+        let td = huge.truncated_digits();
+        assert_eq!(td, "0");
+        let a = Dec::parse("1").expect("parse");
+        let b = Dec::parse("1.0000000000000001").expect("parse");
+        assert_eq!(a.cmp_dec(&b), std::cmp::Ordering::Less);
+        let n5 = Dec::parse("-5").expect("parse");
+        let n3 = Dec::parse("-3").expect("parse");
+        assert_eq!(n5.cmp_dec(&n3), std::cmp::Ordering::Less);
+    }
+
     #[test]
     fn mathcontext_precision34_preserves_exact_values() {
         // direct: 15.0 at precision 34 (scale 32) must stay bit-exact
