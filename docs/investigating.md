@@ -24012,3 +24012,23 @@ equipment following the MEASWHO pattern.
   layout height mismatch is the prime suspect — count lines×pitch in
   the text draw ops).
 
+## cont.1679 — anki body-clip: measure/draw width consistency verified — line-count math isolated
+
+- Draw lane re-layouts at draw time with avail = frame.w - padding;
+  measure caps at spec.w - padding — same width here (EXACTLY-360 spec,
+  360 frame) so wrap consistency holds; lines drawn ARE the measured
+  lines. The clip is therefore in the HEIGHT arithmetic itself: frame
+  height 69 for a 4-line wrap. Suspects ranked: (a) fonts.metrics
+  ascent+descent underestimating the true line pitch vs the draw
+  pitch (both use the same value though — would need an inconsistency
+  elsewhere); (b) the layout height spec propagation through
+  ConstraintLayout — the measure spec AT_MOST-780 is generous but the
+  constraint solver may cap the height tighter (dex-side constraint
+  lane!); (c) paddingBottom encoded-dimension misdecode (xmlscan shows
+  paddingBottom as raw Other(2049) — dimension decode may yield wrong
+  px). NEXT: HMEAS probe on the body view printing desired vs spec vs
+  padding — 1 probe decides among the three.
+- Pivot note: anki remaining defect is cosmetic-level; Compose/
+  RenderNode lane and the 22-app sweep remainder are higher value per
+  the kicker ordering.
+
