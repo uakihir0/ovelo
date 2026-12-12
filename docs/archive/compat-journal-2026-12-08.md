@@ -24293,3 +24293,24 @@ apply observer lambda + isReadIn + sendApplyNotifications in firstboot
 vs seeded, and count snapshotInvalidations additions. If (a), check
 whether the write executes inside a mutable snapshot whose apply
 notification ovelo drops.
+
+## cont.1743 — the reader-kind tracking chain: concrete probe design
+
+StateObjectImpl source: reader kinds live in a per-object AtomicInt
+`readerKind`; composition reads mark bit 1<<0 via `recordReadIn`'s CAS
+retry loop; the apply observer drops any written object whose bit is
+clear. The chain write→invalidation is therefore entirely guest-code
+but hinges on: (1) `recordReadIn(Composition)` actually being invoked
+during composition reads of the state instance, (2) the AtomicInt CAS
+machinery (ovelo jdk shim territory: AtomicInt/VarHandle/Unsafe
+compareAndSwap) preserving the bit, (3) `sendApplyNotifications` /
+`advanceGlobalSnapshot` firing for out-of-snapshot writes — compose
+DEFERS these notifications; they are flushed either by the frame-loop
+`Snapshot.sendApplyNotifications()` (circular — needs GATE 1 open) or
+by a mutable-snapshot apply. NOTE: registerGlobalWriteObserver is NOT
+used by the Recomposer — the invalidation path for out-of-snapshot
+writes depends on who applies/advances. POST-GATES DECISIVE PROBE:
+firstboot bigq vs seeded, methdbg filter
+`recordReadIn,isReadIn,sendApplyNotifications,advanceGlobalSnapshot,apply`
+post-setTask — whichever link is absent in firstboot but present in
+seeded IS the leaf.
