@@ -4761,7 +4761,7 @@ pub(crate) fn call(
                     &[V::Ref(0), V::I32(size)],
                 );
                 match out {
-                    Some(Some(v)) => Some(Some(v)),
+                    Ok(Some(Some(v))) => Some(Some(v)),
                     _ => Some(Some(V::Ref(0))),
                 }
             }
