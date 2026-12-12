@@ -273,3 +273,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.StudyDesk.app wave286: diff=0.677 ref_cov=0.097 cap_cov=0.404
 - com.anysoftkeyboard.languagepack.norwegian wave286: diff=0.269 ref_cov=0.593 cap_cov=0.611
 - com.vulnerabbity.geoperion wave286: diff=0.331 ref_cov=0.582 cap_cov=0.495
+- com.vanillify.app wave287: diff=0.349 ref_cov=0.401 cap_cov=0.363
+- io.github.hathibelagal.mykanji wave287: diff=0.665 ref_cov=0.141 cap_cov=0.414

@@ -820,3 +820,6 @@ bisected instead of rediscovered.
 | `com.StudyDesk.app` | 2026-12-11 | `e436782fe` | dense 3473 colors (assets/com.StudyDesk.app-wave286-e436782fe.png) |
 | `com.anysoftkeyboard.languagepack.norwegian` | 2026-12-11 | `e436782fe` | dense 1348 colors (assets/com.anysoftkeyboard.languagepack.norwegian-wave286-e436782fe.png) |
 | `com.vulnerabbity.geoperion` | 2026-12-11 | `e436782fe` | dense 1228 colors (assets/com.vulnerabbity.geoperion-wave286-e436782fe.png) |
+| `io.github.hathibelagal.mykanji` | 2026-12-11 | `3facbf2e2` | dense 5398 colors (assets/io.github.hathibelagal.mykanji-wave287-3facbf2e2.png) |
+| `com.vanillify.app` | 2026-12-11 | `3facbf2e2` | dense 3012 colors (assets/com.vanillify.app-wave287-3facbf2e2.png) |
+| `com.sleistikow.roamingborders` | 2026-12-11 | `3facbf2e2` | dense 1516 colors (assets/com.sleistikow.roamingborders-wave287-3facbf2e2.png) |
