@@ -24529,3 +24529,33 @@ NEXT ACTIONS:
 3. Verify the freeze hypothesis end-user-visibly: after the tap the
    whole app is dead (no input response) — consistent with all
    observations since cont.1678.
+
+## cont.1698 — FINAL PINPOINT: placeFragmentInViewHolder — the fragment lane intersects
+
+The wedged frame identified by exact class extraction from the
+pctrace line: the adapter is the app's own
+`Lcom/beemdevelopment/aegis/ui/intro/IntroBaseActivity$ScreenSlidePagerAdapter;`
+— its onViewAttachedToWindow is three invokes:
+
+```
+0000 check-cast (ViewHandler artifact — cosmetic)
+0002 invoke-virtual placeFragmentInViewHolder   ← WEDGE — never returns
+0005 invoke-virtual gcFragments
+0008 return-void
+```
+
+**The interpreter wedges inside placeFragmentInViewHolder** — the
+FragmentStateAdapter method that creates/commits the page's fragment
+through the FragmentManager. The ViewPager2 lane is hereby formally
+merged into the fragment lane: scroll-time insertion of page 2
+triggers fragment placement, and the fragment transaction machinery
+freezes the interpreter. The FIRST page's placement (at boot)
+completes fine — the wedge is specific to scroll-time (re)placement,
+prime suspects: reentrant fragment transactions (a transaction
+started while another is executing), the host-drive ownership
+interlock (cont.1658-60), or a lifecycle-state loop.
+
+NEXT: pctrace descent into placeFragmentInViewHolder — expect the
+wedge inside FragmentManager.execActions/executeOps or the
+commit-allowing-state-loss path. Cross-reference keepassdx's
+CREATED-stall machinery (kp494) which lives in the same neighborhood.
