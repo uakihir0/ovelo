@@ -32919,3 +32919,26 @@ messages/calendar regression clean; 820+1 tests green.
   LockFreeTaskQueue head/tail arithmetic in mind FIRST next context.
   Binary bisect still available as the decisive fallback once disk
   allows (compress logs first — target needs ~2.2G).
+
+## cont.1869 — the continuation machinery is NOT dead: precise thread to pull (2026-12-13)
+
+- probe24 drain traffic corrected picture: the cursor-consumer
+  continuations DO dispatch and run —
+  `ran h=4834 DispatchedContinuation inner=FileDatabaseHistory...`
+  and `ran h=4811 inner=DatabaseFilesViewModel...` — then main-queue
+  traffic stops entirely (probe18: 1269 main enqueues in first 6000
+  lines vs probe24: 10). The DatabaseFilesViewModel continuation
+  STARTS but never produces its follow-on posts — either it suspends
+  mid-execution and never resumes (the cont.1840 shape recurring on
+  a different lane), or it completes without emitting the expected
+  UI posts because an internal state read differs.
+- NEXT EXACT STEP (zero-cost, log-only): probe18 — trace what
+  h-equivalent posts IMMEDIATELY follow the DatabaseFilesViewModel
+  continuation run (the next 3-5 enqueues after it) — that
+  identifies exactly which post is missing in probe24, naming the
+  suspending call site. Then METHDBG that method pair in a fresh
+  probe. If the continuation suspends: check whether its runnable
+  is coroutine-registered at suspend time — a regression in
+  is_message/dispatch_task classification or coroutine registration
+  from the merge window would reproduce exactly this shape on the
+  MAIN lane (the cont.1840 fix only covered the drain branch).
