@@ -33009,3 +33009,66 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
 ## cont.5869 — latest lane merges: 823 tests, no regression, compose input unchanged for custom apps
 
 Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression check passes identically (live strikes 2830/60min, rate histogram live). DigitalValut Logos and apiflow compose input retested — still blocked (name field placeholder unchanged, Send request no-op) — compose input depth fix is app-family-specific: attendance/cofi/noter/CPR Beat/tichu class (semantics-based compose) works, custom-drawn compose still intercepted upstream. Lane family recorded. apiflow request builder now renders completely (tabs/headers/add-row) — fidelity improving.
+
+## cont.1872 — continuations COMPLETE: the stall is downstream of successful resume (2026-12-13)
+
+- Code read (lib.rs:5771): `[drain] ran` is logged on `Ok(_)` —
+  i.e. COMPLETION. probe24's DatabaseFilesViewModel/FileDatabase
+  History continuations therefore RAN TO COMPLETION successfully —
+  the resume machinery is fine everywhere. The failure is downstream:
+  the continuations complete but the UI either never receives the
+  data-binding post, or receives it and the binding itself no-ops.
+  Since identical cursor data flows in both probes, suspect a state
+  read inside the completed continuation yielding different values
+  (a field-lane or collection-semantics regression from the merge
+  window — e.g. BitSet/collection changes altering a size()/isEmpty()
+  read that gates the adapter submit), OR a LiveData/observer
+  notification path silently dropping emissions.
+- NEXT EXACT STEP: METHDBG the adapter submit path — filter
+  'submitList,ListAdapter,DatabaseFile' in a fresh probe; in
+  probe18 the submit call must appear near the continuation
+  completion; check presence in probe24. If absent, trace which
+  guard inside the viewmodel suppresses it — that guard's inputs
+  are the regression. This is now a data-semantics hunt, not a
+  scheduling hunt.
+
+## cont.1873 — observer fires but no rows: the viewmodel transform loses the data (2026-12-13)
+
+- Post-continuation traffic comparison: probe18 floods FontCallback
+  x12 (list-row textview binding — UI materializing) while probe24
+  has ZERO in the same window. Crucially
+  FileDatabaseSelectActivity$$ExternalSyntheticLambda19 — the
+  activity-side observer that receives the file list — RUNS in both
+  (x2 each). The observer fires in probe24 but produces no rows:
+  the list it receives is empty or malformed. Cursor data exists
+  (rows=1), continuations complete Ok, observer fires — the data
+  dies INSIDE the viewmodel continuation transform. This is now
+  pinned to a data-semantics regression in the collection/transform
+  path inside DatabaseFilesViewModel — merge-window collection
+  diffs (#947 bounded-queue capacity, #948 queue ctors, #949
+  BitSet/collect) are the exact suspect set for a silent
+  empty-list result.
+- NEXT EXACT STEP: read keepass DatabaseFilesViewModel (dex or
+  upstream source) to find which collection type carries the file
+  list and which transform/filter it applies — then audit the
+  merge-window diff for THAT collection type specifically. Cheap
+  alternative discriminator: METHDBG probe filtering the
+  viewmodel's transform methods — compare return shapes. Once the
+  culprit collection is named, write the failing-first unit test
+  for its broken operation directly.
+
+## cont.1874 — probe25 (ACTQ=0) launched; #947 audit clean-ish (2026-12-13)
+
+- Timeline evidence: probe17/18 ran WITH activation-quantum
+  default-on already (commit 12:08, probe17 log 12:13) — ACTQ is
+  weakly exonerated but probe25 (OVELO_ACTIVATION_QUANTUM=0, all
+  else default) launched anyway as a zero-cost control; read
+  /tmp/kped25.log around the 6min mark for hit=true as the
+  discriminator. If probe25 boots clean, ACTQ interaction is the
+  regression despite the timeline — quantum suspension inside the
+  viewmodel continuation would exactly produce completed-looking
+  dispatches with lost data effects.
+- #947 audit: capacity gate semantics look correct for the standard
+  ctor shapes (args[1] capacity, i32::MAX default harmless) — not
+  the suspect. Remaining unread: #948 queue-ctor/interrupt fidelity
+  diff — read after probe25 verdict.
