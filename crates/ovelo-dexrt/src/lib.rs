@@ -841,6 +841,10 @@ pub struct Vm {
     /// `field GIdx` → canonical `field GIdx` — `canon_field` rebuilt the
     /// `(owner,name,type)` sig strings for every iget/iput.
     canon_field_cache: std::cell::RefCell<HashMap<GIdx, GIdx>>,
+    /// canon class `GIdx` → ordered canon instance-field ids in memory
+    /// layout order (superclass prefix first, then declared order) —
+    /// the backing for byte-faithful `Unsafe.objectFieldOffset`.
+    field_layout_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<Vec<GIdx>>>>,
     /// `midx` → registered host impl — `host_named` decoded the ref's
     /// name+proto and re-ran assignability on every unresolved invoke.
     host_named_cache: std::cell::RefCell<HashMap<GIdx, Option<HostCall>>>,
@@ -2033,6 +2037,7 @@ impl Vm {
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
+            field_layout_cache: std::cell::RefCell::new(HashMap::new()),
             host_named_cache: std::cell::RefCell::new(HashMap::new()),
             host_method_index: std::cell::RefCell::new(None),
             named_chain_cache: std::cell::RefCell::new(HashMap::new()),
@@ -2277,6 +2282,89 @@ impl Vm {
         let d = self.dex_of(f)?;
         let fi = d.field(gl(f)).ok()?;
         Some(self.canon(gx(gd(f), fi.class_idx as u32)))
+    }
+
+    /// Ordered canon instance-field ids for a class in memory layout
+    /// order — superclass fields first (a prefix shared with every
+    /// subclass), then declared order. Uniform 4-byte slots suffice:
+    /// the only cross-field arithmetic guests perform is protobuf's
+    /// bitfield-word indexing (`base + wordIndex*4` over contiguous int
+    /// bitfields) plus its byte-in-word masking — both faithful under
+    /// dense 4-byte slots, while dense per-dex field ids were NOT (the
+    /// arithmetic landed on unrelated same-class fields and read
+    /// reference slots as ints — AnkiDroid BackendInit serialization
+    /// `i32v Ref` crash).
+    pub(crate) fn field_layout_of(&mut self, class_idx: GIdx) -> std::rc::Rc<Vec<GIdx>> {
+        let class_idx = self.canon(class_idx);
+        if let Some(hit) = self.field_layout_cache.borrow().get(&class_idx) {
+            return hit.clone();
+        }
+        let mut out: Vec<GIdx> = Vec::new();
+        let super_idx = self.def_loc_of(class_idx).and_then(|(cg, def)| {
+            if def.superclass_idx != u32::MAX {
+                Some(gx(gd(cg), def.superclass_idx))
+            } else {
+                None
+            }
+        });
+        if let Some(sup) = super_idx {
+            if sup != class_idx {
+                for f in self.field_layout_of(sup).iter() {
+                    if !out.contains(f) {
+                        out.push(*f);
+                    }
+                }
+            }
+        }
+        let mut own: Vec<GIdx> = Vec::new();
+        if let Some((cg, def)) = self.def_loc_of(class_idx) {
+            let g = gd(cg);
+            if let Some(d) = self.dex_of(cg) {
+                if let Ok(cd) = d.class_data_rc(def) {
+                    for f in &cd.instance_fields {
+                        own.push(gx(g, f.field_idx));
+                    }
+                }
+            }
+        }
+        for f in own {
+            let c = self.canon_field(f);
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+        let rc = std::rc::Rc::new(out);
+        if let Ok(mut g) = self.field_layout_cache.try_borrow_mut() {
+            g.insert(class_idx, rc.clone());
+        }
+        rc
+    }
+
+    /// Byte offset of a canon field within its declaring class's layout
+    /// — the `Unsafe.objectFieldOffset` currency. Reverse translation
+    /// at access time goes through the receiver object's own class
+    /// layout (identical superclass prefix).
+    pub(crate) fn unsafe_field_offset(&mut self, canon_field: GIdx) -> Option<i64> {
+        let owner = self.static_field_owner(canon_field)?;
+        let layout = self.field_layout_of(owner);
+        layout
+            .iter()
+            .position(|f| *f == canon_field)
+            .map(|i| (i * 4) as i64)
+    }
+
+    /// Reverse-translate a layout byte offset on an object to the canon
+    /// field id it addresses.
+    pub(crate) fn unsafe_offset_field(&mut self, obj: u32, off: i64) -> Option<GIdx> {
+        if off < 0 || off % 4 != 0 {
+            return None;
+        }
+        let class_idx = match self.heap.get(obj) {
+            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+            _ => return None,
+        };
+        let layout = self.field_layout_of(class_idx);
+        layout.get((off / 4) as usize).copied()
     }
 
     /// (canonical GIdx of the class itself, its &ClassDef) — `def`
@@ -15751,10 +15839,21 @@ impl Vm {
                 let h = self.class_mirror(gi(ins.idx.unwrap_or(0)));
                 set!(regs[0], V::Ref(h));
             }
-            // ---- monitors: single-threaded no-ops (null still faults) ----
-            0x1d | 0x1e => {
+            // ---- monitors: real ownership semantics (null still faults) ----
+            // Cooperative preemption can suspend or park a thread inside
+            // a `synchronized` block; no-op monitors then interleave other
+            // threads into the critical section and silently corrupt
+            // double-checked lazy initializers (kotlin SynchronizedLazyImpl)
+            // and the kotlinx state machines built on monitor pairing.
+            0x1d => {
                 let h = Self::refv(r(0)?)?;
                 self.null_check(h, "monitor")?;
+                crate::jdk::monitor_enter_blocking(self, h)?;
+            }
+            0x1e => {
+                let h = Self::refv(r(0)?)?;
+                self.null_check(h, "monitor")?;
+                crate::jdk::monitor_exit(self, h);
             }
             // ---- casts ----
             0x1f => {

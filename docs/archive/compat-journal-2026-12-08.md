@@ -23225,3 +23225,48 @@ chain confirmed: DeckPicker.onCreate → if5.Z → r71.h → r71.e (lazy
 backend) → runBlocking → r71.a → work lambda — and openBackend never
 fires, so the wedge sits inside the coroutine machinery of that chain,
 with monitor/lazy corruption now the prime suspect family.
+
+## cont.1704 — boss leaf SOLVED end-to-end: real monitors + memory-faithful field layout + early FALLBACK_VM publish — AnkiDroid DeckPicker renders with the native Rust backend alive
+
+The three-layer fix stack that closed the AnkiDroid backend-init wedge
+(fresh boot probe, binary built 05:20; evidence in /tmp/anki-l2.log):
+
+1. **Real monitor semantics** (jdk/mod.rs + lib.rs opcodes 0x1d/0x1e):
+   monitorenter/monitorexit were no-ops, leaving every `synchronized`
+   block (kotlin SynchronizedLazyImpl, kotlinx state machines)
+   unprotected under cooperative preemption. Now: owner + recursion
+   count in pseudo slots (P_MON_OWNER u32::MAX-6100, P_MON_COUNT
+   -6101), contention suspends the worker coroutine via
+   suspend_worker_until (5ms slices), main-thread contenders drain
+   instead. Object.wait() releases the monitor for the wait duration
+   and reacquires with the saved recursion count — without this every
+   producer-consumer pattern (HandlerThread handshake family) deadlocks.
+2. **Memory-faithful unsafe field layout** (lib.rs field_layout_of /
+   unsafe_field_offset / unsafe_offset_field + lang.rs
+   objectFieldOffset): the protobuf GeneratedMessageLite presence-check
+   machinery computes bitfield addresses by BYTE arithmetic
+   (base + wordIndex*4, offset & -4) assuming contiguous int fields.
+   Dense canon field ids made the arithmetic land on adjacent reference
+   fields — reading a String slot as int crashed the backend-init worker
+   coroutine deterministically (`i32v Ref(682/683)` at gp8.p0 +0024,
+   the exact vmerr pc), so runBlocking never completed. Now instance
+   field offsets are positions in the superclass-prefixed declared-order
+   layout × 4 bytes; reads/writes of absent memory are benign zero/drop
+   per the real Unsafe contract; statics stay canon-keyed. With this the
+   BackendInit protobuf serialization completes — openBackend fires and
+   the 26MB arm64 librsdroid.so actually executes.
+3. **FALLBACK_VM published in load_native_lib** (jni.rs): rsdroid's
+   initializers spawn guest pthreads that attach and call env functions
+   before the first java-side native invocation went through with_vm;
+   the null fallback hard-panicked the process (jni.rs:483). Now the
+   process-global is stored before any native code runs.
+
+Result: `rsdroid logging enabled`, guest pthreads run real Rust backend
+code, DeckPicker::onResume fires and the window renders the blue
+toolbar + overflow + ADD FAB with the backend alive underneath.
+dexrt 727/727 green; notes + k9 smoke boots unaffected.
+
+Remaining downstream leafs (all smaller): org.json `No value for id`
+(server-response parsing), a `check-cast WeakReference -> Activity`
+in the rsdroid UI-callback path, iterator-remove UOE in intro teardown
+(flaky), second-boot quiet stall (flaky).
