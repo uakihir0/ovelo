@@ -209,6 +209,14 @@ impl Drawable for View {
                 eprintln!("[imgdraw] leaf-draw enter at={},{} measured={}x{} image={} vis={} pad={:?} alpha={} bg={:?} scale={},{}", self.left, self.top, self.measured.w, self.measured.h, self.image.is_some(), self.visibility, self.padding, self.alpha, self.background, self.scale_x, self.scale_y);
             }
         }
+        // Zero-scale/invisible leaves paint nothing: the parent's child
+        // loop consults visibility(), but direct dispatch lanes (root
+        // compositing, dex-framed extraction) reach draw() without it —
+        // qtalk's fastscroller decor (XML scale=0) kept painting its
+        // red popup strip through exactly such a lane.
+        if self.visibility != 0 || self.scale_x == 0.0 || self.scale_y == 0.0 {
+            return;
+        }
         c.multiply_alpha(self.alpha);
         let s = self.measured;
         draw_view_background(c, self);
