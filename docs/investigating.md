@@ -25004,3 +25004,23 @@ confirmed and the fix is the materialization coverage.
   text never gets real height — check metrics_call/boring lane width
   inputs.
 
+## cont.1693 — anki: zero BoringLayout hits either — measure-count evidence points back to invalidation
+
+- METHDBG=BoringLayout probe: ZERO hits — neither StaticLayout height
+  nor BoringLayout fast path executes during measure. Combined with
+  cont.1686's audit (exactly ONE measure pass ever runs on the body
+  view, h17751), the leading theory flips back to INVALIDATION: the
+  single measure ran BEFORE the text/size finished applying (inflation
+  time), and no second pass ever ran — the dex measure machinery was
+  never even exercised on the final text, which is why no Layout
+  construction appears at all. FixedTextView dex-overrides setText
+  (code@0x6f5414) — if the dex override's super call path doesn't
+  reach ovelo's setText lane with mark_layout_requested (virtual
+  super dispatch gap!), the invalidation never fires. NEXT decisive
+  probe: LISTWATCH/measure timing — print (a) when measure h* runs
+  relative to (b) setText execution on the same handle (METHDBG
+  "setText" + MEASDBG in one run, correlate ordering within one run).
+  Fix shape if confirmed: the dex super.setText dispatch must hit the
+  same invalidation lane as direct setText — cross-app for every dex
+  view overriding setText/onMeasure.
+
