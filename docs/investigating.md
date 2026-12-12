@@ -24032,3 +24032,24 @@ equipment following the MEASWHO pattern.
   RenderNode lane and the 22-app sweep remainder are higher value per
   the kicker ordering.
 
+## cont.1680 — KISS regression surface: material3 TemperatureCache null-Double chain
+
+- KISS (compat-listed 🟢) currently boots black: onCreate dies through
+  a chain rooted in material color utilities —
+  `TemperatureCache.getRelativeTemperature` hits `null receiver
+  calling Double.doubleValue() arg=Ref(0)`, cascading through
+  SchemeContent.<init> → DynamicColors.applyToActivityIfAvailable →
+  UIColors.applyAccentColor NPE → ForwarderManager → MainActivity
+  onCreate death. The null almost certainly comes out of
+  `getTemperaturesByHct().get(hct)` — a HashMap keyed by Hct — meaning
+  Hct key lookup MISSES: either Hct.hashCode/equals execution diverges
+  in dex (boxed-double hash mixing), or the map-population lane never
+  stores under the same key instance/value. NEXT: disassemble
+  TemperatureCache input methods offline (getTemperaturesByHct
+  population vs lookup) and probe HashMap get/put key identity with
+  METHDBG; the Hct equals/hashCode contract execution is the precise
+  suspect. Cross-app: every material3-dynamic-color app crashes here
+  (KISS proven; modern material3 family).
+- NOTE the first throw: isAutoStorageOptedIn PackageManager exception
+  is upstream-benign (appcompat catches it), not the defect.
+
