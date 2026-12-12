@@ -33693,3 +33693,54 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - INVDBG env-gated instrumentation added at the invoke decode point
   (op/fmt/regs/count) — permanent debugging tool consistent with the
   repo's flag culture.
+
+## cont.5926 — satstat radar instrument fidelity; wifianalyzer tab bar correct
+
+- com.vonglasow.michael.satstat: GPS radar view renders — compass rose, red north needle, satellite ring, telemetry grid with correct no-fix dashes. Canvas instrument fidelity high, GPS-less degradation correct.
+- com.vrem.wifianalyzer: appbar + tab bar with correct icons render; content empty (no scan data — correct degradation on no-wifi-scan host).
+- com.willie.mancala: minimal render only.
+
+## cont.5927 — nian menu-to-game chain VERIFIED; toodoo seeded-data fidelity high
+
+- com.wordgame.nian: VERIFIED workflow — tapview NIAN enters word game: live counter (0/21 ord), letter tile, BLANDA/OK buttons, found-words section. Honest defect: only one letter tile renders — the nine-letter grid is incomplete (measure/adapter gap).
+- com.wattwurm.toodoo: task list fidelity high — color-coded pastel cards, seeded demo data with correct dates and categories, 6-of-6 counter.
+- com.willbsp.habits: clean empty state with correct icons and FAB.
+
+## cont.5928 — bhagavadgita Devanagari fidelity high; card tap no navigation
+
+- com.wirelessalien.android.bhagavadgita: fidelity high — Krishna image decode, Devanagari verses correct (header verse rotates), chapter list with Sanskrit+English titles, verse counts, progress percentages. BUT chapter card tap lands (inputdbg confirms) with no navigation — MaterialCardView click listener not wired through (hit-chain gap, record for click-depth lane family).
+- com.wordtracer.app: instructions dialog renders correctly with inline bold spans; game board behind.
+- com.winston69.simpill: welcome dialog overlaps content (dialog-inline family).
+
+## cont.5929 — minimalcurconv two-field input + GO navigation verified (partial)
+
+- com.simonimal.minimalcurconv: partial-verified — USD/JPY landed in correct separate fields, GO navigates to converter screen (two Amount fields, GO BACK). Ratio input did not land before GO so live conversion unverified. Navigation + multi-field input chains confirmed.
+- com.nima.guessthatpokemon: blank. com.autismprime.animationmaker: minimal render.
+
+## cont.5930 — om meditation render; kboard/magpie blank
+
+- com.enjoyingfoss.om: meditation player renders (title bar, play triangle, GUIDED/UNGUIDED tabs).
+- com.adgad.kboard, io.github.munzzyy.magpie: blank.
+
+## cont.5931 — networktester raw-placeholder root-caused: NOT a format defect
+
+- org.gc.networktester: "%1$s" leak root-caused — updateNetworkType() crashes in onCreate with NPE (null receiver String.length()), so the XML template label is never replaced. String.format positional support verified present in simple_format; empty-string stubs can't be the null source. The null originates deeper in the network-info surface (uninvestigated which exact getter). Network type itself is synth'd correctly (WIFI). Recorded as network-info-fidelity evidence.
+- fr.neamar.kiss: black window. org.transdroid.lite: green appbar only.
+
+## cont.5932 — aod/arbeitszeit render partial; dialog-inline family keeps recurring
+
+- askanimus.arbeitszeiterfassung2: setup wizard renders (overlap defects).
+- com.zoffcc.applications.aod: settings render but notification-access dialog inline-overlaps — dialog-inline-render family recurs at high frequency across first-run UX (aod/spencerpages/simpill/numericriddle/screentimetracker). Highest-frequency visual defect family this window.
+- io.github.v2compose: blank.
+
+## cont.5933 — stargw.fx LIVE ECB exchange-rate pipeline verified (flagship-class)
+
+- net.stargw.fx: FLAGSHIP — live ECB currency rates fetched over real network: GBP base 1.000 with THB 44.003/USD 1.296/EUR 1.198/SGD 1.679, fetch timestamp "15:53 12/12/26 [ECB]" live-correct, national flag bitmaps decoded, inverse-rate column correct. Network-fetch→parse→list-render pipeline fully alive.
+- com.example.wiprober: projects home renders cleanly (icon, buttons, empty state).
+- me.lucky.sentry: minimal render.
+
+## cont.5934 — remotenumpad numpad layout; intentintercept settings
+
+- com.guillaumepayet.remotenumpad: numpad grid layout correct, Disconnected state accurate.
+- de.k3b.android.intentintercept: settings list renders (clipped text defects).
+- ooo.akito.webmon: blank.
