@@ -15574,8 +15574,17 @@ impl Vm {
             // machinery. Default back to the frame-local counter; the
             // activation scope stays available behind the env flag for
             // the KeePassDX monopolization lane.
+            // cont.1851: activation-scoped accounting is the default — the
+            // per-frame fallback never accumulates across deep recursion
+            // (the cont.1806 monopolization hole). OVELO_ACTIVATION_QUANTUM=0
+            // reverts to the legacy per-frame counter for debugging.
             static ACTQ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            let over_quantum = if *ACTQ.get_or_init(|| std::env::var_os("OVELO_ACTIVATION_QUANTUM").is_some()) {
+            let activation = *ACTQ.get_or_init(|| {
+                std::env::var("OVELO_ACTIVATION_QUANTUM")
+                    .map(|v| v != "0")
+                    .unwrap_or(true)
+            });
+            let over_quantum = if activation {
                 self.total_steps - self.quantum_anchor > quantum
             } else {
                 steps > quantum
