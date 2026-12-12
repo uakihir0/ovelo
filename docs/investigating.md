@@ -28019,3 +28019,28 @@ no clinit debug output even with OVELO_CLINITDBG, zero stubs, zero
 uncaughts. The stall is before the activity's class initialization
 even begins — pre-dispatch scheduler/startup depth (lane family).
 No non-lane method surface involved.
+
+## cont.1776 — discrimination: transition starts, content never swaps (2026-12-12)
+
+- VIEWDBG+FRAGDBG+INPUTDBG probe on kpedit2.txt (log /tmp/kped2.log):
+  the NestedEntry click lands, GroupActivity onPause fires — the
+  transition genuinely starts. Capture at ~330s: screen still shows
+  the GROUP LIST (now with a back arrow in the title bar — some chrome
+  state did change) — EntryActivity content NEVER becomes visible.
+  Zero "[viewdbg] refresh: no content" lines: every refresh resolves
+  SOME content — either GroupActivity's tree persists (cur_activity
+  never effectively rekeys the visible tree) or EntryActivity's content
+  is an empty shell.
+- Leading theory (both evidence-consistent): KeePassDX EntryActivity
+  shows entries through a FRAGMENT added by FragmentTransaction in
+  onCreate — the fragment transaction lane may not execute for
+  activities beyond the first (backfill/manager lanes were built
+  first-entry-centric), leaving an empty container. Alternative: the
+  content keying in refresh_dex_tree never rekeys to h2.
+- NEXT EXACT STEP (static first, cheap): grep the fragment transaction
+  execution lane (commitNow/executePendingTransactions/
+  drive_dynamic_fragments) for activity-keyed or first-activity-only
+  assumptions; check whether EntryActivity's onCreate even reaches
+  setContentView — a METHDBG='setContentView|add|commit' filtered probe
+  on kpedit2.txt discriminates in one run. THEN fix + failing-first
+  test. Suite 708+37 green, pushed through cont.1775.

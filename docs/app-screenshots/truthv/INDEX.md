@@ -319,3 +319,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - ua.com.radiokot.lnaddr2invoice wave335: diff=0.351 ref_cov=0.496 cap_cov=0.518
 - com.vulnerabbity.geoperion wave336: diff=0.372 ref_cov=0.582 cap_cov=0.454
 - de.HS_Aalen.don wave337: diff=0.248 ref_cov=0.291 cap_cov=0.522
+- net.opendsp.x4x4 wave338: diff=0.165 ref_cov=0.264 cap_cov=0.363
+- org.billthefarmer.buses wave338: diff=0.213 ref_cov=0.513 cap_cov=0.710
