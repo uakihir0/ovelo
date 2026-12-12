@@ -9022,6 +9022,98 @@ fn cs_decode(cs: &str, bytes: &[u8], eoi: bool) -> (String, usize) {
 
 /// `decode(ByteBuffer)` → CharBuffer of the decoded content, and
 /// `decode(in, out, eoi)` — chars appended into `out`'s backing.
+fn charset_encode_loop(vm: &mut Vm, args: &[V]) -> V {
+    let cs = args
+        .first()
+        .and_then(|v| match v {
+            V::Ref(h) => Some(charset_name(vm, *h)),
+            _ => None,
+        })
+        .unwrap_or_else(|| "UTF8".into());
+    // Pull the remaining input text out of the CharBuffer.
+    let in_h = match args.get(1) {
+        Some(&V::Ref(h)) => h,
+        _ => return V::Ref(0),
+    };
+    let in_pos = i32v(pseudo_get(vm, in_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0);
+    let whole = s(vm, in_h).unwrap_or_default();
+    let units: Vec<u16> = ovelo_dex::utf16_units(&whole);
+    let remain_units = &units[(in_pos as usize).min(units.len())..];
+    let text = String::from_utf16_lossy(remain_units);
+    // Encode the lot, then fit into the output window.
+    let encoded: Vec<u8> = if cs.contains("88591") || cs.contains("LATIN1") {
+        text.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+    } else {
+        text.into_bytes()
+    };
+    let out_h = match args.get(2) {
+        Some(&V::Ref(h)) => h,
+        _ => return V::Ref(0),
+    };
+    let (back, base, pos, cap) = match vm.heap.get(out_h) {
+        Some(Obj::Host {
+            state: HostState::Slot(V::Ref(b)),
+            ..
+        }) => {
+            let base = i32v(pseudo_get(vm, out_h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize;
+            let pos = i32v(pseudo_get(vm, out_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize;
+            let lim = pseudo_get(vm, out_h, P_BBUF_LIM)
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(usize::MAX);
+            let cap = match vm.heap.get(*b) {
+                Some(Obj::Array { data, .. }) => lim
+                    .saturating_sub(pos)
+                    .min(data.len().saturating_sub(base + pos)),
+                _ => 0,
+            };
+            (*b, base, pos, cap)
+        }
+        _ => (0, 0, 0, 0),
+    };
+    let wrote = encoded.len().min(cap);
+    if back != 0 {
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
+            for (i, byte) in encoded.iter().take(wrote).enumerate() {
+                if let Some(slot) = data.get_mut(base + pos + i) {
+                    *slot = V::I32(*byte as i8 as i32);
+                }
+            }
+        }
+    }
+    pseudo_set(vm, out_h, P_BBUF_POS, V::I32((pos + wrote) as i32));
+    // Input position advances by the UTF-16 units actually consumed —
+    // for UTF-8 a partial write may split a multi-byte sequence, but
+    // the byte budget almost always covers whole scalars in practice;
+    // consuming the exact ratio keeps the contract honest for the
+    // latin-1 case and close for UTF-8 without splitting surrogates.
+    let consumed_units = if wrote >= encoded.len() {
+        remain_units.len()
+    } else if cs.contains("88591") || cs.contains("LATIN1") {
+        wrote
+    } else {
+        // Count how many complete scalars fit in `wrote` UTF-8 bytes.
+        let mut n_bytes = 0usize;
+        let mut n_units = 0usize;
+        let text2 = String::from_utf16_lossy(remain_units);
+        for ch in text2.chars() {
+            let l = ch.len_utf8();
+            if n_bytes + l > wrote {
+                break;
+            }
+            n_bytes += l;
+            n_units += ch.len_utf16();
+        }
+        n_units
+    };
+    pseudo_set(vm, in_h, P_BBUF_POS, V::I32((in_pos as usize + consumed_units) as i32));
+    let result = if wrote < encoded.len() {
+        "OVERFLOW"
+    } else {
+        "UNDERFLOW"
+    };
+    host(vm, "Ljava/nio/charset/CoderResult;", HostState::StrBuf(result.into()))
+}
+
 fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
     let cs = args
         .first()
@@ -9182,6 +9274,13 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
             "maxCharsPerByte" | "maxBytesPerChar" => Some(Some(V::F32(4.0))),
             "isAutoDetecting" | "isCharsetDetected" => Some(Some(V::I32(0))),
             "decode" | "decodeLoop" => Some(Some(charset_decode(vm, args))),
+            "encode" | "encodeLoop" if args.len() >= 4 => {
+                // Stateful encode(CharBuffer, ByteBuffer, endOfInput) →
+                // CoderResult. Reads UTF-16 units from the input respecting
+                // its position, writes encoded bytes into the output's
+                // remaining window; OVERFLOW when the output fills first.
+                Some(Some(charset_encode_loop(vm, args)))
+            }
             "flush" => Some(Some(host(
                 vm,
                 "Ljava/nio/charset/CoderResult;",
