@@ -31907,3 +31907,11 @@ design (cont.5798).
   resumed. Recent concurrent-lane commits d1f380bc0/73318f824 touch
   exactly this machinery — contended lane, left to the owners; noted
   here so it is not mistaken for fallout of #938/#940.
+
+## cont.1845 — compact_args proto-parse memoized (2026-12-12)
+
+- compact_args re-parsed the dex proto metadata on every invoke;
+  the conversion plan is now memoized per method (Rc<Vec<String>>
+  of param descriptors), applied per call without dex re-reads or
+  per-param String clones. Suite 809/809 green. Microbench numbers
+  pending a quiet machine window.
