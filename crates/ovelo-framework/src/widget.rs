@@ -530,6 +530,9 @@ pub struct TextView {
     /// RadioButton family — the affordance is a circle (ring + dot),
     /// not the square checkbox box.
     pub radio: bool,
+    /// Legacy Switch family — track+thumb at the trailing edge instead
+    /// of the leading button box.
+    pub switch_widget: bool,
 }
 
 impl TextView {
@@ -548,6 +551,7 @@ impl TextView {
             single_line: false,
             checked: None,
             radio: false,
+            switch_widget: false,
         };
         v.view.desired = v.measure_text(None);
         v
@@ -773,7 +777,42 @@ impl Drawable for TextView {
             }
         }
         let checked = if dex_drew { None } else { self.checked };
-        if let Some(checked) = checked {
+        if self.switch_widget {
+            if let Some(checked) = checked {
+                // Legacy android.widget.Switch affordance: a rounded
+                // track at the trailing edge with the thumb sliding to
+                // the on/off end — never the leading button box of the
+                // checkbox family (gps_locker rendered the box because
+                // the skeleton has no dex onDraw).
+                let track_w = 40;
+                let track_h = 14;
+                let tx = self.view.left + s.w - self.view.padding.2 - track_w - 4;
+                let ty = self.view.top + (s.h - track_h) / 2;
+                let accent = Color::srgb(0x66, 0xbb, 0x6a);
+                let grey = Color::srgb(0xaa, 0xaa, 0xaa);
+                c.draw_round_rect(
+                    Rect::new(tx, ty, track_w, track_h),
+                    track_h / 2,
+                    Paint::color(if checked { accent } else { grey }),
+                );
+                let thumb_d = 20;
+                let thumb_x = if checked {
+                    tx + track_w - thumb_d + 2
+                } else {
+                    tx - 2
+                };
+                let thumb_y = self.view.top + (s.h - thumb_d) / 2;
+                c.draw_round_rect(
+                    Rect::new(thumb_x, thumb_y, thumb_d, thumb_d),
+                    thumb_d / 2,
+                    Paint::color(if checked {
+                        Color::srgb(0x43, 0xa0, 0x47)
+                    } else {
+                        Color::srgb(0xf5, 0xf5, 0xf5)
+                    }),
+                );
+            }
+        } else if let Some(checked) = checked {
             let box_sz = 20;
             let bx = self.view.left + self.view.padding.0 + 4;
             let by = self.view.top + (s.h - box_sz) / 2;
@@ -881,7 +920,7 @@ impl Drawable for TextView {
         // affordance itself — composing with a dex-drawn control the
         // control sits elsewhere (the switch track is end-aligned) and
         // the label starts at the text padding.
-        let compound_w = if self.checked.is_some() && !shown.is_empty() && !dex_drew {
+        let compound_w = if self.checked.is_some() && !shown.is_empty() && !dex_drew && !self.switch_widget {
             36
         } else {
             0
