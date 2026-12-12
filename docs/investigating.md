@@ -32342,6 +32342,25 @@ ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, c
 - org.catrobat.paintroid (Pocket Paint): VERIFIED NAV CHAIN — onboarding → tapview SKIP → main drawing interface: correct bottom bar (Tools/Brush/Color/Layers icons accurate), brush-size slider, color preview widgets. HONEST PARTIAL: swipe stroke on the canvas left no visible mark — drawing input does not reach the custom canvas (same family as other custom-canvas input gaps); also grey canvas background and misplaced black/teal fragments indicate measure defects.
 - org.fedorahosted.freeotp: FreeOTP 2.0 welcome with accurate logo vector; bottom button is a measure-collapsed grey box without visible label text — partial.
 
+## cont.1856 — probe19 inconclusive: zero click hits (boot variance or clinit regression?) (2026-12-12)
+
+- probe19 with the clinit fix: NO click hit=true at all — the chain
+  never engaged because the entry-list UI apparently never rendered
+  this run. Two readings: (a) documented cold-boot flakiness (AGENTS.md)
+  — probe17/18 hit reliably pre-fix on the same scripts; (b) a clinit-
+  suspension regression: suspending mid-clinit can expose half-
+  initialized class state in some interleavings — MUST discriminate
+  before trusting the fix. DISCRIMINATOR: re-run probe19 unchanged
+  2-3x — flaky boot variance alternates outcomes; a deterministic
+  regression fails every time. If deterministic, narrow: does the
+  failure disappear with OVELO_WORKER_QUANTUM huge (effectively
+  disabling clinit suspension timing) — if yes the clinit-suspend
+  interleaving is genuinely broken and the fix needs the atomicity
+  lane instead (e.g. suspend but mark class initializing so readers
+  block). Note: drain passes WERE flowing at probe end (51 in the
+  last 300 lines) — no freeze this run, consistent with the fix
+  doing its job mechanically.
+
 ## cont.5840 — wave379 harvest: accurate-degradation and clock typography
 
 - de.drmaxnix.futharkboard: ACCURATE DEGRADATION — runic keyboard app correctly detects it is not enabled as a system IME ("FutharkBoard is not enabled in your System Settings" in red, correct since our runtime doesn't register IMEs), rune glyphs in the title decode correctly, sections well-formed.

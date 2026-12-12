@@ -23942,3 +23942,33 @@ the user SAVES in the editor. Therefore:
   KeePassDX completion saga (cont.461-470). One mega-leaf, not two.
 - Process lesson: verify the write-path premise against full upstream
   source before building mechanism theories on db-absence evidence.
+
+## cont.1727 — navigation leaf endgame narrowing: the ENTIRE write/emit chain fires in firstboot
+
+Definitive compareAndSet-window trace (fb-cas probe): after the FAB tap
+in post-setup first boot, the whole chain executes in order —
+
+1. MainActivityViewModel.setTask invoked (task object non-null)
+2. SavedStateHandle.set invoked
+3. StateFlowImpl.getValue → compareAndSet → updateState →
+   AtomicReference.compareAndSet — **the state write LANDS** (the
+   earlier "zero setValue after setTask" scare was an instrumentation
+   artifact: `_state.update{}` uses compareAndSet, not setValue)
+4. resumeWith fires on StateFlowImpl$collect$1, invokeSuspend,
+   collect loop re-enters — the collector machinery cycles
+
+plus the earlier evidence (cont.1726-era fb-flow probe) that the emit
+reaches the FlowExtKt$collectAsStateWithLifecycle collector carrying a
+MainActivityViewModel$State payload. Everything up to and including
+the compose-side collector invocation is intact. The residual leaf is
+therefore EXACTLY: **the compose mutable-state write inside the
+collectAsStateWithLifecycle emit lambda does not trigger
+recomposition** — LaunchedEffect(state.task) never re-fires — pure
+compose snapshot/react machinery, and identical in kind to the
+long-standing cross-app compose-state leaf (cont.884 era). Seeded
+boots take the same path successfully, so the divergence is a
+firstboot-state-dependent corner of the recompose trigger — leading
+suspects: (a) the collecting composition is a zombie/disposed instance
+from the onboarding→home transition (emissions reach it but a disposed
+composition never recomposes), (b) snapshot apply-observer registration
+missing for this composition's scope.
