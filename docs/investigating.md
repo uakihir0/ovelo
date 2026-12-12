@@ -33678,3 +33678,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.vonglasow.michael.satstat: GPS radar view renders — compass rose, red north needle, satellite ring, telemetry grid with correct no-fix dashes. Canvas instrument fidelity high, GPS-less degradation correct.
 - com.vrem.wifianalyzer: appbar + tab bar with correct icons render; content empty (no scan data — correct degradation on no-wifi-scan host).
 - com.willie.mancala: minimal render only.
+
+## cont.5927 — nian menu-to-game chain VERIFIED; toodoo seeded-data fidelity high
+
+- com.wordgame.nian: VERIFIED workflow — tapview NIAN enters word game: live counter (0/21 ord), letter tile, BLANDA/OK buttons, found-words section. Honest defect: only one letter tile renders — the nine-letter grid is incomplete (measure/adapter gap).
+- com.wattwurm.toodoo: task list fidelity high — color-coded pastel cards, seeded demo data with correct dates and categories, 6-of-6 counter.
+- com.willbsp.habits: clean empty state with correct icons and FAB.
