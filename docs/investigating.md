@@ -32670,3 +32670,52 @@ free.rm.skytube.legacy.oss: VERIFIED CHAIN — tapview CANCEL dismisses the priv
   from the cont.1851 tree), run the identical probe: if boot
   recovers, bisect #949 vs #951 individually. NEVER cargo build
   while a probe runs. Archive probe23 final log either way.
+
+## cont.5857 — F-Droid forensics stage 2: download SUCCEEDS, parse/insert is the bottleneck
+
+Fresh probe with OVELO_HTTPDBG: the 77MB index-v2 JSON downloads COMPLETELY within ~20s (body len=77344934 ct=application/json, plus a 2.6KB jar fetch). Network stack fine (ktor+okhttp engine — NIO-selector stubs irrelevant). After "stream_body direct" + "Database integrity check passed" the worker keeps running with no SUCCESS — the kotlinx.serialization parse of 77MB JSON in the interpreter is the bottleneck (interpreter-perf lane), NOT a broken download. Earlier probes' instant SUCCESS + empty insertion: insert never committed because kills rolled back the in-flight transaction; SAX Driver stubs were a red herring (cumulative per-throw stub-list noise). Kotlin reflection typeOf IllegalArgumentException throws observed (kotlinx reflection fallback path) — possibly benign noise, recorded. Long uninterrupted probe running; monitoring WAL growth for whether insertion EVER commits.
+
+## cont.5858 — applist enumerates the installed catalog with correct icons
+
+net.stargw.applist: VERIFIED — lists the ovelo store's installed apps with real names/versions/package ids AND correct per-app launcher icons decoded (0x54ask, 2048, 1toX…). PackageManager query + icon decode + list render chain alive. Honest partial: tapview tap on an app row registered (a1) but no visible detail/launch transition — deeper chain unverified.
+- org.y20k.escapepod, vegabobo.dsusideloader: white blank first renders — honest negatives.
+
+## cont.5859 — bullseye darts scorer input chain; apiflow pixel-clean render
+
+- x653.bullseye: VERIFIED INPUT CHAIN — coordinate tap into HOME score field + type 60 lands in the field, partial game-logic echo "0 501" visible. Dartboard photo header decodes. Keypad renders full.
+- io.github.jeffin_v.apiflow: pixel-clean Material render — request builder, method field, tab row, default header with delete affordance, response section. Chain probe (edit URL + send) pending.
+
+## cont.5860 — snow icon pack chain; apiflow honest negative
+
+- org.baitmooth.snow: VERIFIED CHAIN — tapview CLOSE dismisses the changelog dialog → main screen near-perfect: nebula banner with crisp monotone vector icon grid preview, action cards. Honest note: dialog bullet emoji rendered as repeating glyph clusters (emoji font coverage gap).
+- io.github.jeffin_v.apiflow: pixel-clean render, but tapview Send request matched coordinates with no visible reaction — compose-depth input blocked (lane family). Honest negative.
+
+## cont.5861 — variometer Enter chain verified
+
+info.altimeter.variometer: VERIFIED CHAIN — tapview Enter transitions from the sparse intro to the variometer instrument: circular dual-scale dial (0-4 m/s UP/DOWN) with correct tick marks; red X is the correct no-barometer degradation. Custom canvas instrument rendering alive.
+- de.niendo.ImapNotes3: sparse broken render — honest negative. de.felixnuesse.disky: teal onboarding wizard renders (silhouette vector illustration).
+
+## cont.5862 — geokrety multi-widget input chain verified
+
+pl.nkg.geokrety: VERIFIED CHAIN — tapview GEOKRETY.ORG checkbox toggles green-checked, latitude 35.68 + longitude 139.69 typed into correct fields with focus transition. Checkbox+multi-field input chain alive in a classic view-based setup form.
+- io.github.digitalvalut.logos: improved render (welcome form over the colorful grid) but compose input blocked — "Your name" never receives typed text (compose-depth app-dependent family). Honest negative.
+### cont.5849 — fossify contacts 99% boot spin: Random state never advances on unseeded receivers
+
+fossify contacts boot hung at 99% cpu with no window (masked earlier by the
+emoji2 RWLock crash fixed in #951). Frame chain: the spin ran inside kotlin
+`generateSequence` during fragment inflation — `Lf/f;.q(String)` misses its
+cache map and walks a sequence of random ints, taking the first one not in
+the used-id map. The sequence never ends because `java.util.Random.nextInt`
+returned the SAME value every call: the receiver object was a host shell in
+`HostState::Empty` (constructor never ran through host dispatch), so the
+48-bit state load fell back to a constant and the writeback's
+`HostState::Slot` match silently failed — the generator collapsed to a
+frozen constant and the id-walk spun forever.
+
+Fix: Random stepping state now round-trips through a handle-keyed pseudo
+slot whenever the object lacks `HostState::Slot` — load seeds per-object on
+first use (handle-mixed), store always persists. Oracle sequences for
+properly-seeded receivers are unchanged (slot path wins). Regression test:
+unseeded receiver yields bound-respecting advancing sequences. Verified:
+fossify contacts boot now completes the full activity lifecycle instead of
+hanging; messages boot unaffected; 819+1 tests green.

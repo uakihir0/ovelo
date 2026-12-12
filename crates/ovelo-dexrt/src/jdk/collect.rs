@@ -6123,7 +6123,17 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
     let st0 = match args[0] {
         V::Ref(h) => match slot_of(vm, h) {
             Some(V::I64(x)) => x as u64 & MASK,
-            _ => (MULT ^ 0x330E) & MASK,
+            _ => match pseudo_get(vm, h, P_RANDOM_STATE) {
+                Some(V::I64(x)) => x as u64 & MASK,
+                _ => {
+                    // unseeded receiver (constructor bypassed or object
+                    // re-shaped): draw a per-object seed so sequences
+                    // neither freeze nor collide across instances.
+                    let seed = ((h as u64).wrapping_mul(0x9E3779B97F4A7C15) ^ now_ms() as u64) & MASK;
+                    pseudo_set(vm, h, P_RANDOM_STATE, V::I64(seed as i64));
+                    seed
+                }
+            },
         },
         _ => (MULT ^ 0x330E) & MASK,
     };
@@ -6249,12 +6259,17 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
                 }
                 // persist and bail out of the value-returning path
                 if let V::Ref(h) = args[0] {
+                    let mut slotted = false;
                     if let Some(Obj::Host {
                         state: HostState::Slot(v),
                         ..
                     }) = vm.heap.get_mut(h)
                     {
                         *v = V::I64(st as i64);
+                        slotted = true;
+                    }
+                    if !slotted {
+                        pseudo_set(vm, h, P_RANDOM_STATE, V::I64(st as i64));
                     }
                 }
                 return Ok(Some(None));
@@ -6270,12 +6285,17 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
     };
     // persist the advanced state
     if let V::Ref(h) = args[0] {
+        let mut slotted = false;
         if let Some(Obj::Host {
             state: HostState::Slot(v),
             ..
         }) = vm.heap.get_mut(h)
         {
             *v = V::I64(st as i64);
+            slotted = true;
+        }
+        if !slotted {
+            pseudo_set(vm, h, P_RANDOM_STATE, V::I64(st as i64));
         }
     }
     Ok(Some(Some(out)))
@@ -10790,6 +10810,29 @@ mod tests {
         assert!(res.is_err(), "oracle: nextInt(0) throws");
     }
 
+    // Unseeded-receiver regression — a Random whose constructor never ran
+    // through the host (host:Empty shell) must still ADVANCE state per call.
+    // Before the pseudo-keyed fallback the state load fell back to a constant
+    // and the writeback matched nothing, so every nextInt returned the same
+    // value — kotlin generateSequence id-walks spun forever (fossify contacts
+    // boot hang at 99% cpu).
+    #[test]
+    fn random_unseeded_receiver_advances() {
+        let mut vm = mkvm();
+        let jc = "Ljava/util/Random;";
+        let r = crate::jdk::host(&mut vm, jc, crate::HostState::Empty);
+        let mut seq = Vec::new();
+        for _ in 0..4 {
+            if let Ok(Some(Some(V::I32(n)))) = crate::jdk::call(&mut vm, jc, "nextInt", "", &[r, V::I32(32768)]) {
+                seq.push(n);
+            }
+        }
+        assert_eq!(seq.len(), 4, "bounded nextInt answers");
+        assert!(seq.iter().all(|&n| (0..32768).contains(&n)), "respects bound: {seq:?}");
+        let distinct: std::collections::HashSet<_> = seq.iter().collect();
+        assert!(distinct.len() > 1, "state must advance — no frozen repeat: {seq:?}");
+    }
+
     // Blocking-queue capacity oracle battery — host JDK facts:
     // ArrayBlockingQueue(2) offer x,y true then offer z FALSE;
     // remainingCapacity 0; add-on-full throws IllegalStateException;
@@ -11348,5 +11391,6 @@ mod properties_store_tests {
     }
 }const P_QUEUE_CAP: u32 = u32::MAX - 1410;
 const P_RANDOM_GAUSS_CACHE: u32 = u32::MAX - 1411;
+const P_RANDOM_STATE: u32 = u32::MAX - 1412;
 
 

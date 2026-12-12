@@ -23997,3 +23997,25 @@ composed directly and its Recomposer loop is live). The recompose
 execution depends on the AndroidUiDispatcher frame-clock machinery —
 the same machinery family as the frame-chain leaf — so a dead
 recomposer effect coroutine in firstboot is a concrete suspect.
+
+## cont.1729 — the frame-callback kill caught in the act; recompose scheduling IS alive
+
+fb-drain probe (DRAINDBG, filtered): immediately after setTask in
+firstboot, `push framecb AndroidUiDispatcher$dispatchCallback$1
+delay=16` fires — the invalidation→recompose-schedule link is NOT dead;
+the compose dispatcher correctly requests a frame pulse for the
+recompose pass. The boot-time pattern shows the kill sequence live:
+dispatchCallback fires, re-pushes itself, then REMOVE (the runnable
+twin cancelling the frame twin, cont.9xx family) — push — REMOVE —
+push — and after the final push (line 1019) the callback NEVER fires
+again: zero `framecb due` lines for minutes while the process keeps
+running at ~4% CPU (the host loop is ticking — not event-stalled).
+The pushed, never-removed, never-fired frame callback is the exact
+mechanism of the navigation leaf: the recompose is scheduled, the pulse
+never arrives, so performRecompose never runs and LaunchedEffect never
+re-fires. Open question narrowed to the drain itself: either
+drain_runnables stops being called/being effective in the quiet state
+(host-loop cadence or queue-state misreporting), or the extraction
+path fails. MAINPIN no-effect, ALLWORKER regresses boot (inconclusive
+both). The fb-pass probe (pass# census lines) is the decisive next
+measurement.
