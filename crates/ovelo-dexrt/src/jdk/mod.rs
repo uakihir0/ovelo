@@ -274,6 +274,8 @@ pub(crate) const P_BBUF_MARK: u64 = 0xFFFD_FF03;
 pub(crate) const P_BBUF_CAP: u64 = 0xFFFD_FF04;
 /// Read-only view marker — `asReadOnlyBuffer` sets it, put paths check it.
 pub(crate) const P_BBUF_RO: u64 = 0xFFFD_FF05;
+/// Direct-buffer marker — direct buffers have no accessible backing array.
+pub(crate) const P_BBUF_DIRECT: u64 = 0xFFFD_FF06;
 /// `Message` routing: target `Handler`, payload `obj`, `callback`
 /// `Runnable` — and a `Handler`'s own `Handler.Callback` — so
 /// `obtainMessage(...).sendToTarget()`/`sendMessage` actually deliver

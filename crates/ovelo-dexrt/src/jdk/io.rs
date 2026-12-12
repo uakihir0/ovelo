@@ -13263,8 +13263,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 data: vec![V::I32(0); (n.max(0) as usize) * w],
             });
             let v = host(vm, desc, HostState::Slot(V::Ref(buf)));
-            if let (V::Ref(h), true) = (v, w > 1) {
-                pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w as i32));
+            if let V::Ref(h) = v {
+                if w > 1 {
+                    pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w as i32));
+                }
+                if name == "allocateDirect" {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
+                }
             }
             Some(Some(v))
         }
@@ -13287,6 +13292,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w));
                 if pseudo_get(vm, this, P_BBUF_RO).is_some() {
                     pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                }
+                if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
                 }
                 if base0 != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base0 as i32));
@@ -13395,14 +13403,34 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             pseudo_set(vm, this, P_BBUF_ORD, ord);
             Some(Some(args[0]))
         }
-        "array" => Some(Some(match vm.heap.get(this) {
-            Some(Obj::Host {
-                state: HostState::Slot(v),
-                ..
-            }) => *v,
-            _ => V::Ref(0),
-        })),
-        "hasArray" => Some(Some(V::I32(1))),
+        "array" => {
+            // java: array() on a direct buffer throws UnsupportedOperation,
+            // on a read-only buffer ReadOnlyBufferException — handing out the
+            // backing either way breaks the access contract.
+            if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "direct buffer has no array",
+                ));
+            }
+            if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                return Err(vm.throw_builtin(
+                    "Ljava/nio/ReadOnlyBufferException;",
+                    "read-only buffer",
+                ));
+            }
+            Some(Some(match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(v),
+                    ..
+                }) => *v,
+                _ => V::Ref(0),
+            }))
+        }
+        "hasArray" => {
+            // java: direct buffers expose no backing array.
+            Some(Some(V::I32(pseudo_get(vm, this, P_BBUF_DIRECT).is_none() as i32)))
+        }
         "hasRemaining" => Some(Some(V::I32((blim(vm) > bpos(vm)) as i32))),
         // Every buffer we mint is array-backed but behaves direct —
         // guests pool-vs-copy on this (Korge picks a shared pool when
@@ -13597,6 +13625,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 {
                     pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
                 }
+                if pseudo_get(vm, this, P_BBUF_DIRECT).is_some() {
+                    pseudo_set(vm, h, P_BBUF_DIRECT, V::I32(1));
+                }
                 if base_new != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base_new as i32));
                 }
@@ -13750,6 +13781,10 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + len) as i32));
                     } else {
                         // put(byte[]) / put(srcBuffer) / put(byte).
+                        // java: overflow throws BEFORE anything copies — both
+                        // positions stay untouched — so the source cursor only
+                        // advances after the write lands.
+                        let mut src_adv: Option<(u32, usize, usize, usize)> = None;
                         let bytes: Vec<u8> = match args.get(1).copied() {
                             Some(V::Ref(sh)) => match vm.heap.get(sh) {
                                 Some(Obj::Array { data, .. }) => {
@@ -13792,7 +13827,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         // java: put(src) copies exactly src's
                                         // remaining bytes — position..limit in
                                         // element units — never to the backing end.
+                                        // Typed views carry their region in
+                                        // P_BBUF_CAP without an explicit LIM —
+                                        // falling back to the backing length
+                                        // would copy bytes the view cannot see.
                                         let slim = pseudo_get(vm, sh, P_BBUF_LIM)
+                                            .or_else(|| pseudo_get(vm, sh, P_BBUF_CAP))
                                             .map(|x| i32v(x).max(0) as usize)
                                             .unwrap_or_else(|| {
                                                 match vm.heap.get(sb) {
@@ -13816,12 +13856,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                                 .collect();
                                         }
                                         let n = v.len();
-                                        pseudo_set(
-                                            vm,
-                                            sh,
-                                            P_BBUF_POS,
-                                            V::I32((sp / ses + n / ses) as i32),
-                                        );
+                                        src_adv = Some((sh, sp, ses, n));
                                     }
                                     v
                                 }
@@ -13849,6 +13884,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             }
                         }
                         pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + len / es) as i32));
+                        if let Some((shh, sp, ses, n)) = src_adv {
+                            pseudo_set(vm, shh, P_BBUF_POS, V::I32((sp / ses + n / ses) as i32));
+                        }
                     }
                 }
                 _ => {
@@ -28550,6 +28588,82 @@ mod nio_buffer_oracle_tests {
         }
         let negp = call(&mut vm, bc, "putInt", "", &[w, V::I32(-1), V::I32(1)]);
         assert!(negp.is_err(), "oracle: negative indexed putInt throws");
+    }
+
+    // sixth battery — direct/read-only array access contracts
+    #[test]
+    fn buffer_array_access_contracts() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        // allocate -> hasArray true
+        let heap = alloc_bb(&mut vm, 8);
+        let ha = call(&mut vm, bc, "hasArray", "", &[heap]);
+        assert!(matches!(ha, Ok(Some(Some(V::I32(1))))), "oracle: heap buffer hasArray");
+        // allocateDirect -> hasArray false, array() throws UnsupportedOperation
+        let dir = match call(&mut vm, bc, "allocateDirect", "", &[V::I32(8)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("allocateDirect unresolved"),
+        };
+        let hd = call(&mut vm, bc, "hasArray", "", &[dir]);
+        assert!(matches!(hd, Ok(Some(Some(V::I32(0))))), "oracle: direct hasArray false");
+        let arr = call(&mut vm, bc, "array", "", &[dir]);
+        assert!(arr.is_err(), "oracle: direct array() throws");
+        // read-only array() throws ReadOnlyBufferException
+        let rw = alloc_bb(&mut vm, 4);
+        if let Ok(Some(Some(ro))) = call(&mut vm, bc, "asReadOnlyBuffer", "", &[rw]) {
+            let ra = call(&mut vm, bc, "array", "", &[ro]);
+            assert!(ra.is_err(), "oracle: read-only array() throws");
+        }
+        // view of direct inherits arrayless-ness
+        if let Ok(Some(Some(dsl))) = call(&mut vm, bc, "slice", "", &[dir]) {
+            let hs = call(&mut vm, bc, "hasArray", "", &[dsl]);
+            assert!(matches!(hs, Ok(Some(Some(V::I32(0))))), "oracle: slice of direct is arrayless");
+        }
+    }
+
+    // seventh battery — atomic copy and typed-view source regions
+    #[test]
+    fn buffer_copy_atomicity() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let ic = "Ljava/nio/IntBuffer;";
+        // typed-view source: pos 2 limit 6 -> int view cap 1; copying it must
+        // move exactly 4 bytes, not drain to the backing end
+        let parent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "position", "", &[parent, V::I32(2)]);
+        let _ = call(&mut vm, bc, "limit", "", &[parent, V::I32(6)]);
+        let view = match call(&mut vm, bc, "asIntBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        // dst with exactly one int of room — copy should fit exactly
+        let dparent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "limit", "", &[dparent, V::I32(4)]);
+        let dst = match call(&mut vm, bc, "asIntBuffer", "", &[dparent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let r = call(&mut vm, ic, "put", "", &[dst, view]);
+        assert!(r.is_ok(), "oracle: one int remaining copies exactly into one-int dst");
+        // atomicity: oversized src into small dst — src position untouched
+        let big = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "limit", "", &[big, V::I32(8)]);
+        let bigsrc = match call(&mut vm, bc, "asIntBuffer", "", &[big]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let smallp = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "limit", "", &[smallp, V::I32(4)]);
+        let small = match call(&mut vm, bc, "asIntBuffer", "", &[smallp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let r2 = call(&mut vm, ic, "put", "", &[small, bigsrc]);
+        assert!(r2.is_err(), "oracle: oversized src overflows");
+        let spos = call(&mut vm, ic, "position", "", &[bigsrc]);
+        assert!(matches!(spos, Ok(Some(Some(V::I32(0))))), "oracle: src position untouched on overflow");
+        let dpos = call(&mut vm, ic, "position", "", &[small]);
+        assert!(matches!(dpos, Ok(Some(Some(V::I32(0))))), "oracle: dst position untouched on overflow");
     }
 }
 
