@@ -31055,3 +31055,7 @@ id list; decoded the full backgroundTint→macro→colorSurfaceContainerHigh
 cont.5788 — wave371 batch (2026-12-12):
 - chogan: near-perfect compose welcome (13 languages correct scripts فاریس/中文/العربية/हिन्दी, pill selection state, vector mascot) but tapview Next None — custom-drawn compose input blocked class.
 - K-9 Mail: reaches "Upgrading databases…" then stalls; SQLDBG shows preferences_storage create+insert+delete traffic working then silence after 7 statements — migration continuation stuck (threading/lock depth, lane-adjacent). Evidence recorded.
+
+cont.5789 — wave372 batch (2026-12-12):
+- noter VALIDATED: near-perfect compose rendering (search pill, error+link, correct empty state) AND tapview New note navigates to note editor (Title/tags fields) — another compose-navigation app (cofi class). Text input depth partial.
+- cityzen: gorgeous 18-tile category grid with correct vector icons, but tile taps ineffective (both tapview and coordinate) — input negative recorded honestly.
