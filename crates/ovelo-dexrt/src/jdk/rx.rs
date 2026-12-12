@@ -35,30 +35,51 @@ impl ClassItem {
             // Rust char classification maps the common general categories
             // closely enough for text processing; scripts (IsLatin etc)
             // are not modeled.
-            ClassItem::UClass(k, neg) => {
-                let yes = match k {
-                    b'L' => c.is_alphabetic(),
-                    b'u' => c.is_uppercase(),
-                    b'l' => c.is_lowercase(),
-                    b't' => c.is_uppercase(), // titlecase approximated
-                    b'N' | b'd' => c.is_numeric(),
-                    b'Z' => c.is_whitespace(),
-                    b'P' => c.is_ascii_punctuation(),
-                    b'S' => c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation(),
-                    b'C' => c.is_control(),
-                    // POSIX names are ASCII-scoped in java.util.regex
-                    // unless UNICODE_CHARACTER_CLASS is set.
-                    b'A' => c.is_ascii_alphabetic(),
-                    b'a' => c.is_ascii_alphanumeric(),
-                    b'b' => c == ' ' || c == '\t',
-                    b'x' => c.is_ascii_hexdigit(),
-                    b'U' => c.is_ascii_uppercase(),
-                    b'O' => c.is_ascii_lowercase(),
-                    _ => false,
-                };
-                yes != *neg
-            }
+            ClassItem::UClass(k, neg) => uclass_hit(*k, c) != *neg,
         }
+    }
+
+    /// Case-folded membership for `(?i)` scopes: the probe char counts
+    /// when ANY of its case variants belongs — crucially folding the
+    /// raw category BEFORE the item's negation flips it, so java's
+    /// `(?i)\P{Lower}` correctly refuses `A` (whose fold is lowercase).
+    fn test_ci(&self, c: char) -> bool {
+        if !c.is_alphabetic() {
+            return self.test(c);
+        }
+        let lo = c.to_lowercase().next().unwrap_or(c);
+        let hi = c.to_uppercase().next().unwrap_or(c);
+        match self {
+            ClassItem::UClass(k, neg) => {
+                (uclass_hit(*k, c) || uclass_hit(*k, lo) || uclass_hit(*k, hi)) != *neg
+            }
+            _ => self.test(c) || (lo != c && self.test(lo)) || (hi != c && self.test(hi)),
+        }
+    }
+}
+
+/// Raw unicode-category membership — the folding path in
+/// [`ClassItem::test_ci`] needs it before negation is applied.
+fn uclass_hit(k: u8, c: char) -> bool {
+    match k {
+        b'L' => c.is_alphabetic(),
+        b'u' => c.is_uppercase(),
+        b'l' => c.is_lowercase(),
+        b't' => c.is_uppercase(), // titlecase approximated
+        b'N' | b'd' => c.is_numeric(),
+        b'Z' => c.is_whitespace(),
+        b'P' => c.is_ascii_punctuation(),
+        b'S' => c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation(),
+        b'C' => c.is_control(),
+        // POSIX names are ASCII-scoped in java.util.regex unless
+        // UNICODE_CHARACTER_CLASS is set.
+        b'A' => c.is_ascii_alphabetic(),
+        b'a' => c.is_ascii_alphanumeric(),
+        b'b' => c == ' ' || c == '\t',
+        b'x' => c.is_ascii_hexdigit(),
+        b'U' => c.is_ascii_uppercase(),
+        b'O' => c.is_ascii_lowercase(),
+        _ => false,
     }
 }
 
@@ -88,6 +109,11 @@ enum Ast {
         /// Associativity lets nested intersections flatten into the
         /// same list.
         intersect: Vec<(bool, Vec<ClassItem>)>,
+        /// Case-insensitive scope at parse time — predefined classes
+        /// (`\w`, `\p{Upper}`, …) can't expand into case pairs the way
+        /// literal ranges do, so the instruction carries the flag and
+        /// folds probe chars at match time instead.
+        ci: bool,
     },
     Group(usize, Box<Ast>),
     Cat(Vec<Ast>),
@@ -123,6 +149,7 @@ enum Inst {
         neg: bool,
         items: Vec<ClassItem>,
         intersect: Vec<(bool, Vec<ClassItem>)>,
+        ci: bool,
     },
     Bol,
     Eol,
@@ -189,6 +216,7 @@ impl<'a> Parser<'a> {
                 neg: false,
                 items,
                 intersect: Vec::new(),
+                ci: true,
             }
         } else {
             Ast::Char(c)
@@ -572,6 +600,7 @@ impl<'a> Parser<'a> {
                     neg: false,
                     items: vec![ClassItem::Set(k)],
                     intersect: Vec::new(),
+                    ci: self.ci,
                 })
             }
             Some('b') => Ok(Ast::WordB(true)),
@@ -592,6 +621,7 @@ impl<'a> Parser<'a> {
                     neg: false,
                     items: vec![ClassItem::Set(k)],
                     intersect: Vec::new(),
+                    ci: self.ci,
                 })
             }
             Some('R') => {
@@ -603,6 +633,7 @@ impl<'a> Parser<'a> {
                         neg: false,
                         items: vec![ClassItem::Set(b'v')],
                         intersect: Vec::new(),
+                        ci: self.ci,
                     },
                 ]))
             }
@@ -681,6 +712,7 @@ impl<'a> Parser<'a> {
                         neg: false,
                         items: vec![ClassItem::UClass(k, outer_neg != inner_neg)],
                         intersect: Vec::new(),
+                        ci: self.ci,
                     }),
                     None => Err("bad \\p category".into()),
                 }
@@ -714,6 +746,7 @@ impl<'a> Parser<'a> {
                     neg: nneg,
                     items: nitems,
                     intersect: ninter,
+                    ..
                 } = self.parse_class()?
                 {
                     intersect.push((nneg, nitems));
@@ -733,6 +766,17 @@ impl<'a> Parser<'a> {
             }
             if lo == '\\' {
                 match self.next() {
+                    // `\v` in range-endpoint position is the literal
+                    // vertical TAB in java — `[\v-\r]` spans U+000B
+                    // through U+000D — while the same escape standing
+                    // alone is the vertical-whitespace class.
+                    Some('v')
+                        if self.peek() == Some('-')
+                            && self.p.get(self.i + 1).copied().is_some()
+                            && self.p[self.i + 1] != ']' =>
+                    {
+                        lo = '\x0B';
+                    }
                     Some('d') | Some('D') | Some('w') | Some('W') | Some('s') | Some('S')
                     | Some('h') | Some('H') | Some('v') | Some('V') => {
                         let k = self.p[self.i - 1] as u8;
@@ -804,6 +848,7 @@ impl<'a> Parser<'a> {
             neg,
             items,
             intersect,
+            ci: self.ci,
         })
     }
 }
@@ -871,10 +916,12 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
             neg,
             items,
             intersect,
+            ci,
         } => out.push(Inst::Class {
             neg: *neg,
             items: items.clone(),
             intersect: intersect.clone(),
+            ci: *ci,
         }),
         Ast::Look {
             ahead,
@@ -1145,25 +1192,26 @@ impl Rx {
         saves: &Saves,
         lo: usize,
         hi: usize,
+        ahi: usize,
         text: &[char],
     ) {
         if !seen.insert(pc) {
             return;
         }
         match &insts[pc] {
-            Inst::Jmp(x) => Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, text),
+            Inst::Jmp(x) => Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, ahi, text),
             Inst::Split(x, y) => {
-                Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, text);
-                Self::add(insts, caseless, nslots, list, seen, *y, sp, saves, lo, hi, text);
+                Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, ahi, text);
+                Self::add(insts, caseless, nslots, list, seen, *y, sp, saves, lo, hi, ahi, text);
             }
             Inst::Save(i) => {
                 let mut s = (*saves.clone()).clone();
                 s[*i] = Some(sp);
-                Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &std::rc::Rc::new(s), lo, hi, text);
+                Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &std::rc::Rc::new(s), lo, hi, ahi, text);
             }
             Inst::Bol => {
                 if sp == lo {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             Inst::EolLenient(unix) => {
@@ -1172,23 +1220,23 @@ impl Rx {
                 // line terminator — `c$` finds `c` in `c\n` but not in
                 // `c\n\n`. `\r\n` counts as a single terminator, so
                 // the position between `\r` and `\n` never qualifies.
-                let rem = hi - sp;
+                let rem = ahi - sp;
                 let eol = if *unix {
-                    sp == hi || (rem == 1 && text[sp] == '\n')
+                    sp == ahi || (rem == 1 && text[sp] == '\n')
                 } else {
-                    sp == hi
+                    sp == ahi
                         || (rem == 1
                             && is_line_term(text[sp])
                             && !(text[sp] == '\n' && sp > 0 && text[sp - 1] == '\r'))
                         || (rem == 2 && text[sp] == '\r' && text[sp + 1] == '\n')
                 };
                 if eol {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             Inst::EolAbs => {
-                if sp == hi {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                if sp == ahi {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             Inst::BolMl(unix) => {
@@ -1196,29 +1244,29 @@ impl Rx {
                 // `(?m)^` finds nothing in `a\n` past the trailing line
                 // break — and `\r\n` is a single terminator unit, so
                 // the position between them is not a line start either.
-                let after_break = if sp == 0 || sp >= hi {
+                let after_break = if sp == 0 || sp >= ahi {
                     false
                 } else if *unix {
                     text[sp - 1] == '\n'
                 } else {
                     is_line_term(text[sp - 1]) && !(text[sp - 1] == '\r' && text[sp] == '\n')
                 };
-                if (sp == lo && sp < hi) || after_break {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                if (sp == lo && sp < ahi) || after_break {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             Inst::EolMl(unix) => {
                 // Multiline `$` — before any line terminator or at the
                 // end of input; the middle of a `\r\n` pair is neither.
-                let before_break = if sp >= hi {
+                let before_break = if sp >= ahi {
                     false
                 } else if *unix {
                     text[sp] == '\n'
                 } else {
                     is_line_term(text[sp]) && !(text[sp] == '\n' && sp > 0 && text[sp - 1] == '\r')
                 };
-                if sp == hi || before_break {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                if sp == ahi || before_break {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             Inst::WordB(want) => {
@@ -1226,7 +1274,7 @@ impl Rx {
                 let a = sp > 0 && w(text[sp - 1]);
                 let b = sp < text.len() && w(text[sp]);
                 if (a != b) == *want {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             Inst::Look {
@@ -1241,14 +1289,19 @@ impl Rx {
                 // inner run are discarded — groups inside lookarounds
                 // keep their numbering but do not propagate captures.
                 let hit = if *ahead {
-                    Self::run_in(prog, caseless, nslots, text, lo, sp, hi, true, false).is_some()
+                    Self::run_in(prog, caseless, nslots, text, lo, sp, hi, ahi, true, false)
+                        .is_some()
                 } else {
+                    // Scan hi truncates at the assertion position so the
+                    // lookbehind consumes nothing past it, but anchors
+                    // inside read the real end of input through ahi.
                     (lo..=sp).rev().any(|s0| {
-                        Self::run_in(prog, caseless, nslots, text, lo, s0, sp, true, true).is_some()
+                        Self::run_in(prog, caseless, nslots, text, lo, s0, sp, ahi, true, true)
+                            .is_some()
                     })
                 };
                 if hit == *positive {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
                 }
             }
             _ => list.push((pc, saves.clone())),
@@ -1259,6 +1312,10 @@ impl Rx {
     /// (inside region `lo..hi`). `anchored` pins the start to `from`;
     /// `full` additionally requires the match to end at `hi`.
     #[allow(clippy::too_many_arguments)]
+    /// `ahi` is the end of input ANCHORS see — normally `hi`, but a
+    /// lookbehind truncates `hi` to the assertion position so nothing
+    /// consumes past it while `^`/`$` inside still read the real end.
+    #[allow(clippy::too_many_arguments)]
     fn run_in(
         insts: &[Inst],
         caseless: bool,
@@ -1267,6 +1324,7 @@ impl Rx {
         lo: usize,
         from: usize,
         hi: usize,
+        ahi: usize,
         anchored: bool,
         full: bool,
     ) -> Option<Vec<Option<usize>>> {
@@ -1285,7 +1343,7 @@ impl Rx {
                 // New lowest-priority thread starting at sp. Anchored
                 // searches seed once; find() seeds each position.
                 let mut seen = hashbrown::HashSet::new();
-                Self::add(insts, caseless, nslots, &mut clist, &mut seen, 0, sp, &init, lo, hi, text);
+                Self::add(insts, caseless, nslots, &mut clist, &mut seen, 0, sp, &init, lo, hi, ahi, text);
                 seeded = anchored;
             }
             let mut seen_n = hashbrown::HashSet::new();
@@ -1319,18 +1377,19 @@ impl Rx {
                         neg,
                         items,
                         intersect,
+                        ci,
                     } => {
+                        // Scoped case-insensitivity folds the probe char
+                        // through its case mappings — required for the
+                        // predefined classes (`\p{Upper}` under `(?i)`
+                        // matches lowercase in java), which parse-time
+                        // literal expansion cannot cover.
                         let item_hit = |set: &[ClassItem], c: char| {
-                            set.iter().any(|i| {
-                                i.test(c)
-                                    || (caseless
-                                        && (c.is_ascii_alphabetic()
-                                            && i.test(if c.is_ascii_lowercase() {
-                                                c.to_ascii_uppercase()
-                                            } else {
-                                                c.to_ascii_lowercase()
-                                            })))
-                            })
+                            if *ci {
+                                set.iter().any(|i| i.test_ci(c))
+                            } else {
+                                set.iter().any(|i| i.test(c))
+                            }
                         };
                         sp < hi
                             && (item_hit(items, text[sp])
@@ -1353,6 +1412,7 @@ impl Rx {
                         &saves,
                         lo,
                         hi,
+                        ahi,
                         text,
                     );
                 }
@@ -1386,6 +1446,7 @@ impl Rx {
             text,
             lo,
             from,
+            hi,
             hi,
             anchored,
             full,
@@ -1675,6 +1736,30 @@ mod tests {
         assert_eq!(find_all("(?dm)^b", "a\nb"), vec![(2, 3)]);
         assert_eq!(find_all("(?d)x$", "x\r"), vec![]);
         assert_eq!(find_all("(?d)x$", "x\n"), vec![(0, 1)]);
+    }
+
+    // Review-round regressions: predefined classes fold under (?i),
+    // lookbehind anchors read the real input frame, and `\v` in
+    // range-endpoint position is the literal vertical tab.
+    #[test]
+    fn class_ci_folding_and_lookbehind_anchors() {
+        // Oracle: `(?i)\p{Upper}+` consumes all of `abCD`.
+        assert_eq!(find_span("(?i)\\p{Upper}+", "abCD"), Some((0, 4)));
+        assert_eq!(find_span("(?i)\\p{Lower}+", "abCD"), Some((0, 4)));
+        // Oracle: `(?i)\P{Lower}` does NOT match `A` (folds to lower).
+        assert_eq!(find_span("(?i)\\P{Lower}", "A"), None);
+        // Oracle: `(?m)(?<=^|,)foo` finds all three positions.
+        assert_eq!(
+            find_all("(?m)(?<=^|,)foo", "foo\nfoo,foo"),
+            vec![(0, 3), (4, 7), (8, 11)]
+        );
+        // Oracle: `[\v-\r]` is the range U+000B..=U+000D — VT/FF/CR
+        // match, LF (below the range start) does not.
+        assert_eq!(find_span("[\\v-\\r]", "\u{b}"), Some((0, 1)));
+        assert_eq!(find_span("[\\v-\\r]", "\r"), Some((0, 1)));
+        assert_eq!(find_span("[\\v-\\r]", "\n"), None);
+        // …while a standalone `[\v]` is the whitespace class.
+        assert_eq!(find_span("[\\v]", "\n"), Some((0, 1)));
     }
 
     #[test]
