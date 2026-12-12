@@ -30819,3 +30819,5 @@ cont.5778 — Cofi COMPOSE navigation validated — second compose-input app (20
 cont.5779 — iceout live-map validation (2026-12-12): dark OSM tiles + REAL facility markers clustered along I-25 corridor, legend, bottom nav — live data + map rendering top-tier. FEED tab compose-blocked. Visual/data validation. Screenshot docs/app-screenshots/com.iceout.app-live-map-data-01c94c155.png.
 
 cont.5780 — omninotes wizard negative (2026-12-12): welcome wizard renders beautifully but arrow-button taps don't advance — wizard pager depth.
+
+cont.5781 — privacyfriendlytodolist deep chain validated (2026-12-12): tapview SKIP dismisses wizard → main screen (correct empty state) → tapview ADD NEW TASK opens creation form (Name/Description/Deadline/Reminder/Recurrence/Progress) → typed "Buy milk" into Name. 4-deep chain. Honest caveat: save completion unverified (BACK exits app in probe; save mechanism unclear). Screenshot docs/app-screenshots/org.secuso.privacyfriendlytodolist-create-task-input-dddec5324.png.
