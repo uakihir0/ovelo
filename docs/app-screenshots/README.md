@@ -1022,3 +1022,6 @@ bisected instead of rediscovered.
 | `dk.dustytales.sixshooter` | 2026-12-12 | `403efc435` | dense 18601 colors (assets/dk.dustytales.sixshooter-wave364-403efc435.png) |
 | `io.kuenzler.whatsappwebtogo` | 2026-12-12 | `403efc435` | dense 5331 colors (assets/io.kuenzler.whatsappwebtogo-wave364-403efc435.png) |
 | `org.fossify.gallery` | 2026-12-12 | `403efc435` | dense 4905 colors (assets/org.fossify.gallery-wave364-403efc435.png) |
+| `at.h4x.awhip` | 2026-12-12 | `0bc6def53` | dense 3343 colors (assets/at.h4x.awhip-wave365-0bc6def53.png) |
+| `com.meshkachoutility` | 2026-12-12 | `0bc6def53` | dense 1854 colors (assets/com.meshkachoutility-wave365-0bc6def53.png) |
+| `com.tengu.sharetoclipboard` | 2026-12-12 | `0bc6def53` | dense 1773 colors (assets/com.tengu.sharetoclipboard-wave365-0bc6def53.png) |

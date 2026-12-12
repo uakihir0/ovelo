@@ -30147,6 +30147,9 @@ cont.5676 — wave365 batch 1 (2026-12-12):
 - polycal: widget-only by design, correct info text (benign).
 - tapview methodology refinement: contentDescription IS already matched (P_CDESC scan in view_center_by_text_kind) — icon buttons targetable when the app ships a desc; portknocker's FAB has none (resources contain no add/create string) confirming the methodology ceiling is app-dependent.
 
+cont.5677 — cryptopass partial input validation (2026-12-12):
+- Text input DOES land in the form (typed "hunter2" visible in a field) but tapview "Secret" mismatched the SECRET IS EMPTY banner button (shortest-run preference picked the banner over the hint-labelled field) so the generation chain never completed. Honest: input delivery confirmed, chain unvalidated due to targeting ambiguity under measure collapse.
+
 ## cont.1814 — TRACE_MENU discriminator probe in flight at handoff (2026-12-12)
 
 - kpprobe14 launched (OVELO_TRACE_MENU=1 replacing DRAINDBG, output
@@ -30186,3 +30189,49 @@ cont.5676 — wave365 batch 1 (2026-12-12):
   churn (its menu-populate runnable never finishes because the menu
   it populates is recreated underneath it).
 - Suite green 761+37; pushed through cont.1814.
+
+cont.5678 — wave365 validations (2026-12-12):
+- pigrid VALIDATED: tapview SKIP dismisses the onboarding wizard → main screen (PiGrid Devices, hamburger app bar, correct empty device-list state). Wizard-dismissal + navigation chain.
+- activitylauncher: disclaimer dialog dismissed via tapview OK; activity list empty (single-app enumeration, structural).
+
+cont.5679 — wave365 batch 2 (2026-12-12):
+- fitnotifications VALIDATED wizard navigation: tapview GET STARTED advances to page 2 (correct theme-color change blue→teal, page dot advance, back arrow appears, download vector icon decoded).
+- rosary: another cordova WebView-asset failure (file:///android_asset unserved — deep-WebView lane); same pattern as schulrechner.
+## cont.5709 backgroundTintList consumption lane — fastscroll thumb white pill fixed
+
+The reddit-indicatorfastscroll white ellipse artifact in fossify
+contacts: static analysis of `FastScrollerThumbView` (the library is
+not minified) decoded the color path — its `H()` (applyStyle) calls
+`R.setBackgroundTintList(getThumbColor())` where R is the pill
+ViewGroup. fossify feeds it `adjustedPrimaryColor.getColorStateList()`
+(MyViewPagerFragment.kt:103). The pill's base shape is near-white BY
+DESIGN — Android applies the list to the background drawable in SRC_IN
+mode (default), so the tint color becomes the visible fill.
+
+Root cause in ovelo: the `setBackgroundTintList` host arm wrote
+`P_BG_TINT_LIST` on the view, but no rendering lane ever consumed it —
+the only consumption-side tint logic read `P_DRAW_CFILTER` (the
+`drawable.setColorFilter` multiply lane, a different mechanism). The
+pill therefore painted its untinted white base: the ellipse artifact.
+
+Fix (view.rs bg resolution, after the cfilter-multiply block): read
+`P_BG_TINT_LIST`, extract the ColorStateList resting color, and let it
+override the flattened fill — SRC_IN semantics in a shape-alpha-less
+model. Husk lists resting at 0 override nothing. Impact is scoped to
+views whose dex code explicitly called the setter (XML backgroundTint
+attrs flow through the attr chain, not the pseudo), so the lane is
+strictly additive. Visual verification: fossify thumb pill renders the
+accent lavender matching the FAB/toolbar instead of white.
+
+Tooling note: `thumbprobe`/`disasmq` dex examples decode library-class
+write paths directly — much cheaper than runtime probes when the
+library is unobfuscated.
+
+cont.5680 — wave365 batch 3 (2026-12-12): awaydoomscrollin blank dark; tblauncher service-connected but window capture missed (launcher structural emptiness expected regardless).
+
+cont.5681 — METHODOLOGY CORRECTION + fossify calc full re-validation (2026-12-12):
+- INPUT SCRIPT TIMING IS CUMULATIVE DELTAS, not absolute timestamps (README: "a millisecond delay added to the running script clock"). Many past partial-chain results were artifacts: only the first 1-2 events ever fired within probe windows (markor "paginated once", cryptopass single-field, calc digit chains stalling). Logical coordinate space is 360x780 regardless of capture pixel size.
+- fossify calc FULL multi-digit chain re-validated with correct deltas: 789×42 = 33,138 mathematically correct with thousands separator — post-BigDecimal-exact-merge depth confirmed end-to-end.
+
+cont.5682 — intervaltimer VALIDATED + coordinate conversion fixed (2026-12-12):
+- Coordinate tap with CORRECT logical-space conversion (capture-proportion → 360x780) hit the play button: timer entered ACTIVE running state — SET 1/ACTIVE/counting display with pause+stop controls appearing. Timer state machine validated live. Countdown exactness unverified (capture timing) but the transition chain is proven. Methodology: logical coords = proportion of content region × 360x780 — past coordinate failures were partly scale artifacts on top of the delta-timing bug.

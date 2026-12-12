@@ -23458,3 +23458,70 @@ real androidx names — no R8 blindness, unlike anki):
   the SAME binary where anki's deck list stays blank — either anki hits
   a different leaf (R8-renamed machinery specifics), or the shared leaf
   is composition/render-side, not lifecycle-side.
+
+## cont.1712 — first-boot leaf fully localized: everything runs, content is empty
+
+Full pipeline forensics on the deterministic blank first boot (METHDBG
+probes, tasks.org — real androidx names):
+
+* composition RUNS: composeInitial x14, Recomposer/recompositionRunner
+  active, withFrameNanos x605 — the frame clock is not starved.
+* measure RUNS: AndroidComposeView.onMeasure fires; MeasurePassDelegate
+  measured (onMeasuredSizeChanged hits).
+* draw RUNS: AndroidComposeView.dispatchDraw fires — but only twice
+  (the initial frames) and drawText NEVER fires. Nothing has content.
+* Conclusion: the composition executes but produces EMPTY content. The
+  welcome screen is a navigation destination inside a NavHost/when-block
+  driven by async ViewModel state (OnboardingNavigation$Push /
+  OnboardingScreen.WELCOME — custom routing, screen_welcome analytics
+  fire from the routing layer, NOT proof of composition). Initial
+  composition runs when the destination state is still empty; the leaf
+  is that the async state update never reaches composition — no
+  recomposition with content ever happens.
+* Sharpened against a control: notes-typing gates PROVE compose state
+  invalidation/recomposition works in this runtime (typing re-renders).
+  So generic snapshot invalidation is fine — the leaf is specifically
+  the flow-collection-into-compose path: collectAsState(WithLifecycle)
+  / repeatOnLifecycle inner collect never delivers. Same shape as
+  cont.966: observer receives ON_START but the inner collect never
+  runs. MainActivity's OWN direct collection works (hasAccount logs
+  print) — direct lifecycleScope collection is fine; the break is in
+  the repeatOnLifecycle/compose-effect inner coroutine launch or
+  resumption.
+* NEXT: probe whether the repeatOnLifecycle observer's inner launch
+  ever starts — the observer fires during host-driven handleLifecycleEvent;
+  its launched child coroutine may never get dispatched/resumed.
+  Candidates: (a) child launch during registry dispatch is lost,
+  (b) the collector starts but the flow's first emission resumption
+  dies in the compose-effect coroutine context.
+
+## cont.1713 — collect and emit BOTH fire; leaf is emission→resumption delivery
+
+METHDBG onStateChanged/collect probe on the blank first boot:
+
+* onStateChanged x113 — observers fire, incl. on MainActivity-attached ones.
+* StateFlowImpl.collect INVOKED (51+ direct hits; the repeatOnLifecycle
+  inner block DOES reach the collect call).
+* StateFlowImpl.setValue x69 — EMISSIONS HAPPEN. getValue x361,
+  updateState x205, compareAndSet x19.
+* Yet the collector's downstream never reaches composition (drawText 0,
+  content permanently empty). Everything upstream of the emission works;
+  the emission happens; what is missing is the COLLECTOR RESUMPTION —
+  the suspended collect loop never wakes with the new value, or wakes
+  and mis-compares it.
+* Disassembly note: StateFlowImpl.collect reads `_state` via
+  sun.misc.Unsafe.getObjectVolatile(obj, _state$volatile$FU$offset) —
+  the atomic-FU offset machinery (same family as the protobuf
+  objectFieldOffset leaf, already fixed memory-faithfully). The CAS/
+  volatile read offsets are internally consistent, so the plain offset
+  theory is weak; BUT setValue x69 vs compareAndSet x19 is a odd ratio
+  worth a second look, and the `equals` mis-compare path (0085:
+  oldState.equals(newState) deciding "nothing changed") is a live
+  candidate for value types with broken equality. ALSO unexplained:
+  instance handle h50392467 in traces — either the heap really is tens
+  of millions of objects deep at boot or a value-tagging anomaly.
+* NEXT PROBE: trace resumption after emission — the collect loop's
+  StateFlowSlot await machinery (slot-based suspension, not the state
+  read itself) is the top suspect: StateFlowSlot uses its own atomic
+  pending-state CAS; if the slot wake signal is lost, collectors park
+  forever with emissions flowing past them.
