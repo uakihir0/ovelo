@@ -32360,3 +32360,148 @@ ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, c
   block). Note: drain passes WERE flowing at probe end (51 in the
   last 300 lines) — no freeze this run, consistent with the fix
   doing its job mechanically.
+
+## cont.5840 — wave379 harvest: accurate-degradation and clock typography
+
+- de.drmaxnix.futharkboard: ACCURATE DEGRADATION — runic keyboard app correctly detects it is not enabled as a system IME ("FutharkBoard is not enabled in your System Settings" in red, correct since our runtime doesn't register IMEs), rune glyphs in the title decode correctly, sections well-formed.
+- eu.mirkodi.swatchbeatclock: @529.49 beats in clean large typography with Clock/Converter tabs. Caveat noted: the beat value matches local-as-Biel time rather than true UTC+1 conversion — possible timezone-conversion fidelity question, recorded unverified (capture-time dependent).
+- com.appmindlab.nano (neutriNote CE): real note content with correct live timestamp, but raw date-pattern template names leak into the UI ("JustNowPattern JustNowPastSuffix") — pattern-substitution fidelity defect recorded; overlapping black blocks indicate measure defects.
+
+## cont.5841 — wave379 harvest: tuxmath/solitaire/superproductivity rendering quality, input caveats
+
+- org.afrikalan.tuxmath: SPECTACULAR menu — full-bleed Earth-from-space background, correct multi-font game logo, glassy blue menu buttons with correct math operator icons (50772 colors, catalog-top). HONEST NEGATIVE: menu items are custom-drawn — tapview finds no text and coordinate taps produce no transition (custom game-menu input depth, same family as spacetraderclassic/brainstonz).
+- org.secuso.privacyfriendlysolitaire: VERIFIED SKIP CHAIN — wizard → main menu with accurate fanned-cards suit vector art + NEW GAME button. NEW GAME tap produced no transition in one probe — unverified, honestly recorded.
+- com.superproductivity.superproductivity: NEAR-PERFECT render of a complex Angular app — correct Today empty state, onboarding tooltip with keyboard-hint chip and pointer triangle correctly aimed at the FAB, bottom nav icons accurate. Input is unreachable because the entire UI is WebView content (tapview finds no view-tree text) — the rendering chain is verified, input needs the lane-owned WebView forwarding depth.
+
+## cont.5842 — wave379 tail: openlink license chain, backup menu, aurdroid negative
+
+- de.audioattack.openlink: full GPL license text + library licenses render correctly (version 1.5.11); black-box titlebar theme defect noted. Share-target helper — deeper function structural.
+- org.secuso.privacyfriendlybackup: clean menu with correct blue icons; core function needs other installed apps — structural in single-app model.
+- com.rascarlo.aurdroid: near-blank with only a gear icon — negative.
+
+## cont.5843 — wave379 tail: meditation timer chain verified
+
+- sh.ftp.rocketninelabs.meditationassistant.opensource: VERIFIED CHAIN — tapview MEDITATE → session starts: button becomes SKIP, pre-session countdown digit appears. Timer state machine alive.
+- at.manuelbichler.octalsuntime: minimal but plausible — octal time digits + Greenwich default location, correct icons.
+- com.stoutner.privacycell: black label-less cards — telephony-dependent content with measure/theme defects; honest negative-ish partial.
+## cont.5807 — tasks.org boot SEGV: bisected to b255f5567 (variadic bridge) — forensic state
+
+tasks.org (previously green, compose+Room verified end-to-end) now
+crashes deterministically at boot: mach-exc instruction-fetch fault at a
+page-aligned guest address outside all loaded libs (pc==si, so=None),
+thread suspended — no window ever opens. 3/3 main vs 3/3 clean at
+b255f5567~1 (bisect worktree /tmp/ovelo-bisect). The variadic printf
+bridge is the regression agent. KEY EVIDENCE: OVELO_VADBG shows the
+snprintf shim thunk is CREATED (0x13b16f000) but dispatch is NEVER
+entered before the crash — the failure is inside the thunk chain itself
+or in an interaction, not in the marshal logic. Decoded segv columns
+(pc,si,sp,x0,x8,x20,x30,insn,inlib,tid then x2,x9,x16,x17): x30 ==
+faulting pc exactly; inlib=0. va_thunk double-wraps
+emit(emit_va(f,kind)) — outer TLS-swap thunk blr's into the inner
+register-capture stub. Structural review of both thunk bodies found no
+obvious encoding bug (imm19=6/24-byte literal correct; SLOT=256
+contains the unaligned 8-byte literal write). OPEN HYPOTHESES: (1)
+emit() MEMO key collision — emit memoizes by target, and the inner
+thunk address as a target is fine, BUT va_shim is called at THREE
+resolution sites and emits duplicate inner thunks — harmless yet
+suspicious; (2) the inner thunk's `blr x16` target literal could read
+stale icache despite sys_icache_invalidate when the write straddles
+the 4-aligned boundary — unproven; (3) the crash may not even be the
+snprintf call — timing/layout shift exposing a latent bug elsewhere,
+though dispatch-never-entered plus commit-isolation argues otherwise.
+NEXT: lldb attach for a real backtrace at the mach-exc, or a host-side
+unit harness that invokes the va thunk chain directly with fabricated
+registers (the existing tests bypass the thunk and call dispatch
+directly — the thunk chain itself is untested).
+
+## cont.5808 — CORRECTION: the variadic-bridge bisect was invalid
+
+b255f5567 is 2285 commits behind current main — the "bisect" compared
+two arbitrary points, not a regression window. Disabling the va
+interception in current main does NOT fix the tasks boot crash (still
+2/2 segv, no window) — the bridge is exonerated. The real regression is
+in recent concurrency-adjacent commits; prime suspects:
+1ab061e81 "activation-scoped quantum default-on (cont.1851)" and
+85ee00ee9 "real ReentrantLock semantics" (#944) — both landed within
+the last day and both touch the threading substrate the native-exec
+lane depends on. The tasks crash signature (instruction-fetch fault at
+page-aligned non-lib guest address, thread-dependent) is consistent
+with a TLS/thunk/TLS-trace corruption under the new threading
+semantics. The va interception disable in the working tree is POINTLESS
+and should be reverted; the vadbg probes are harmless. NEXT: bisect
+properly within the last ~2 days of commits — the window is small
+(tasks was green within recent memory per cont.1709-era verification).
+
+## cont.5809 — tasks.org boot regression PINNED: MAINCORO default-on
+
+Deterministic matrix on current main: default (maincoro on) crashes 2/2
+with no window; OVELO_MAINCORO=0 boots clean (window appears, zero
+segv). The quantum lane (1ab061e81) is exonerated — OVELO_ACTIVATION_QUANTUM=0
+still crashes. The monitor commit 4e703ffdb is exonerated by direct
+bisect test (boots clean at that revision). Regression window narrowed
+to the main-coroutine lane: d1f380bc0 (drain routing) + 73318f824
+(default-on), both 12-12. Crash signature: instruction-fetch fault at
+page-aligned guest-memory address (pc == fault addr, 0x75xx/0x78xx
+range = guest space, so=None), immediately after WorkManager
+coroutine scheduling chatter (BackupWork/RemoteConfigWork job
+scheduling) — tasks.org is a heavy coroutine user. Consistent with the
+lane's own known-broken state: bb4480e49 "failing-first proof —
+main-coroutine resumption does not progress", fb71fbfa4 "defect is
+main-specific". OPEN: whether the drain-routing commit introduced the
+crash or merely the default-on exposed a pre-existing opt-in bug —
+matrix test in progress.
+
+## cont.5810 — tasks.org maincoro crash: suspension-machinery narrowing
+
+Deterministic experiment matrix (each cell 2-3 boots):
+- default maincoro+quantum: crash 3/3 BEFORE window — instruction-fetch
+  at page-aligned guest-mmap address, right after WorkManager scheduling
+- OVELO_MAINCORO=0: clean boot 3/3
+- huge OVELO_WORKER_QUANTUM + maincoro ON: clean boot — the coroutine
+  WRAPPING is innocent; the SUSPENSION/resumption path is the culprit
+- quantum activation-scoped accounting (1ab061e81): exonerated
+  (OVELO_ACTIVATION_QUANTUM=0 still crashes); monitor-semantics 4e703ffdb
+  exonerated by bisect test; drain-routing d1f380bc0 exonerated (opt-in
+  maincoro crashed tasks even before it)
+- partial mitigation experiment: refusing quantum suspension while the
+  interpreter is nested inside a JNI env-callback window (pthread-keyed
+  depth guard in call_obj) CHANGED the failure mode — window now appears
+  3/3 — but a deterministic pc=0/lr=0xc null-jump crash follows seconds
+  later. Native-callback-nested suspension is implicated but is not the
+  whole mechanism.
+- the TLS-leak theory is RETRACTED: macOS TPIDR_EL0 is naturally a small
+  token value (0x200e) on healthy threads — pthread TLS lives in
+  tpidrro_el0; small tp values in crash dumps are normal, not corruption.
+- lldb attach and sample(1) both hang on this machine — no host
+  backtrace obtainable; in-process fp-chain unwinding reads garbage for
+  this crash class.
+OPEN LEADS for the coroutine lane: (1) suspension at arbitrary quantum
+cut points freezes host-framework frames that re-enter the interpreter
+(measure/layout/input dispatch nest dex-in-dex the same way JNI does,
+without any TLS window); (2) resume-input/thread affinity assumptions;
+(3) the cont.1719 note already records suspension-machinery fragility
+at 1k-instruction cut points. tasks.org remains the deterministic canary.
+
+## cont.5811 — maincoro crash: gate experiment results + null-jump layer
+
+The JNI-callback suspension gate (both at the quantum site and moved
+into the suspend_worker_until choke point) is a genuine PARTIAL fix:
+with it the boot-time instruction-fetch crash is gone and the window
+appears 3/3. But a second deterministic crash family survives — pc=0,
+lr=0xc, fault-address 0xc null-jump, seconds after window open,
+invariant across runs. MAINCORO=0 longrun has zero crashes of either
+family in the same window, so both families are maincoro-suspension
+effects. The null-jump's fp-chain reads memory containing the
+suspend-path probe's own format-string bytes — the crashing thread had
+just passed through the suspension epilogue. No budget-death errors
+fire, so the refusal path is not the killer. Both experiments reverted
+as non-fixes; the evidence package for the coroutine lane is complete:
+(1) suspension not wrapping is the culprit; (2) two crash layers, the
+first native-callback-nested, the second still open; (3) threads,
+lldb/sample unavailable on this machine — in-process probing only.
+
+## cont.5844 — wave380 harvest: speakthat wizard chain, archerystats reactive dialog
+
+- com.micoyc.speakthat: VERIFIED WIZARD SWIPE CHAIN — swipes advance the onboarding pager (Language page → Welcome page with correct speaker-bell logo art and explainer cards).
+- de.neuwirthinformatik.alexander.archerystats: input reaches the numeric keypad — tapping 10 fires the app's reactive "Start New Session?" confirmation dialog. HONEST DEFECT: the dialog's positive (YES) button is missing/collapsed — only NO renders, so the session-creation chain cannot complete (dialog-button measure depth, lane-adjacent).
+- de.dennisguse.opentracks.playstore: onboarding text correct but the next-FAB is a measure-collapsed orange box without icon/label; coordinate-tap advance unverified due to window-size nondeterminism.
