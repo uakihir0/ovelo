@@ -30963,3 +30963,38 @@ Theme facts: AppTheme.Base parent=Theme.Material3.Dark.NoActionBar
 MaterialAlertDialog (0x7f1203e7 — NOTE: the fossify custom overlay
 ThemeOverlay.App.MaterialAlertDialog exists in source but the compiled
 AppTheme.Base item points at the material one — hmm, verify which).
+
+## cont.5718 ROOT CAUSE PINNED: runtime theme is AppTheme.Base.System.LIGHT
+
+RUNTIME-VERIFIED (themedbg): `vm.theme_id = 0x7f12001d` at dialog
+construction — that id is **`AppTheme.Base.System.Light`** (fossify's
+light variant, parent Theme.Material3.Light.NoActionBar). Statically
+this theme resolves colorSurfaceContainerHigh to the LIGHT resource
+0x7f06029a — exactly the observed white-dialog color. The overlay lane
+is innocent (defines nothing for csh); the entire white surface comes
+from the activity running under the LIGHT theme.
+
+The mystery's remaining question: WHY does fossify pick the Light
+variant. fossify commons calls `setTheme(getThemeId(...))` in
+BaseSimpleActivity.onCreate before super — getThemeId presumably keys
+on system dark mode. ovelo's night reporting is a HEURISTIC
+(android.rs getConfiguration arm): it derives uiMode night bits from
+the CURRENT theme's colorSurface luminance — fossify overrides
+colorSurface to you_dialog_background_color → framework 0x0106004e
+(dark) — so luminance should say night=TRUE. Contradiction: either
+(a) the luminance resolution runs BEFORE the theme is set or fails at
+that call time (resources cached Configuration is keyed P_RESOURCES_
+CONFIGURATION — the cache may predate/bypass re-derivation), or
+(b) fossify's getThemeId logic doesn't use isSystemInDarkMode at all
+(preference default is light/system-light), or (c) the framework
+color resolution for 0x0106004e was failing at THAT time.
+
+NEXT PROBES (scoped):
+1. disassemble fossify commons getThemeId in dex (search
+   Lorg/fossify/commons/extensions/ for the theme-selection method —
+   check what system/dark query it uses: Configuration.uiMode directly,
+   isNightModeActive, or UiModeManager.getNightMode — note ovelo's
+   UiModeManager.getNightMode returns constant 1 = MODE_NIGHT_NO!! —
+   android.rs:6007 — if fossify uses THAT, the Light pick is fully
+   explained and the fix is obvious)
+2. verify which query the dex actually invokes.
