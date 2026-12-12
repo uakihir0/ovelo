@@ -46,6 +46,113 @@ pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
+/// Minimal pattern-aware temporal parser — honors the formatter's
+/// pattern for the common numeric fields (u/y/M/d/H/m/s/S). Field
+/// letters consume digits greedily up to sensible widths; literals
+/// must match exactly or the parse fails. Returns the six civil
+/// components with defaults for absent fields.
+pub(crate) fn pattern_parse_temporal(
+    pat: &str,
+    text: &str,
+) -> Option<(i64, i64, i64, i64, i64, i64, i64)> {
+    let (mut y, mut mo, mut d) = (1970i64, 1i64, 1i64);
+    let (mut h, mut mi, mut sec, mut nano) = (0i64, 0i64, 0i64, 0i64);
+    let pb: Vec<char> = pat.chars().collect();
+    let tb: Vec<char> = text.chars().collect();
+    let (mut pi, mut ti) = (0usize, 0usize);
+    while pi < pb.len() {
+        let c = pb[pi];
+        if c.is_ascii_alphabetic() {
+            // letter run — count width
+            let mut w = 0usize;
+            while pi < pb.len() && pb[pi] == c {
+                pi += 1;
+                w += 1;
+            }
+            // digit consumption width — lenient smart style: short
+            // fields take 1-2 digits, years up to the pattern width
+            // (min 4 for uuuu), fractions up to width.
+            let maxd = match c {
+                'u' | 'y' => w.max(4),
+                'S' => w.min(9).max(1),
+                _ => 2,
+            };
+            let mut val = 0i64;
+            let mut nd = 0usize;
+            while ti < tb.len() && tb[ti].is_ascii_digit() && nd < maxd {
+                val = val * 10 + (tb[ti] as i64 - '0' as i64);
+                ti += 1;
+                nd += 1;
+            }
+            if nd == 0 {
+                return None; // field present in pattern but no digits
+            }
+            match c {
+                'u' | 'y' => y = val,
+                'M' | 'L' => mo = val,
+                'd' => d = val,
+                'H' => h = val,
+                'm' => mi = val,
+                's' => sec = val,
+                'S' => {
+                    // digits are the leading fraction — scale to nanos
+                    let mut sc = val;
+                    for _ in nd..9 {
+                        sc *= 10;
+                    }
+                    nano = sc;
+                }
+                _ => {} // a/z/E etc. — consumed but ignored
+            }
+        } else if c == '\'' {
+            // quoted literal — skip quote, match literally until close
+            pi += 1;
+            while pi < pb.len() && pb[pi] != '\'' {
+                if ti >= tb.len() || tb[ti] != pb[pi] {
+                    return None;
+                }
+                ti += 1;
+                pi += 1;
+            }
+            pi += 1;
+        } else {
+            // literal — must match exactly
+            if ti >= tb.len() || tb[ti] != c {
+                return None;
+            }
+            ti += 1;
+            pi += 1;
+        }
+    }
+    if ti != tb.len() {
+        return None; // trailing unconsumed text
+    }
+    Some((y, mo, d, h, mi, sec, nano))
+}
+
+/// Oracle-validated calendar field check — `LocalDate.of`/`withX`
+/// throw `DateTimeException` for out-of-range fields rather than
+/// rolling over. `None` means valid.
+pub(crate) fn date_field_error(y: i64, m: i64, d: i64) -> Option<&'static str> {
+    if m < 1 || m > 12 {
+        return Some("Invalid value for MonthOfYear");
+    }
+    let maxd = if m == 2 {
+        if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }
+    } else if m == 4 || m == 6 || m == 9 || m == 11 {
+        30
+    } else {
+        31
+    };
+    if d < 1 || d > maxd {
+        return Some("Invalid value for DayOfMonth");
+    }
+    if y < -999_999_999 || y > 999_999_999 {
+        return Some("Invalid value for Year");
+    }
+    None
+}
+
 /// Civil-date to epoch-millis with saturation — java.time supports
 /// years to ±999999999 whose true millisecond distance exceeds i64.
 /// Rather than panicking in debug or wrapping in release, the value
@@ -1129,7 +1236,7 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
         "toLocalDate" => Some(Some(host(
             vm,
             "Ljava/time/LocalDate;",
-            HostState::Millis(ldate_days(ms) * 86_400_000),
+            HostState::Millis(ldate_days(ms).saturating_mul(86_400_000)),
         ))),
         "toLocalTime" => Some(Some(host(
             vm,
@@ -1674,34 +1781,31 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             // signs for negative durations (ofMinutes(-90) renders
             // PT-1H-30M because java truncates toward zero per part)
             // and fractional seconds trailing-zero-trimmed (PT1H1M1.5S).
-            // java normalizes negative durations to floor seconds +
-            // positive nanos; then every component divides truncating
-            // toward zero, which is exactly rust's / and % operators.
+            // oracle: negative durations render as the magnitude
+            // decomposition with the sign distributed per component —
+            // ofMillis(-1250) is PT-1.25S, ofMinutes(-90) is PT-1H-30M.
             let ms = millis_of(vm, args[0]);
-            let secs_total = ms.div_euclid(1000);
-            let millis_part = ms.rem_euclid(1000);
-            let h = secs_total / 3600;
-            let m = (secs_total % 3600) / 60;
-            let sec = secs_total % 60;
+            let neg = ms < 0;
+            let a = ms.unsigned_abs() as i64;
+            let h = a / 3_600_000;
+            let m = (a % 3_600_000) / 60_000;
+            let sec = (a % 60_000) / 1000;
+            let frac_ms = a % 1000;
+            let sign = if neg { "-" } else { "" };
             let mut out = String::from("PT");
             if h != 0 {
-                out.push_str(&format!("{h}H"));
+                out.push_str(&format!("{sign}{h}H"));
             }
             if m != 0 {
-                out.push_str(&format!("{m}M"));
+                out.push_str(&format!("{sign}{m}M"));
             }
-            if sec != 0 || millis_part != 0 || (h == 0 && m == 0) {
-                if millis_part == 0 {
-                    out.push_str(&format!("{sec}S"));
+            if sec != 0 || frac_ms != 0 || (h == 0 && m == 0) {
+                if frac_ms == 0 {
+                    out.push_str(&format!("{sign}{sec}S"));
                 } else {
-                    // fraction digits — trailing zeros trimmed
-                    let frac = format!("{:03}", millis_part.abs());
+                    let frac = format!("{:03}", frac_ms);
                     let frac = frac.trim_end_matches('0');
-                    if sec == 0 && ms < 0 {
-                        out.push_str(&format!("-0.{frac}S"));
-                    } else {
-                        out.push_str(&format!("{sec}.{frac}S"));
-                    }
+                    out.push_str(&format!("{sign}{sec}.{frac}S"));
                 }
             }
             Some(Some(jstr(vm, &out)))
@@ -2308,7 +2412,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 Some(Some(host(
                     vm,
                     "Ljava/time/LocalDate;",
-                    HostState::Millis(ldate_days(wall) * 86_400_000),
+                    HostState::Millis(ldate_days(wall).saturating_mul(86_400_000)),
                 )))
             }
             "ofInstant" => {
@@ -2319,7 +2423,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 Some(Some(host(
                     vm,
                     "Ljava/time/LocalDate;",
-                    HostState::Millis(ldate_days(ms) * 86_400_000),
+                    HostState::Millis(ldate_days(ms).saturating_mul(86_400_000)),
                 )))
             }
             "of" => {
@@ -2336,6 +2440,13 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     Some(V::Ref(h)) => month_of(vm, V::Ref(*h)) as i64,
                     _ => i64v(args.get(1).copied().unwrap_or(V::I32(1))),
                 };
+                // oracle: invalid fields throw DateTimeException rather
+                // than rolling over into neighboring months.
+                let yv = i64v(args.first().copied().unwrap_or(V::I32(1970)));
+                let dv = i64v(args.get(2).copied().unwrap_or(V::I32(1)));
+                if let Some(msg) = date_field_error(yv, mv, dv) {
+                    return Err(vm.throw_builtin("Ljava/time/DateTimeException;", msg));
+                }
                 let ms = days_from_civil(
                     i64v(args.first().copied().unwrap_or(V::I32(1970))),
                     mv,
@@ -2376,20 +2487,35 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // than silently normalizing into a wrong date.
                 let strict = strict_iso_local_date(t.trim());
                 match (strict, args.get(1)) {
-                    (Some((yy, mm, dd)), _) => Some(Some(host(
+                    // a formatter argument governs completely — ISO
+                    // strictness only applies without one.
+                    (_, Some(V::Ref(f))) if *f != 0 => {
+                        let pat = formatter_pattern(vm, V::Ref(*f));
+                        match pattern_parse_temporal(&pat, &t) {
+                            Some((yy, mm, dd, _, _, _, _)) => {
+                                if let Some(msg) = date_field_error(yy, mm, dd) {
+                                    return Err(vm.throw_builtin("Ljava/time/DateTimeException;", msg));
+                                }
+                                Some(Some(host(
+                                    vm,
+                                    "Ljava/time/LocalDate;",
+                                    HostState::Millis(civil_ms(yy, mm, dd)),
+                                )))
+                            }
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/time/format/DateTimeParseException;",
+                                    &format!("Text '{t}' could not be parsed"),
+                                ));
+                            }
+                        }
+                    }
+                                        (Some((yy, mm, dd)), _) => Some(Some(host(
                         vm,
                         "Ljava/time/LocalDate;",
                         HostState::Millis(civil_ms(yy, mm, dd)),
                     ))),
-                    // a formatter argument means custom rules — fall
-                    // back to the lenient parser for those rather than
-                    // rejecting formatter-valid text.
-                    (None, Some(V::Ref(f))) if *f != 0 => Some(Some(host(
-                        vm,
-                        "Ljava/time/LocalDate;",
-                        HostState::Millis(ldate_days(parse_date(&t)) * 86_400_000),
-                    ))),
-                    (None, _) => {
+(None, _) => {
                         return Err(vm.throw_builtin(
                             "Ljava/time/format/DateTimeParseException;",
                             &format!("Text '{t}' could not be parsed"),
@@ -2416,6 +2542,15 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // epoch-day math — month-length clamping matches java.time's
             // resolve-smart semantics (Feb 30 -> Feb 28/29).
             let v = i64v(args.get(1).copied().unwrap_or(V::I64(1)));
+            // oracle: out-of-range values throw DateTimeException —
+            // clamping is only for valid-but-impossible combinations
+            // (Jan31.withMonth(2) -> Feb28), not invalid inputs.
+            if name == "withMonth" && !(1..=12).contains(&v) {
+                return Err(vm.throw_builtin("Ljava/time/DateTimeException;", "Invalid value for MonthOfYear"));
+            }
+            if name == "withDayOfMonth" && !(1..=31).contains(&v) {
+                return Err(vm.throw_builtin("Ljava/time/DateTimeException;", "Invalid value for DayOfMonth"));
+            }
             let (mut ny, mut nmo, mut nd) = (y, mo, d);
             match name {
                 "withYear" => ny = v,
@@ -2607,10 +2742,25 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             "of" | "ofSecondOfDay" | "ofNanoOfDay" => {
                 let ms = match name {
                     "of" => {
-                        i64v(args.first().copied().unwrap_or(V::I32(0))) * 3_600_000
-                            + i64v(args.get(1).copied().unwrap_or(V::I32(0))) * 60_000
-                            + i64v(args.get(2).copied().unwrap_or(V::I32(0))) * 1000
-                            + i64v(args.get(3).copied().unwrap_or(V::I32(0))) / 1_000_000
+                        // oracle: invalid fields throw — hour 24, minute
+                        // 60, nano 1e9 are all DateTimeException.
+                        let hv = i64v(args.first().copied().unwrap_or(V::I32(0)));
+                        let miv = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+                        let secv = i64v(args.get(2).copied().unwrap_or(V::I32(0)));
+                        let nanov = i64v(args.get(3).copied().unwrap_or(V::I32(0)));
+                        if !(0..24).contains(&hv) {
+                            return Err(vm.throw_builtin("Ljava/time/DateTimeException;", "Invalid value for HourOfDay"));
+                        }
+                        if !(0..60).contains(&miv) {
+                            return Err(vm.throw_builtin("Ljava/time/DateTimeException;", "Invalid value for MinuteOfHour"));
+                        }
+                        if !(0..60).contains(&secv) {
+                            return Err(vm.throw_builtin("Ljava/time/DateTimeException;", "Invalid value for SecondOfMinute"));
+                        }
+                        if !(0..1_000_000_000).contains(&nanov) {
+                            return Err(vm.throw_builtin("Ljava/time/DateTimeException;", "Invalid value for NanoOfSecond"));
+                        }
+                        hv * 3_600_000 + miv * 60_000 + secv * 1000 + nanov / 1_000_000
                     }
                     "ofSecondOfDay" => i64v(args.first().copied().unwrap_or(V::I64(0))) * 1000,
                     _ => i64v(args.first().copied().unwrap_or(V::I64(0))) / 1_000_000,
@@ -2626,6 +2776,26 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // oracle: strict ISO time — single-digit hours, invalid
                 // fields, and malformed text throw DateTimeParseException.
                 match (strict_iso_local_time(t.trim()), args.get(1)) {
+                    // formatter overload — the pattern governs
+                    // completely, even for text that would be valid ISO.
+                    (_, Some(V::Ref(f))) if *f != 0 => {
+                        let pat = formatter_pattern(vm, V::Ref(*f));
+                        match pattern_parse_temporal(&pat, &t) {
+                            Some((_, _, _, h, mi, sec, nano)) => Some(Some(host(
+                                vm,
+                                "Ljava/time/LocalTime;",
+                                HostState::Millis(
+                                    h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
+                                ),
+                            ))),
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/time/format/DateTimeParseException;",
+                                    &format!("Text '{t}' could not be parsed"),
+                                ));
+                            }
+                        }
+                    }
                     (Some((h, mi, sec, nano)), _) => Some(Some(host(
                         vm,
                         "Ljava/time/LocalTime;",
@@ -2633,12 +2803,6 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                             h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
                         ),
                     ))),
-                    // formatter overload — custom rules apply, so the
-                    // lenient scanner handles formatter-valid text.
-                    (None, Some(V::Ref(f))) if *f != 0 => {
-                        let ms2 = parse_date(&t).rem_euclid(86_400_000);
-                        Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(ms2))))
-                    }
                     (None, _) => {
                         return Err(vm.throw_builtin(
                             "Ljava/time/format/DateTimeParseException;",
@@ -2739,7 +2903,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 if matches!(args.first(), Some(V::Ref(h)) if *h != 0) {
                     let d = millis_of(vm, args[0]);
                     let tm = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
-                    let ms = ldate_days(d) * 86_400_000 + tm.rem_euclid(86_400_000);
+                    let ms = ldate_days(d).saturating_mul(86_400_000) + tm.rem_euclid(86_400_000);
                     return Ok(Some(Some(host(
                         vm,
                         "Ljava/time/LocalDateTime;",
@@ -2775,7 +2939,28 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     Some((yy, mm, dd, h, mi, sec, nano))
                 });
                 match (parsed, args.get(1)) {
-                    (Some((yy, mm, dd, h, mi, sec, nano)), _) => Some(Some(host(
+                    // formatter overload — the pattern governs
+                    // completely, even for text that would be valid ISO.
+                    (_, Some(V::Ref(f))) if *f != 0 => {
+                        let pat = formatter_pattern(vm, V::Ref(*f));
+                        match pattern_parse_temporal(&pat, &t) {
+                            Some((yy, mm, dd, h, mi, sec, nano)) => Some(Some(host(
+                                vm,
+                                "Ljava/time/LocalDateTime;",
+                                HostState::Millis(
+                                    civil_ms(yy, mm, dd)
+                                        .saturating_add(h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000),
+                                ),
+                            ))),
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/time/format/DateTimeParseException;",
+                                    &format!("Text '{t}' could not be parsed"),
+                                ));
+                            }
+                        }
+                    }
+                                        (Some((yy, mm, dd, h, mi, sec, nano)), _) => Some(Some(host(
                         vm,
                         "Ljava/time/LocalDateTime;",
                         HostState::Millis(
@@ -2783,13 +2968,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                                 .saturating_add(h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000),
                         ),
                     ))),
-                    // formatter overload — custom rules, lenient scan.
-                    (None, Some(V::Ref(f))) if *f != 0 => Some(Some(host(
-                        vm,
-                        "Ljava/time/LocalDateTime;",
-                        HostState::Millis(parse_date(&t)),
-                    ))),
-                    (None, _) => {
+(None, _) => {
                         return Err(vm.throw_builtin(
                             "Ljava/time/format/DateTimeParseException;",
                             &format!("Text '{t}' could not be parsed"),
@@ -2897,7 +3076,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         "toLocalDate" => Some(Some(host(
             vm,
             "Ljava/time/LocalDate;",
-            HostState::Millis(ldate_days(ms) * 86_400_000),
+            HostState::Millis(ldate_days(ms).saturating_mul(86_400_000)),
         ))),
         "toLocalTime" => Some(Some(host(
             vm,
@@ -2994,6 +3173,64 @@ mod tests {
         }
     }
 
+    // oracle: negative duration rendering — magnitude decomposition
+    // with distributed sign (ofMillis(-1250) = PT-1.25S).
+    // formatter-overload parses honor the pattern (H:mm takes 9:05).
+    #[test]
+    fn javatime_review2_regressions() {
+        let mut vm = tvm();
+        // negative durations
+        for (ms, want) in [(-1250i64, "PT-1.25S"), (-500, "PT-0.5S"), (-1000, "PT-1S"), (1500, "PT1.5S")] {
+            let d = call1(&mut vm, "Ljava/time/Duration;", "ofMillis", &[V::I64(ms)]).unwrap_or(V::Ref(0));
+            assert_eq!(sv_of(&mut vm, d), want, "ofMillis({ms})");
+        }
+        // pattern-aware parse — 9:05 with H:mm pattern parses to 09:05
+        let pat = crate::jdk::jstr(&mut vm, "H:mm");
+        let fmt = call1(&mut vm, "Ljava/time/format/DateTimeFormatter;", "ofPattern", &[pat]).unwrap_or(V::Ref(0));
+        let txt = crate::jdk::jstr(&mut vm, "9:05");
+        let r = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt, fmt]);
+        assert!(r.is_ok(), "pattern parse succeeds");
+        if let Ok(Some(Some(v))) = r {
+            assert_eq!(sv_of(&mut vm, v), "09:05", "pattern H:mm parses 9:05 correctly");
+        }
+        // pattern mismatch throws — wrong separator
+        let pat2 = crate::jdk::jstr(&mut vm, "HH-mm");
+        let fmt2 = call1(&mut vm, "Ljava/time/format/DateTimeFormatter;", "ofPattern", &[pat2]).unwrap_or(V::Ref(0));
+        let txt2 = crate::jdk::jstr(&mut vm, "09:05");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt2, fmt2]);
+        assert!(r2.is_err(), "wrong separator must throw per oracle");
+    }
+
+    // oracle: factory validation — invalid calendar fields throw
+    // DateTimeException rather than rolling over; valid-but-impossible
+    // combos clamp (Jan31.withMonth(2) = Feb28).
+    #[test]
+    fn javatime_factory_validation_oracle() {
+        let mut vm = tvm();
+        for (y, m, d, tag) in [
+            (2023i32, 13i32, 1i32, "month13"),
+            (2023, 0, 1, "month0"),
+            (2023, 1, 32, "day32"),
+            (2023, 2, 30, "feb30"),
+        ] {
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "", &[V::I32(y), V::I32(m), V::I32(d)]);
+            assert!(r.is_err(), "of({y},{m},{d}) must throw — {tag}");
+        }
+        for (h, mi, tag) in [(24i32, 0i32, "hour24"), (10, 60, "min60")] {
+            let r = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "of", "", &[V::I32(h), V::I32(mi)]);
+            assert!(r.is_err(), "LocalTime.of({h},{mi}) must throw — {tag}");
+        }
+        // valid inputs parse fine
+        assert!(crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "", &[V::I32(2024), V::I32(2), V::I32(29)]).is_ok(), "leap day valid");
+        // withMonth(13) throws but jan31.withMonth(2) clamps
+        let jan31 = call1(&mut vm, "Ljava/time/LocalDate;", "of", &[V::I32(2023), V::I32(1), V::I32(31)]).unwrap_or(V::Ref(0));
+        let r = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "withMonth", "", &[jan31, V::I64(13)]);
+        assert!(r.is_err(), "withMonth(13) throws");
+        if let Some(feb) = call1(&mut vm, "Ljava/time/LocalDate;", "withMonth", &[jan31, V::I64(2)]) {
+            assert_eq!(sv_of(&mut vm, feb), "2023-02-28", "jan31.withMonth(2) clamps to Feb28");
+        }
+    }
+
     // oracle: ChronoUnit.between calendar semantics — partial units
     // never count: Jan31→Feb29 is 0 MONTHS, Jun15→Jun14-next-year is
     // 0 YEARS; fixed units divide exactly.
@@ -3038,12 +3275,13 @@ mod tests {
         let sup2 = crate::Vm::builtin_supers("Ljava/time/DateTimeException;");
         assert!(sup2.contains(&"Ljava/lang/RuntimeException;"), "DateTimeException chain");
         let mut vm = tvm();
-        // finding 1: formatter overload must not strict-throw —
-        // a non-null formatter argument selects the lenient path
+        // finding 1: formatter overload parses against the pattern —
+        // a proper H:mm formatter takes non-ISO `9:05`
+        let pat = crate::jdk::jstr(&mut vm, "H:mm");
+        let fmt = call1(&mut vm, "Ljava/time/format/DateTimeFormatter;", "ofPattern", &[pat]).unwrap_or(V::Ref(0));
         let txt = crate::jdk::jstr(&mut vm, "9:05");
-        let fmt = host(&mut vm, "Ljava/time/format/DateTimeFormatter;", HostState::Millis(0));
         let r = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt, fmt]);
-        assert!(r.is_ok(), "formatter-overload parse must not strict-throw");
+        assert!(r.is_ok(), "pattern formatter parse must not strict-throw");
         // and without formatter it still throws
         let txt2 = crate::jdk::jstr(&mut vm, "9:05");
         let r2 = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt2]);
