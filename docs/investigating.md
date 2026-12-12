@@ -33329,3 +33329,10 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.hello.randomname: VERIFIED workflow — tapview 生成 hits MaterialButton, the 还没有呀 empty state is replaced by a generated Chinese name (鄂:艺旷) with correct CJK glyph rendering. Input→rng→render chain complete.
 - com.marktka.calculatorYou: high-fidelity Material calculator render — scientific row (√/π/xn/!), AC/()/%/÷ rows, full digit grid, backspace icon.
 - com.aa.mynotes, com.deepanjanxyz.notepad: blank.
+
+## cont.5893 — calculatorYou input chain partial; notecryptpro navigation partial
+
+- com.marktka.calculatorYou: digit input chain verified ("23" entered via coordinate taps) but display clips at right edge and no equals key visible in portrait layout — partial.
+- com.notecryptpro: CREATE tap produces the password-creation dialog — navigation works — but dialog renders inline overlapping the main layout (same modality family as pilltime/journal). Partial.
+- com.nononsenseapps.notepad: main UI (hamburger/+/Next 5 days) renders with loading spinner.
+- com.nazmar.dicegainz, com.maltaisn.notes.sync: blank.
