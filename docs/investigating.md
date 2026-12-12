@@ -31795,3 +31795,12 @@ com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:0
 ## cont.5807 — v_to_s Bytes generalization: BAOS content renders through every string coercion path
 
 Follow-up to cont.5805: the universal-dispatch exemption only covered direct virtual toString calls. Concatenation/`String.valueOf`/template paths all funnel through `v_to_s`, which had no Bytes-state decoding — the identity string would still leak there. Added the desc-gated Bytes arm (BAOS only — ByteArrayInputStream correctly keeps identity semantics since it does not override toString in the JDK). Tests 805 passing (the lane coroutine regression from cont.5805's note is also green again after the latest lane merges).
+
+## cont.1843 — probe13 post-fix: drain flowing idle-healthy, entry chain in progress (2026-12-12)
+
+- probe13 post-fix mid-run state: drain passes flow freely with q=0
+  (queue drains completely each pass — the pre-fix crowd-out is gone),
+  5 sleeping coroutines parked normally. Input script events were still
+  unfolding at bank time (log /tmp/kped13.log, check entry-open depth
+  and whether the editor + EDITED type events land; then run the TIL
+  width-chain check per kicker item 4).
