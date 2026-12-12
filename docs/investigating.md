@@ -27133,3 +27133,21 @@ reflection path itself already worked — mirror dispatch routes statics
 into the host static table; only the method implementation was missing.
 hubzilla's butterknife InstantiationException confirmed as the known
 cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
+
+## cont.1516 — wave324 crash triage: lane confirmations + one open thread
+
+- ricevapp: Tink PrimitiveSet.setPrimary after androidx security-crypto
+  keyset read failure — the explicitly excluded Tink/EncryptedSharedPreferences
+  family. No action.
+- hubzilla butterknife: ViewBinding constructor DOES run but throws
+  IllegalStateException inside — butterknife's findRequiredView missing
+  a required view — inflation/view-tree depth (lane). The reflective
+  instantiation machinery itself is NOT the defect; recorded so this
+  stops being re-investigated as a reflection bug.
+- ebooksearchtaiwan: cascade root is a NameNotFoundException for package
+  "f.c0" — a string that does NOT exist in the dex, so it is constructed
+  or derived at runtime (prime suspect: a library querying
+  getPackageInfo(context.getPackageName()) where the context answers a
+  wrong package name). OPEN non-lane thread: verify what getPackageName
+  returns on library-held contexts. The kotlin-reflect CNFE in z.<clinit>
+  is noise — kotlin catches it internally by design.
