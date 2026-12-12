@@ -29640,3 +29640,29 @@ cont.5650 — wave361 final batch (2026-12-12):
 cont.5651 — NewPipe regression check (2026-12-12):
 - Live feed healthy: real current streams with decoded thumbnails, LIVE badges, watcher counts (UFC 335: 24069 watching) — row layout now properly structured (thumbnail-left/text-right), improved vs earlier overlapping-text state.
 - The "Keep Android Open" custom overlay still renders as transparent text-over-feed (app-specific overlay, documented) with washed OK/Details — input still blocked (lane).
+
+## cont.1806 — quantum counter was frame-scoped, not activation-scoped: fixed (2026-12-12)
+
+- kpsample.txt decisive: the post-click spin lives in invoke_inner/
+  exec_frame chains — the DEX INTERPRETER — not host tree lanes
+  (zero tree_insert/natural_cmp frames). So coroutine backing should
+  have timesliced it… and didn't. Root cause: the quantum step
+  counter is a per-frame local (`let mut steps` in
+  exec_frame_inner_impl) — every recursive invoke resets it, and in
+  deep guest call trees (Nbvcxz build) NO single frame ever reaches
+  the 1000-instruction quantum. Game loops (the original calibration)
+  spin inside one run() activation frame, which is why the mechanism
+  ever worked at all.
+- FIX: activation-scoped accounting — new Vm field `quantum_anchor`
+  (total_steps at activation start), set in run_on_worker resume and
+  run_on_main dispatch, reset to total_steps after each successful
+  suspension. The check is now `total_steps - quantum_anchor >
+  quantum` — deep recursive trees timeslice exactly like flat spins.
+- 752 lib tests green post-change; validation probe (kpprobe11
+  rerun) in flight — success criterion: `[drain] pass` lines keep
+  printing AFTER the NestedEntry click (~268s), i.e. drain passes
+  interleave during the Nbvcxz build. If green: capture before/after
+  evidence, consider default-enabling OVELO_MAINCORO, write the
+  regression test (deep-recursive spin yields at quantum), then the
+  editor becomes reachable for the TIL width-chain check.
+- Suite green 752+37; pushed through cont.1805.
