@@ -26178,3 +26178,32 @@ during boot benefits (termux.api family pattern).
   visibility defects there would produce exactly this measure-ok/place-zero
   asymmetry.
 - ovelo-ui 37 tests still green after probe instrumentation additions.
+
+
+## cont.1723 — isHardwareAccelerated is double-implemented with CONFLICTING answers; ViewLayer "treated as RenderNodes"
+
+- view.rs:10877 answers isHardwareAccelerated=0 (false) while gfx.rs:1463
+  answers 1 (true) — receiver-class dependent. The flashlight layer factory
+  invokes View.isHardwareAccelerated right in its construction path
+  (disassembly +0x6b) — whichever answer it gets shapes the layer's drawing
+  mode (shouldUseDispatchDraw, updateDisplayList, clipping).
+- Upstream 1.7.5 key facts: ViewLayer.onLayout is EMPTY (deliberate no-op —
+  "These Views are treated as RenderNodes"); positions matter only through
+  move()/offset lanes; updateDisplayList only records when
+  `isInvalidated && !shouldUseDispatchDraw`.
+- Refined freeze model: every observed c1.d (move) is a CREATION-time call
+  (13 layers ≈ 13 calls, all zero). The update path
+  (`if (this.position != position) layer.move(position)`) NEVER fires —
+  positions never evolve after the first placement. invalidate() fires x98
+  (the system wants redraws) but nothing re-runs placement with settled
+  values. The live question: does measureAndLayout re-run at all after the
+  first pass? Probe entry: count re-layouts of the coordinator layer commit
+  over time (c1.f resize re-fires per layer per re-measure — currently each
+  layer resizes exactly once, corroborating a single-pass freeze).
+- Cheap discriminating experiment for next segment: force periodic
+  re-measure from the host (there may already be an invalidation lane —
+  check what dex invalidate() on a v2 view does host-side and whether it
+  propagates to requestLayout on the compose root; if the invalidation
+  chain dies at the layer boundary, placement never re-runs and positions
+  freeze at their first-pass zeros — the missing link may simply be
+  ViewLayer.invalidate→parent invalidation propagation).
