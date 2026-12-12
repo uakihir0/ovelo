@@ -28314,3 +28314,33 @@ cont.5547 — opensyncedlists list-entry partial navigation (2026-12-12): tapvie
 
 cont.5548 — Voyager (compose-multiplatform Lemmy client) live feed rendering breakthrough (2026-12-12, non-lane verification):
 - app.vger.voyager: COMPOSE feed renders with LIVE Lemmy network data at near-perfect fidelity — real post titles/text, decoded photo collages, user avatars, community labels (memes@lemmy.world), vote/comment counts, relative times, up/downvote arrows, bottom nav with icons AND a working notification badge ("1" on Settings). 64588 colors, uncaught 0. Honest fidelity notes: minor overlaps at list edges/top bar. tapview on post body does NOT open comments — consistent with the compose-clickable inconsistency (lane); rendering far ahead of input on compose apps.
+
+## cont.1784 — probe8 rerun: no-root-after-transition CONFIRMED twice (2026-12-12)
+
+- probe8 rerun reached EntryActivity (NestedEntry fired once, started
+  at log line 6746). DECISIVE ledger: ZERO `actdbg content-resolve`
+  prints after the transition — the print sits after root resolution,
+  so resolution fails every single frame. The last successful
+  resolution was GroupActivity with `keys=[249, 27254, 16832212,
+  16829516, 654374766]` — no key ever appears for the EntryActivity
+  handle (registration never lands OR lands under a foreign key).
+- The 130 treedbg lines in the log are a STALE-TRIGGER artifact: the
+  /tmp/ovelo-dump-now file left unconsumed by probe4 survived into
+  probe8, was consumed by the FIRST frames (dumping the first
+  activity's tree — useless), and the 305s re-touch was then never
+  consumed post-transition — independently re-confirming the no-root
+  finding. LESSON: `rm -f /tmp/ovelo-dump-now` before every probe that
+  uses the trigger (done now).
+- CONSOLIDATED PICTURE (cont.1779-1784): EntryActivity onCreate runs,
+  setContentView(2131492893) completes through the appcompat/window
+  chain, the EntryFragment inflates+wires+onViewCreated — yet the
+  content NEVER registers in vm.content_views under any resolvable
+  key. The registration lane (view.rs ~25121, fires when content
+  attaches under ANDROID_ID_CONTENT) either never sees the attach for
+  the second activity or keys it wrongly. NEXT EXACT STEP (static,
+  no probe needed): read how the SECOND activity's Window/decor is
+  created — grep window creation in the activity instantiate/attach
+  path — and whether the appcompat ensureSubDecor attach for a second
+  window passes through the same ANDROID_ID_CONTENT interception as
+  the first. The first activity works; diff the two lanes statically.
+  THEN fix + failing-first test. Suite 708+37 green, pushed cont.1783.
