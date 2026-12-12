@@ -5632,6 +5632,7 @@ impl Vm {
                 && self.pending_runnables.is_empty()
                 && self.coroutine_ready.is_empty()
                 && !self.frame_cb_tombstones.is_empty()
+                && dbg_flag("OVELO_TOMBSTONE_REARM")
             {
                 let tombstones = std::mem::take(&mut self.frame_cb_tombstones);
                 for (cb, _) in tombstones {
