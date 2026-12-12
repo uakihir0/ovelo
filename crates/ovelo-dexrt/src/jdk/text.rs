@@ -114,6 +114,13 @@ pub(crate) fn date_names_for_locale(tag: &str) -> DateNames {
             matches!(region.as_str(), "TW" | "HK" | "MO")
         };
     let mut names = english_date_names();
+    if lang == "en" {
+        match region.as_str() {
+            "AU" | "NZ" => names.ampm = ["am", "pm"],
+            "CA" => names.ampm = ["a.m.", "p.m."],
+            _ => {}
+        }
+    }
     match lang.as_str() {
         "ja" => {
             names.months = [

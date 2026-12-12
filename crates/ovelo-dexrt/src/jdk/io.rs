@@ -2679,19 +2679,17 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
         ));
     }
     let decimal_at = positive.iter().position(|c| *c == '.');
-    for (idx, c) in positive.iter().enumerate() {
-        if *c != ',' {
-            continue;
-        }
-        let before_digits = positive[..idx]
+    if positive.iter().enumerate().any(|(idx, c)| {
+        *c == ',' && decimal_at.is_some_and(|decimal| idx > decimal)
+    }) {
+        return Err(malformed());
+    }
+    if let Some(last_comma) = positive.iter().rposition(|c| *c == ',') {
+        let integer_end = decimal_at.unwrap_or(positive.len());
+        let digits_after_last = positive[last_comma + 1..integer_end.min(positive.len())]
             .iter()
-            .filter(|c| **c == '0' || **c == '#')
-            .count();
-        let after_digit = positive
-            .get(idx + 1)
-            .is_some_and(|c| *c == '0' || *c == '#');
-        let after_decimal = decimal_at.is_some_and(|at| idx > at);
-        if before_digits == 0 || !after_digit || after_decimal {
+            .any(|c| *c == '0' || *c == '#');
+        if !digits_after_last {
             return Err(malformed());
         }
     }
@@ -2713,7 +2711,7 @@ fn validate_date_format_pattern(pattern: &str) -> Result<(), String> {
             i += 1;
             continue;
         }
-        if !quote && c.is_ascii_alphabetic() && !"GyMdkHmsSEDFwWahKzZXu".contains(c) {
+        if !quote && c.is_ascii_alphabetic() && !"GyYMdkHmsSEDFwWahKzZXuL".contains(c) {
             return Err(format!("Illegal pattern character '{c}'"));
         }
         i += 1;
@@ -3020,13 +3018,26 @@ struct MessageNumberLocale {
     percent_space: &'static str,
 }
 
+fn message_currency_symbol(code: &'static str) -> &'static str {
+    match code {
+        // Currency symbols are locale-sensitive: inside Japan/China the
+        // yen sign is the plain national symbol rather than the JP¥/CN¥
+        // disambiguated form exposed to foreign locales.
+        "JPY" => "￥",
+        "CNY" => "¥",
+        "MXN" | "CAD" | "AUD" | "USD" => "$",
+        "BRL" => "R$",
+        _ => util::currency_symbol(code).unwrap_or(code),
+    }
+}
+
 fn message_number_locale(tag: &str) -> MessageNumberLocale {
     let (lang, _, region, _) = locale_components(tag);
     let comma_decimal = matches!(
         lang.as_str(),
         "fr" | "de" | "es" | "it" | "pt" | "nl" | "da" | "fi" | "sv" | "no" | "pl" | "ru"
             | "tr" | "uk" | "cs"
-    );
+    ) && !(lang == "es" && matches!(region.as_str(), "MX" | "US"));
     let grouping = if lang == "fr" {
         if region == "FR" { '\u{202f}' } else { '\u{a0}' }
     } else if comma_decimal {
@@ -3035,29 +3046,27 @@ fn message_number_locale(tag: &str) -> MessageNumberLocale {
         ','
     };
     let decimal = if comma_decimal { ',' } else { '.' };
-    let (currency_code, currency_symbol, currency_fraction_digits) = match region.as_str() {
-        "GB" => ("GBP", "£", 2),
-        "JP" => ("JPY", "￥", 0),
-        "CN" => ("CNY", "¥", 2),
-        "KR" => ("KRW", "₩", 0),
-        "CA" => ("CAD", "$", 2),
-        "AU" => ("AUD", "$", 2),
-        "FR" | "DE" | "ES" | "IT" | "PT" | "NL" | "BE" | "AT" | "IE" | "FI" => {
-            ("EUR", "€", 2)
-        }
-        _ => ("USD", "$", 2),
+    let currency_code = util::currency_for_region(&region).unwrap_or("USD");
+    let currency_symbol = message_currency_symbol(currency_code);
+    let currency_fraction_digits = match currency_code {
+        "JPY" | "KRW" | "VND" | "CLP" => 0,
+        _ => 2,
     };
-    let suffix_currency = matches!(lang.as_str(), "fr" | "de" | "es" | "it" | "pt")
-        || (lang == "fr" && region == "CA");
+    let (currency_prefix, currency_space) = match (lang.as_str(), region.as_str()) {
+        ("pt", "BR") => (true, "\u{a0}"),
+        ("es", "MX") => (true, ""),
+        ("fr" | "de" | "es" | "it" | "pt", _) => (false, "\u{a0}"),
+        _ => (true, ""),
+    };
     MessageNumberLocale {
         decimal,
         grouping,
         currency_symbol,
         currency_code,
         currency_fraction_digits,
-        currency_prefix: !suffix_currency,
-        currency_space: if suffix_currency { "\u{a0}" } else { "" },
-        percent_space: if matches!(lang.as_str(), "fr" | "de" | "es" | "pt") {
+        currency_prefix,
+        currency_space,
+        percent_space: if lang == "fr" || lang == "de" || (lang == "es" && region == "ES") {
             "\u{a0}"
         } else {
             ""
@@ -3247,7 +3256,7 @@ fn message_number_pattern(style: Option<&str>, locale_tag: &str) -> String {
                 "#,##0.00"
             };
             if loc.currency_prefix {
-                format!("¤{core}")
+                format!("¤{}{core}", loc.currency_space)
             } else {
                 format!("{core}{}¤", loc.currency_space)
             }
@@ -3389,15 +3398,37 @@ fn message_date_patterns(locale_tag: &str) -> MessageDatePatterns {
             time_full: "HH:mm:ss z",
             datetime_separator: ", ",
         },
+        ("en", "AU") => MessageDatePatterns {
+            date_short: "d/M/yy",
+            date_medium: "d MMM yyyy",
+            date_long: "d MMMM yyyy",
+            date_full: "EEEE, d MMMM yyyy",
+            time_short: "h:mm\u{202f}a",
+            time_medium: "h:mm:ss\u{202f}a",
+            time_long: "h:mm:ss\u{202f}a z",
+            time_full: "h:mm:ss\u{202f}a z",
+            datetime_separator: ", ",
+        },
+        ("en", "CA") => MessageDatePatterns {
+            date_short: "yyyy-MM-dd",
+            date_medium: "MMM d, yyyy",
+            date_long: "MMMM d, yyyy",
+            date_full: "EEEE, MMMM d, yyyy",
+            time_short: "h:mm\u{202f}a",
+            time_medium: "h:mm:ss\u{202f}a",
+            time_long: "h:mm:ss\u{202f}a z",
+            time_full: "h:mm:ss\u{202f}a z",
+            datetime_separator: ", ",
+        },
         ("en", "US") | ("en", "") => MessageDatePatterns {
             date_short: "M/d/yy",
             date_medium: "MMM d, yyyy",
             date_long: "MMMM d, yyyy",
             date_full: "EEEE, MMMM d, yyyy",
-            time_short: "h:mm a",
-            time_medium: "h:mm:ss a",
-            time_long: "h:mm:ss a z",
-            time_full: "h:mm:ss a z",
+            time_short: "h:mm\u{202f}a",
+            time_medium: "h:mm:ss\u{202f}a",
+            time_long: "h:mm:ss\u{202f}a z",
+            time_full: "h:mm:ss\u{202f}a z",
             datetime_separator: ", ",
         },
         _ => MessageDatePatterns {
@@ -21175,6 +21206,14 @@ mod sdf_tests {
             HostState::Slot(V::I64(180 * 86_400_000)),
         );
         assert_eq!(fmt(&mut vm, "{0,date,yyyy}", vec![boxed_millis]), "1970");
+        assert_eq!(
+            fmt(&mut vm, "{0,date,LLLL}", vec![V::I64(36 * 3_600_000)]),
+            "January"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,#,,##0}", vec![V::I32(1234)]),
+            "1,234"
+        );
         assert_eq!(fmt(&mut vm, "{0,number}", vec![]), "{0}");
         assert_eq!(fmt(&mut vm, "{0,number}", vec![V::Ref(0)]), "null");
         assert_eq!(
@@ -21524,6 +21563,79 @@ mod sdf_tests {
             .and_then(|v| sv(&vm, v))
             .unwrap_or_default();
         assert_eq!(text, "1\u{202f}234,5|1,234.5");
+
+        let format_numeric_locale = |vm: &mut Vm, tag: &str, pat: &str| -> String {
+            let locale = host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag.into()));
+            let mf = host(vm, "Ljava/text/MessageFormat;", HostState::Empty);
+            let pat = jstr(vm, pat);
+            let init = crate::jdk::call(
+                vm,
+                "Ljava/text/MessageFormat;",
+                "<init>",
+                "(Ljava/lang/String;Ljava/util/Locale;)V",
+                &[mf, pat, locale],
+            );
+            assert!(matches!(init, Ok(Some(None))));
+            let vals = arr(vm, OBJ, vec![V::F64(1234.5)]);
+            let formatted = crate::jdk::call(
+                vm,
+                "Ljava/text/MessageFormat;",
+                "format",
+                "(Ljava/lang/Object;)Ljava/lang/String;",
+                &[mf, vals],
+            );
+            formatted
+                .ok()
+                .flatten()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+        };
+        let numeric_pattern = "{0,number}|{0,number,currency}|{0,number,¤¤ #,##0.00}";
+        assert_eq!(
+            format_numeric_locale(&mut vm, "es-MX", numeric_pattern),
+            "1,234.5|$1,234.50|MXN 1,234.50"
+        );
+        assert_eq!(
+            format_numeric_locale(&mut vm, "pt-BR", numeric_pattern),
+            "1.234,5|R$\u{a0}1.234,50|BRL 1.234,50"
+        );
+
+        for (tag, am, pm) in [
+            ("en-AU", "\u{202f}am", "\u{202f}pm"),
+            ("en-CA", "\u{202f}a.m.", "\u{202f}p.m."),
+        ] {
+            let locale = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf(tag.into()));
+            let mf = host(&mut vm, "Ljava/text/MessageFormat;", HostState::Empty);
+            let pat = jstr(&mut vm, "{0,time,short}");
+            let init = crate::jdk::call(
+                &mut vm,
+                "Ljava/text/MessageFormat;",
+                "<init>",
+                "(Ljava/lang/String;Ljava/util/Locale;)V",
+                &[mf, pat, locale],
+            );
+            assert!(matches!(init, Ok(Some(None))));
+            let epoch = host(&mut vm, "Ljava/util/Date;", HostState::Millis(0));
+            let vals = arr(&mut vm, OBJ, vec![epoch]);
+            let formatted = crate::jdk::call(
+                &mut vm,
+                "Ljava/text/MessageFormat;",
+                "format",
+                "(Ljava/lang/Object;)Ljava/lang/String;",
+                &[mf, vals],
+            );
+            let text = formatted
+                .ok()
+                .flatten()
+                .flatten()
+                .and_then(|v| sv(&vm, v))
+                .unwrap_or_default();
+            assert!(
+                text.contains(am) || text.contains(pm),
+                "{tag} short time must use the localized 12-hour marker, got {text:?}"
+            );
+        }
     }
 
     #[test]
