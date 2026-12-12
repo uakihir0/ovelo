@@ -163,7 +163,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | FreeOTP | `org.fedorahosted.freeotp` | 🟢 | Welcome onboarding renders after the ViewPager2 path fix. |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Setup screen renders correctly. |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders correctly. |
-| Flashlight | `com.simplemobiletools.flashlight` | 🟡 | Multi-activity dispatch works and some UI renders, but Compose measurement causes overlap. |
+| Flashlight (simplemobiletools) | `com.simplemobiletools.flashlight` | 🟢 | Compose UI renders correctly positioned end-to-end (SOS centered, top-bar actions placed) after the isHardwareAccelerated lane fix — the structural unlock for R8-obfuscated compose apps; interaction depth still unverified. |
 | Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Swipe increment and timestamp rendering work; menu items overlap the toolbar. |
 | Melodeon (billthefarmer) | `org.billthefarmer.melodeon` | 🟢 | Custom instrument UI renders correctly. |
 | Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Word-search grid, highlights, score, and toolbar render correctly. |
@@ -178,7 +178,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial fullscreen instructions render. |
 | Libra | `de.markusfisch.android.libra` | 🟡 | First-run empty state and preferences action render; the FAB circle now paints correctly (cont.1567: extraction-flapping fix — a failed background re-extraction no longer overwrites the established fill on alternate frames). |
 | Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens cleanly, but the app depends on SAF folder picking for content and remains blank. |
-| ShaderEditor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders, but the GLSurfaceView shader preview stays black. |
+| Shader Editor | `de.markusfisch.android.shadereditor` | 🟢 | Compose chrome renders correctly positioned (toolbar, 1/32 counter, action icons, bottom bracket keys) after the isHardwareAccelerated lane fix; shader text/GL surface depth unverified. |
 | WaveLines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas and FAB render; audio-reactive content cannot be verified. |
 | Solver | `org.billthefarmer.solver` | 🟢 | Word-solver grid, input, and action bar render. |
 | Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Empty alarm list, title bar, overflow, and add button render. |

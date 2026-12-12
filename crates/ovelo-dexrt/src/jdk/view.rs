@@ -10876,8 +10876,16 @@ pub(crate) fn call(
         }
         "isDirty"
         | "isOpaque"
-        | "isInEditMode"
-        | "isHardwareAccelerated" => Some(Some(V::I32(0))),
+        | "isInEditMode" => Some(Some(V::I32(0))),
+        // cont.1724: report hardware acceleration ON — every target-device
+        // view renders accelerated, and answering false pushes compose
+        // into the software fallback layer path where positions must flow
+        // through the View frame system (which compose deliberately does
+        // not use for layer positioning — ViewLayer.onLayout is an empty
+        // no-op upstream). With acceleration on, layers composite through
+        // the RenderNode display-list nesting — the lane ovelo's capture
+        // expansion already implements.
+        "isHardwareAccelerated" => Some(Some(V::I32(1))),
         "getVisibility0" => Some(Some(V::I32(0))),
         // Nullable view getters must hand back a real null, not a
         // stub: androidx calls getFocusedChild() during
@@ -35261,6 +35269,29 @@ mod compound_drawable_layout_tests {
             &[V::Ref(h), V::Ref(0), V::Ref(0), V::Ref(0), V::Ref(0)],
         );
         assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+    }
+
+    /// Regression (cont.1724): isHardwareAccelerated must report true —
+    /// every target-device view renders accelerated. Answering false pushed
+    /// compose into the software fallback layer path, where positions must
+    /// flow through the View frame system — which compose deliberately does
+    /// not use for layers (upstream ViewLayer.onLayout is an empty no-op) —
+    /// collapsing every layer view to the window origin (flashlight SOS
+    /// piled at the top-left corner instead of centered).
+    #[test]
+    fn is_hardware_accelerated_reports_true() {
+        let mut vm = bare_vm();
+        let v = host(&mut vm, "Landroid/view/View;", HostState::Empty);
+        let V::Ref(h) = v else { panic!() };
+        pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
+        let out = call(
+            &mut vm,
+            "Landroid/view/View;",
+            "isHardwareAccelerated",
+            "()Z",
+            &[V::Ref(h)],
+        );
+        assert!(matches!(out, Ok(Some(Some(V::I32(1))))));
     }
 
     /// Regression (cont.1709): tapview matching must prefer a real laid-out
