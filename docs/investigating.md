@@ -30362,3 +30362,6 @@ cont.5686 — wave366 batch 2 (2026-12-12):
   failing-first test, and the menu flood collapse should unblock
   entry-open without further throughput work.
 - Suite green 761+37; all pushed through cont.1818.
+
+cont.5687 — pwg password generation VALIDATED (2026-12-12):
+- tapview GENERATE → "vulni-julzo-lorgo-rirbe-borze-Ty84(" appears in the output field — pronounceable syllable structure with uppercase/digit/special exactly as the app describes. Generation logic → display chain complete. Clean full-app validation.
