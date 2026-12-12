@@ -24948,3 +24948,21 @@ confirmed and the fix is the materialization coverage.
   (github ankidroid) to pin which exact measurement calls drive the
   height; then replicate in a dex-level unit test.
 
+## cont.1690 — anki: upstream FixedTextView is a pure crash-shield — AOSP TextView.onMeasure dex execution is the lane
+
+- Upstream source (ankidroid v2.20.1, version-exact): FixedTextView.
+  onMeasure is JUST super.onMeasure in try/catch (shields the AOSP
+  TextLine.measure AIOOBE); the real measurement is the full AOSP
+  TextView.onMeasure executed in dex bytecode. r.is_ok + no NO-SETDIM
+  means the call completes — either normally with wrong numbers from
+  the guest Layout/StaticLayout/Paint line-breaking execution, or via
+  the CATCH path (any exception inside dex TextView.onMeasure →
+  setMeasuredDimension(0,0) → host floors/yields small heights — 52 is
+  suspiciously close to a floored/fallback value, NOT a genuine
+  multi-line measurement!). NEXT decisive probe: TRACE_THROW filtered
+  to the measure pass — if an exception inside TextView.onMeasure
+  appears, the catch-path theory is confirmed and the fix belongs in
+  whatever text/span/layout call throws (broad cross-app lane: AOSP
+  dex text measurement). Readback check: does measured 52 correspond
+  to text_height_floor or host fallback constants in view.rs?
+
