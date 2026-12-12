@@ -32569,3 +32569,9 @@ Lf/f;.i()I — an iterator whose hasNext never goes false (r4/i.h source
 the lock fix: the spin frame sits in Iterator.next/hasNext, not in any
 lock op. fossify contacts remains non-booting until the iterator lane
 lands.
+
+## cont.5850 — tasks.org REGRESSION HEALED + full chain verified
+
+org.tasks: the previously-reported white-blank regression is gone — onboarding renders (logo, Add account / Continue without sync / Import backup). VERIFIED CHAIN: tapview "Continue without sync" → main screen high fidelity: My Tasks title, correct empty-state inbox vector + "There are no tasks here.", settings gear, bottom bar with search/sort icons + blue FAB. Major-app verification.
+- org.billthefarmer.shorty: radio shortcut form functional structure (PLAY/STOP/PAUSE/RESUME radios, station fields) with heavy overlap defects.
+- org.eagsoftware.rowmate: faint/mostly blank — negative.
