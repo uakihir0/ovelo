@@ -26857,3 +26857,20 @@ HttpProtocolParams static bean setters/getters (djb2-keyed pseudo
 storage on the params object — per-object namespace isolation makes
 collisions harmless since only param keys ever land on these beans).
 geokrety: stub storm gone, uncaught 0, rendering 246 colors.
+
+cont.1743 — TextAppearance hole FIXED at the root (cross-app theme fix).
+Lane-3 discriminator probe (themedbg extension) found the smoking gun:
+material3 themes alias textAppearanceStyle attrs through TYPE_ATTRIBUTE
+indirection (`?attr/other`, dt=0x2), but lane 3 used the theme value's
+raw data word as a STYLE id without chasing — every material
+enforcement attr hit `stylehit=None`, the lookup fell through to zero,
+and dex ThemeEnforcement threw. Fix: chase dt=0x2 hops (up to 8) in
+lane 3 and only treat a TYPE_REFERENCE result as the style ref.
+Verified: throws-per-run 6 -> ZERO; lane3 debug now shows correct
+dt0x1/0x7f1304ea resolution; remaining misses are the benign
+Expressive-only attrs identified offline. Intro screen renders
+complete (evidence anki-intro-textappearance-fixed-cont1743.png).
+Test gap (honest): a true unit regression test needs an arsc fixture
+with attr-aliased styles — the offline probe harness
+(probe_anki_theme_layers) pins the data invariants instead; runtime
+evidence is the throw count. Suite 694+37 green.

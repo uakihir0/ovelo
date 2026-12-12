@@ -15933,9 +15933,34 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
-        if let Some(style_ref) = theme_item(a as u32).map(|ev| ev.data) {
+        // cont.1743: the theme value may itself be `?attr/other` — a
+        // TYPE_ATTRIBUTE indirection (material3 themes alias
+        // textAppearanceStyle attrs this way). Using the attr id as a
+        // style id silently killed the whole lane — stylehit=None on
+        // every material enforcement attr — so chase the hops first and
+        // only treat a TYPE_REFERENCE result as the style.
+        let mut tm = theme_item(a as u32).map(|ev| (ev.data_type, ev.data));
+        for _ in 0..8 {
+            match tm {
+                Some((0x02, next)) => tm = theme_item(next).map(|ev| (ev.data_type, ev.data)),
+                _ => break,
+            }
+        }
+        if let Some((0x01, style_ref)) = tm {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 style_hit!(ev);
+            }
+        }
+        if crate::dbg_flag("OVELO_THEMEDBG") {
+            let an = res.attr_name(attr_id).unwrap_or("?");
+            if an.contains("extAppearance") {
+                match tm {
+                    Some((adt, sr)) => {
+                        let hit = res.style_item(sr, attr_id).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
+                        eprintln!("[lane3] attr={attr_id:#x}({an}) defattr={a:#x} themeval=dt{adt:#x}/{sr:#x} stylehit={hit:?}");
+                    }
+                    None => eprintln!("[lane3] attr={attr_id:#x}({an}) defattr={a:#x} THEME-MISS"),
+                }
             }
         }
     }
