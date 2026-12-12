@@ -1038,3 +1038,6 @@ bisected instead of rediscovered.
 | `us.spotco.maps` | 2026-12-12 | `c26ea2624` | dense 13468 colors (assets/us.spotco.maps-wave370-c26ea2624.png) |
 | `com.iceout.app` | 2026-12-12 | `c26ea2624` | dense 1962 colors (assets/com.iceout.app-wave370-c26ea2624.png) |
 | `one.scarecrow.games.OPMT` | 2026-12-12 | `c26ea2624` | dense 1028 colors (assets/one.scarecrow.games.OPMT-wave370-c26ea2624.png) |
+| `com.noirgym.app` | 2026-12-12 | `33bde61eb` | dense 18648 colors (assets/com.noirgym.app-wave371-33bde61eb.png) |
+| `io.github.choganhq.chogan` | 2026-12-12 | `33bde61eb` | dense 1619 colors (assets/io.github.choganhq.chogan-wave371-33bde61eb.png) |
+| `cz.jirkovsky.lukas.chmupocasi` | 2026-12-12 | `33bde61eb` | dense 1468 colors (assets/cz.jirkovsky.lukas.chmupocasi-wave371-33bde61eb.png) |

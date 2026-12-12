@@ -23710,3 +23710,24 @@ ever again. The death window capture:
 Next probe: trace the inner clock driver — PausableMonotonicFrameClock
 pause state + who calls the BroadcastFrameClock frame tick in this
 compose version.
+
+## cont.1719 — blank boot now near-deterministic across ALL fixture states; NOT a tombstone regression; fixture/bisect hunt opened
+
+Control experiments on the regression question:
+
+- seeded-fixture boot blank at 40s and 120+s captures (repeatedly) —
+  historically this fixture rendered the task list often enough that
+  create-verify passed; five-plus consecutive blanks across probes is
+  not the old intermittent pattern.
+- blank persists with the tombstone re-arm gated off (now behind
+  `OVELO_TOMBSTONE_REARM`, default off) — the re-arm is exonerated.
+- blank persists on a binary built at bc6878809 (cont.1716, before all
+  of today's commits) booting the SAME fixture — today's commits are
+  exonerated as a group.
+- implications: either (a) the store fixture degraded — the pristine
+  seeded `data` was deleted during first-boot probing and the
+  `data-held-boottime` backup may itself be a post-degradation copy,
+  or (b) something environmental on this machine (the display-scale
+  change that broke the pins this morning is unproven but suspicious),
+  or (c) an older lane regression. Bisecting further back requires a
+  known-render-era binary against the same fixture.
