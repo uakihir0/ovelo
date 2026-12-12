@@ -29219,3 +29219,7 @@ cont.5618 — localcrop map+welcome (2026-12-12):
 
 cont.5619 — recknoningskills (2026-12-12):
 - secuso Reckoning Skills: wizard SKIP + setup screen high fidelity (NEW GAME active vs CONTINUE disabled states correct). NEW GAME tap FIRED — transition happened (back arrow, appbar changed) but the game screen renders broken/empty (custom game-view content depth, lane-adjacent). 5th secuso wizard-chain confirmation.
+
+cont.5620 — bikalo random-generation verified (2026-12-12):
+- bikalo (German Bible chapter picker): tapview "Drück mich" fired — random chapter generated and displayed ("Lese im Buch 1. Thessalonicher das Kapitel 2"). Tap->randomize->display chain proven; embedded photo decodes correctly.
+- oversec: accessibility-service-dependent, dialog layout broken — platform-service app, permanently degraded class.
