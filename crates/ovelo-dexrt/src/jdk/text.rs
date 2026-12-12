@@ -64,13 +64,13 @@ const P_DFS_AMPM: u32 = u32::MAX - 1110;
 const P_DFS_ERAS: u32 = u32::MAX - 1111;
 const P_DFS_LOCALE: u32 = u32::MAX - 1112;
 
-struct DateNames {
-    months: [&'static str; 13],
-    short_months: [&'static str; 13],
-    weekdays: [&'static str; 8],
-    short_weekdays: [&'static str; 8],
-    ampm: [&'static str; 2],
-    eras: [&'static str; 2],
+pub(crate) struct DateNames {
+    pub(crate) months: [&'static str; 13],
+    pub(crate) short_months: [&'static str; 13],
+    pub(crate) weekdays: [&'static str; 8],
+    pub(crate) short_weekdays: [&'static str; 8],
+    pub(crate) ampm: [&'static str; 2],
+    pub(crate) eras: [&'static str; 2],
 }
 
 fn english_date_names() -> DateNames {
@@ -92,7 +92,7 @@ fn english_date_names() -> DateNames {
     }
 }
 
-fn date_names_for_locale(tag: &str) -> DateNames {
+pub(crate) fn date_names_for_locale(tag: &str) -> DateNames {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
     let lang = parts.first().map(|s| s.to_ascii_lowercase()).unwrap_or_else(|| "en".into());
     let script = parts
@@ -114,6 +114,13 @@ fn date_names_for_locale(tag: &str) -> DateNames {
             matches!(region.as_str(), "TW" | "HK" | "MO")
         };
     let mut names = english_date_names();
+    if lang == "en" {
+        match region.as_str() {
+            "AU" | "NZ" => names.ampm = ["am", "pm"],
+            "CA" => names.ampm = ["a.m.", "p.m."],
+            _ => {}
+        }
+    }
     match lang.as_str() {
         "ja" => {
             names.months = [
