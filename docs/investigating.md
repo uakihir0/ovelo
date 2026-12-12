@@ -30114,3 +30114,6 @@ cont.5676 — wave365 batch 1 (2026-12-12):
 - schulrechner: cordova app — WebView asset loading fails (file:///android_asset/www unserved, deep-WebView lane).
 - polycal: widget-only by design, correct info text (benign).
 - tapview methodology refinement: contentDescription IS already matched (P_CDESC scan in view_center_by_text_kind) — icon buttons targetable when the app ships a desc; portknocker's FAB has none (resources contain no add/create string) confirming the methodology ceiling is app-dependent.
+
+cont.5677 — cryptopass partial input validation (2026-12-12):
+- Text input DOES land in the form (typed "hunter2" visible in a field) but tapview "Secret" mismatched the SECRET IS EMPTY banner button (shortest-run preference picked the banner over the hint-labelled field) so the generation chain never completed. Honest: input delivery confirmed, chain unvalidated due to targeting ambiguity under measure collapse.
