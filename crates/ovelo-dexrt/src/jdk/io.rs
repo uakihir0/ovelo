@@ -2678,47 +2678,107 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
             "Too many percent/per mille characters in pattern \"{pattern}\""
         ));
     }
-    // Grouping belongs to the mantissa.  Exponent digits must not satisfy
-    // the digit-after-final-comma requirement (`#,E0` is malformed even
-    // though its exponent contains a zero).
-    let mut exponent_at = None;
-    let mut quote = false;
-    let mut scan = 0;
-    while scan < positive.len() {
-        match positive[scan] {
-            '\'' => {
-                if positive.get(scan + 1) == Some(&'\'') {
-                    scan += 1;
-                } else {
-                    quote = !quote;
-                }
-            }
-            'E' if !quote && exponent_at.is_none() => exponent_at = Some(scan),
-            _ => {}
-        }
-        scan += 1;
+    let digit_positions: Vec<usize> = positive
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| **c == '0' || **c == '#')
+        .map(|(idx, _)| idx)
+        .collect();
+    if digit_positions.is_empty() {
+        return Ok(());
     }
-    let mantissa_end = exponent_at.unwrap_or(positive.len());
-    let decimal_at = positive[..mantissa_end].iter().position(|c| *c == '.');
-    if positive[..mantissa_end].iter().enumerate().any(|(idx, c)| {
-        *c == ',' && decimal_at.is_some_and(|decimal| idx > decimal)
+    let first_digit = digit_positions[0];
+    let last_digit = *digit_positions.last().unwrap();
+    let mut core_start = first_digit;
+    while core_start > 0 && matches!(positive[core_start - 1], ',' | '.') {
+        core_start -= 1;
+    }
+    let integer_start = core_start;
+    // An unquoted E is an exponent marker only while the scan is still
+    // inside the uninterrupted digit-pattern run.  Once ordinary affix
+    // text begins, later E characters are literals (`0xE0` formats as
+    // `123xE`, not an exponent).
+    let mut exponent_abs = None;
+    let mut affix_started = false;
+    for idx in first_digit..positive.len() {
+        let c = positive[idx];
+        if matches!(c, '0' | '#' | '.' | ',') {
+            continue;
+        }
+        if c == 'E' && !affix_started {
+            exponent_abs = Some(idx);
+            break;
+        }
+        affix_started = true;
+    }
+    let mantissa_end = exponent_abs.unwrap_or(last_digit + 1);
+    let decimal_rel = positive[core_start..mantissa_end]
+        .iter()
+        .position(|c| *c == '.');
+    let integer_end = decimal_rel
+        .map(|rel| core_start + rel)
+        .unwrap_or(mantissa_end);
+
+    // In the integer part mandatory zeroes must follow optional `#`;
+    // in the fraction the ordering is the reverse.  Exponent digits are
+    // not mantissa digits and must not participate in either check.
+    let integer_digits: Vec<char> = positive[integer_start..integer_end]
+        .iter()
+        .filter(|c| **c == '0' || **c == '#')
+        .copied()
+        .collect();
+    if integer_digits.iter().enumerate().any(|(idx, c)| {
+        *c == '0' && integer_digits[idx + 1..].iter().any(|later| *later == '#')
     }) {
         return Err(malformed());
     }
-    if let Some(last_comma) = positive[..mantissa_end].iter().rposition(|c| *c == ',') {
-        let integer_end = decimal_at.unwrap_or(mantissa_end);
+    if let Some(decimal) = decimal_rel {
+        let fraction_start = core_start + decimal + 1;
+        let fraction_digits: Vec<char> = positive[fraction_start..mantissa_end]
+            .iter()
+            .filter(|c| **c == '0' || **c == '#')
+            .copied()
+            .collect();
+        if fraction_digits.iter().enumerate().any(|(idx, c)| {
+            *c == '#' && fraction_digits[idx + 1..].iter().any(|later| *later == '0')
+        }) {
+            return Err(format!("Unexpected '0' in pattern \"{pattern}\""));
+        }
+    }
+
+    if let Some(exponent) = exponent_abs {
+        let exponent_start = exponent + 1;
+        let mut exponent_end = exponent_start;
+        while positive.get(exponent_end) == Some(&'0') {
+            exponent_end += 1;
+        }
+        let terminator = positive.get(exponent_end).copied();
+        if exponent_end == exponent_start
+            || matches!(terminator, Some('0'..='9') | Some('#') | Some('E'))
+        {
+            return Err(format!("Malformed exponential pattern \"{pattern}\""));
+        }
+    }
+
+    // Commas are grouping tokens, not unquoted affix literals.  Only the
+    // mantissa integer span may contain them; in particular a comma after
+    // the exponent (`0E0,`) is malformed.
+    for (idx, c) in positive.iter().enumerate() {
+        if *c == ',' && !(integer_start..integer_end).contains(&idx) {
+            return Err(malformed());
+        }
+    }
+    if let Some(last_comma) = positive[integer_start..integer_end]
+        .iter()
+        .rposition(|c| *c == ',')
+    {
+        let last_comma = integer_start + last_comma;
         let digits_after_last = positive[last_comma + 1..integer_end]
             .iter()
             .any(|c| *c == '0' || *c == '#');
         if !digits_after_last {
             return Err(malformed());
         }
-    }
-    // Grouping separators are mantissa-integer tokens only.  A comma
-    // after the exponent is not a literal suffix in DecimalFormat's
-    // pattern grammar and must reject the whole pattern.
-    if positive[mantissa_end..].iter().any(|c| *c == ',') {
-        return Err(malformed());
     }
     Ok(())
 }
@@ -3270,10 +3330,17 @@ fn format_scientific_decimal(
     )
 }
 
-fn decimal_core_parts(sub: &str) -> Option<(&str, &str, &str)> {
+struct DecimalPatternParts {
+    prefix: String,
+    core: String,
+    suffix: String,
+}
+
+fn decimal_core_parts(sub: &str) -> Option<DecimalPatternParts> {
     // Structural characters inside quotes are literals, not digit
-    // pattern tokens.  Keep raw byte slices for affix reconstruction,
-    // but choose the boundaries from only the unquoted tokens.
+    // pattern tokens.  DecimalFormat then compacts the digit tokens:
+    // literal text embedded between digit tokens moves into the suffix
+    // (`0x0` behaves like the canonical `#00x`).
     let chars: Vec<(usize, char)> = sub.char_indices().collect();
     let mut tokens: Vec<(usize, usize, char)> = Vec::new();
     let mut quote = false;
@@ -3303,7 +3370,11 @@ fn decimal_core_parts(sub: &str) -> Option<(&str, &str, &str)> {
     if digit_tokens.is_empty() {
         // DecimalFormat accepts literal-only patterns; the implicit
         // integer digit is a single zero after the literal prefix.
-        return Some((sub, "0", ""));
+        return Some(DecimalPatternParts {
+            prefix: sub.to_string(),
+            core: "0".into(),
+            suffix: String::new(),
+        });
     }
     let first_digit = digit_tokens[0];
     let last_digit = *digit_tokens.last()?;
@@ -3319,7 +3390,54 @@ fn decimal_core_parts(sub: &str) -> Option<(&str, &str, &str)> {
     }
     let core_start = tokens[core_start_token].0;
     let core_end = tokens[core_end_token].1;
-    Some((&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]))
+
+    let mut core = String::new();
+    let mut embedded_suffix = String::new();
+    let mut quote = false;
+    let mut literal_seen = false;
+    let mut exponent_seen = false;
+    let middle: Vec<char> = sub[core_start..core_end].chars().collect();
+    let mut i = 0;
+    while i < middle.len() {
+        let c = middle[i];
+        if c == '\'' {
+            embedded_suffix.push(c);
+            literal_seen = true;
+            if middle.get(i + 1) == Some(&'\'') {
+                embedded_suffix.push('\'');
+                i += 2;
+            } else {
+                quote = !quote;
+                i += 1;
+            }
+            continue;
+        }
+        if quote {
+            embedded_suffix.push(c);
+            literal_seen = true;
+            i += 1;
+            continue;
+        }
+        match c {
+            '0' | '#' | '.' | ',' => core.push(c),
+            'E' if !literal_seen && !exponent_seen => {
+                core.push(c);
+                exponent_seen = true;
+            }
+            _ => {
+                embedded_suffix.push(c);
+                literal_seen = true;
+            }
+        }
+        i += 1;
+    }
+    let mut suffix = embedded_suffix;
+    suffix.push_str(&sub[core_end..]);
+    Some(DecimalPatternParts {
+        prefix: sub[..core_start].to_string(),
+        core,
+        suffix,
+    })
 }
 
 fn decimal_pattern_multiplier(pattern: &str) -> u32 {
@@ -3408,14 +3526,15 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
     // affixes; digit counts, grouping, multipliers, and the exponent
     // always come from the positive subpattern.
     let positive_parts = decimal_core_parts(pos)?;
-    let core = positive_parts.1;
-    let (raw_prefix, _, raw_suffix) = if neg_val && neg.is_some() {
-        decimal_core_parts(neg.unwrap_or(pos))?
+    let negative_parts = if neg_val && neg.is_some() {
+        Some(decimal_core_parts(neg.unwrap_or(pos))?)
     } else {
-        positive_parts
+        None
     };
-    let prefix_owned = decimal_affix_locale(raw_prefix, loc.currency_code, loc.currency_symbol);
-    let suffix_owned = decimal_affix_locale(raw_suffix, loc.currency_code, loc.currency_symbol);
+    let affix_parts = negative_parts.as_ref().unwrap_or(&positive_parts);
+    let core = positive_parts.core.as_str();
+    let prefix_owned = decimal_affix_locale(&affix_parts.prefix, loc.currency_code, loc.currency_symbol);
+    let suffix_owned = decimal_affix_locale(&affix_parts.suffix, loc.currency_code, loc.currency_symbol);
     let (prefix, suffix) = (prefix_owned.as_str(), suffix_owned.as_str());
     let (int_part, frac_part) = match core.split_once('.') {
         Some((i, f)) => (i, f),
@@ -3495,14 +3614,15 @@ fn decimal_format_integer_locale(pat: &str, value: &str, locale_tag: &str) -> Op
         None => (pat, None),
     };
     let positive_parts = decimal_core_parts(pos)?;
-    let core = positive_parts.1;
-    let (raw_prefix, _, raw_suffix) = if negative && neg.is_some() {
-        decimal_core_parts(neg.unwrap_or(pos))?
+    let negative_parts = if negative && neg.is_some() {
+        Some(decimal_core_parts(neg.unwrap_or(pos))?)
     } else {
-        positive_parts
+        None
     };
-    let prefix_owned = decimal_affix_locale(raw_prefix, loc.currency_code, loc.currency_symbol);
-    let suffix_owned = decimal_affix_locale(raw_suffix, loc.currency_code, loc.currency_symbol);
+    let affix_parts = negative_parts.as_ref().unwrap_or(&positive_parts);
+    let core = positive_parts.core.as_str();
+    let prefix_owned = decimal_affix_locale(&affix_parts.prefix, loc.currency_code, loc.currency_symbol);
+    let suffix_owned = decimal_affix_locale(&affix_parts.suffix, loc.currency_code, loc.currency_symbol);
     let (prefix, suffix) = (prefix_owned.as_str(), suffix_owned.as_str());
     let (int_part, frac_part) = match core.split_once('.') {
         Some((i, f)) => (i, f),
@@ -3835,6 +3955,8 @@ enum MessageFormatRuntimeError {
     ArrayIndexOutOfBounds { index: usize, length: usize },
 }
 
+type MessageFormatExpansionResult = Result<String, (String, MessageFormatRuntimeError)>;
+
 fn throw_message_format_runtime_error(vm: &mut Vm, error: MessageFormatRuntimeError) -> crate::E {
     match error {
         MessageFormatRuntimeError::IllegalArgument(msg) => {
@@ -3866,18 +3988,29 @@ fn message_format_choice_text(
     Ok(unquote_choice_text(&segments[chosen].2))
 }
 
+fn append_partial_message_format_output(vm: &mut Vm, args: &[V], partial: &str) {
+    if partial.is_empty() {
+        return;
+    }
+    if let Some(V::Ref(sh)) = args.get(2).copied() {
+        if sh != 0 {
+            append_to_strbuf(vm, sh, partial);
+        }
+    }
+}
+
 fn message_format_expand(
     vm: &mut Vm,
     pat: &str,
     flat: &[V],
     locale_tag: &str,
     pattern_locale_tag: &str,
-) -> Result<String, MessageFormatRuntimeError> {
+) -> MessageFormatExpansionResult {
     // Scan once: `{N}`, `{N,number}`, `{N,number,#,##0}` all
     // substitute the element at N; `''` collapses to a literal
     // apostrophe and a quoted `{` is not a placeholder.
     let pieces = parse_message_format_pattern(pat)
-        .map_err(MessageFormatRuntimeError::IllegalArgument)?;
+        .map_err(|e| (String::new(), MessageFormatRuntimeError::IllegalArgument(e)))?;
     message_format_expand_pieces(vm, &pieces, flat, locale_tag, pattern_locale_tag, 0)
 }
 
@@ -3888,10 +4021,13 @@ fn message_format_expand_pieces(
     locale_tag: &str,
     pattern_locale_tag: &str,
     depth: usize,
-) -> Result<String, MessageFormatRuntimeError> {
+) -> MessageFormatExpansionResult {
     if depth > 16 {
-        return Err(MessageFormatRuntimeError::IllegalArgument(
-            "MessageFormat choice recursion too deep".into(),
+        return Err((
+            String::new(),
+            MessageFormatRuntimeError::IllegalArgument(
+                "MessageFormat choice recursion too deep".into(),
+            ),
         ));
     }
     let mut out = String::new();
@@ -3921,16 +4057,22 @@ fn message_format_expand_pieces(
                     }
                     MessageFormatKind::Number(style) => {
                         let Some(num) = message_format_number_value(vm, v) else {
-                            return Err(MessageFormatRuntimeError::IllegalArgument(
-                                "Cannot format given Object as a Number".into(),
+                            return Err((
+                                out,
+                                MessageFormatRuntimeError::IllegalArgument(
+                                    "Cannot format given Object as a Number".into(),
+                                ),
                             ));
                         };
                         out.push_str(&message_format_number_text(&num, style.as_deref(), pattern_locale_tag));
                     }
                     MessageFormatKind::Date(style) | MessageFormatKind::Time(style) => {
                         let Some(ms) = message_format_date_millis(vm, v) else {
-                            return Err(MessageFormatRuntimeError::IllegalArgument(
-                                "Cannot format given Object as a Date".into(),
+                            return Err((
+                                out,
+                                MessageFormatRuntimeError::IllegalArgument(
+                                    "Cannot format given Object as a Date".into(),
+                                ),
                             ));
                         };
                         let is_time = matches!(&arg.kind, MessageFormatKind::Time(_));
@@ -3944,22 +4086,41 @@ fn message_format_expand_pieces(
                     }
                     MessageFormatKind::Choice(pattern) => {
                         let Some(num) = message_format_number_value(vm, v) else {
-                            return Err(MessageFormatRuntimeError::IllegalArgument(
-                                "Cannot format given Object as a Number".into(),
+                            return Err((
+                                out,
+                                MessageFormatRuntimeError::IllegalArgument(
+                                    "Cannot format given Object as a Number".into(),
+                                ),
                             ));
                         };
-                        let selected = message_format_choice_text(pattern, num.as_f64())?;
+                        let selected = match message_format_choice_text(pattern, num.as_f64()) {
+                            Ok(selected) => selected,
+                            Err(error) => return Err((out, error)),
+                        };
                         if selected.contains('{') {
-                            let nested = parse_message_format_pattern(&selected)
-                                .map_err(MessageFormatRuntimeError::IllegalArgument)?;
-                            out.push_str(&message_format_expand_pieces(
+                            let nested = match parse_message_format_pattern(&selected) {
+                                Ok(nested) => nested,
+                                Err(msg) => {
+                                    return Err((
+                                        out,
+                                        MessageFormatRuntimeError::IllegalArgument(msg),
+                                    ))
+                                }
+                            };
+                            match message_format_expand_pieces(
                                 vm,
                                 &nested,
                                 flat,
                                 locale_tag,
                                 locale_tag,
                                 depth + 1,
-                            )?);
+                            ) {
+                                Ok(nested_text) => out.push_str(&nested_text),
+                                Err((nested_partial, error)) => {
+                                    out.push_str(&nested_partial);
+                                    return Err((out, error));
+                                }
+                            }
                         } else {
                             out.push_str(&selected);
                         }
@@ -9151,7 +9312,8 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 let subformat_tag = message_format_subformat_tag(vm, this_handle);
                 let out = match message_format_expand(vm, &pattern, &flat, &locale_tag, &subformat_tag) {
                     Ok(out) => out,
-                    Err(error) => {
+                    Err((partial, error)) => {
+                        append_partial_message_format_output(vm, args, &partial);
                         return Err(throw_message_format_runtime_error(vm, error));
                     }
                 };
@@ -12503,7 +12665,10 @@ fn message_format_call(
             };
             let out = match message_format_expand(vm, &pattern, &flat, &locale_tag, &subformat_tag) {
                 Ok(out) => out,
-                Err(error) => {
+                Err((partial, error)) => {
+                    if stringbuffer_overload {
+                        append_partial_message_format_output(vm, args, &partial);
+                    }
                     return Err(throw_message_format_runtime_error(vm, error));
                 }
             };
@@ -21608,6 +21773,22 @@ mod sdf_tests {
             "1E3"
         );
         assert_eq!(
+            fmt(&mut vm, "{0,number,xE0}", vec![V::I32(123)]),
+            "xE123"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0x0}", vec![V::I32(1234)]),
+            "1234x"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0xE0}", vec![V::I32(123)]),
+            "123xE"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0x0y}", vec![V::I32(1234)]),
+            "1234xy"
+        );
+        assert_eq!(
             fmt(&mut vm, "{0,number,0.00E0}", vec![V::F64(12.34)]),
             "1.23E1"
         );
@@ -21727,6 +21908,10 @@ mod sdf_tests {
             ("{0,number,0.0.0}", "Multiple decimal separators in pattern \"0.0.0\""),
             ("{0,number,#,E0}", "Malformed pattern \"#,E0\""),
             ("{0,number,0E0,}", "Malformed pattern \"0E0,\""),
+            ("{0,number,0E1}", "Malformed exponential pattern \"0E1\""),
+            ("{0,number,0#}", "Malformed pattern \"0#\""),
+            ("{0,number,#0#}", "Malformed pattern \"#0#\""),
+            ("{0,number,0.#0}", "Unexpected '0' in pattern \"0.#0\""),
             ("{0,date,yyyy-QQ}", "Illegal pattern character 'Q'"),
         ] {
             let bad = jstr(&mut vm, text);
@@ -21745,7 +21930,7 @@ mod sdf_tests {
                     }
                     _ => panic!("malformed pattern threw a non-Throwable"),
                 },
-                _ => panic!("malformed constructor pattern must throw"),
+                _ => panic!("malformed constructor pattern must throw: {text}"),
             }
         }
         let bad = jstr(&mut vm, "{0,number,#");
@@ -21791,6 +21976,74 @@ mod sdf_tests {
                 _ => panic!("empty choice threw a non-Throwable"),
             },
             _ => panic!("empty choice must throw while formatting"),
+        }
+        assert!(crate::Vm::builtin_supers(
+            "Ljava/lang/ArrayIndexOutOfBoundsException;"
+        )
+        .contains(&"Ljava/lang/IndexOutOfBoundsException;"));
+        assert!(crate::Vm::builtin_supers(
+            "Ljava/lang/StringIndexOutOfBoundsException;"
+        )
+        .contains(&"Ljava/lang/IndexOutOfBoundsException;"));
+    }
+
+    #[test]
+    fn message_format_stringbuffer_keeps_partial_output_before_choice_throw() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mf = host(&mut vm, "Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = jstr(&mut vm, "prefix {0,choice,} suffix");
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[mf, pat],
+        );
+        assert!(matches!(init, Ok(Some(None))));
+        let vals = arr(&mut vm, OBJ, vec![V::I32(1)]);
+        for owner in ["Ljava/text/MessageFormat;", "Ljava/text/Format;"] {
+            let sb = host(
+                &mut vm,
+                "Ljava/lang/StringBuffer;",
+                HostState::StrBuf("existing: ".into()),
+            );
+            let formatted = crate::jdk::call(
+                &mut vm,
+                owner,
+                "format",
+                "(Ljava/lang/Object;Ljava/lang/StringBuffer;Ljava/text/FieldPosition;)Ljava/lang/StringBuffer;",
+                &[mf, vals, sb, V::Ref(0)],
+            );
+            match formatted {
+                Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                    Some(Obj::Throwable { descriptor, .. }) => {
+                        assert_eq!(descriptor, "Ljava/lang/ArrayIndexOutOfBoundsException;");
+                    }
+                    _ => panic!("empty choice threw a non-Throwable"),
+                },
+                _ => panic!("empty choice must throw through {owner}"),
+            }
+            let text = match sb {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(text),
+                        ..
+                    }) => text.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            assert_eq!(text, "existing: prefix ", "owner {owner}");
         }
     }
 
