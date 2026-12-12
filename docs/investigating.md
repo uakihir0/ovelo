@@ -25877,3 +25877,70 @@ OVELO_TRACE_THROW probe to pin the exact invocation.
   those are ints; positions derive from placement-scope coordinate reads that
   involve the packed-long inline classes — the int/pack asymmetry explains
   why ONLY positions are zero.
+
+
+## cont.1715 — compositor model confirmed: views draw at frame origins; the placement→frame write lane is THE defect
+
+- widget.rs compositor: `c.translate(self.left, self.top)` then replays the
+  view's local ops — every view renders at its frame origin. Correct local
+  content + zero frame origins = the exact observed pile-up. No other
+  rendering defect needs to be invoked: the composition pipeline is healthy
+  except for frame positions.
+- KEY ASYMMETRY CLUE: positions are CORRECT in the recording path (baked
+  canvas translates — computed from the same LayoutNode coordinates at draw
+  time) but ZERO in the view-layout path. Since both derive from the same
+  compose coordinates, the IntOffset-packing theory (cont.1714) is WEAKENED —
+  the coordinates themselves are fine. The break is specifically in the lane
+  that writes compose placement positions into View frames/positions:
+  View.layout() is invoked per child with left=0 top=0 always (the parent
+  layout pass reads positions nothing ever wrote), offsetLeftAndRight fires
+  once (the -30 case — proof the lane CAN work), translationX/Y never.
+- STRUCTURAL FACT: flashlight's compose classes declare NO onLayout override
+  (k1/w/w2/a all lack it) — modern compose does not position layers through a
+  ViewGroup.onLayout loop. Position writes must come from the layer-move
+  path: LayoutNode placement → ViewLayer.move/updateLayout → view position.
+  NEXT ENTRY POINT: find the obfuscated ViewLayer implementation in the dex
+  (v2's methods — the one writing position state), disassemble its move/
+  updateLayout-equivalent, and check what lane it uses — then verify that
+  lane in ovelo. Candidates in dex: v2 virtual methods with (II)V or long
+  params writing position-ish state. Also verify how the parent layout pass
+  reads child positions in ovelo's dex ViewGroup.layout execution — if it
+  reads pseudo P_LEFT rather than dex mLeft, dex writes to mLeft would be
+  invisible — a lane-split defect consistent with ALL evidence (dex layout()
+  writes dex fields; host compositor reads pseudo fields!). CHECK FIRST —
+  this is the cheapest coherent theory: View.layout(l,t,r,b) executes in dex
+  (R8-renamed callers), writes dex mLeft/mTop fields, but the host frame lane
+  never mirrors them into P_LEFT/P_TOP.
+
+
+## cont.1716 — final refinement: lane-split REFUTED; timing/invalidation theory is the coherent model
+
+- Host `layout` dispatch correctly mirrors into P_LEFT/P_TOP via frame_set —
+  the lane-split theory (cont.1715 alternative) is dead: zeros come in
+  through the front door as arguments, written by the dex ViewGroup layout
+  pass itself.
+- COHERENT MODEL: the first (and only) view layout pass runs BEFORE compose
+  placement has computed positions — every child reads zero and the frames
+  freeze at origin. Compose placement subsequently completes (positions are
+  correct — baked translates in re-recordings prove it), but NOTHING
+  re-triggers the view layout pass for the layer views: layout() fires only
+  ~14 times total in a run (one pass) while re-recording evolves
+  continuously. In real Android, layer position updates flow through
+  ViewLayer.move/updateLayout which dirties/repositions the views; in ovelo
+  that lane either never executes or its invalidation never reaches the host
+  scheduler.
+- NEXT ENTRY POINT (cheap, decisive): count layout() calls over time with
+  timestamps — if re-layouts truly never happen after first frames, confirm
+  the freeze; then find the layer-move write lane in the dex (v2 virtuals —
+  the method ViewLayer uses to receive positions, likely renamed; structural
+  search: virtual methods on v2 taking two ints or a long that write position
+  state) and probe whether it EVER fires (METHDBG can't filter renamed
+  methods — use structural dispatch counters or a targeted eprintln in the
+  host lanes it would call: setFrame/offsetLeftAndRight already print — so
+  silence there already proves the move lane never reaches the host).
+- If the move lane never fires in dex, the starvation is inside compose's
+  placement→layer-commit stage (OwnedLayer/LayerManager update) — likely a
+  missing observer/invalidation signal (snapshot system!). Compose's snapshot
+  state observation driving layer updates is a high-probability unimplemented
+  lane: positions computed in snapshots never commit observation triggers.
+  Grep for snapshot lanes in dexrt before assuming.
