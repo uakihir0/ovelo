@@ -25911,3 +25911,36 @@ OVELO_TRACE_THROW probe to pin the exact invocation.
   this is the cheapest coherent theory: View.layout(l,t,r,b) executes in dex
   (R8-renamed callers), writes dex mLeft/mTop fields, but the host frame lane
   never mirrors them into P_LEFT/P_TOP.
+
+
+## cont.1716 — final refinement: lane-split REFUTED; timing/invalidation theory is the coherent model
+
+- Host `layout` dispatch correctly mirrors into P_LEFT/P_TOP via frame_set —
+  the lane-split theory (cont.1715 alternative) is dead: zeros come in
+  through the front door as arguments, written by the dex ViewGroup layout
+  pass itself.
+- COHERENT MODEL: the first (and only) view layout pass runs BEFORE compose
+  placement has computed positions — every child reads zero and the frames
+  freeze at origin. Compose placement subsequently completes (positions are
+  correct — baked translates in re-recordings prove it), but NOTHING
+  re-triggers the view layout pass for the layer views: layout() fires only
+  ~14 times total in a run (one pass) while re-recording evolves
+  continuously. In real Android, layer position updates flow through
+  ViewLayer.move/updateLayout which dirties/repositions the views; in ovelo
+  that lane either never executes or its invalidation never reaches the host
+  scheduler.
+- NEXT ENTRY POINT (cheap, decisive): count layout() calls over time with
+  timestamps — if re-layouts truly never happen after first frames, confirm
+  the freeze; then find the layer-move write lane in the dex (v2 virtuals —
+  the method ViewLayer uses to receive positions, likely renamed; structural
+  search: virtual methods on v2 taking two ints or a long that write position
+  state) and probe whether it EVER fires (METHDBG can't filter renamed
+  methods — use structural dispatch counters or a targeted eprintln in the
+  host lanes it would call: setFrame/offsetLeftAndRight already print — so
+  silence there already proves the move lane never reaches the host).
+- If the move lane never fires in dex, the starvation is inside compose's
+  placement→layer-commit stage (OwnedLayer/LayerManager update) — likely a
+  missing observer/invalidation signal (snapshot system!). Compose's snapshot
+  state observation driving layer updates is a high-probability unimplemented
+  lane: positions computed in snapshots never commit observation triggers.
+  Grep for snapshot lanes in dexrt before assuming.
