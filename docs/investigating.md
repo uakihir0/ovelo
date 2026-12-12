@@ -32034,6 +32034,16 @@ siblings. Verified: readout now "62.1GB" matching df truth.
 
 nyaapantsu's log exposed `UnsupportedCharsetException: UTF-32BE` thrown in `okhttp3.internal.Util.<clinit>` — okhttp statically probes the UTF-32BE/LE charsets at class-init, so EVERY app on affected okhttp versions had its OkHttpClient.Builder constructor crash the moment the upload/network stack initialized. The charset table simply lacked the UTF-32 family. Implemented faithfully: canonical names (utf32/be/le, alias-normalized), encode (BE/LE unit emission, UTF-32 emitting the big-endian BOM per java), decode (BOM sniffing both endiannesses, non-scalar codepoints — surrogates and beyond-U+10FFFF — leniently replaced per java's default CodingErrorAction). Oracle-verified unit test battery added (byte-exact: "A" UTF-32BE = [0,0,0,65], BOM forms, astral U+1F600). Tests 813/813 green. Live verification: nyaapantsu's `Initializer onCreate failed` uncaught is GONE (0 occurrences vs the crashing baseline). Impact reaches every okhttp-carrier with the probing Util version — one of the widest-reaching single-line gaps closed this session.
 
+## cont.5819 — NON-LANE FIX (major): LayoutInflater factory contract — FactoryMerger chaining + one-shot install + faithful cloneInContext
+
+Root-caused a catalog-wide appcompat defect family from diaspora_android's ButterKnife crash (`Cannot cast android.widget.Button to android.support.v7.widget.AppCompatButton`). Evidence chain: factdbg showed `<Button>` tags inflating as AppCompatButton when AppCompatDelegate was the consulted factory, but a later `setFactory2` REPLACED it with FragmentManagerImpl — and dex disassembly of the actual support-v4 bytecode proves FragmentManagerImpl.onCreateView returns null for every non-"fragment" tag, so fragment layouts fell back to plain-framework construction. Three compounding fidelity gaps, all fixed to exact AOSP semantics:
+
+1. setFactory/setFactory2 are one-shot — a second install throws IllegalStateException("A factory has already been set on this LayoutInflater") and a null argument NPEs. Gated to LayoutInflater receivers only.
+2. FactoryMerger chaining — installing a factory where one exists does NOT replace it: the merger consults the new factory first and falls through to the existing one. Implemented as an ordered chain in the slot (bare value for the common single-install case, host List otherwise), consulted front-to-back in factory_create_view. This keeps AppCompatDelegate in the chain behind the FragmentManager, exactly like AOSP.
+3. cloneInContext mints a genuinely distinct inflater object (was: interned per-context, collapsing object identity) — factory fields copy over, mFactorySet does not. This is why Fragment.getLayoutInflater's install is legal on real Android: it targets the fresh clone, never the interned original.
+
+Verification: diaspora_android went from crashing in onStart (zero content) to rendering the FULL pod-selection screen — toolbar with icons, green CUSTOM POD button (an AppCompatButton that could not inflate before), and the real pod list (joindiaspora.com/pod.geraspora.de/diasp.org/...). Zero uncaught exceptions in the boot log. Tests 813/813 green. Impact: every appcompat+ButterKnife/ViewBinding app with fragment content — a large catalog family. Honest caveat: a license dialog overlapping the list and left-column text clipping remain (separate measure/dialog issues).
+
 ## cont.1848 — DexUnsupported drain errors are benign park miscategorization (2026-12-12)
 
 - The repeated 'DexUnsupported' errors in probe tails are just
@@ -32136,3 +32146,19 @@ fits — unverified against upstream, unscoped.
   default-on too (same per-Vm treatment as MAINCORO — it is the
   correct accounting, the per-frame fallback is legacy) — a one-line
   constructor change plus regression check, then re-probe.
+
+## cont.5820 — factory-contract fix impact confirmed: dandelior (gsantner fork) also zero-crash
+
+net.gsantner.dandelior: previously crashed with the same ButterKnife cast chain — now boots zero-crash, dark-themed CUSTOM POD screen renders, and tapview OK dismisses the license dialog cleanly (view-system dialog buttons DO hit here — contrasting with silinote's dead dialog buttons; the difference is which window hosts the dialog). Honest gap: the pod list area is empty black — content population unverified (network fetch or list-adapter depth).
+
+## cont.5821 — wave375 harvest: gpscockpit instrument panel verified partial-chain
+
+org.woheller69.gpscockpit: high-fidelity instrument dashboard — big speedometer gauge with needle + teal arc, compass rose with cardinal tick marks, telemetry grid (time/distance/speed/ascent/descent), correct no-GPS degradation ("Not supported" red label). tapview OK dismisses the developer-verification notice dialog revealing the full panel. START produces no visible state change — consistent with no-GPS refusal, honest partial verification.
+
+## cont.5822 — wave375 harvest: privacyfriendlyboardgameclock deep chain verified
+
+org.secuso.privacyfriendlyboardgameclock: VERIFIED DEEP CHAIN — onboarding SKIP → main (NEW GAME/CONTINUE) → tapview NEW GAME → game setup form with real defaults: Game Name prefill "Game 1", mode spinner "Clockwise", CHESS CLOCK/INFINITE checkboxes, game time 1h0m0s, round time 0h5m0s, CONFIRM. Honest defects: severe row overlap (measure collapse family), invisible toolbar title (white-on-white), left-edge clipping.
+
+## cont.5823 — wave375 harvest: stoptheballs landscape game rendering live
+
+com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress map (water/terrain/buildings), rotating aim indicator, live HUD (pause, gem count, ball count x57, rotate/settings), correct landscape window aspect. The game loop is visibly running. Landscape-orientation apps render correctly when they do — contrast with openfool's blank landscape (wave373) for the failure family.

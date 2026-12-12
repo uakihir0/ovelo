@@ -1790,7 +1790,7 @@ fn mon_count(vm: &Vm, h: u32) -> i64 {
     }
 }
 
-fn mon_attribute_thread(vm: &mut Vm) {
+pub(crate) fn mon_attribute_thread(vm: &mut Vm) {
     // Bootstrap execution (Application/Activity onCreate before any
     // Thread object exists) runs with cur_thread == 0 — that code IS
     // the main thread; pin the identity or its enters/exits never pair
