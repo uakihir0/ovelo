@@ -2227,10 +2227,26 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                     }
                 }
             }
-            Some(Obj::Instance { .. }) => match vm.call_virtual(h, "toString", &[]) {
-                Ok(Some(r)) => sv(vm, r).unwrap_or_else(|| format!("object@{h:x}")),
-                _ => format!("object@{h:x}"),
-            },
+            Some(Obj::Instance { class_idx, .. }) => {
+                // The Object.toString contract is `getClass().getName() + "@"
+                // + Integer.toHexString(identityHashCode)` — when virtual
+                // dispatch cannot produce a string the identity form must
+                // still name the class, or every diagnostic and label that
+                // concatenates an unimplemented object degrades to a useless
+                // `object@N` (the farrelltonsolar tab-title leak, cont.5875).
+                let d = vm
+                    .type_desc_of(*class_idx)
+                    .unwrap_or_else(|_| "java.lang.Object".into());
+                let identity =
+                    format!("{}@{h:x}", d.trim_start_matches('L').trim_end_matches(';'));
+                match vm.call_virtual(h, "toString", &[]) {
+                    Ok(Some(r)) => match sv(vm, r) {
+                        Some(text) => text,
+                        None => identity,
+                    },
+                    _ => identity,
+                }
+            }
             Some(Obj::Throwable { descriptor, detail }) => {
                 let d = dotted(descriptor);
                 let message = throwable_detail_message(detail);
