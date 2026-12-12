@@ -23580,3 +23580,41 @@ Source-level analysis (tasks 15.14.1 tarball) plus today's probes:
   composition of the start destination (which renders WITHOUT a
   transition — if the very first frames show Home scaffold content,
   transitions are the discriminator).
+
+## cont.1716 — UNIFYING LEAF: frame-driven animations stall after ~14 frames (resumption chain breaks)
+
+Transition probe verdict (fresh boot, METHDBG on the seek machinery):
+waitForComposition x28 invoked, animateOneFrame x14, setFraction x16,
+seekToFraction x15, runAnimations x15 — THE ANIMATION MACHINERY STARTS
+AND RUNS — then all counts freeze (stable across a 25s window, process
+alive). snapTo/animateTo x0 (irrelevant — navigation uses the SEEK
+path). The transition animation stalls mid-flight: the entering
+content never reaches fraction 1, so it never becomes visible. Blank
+forever. The stalled chain: animation coroutine awaits withFrameNanos
+-> choreographer frame callback -> host frame loop fires it ->
+coroutine resumes -> one frame of work -> re-register. Somewhere in
+this loop a resumption or re-registration is lost.
+
+WHY THIS UNIFIES EVERYTHING: the loss is intermittent/probabilistic —
+sometimes the chain survives (the editor-enter transition completed
+after the drain-order fix; the welcome screen rendered in one probe;
+K-9 flows work) and sometimes it breaks a few frames in. Every flaky
+compose behavior across apps — first-boot blank, dialog churn,
+post-nav blanks, the anki deck list — is consistent with intermittent
+resumption loss in frame/dispatcher-driven coroutine chains rather
+than a deterministic logic bug in any one app path.
+
+CORRECTION to earlier entries this session: the leaf is NOT collection
+(proven working cont.1714), NOT navigation (proven working cont.1715),
+NOT lifecycle (proven working cont.1711/1713). It is the frame-driven
+resumption chain itself.
+
+NEXT: read the coroutine resumption + frame callback dispatch core —
+the host drain loop / choreographer firing / continuation resume path —
+and find where a resume can be dropped. Candidates: (a) frame callback
+re-registration lost when registered DURING the dispatch of the
+previous one (drain-order fix covered one such window — maybe not
+all); (b) the resumption of a continuation parked inside
+withFrameNanos racing the frame loop's idle-sleep decision — the loop
+goes idle because it doesn't count the pending frame callback as work;
+(c) quantum/interleaving loss in the worker-coroutine scheduler.
