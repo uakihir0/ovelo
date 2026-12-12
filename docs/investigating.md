@@ -29557,3 +29557,7 @@ cont.5644 — wave361 batch 3: diatronome gauge (2026-12-12):
 
 cont.5645 — wave361 batch 4: fsclock (2026-12-12):
 - fsclock: fullscreen clock renders live correct time in huge digits with analog pendulum hands; minor right-edge clipping of trailing digits (layout width, lane).
+
+cont.5646 — activeTAN honest re-assessment (2026-12-12):
+- Current state: welcome flow renders with correct German typography (umlauts), laptop+phone QR vector art, gold CTA button — RECOGNIZABLE and mostly correct content.
+- HONEST fidelity verdict — NOT pixel-perfect: (1) right-edge clipping of the pager illustration (the phone card bleeds off-screen — viewpager page offset/clip defect); (2) large vertical spacing gaps vs the compact real layout; (3) no visible app bar/title branding; (4) page indicators not visible. No fastlane reference available in-apk for quantitative pixcmp. This corrects any earlier overstatement: it is a good-fidelity rendering with measurable layout defects, not a pixel-perfect one.
