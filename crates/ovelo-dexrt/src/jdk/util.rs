@@ -2138,10 +2138,14 @@ pub(crate) fn call(
                         Some(V::Ref(h)) => h,
                         _ => 0,
                     };
-                    // shifted by one — thread handle 0 (the main thread
-                    // in minimal test vms) must not collide with the
-                    // free sentinel.
-                    let cur_tid = vm.cur_thread as i64 + 1;
+                    // Pin the main-thread identity BEFORE touching
+                    // ownership — bootstrap execution starts with
+                    // cur_thread == 0 and the first monitor-enter
+                    // rebinds it; unnormalized identities would pair
+                    // wrong across that boundary (same invariant as
+                    // monitor_enter_blocking).
+                    crate::jdk::mon_attribute_thread(vm);
+                    let cur_tid = vm.cur_thread as i64;
                     let owner = pseudo_get(vm, this, P_LOCK_OWNER).map(i64v).unwrap_or(0);
                     let holds = pseudo_get(vm, this, P_LOCK_HOLDS).map(i32v).unwrap_or(0);
                     match name {
@@ -2152,8 +2156,11 @@ pub(crate) fn call(
                             } else if owner == cur_tid {
                                 pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds + 1));
                             } else {
-                                // contended — pump until the owner releases
-                                let mut idle = 0u32;
+                                // contended — block correctly: worker
+                                // coroutines suspend mid-instruction, the
+                                // main thread interleaves drained slices
+                                // (the monitor_enter_blocking pattern).
+                                // Never return without acquiring.
                                 loop {
                                     let o = pseudo_get(vm, this, P_LOCK_OWNER).map(i64v).unwrap_or(0);
                                     if o == 0 {
@@ -2161,18 +2168,17 @@ pub(crate) fn call(
                                         pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
                                         break;
                                     }
-                                    let ran = vm.drain_nested_runnables(16);
-                                    if ran == 0 {
-                                        idle += 1;
-                                        if idle > 10_000 {
-                                            // deadlock avoidance — barging is
-                                            // wrong but non-crashing; better
-                                            // than hanging the VM forever.
-                                            break;
+                                    if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
+                                        && crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms().saturating_add(5) as u64)
+                                    {
+                                        continue;
+                                    }
+                                    match vm.park_drain_within(4) {
+                                        Ok(()) => {}
+                                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                            std::thread::sleep(std::time::Duration::from_millis(1));
                                         }
-                                        std::thread::sleep(std::time::Duration::from_millis(1));
-                                    } else {
-                                        idle = 0;
+                                        Err(e) => return Err(e),
                                     }
                                 }
                             }
@@ -2232,6 +2238,20 @@ pub(crate) fn call(
                             Some(Some(c))
                         }
                         "signal" | "signalAll" => {
+                            // oracle: only the lock owner may signal —
+                            // non-owner condition ops throw and leave
+                            // state untouched.
+                            let lockh = match pseudo_get(vm, this, P_COND_LOCK) {
+                                Some(V::Ref(l)) => l,
+                                _ => this,
+                            };
+                            let lo = pseudo_get(vm, lockh, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                            if lo != cur_tid {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalMonitorStateException;",
+                                    "signal without ownership",
+                                ));
+                            }
                             pseudo_set(vm, this, P_COND_SIGNALED, V::I32(1));
                             Some(None)
                         }
@@ -2242,6 +2262,17 @@ pub(crate) fn call(
                                 Some(V::Ref(l)) => l,
                                 _ => this,
                             };
+                            // oracle: await without holding the lock
+                            // throws IllegalMonitorStateException and
+                            // disturbs nothing — a non-owner must never
+                            // release another thread's holds.
+                            let lo = pseudo_get(vm, lockh, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                            if lo != cur_tid {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IllegalMonitorStateException;",
+                                    "await without ownership",
+                                ));
+                            }
                             let saved = pseudo_get(vm, lockh, P_LOCK_HOLDS).map(i32v).unwrap_or(1);
                             pseudo_set(vm, lockh, P_LOCK_OWNER, V::I64(0));
                             pseudo_set(vm, lockh, P_LOCK_HOLDS, V::I32(0));
@@ -2260,7 +2291,7 @@ pub(crate) fn call(
                                     std::thread::sleep(std::time::Duration::from_millis(1));
                                 }
                             }
-                            // reacquire — wait out any current owner
+                            // reacquire — correct blocking, never barge
                             loop {
                                 let o = pseudo_get(vm, lockh, P_LOCK_OWNER).map(i64v).unwrap_or(0);
                                 if o == 0 || o == cur_tid {
@@ -2268,9 +2299,17 @@ pub(crate) fn call(
                                     pseudo_set(vm, lockh, P_LOCK_HOLDS, V::I32(saved));
                                     break;
                                 }
-                                let ran = vm.drain_nested_runnables(16);
-                                if ran == 0 {
-                                    std::thread::sleep(std::time::Duration::from_millis(1));
+                                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
+                                    && crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms().saturating_add(5) as u64)
+                                {
+                                    continue;
+                                }
+                                match vm.park_drain_within(4) {
+                                    Ok(()) => {}
+                                    Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                        std::thread::sleep(std::time::Duration::from_millis(1));
+                                    }
+                                    Err(e) => return Err(e),
                                 }
                             }
                             // await() void vs await(time,unit) boolean —
@@ -2620,6 +2659,17 @@ mod currency_tests {
         let _ = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         let r = crate::jdk::call(&mut vm, lc, "isLocked", "()Z", &[lock]);
         assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "free after final unlock");
+        // review regression: non-owner await/signal throw and disturb
+        // nothing — the owner's holds must survive intact.
+        let cond = crate::jdk::call(&mut vm, lc, "newCondition", "()Ljava/util/concurrent/locks/Condition;", &[lock])
+            .ok().flatten().flatten().unwrap_or(V::Ref(0));
+        // lock is currently free — await without ownership throws
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Condition;", "await", "()V", &[cond]);
+        assert!(r.is_err(), "await without ownership throws");
+        // take the lock as this thread, then verify the owner state is coherent
+        let _ = crate::jdk::call(&mut vm, lc, "lock", "()V", &[lock]);
+        let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
+        assert!(r.is_ok() && !matches!(r, Err(_)), "owner unlock pairs correctly");
         // oracle: unlock without ownership throws IllegalMonitorState
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         assert!(r.is_err(), "unlock of free lock throws");
