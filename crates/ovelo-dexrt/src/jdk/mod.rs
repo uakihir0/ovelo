@@ -1949,7 +1949,62 @@ pub(crate) fn run_on_main(
     main_thread(vm);
     vm.cur_thread = vm.main_thread_h;
     vm.cur_runnable = r;
-    let v = if is_message(vm, r) {
+    // cont.1804: opt-in coroutine backing for main-queue activations.
+    // Without it a single long main-posted execution (a heavy
+    // continuation resuming on Dispatchers.Main — KeePassDX's Nbvcxz
+    // dictionary build) owns the cooperative scheduler for its entire
+    // duration: the quantum timeslice keys on worker_yielders
+    // registration, which only run_on_worker performs. With the gate on,
+    // main runnables get the identical coroutine treatment — quantum
+    // suspensions requeue through the generic park path in the drain —
+    // and the frame loop interleaves. Off by default while the
+    // semantics are validated; lifecycle chains that must complete
+    // atomically are unaffected because their individual steps are
+    // short.
+    static MAINCORO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let maincoro = *MAINCORO.get_or_init(|| std::env::var_os("OVELO_MAINCORO").is_some());
+    let v = if maincoro && vm.stable_worker_vm {
+        if !vm.worker_coroutines.contains_key(&r) {
+            let stack = crate::GcScanStack::new(64 * 1024 * 1024);
+            vm.worker_stack_ranges.insert(r, stack.range());
+            let co = crate::WorkerCoroutine::with_stack(stack, |yielder, (ptr, r)| {
+                let vm = unsafe { &mut *ptr };
+                vm.worker_yielders
+                    .insert(r, yielder as *const crate::WorkerYielder as usize);
+                let out = if is_message(vm, r) {
+                    dispatch_message(vm, r)
+                } else {
+                    dispatch_task(vm, r)
+                };
+                vm.worker_yielders.remove(&r);
+                out
+            });
+            vm.worker_coroutines.insert(r, co);
+        }
+        let mut co = vm.worker_coroutines.remove(&r).expect("main coroutine");
+        let resumed = co.resume((vm as *mut Vm, r));
+        *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
+        match resumed {
+            corosensei::CoroutineResult::Yield(()) => {
+                let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
+                vm.coroutine_sleepers.insert(r, due);
+                vm.worker_coroutines.insert(r, co);
+                Err(crate::err("ovelo.park@main"))
+            }
+            corosensei::CoroutineResult::Return(out) => {
+                vm.worker_stack_ranges.remove(&r);
+                vm.worker_stack_sp.remove(&r);
+                vm.worker_resume_gen.remove(&r);
+                vm.worker_scan_cache.remove(&r);
+                if let Some(waiting) = vm.worker_waiters.remove(&r) {
+                    for on_main in waiting {
+                        vm.pending_runnables.push_back((r, on_main));
+                    }
+                }
+                out
+            }
+        }
+    } else if is_message(vm, r) {
         dispatch_message(vm, r)
     } else {
         dispatch_task(vm, r)
