@@ -24834,6 +24834,20 @@ dex code runs — MainActivity calls changeFragment(WebsiteChooser-
 Fragment) — but no frame ever dispatches. Not slow-boot (40s clean).
 Shape: fragment transaction chain (lane-adjacent — fragment-lifecycle
 internals). No stub hits in probe log; the failure is silent.
+
+## cont.1688 — anki: dex onMeasure NEVER EXECUTES — dispatch gap confirmed as the defect
+
+- METHDBG=measureText probe: ZERO hits during the whole anki run, and
+  zero onMeasure hits — while measdbg shows the framework measure pass
+  DOES run on h17751 (FixedTextView) producing the wrong 52. Conclusion:
+  the framework measure lane never dispatches into the dex onMeasure
+  override — it falls back to the host default measure, which lacks
+  FixedTextView's multi-line height arithmetic → 52px → clip. NEXT: find
+  the measure dispatch in ovelo-framework guest.rs (drive.layout path)
+  and check how dex-overridden onMeasure is invoked for guest views —
+  the capture/replay lane vs live dispatch gap. Cross-app: every dex
+  custom view overriding onMeasure/onLayout mis-measures (broad class).
+
 ## cont.1706 — ROOT CAUSE: zxcvbn resource-read loop never sees EOF — apk zip stream EOF semantics suspect
 
 Full descent chain closed (12 levels from scrollStep):
@@ -24915,3 +24929,40 @@ or the virtual fallback is taken — or simpler: check whether the
 InputStreamReader object for #50246 is Host-Chars or still Instance
 at loop time (one-shot diagnostic print). If Instance — candidate 1
 confirmed and the fix is the materialization coverage.
+
+## cont.1689 — anki: dex onMeasure DOES dispatch — guest Paint-metrics execution isolated as the suspect
+
+- skipcheck probe (MEASDBG_ALL): FixedTextView has_dex=true, no
+  cache/memo hits, measuring=false → the dex onMeasure dispatch lane
+  FIRES (cl_simple/text_simple are env-gated off — red herrings
+  excluded; the earlier METHDBG onMeasure absence was a trace-lane
+  false negative, since virtual dispatch into dex doesn't print).
+  No NO-SETDIM and no measure-err lines → the dex measure completes
+  and calls setMeasuredDimension. So the 52px height is produced BY
+  the guest execution itself: anki's FixedTextView.onMeasure computes
+  with android Paint/FontMetrics/StaticLayout guest objects — ovelo's
+  Paint metrics execution (measureText/getFontMetrics/StaticLayout
+  line math) returns values yielding 3x~17px instead of 4 lines.
+  NEXT: METHDBG probe filtering "Paint;" and "StaticLayout" during the
+  anki measure pass + read anki's upstream FixedTextView source
+  (github ankidroid) to pin which exact measurement calls drive the
+  height; then replicate in a dex-level unit test.
+
+## cont.1690 — anki: upstream FixedTextView is a pure crash-shield — AOSP TextView.onMeasure dex execution is the lane
+
+- Upstream source (ankidroid v2.20.1, version-exact): FixedTextView.
+  onMeasure is JUST super.onMeasure in try/catch (shields the AOSP
+  TextLine.measure AIOOBE); the real measurement is the full AOSP
+  TextView.onMeasure executed in dex bytecode. r.is_ok + no NO-SETDIM
+  means the call completes — either normally with wrong numbers from
+  the guest Layout/StaticLayout/Paint line-breaking execution, or via
+  the CATCH path (any exception inside dex TextView.onMeasure →
+  setMeasuredDimension(0,0) → host floors/yields small heights — 52 is
+  suspiciously close to a floored/fallback value, NOT a genuine
+  multi-line measurement!). NEXT decisive probe: TRACE_THROW filtered
+  to the measure pass — if an exception inside TextView.onMeasure
+  appears, the catch-path theory is confirmed and the fix belongs in
+  whatever text/span/layout call throws (broad cross-app lane: AOSP
+  dex text measurement). Readback check: does measured 52 correspond
+  to text_height_floor or host fallback constants in view.rs?
+

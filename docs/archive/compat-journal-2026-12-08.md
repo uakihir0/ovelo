@@ -22695,3 +22695,76 @@ benign control-flow noise (the park unwinding mechanism), not failures.
 
 Evidence: /tmp/tasks-drain2.log (2002 lines), /tmp/tasks-step.log,
 /tmp/tasks-sample-full.txt. binary 14:49 incl. lane #875.
+
+## cont.944 — re-arm theory REFUTED by control: the enter transition is timing-dependent, re-arm irrelevant
+
+Critical control experiment: the ORIGINAL binary (no rearm at all) with a
+tap at t=20s fully opens the create editor — byte-identical to the
+"rearm-cured" capture (md5 71871387…). The earlier OVELO_REARM=1 success was
+a timing artifact, not a cure: whether the enter transition completes depends
+on WHEN the tap lands, not on re-arming. Tap at 20s (boot-settle frame
+traffic still active) → transition completes. Tap at 40s (app idle) → frozen
+mid-transition, byte-identical across runs and now across binaries
+(md5 567fb7b6…). The unguarded re-arm edit was reverted as useless.
+
+Refined mechanism constraint from cont.943 evidence: post-tap doFrames DO
+fire (~7, with real animation-frame step counts) even in the frozen case —
+the new animation's frame chain starts fine but dies a few frames in, and
+only when the animation was started from the idle state. The leaf is thus:
+mid-animation chain death specific to animations started after the boot
+frame traffic has fully settled. Hypotheses to discriminate next: (a) the
+re-post from within a frame callback lands behind the worker-park wake
+logic when the main queue is otherwise empty (the drain pass that would
+fire it never runs because nothing else wakes the loop — but passes DO
+continue per the pass# counter); (b) removeFrameCallback cancelling the
+pending post during scope/lifecycle confusion.
+
+## cont.945 — chain-death kill sequence identified in compose's AndroidUiDispatcher interlock
+
+Reading the real androidx `AndroidUiDispatcher` source against the drain
+trace pinpoints the kill. The dispatcher's `dispatchCallback` object is both
+a `Runnable` and a `FrameCallback`; the invariant relies on precise ordering:
+`doFrame` first calls `handler.removeCallbacks(this)` so the handler copy
+never runs after the frame fires; when the handler copy DOES run (`run()`),
+it trampolines the pending continuations — which re-register frame waiters —
+before checking `toRunOnFrame.isEmpty()` and calling
+`choreographer.removeFrameCallback(this)` only when truly nothing is pending.
+
+The death sequence in the trace (lines 1830-1845 of tasks-drain2.log):
+`doFrame` fires → continuations resume → re-post lands as BOTH an enqueued
+main runnable and a framecb push → **the runnable copy then executes while
+the animation continuation has not yet re-registered** → `run()` sees
+`toRunOnFrame` empty → `removeFrameCallback` silently deletes the pending
+framecb → `fcb=0` forever. ovelo's drain structure fires due frame callbacks
+BEFORE the runnable queue within the same pass, so the copy drained later in
+the same pass hits the kill window that real Android closes by execution
+ordering. Decisive probe prepared: /tmp/tasks-killchain-probe.sh traces
+removeCallbacks/removeFrameCallback/withFrameNanos invocations post-tap.
+
+## cont.946 — sudoku re-pinned for lane rendering improvement; jitter-first fuzzy ordering in canonical-sweep
+
+The gate-suite sweep failure was a stale pin, not a regression: the lane's
+layout work moved sudoku's buttons to proper margins and fixed the toolbar
+icon decode (boot-to-boot diff now 0px). Re-pinned. Also restructured the
+sweep so a jitter-only first mismatch passes fuzzy WITHOUT consuming the
+retry — the retry then genuinely discriminates contention/regression.
+
+## cont.947 — killchain probe: freeze case dies after 2 doFrames vs 7 in the working case
+
+/tmp/tasks-killchain-probe.sh comparing tap@20s (working) vs tap@40s
+(frozen): the working case sustains 7 post-tap doFrames with continuous
+withFrameNanos re-registration (126 meth-lines); the frozen case dies after
+2 doFrames (36 meth-lines). `Handler.removeCallbacks` IS invoked in both —
+routing is not the leaf. One anomaly: in the working boot the removeCallbacks
+receiver object was classed `Landroid/os/Looper;` (h228H) though invoked as
+Handler — possible object-class confusion in the host Handler/Looper
+construction worth a dedicated look; in the frozen boot the receiver was
+correctly Handler-classed. The drain-order reorder experiment (firing frame
+callbacks after the runnable loop, matching Android looper-then-vsync
+ordering) was attempted and reverted: the mechanical move broke the function
+structure and the evidence chain is not yet strong enough to justify the
+surgical risk. Open question for the next probe: why the re-registration
+stops after exactly 2 frames in the idle-started case — the answer is inside
+the trampoline continuation ordering, needs targeted tracing of
+performFrameDispatch/performTrampolineDispatch (they are dex-side, obfuscated
+— trace by the withFrameNanos inner classes instead).
