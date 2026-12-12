@@ -32976,3 +32976,28 @@ org.fsociety.vernet, com.tombursch.kitchenowl, org.mozilla.fennec_fdroid: all bl
   presence in probe24. That names the missing runnable, and its
   dispatch path is the regression site. Everything prior is
   exonerated; the merge window remains #947-#951 + interactions.
+
+## cont.1871 — probe18 click was first-scan hit: divergence is inside the first burst (2026-12-13)
+
+- probe18 correction: the FIRST clickview scan at ~150s already hit
+  (line 3167-3173, zero retries) — the nested1 row existed and was
+  laid out from the start; boot UI construction completes inside
+  the dense first-300-line burst in the working case. probe24 has
+  the same-shaped burst (same continuations dispatch: FileDatabase
+  History, DatabaseFilesViewModel, emoji2, profileinstaller — all
+  `ran`) yet the row never exists. NOTE the end-of-probe frames=None
+  evidence may be a TEARDOWN artifact (key-back destroys activities
+  before the dump) — do not trust it; the reliable fact is only:
+  scans never match in probe24.
+- Narrowed question: did the DatabaseFilesViewModel/FileDatabase
+  History continuations COMPLETE in probe24 (ran = dispatched only,
+  completions unlogged)? If they suspended mid-execution and never
+  resumed, the adapter never receives the cursor data — consistent
+  with everything observed. NEXT EXACT STEP: add completion logging
+  to the drain `ran` path (one-line eprintln under DRAINDBG: ran
+  ... done/ok/err) and rerun — that distinguishes suspend-never-
+  resume from complete-but-empty. If suspended: the resume lane for
+  main-dispatched continuations is the regression site — audit the
+  cont.1840 drain branch interaction with the merge-window changes
+  to run_on_main/jdk/mod.rs (the OnceLock removal etc). probe
+  scripts in /tmp/kpprobe2*.sh; input /tmp/kpedit3.txt; logs gzipped.
