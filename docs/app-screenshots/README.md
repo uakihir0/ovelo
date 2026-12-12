@@ -926,3 +926,6 @@ bisected instead of rediscovered.
 | `de.reimardoeffinger.quickdic` | 2026-12-12 | `d500fb9ad` | dense 2448 colors (assets/de.reimardoeffinger.quickdic-wave335-d500fb9ad.png) |
 | `ua.com.radiokot.lnaddr2invoice` | 2026-12-12 | `d500fb9ad` | dense 2211 colors (assets/ua.com.radiokot.lnaddr2invoice-wave335-d500fb9ad.png) |
 | `de.z11.roboyard` | 2026-12-12 | `d500fb9ad` | REGRESSION SUSPECT: best 1064 -> 228 (assets/de.z11.roboyard-wave335-d500fb9ad-regressed.png) |
+| `com.vulnerabbity.geoperion` | 2026-12-12 | `ddde4a9e8` | dense 1646 colors (assets/com.vulnerabbity.geoperion-wave336-ddde4a9e8.png) |
+| `com.oF2pks.jquarks` | 2026-12-12 | `ddde4a9e8` | dense 1538 colors (assets/com.oF2pks.jquarks-wave336-ddde4a9e8.png) |
+| `de.wuapps.moredays` | 2026-12-12 | `ddde4a9e8` | dense 1341 colors (assets/de.wuapps.moredays-wave336-ddde4a9e8.png) |
