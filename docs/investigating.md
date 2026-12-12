@@ -29137,3 +29137,7 @@ stack capture), INFLDBG extended with caller stack.
 cont.5611 — wave356 batch (2026-12-12):
 - fossify Clock: live-ticking clock (15:00:42 -> 15:01:09 across probes, correct JST) + date correct; bottom tabs render but Stopwatch label text overlaps/clipped; Timer tab tap did not switch (tab input depth, lane-adjacent). Appbar missing title (empty green bar).
 - Duck.ai (DuckDuckGo): near-perfect visual fidelity — logo, input field, model selector (6 Luna), disabled Ask state, inline underlined privacy links, suggestion chips all correct. Input does NOT reach the field (tap+type produced nothing) — WebView content input forwarding (lane).
+
+cont.5612 — hsware.neo BPM measurement verified (2026-12-12):
+- hsware.neo (BPM tap counter): coordinate taps on the big BEAT area registered — Beat Count 2, Elapsed 6s, Interval 3598ms, BPM 17. Math verified correct: 60000/3598 = 16.7 ~= 17 BPM. Tap->count->calculate->stats chain proven. Coordinate taps partially landed (2/5 — known coordinate unreliability, tapview not applicable to label-less canvas areas).
+- magpie: blank white at capture (census 217c), no uncaught — first-run/compose-depth suspected, not triaged further.
