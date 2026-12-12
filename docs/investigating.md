@@ -30582,6 +30582,9 @@ cont.5763 — tempusromanum Roman-date computation validated (2026-12-12): defau
 - skytube: main UI with Trending/Feed/Bookmarks/Downloads tabs renders behind privacy dialog, but dialog OK blocked (real-dialog lane) + tapview mis-targeted a toolbar item — targeting ambiguity evidence.
 
 cont.5764 — wave368 batch (2026-12-12): mebis login dialog renders with measure collapse — credential-dependent, marginal. krassesSpiel capture failed (window collision).
+
+cont.5765 — barcodegen full generation chain validated (2026-12-12): typed "678" appended to default "12345" → CODE_128 barcode rendered live with correct bar patterns — input→generation→canvas chain complete. Note: initial state renders no barcode (generation triggers on text-change only) — matches Android behavior. Screenshot docs/app-screenshots/de.cryptobitch.muelli.barcodegen-live-barcode-generation-941400c33.png.
+- PROBE INFRASTRUCTURE NOTE: system load avg 44 (CoreSimulator runtimes) is starving probes — windows need 15-20s to appear vs 5s before. Census unaffected (longer timeouts).
 ## cont.5712 dialog opened — husk lanes captured live in dialog construction
 
 Filter-dialog opening mechanics SOLVED: the filter icon is the SECOND
@@ -30746,3 +30749,11 @@ NEXT TURN — two probe candidates in priority order:
   break is specific to MenuBuilder's construction path.
 - All probe scripts+logs in /tmp (kpmenu2-5). Suite green 761+37;
   pushed through cont.1824.
+
+cont.5766 — krassesSpiel game-entry validated (2026-12-12): split-screen MOTION/TOUCH mode select renders correctly; coordinate tap on TOUCH half enters the game canvas (black game element on white field). Custom-game input chain working. Screenshot docs/app-screenshots/com.autismprime.krassesSpiel-touch-game-entered-ec3c98bd6.png.
+
+cont.5767 — wave368 batch 2 (2026-12-12): g2l overlay-permission dependent (clipped dialog, marginal). Probes now need 15-20s boot waits under system load.
+
+cont.5768 — tri.peaks game entry validated (2026-12-12): tapview NEW GAME enters the card table — green felt, Ace-of-clubs card art decoded correctly, live ad banner loaded over network (ad framework working). Honest caveat: tableau cards obscured/measure-collapsed behind ad; score text overlaps at bottom. Screenshot docs/app-screenshots/eu.veldsoft.tri.peaks-new-game-entered-e1e36bdd9.png.
+
+cont.5769 — ConnectFour Studio FULL GAME LOOP validated (2026-12-12): dialog dismissed via tapview OK, column tap dropped RED player piece, AI computed and responded with yellow piece — status bar "Computer played 2 in 0.05 s", live engine panel (InfoMove:3, Level:14 Perfect, Depth:Book 2d, Value:Yellow (38), Source:Book 2d). Player-input→game-state→AI-computation→rendering chain COMPLETE — top-tier validation. Screenshot docs/app-screenshots/io.github.patrickric.connectfourstudio-full-game-loop-ai-8dc4dfcb7.png.

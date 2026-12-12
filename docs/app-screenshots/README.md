@@ -1031,3 +1031,4 @@ bisected instead of rediscovered.
 | `com.github.niccokunzmann.hanumanchalisa` | 2026-12-12 | `9efe6eb84` | dense 179063 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave367-9efe6eb84.png) |
 | `com.kingalexgilbert.kingpost` | 2026-12-12 | `9efe6eb84` | dense 5083 colors (assets/com.kingalexgilbert.kingpost-wave367-9efe6eb84.png) |
 | `eu.siacs.conversations` | 2026-12-12 | `9efe6eb84` | dense 1894 colors (assets/eu.siacs.conversations-wave367-9efe6eb84.png) |
+| `com.tomer.poke.notifier` | 2026-12-12 | `941400c33` | dense 691 colors (assets/com.tomer.poke.notifier-wave368-941400c33.png) |
