@@ -28968,3 +28968,6 @@ cont.5602 — canidrive setup completes; coordinate methodology fixed (2026-12-1
 cont.5603 — wave354 tail (2026-12-12):
 - muzei miyazaki: minimal wallpaper-source settings UI, mostly empty (artwork plugin).
 - memory game: menu card tap at corrected logical coords still unfired — genuine input blockage (custom/compose class), not conversion error.
+
+cont.5604 — searchview input blockage confirmed non-conversion (2026-12-12):
+- Poet Assistant: tapping the magnifier at corrected logical coords + typing still never focuses the SearchView, while plain EditText apps (transit, weatherusa) accept input fine — SearchView expansion/focus semantics is a distinct blockage class, candidate for widget-level (possibly non-lane) investigation.
