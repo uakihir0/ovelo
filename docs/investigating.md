@@ -32359,3 +32359,9 @@ ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, c
 - de.audioattack.openlink: full GPL license text + library licenses render correctly (version 1.5.11); black-box titlebar theme defect noted. Share-target helper — deeper function structural.
 - org.secuso.privacyfriendlybackup: clean menu with correct blue icons; core function needs other installed apps — structural in single-app model.
 - com.rascarlo.aurdroid: near-blank with only a gear icon — negative.
+
+## cont.5843 — wave379 tail: meditation timer chain verified
+
+- sh.ftp.rocketninelabs.meditationassistant.opensource: VERIFIED CHAIN — tapview MEDITATE → session starts: button becomes SKIP, pre-session countdown digit appears. Timer state machine alive.
+- at.manuelbichler.octalsuntime: minimal but plausible — octal time digits + Greenwich default location, correct icons.
+- com.stoutner.privacycell: black label-less cards — telephony-dependent content with measure/theme defects; honest negative-ish partial.
