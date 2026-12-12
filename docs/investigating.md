@@ -28481,3 +28481,8 @@ cont.5570 — monocles mail wizard navigation validated (2026-12-12, non-lane ve
 
 cont.5571 — flagship regression sweep: sudoku intact and improved (2026-12-12, non-lane verification):
 - Lantern Sudoku on refreshed probe: tapview Play → DAILY puzzle ("Daily · Tue 12") with live timer, complete given grid, digit pad remaining-counts, full tool row. Regression-free across the merge batch; daily-puzzle chain (date-seeded generation) is new visible evidence. aisleron: NPE in onCreate (null receiver getClass — fragment-family lane pattern), content void.
+
+cont.5572 — snow icon pack: changelog dismiss + navigation evidence (2026-12-12):
+- Version changelog CLOSE tapview DISMISSED the card (custom embedded overlay — input DOES reach it, consistent with the refined finding that only REAL dialog windows block input).
+- Main UI high fidelity: vector icon grid (globe/network/phone/bird/origami/cactus/camera/castle/bowl/calendar/TV/hexagon) over bokeh banner, share icon, Apply Snow/Custom icons/Icon Request rows. Zero uncaught, 18290 colors.
+- tapview "Icon Request": navigation FIRED (appbar gained back arrow, banner collapsed) but target content empty — depth gap in the destination screen (inconclusive attribution; no uncaught).
