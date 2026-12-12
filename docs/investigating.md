@@ -31947,3 +31947,30 @@ wavegen.py and wave373.sh now probe with OVELO_MAINCORO=0 until the maincoro/mem
 - solar.orrery.android: VERIFIED CHAIN — real-time solar system tour renders today's date (12 December 2026), moon phase (Waxing Crescent 17%), orbital speed (379 km/s), textured planets on orbit lines; tapview "Skip tour" dismisses the tour and the interactive main view appears: Earth textured with Asia/Australia (correct geography for the epoch), the Moon beside it, orbit paths, full control bar (Explore/zoom/Sky/Tour/Hide). Input → state transition → re-render all confirmed in a custom-canvas astronomy app.
 - io.github.lunchwine.spacetraderclassic: title screen STUNNING — 48791 colors, full starfield with nebula glows, textured planets, spaceship sprite, retro pixel-font title. BUT input blocked: both tapview START and coordinate tap failed to advance — the canvas-drawn text is not a view and hit-testing into the custom game surface is dead (custom-canvas hit depth, lane). Gorgeous rendering, zero interaction: the canonical current gap.
 - MAINCORO SIGBUS still unfixed at 127faee02: libresudoku maincoro-on still dies before window (no window at 16s, last log "dispatch done — opening window"); MAINCORO=0 control renders the onboarding perfectly. Opt-out path itself shows no regression.
+## cont.5801 — census sweep + opencamera statfs anomaly isolated
+
+Census: me.zhanghai.android.files renders essentially perfectly
+(toolbar/breadcrumbs/file rows/icons/FAB — dark theme correct).
+opencamera: limited by design (no camera) but the free-space readout
+displays "255216.6GB" where truth is ~63.8GiB (df -m: 63804MB avail).
+RATIO: 255216.6/63.8 ~= 4000 ~= the 4096 block size — prime suspect in
+host_volume_stats (io.rs ~23170): the macOS statfs buffer layout parse
+reads bsize as u32 at offset 0, blocks/bfree/bavail as u64 at offsets
+8/16/24 — a field misalignment or a bsize double-application inflates
+the byte products by exactly the block size. NEXT: small C-side or
+python ctypes cross-check of the real statfs struct offsets on this
+host vs the hardcoded layout; fix the offsets. Also visible: video
+button correct; green rectangle bottom-right is a garbled capture
+button/thumbnail (separate lane, unscoped); time display "04.28.06"
+uses dots — possibly app-side format, unverified.
+
+## cont.5802 FIXED: StatFs block-count getters answered bytes — opencamera free-space inflated 4096x
+
+opencamera displayed "255216.6GB" free for a 62GiB volume. Root cause:
+`getAvailableBlocksLong`/`getBlockCountLong` were lumped into the byte
+getters answering raw bytes; AOSP contract is BLOCK COUNT. Apps
+computing `blocks * blockSize` recomputed with an extra 4096 factor.
+macOS statfs buffer layout (bsize@0 u32, blocks/bfree/bavail u64 at
+8/16/24) cross-checked correct via python ctypes — the read was never
+the problem. Fix: block-count getters divide by 4096 like their int
+siblings. Verified: readout now "62.1GB" matching df truth.
