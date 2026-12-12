@@ -28580,3 +28580,10 @@ cont.5572 — snow icon pack: changelog dismiss + navigation evidence (2026-12-1
   had NO capture! THE SIMPLEST MISSING EVIDENCE: a screenshot 60s
   after the click in a run where EntryActivity started. Add capture to
   kpprobe9 and rerun — visual first, then keys.) Suite 708+37 green.
+
+cont.5573 — scorehub: rich boxart list + player-add workflow (2026-12-12):
+- Game list renders FULL fidelity: boxart thumbnails (7 Wonders/Akropolis/Belote/Cactus/Cribbage/Escoba — photographic covers decoding), title+subtitle rows with chevrons, search bar, sort control "Sorted: A → Z". Zero uncaught, 17987 colors. Rows with image+text+chevron correct — second counterexample (after opensetlist) to the row-overlap pattern.
+- tapview Akropolis → navigation to game setup screen (back arrow, Selected Players, ADD PLAYER/START GAME).
+- tapview ADD PLAYER → embedded form with Player Name field + color picker (color wheel renders mostly black — picker rendering fidelity gap) + CANCEL/ADD.
+- type "Alice" + tapview ADD → player materializes in list with color dot. Text entry → validation → list update chain complete.
+- HONEST GAP: player checkbox does not toggle (row tapview, coordinate tap 99/173 both fail) and START GAME does not advance with zero selected players — either selection-required validation no-op (correct behavior) or checkbox-toggle depth gap; inconclusive.
