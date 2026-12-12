@@ -26903,3 +26903,11 @@ the app catches it — behavior parity, like the BouncyCastle provider.
 The class-loader-hole hypothesis is closed. Lesson banked: a dex
 string hit is NOT evidence a type exists — check the type table, not
 the bytes.
+
+## cont.1505 — Toast/ActivityOptions bean contracts
+
+Toast: makeText now mints the standard-layout default TextView (AOSP
+inflates one — getView must answer it), setView overrides on the same
+key, X/Y offsets are recorded ints. ActivityOptions: makeCustomAnimation
+records type+anim ids, toBundle mirrors them into a real Bundle under
+the platform keys.

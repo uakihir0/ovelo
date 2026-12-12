@@ -294,3 +294,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.secuso.privacyfriendlyboardgameclock wave314: diff=0.490 ref_cov=0.354 cap_cov=0.437
 - com.kingalexgilbert.kingpost wave315: diff=0.285 ref_cov=0.455 cap_cov=0.210
 - org.asafonov.blockbuster wave315: diff=0.224 ref_cov=0.218 cap_cov=0.450
+- com.anysoftkeyboard.languagepack.catalan wave318: diff=0.319 ref_cov=0.747 cap_cov=0.713

@@ -861,3 +861,6 @@ bisected instead of rediscovered.
 | `com.stoptheballs` | 2026-12-11 | `5c3efa736` | dense 10829 colors (assets/com.stoptheballs-wave317-5c3efa736.png) |
 | `net.vantulder.tessel` | 2026-12-11 | `5c3efa736` | dense 1833 colors (assets/net.vantulder.tessel-wave317-5c3efa736.png) |
 | `tmendes.com.analyticalbalancedroid` | 2026-12-11 | `5c3efa736` | dense 973 colors (assets/tmendes.com.analyticalbalancedroid-wave317-5c3efa736.png) |
+| `com.anysoftkeyboard.languagepack.catalan` | 2026-12-11 | `3244ed56b` | dense 5759 colors (assets/com.anysoftkeyboard.languagepack.catalan-wave318-3244ed56b.png) |
+| `com.tengu.sharetoclipboard` | 2026-12-11 | `3244ed56b` | dense 1765 colors (assets/com.tengu.sharetoclipboard-wave318-3244ed56b.png) |
+| `com.quaap.computationaldemonology` | 2026-12-11 | `3244ed56b` | dense 1052 colors (assets/com.quaap.computationaldemonology-wave318-3244ed56b.png) |

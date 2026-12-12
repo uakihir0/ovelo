@@ -28856,6 +28856,15 @@ pub(crate) fn toast_make(vm: &mut Vm, args: &[V]) -> V {
         P_DURATION,
         args.get(2).copied().unwrap_or(V::I32(0)),
     );
+    // AOSP makeText inflates the standard toast layout — a real TextView
+    // that getView must answer. Mint that default view and record it
+    // (custom setView overrides it on the same pseudo key).
+    let tv = host(vm, "Landroid/widget/TextView;", HostState::Empty);
+    if let V::Ref(tvh) = tv {
+        pseudo_set(vm, tvh, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, tvh, P_TEXT, args.get(1).copied().unwrap_or(V::Ref(0)));
+        pseudo_set(vm, toast, u32::MAX - 5359, tv);
+    }
     V::Ref(toast)
 }
 

@@ -3579,7 +3579,36 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/widget/Toast;" {
         match name {
-            "getView" => Some(Some(V::Ref(0))),
+            // AOSP bean contracts: setView/getView round-trip the custom
+            // view; when never set, getView answers the default view
+            // makeText built (recorded by toast_make) — null only for a
+            // bare Toast constructed without either.
+            "setView" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    pseudo_set(vm, h, u32::MAX - 5359, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(None)
+            }
+            "getView" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, u32::MAX - 5359).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            // Gravity offsets — plain recorded ints.
+            "setXOffset" | "setYOffset" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let key = if name == "setXOffset" { u32::MAX - 5360 } else { u32::MAX - 5361 };
+                    pseudo_set(vm, h, key, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+                Some(None)
+            }
+            "getXOffset" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, u32::MAX - 5360).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
+            "getYOffset" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, u32::MAX - 5361).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
             "makeText" => Some(Some(view::toast_make(vm, args))),
             "show" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
@@ -3599,6 +3628,47 @@ pub(crate) fn call(
                 Some(None)
             }
             "setDuration" | "setGravity" | "setMargin" | "cancel" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/app/ActivityOptions;" {
+        // Transition-animation options are pure beans: the make*
+        // factories record the animation resource ids / type and
+        // toBundle packages them. Guests read the bundle back through
+        // their own constants — recording type+ids on the object and
+        // mirroring them into a real Bundle keeps the contract honest
+        // even though the runtime does not play the transition itself.
+        match name {
+            "makeCustomAnimation" => {
+                let h = host(vm, class, HostState::Empty);
+                if let V::Ref(hh) = h {
+                    pseudo_set(vm, hh, u32::MAX - 5362, V::I32(1)); // type custom
+                    pseudo_set(vm, hh, u32::MAX - 5363, args.get(2).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, hh, u32::MAX - 5364, args.get(3).copied().unwrap_or(V::I32(0)));
+                }
+                Some(Some(h))
+            }
+            "makeSceneTransitionAnimation" | "makeScaleUpAnimation"
+            | "makeClipRevealAnimation" | "makeThumbnailScaleUpAnimation"
+            | "makeBasic" => Some(Some(host(vm, class, HostState::Empty))),
+            "toBundle" => {
+                let b = host(vm, "Landroid/os/Bundle;", HostState::Empty);
+                if let (V::Ref(bh), Some(V::Ref(this))) = (b, args.first()) {
+                    if let Some(t) = pseudo_get(vm, *this, u32::MAX - 5362) {
+                        let k = jstr(vm, "android:activity.animType");
+                        map_put(vm, bh, k, t);
+                        if let Some(enter) = pseudo_get(vm, *this, u32::MAX - 5363) {
+                            let k = jstr(vm, "android:activity.enterAnim");
+                            map_put(vm, bh, k, enter);
+                        }
+                        if let Some(exit) = pseudo_get(vm, *this, u32::MAX - 5364) {
+                            let k = jstr(vm, "android:activity.exitAnim");
+                            map_put(vm, bh, k, exit);
+                        }
+                    }
+                }
+                Some(Some(b))
+            }
+            "update" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/os/SystemProperties;" {
