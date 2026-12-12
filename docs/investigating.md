@@ -31234,3 +31234,5 @@ cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiM
 - Settings screen high fidelity: Display/Updates sections, correct icons, two-line preference typography, live-computed "Earliest next update: in 3 hours / in 22 hours", correct toggle off-state.
 - Main chrome renders: appbar icons, bottom nav Discover/Search/My apps correct icons, "Fetching app repositories…" + spinner. RepoUpdateWorker enqueued.
 - HONEST caveat: second boot renders blank (warm-start compose path fails); repo fetch completion unverified; app list not yet reached. The "app list missing" state the user remembered is partially cured — chrome + settings + dialog all work now; remaining gap is the warm-start/repo-content path.
+
+cont.5798 — dialog-input nuance mapped (2026-12-12): F-Droid's compose AlertDialog accepts clicks (breakthrough) but SkyTube's view-system dialog still blocked — tapview searches only the MAIN window tree, matches a background TabView instead of the dialog's OK. View-dialog input routing remains lane-blocked; compose-dialog input is partially solved.
