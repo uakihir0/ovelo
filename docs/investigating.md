@@ -661,6 +661,18 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1523 — wave330 archaeology: extirpater OOM is semantic, not a bug
+
+us.spotco.extirpater's Drive.<init> throws OutOfMemoryError on
+new-array: the secure-erasure app allocates a 20M-entry byte[] fill
+buffer. The host cap (len*16 > 256MB, cont.1395) is keyed to real
+representation cost (16B/entry in Obj::Array) — the array would cost
+320MB of actual host RAM. On-device semantics aside, this app's entire
+purpose is deliberately filling the filesystem with zeroed temp files
+— hostile-to-runtime semantics, not a conversion target. The OOM
+correctly protects the host. Parked permanently; a compact byte-array
+representation would be the only honest fix and is not worth the churn
+for this app family.
 ## cont.1522 — XML compound-drawable seeding at inflation (ulogger family, partial)
 
 TextViews declared with android:drawableStart/Top/End/Bottom in layout
