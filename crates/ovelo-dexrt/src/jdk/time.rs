@@ -2270,6 +2270,15 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getNano" => Some(Some(V::I32(((ms % 1000) * 1_000_000) as i32))),
         "toSecondOfDay" => Some(Some(V::I32((ms / 1000) as i32))),
         "toNanoOfDay" => Some(Some(V::I64(ms * 1_000_000))),
+        "isBefore" | "isAfter" | "compareTo" => {
+            let other = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let cmp = ms.cmp(&other) as i32;
+            Some(Some(match name {
+                "isBefore" => V::I32((cmp == -1) as i32),
+                "isAfter" => V::I32((cmp == 1) as i32),
+                _ => V::I32(cmp),
+            }))
+        }
         "format" => Some(Some(jstr(
             vm,
             &format_temporal(vm, args.get(1).copied().unwrap_or(V::Ref(0)), args[0]),
