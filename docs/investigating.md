@@ -24308,3 +24308,48 @@ consumed arithmetic is pure int math, and the FIRST method invoke in
 the tail is the broken one — death exactly there, no dex-visible
 traces, no app-wide hang (the frame-callback catcher swallows it),
 zero offsetChildren forever.
+
+## cont.1694 — ViewPager2: wrong-class invoke RESOLVED STRUCTURALLY — RoomOpenDelegate is an interface, R8 merged OrientationHelper into it
+
+clsprobe structural dump settles the wrong-class mystery:
+```
+Landroidx/room/RoomOpenDelegate; super=Object flags=0x401
+  = ACC_INTERFACE|ACC_ABSTRACT — it is an INTERFACE, not a class
+  virtual=21 methods including:
+    createOrientationHelper idx=12369 code_off=0x19e0f4  (real code!)
+    offsetChildren          idx=12384 code_off=0x0       (abstract)
+```
+And the inner ValidationResult class shows the same signature —
+methods named getMaxZoom/isRtl/defaultIsRtl (camera/zoom contract!)
+mixed into a room-validation class name. **R8 full-mode horizontal
+class merging**: unrelated interface contracts (room, recyclerview's
+OrientationHelper, camera zoom) are merged into shared host interfaces
+with arbitrary surviving names. The dex is correct; the names are
+meaningless.
+
+The resolution question is now precise: scrollBy$1+0031 is
+**invoke-virtual (opcode 0x6e) where the referenced method's defining
+"class" is an INTERFACE**. On ART this resolves through the receiver's
+vtable fine (interface methods occupy vtable slots for implementing
+classes). If ovelo's invoke-virtual resolution assumes the reference
+class is a concrete class in the receiver's superclass chain — walking
+superclasses only, or using the reference class to seed the search —
+the lookup can fail or misresolve exactly here, killing the scroll in
+complete silence. THE prime suspect: invoke-virtual resolution does
+not handle interface-typed method references (must scan the receiver's
+implemented interfaces / use interface resolution semantics).
+
+NEXT ACTIONS:
+1. Read ovelo's invoke-virtual resolution: does it handle the
+   interface-defined-method case? Look for the class-chain walk vs
+   interface scan in method resolution (lib.rs resolve/invoke paths).
+2. The receiver object class: mOrientationHelper instances in the
+   merged dex are some merged implementation class — identify via
+   createOrientationHelper disassembly (idx 12369 code_off=0x19e0f4)
+   and check whether ovelo's resolution can walk from it to the
+   interface method.
+3. Verify how the exception escapes: even a failed resolution should
+   throw — find why TRACE_THROW shows nothing (E::Vm vs E::Throw path
+   in the frame-callback machinery — possibly the frame callback
+   catches and swallows all errors silently, which is its own defect
+   worth fixing for diagnosability).
