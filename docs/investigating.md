@@ -31086,6 +31086,10 @@ cont.5788 — wave371 batch (2026-12-12):
 - chogan: near-perfect compose welcome (13 languages correct scripts فاریس/中文/العربية/हिन्दी, pill selection state, vector mascot) but tapview Next None — custom-drawn compose input blocked class.
 - K-9 Mail: reaches "Upgrading databases…" then stalls; SQLDBG shows preferences_storage create+insert+delete traffic working then silence after 7 statements — migration continuation stuck (threading/lock depth, lane-adjacent). Evidence recorded.
 
+cont.5789 — wave372 batch (2026-12-12):
+- noter VALIDATED: near-perfect compose rendering (search pill, error+link, correct empty state) AND tapview New note navigates to note editor (Title/tags fields) — another compose-navigation app (cofi class). Text input depth partial.
+- cityzen: gorgeous 18-tile category grid with correct vector icons, but tile taps ineffective (both tapview and coordinate) — input negative recorded honestly.
+
 ## cont.1830 — menu_store keying is per-instance: misrouting eliminated (2026-12-12)
 
 - menu_store_of/menu_store audit: the backing store is keyed by
@@ -31146,3 +31150,10 @@ cont.5788 — wave371 batch (2026-12-12):
   presenter) polls prepare-dependent state. Either way fixing the
   prepare delivery is a necessary fix regardless of cycle topology.
 - Suite green 789+37; pushed through cont.1830.
+
+cont.5790 — K-9 Mail root-cause evidence (2026-12-12): the "Upgrading databases" stall is NOT sql — migration SQL (accounts/folders/messages) never even starts; only preferences_storage traffic runs. Massive throw storm (393) is ktor CIO failing: the entire java.nio.channels layer is stubbed (SocketChannel connect/configureBlocking/setOption/keyFor, SelectionKey interestOps, SelectorProvider openSocketChannel) — ktor's CIO engine is NIO-selector-based, so EVERY ktor-CIO app in the Kotlin ecosystem cannot network. Major non-lane framework surface gap recorded (implementation is lane-scale: non-blocking connect + selector integration). Whether the migration stall itself also roots in coroutine/threading depth unproven.
+
+cont.5791 — wave371/372 batch (2026-12-12):
+- chmupocasi VALIDATED live data: full Czech weather forecast with correct diacritics, correct temporal frame (sobota=Saturday forecast on Friday), real network chain. Caveats honestly recorded: duplicated "Předpověď na noc" section (list duplication defect), hyperlink-over-text overlap.
+- tvremote: correct TV-aspect landscape window honored, faithful dark UI (warning banner, server status card "Stopped") — correct degradation for TV-server app.
+- disk crisis mitigated: purged fdref/fdidx/compares + stale caches, 116Mi→1.2Gi free.
