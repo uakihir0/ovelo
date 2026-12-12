@@ -32648,3 +32648,8 @@ free.rm.skytube.legacy.oss: VERIFIED CHAIN — tapview CANCEL dismisses the priv
 ## cont.5857 — F-Droid forensics stage 2: download SUCCEEDS, parse/insert is the bottleneck
 
 Fresh probe with OVELO_HTTPDBG: the 77MB index-v2 JSON downloads COMPLETELY within ~20s (body len=77344934 ct=application/json, plus a 2.6KB jar fetch). Network stack fine (ktor+okhttp engine — NIO-selector stubs irrelevant). After "stream_body direct" + "Database integrity check passed" the worker keeps running with no SUCCESS — the kotlinx.serialization parse of 77MB JSON in the interpreter is the bottleneck (interpreter-perf lane), NOT a broken download. Earlier probes' instant SUCCESS + empty insertion: insert never committed because kills rolled back the in-flight transaction; SAX Driver stubs were a red herring (cumulative per-throw stub-list noise). Kotlin reflection typeOf IllegalArgumentException throws observed (kotlinx reflection fallback path) — possibly benign noise, recorded. Long uninterrupted probe running; monitoring WAL growth for whether insertion EVER commits.
+
+## cont.5858 — applist enumerates the installed catalog with correct icons
+
+net.stargw.applist: VERIFIED — lists the ovelo store's installed apps with real names/versions/package ids AND correct per-app launcher icons decoded (0x54ask, 2048, 1toX…). PackageManager query + icon decode + list render chain alive. Honest partial: tapview tap on an app row registered (a1) but no visible detail/launch transition — deeper chain unverified.
+- org.y20k.escapepod, vegabobo.dsusideloader: white blank first renders — honest negatives.
