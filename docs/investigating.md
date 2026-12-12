@@ -29242,3 +29242,7 @@ cont.5622 — wave357 zero-triage (2026-12-12):
 - parkendd: reaches onPostResume but blank — data-fetch or render depth, untriaged further.
 - neatlauncher: home/launcher app class — cannot function as a normal windowed app, benign.
 - wave357 otherwise healthy: VLC/localcrop/bikalo/calllimiter/recknoningskills/keepnc all render.
+
+cont.5623 — wave357 batch final (2026-12-12):
+- KeepNotes for Nextcloud: clean login screen (account-gated, no deeper validation possible).
+- PlayDeals: correct appbar+error degradation ("Something went wrong"/Try Again) — silent network failure, no TLS/socket errors in log; untriaged.
