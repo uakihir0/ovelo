@@ -12721,18 +12721,36 @@ fn charbuf_string(vm: &Vm, h: u32) -> Option<String> {
         Some(Obj::Array { .. }) => (h, 0, 0, usize::MAX),
         _ => return None,
     };
+    // Representation-aware extraction: byte-backed views (asCharBuffer and
+    // their subSequences) store chars as endian-ordered byte pairs, while
+    // wrapped arrays and allocated buffers keep whole units per slot.
+    let es = i32v(pseudo_get(vm, h, P_BBUF_ESZ).unwrap_or(V::I32(1))).clamp(1, 8) as usize;
+    let le = i32v(pseudo_get(vm, h, P_BBUF_ORD).unwrap_or(V::I32(0))) != 0;
     match vm.heap.get(back) {
         Some(Obj::Array { data, .. }) => {
             let mut units = Vec::new();
-            for v in data.iter().skip(base + pos).take(lim.saturating_sub(pos)) {
-                let x = i32v(*v) as u32;
-                if x <= 0xffff {
-                    units.push(x as u16);
-                } else if let Some(ch) = char::from_u32(x) {
-                    let mut pair = [0u16; 2];
-                    units.extend_from_slice(ch.encode_utf16(&mut pair));
-                } else {
-                    units.push(0xfffd);
+            if es == 1 {
+                for v in data.iter().skip(base + pos).take(lim.saturating_sub(pos)) {
+                    let x = i32v(*v) as u32;
+                    if x <= 0xffff {
+                        units.push(x as u16);
+                    } else if let Some(ch) = char::from_u32(x) {
+                        let mut pair = [0u16; 2];
+                        units.extend_from_slice(ch.encode_utf16(&mut pair));
+                    } else {
+                        units.push(0xfffd);
+                    }
+                }
+            } else {
+                for k in 0..lim.saturating_sub(pos) {
+                    let at = base + (pos + k) * es;
+                    let lo = data.get(at).map(|v| i32v(*v) as u8).unwrap_or(0);
+                    let hi = data.get(at + 1).map(|v| i32v(*v) as u8).unwrap_or(0);
+                    units.push(if le {
+                        u16::from_le_bytes([lo, hi])
+                    } else {
+                        u16::from_be_bytes([lo, hi])
+                    });
                 }
             }
             Some(String::from_utf16_lossy(&units))
@@ -13717,9 +13735,13 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                 "other"
                             }
                         };
-                        if family(&this_desc) != family(&other_desc) || this_es != other_es {
+                        // Same logical type compares by content regardless
+                        // of storage width — a byte-backed view and a
+                        // wrapped-array buffer over identical text are equal.
+                        if family(&this_desc) != family(&other_desc) {
                             return Ok(Some(Some(V::I32(0))));
                         }
+                        let _ = this_es;
                     }
                     let (_, ap, al) = window(vm, this);
                     let (_, bp, bl) = window(vm, oh);
@@ -14070,6 +14092,14 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 let V::Ref(sh) = args[1] else {
                     return Ok(Some(Some(args[0])));
                 };
+                // java: put(this) throws IllegalArgumentException with the
+                // position untouched — views sharing the backing stay legal.
+                if sh == this {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "source buffer is this buffer",
+                    ));
+                }
                 // read the source's remaining units in ITS representation
                 let s_es = i32v(pseudo_get(vm, sh, P_BBUF_ESZ).unwrap_or(V::I32(1)))
                     .clamp(1, 8) as usize;
@@ -14339,6 +14369,14 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         }
                                         _ => None,
                                     };
+                                    // java: put(this) throws before anything
+                                    // copies — positions stay untouched.
+                                    if sh == this {
+                                        return Err(vm.throw_builtin(
+                                            "Ljava/lang/IllegalArgumentException;",
+                                            "source buffer is this buffer",
+                                        ));
+                                    }
                                     let mut v = Vec::new();
                                     if let Some(sb) = src_backing {
                                         let ses = i32v(
@@ -29723,6 +29761,58 @@ mod nio_buffer_oracle_tests {
         if let Some(Obj::Array { data, .. }) = vm.heap.get(arr) {
             assert!(matches!(data[1], V::I64(42)), "oracle: long write-through");
         }
+    }
+
+    // seventeenth battery — review yellows: view toString, cross-representation equality, self-copy
+    #[test]
+    fn buffer_review_regressions_3() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let cc = "Ljava/nio/CharBuffer;";
+        // byte-backed subSequence toString assembles pairs
+        let parent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "putChar", "", &[parent, V::I32('A' as i32)]);
+        let _ = call(&mut vm, bc, "putChar", "", &[parent, V::I32('B' as i32)]);
+        let _ = call(&mut vm, bc, "flip", "", &[parent]);
+        let view = match call(&mut vm, bc, "asCharBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        if let Ok(Some(Some(sub))) = call(&mut vm, cc, "subSequence", "", &[view, V::I32(0), V::I32(1)]) {
+            let ts = call(&mut vm, cc, "toString", "", &[sub]);
+            if let Ok(Some(Some(V::Ref(sh)))) = ts {
+                let txt = crate::jdk::s(&vm, sh).unwrap_or_default();
+                assert_eq!(txt, "A", "oracle: view subSequence toString assembles pairs");
+            } else {
+                panic!("toString unresolved");
+            }
+        }
+        // cross-representation equality: byte-backed view vs wrapped array
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32('A' as i32)],
+        });
+        let wrapped = match call(&mut vm, cc, "wrap", "", &[V::Ref(arr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        if let Ok(Some(Some(sub2))) = call(&mut vm, cc, "subSequence", "", &[view, V::I32(0), V::I32(1)]) {
+            let eq = call(&mut vm, cc, "equals", "", &[sub2, wrapped]);
+            assert!(matches!(eq, Ok(Some(Some(V::I32(1))))), "oracle: cross-representation content equality");
+        }
+        // self-copy throws IllegalArgumentException, position untouched
+        let arr2 = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32('A' as i32), V::I32('B' as i32)],
+        });
+        let buf = match call(&mut vm, cc, "wrap", "", &[V::Ref(arr2)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let sc = call(&mut vm, cc, "put", "", &[buf, buf]);
+        assert!(sc.is_err(), "oracle: self-copy throws");
+        let spos = call(&mut vm, cc, "position", "", &[buf]);
+        assert!(matches!(spos, Ok(Some(Some(V::I32(0))))), "oracle: position untouched on self-copy");
     }
 }
 
