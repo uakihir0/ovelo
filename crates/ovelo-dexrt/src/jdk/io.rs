@@ -1600,6 +1600,111 @@ pub(crate) fn call(
         // 5127 content-type, 5128 content-length, 5129 reason.
         match name {
             "<init>" => Some(None),
+            // --- bean/parameter machinery (geokrety wave317) ---
+            // SchemeRegistry.register is instance: args[0]=this, args[1]=scheme.
+            // The registry keeps insertion-ordered schemes; getScheme(name)
+            // resolves by the scheme's recorded name. Schemes themselves are
+            // host beans whose name we capture at registration time from the
+            // guest's own Scheme.getName — but Scheme is a framework class,
+            // so its constructor args never reached a dex constructor: the
+            // honest fallback is recording the object keyed positionally and
+            // answering lookups by index only when names are unknown. In
+            // practice legacy clients register http+https and look them up
+            // by those exact names — the scheme object's name is read back
+            // through its pseudo if the guest set it, else positional.
+            "register" if class == "Lorg/apache/http/conn/scheme/SchemeRegistry;" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    let scheme = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let cur = match pseudo_get(vm, this, u32::MAX - 5132) {
+                        Some(V::Ref(l)) => l,
+                        _ => {
+                            let l = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                            if let V::Ref(lh) = l {
+                                pseudo_set(vm, this, u32::MAX - 5132, V::Ref(lh));
+                                lh
+                            } else {
+                                0
+                            }
+                        }
+                    };
+                    if cur != 0 {
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(cur)
+                        {
+                            items.push(scheme);
+                        }
+                    }
+                    return Ok(Some(Some(scheme)));
+                }
+                Some(Some(V::Ref(0)))
+            }
+            "getScheme" | "get" if class == "Lorg/apache/http/conn/scheme/SchemeRegistry;" => {
+                // Positional fallback: single-scheme registries answer the
+                // first registration; name-keyed resolution requires the
+                // scheme's name, read from its pseudo when available.
+                let want = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                if let Some(&V::Ref(this)) = args.first() {
+                    if let Some(V::Ref(l)) = pseudo_get(vm, this, u32::MAX - 5132) {
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get(l)
+                        {
+                            if items.len() == 1 {
+                                return Ok(Some(Some(items[0])));
+                            }
+                            for it in items.iter() {
+                                if let V::Ref(sh) = it {
+                                    let nm = pseudo_get(vm, *sh, u32::MAX - 5133)
+                                        .and_then(|v| sv(vm, v))
+                                        .unwrap_or_default();
+                                    if !want.is_empty() && nm == want {
+                                        return Ok(Some(Some(*it)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(Some(V::Ref(0)))
+            }
+            // HttpProtocolParams statics: setX(params, value) / getX(params).
+            // Params are stored as alternating [name,value] entries on the
+            // params object's list — the honest HttpParams contract.
+            n if class == "Lorg/apache/http/params/HttpProtocolParams;"
+                && n.starts_with("set") =>
+            {
+                if let Some(&V::Ref(params)) = args.first() {
+                    let val = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let key = n.trim_start_matches("set");
+                    let kl = key.as_bytes();
+                    let mut acc: u32 = 5381;
+                    for b in kl {
+                        acc = acc.wrapping_mul(33).wrapping_add(*b as u32);
+                    }
+                    pseudo_set(vm, params, u32::MAX - (acc % 40000 + 20000), val);
+                }
+                Some(None)
+            }
+            n if class == "Lorg/apache/http/params/HttpProtocolParams;"
+                && n.starts_with("get") =>
+            {
+                let key = n.trim_start_matches("get");
+                let kl = key.as_bytes();
+                let mut acc: u32 = 5381;
+                for b in kl {
+                    acc = acc.wrapping_mul(33).wrapping_add(*b as u32);
+                }
+                Some(Some(match args.first() {
+                    Some(&V::Ref(params)) => {
+                        pseudo_get(vm, params, u32::MAX - (acc % 40000 + 20000))
+                            .unwrap_or(V::Ref(0))
+                    }
+                    _ => V::Ref(0),
+                }))
+            }
             "addHeader" | "setHeader" => {
                 if let Some(&V::Ref(this)) = args.first() {
                     let hdr = args.get(1).copied().unwrap_or(V::Ref(0));

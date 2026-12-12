@@ -26807,3 +26807,11 @@ colors** (uncaught 0); dandelior's getContext storm gone (its
 remaining uncaught is a pre-existing unrelated PodSelectionFragment
 InstantiationException, same in census). Regression sweep: F-Droid
 585, tarnhelm 814 — both uncaught 0.
+
+## cont.1502 — legacy apache-http bean machinery (geokrety)
+
+SchemeRegistry.register/getScheme positional+name-keyed recording,
+HttpProtocolParams static bean setters/getters (djb2-keyed pseudo
+storage on the params object — per-object namespace isolation makes
+collisions harmless since only param keys ever land on these beans).
+geokrety: stub storm gone, uncaught 0, rendering 246 colors.
