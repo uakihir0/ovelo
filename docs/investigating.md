@@ -29749,7 +29749,7 @@ img=Some but vis=0/frame=None — invisible, so NOT the ellipse. The
 ellipse-view identity is still open — need frames in the row band
 (y≈88-130 window coords) from a fresh probe, matching right-side x.
 
-## cont.5667 — fossify material dialog: theme resolution PROVEN correct; the failure is CSL creation-lane coverage
+## cont.5701 — fossify material dialog: theme resolution PROVEN correct; the failure is CSL creation-lane coverage
 
 Full forensic chain for the still-white filter dialog (post-#920):
 
@@ -29919,6 +29919,7 @@ cont.5667 — wave363 batch 5 (2026-12-12):
 cont.5668 — non-lane fix: CertificateFactory PEM + plural generation (2026-12-12):
 - vertretungsplan crashed in onCreate: generateCertificates returned an ALWAYS-EMPTY list, kotlin first() threw NoSuchElementException wrapping as "failed to decode certificate". Fixed: both generate paths now drain arbitrary streams (dex streams too, via stream_read_all), PEM armor blocks decode to DER, plural returns one X509Certificate object per block. Verified: cert-decode crash eliminated from onCreate. Honest scope: app still blank — a downstream lateinit-registry crash in onStart persists (separate issue, likely DI-chain depth). Tests 761 passing.
 ## cont.5668 — fillColor is NEVER queried through the styleable lane
+## cont.5702 — fillColor is NEVER queried through the styleable lane
 
 TypedArray probes (post-#922, dialog construction phase):
 - hasValue/getColorStateList for strokeColor → Absent (correct: no stroke)
@@ -29926,7 +29927,7 @@ TypedArray probes (post-#922, dialog construction phase):
   dialog fill through the MaterialShapeDrawable styleable at all.
 - Therefore the fill arrives programmatically: setFillColor(valueOf(X))
   — and X is the valueOf(0) observed. The open link: material resolves
-  colorSurface CORRECTLY (0xff2a3042, cont.5667) yet passes 0 into
+  colorSurface CORRECTLY (0xff2a3042, cont.5701) yet passes 0 into
   valueOf. Candidates: (a) TypedValue field readback broken — data
   physically missing/zero when the dex reads it (write happens into
   instance fields keyed by canon field idx — verify the READ resolves
@@ -29940,7 +29941,7 @@ reads. That closes (a) vs (b)/(c) in one round.
 Probe instrumentation in tree (uncommitted): ta-csl + ta-hasvalue
 prints in android.rs — strip or keep with the final fix.
 
-## cont.5669 — TypedValue writeback PROVEN correct; defect is consumer-side decoding
+## cont.5703 — TypedValue writeback PROVEN correct; defect is consumer-side decoding
 
 tv-readback probe: immediately after fill_typed_value_ev, the instance
 fields physically contain the right colors (data=-14012350=0xff2a3042).
@@ -29958,7 +29959,7 @@ MaterialColors.getColor in this version uses
 `context.getColorStateList(typedValue.resourceId)` — resourceId=0 →
 framework lane → 0. The dex-side read pattern settles it.
 
-## cont.5670 — INVERSION: material DOES consume the correct colorSurface
+## cont.5704 — INVERSION: material DOES consume the correct colorSurface
 
 tv-iget probe (252 events): `Lo3/a;.l(Context,TypedValue)I` — the
 minified MaterialColors.getColor — reads data=-14012350 (0xff2a3042,
@@ -29980,7 +29981,7 @@ METHDBG-filter the Lz3/h instance methods receiving a ColorStateList.
 Alternative cheaper probe: check getColorStateList(Context/Resources)
 host arm outputs in the dialog window for the 0xff2a3042 payload.
 
-## cont.5671 — FAB corner repair: TYPE_ATTRIBUTE indirection + null-overlay guard
+## cont.5705 — FAB corner repair: TYPE_ATTRIBUTE indirection + null-overlay guard
 
  fossify contacts FAB painted as a sharp square. arsc ground truth:
  `Base.Widget.Material3.FloatingActionButton` binds
@@ -30028,3 +30029,75 @@ host arm outputs in the dialog window for the 0xff2a3042 payload.
   Vec allocation + proto-descriptor walk (memoize conversion plan
   per midx); rustzone small-alloc pressure; invoke_inner arg Vec.
 - Suite green 761+37; pushed through cont.1811 incl both perf commits.
+
+cont.5669 — wave364 batch 1 (2026-12-12):
+- qqnotifyevo: near-flawless settings rendering — correct CJK typography, pink warning card, sectioned rows with icons/subtitles. Notification-listener dependent, functionally unverifiable.
+- pilfershushjammer: app bar + tabs render, content empty dark; microphone-dependent.
+
+cont.5670 — wave364 batch 2 (2026-12-12):
+- soundrecorderplus: tapview tab navigation VALIDATED — Saved Recordings shows recording rows (mic icons) but row text invisible (black rows, text contrast/measure defect). Partial validation: navigation chain works, row content rendering defective.
+- smsreply: main UI renders with live service status (ACTIVE/monitoring) but checkbox labels clipped; SMS-dependent function unverifiable.
+
+cont.5671 — wave364 batch 3 (2026-12-12):
+- ical: correct empty-calendar state but info dialog renders without scrim/background overlapping the form — transparent-overlay class defect.
+- heartbeat: near-blank title-only; camera-dependent.
+
+cont.5672 — wave364 batch 4 (2026-12-12):
+- intervaltimer: clean stepper UI (Active 45/Rest 15/Sets ∞, green play button) — coordinate tap on play missed again (methodology limit); rendering faithful.
+- bibleverseapp: bottom nav renders, verse content empty.
+## cont.5706 — white ellipse identified: FastScrollerThumbView white FrameLayout
+
+The white ellipse on fossify contacts rows is the
+`com.reddit.indicatorfastscroll.FastScrollerThumbView` subtree — a
+child FrameLayout carries bg=Some(-1) (pure white). fossify
+programmatically sets `letterFastscrollerThumb.thumbColor =
+adjustedPrimaryColor.getColorStateList()` — the accent color never
+reaches the visible pill. Tree also shows degenerate/ migrating frames
+across generations (p0: 344,0,344,0 → p10: 256,0,312,48 → p26:
+256,0,312,76), so a sizing/layout defect rides along. NEXT: trace what
+the reddit library thumbColor setter writes (probably a tint or fill on
+the thumb drawable) and whether the write is dropped (bridge-reentrancy
+family, already fixed for setText — or a fill-color lane issue). The
+FrameLayout white bg resolution itself is suspicious — verify whether
+it is correct-but-hidden in the real app or a resolution failure.
+
+## cont.5707 — dialog CSLs genuinely carry color 0 (Slot(I32(0)))
+
+HostState dump: both dialog-chain CSLs are `Slot(I32(0))` — minted
+through a slot-seeding lane (valueOf family) with literal transparent
+black. Extraction was never broken — the creation input is zero. Combined
+with cont.5704 (MaterialColors.getColor consumes the CORRECT color), the
+residual question is purely: which material dex path turns the correct
+resolved color into 0 before valueOf. Suspects narrowed to: (a) the
+elevation-overlay composite arithmetic (`MaterialColors.layer`) — dex
+int math on the color — if the blend alpha extraction or ARGB channel
+math miscompiles, output collapses to 0; (b) material uses a SECOND
+attr (elevationOverlayColor family — probe showed one entry=None!) for
+the composite input. NOTE the probe evidence: elevationOverlayAccentColor
+resolution returned entry=None — if material reads THAT as the fill-ish
+input in the M3-you path, 0 is exactly what a missing attr yields.
+DECISIVE NEXT: probe `Resources.Theme.resolveAttribute` results for the
+elevationOverlay* attrs and check whether material consults them in the
+dialog bg path — one METHDBG-class trace on Lo3 (MaterialColors) methods.
+Probe in tree (uncommitted): fillmine-cslscan state dump in view.rs.
+
+## cont.5708 — Lz3/h confirmed as MaterialShapeDrawable via dex structure
+
+Static dex analysis (lzprobe example, now in examples/): `Lz3/h` extends
+android.graphics.drawable.Drawable directly with the m0/n0/o0 synthetic
+bridge pattern R8 emits — it IS the material shape. The class carries the
+fill in instance fields written by its minified setFillColor equivalent.
+The open question remains the single link: material consumes the correct
+color (cont.5704) yet the CSLs in the shape field graph are Slot(0)
+(cont.5707). Since setFillColor input must be a CSL and valueOf was never
+called with the correct color, the fill CSL must be created through
+either (a) ColorStateList constructor with rows — ctor fires but seeds
+first-color 0 hmm — or (b) the ta-csl lane — TypedArray.getColorStateList
+which mints Slot from typed_array_color — THE LANE NOT YET EXCLUDED —
+the shape constructor reads styleable attrs (fillColor was never queried,
+but the material-you path may read colorSurface-typed custom attrs).
+Probe lzprobe tooling is committed-ready in examples/ for the next round.
+
+cont.5673 — wave364 batch 5 + regression check (2026-12-12):
+- fossify calc post-BigDecimal-exact-merge regression check: pixcmp 33.1/27.3% — identical to baseline, no regression from the exact-decimal lane merge.
+- abcore: correct daemon-download prompt; native-ELF dependent (excluded lane).
