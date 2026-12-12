@@ -31538,3 +31538,30 @@ strings carry a layout width, and does the canvas wrap implementation
 read it. Also candidate: dex TextView.onMeasure never runs (host
 measure shortcut) so the dex never calls getLayout — check whether
 host TextView measure sets P_MEAS_W without invoking dex onMeasure.
+
+## cont.5792 text-wrap lane — CORRUPTION LOCALIZED: measure correct, draw-width wrong
+
+LAYOUT GROUND TRUTH (aegis fragment_welcome_slide.xml): the truncated
+text is txtDetails — `layout_width="0dp"` with
+`constraintStart_toStartOf + constraintEnd_toEndOf` +
+`constraintWidth_percent="0.9"` inside a ConstraintLayout padded 32dp.
+Correct geometry on a 360-wide window: width = 0.9×(360-64) ≈ 266,
+centered x = 32+15 = 47.
+
+RUNTIME EVIDENCE (POSDBG): the view draws at x=47 — CORRECT — but
+measured width is 360 — WRONG (should be 266). Wrap avail derives from
+the 360 width, so the first line runs past the window edge.
+MEASDBG evidence: TextViews DO receive the correct EXACTLY 266 spec
+(0x4000010a) during the measure pass. CONCLUSION: the dex-side
+ConstraintLayout measure resolves constraints correctly, but the
+correct width is LOST between dex measure and the host draw — the
+host widget's measured width ends up window-wide. Prime suspect: the
+dex-frame pinning lane (`AbsView.measure pins host measured to the
+dex frame` per widget.rs comment) — either the dex frame the
+ConstraintLayout assigns is wrong (its layout pass re-derives width
+differently than its measure pass — hmm, unlikely since both are dex),
+or the pinning reads the wrong field/never runs and the host falls
+back to the parent-imposed EXACTLY-window-width measure from the
+host-side fallback measure pass. NEXT: trace what frame the dex
+layout() assigns to this view (layout_l/t/r/b pseudo fields vs the
+measured width overwrite order) — one probe at the pinning site.
