@@ -27483,3 +27483,23 @@ line, highest priority for the next non-lane work cycle.
   faint-gray vs pure-white glyph pixels discriminate alpha-fade from
   white-on-light.
 - Suite 695+37 green; all pushed through cont.1758.
+
+## cont.1760 — DECISIVE pixel evidence: glyphs are PURE WHITE, not alpha-faded (2026-12-12)
+
+- Pixel census of the Sub label crop (kpu9 entry-list screenshot): glyph
+  pixels are 0xfdfefd/0xffffff pure white on the 0xdcf1db light surface —
+  no alpha fade. The text IS painted white; render-alpha hypothesis dead.
+  It IS a color-resolution defect. Evidence: keepass-sub-label-pixels-cont1760.png.
+- REFINED HYPOTHESIS (lane anatomy): dex delivers correct dark via direct
+  setTextColor for some views (h2360 family) — those may be correct in
+  render. The white views resolve through the HOST fallback chain. New
+  suspicion: for entry-label views the XML may bind nothing and the host
+  fallback lanes (themed_widget_style_in / default-style chain at
+  view.rs:3412-3430) invent the colorOnTertiary binding — i.e. NOT an xml
+  attr reference at all for the row labels. The h3889 xmlattr hit may
+  belong to a different view family (unlock screen). NEXT EXACT STEP:
+  BGDBG-style attr-key dump for one ENTRY-LIST label view — whether
+  textColor is in its XML attr map at all; if absent, audit which
+  fallback lane produces colorOnTertiary and compare with AOSP (should
+  be colorOnSurface-control-default for plain TextViews).
+- Suite 695+37 green; all pushed through cont.1759.
