@@ -26719,3 +26719,27 @@ ByteBuffer (P_BBUF_BASE/POS/LIM-aware), handler.completed invoked inline
 nio_file_call was gated on `Ljava/nio/file/` prefix only, so channels/
 classes never reached it. Post-fix probe: zero stubs, zero exceptions,
 dispatch complete (previously 3 stubs + NPE storm per frame).
+
+## cont.1500d — fossify getContext: the receiver is ConverterView ITSELF
+
+Exact disassembly of `ConverterView.o()` settled the register flow:
+at 002f/0062 the getContext receiver is `regs=[7]` — the method's own
+`this` (the ConverterView), NOT the iterated child in reg3. The
+children only receive setTextColor/setCompoundDrawableTintList. So the
+null-context crash means **the ConverterView instance itself lacks a
+wired context** — an inflation/construction-time failure for this
+specific dex view, not a per-child problem.
+
+Eliminated hypotheses: (1) children aren't views — FALSE, check-cast
+target type 480 is `Landroid/widget/TextView;` and the cast passes;
+(2) dex getContext override chain — FALSE, full class-def scan of the
+math dex shows zero classes defining getContext. All getContext calls
+must therefore route to the builtin marked-context arm, which never
+returns null — yet the interpreter observes null. Remaining suspect:
+the ConverterView object reaching `o()` was never context-wired at
+construction (dex-programmatic `new` vs inflation path divergence),
+or an interpreter-level move-result/register defect specific to this
+method's shape. Repro note: post-InputDevice/AsyncFileChannel probes
+of org.fossify.math no longer crash within 22s — the crash is late in
+the lifecycle; window open is slow-boot-bound. Census waves should
+watch org.fossify.* for recurrence.
