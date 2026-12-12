@@ -31813,3 +31813,60 @@ Follow-up to cont.5805: the universal-dispatch exemption only covered direct vir
 - org.savapage.android.print: correct empty-state chrome (toolbar, overflow, FAB).
 - app.crescentcash.src: silent no-window boot (dexes verify, SLF4J noise, then nothing) — scheduler-adjacent lane.
 - com.eneko.hexcolortimewallpaper: toolbar only — live-wallpaper service app, activity content thin by design.
+## cont.5797 — gps_locker oversize text: decode-ratio anomaly isolated (16x)
+
+Observation: gps_locker main screen renders text at absurd sizes —
+ENABLE GPS at 30px, LOCK GPS at 35px (POSDBG), pushing compound
+controls offscreen (the Switch row's control invisible). XML ground
+truth decode of res/R5.xml (xmldecode.py): textSize values 1.5625sp /
+1.25sp / 1.875sp / 2.1875sp — absurdly SMALL if literal. EXACT RATIO:
+observed px = xmldecode-value x 16 in every case (1.875x16=30,
+2.1875x16=35 — perfect match with POSDBG). Two candidate readings:
+(a) the TRUE aapt-encoded values are 30sp/35sp-ish and xmldecode.py
+under-decodes by 16x (radix misdecode); (b) the true values are the
+small ones and the RUNTIME over-decodes by 16x. Both can't hold since
+the render matches x16 of the xmldecode output — meaning runtime and
+xmldecode DISAGREE by exactly 16x. Radix-16 = 2^4 — the dimension
+complex format's radix field encodes negative-power-of-ten multipliers
+per AOSP Res_value, but a binary-fraction path exists in some decoders
+— a radix-bit misinterpretation producing exactly 2^4 scaling is the
+prime suspect. NEXT: decode the raw complex ints for those attrs
+(typed_px in res.rs vs xmldecode.py) — compare both against the AOSP
+radix table numerically. Also margins 3.125sp decode — x16 = 50px
+implausibly large, favoring reading (a)? unresolved — the raw ints
+decide. This affects EVERY old-apk dimension — potentially a broad
+text/padding sizing defect across the catalog.
+
+## cont.5798 — dimension complex decode PROVEN CORRECT; gps_locker giant text is faithful rendering
+
+VERDICT via empirical anchor: mantissa histogram of fossify contacts
+arsc TYPE_DIMENSION entries clusters at exact multiples of 256 —
+mantissa 4096 = 16dp (93 hits, the commonest material dimension),
+2048 = 8dp, 1024 = 4dp, 6144 = 24dp — confirming radix-0 multiplier is
+mantissa x 2^-8 = x 0.00390625, exactly what ovelo's complex_to_float
+implements. The decode is CORRECT. xmldecode.py's mant/256-without-
+radix handling coincidentally agrees for radix 0 but drops radix bits.
+Consequences: (1) gps_locker genuinely encodes textSize 25sp/30sp/35sp
+— the giant text is FAITHFUL rendering of an ugly legacy app, not a
+defect — lane closed; (2) margins 3.125sp are really 50sp — huge by
+design; (3) the REAL residual defect on that screen: the Switch row's
+compound control does not render at all (ENABLE GPS row = Button,
+LOCK GPS row = Switch checked=true with text — only the checkbox-ish
+square at left renders, no switch track/thumb — the old-style android
+Switch widget rendering is the open defect, not measurement).
+Compound-control rendering lane for legacy Switch is the scoped target.
+
+## cont.5799 FIXED: legacy android.widget.Switch renders as checkbox — track+thumb lane
+
+gps_locker's LOCK GPS row (legacy android.widget.Switch, checked=true)
+rendered a leading checkbox box instead of the switch affordance. Cause:
+framework Switch is a host skeleton (no dex onDraw), and the host
+compound lane draws every compound with the leading button box. Fix:
+switch_widget detection in ViewInfo (class is/extends Switch) threaded
+to the host TextView; the draw lane now paints a rounded track at the
+trailing edge with the thumb at the on/off end (and skips the leading
+box + its text offset). androidx SwitchCompat/SwitchMaterial unaffected
+— they dex-draw and the host affordance lane is already suppressed by
+dex_drew. Verified visually: track + right-side thumb for the checked
+row. Residual cosmetic: text size is genuinely huge in this app by
+design (cont.5798).
