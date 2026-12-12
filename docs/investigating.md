@@ -31464,3 +31464,35 @@ minting lanes still fire now that the dark theme is active. (2) the
 fastscroll thumb is correctly lavender-tinted post-#926 but renders
 oversized — the track/thumb width measure lane may feed it wrong
 dimensions. Both unverified.
+
+## cont.5788 husk-CSL lanes re-examined post-#935: mostly correct-by-design
+
+Post-fix re-run of CSLDBG: the same three boot-time husk lanes still
+fire, but static decoding shows they are upstream-exact behavior, NOT
+defects: (1) MaterialToolbar.U = upstream initBackground — when the
+toolbar has no background attr, material mints
+`ColorStateList.valueOf(Color.TRANSPARENT)` as the base fill and the
+visible color comes from the elevation-overlay composite at draw time
+(decoded invoke sequence matches upstream material source exactly).
+(2) x3/a.a RippleUtils husks feed fossify's `app:tabRippleColor="@null"`
+— an intentional transparent ripple. (3) drawable/d.g is the same
+transparent-base pattern for appbar lift states. Do not chase these as
+coloring defects. The toolbar lavender color visible in captures is
+fossify's own dynamic-theme design (light search pill on dark), not a
+husk artifact — verified against fossify layout structure.
+
+## cont.5789 post-#935 census sweep — maturity checkpoint
+
+Visual census after the uiMode fix: K-9 Mail (thunderbird) renders its
+welcome screen essentially perfectly — dark theme, crisp text, correct
+material button styling. simplemobiletools calculator renders full
+layout with correct colors. STUBDBG mining yields no unimplemented-
+surface hits in early boot for either app — the framework surface is
+broadly complete for these lanes. Remaining minor artifact candidates:
+(1) calculator `=` key renders dark-on-dark — upstream gives it the
+accent background; unverified whether a real resolution defect or a
+correct-by-theme rendering; (2) K9 logo shows a light backing square —
+possible bitmap transparency-handling artifact, unverified. Both are
+small cosmetic lanes. The fastscroll-thumb oversize in fossify and the
+MeasuredText input-timing big-infra items remain the significant open
+lanes. Husk-CSL lanes closed as correct-by-design (cont.5788).
