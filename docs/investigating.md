@@ -28239,6 +28239,37 @@ cont.5538 — transdroid full form navigation; rakkyo overlap (2026-12-12, non-l
 cont.5539 — argentum WebView fully live: JS timers+-carousel running (2026-12-12, non-lane verification):
 - org.strawberryforum.argentum: WebView loads the LIVE American Girl store — full e-commerce page with logo/icons/promo banners. PROOF OF LIVE JAVASCRIPT: countdown timer ticks between captures (17:27:59 → 17:27:31) and promo carousel rotates ("Holiday Shipping Upgrade" → "20% off orders \$150+"). WebView rendering+JS pipeline works; cookie-consent dialog renders with formatted bold links. tapview "Accept all" doesn't dismiss — web-content input forwarding (deep WebView lane) rather than native hit-testing.
 
+## cont.1782 — setContentView COMPLETES for EntryActivity; defect is registration keying (2026-12-12)
+
+- Re-reading the probe5 METHDBG ledger (already on disk): EntryActivity
+  DOES call setContentView — `EntryActivity;.setContentView
+  recv=h33605770 a1=I32(2131492893)` — and the full chain completes:
+  AppCompatDelegate.setContentView → Window.setContentView with a
+  FitWindowsLinearLayout. Counts: 2 per activity for all four
+  activities. So onCreate does NOT die before content installation —
+  the entire upstream half of the content chain is correct.
+- Yet cont.1779 proved no content root resolves post-transition. The
+  defect therefore sits in the content_views REGISTRATION/KEYING lane
+  (view.rs 25121): registration keys on the decor tree top's
+  P_WIN_OWNER falling back to vm.cur_activity; resolution reads
+  `content_views.get(&activity).or_else(get(&0))`. Failure modes to
+  discriminate: (a) the second activity's decor tree top never carries
+  P_WIN_OWNER AND cur_activity at attach time is somehow still the old
+  activity — content lands under GroupActivity's key (double-register,
+  second overwrites/leaks); (b) registration keys correctly but
+  refresh_dex_tree is invoked with the wrong activity handle; (c) the
+  appcompat ensureSubDecor path for the second activity attaches the
+  content frame WITHOUT passing through the ANDROID_ID_CONTENT
+  interception (host Window lane for the second window may differ).
+- NEXT EXACT STEP: ONE probe with OVELO_ACTDBG (prints
+  `content-resolve activity= root= keys=` per change) on kpedit2.txt —
+  the keys list and the resolved root for the EntryActivity handle
+  discriminate all three modes in a single run. Combine with
+  OVELO_FRAGDBG for cross-correlation. THEN fix + failing-first test.
+- Suite 708+37 green; probe7 (color-guard discrimination) still
+  running in parallel — its evidence feeds the coroutine-crash lane
+  which is likely a SEPARATE additional defect.
+
 cont.5540 — birthdayadapter tab navigation verified; rapidsplit blur backdrop (2026-12-12, non-lane verification):
 - org.birthdayadapter: setup wizard renders at HIGH fidelity (numbered steps with icons, live "Next background sync: in 4" state). tapview "Preferences" navigates Main → Preferences tab successfully — another main-window tapview chain. Preferences content renders all sections but rows OVERLAP heavily (recurring list-row overlap pattern in settings screens, lane).
 - app.rapidsplit: language-selection dialog with BLURRED BACKDROP rendering correctly (backdrop blur works!) — dialog itself high fidelity (Sprache/Language options, checkmark, Step 1/3) but input blocked per dialog-input pattern (lane).
