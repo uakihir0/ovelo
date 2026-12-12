@@ -30009,3 +30009,7 @@ host arm outputs in the dialog window for the 0xff2a3042 payload.
   below the z_params scan (same memoization shape). Each is an
   isolated constant-factor win compounding toward editor reachability.
 - Suite green 761+37; pushed through cont.1810.
+
+cont.5669 — wave364 batch 1 (2026-12-12):
+- qqnotifyevo: near-flawless settings rendering — correct CJK typography, pink warning card, sectioned rows with icons/subtitles. Notification-listener dependent, functionally unverifiable.
+- pilfershushjammer: app bar + tabs render, content empty dark; microphone-dependent.
