@@ -4321,6 +4321,92 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)?
+    } else if class == "Landroid/health/connect/TimeInstantRangeFilter$Builder;" {
+        // u32::MAX-5312/5313 are the start/end millis slots (5312-5315
+        // verified free across crates/ before allocation).
+        match name {
+            "setStartTime" => {
+                if let (Some(&V::Ref(b)), Some(&inst)) = (args.first(), args.get(1)) {
+                    let ms = crate::jdk::time::millis_of(vm, inst);
+                    pseudo_set(vm, b, u32::MAX as u64 - 5312, V::I64(ms));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setEndTime" => {
+                if let (Some(&V::Ref(b)), Some(&inst)) = (args.first(), args.get(1)) {
+                    let ms = crate::jdk::time::millis_of(vm, inst);
+                    pseudo_set(vm, b, u32::MAX as u64 - 5313, V::I64(ms));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => {
+                let out = host(vm, "Landroid/health/connect/TimeInstantRangeFilter;", HostState::Empty);
+                if let (Some(&V::Ref(b)), V::Ref(o)) = (args.first(), out) {
+                    for k in [u32::MAX as u64 - 5312, u32::MAX as u64 - 5313] {
+                        if let Some(v) = pseudo_get(vm, b, k) {
+                            pseudo_set(vm, o, k, v);
+                        }
+                    }
+                }
+                Some(Some(out))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/health/connect/ReadRecordsRequestUsingFilters$Builder;" {
+        match name {
+            "setTimeRangeFilter" => {
+                if let (Some(&V::Ref(b)), Some(v)) = (args.first(), args.get(1)) {
+                    pseudo_set(vm, b, u32::MAX as u64 - 5314, *v);
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setPageSize" | "setAscending" | "setRecordTypes" | "setDataOrigins" | "setPageToken" => {
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => {
+                let out = host(vm, "Landroid/health/connect/ReadRecordsRequest;", HostState::Empty);
+                Some(Some(out))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/health/connect/ReadRecordsResponse;" {
+        match name {
+            "getRecords" => {
+                // HostState::List shell — surface as a java.util.List.
+                let items = match args.first() {
+                    Some(&V::Ref(h)) => match vm.heap.get(h) {
+                        Some(crate::Obj::Host {
+                            state: HostState::List(v),
+                            ..
+                        }) => v.clone(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                let st = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+                Some(Some(st))
+            }
+            "getNextPageToken" => Some(Some(V::I64(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/health/connect/HealthConnectManager;" {
+        match name {
+            "readRecords" => {
+                // The runtime has no health data store — the honest result
+                // for any query is an empty page, delivered through the
+                // OutcomeReceiver contract.
+                let resp = host(vm, "Landroid/health/connect/ReadRecordsResponse;", HostState::List(Vec::new()));
+                if let Some(&V::Ref(recv)) = args.get(3) {
+                    if recv != 0 {
+                        let _ = vm.call_virtual_rt(recv, "onResult", &[resp]);
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/os/SharedMemory;" {
         // In-process shared memory is observably a private mmap here —
         // there is no second process to share with — so an honest
