@@ -32653,3 +32653,8 @@ Fresh probe with OVELO_HTTPDBG: the 77MB index-v2 JSON downloads COMPLETELY with
 
 net.stargw.applist: VERIFIED — lists the ovelo store's installed apps with real names/versions/package ids AND correct per-app launcher icons decoded (0x54ask, 2048, 1toX…). PackageManager query + icon decode + list render chain alive. Honest partial: tapview tap on an app row registered (a1) but no visible detail/launch transition — deeper chain unverified.
 - org.y20k.escapepod, vegabobo.dsusideloader: white blank first renders — honest negatives.
+
+## cont.5859 — bullseye darts scorer input chain; apiflow pixel-clean render
+
+- x653.bullseye: VERIFIED INPUT CHAIN — coordinate tap into HOME score field + type 60 lands in the field, partial game-logic echo "0 501" visible. Dartboard photo header decodes. Keypad renders full.
+- io.github.jeffin_v.apiflow: pixel-clean Material render — request builder, method field, tab row, default header with delete affordance, response section. Chain probe (edit URL + send) pending.
