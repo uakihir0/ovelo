@@ -33711,3 +33711,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - askanimus.arbeitszeiterfassung2: setup wizard renders (overlap defects).
 - com.zoffcc.applications.aod: settings render but notification-access dialog inline-overlaps — dialog-inline-render family recurs at high frequency across first-run UX (aod/spencerpages/simpill/numericriddle/screentimetracker). Highest-frequency visual defect family this window.
 - io.github.v2compose: blank.
+
+## cont.5933 — stargw.fx LIVE ECB exchange-rate pipeline verified (flagship-class)
+
+- net.stargw.fx: FLAGSHIP — live ECB currency rates fetched over real network: GBP base 1.000 with THB 44.003/USD 1.296/EUR 1.198/SGD 1.679, fetch timestamp "15:53 12/12/26 [ECB]" live-correct, national flag bitmaps decoded, inverse-rate column correct. Network-fetch→parse→list-render pipeline fully alive.
+- com.example.wiprober: projects home renders cleanly (icon, buttons, empty state).
+- me.lucky.sentry: minimal render.
