@@ -31228,3 +31228,39 @@ cont.5794 — net.stargw.fat VALIDATED (2026-12-12): tap dismisses help overlay 
 cont.5795 — headi VALIDATED 2-step chain (2026-12-12): tapview START fires real validation logic — dialog "No pain present / Please add at least one new type of pain in the menu Pains" appears; tapview OK dismisses it, main UI restored. Alert-dialog input routing works here (nuance vs dialog-blockage rule). Workflow catalog 57+.
 
 cont.5796 — stress VALIDATED 3-level deep chain (2026-12-12): MEASURE YOUR STRESS LEVEL → instructions page → START → PSS questionnaire page 1/10 with real question text + 5 radio options + NEXT + progress. Caveat: radio labels cramped. Workflow catalog 58+.
+
+## cont.1834 — upstream ToolbarActionBar facts + the repetition paradox sharpened (2026-12-12)
+
+- appcompat 1.6.1 sources fetched from dl.google.com maven (NOT
+  DNS-poisoned — this channel works for androidx, only github is
+  poisoned). ToolbarActionBar.java archived in docs/evidence/.
+- UPSTREAM FACTS: invalidateOptionsMenu removeCallbacks+postOnAnimation
+  (at-most-one queued instance, fires ONCE per invalidate).
+  populateOptionsMenu itself NEVER re-posts the runnable — it wraps
+  menu.clear + onCreatePanelMenu + onPreparePanel in
+  stop/startDispatchingItemsChanged batching. Nothing upstream
+  re-posts mMenuInvalidator. THEREFORE: invalidate fired exactly
+  once (kpdrive) yet populateOptionsMenu entered 8043x — the
+  repetition is an OVELO-SIDE ARTIFACT, not dex logic. Candidates,
+  in priority order: (a) the runnable never completes — quantum
+  timeslicing suspends it mid-populate and METHDBG/paneldbg
+  re-counts entries on coroutine resume (instrumentation artifact —
+  CHECK whether entry counts inflate under MAINCORO timeslicing by
+  design); (b) enqueue_runnable fails to consume — same handle
+  re-executes per drain pass; (c) postOnAnimation/view_post
+  after-layout limbo re-release — RULED OUT for repetition:
+  release_view_posts_* both REMOVE entries when draining.
+- KEY DISCRIMINATOR for next context: correlate METHDBG entry counts
+  with COMPLETION — if populate entries vastly outnumber the
+  education/other bounded-work completions, and drain passes show
+  the same runnable handle cycling, the defect is (b)-family
+  consumption failure or (a) artifact. Add a one-line entry/exit
+  pair print to the populate lane (or use the existing
+  coroutine-park debug) counting actual runnable HANDLE re-runs per
+  unique handle — a handle running >1 time after completing is
+  proof of consumption failure; a handle never completing is proof
+  of the starvation-in-runnable topology.
+- EITHER WAY the loop is now bounded to ovelo's runnable-execution
+  machinery, NOT dex-visible semantics — this is a fundamentally
+  different (and more tractable) defect class than menu logic.
+- Suite green 789+37 last run; PANELDBG instrumentation committed.
