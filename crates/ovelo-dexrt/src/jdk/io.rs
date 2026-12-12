@@ -11856,7 +11856,6 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     if uri_scheme_end(ref_).is_some() {
         return uri_normalize(ref_);
     }
-    let (scheme, host, port, bpath, _bq, _bf) = url_parts(base);
     // Same authority rule as everywhere: authority exists only behind
     // a `//` prefix — relative bases are pure paths.
     let scheme_len = uri_scheme_end(base).map(|i| i + 1).unwrap_or(0);
@@ -11868,6 +11867,16 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         (scheme_len, "")
     };
     let scheme_pre = &base[..prefix_end];
+    // The base path must be sliced structurally — url_parts scans the
+    // whole string for `://` and a query like `?next=https://x`
+    // misleads it into treating the query tail as the path (oracle:
+    // `//example.com/page?next=https://o` resolve("?q") merges against
+    // `/page`'s parent, not some query fragment).
+    let after_auth = &base[prefix_end + authority.len()..];
+    let path_end = after_auth
+        .find(['?', '#'])
+        .unwrap_or(after_auth.len());
+    let bpath = &after_auth[..path_end];
     // Oracle: an opaque base (mailto:, urn:) yields the reference
     // unchanged — hierarchical merge rules don't apply. Opaqueness is
     // the ssp not starting with `/` — `file:/tmp/x` IS hierarchical.
@@ -11909,22 +11918,16 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
         Some(i) => (&rno_frag[..i], &rno_frag[i..]),
         None => (rno_frag, ""),
     };
-    let has_authority = !authority.is_empty() || {
-        // `scheme://` with an empty authority still counts as
-        // authority-bearing for the merge rule.
-        match uri_scheme_end(base) {
-            Some(i) => base[i + 1..].starts_with("//"),
-            None => base.starts_with("//"),
-        }
-    };
     let merged_path = if rpath.starts_with('/') {
         rpath.to_string()
-    } else if has_authority && bpath.is_empty() && !rpath.is_empty() {
-        // RFC 3986 5.3 merge — authority with empty base path takes
-        // the reference under root: https://example.com + docs gives
-        // https://example.com/docs, never ...comdocs. A query-only
-        // reference carries no path at all — oracle: resolve("?q")
-        // yields https://example.com?q with no synthetic slash.
+    } else if !authority.is_empty() && bpath.is_empty() && !rpath.is_empty() {
+        // RFC 3986 5.3 merge — a NON-EMPTY authority with empty base
+        // path takes the reference under root: https://example.com +
+        // docs gives https://example.com/docs, never ...comdocs. A
+        // query-only reference carries no path at all — oracle:
+        // resolve("?q") yields https://example.com?q with no synthetic
+        // slash. An EMPTY authority (`//?old`) protects nothing —
+        // oracle: resolve("x") yields bare `x`.
         format!("/{rpath}")
     } else {
         // Merge against the base's parent directory — java applies
@@ -11937,12 +11940,19 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     };
     let npath = uri_normalize_path(&merged_path);
     let mut out = String::new();
-    out.push_str(scheme_pre);
+    // oracle: the `//` authority prefix survives only behind a
+    // NON-EMPTY authority — file:///tmp resolve x yields file:/x and
+    // `//?old` resolve x yields bare `x`; an empty authority drops the
+    // slashes entirely.
+    if authority.is_empty() {
+        out.push_str(scheme_pre.strip_suffix("//").unwrap_or(scheme_pre));
+    } else {
+        out.push_str(scheme_pre);
+    }
     out.push_str(authority);
     out.push_str(&npath);
     out.push_str(rquery);
     out.push_str(rfrag);
-    let _ = (scheme, host, port);
     out
 }
 
@@ -22695,6 +22705,22 @@ mod regex_matcher_tests {
         // slash; a non-empty reference path DOES take the root slash.
         assert_eq!(uri_resolve("https://example.com", "?q"), "https://example.com?q");
         assert_eq!(uri_resolve("https://example.com", "docs"), "https://example.com/docs");
+        // oracle: query-only refs merge against the base path's parent
+        // directory (RFC 2396), never inherit the base path itself.
+        assert_eq!(uri_resolve("https://example.com/page", "?q"), "https://example.com/?q");
+        // a scheme-like text inside the base query must not confuse the
+        // path extraction — /page is the path, not the query tail.
+        assert_eq!(
+            uri_resolve("//example.com/page?next=https://other.example", "?q"),
+            "//example.com/?q");
+        // oracle: empty authority drops its // in resolution output.
+        assert_eq!(uri_resolve("//?old", ""), "");
+        assert_eq!(uri_resolve("//?old", "?q"), "?q");
+        assert_eq!(uri_resolve("//?old", "x"), "x");
+        assert_eq!(uri_resolve("file:///tmp", "x"), "file:/x");
+        // non-empty authority keeps the prefix.
+        assert_eq!(uri_resolve("//h/p", ""), "//h/");
+        assert_eq!(uri_resolve("https://h", ""), "https://h");
     }
 
     #[test]
