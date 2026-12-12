@@ -28960,3 +28960,7 @@ cont.5600 — twistcubee playable entry + 3d drag (2026-12-12):
 
 cont.5601 — jabralibre honest degradation (2026-12-12):
 - JabraLibre: headset-companion main screen renders (ANC mode cards, battery gauge placeholders correctly empty without a device, RECONNECT) — honest no-device state.
+
+cont.5602 — canidrive setup completes; coordinate methodology fixed (2026-12-12):
+- CanIDrive: tapping the setup check FAB at correct logical coords transitions to the main Drive Status screen — setup-completion workflow validated.
+- Methodology correction: input-script logical coords are constant across runs; only the capture-pixel ratio varies. Prior coordinate misses were conversion errors, not input blockage — past 'input depth' attributions from coordinate taps should be re-verified.
