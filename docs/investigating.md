@@ -30543,3 +30543,30 @@ cont.5757 — wave367 batch 3 (2026-12-12): diaguard diabetes dashboard renders 
 cont.5758 — CORRECTION to cont.5756 caveat (2026-12-12): the conversations password "focus gap" is NOT a runtime input-focus defect — INPUTDBG shows tapview "Password" matched the CheckableImageButton password-visibility eye toggle (cdesc/hint collision), not the EditText. Same targeting-ambiguity pattern as cryptopass. The input focus pipeline itself is unproven either way; harness precision is the limit.
 
 cont.5759 — King Post caption live-counter chain validated (2026-12-12): tapview hint matched caption field, typed "Hello world test", character counter updated live 0→16 (exactly correct) — TextWatcher reactive chain complete. Dark gold theme renders at high fidelity. Screenshot docs/app-screenshots/com.kingalexgilbert.kingpost-caption-live-counter-f7c82aa62.png.
+
+## cont.1823 — add/size correlation quantified: 19394 adds vs size() never reflecting them (2026-12-12)
+
+- kpmenu4 decisive numbers on the hottest menu h6392: 19394 dex add
+  invocations vs 37647 size() invocations — size is polled twice as
+  often as add, the classic populate-check loop signature. Combined
+  with cont.1817's size=0 readbacks: items never become visible to
+  the size lane despite successful adds. Since MenuBuilder.add/size
+  are PURE DEX operating on mItems (dex ArrayList), the incoherence
+  must be in one of: (a) ArrayList backing semantics itself — but
+  ArrayList is ubiquitous, a general break would collapse everything,
+  so more likely (b) add's internal conditional insertion lane —
+  real MenuBuilder.add delegates to addInternal which inserts at a
+  computed ordering position; if the ordering-comparison lane (host
+  backed or dex) misfires, insertion is skipped while add still
+  constructs+returns the item object — consistent with 'add result:
+  ok' + empty menu, or (c) mItems field resolution reading a wrong
+  pseudo/backing in one lane only.
+- NEXT EXACT STEP (no probe needed first): read the dex
+  MenuBuilder.add/addInternal bytecode from the keepass classes.dex
+  (upstream appcompat source is public — match version) and map
+  every conditional branch in the insertion path; test each branch
+  condition's lane in ovelo. The cheap discriminator probe if
+  needed: OVELO_TRACE_FIELD on mItems handle writes/reads.
+- Once coherent: populate's completion reads populated state, the
+  cycle breaks, both hogs collapse, entry-open unblocks.
+- Suite green 761+37; pushed through cont.1822.
