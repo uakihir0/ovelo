@@ -30353,3 +30353,7 @@ cont.5686 — wave366 batch 2 (2026-12-12):
 
 cont.5687 — pwg password generation VALIDATED (2026-12-12):
 - tapview GENERATE → "vulni-julzo-lorgo-rirbe-borze-Ty84(" appears in the output field — pronounceable syllable structure with uppercase/digit/special exactly as the app describes. Generation logic → display chain complete. Clean full-app validation.
+
+cont.5688 — wave366 batch 3 (2026-12-12):
+- poleidoscope: welcome overlay dismissed via tapview OK; camera-dependent content structurally blank on VM.
+- screentime: custom 24-hour circular dial canvas renders correctly (hour positions, Day Reset marker, slider) — usage data structurally zero.
