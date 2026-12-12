@@ -29112,3 +29112,67 @@ cont.5608 — qso.again recording lifecycle verified (2026-12-12):
   the host-side quadratic lane regardless — but the dominant cost is
   downstream of the fast-lane miss.
 - Suite green 731+37; all pushed.
+
+cont.5609 — endoscope onboarding navigation verified post-proxy-fix (2026-12-12):
+- tapview SKIP/NEXT chain advanced endoscope through all onboarding pages to the final page (HypeApp logo, 3/3 page indicator, DONE button, contact email) — the thirtyinch MVP wizard chain fully traverses post proxy-composition fix. Previously this app died on the splash. Honest notes: DONE tap did not complete in script (possibly listener timing); logo slightly edge-clipped; dark-red band artifact on left edge (page transition rendering).
+- Read4Speech: experiment screen renders (progress, play/record) but preferences dialog text overlaps (lane).
+- twitter2nitter: static info screen correct. audiosource: stuck at "Starting up..." (background-service app, plausibly benign). randogpx: blank white, no crash/stub — silent render failure (GL/map suspected, lane).
+
+cont.5610 — mastodon onboarding fidelity + input notes (2026-12-12):
+- Official Mastodon onboarding renders with elephant artwork (slightly washed-out vs real), but logo text invisible (white-on-light), and the bottom buttons (LEARN MORE/LOG IN) are clipped at the window edge — bottom-inset/window-sizing mismatch (lane-adjacent). tapview LOG IN did not fire — plausibly the clipped hit region; recorded as evidence.
+- fossify calc pixcmp after another ~50 lane merges: 33.1/27.3% — identical to baseline, zero regression.
+- Open non-lane lead: mastodon hits a stub for framework method sig (Ljava/util/Locale;Ljava/lang/String;)Ljava/lang/String; — unidentified because release-frame inlining hides the caller in the stub backtrace. No dispatch arm in the runtime has that sig, so it is an entirely unimplemented framework method; impact unclear (onboarding renders regardless).
+- OVELO_RESMISS triage: entries (Thread/String hashCode, ViewGroup.onViewAdded) are log noise — the fallback path below the log handles them correctly (identity hashCode for dex receivers, host fallback for host-backed). No action.
+## cont.5583 — guest-bridge reentrancy write-loss: defer-and-replay fix (fossify filter dialog root cause)
+
+**Defect**: fossify contacts filter dialog checkbox rows inflate and bind
+but labels never render. Multi-session forensic chain (cont.5565-5567)
+localized: gen2 row binding executes `setText`/`setOnClickListener`
+through dex dispatch, yet the host write never lands.
+
+**Root cause (fully proven)**: the GuestUi bridge is a single global
+`RefCell`. `GuestUi::on` wraps every registered setter with
+`ui2.try_borrow_mut()` and — on contention — used to silently drop the
+write. gen2's binding cascade runs nested inside an outer bridged frame
+(a host-driven measure/materialize pass dispatches guest code while
+holding the bridge borrow), so BOTH the text write and the click
+listener write were dropped. OVELO_UIBORROWDBG showed exactly:
+`DROP Landroid/widget/TextView;.setText recv=Some(Ref(29076))` +
+`DROP Landroid/view/View;.setOnClickListener`.
+
+**Fix**: defer-and-replay. The drop branch now enqueues the full write
+(handler + copied args) into `vm.pending_guest_ops`; the runnable drain
+replays it once the outer frame has released the bridge. Ops report
+done/not-done — the drain itself can fire inside a nested pump that
+still holds the borrow, so a not-done op is re-queued instead of dying
+with its first attempt. Probe evidence post-fix: REPLAY-RUN xN then
+`REPLAY-LANDED` for both writes; tree nodes show
+`text=Some("PHONE STORAGE ...")` on the displayed generation and the
+paint stream emits the label ops (previously zero).
+
+**Residual (next lane)**: the label paints in color=fffefbff (near
+white) on a WHITE dialog background — invisible. The dialog itself
+should be dark-surfaced under the app's dark theme; the text color is
+plausibly correct FOR that surface. Dialog background resolution is the
+follow-up defect. Also known limitation: replay ordering vs subsequent
+same-view writes is not strictly preserved (narrow window; documented
+in PR).
+
+**Debug flags added**: OVELO_UIBORROWDBG (defer/replay trace),
+OVELO_HOSTRETRYDBG (host-retry drain), OVELO_TEXTSTACK (set_text_value
+stack capture), INFLDBG extended with caller stack.
+
+cont.5611 — wave356 batch (2026-12-12):
+- fossify Clock: live-ticking clock (15:00:42 -> 15:01:09 across probes, correct JST) + date correct; bottom tabs render but Stopwatch label text overlaps/clipped; Timer tab tap did not switch (tab input depth, lane-adjacent). Appbar missing title (empty green bar).
+- Duck.ai (DuckDuckGo): near-perfect visual fidelity — logo, input field, model selector (6 Luna), disabled Ask state, inline underlined privacy links, suggestion chips all correct. Input does NOT reach the field (tap+type produced nothing) — WebView content input forwarding (lane).
+
+cont.5612 — hsware.neo BPM measurement verified (2026-12-12):
+- hsware.neo (BPM tap counter): coordinate taps on the big BEAT area registered — Beat Count 2, Elapsed 6s, Interval 3598ms, BPM 17. Math verified correct: 60000/3598 = 16.7 ~= 17 BPM. Tap->count->calculate->stats chain proven. Coordinate taps partially landed (2/5 — known coordinate unreliability, tapview not applicable to label-less canvas areas).
+- magpie: blank white at capture (census 217c), no uncaught — first-run/compose-depth suspected, not triaged further.
+
+cont.5613 — wave356 batch 2 (2026-12-12):
+- Videomator: wizard SKIP bypassed, correct dark empty state with green FAB — high fidelity.
+- secuso ActivityTracker: wizard SKIP bypassed (4th secuso app confirming tapview wizard chain) BUT content cards render as empty BLACK boxes — chart/card content not drawing (black-card corruption class, same family as amarok black bands — unattributed, possible compose/canvas surface issue).
+
+cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
+- The fabrication does NOT pass through stub_placeholder (no [stub] log fired with STUBDBG) — it comes from a PARTIAL class arm calling stub_ret directly. Exactly 7 sites pass the real sig: android.rs:10043/21060, io.rs:1479/1529, lang.rs:6290, xml.rs:743/1924. lang.rs:6290 is the java.lang.Package fallback, io.rs:1479/1529 are TLS-surface. Whichever class arm owns the mystery method is one of these — future work: binary-search by adding class+name to the stub_ret call sites or the stub-shell log.

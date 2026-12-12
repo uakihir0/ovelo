@@ -345,3 +345,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - ro.bucharest.transit wave352: diff=0.148 ref_cov=0.230 cap_cov=0.722
 - com.otpextractor.secureotp wave353: diff=0.523 ref_cov=0.269 cap_cov=0.488
 - io.github.zk_haunt.twistcubee wave354: diff=0.251 ref_cov=0.395 cap_cov=0.601
+- io.github.digitalvalut.logos wave355: diff=0.369 ref_cov=0.384 cap_cov=0.531
