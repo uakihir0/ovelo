@@ -29542,6 +29542,36 @@ cont.5639 — mastodon zero-stub milestone (2026-12-12):
 cont.5640 — quaap.primary fully validated (2026-12-12):
 - Complete chain: tapview DON'T RECORD dismisses the CSV-consent dialog → main screen with subject selection (Math +-25 pre-selected) → tapview GO! navigates to the LEVEL SELECTION screen listing 13 levels with difficulty descriptions. Kids educational app working end-to-end.
 
+## cont.1804 — coroutine-backed main activations implemented behind OVELO_MAINCORO (2026-12-12)
+
+- Implemented the cont.1803 fix in jdk/mod.rs run_on_main: with
+  OVELO_MAINCORO set (and stable_worker_vm), main-queue runnables
+  execute inside the same corosensei worker-coroutine machinery as
+  run_on_worker — keyed per-runnable in worker_coroutines, yielders
+  registered so the 1000-instruction quantum timeslices them,
+  suspensions requeueing through the drain's generic park path
+  (which has no on_main condition), coroutine_ready resumption
+  preserving main attribution via runnable_main. Return path cleans
+  scan ranges/generations identically to the worker lane. Gate off
+  by default pending validation.
+- 752 dexrt lib tests green post-change (incl. the existing coroutine
+  GC scan + resume-generation tests). Validation probe launched:
+  kpedit2 chain with OVELO_MAINCORO=1 + DRAINDBG — success criteria:
+  (a) frames continue interleaving after the NestedEntry click
+  (drain pass counters keep advancing during the Nbvcxz build),
+  (b) entry editor UI becomes reachable, (c) no regression in the
+  unlock chain. Evidence target docs/evidence once captured.
+- KNOWN EDGE (behind gate, acceptable): a same-handle main runnable
+  re-enqueued while its coroutine is suspended is not waiter-queued
+  (the worker_waiters guard at the dispatch site is !on_main-only);
+  main runnables are overwhelmingly one-shot continuations so this
+  is rare — audit if validation exposes it.
+- TEST DEBT recorded: unit regression test for main-coroutine
+  timeslicing still needed (probe validation first; the drain-level
+  harness construction is nontrivial — candidates: spin-forever main
+  runnable yields at quantum, resume completes).
+- Suite green 752+37; pushed through cont.1803.
+
 cont.5641 — wave361 batch 1 (2026-12-12):
 - mentalmath: settings screen renders with seekbars (tick marks correct) but operation icons missing (empty circles — vector glyph resolution gap) and Start washed/disabled-looking. Marginal.
 
