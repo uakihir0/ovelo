@@ -31927,3 +31927,11 @@ wavegen.py and wave373.sh now probe with OVELO_MAINCORO=0 until the maincoro/mem
   of param descriptors), applied per call without dex re-reads or
   per-param String clones. Suite 809/809 green. Microbench numbers
   pending a quiet machine window.
+
+## cont.5812 — wave373 harvest: pausinghealthily wizard breakthrough + binaryeye/qed/datastopwatch/smoke probes
+
+- org.secuso.privacyfriendlypausinghealthily: VERIFIED CHAIN — onboarding (high-fidelity teal full-bleed wizard) → tapview SKIP → main screen with exercise-set rows + FAB. Honest defects: exercise cards render black-background with missing/illegible text labels (theme fidelity, lane-adjacent); illustrations decode correctly.
+- de.markusfisch.android.binaryeye: correct camera-app degradation — black preview (no camera in VM), zoom slider, crop FAB, action icons all render. tap on "+" create-barcode icon produced no navigation in either raw or logical coords — unverified whether input-depth or wrong target.
+- eu.jonahbauer.qed.fdroid: toolbar + spinner with blank content — network data load never completes (loading state stuck).
+- io.github.datastopwatch: dark chrome + bottom nav render, content area empty.
+- org.purple.smoke: settings screen renders crypto parameters (PBKDF2/RSA iteration count) — real configuration values visible; layout has overlapping labels (measure defects).
