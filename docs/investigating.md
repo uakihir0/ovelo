@@ -32221,6 +32221,36 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 - fr.hnit.babyname: stuck at "Loading…" — name-database load never completes (asset/db pipeline suspect, uninvestigated).
 - io.github.deweyreed.clipboardcleaner followup (cont.5827): boot log clean — zero uncaught, zero stubs. The failure dialog is the app's own clipboard-access diagnostic (clipboard genuinely restricted/empty), not a runtime defect; the array-identity string is correct java array toString behavior.
 
+## cont.1853 — discriminator SETTLED: the post-fragment stall is REAL, not harness artifact (2026-12-12)
+
+- Input-script events are wall-clock driven (script_start uses
+  Instant::now, main.rs:3140) — the harness-clock-starvation theory
+  is DEAD. The padded tap/type events never fired because the MAIN
+  LOOP itself stops iterating after the editor fragments complete:
+  drain-pass lines cease, entropy methdbg lines cease, everything
+  frozen while the process stays alive. Since dex-side timeslicing
+  is proven working (cont.1840/1851 + spinner tests), the stall
+  must be in a lane that never passes through the interpreter
+  quantum check: candidates (a) host-side layout/measure/draw loop
+  — the entry editor has a large form; if measure or hit-test
+  recursion looped in HOST code the loop never yields; (b) a
+  deadlock on the jni/vm lock or a park-with-no-wake of the last
+  runnable (the drain then has nothing to do and the loop sleeps
+  forever — CHECK FIRST because cheap: if q=0 and all sleepers
+  have future dues the loop legitimately idles — but then input
+  events should STILL fire because the main loop dispatches them
+  independently of the drain... unless event dispatch itself is
+  gated on drain activity — READ the main loop body around
+  script_events dispatch next). (c) the post-fragment database
+  save churn (8 saves observed) enqueued work that deadlocks.
+- NEXT EXACT STEP: read the main-loop event-dispatch lane in
+  ovelo-cli/src/main.rs (where script_events are consumed) — if
+  dispatch only happens inside drain iterations, an idle-stalled
+  drain explains everything WITHOUT any app defect, and the fix is
+  harness-side (pump events on wall-clock regardless). If dispatch
+  is independent, the stall is a genuine runtime freeze — sample
+  the frozen process for the host-side stuck frame.
+
 ## cont.5829 — privatelock swipe-input chain: ViewPager responds, mid-transition capture
 
 com.wesaphzt.privatelock: swipe input drives the onboarding ViewPager — capture caught the genuine mid-transition state (page 1 sliding off, dark page 2 entering). Coordinate-tap fragility note: window size varies nondeterministically between runs (428x880 vs 472x924), making precomputed capture-space coordinates unreliable — swipe gestures are the robust wizard-advance input.
@@ -32246,3 +32276,17 @@ io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand 
 Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics methods — toString/hashCode/equals/…) now runs AFTER all modules instead of before them. Rationale: universal implements the BASE Object contract; every module's class-specific override must win. Before this fix, universal shadowed module implementations unless each was individually exempted — the growing exemption list inside `universal` (java.time, CharBuffer, BigInteger, UUID, BigDecimal, Point, Insets, Uri, ByteArrayOutputStream…) was the symptom of inverted dispatch order. The exemptions are now harmless dead code paths (modules win first anyway) but left in place as documentation.
 - Risk assessment: universal's dex-receiver deferral logic (`dex_instance_equals_defers`) still fires for dex instances — modules only intercept when they match the owner desc AND handle the method, which is the correct specificity order.
 - Verification: 816/816 tests pass. Regression probes: SimpleLogin login input chain identical, Daily Pill complete workflow identical (live timestamp 12:29 PM correct), attendance compose chain identical (Math 101 typed, validation slider correct). No behavioral regressions observed.
+
+## cont.1854 — freeze is inside ONE main-loop iteration (host-side) (2026-12-12)
+
+- Zero stall-pacing shifts in kped17: the pacing mechanism fires only
+  when the loop ITERATES late — zero occurrences with unfired
+  wall-clock-due events means the loop never completed even one
+  iteration after the fragment chain finished. The freeze is inside
+  a single iteration — genuine runtime freeze in host code (layout/
+  measure/draw or a blocking host call), not dex and not harness.
+- NEXT EXACT STEP: probe with periodic `sample` while frozen —
+  capture the host stack. kpprobe scripts already sample at fixed
+  times; add a second sample pass at +60s intervals after the
+  expected fragment completion window. The frozen frame will be in
+  ovelo-cli host code or ovelo-host. Then fix + regression test.
