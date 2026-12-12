@@ -15405,6 +15405,49 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 };
                 Some(Some(V::I32(i32::from(r))))
             }
+            "isReachable" => {
+                // Real bounded reachability probe: loopback is trivially
+                // true; anything else gets one ping with a capped wait,
+                // memoized for the process — LAN scans probe hundreds of
+                // dead addresses and reachability does not meaningfully
+                // change inside a single run.
+                let a = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let r = if a.is_empty()
+                    || a == "localhost"
+                    || a.starts_with("127.")
+                    || a == "::1"
+                {
+                    true
+                } else {
+                    use std::sync::{Mutex, OnceLock};
+                    static CACHE: OnceLock<Mutex<std::collections::HashMap<String, bool>>> =
+                        OnceLock::new();
+                    let cache = CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+                    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&a).copied()) {
+                        hit
+                    } else {
+                        // macOS ping: -c count, -W waittime in ms.
+                        let ok = std::process::Command::new("/sbin/ping")
+                            .args(["-c", "1", "-W", "300", &a])
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .status()
+                            .map(|s| s.success())
+                            .unwrap_or(false);
+                        if let Ok(mut c) = cache.lock() {
+                            c.insert(a.clone(), ok);
+                        }
+                        ok
+                    }
+                };
+                Some(Some(V::I32(i32::from(r))))
+            }
             "isLoopbackAddress" => {
                 let a = match args.first() {
                     Some(V::Ref(h)) => match vm.heap.get(*h) {

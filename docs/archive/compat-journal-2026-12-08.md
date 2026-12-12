@@ -22831,3 +22831,54 @@ either consumes or misroutes the tap, or the create chain no-ops without
 seeded data. The save-flow investigation is now bounded to compose-
 internal click resolution on two fronts (editor top-bar IconButton,
 empty-state FAB).
+
+## cont.951 — fresh-install FAB leaf diagnosed: hit-test/render divergence in the bottom bar
+
+Upstream source read (tasks/tasks@15.14.1) established the wiring: the
+list UI is a classic TaskListFragment embedded in compose via
+AndroidFragment; the FAB is a classic FloatingActionButton anchored to
+the BottomAppBar inside a CoordinatorLayout, wired
+`fab.setOnClickListener { createNewTask() }` in onCreateView.
+createNewTask inserts immediately (addTask("")) then navigates — so a
+working FAB tap leaves a db row even before any save.
+
+Decisive evidence chain: (1) db writes DO work in ovelo tasks.org —
+the fresh-install setup ("Continue without sync") persisted
+caldav_accounts=1 and caldav_lists=1 rows, so the persistence machinery
+is fine and earlier "nothing persists" evidence was measuring downstream
+of broken navigation, not a write-path defect; (2) TOUCHDBG on the FAB
+tap at its rendered position (logical 169,736 — the + glyph renders
+center-ish) hits `ActionMenuPresenter$OverflowMenuButton` inside
+ActionMenuView (frame 159,0,360,80 within BottomAppBar 0,700,360,780) —
+the FAB is absent from the hit chain at its own rendered position;
+(3) tapping the truth position (logical 320,736 — bottom-right) also
+opens nothing. Net: the bottom bar's child layout diverges — the FAB's
+hit frame is not where it renders (or zero/misplaced via the
+CoordinatorLayout anchor pass), and the ActionMenu items are clustered
+starting at x=159 instead of spread across the bar. This is a
+CoordinatorLayout/BottomAppBar measure-layout defect — the same leaf
+family as the appbar layout issues the lane has been closing — not an
+input or persistence defect. The seeded-state FAB working is explained
+by the different layout path (populated list vs empty-state bodies are
+two different included layouts; the bottom bar layout apparently only
+resolves correctly in one of them — worth verifying whether the seeded
+bottom bar even matches truth).
+
+## cont.952 — FAB divergence is state-dependent: hit frame correct in populated list, absent in empty state
+
+Decisive TOUCHDBG comparison: the SAME tap at logical (164,715) hits
+`FloatingActionButton` directly in the seeded/populated state (hit chain:
+FAB → CoordinatorLayout — correct), but hits `OverflowMenuButton` in the
+fresh/empty state. The FAB's hit frame is correct when the populated
+`body_standard` layout is active and wrong/missing when `body_empty` is.
+The two bodies are sibling includes in one FrameLayout, visibility-
+switched — so the empty-state path either mis-layouts the CoordinatorLayout
+children (anchor pass resolving against the wrong bottom-bar geometry) or
+leaves the FAB un-laid-out. Also note: even in the working seeded state
+the FAB sits center-ish (logical ~164) while truth puts it far-right
+(~306) — the anchor gravity resolution diverges in both states, but only
+the empty state is fatal because render and hit-test disagree there.
+AnkiDroid intro (GET STARTED) is unchanged post drain-fix — the fragment
+vbpd/FragmentManager leaf is independent, as expected. Next enabling
+tool: a view-tree frame dump (positions + classes) to replace pixel
+archaeology with direct frame evidence.

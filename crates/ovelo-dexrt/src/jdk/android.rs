@@ -4407,6 +4407,17 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/view/InputDevice;" {
+        match name {
+            "getDeviceIds" => {
+                // The virtual keyboard id -1 is always present on a
+                // booted Android device; the host mouse/keyboard ride
+                // the same input injection path rather than enumerating
+                // as separate devices.
+                Some(Some(arr(vm, "I", vec![V::I32(-1)])))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/os/SharedMemory;" {
         // In-process shared memory is observably a private mmap here —
         // there is no second process to share with — so an honest

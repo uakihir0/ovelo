@@ -3107,10 +3107,28 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
         // Fire due scripted events through the identical dispatch path as
         // host-delivered input (the dex tree is authoritative either way).
+        // Same-pass down/up separation: when the frame loop outruns the
+        // script clock (post-navigation recomposition churn, a blocking
+        // dex operation), a tap's down and up both fall due and would
+        // dispatch back-to-back inside ONE drain pass — no frame renders
+        // between press and release, unlike any real device where input
+        // is vsync-quantized. Gesture detection downstream (compose tap
+        // detection, view pressed-state machinery) depends on that frame
+        // boundary; the collapse kills the click. Enforcement: a touch
+        // up event never fires in the same pass that dispatched a touch
+        // down — it waits for the next iteration (one frame, ~16ms,
+        // gesture-neutral) while keys/lifecycle events are unaffected.
+        let mut down_fired_this_pass = false;
         while script_pos < script_events.len()
             && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
             let (_, kind, a1, a2, act, meta) = script_events[script_pos];
+            if down_fired_this_pass && (kind == 0 || kind == 3) && act != 0 {
+                break;
+            }
+            if (kind == 0 || kind == 3) && act == 0 {
+                down_fired_this_pass = true;
+            }
             // Stall pacing: the run loop can block inside long boot/dex work
             // for tens of seconds after the script clock started — every
             // event falls overdue at once and taps meant to be seconds apart

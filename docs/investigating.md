@@ -25475,3 +25475,33 @@ clone-out-of-memo disease as type_desc had, same Rc conversion cure.
 - The 3 remaining x.t NPEs hit onStart/onResume noteStateNotSaved — fragment
   view created fine (onViewCreated ok) so visible behavior unaffected for the
   intro screen; but the chain poisons lifecycle progression.
+
+## cont.1720 — input-timing lane: same-pass down/up separation enforced
+## at script dispatch — the collapse mechanism closed structurally
+
+The input-timing lane's core defect was already documented in-tree:
+a tap's down/up pair (90ms apart in script time) "can collapse into
+one dispatch cycle when the frame loop is busy (post-navigation
+recomposition churn), killing the gesture" — tapgap existed only as a
+per-script workaround, leaving every plain tap exposed. The mechanism:
+the drain loop fires every due event in one pass; when churn delays a
+pass beyond 90ms, down and up both fall due and dispatch back-to-back
+with no frame render between press and release — impossible timing on
+a real device (input is vsync-quantized), and fatal to gesture/tap
+detection downstream which keys on the frame boundary.
+
+FIX (structural, zero-cost for well-paced scripts): a touch up event
+never fires in the same drain pass that dispatched a touch down —
+deferred one event-loop iteration (~one frame, gesture-neutral). Keys
+and lifecycle events are unaffected; the tapview re-arm path is
+unaffected (it rewinds before the flag matters); hold events benefit
+equally. Wall-clock minimum spacing was considered and rejected as
+proxy-stacking: the pass boundary IS the frame boundary the gesture
+machinery needs.
+
+VALIDATION: INPUTDBG trace of a compressed multi-tap script during
+tasks boot churn — minimum down->up gap 41ms, zero same-millisecond
+pairs, tap2-up demonstrably deferred past its down's pass (fired 41ms
+after a down that fell 2ms after the previous up). Regression-free by
+construction: the break only triggers when collapse would have
+happened, and costs at most one frame otherwise.
