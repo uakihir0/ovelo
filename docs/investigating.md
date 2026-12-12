@@ -28814,3 +28814,8 @@ cont.5588 — wave351 batch continued (2026-12-12):
 - DartChecker: game-config form renders with dartboard canvas (segment colors correct); START tap fires and lifecycle transitions to the game activity (onStop observed) but the game screen renders black — custom canvas/game rendering depth (lane).
 - Poet Assistant: Rhymer/Thesaurus/Dictionary tab bar + search chrome render; SearchView input expansion blocked — tap/tapview on the search field never focuses (action-view expansion depth, lane-adjacent).
 - Amarok/DNSToggle/exa/sinhala keyboard in wave queue.
+
+cont.5589 — amarok wizard nav works + corruption lead (2026-12-12):
+- Amarok: tapview OK advances wizard to main screen (Visible state, HIDE button, SET HIDDEN FILES/APPS rows). Input chain works.
+- Fidelity lead: main-screen rows are overlaid with jagged black horizontal bands (diagonal tearing pattern, resembles stride-mismatch bitmap corruption). Wolf illustration decodes correctly, so not all bitmap paths affected. Uncaught zero. Unattributed — possible bitmap-decode stride issue (cf. music-player striped artwork, fixed) or compose surface corruption (lane).
+- DNSToggle in queue.
