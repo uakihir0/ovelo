@@ -33027,3 +33027,28 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
   guard inside the viewmodel suppresses it — that guard's inputs
   are the regression. This is now a data-semantics hunt, not a
   scheduling hunt.
+
+## cont.1873 — observer fires but no rows: the viewmodel transform loses the data (2026-12-13)
+
+- Post-continuation traffic comparison: probe18 floods FontCallback
+  x12 (list-row textview binding — UI materializing) while probe24
+  has ZERO in the same window. Crucially
+  FileDatabaseSelectActivity$$ExternalSyntheticLambda19 — the
+  activity-side observer that receives the file list — RUNS in both
+  (x2 each). The observer fires in probe24 but produces no rows:
+  the list it receives is empty or malformed. Cursor data exists
+  (rows=1), continuations complete Ok, observer fires — the data
+  dies INSIDE the viewmodel continuation transform. This is now
+  pinned to a data-semantics regression in the collection/transform
+  path inside DatabaseFilesViewModel — merge-window collection
+  diffs (#947 bounded-queue capacity, #948 queue ctors, #949
+  BitSet/collect) are the exact suspect set for a silent
+  empty-list result.
+- NEXT EXACT STEP: read keepass DatabaseFilesViewModel (dex or
+  upstream source) to find which collection type carries the file
+  list and which transform/filter it applies — then audit the
+  merge-window diff for THAT collection type specifically. Cheap
+  alternative discriminator: METHDBG probe filtering the
+  viewmodel's transform methods — compare return shapes. Once the
+  culprit collection is named, write the failing-first unit test
+  for its broken operation directly.
