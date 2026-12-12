@@ -29437,3 +29437,9 @@ cont.5632 — wave360 batch 1 + regression watch (2026-12-12):
 - eidetic memory game: 3x3 number grid renders with hearts/lives; numbers remain visible at 14s — either waiting-for-start or the memorize countdown timer not ticking (unverified, marginal).
 - kechi: piece rows render but board texture missing (black) — marginal game rendering depth.
 - colors.overflow: only EXIT button visible in dark void — menu content missing (measure collapse family).
+
+cont.5633 — wave360 batch 2 (2026-12-12):
+- arbeitszeiterfassung2 uncaught triaged: NPE on null receiver for NavigationDrawerFragment.setUp — findFragmentById returned null, the fragment-attach lane pattern (same family as kotlinquiz/notally). Not non-lane.
+- tunerly: tuner app renders (logo/play/selectors) but Play tap outcome ambiguous; layout shifts without clear navigation.
+- doorlock/yacguide: network- or database-dependent empty states, marginal.
+- Census uncaught scan across waves 359-360: all lane patterns (androidx Navigation, drawerlayout, fragment-attach) — non-lane surface remains clean.
