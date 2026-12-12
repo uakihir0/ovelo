@@ -29643,3 +29643,8 @@ cont.5651 — NewPipe regression check (2026-12-12):
 
 cont.5652 — launcher probes post-ShortcutQuery-fix (2026-12-12):
 - IonLauncher: ZERO stub hits (the ShortcutQuery storm source is quiet) but renders blank — launchers structurally have nothing to enumerate in ovelo's single-app model; the fix is still correct for chain integrity. clauncher: only ContextThemeWrapper.applyOverrideConfiguration (void-method benign noise; faithful resource-override depth is lane-adjacent).
+
+cont.5653 — wave362 batch 1 (2026-12-12):
+- expreval: expression input validated (typed "2+3*4" lands in field) but EVALUATE outcome not visible — button renders washed/disabled-looking; evaluation chain unverified.
+- v2ex: app bar + FAB render, content empty (network-dependent).
+- doda the exploda: game character art decodes correctly; title text overlaps (measure lane).
