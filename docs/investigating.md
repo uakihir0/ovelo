@@ -30493,3 +30493,6 @@ cont.5752 — wave367 (2026-12-12):
 - sensors2.osc: renders sensor list + embedded Google-verify notice card, but OK tap did not dismiss — negative.
 
 cont.5753 — tally expenses honest negative (2026-12-12): pixel-clean compose onboarding renders, but tapview finds no text node AND direct coordinate tap on Add first account does not navigate — compose input breakthrough is app-specific (attendance works, tally doesn't). Likely interop-vs-pure-compose difference; recorded for lanes.
+
+cont.5754 — OpenSyncedLists dual-dialog dismissal chain validated (2026-12-12): tapview CLOSE dismissed What's-New changelog → rating prompt appeared → tapview NOT NOW dismissed it → main screen (empty list + cyan FAB) reached. Two chained embedded-dialog dismissals. Honest caveat: coordinate tap on the cyan FAB did not open list creation — FAB hit depth unconfirmed. Screenshot docs/app-screenshots/eu.schmidt.systems.opensyncedlists-dual-dialog-dismiss-main-62d645d23.png.
+- hugassist: beautiful welcome card renders but compose-tapview None — compose input still blocked there.
