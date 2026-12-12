@@ -33375,3 +33375,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.hobbyone.HashDroid: text input chain verified ("hello" typed into the hash field) — but the window-size nondeterminism exposes a fragment duplication defect: in the large-window layout the entire form renders twice (fragment duplication family) and tapview CALCULATE hits the first copy while input landed in the second — end-to-end hash verification blocked by the duplication, not by input or crypto. Defect signature recorded.
 - com.jacquesb.planetario_a: world map with satellite imagery + lat/lon grid decoded correctly, "Touch a location" chrome alive.
 - com.hardcodecoder.pulsemusic: correct bottom-nav icons, blank content. com.hebrewcal: black.
+
+## cont.5897 — resumebuilder form render + input target matched
+
+- com.ibrahimyousre.resumebuilder: clean multi-field form renders (Name/Job Title/Address/Phone/Email); tapview Name matches the AppCompatEditText — but repeated cold-boots produced no capturable window after input (cold-boot flakiness), end-to-end unverified.
+- com.in.my.district: WebView error page "connection to the server was unsuccessful" — network-depth negative.
+- com.harr1424.listmaker, com.iatfei.streakalarm: no window.
