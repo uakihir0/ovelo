@@ -26597,3 +26597,17 @@ list at record time; setPosition carries nothing in this lane and the
 capture-expansion compositor correctly relies on the baked offsets.
 No fix needed — the lane is correct as implemented. This removes the
 last open question from the hwaccel landing.
+
+## cont.1500b: fossify getContext-null — resolution failure, not marking
+
+Follow-up evidence (ctxdbg instrumentation, now kept as OVELO_CTXDBG):
+the unmarked-receiver arm NEVER fires for calculator, and STUBDBG shows
+zero getContext stub hits — yet getContext observably returns null (the
+kotlin checkNotNull getClass NPE in ConverterView.o). Conclusion: the
+invoke of View.getContext never reaches the view gate at all — virtual
+method RESOLUTION silently fails for these child objects and the
+interpreter answers null for the unresolved call. The receiver objects
+pass check-cast to view types, so they carry correct types; the failure
+is in the resolution walk itself. Next probe: instrument the
+invoke-virtual unresolved-null path printing receiver desc + method —
+one log line will name the exact object family.
