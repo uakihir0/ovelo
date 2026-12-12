@@ -32136,3 +32136,7 @@ org.woheller69.gpscockpit: high-fidelity instrument dashboard — big speedomete
 ## cont.5822 — wave375 harvest: privacyfriendlyboardgameclock deep chain verified
 
 org.secuso.privacyfriendlyboardgameclock: VERIFIED DEEP CHAIN — onboarding SKIP → main (NEW GAME/CONTINUE) → tapview NEW GAME → game setup form with real defaults: Game Name prefill "Game 1", mode spinner "Clockwise", CHESS CLOCK/INFINITE checkboxes, game time 1h0m0s, round time 0h5m0s, CONFIRM. Honest defects: severe row overlap (measure collapse family), invisible toolbar title (white-on-white), left-edge clipping.
+
+## cont.5823 — wave375 harvest: stoptheballs landscape game rendering live
+
+com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress map (water/terrain/buildings), rotating aim indicator, live HUD (pause, gem count, ball count x57, rotate/settings), correct landscape window aspect. The game loop is visibly running. Landscape-orientation apps render correctly when they do — contrast with openfool's blank landscape (wave373) for the failure family.
