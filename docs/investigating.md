@@ -25441,3 +25441,37 @@ buffer for the common arity<=4 case eliminates the malloc entirely;
 (b) string building in resolution/descriptors — much already Rc'd;
 (c) Vec<String> cloning in lp_field_t/ctor_list_flags — the same
 clone-out-of-memo disease as type_desc had, same Rc conversion cure.
+
+
+## cont.1706 — structural attachController shape-invocation landed (x.t NPEs 25→3)
+
+- Added `virtual_methods_by_shape(class_desc, nparams)` in lib.rs: enumerates
+  virtual methods of an exact dex class whose proto has exactly N reference-type
+  params, returning (runtime-discovered NAME, param type descs). Obfuscation-
+  resilient method resolution — names are discovered at runtime, never hardcoded.
+- inflate_static_fragment: after host/manager acquisition, scan the manager's
+  concrete class then walk superclasses (`super_desc` hops ≤6) for a 3-ref-param
+  virtual where param1 is assignable from the host object's class and param3
+  from the fragment's. First match = R8-renamed attachController; invoke it via
+  `call_virtual(manager, name, [host, host, null])` (host doubles as the
+  FragmentContainer since HostCallbacks extends FragmentContainer).
+- VERIFIED anki probe: concrete manager class is `Lj83;` (subclass of w — scan
+  on own class empty, super scan hits w with 3 candidates); `b` shape-matched
+  and invoked. x.t NullPointerExceptions dropped 25 → 3 per run.
+- REMAINING LEAF: invocation throws `IllegalStateException: Already attached`
+  (y00.o ← w.b) — the manager is already attached by the time the host-side
+  inflation runs, OR a second manager instance is involved. Yet x.t NPE
+  persists in the noteStateNotSaved chain (w.T), meaning the nonconfig/
+  FragmentManagerViewModel is STILL missing for the manager that matters.
+  KEY OPEN QUESTIONS: (a) is the already-attached manager the CHILD manager
+  (attached inside dex performAttach) while the parent activity-level one is
+  hollow? (b) does the "already attached" guard mean attachController partially
+  ran but its ViewModelStore chain (host.getViewModelStore — androidx lifecycle
+  machinery) failed silently or returned a store whose ViewModel creation
+  threw? NEXT PROBE: print the manager object's mHost + mNonConfig field values
+  at the noteStateNotSaved crash point, and test whether swallowing the
+  Already-attached error (treating it as success) still leaves x.t null —
+  if yes the real gap is inside the ViewModelStore chain, not the attach bit.
+- The 3 remaining x.t NPEs hit onStart/onResume noteStateNotSaved — fragment
+  view created fine (onViewCreated ok) so visible behavior unaffected for the
+  intro screen; but the chain poisons lifecycle progression.
