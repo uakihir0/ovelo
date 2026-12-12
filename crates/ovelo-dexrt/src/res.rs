@@ -5509,15 +5509,10 @@ mod tint_style_probe {
     #[test]
     fn probe_anki_theme_layers() {
         let path = "/Users/devin/.ovelo/store/apks/c7056f611c66fc91a8e290e18268a0d708e813704f51c66e4af1534d468f6790";
-        // Probe fixture: skip when the anki blob is not in this
+        // Probe fixture: skip when the anki blob is absent from this
         // machine's install store rather than failing the suite.
         let Ok(bytes) = std::fs::read(path) else {
             eprintln!("probe_anki_theme_layers: fixture blob absent, skipping");
-            return;
-        };
-        let bytes = std::fs::read(path).unwrap();
-        let Ok(bytes) = std::fs::read(path) else {
-            // machine-local diagnostic fixture — skip silently elsewhere
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("arsc");
