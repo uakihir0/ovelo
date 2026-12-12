@@ -30509,3 +30509,5 @@ cont.5757 — wave367 batch 3 (2026-12-12): diaguard diabetes dashboard renders 
 cont.5758 — CORRECTION to cont.5756 caveat (2026-12-12): the conversations password "focus gap" is NOT a runtime input-focus defect — INPUTDBG shows tapview "Password" matched the CheckableImageButton password-visibility eye toggle (cdesc/hint collision), not the EditText. Same targeting-ambiguity pattern as cryptopass. The input focus pipeline itself is unproven either way; harness precision is the limit.
 
 cont.5759 — King Post caption live-counter chain validated (2026-12-12): tapview hint matched caption field, typed "Hello world test", character counter updated live 0→16 (exactly correct) — TextWatcher reactive chain complete. Dark gold theme renders at high fidelity. Screenshot docs/app-screenshots/com.kingalexgilbert.kingpost-caption-live-counter-f7c82aa62.png.
+
+cont.5760 — wave367 batch 4 (2026-12-12): bikesharinghub welcome dialog OK tap did NOT dismiss — consistent with real-dialog-window input blockage (lane). conversations password focus retest inconclusive (measure collapse displaces logical frames from visual positions).
