@@ -26475,3 +26475,23 @@ looper; Looper.getThread reads the record first, main thread fallback as
 before. Dispatch is unaffected (keys off handlers, not looper identity).
 Verified: adbungfu uncaught 0 + 446 colors (was onCreate crash); tarnhelm
 and F-Droid regression-clean.
+
+
+## cont.1730 — measure driver analysis: frame-scheduled sweeps at 30/s regardless of dex execution state
+
+- drive_dex_layout_pass (guest.rs:3533) runs rate-limited (30/s) on the
+  frame schedule with NO coupling to dex execution progress — confirming
+  the architectural ordering gap: sweeps fire mid-bind-chain whenever the
+  frame clock says so. Additional oscillation fuel identified: RecyclerView
+  row RECYCLING rebinds the same view objects to different entries —
+  heights legitimately vary per entry — and recycled rows re-measure
+  pre-rebind in intermediate passes, so even correct invalidation cannot
+  stabilize the sequence. The 8/56/156/204 values are consistent with
+  bind/rebind interleavings, not a single monotonic convergence.
+- Fix directions refined: (a) gate sweeps on dex quiescence is necessary
+  but insufficient (rebind noise survives); (b) the AOSP-faithful model
+  is measure ONLY inside the dex-driven layout pass (the dex Choreographer
+  frame callback), never on a host schedule — the host sweep should only
+  measure what dex never drives. That is the real structural direction but
+  requires the dex traversal lane to cover the whole tree — multi-session
+  work, banked for the next segment. Damper stays load-bearing until then.
