@@ -26911,3 +26911,21 @@ inflates one — getView must answer it), setView overrides on the same
 key, X/Y offsets are recorded ints. ActivityOptions: makeCustomAnimation
 records type+anim ids, toBundle mirrors them into a real Bundle under
 the platform keys.
+
+cont.1745 — CORRECTION to the cont.1743 verdict: the zero-throw run was
+a FALSE POSITIVE — that probe ran without the input script, so the app
+never left the intro and never reached the crashing DeckPicker inflate.
+With the intro-completion script the DeckPicker path STILL throws
+TextAppearance enforcement 4x/run in y00.n. What IS verified: the
+lane-3 TYPE_ATTRIBUTE chase fix is correct and necessary — themeval
+now resolves dt0x1/0x7f1304ea properly where it previously used an
+attr id as a style id — but it is NOT SUFFICIENT. The remaining
+failure is downstream: lane-4 (defStyleRes 0x7f1304cc nonzero in
+ta_create) coverage or the getResourceId TYPE_ATTRIBUTE chase
+semantics (itemTextAppearanceActive resolves dt=0x2 -> 0x7f04061d in
+the widget style — the enforcement check needs the final style id).
+Methodology lesson banked: a no-input-script probe can never verify a
+post-intro defect — always run the interaction chain before trusting
+a zero-throw result. Next: trace which exact value the enforcement's
+getResourceId receives for 0x7f040366 inside y00's caller — extend
+lane4/lane-chase probing there.
