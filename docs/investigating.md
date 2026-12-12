@@ -28433,3 +28433,8 @@ cont.5566 — clickview does NOT bypass the notice-button blockage (2026-12-12, 
 
 cont.5567 — F-Droid real-AlertDialog input blocked; repo fetching alive (2026-12-12, non-lane verification):
 - org.fdroid.fdroid: proper modal dialog ("New F-Droid changed app hiding") renders CORRECTLY with scrim+white card — real AlertDialog rendering unregressed (consistent with cont.5562). Behind it "Fetching app repositories" progress = repo network chain alive. tapview "Review settings" does NOT dismiss/navigate — confirms the input blockage hits REAL dialog windows too, not just overlay notices (lane: window-hierarchy input routing).
+
+cont.5567b — lift/cleantimer preseeded-data evidence (2026-12-12, non-lane verification):
+- ca.momi.lift: preseeded workout routine renders (Bench Press/Barbell Row green-checked, Overhead Press/Deadlift unchecked, RECORD WORKOUT button) — checkbox states correct, row overlap partial.
+- com.mzhang.cleantimer: Rubik's cube timer GENERATES a real scramble (U F2 R' U2 F' B U' R B R D' L2 R2 correct notation) and shows 00:00.000 — scramble-generation logic works; timer text overlaps scramble (layout depth, lane).
+- org.secuso.privacyfriendlydame re-probe: board rendering unchanged (top row only) — custom board depth persists across merges (lane).
