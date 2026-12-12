@@ -30495,6 +30495,24 @@ mod nio_buffer_oracle_tests {
         assert!(!decoded.is_empty(), "decodes");
         let re = super::lang::charset_encode(&decoded, "UTF-8");
         assert_eq!(re, vec![0xF3u8, 0xB0, 0x80, 0x80], "oracle: UTF-8 roundtrip byte-exact");
+        // oracle (OpenJDK 17): isolated surrogates encode as U+FFFD in
+        // UTF-32, while UTF-8 uses the '?' replacement byte.
+        let isolated = ovelo_dex::utf16_units_to_string(&[0xD800]);
+        assert_eq!(
+            super::lang::charset_encode(&isolated, "UTF-32BE"),
+            vec![0x00, 0x00, 0xFF, 0xFD],
+            "oracle: UTF-32BE replacement is U+FFFD"
+        );
+        assert_eq!(
+            super::lang::charset_encode(&isolated, "UTF-32LE"),
+            vec![0xFD, 0xFF, 0x00, 0x00],
+            "oracle: UTF-32LE replacement is U+FFFD"
+        );
+        assert_eq!(
+            super::lang::charset_encode(&isolated, "UTF-8"),
+            vec![b'?'],
+            "oracle: UTF-8 replacement byte is unchanged"
+        );
     }
 
     // probe — little-endian byte-backed view extraction

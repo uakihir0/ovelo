@@ -2658,10 +2658,10 @@ fn utf32_units(t: &str, little: bool) -> Vec<u8> {
                     continue;
                 }
             }
-            out.extend(pack(0x3F));
+            out.extend(pack(0xFFFD));
             i += 1;
         } else if (0xDC00..0xE000).contains(&u) {
-            out.extend(pack(0x3F));
+            out.extend(pack(0xFFFD));
             i += 1;
         } else {
             out.extend(pack(u));
