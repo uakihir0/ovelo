@@ -454,6 +454,10 @@ pub struct Vm {
     hosts_named: HashMap<(String, String), Vec<NamedHost>>,
     /// AOT-compiled method bodies (`None` until `enable_aot`).
     aot: Option<Aot>,
+    /// Once-per-method memo for the BouncyCastleProvider constructor
+    /// skip — keeps the per-invoke check out of the method_sig
+    /// string machinery on the hot path.
+    bc_init_memo: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
     /// Package name of the guest app, set by the launcher so
     /// `Context.getPackageName` etc. answer correctly.
     pub guest_package: Option<String>,
@@ -1759,6 +1763,7 @@ impl Vm {
             hosts: HashMap::new(),
             hosts_named: HashMap::new(),
             aot: None,
+            bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             guest_package: None,
             guest_app_class: None,
             guest_root: std::env::temp_dir().join("ovelo-guest"),
@@ -9739,10 +9744,31 @@ impl Vm {
         // BC classes without going through the provider's registry — which
         // never needed curve validation. Empirically keepassdx reads
         // nothing off the provider object itself.
-        if let Ok(ms) = self.method_sig(midx) {
-            if ms.1 == "<init>" && ms.0 == "Lorg/bouncycastle/jce/provider/BouncyCastleProvider;" {
-                return Ok(None);
+        // Per-invoke cost matters — this check runs on EVERY method
+        // entry, so the string comparison is gated behind a once-per-
+        // midx memo: the method_sig lookup (Rc clone + two string
+        // comparisons) only ever runs on first sight of a method.
+        let is_bc_init = {
+            let cached = self.bc_init_memo.borrow().get(&midx).copied();
+            match cached {
+                Some(b) => b,
+                None => {
+                    let b = match self.method_sig(midx) {
+                        Ok(ms) => {
+                            ms.1 == "<init>"
+                                && ms.0 == "Lorg/bouncycastle/jce/provider/BouncyCastleProvider;"
+                        }
+                        _ => false,
+                    };
+                    if let Ok(mut g) = self.bc_init_memo.try_borrow_mut() {
+                        g.insert(midx, b);
+                    }
+                    b
+                }
             }
+        };
+        if is_bc_init {
+            return Ok(None);
         }
         // Caller-attribution stack for mtrace (cont.281 investigation):
         // the trace hook fires inside the callee's dispatch, so the

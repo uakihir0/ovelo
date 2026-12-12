@@ -9295,7 +9295,7 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     }
 }
 
-fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
         _ => 0,

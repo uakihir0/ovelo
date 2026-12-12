@@ -25170,3 +25170,18 @@ capture t=8s — init+inflation inside ~5s, down from 60-90s+
 Tests 674+1 green; calculator boot regression-clean.
 
 cont.1698 — ANKI FRAGMENT LEAF REFINED: manager==0 at inflation. FRAGDBG probe: SetupCollectionFragment IS handled by ovelo's synthetic static-fragment machinery (inflate_static_fragment host-drives performAttach/performCreate/performCreateView). The typed obfuscation-resilient field writes (set_instance_field_typed_named, cont.1638 family) are correctly wired BUT never execute — the whole `if manager != 0` block is skipped because manager resolution fails: getSupportFragmentManager chain + mFragments/HostCallbacks/FragmentManagerImpl fallbacks all yield 0 ("backfill top: getSupportFragmentManager -> Ok(false)"). Therefore mFragmentManager is never written and performCreateView's performGetLayoutInflater->getViewModelStore throws "Can't access ViewModels from detached fragment" — exactly the compat.md leaf. Confirmed NOT the cause: field-name obfuscation (mFragmentManager/mHost/mView strings all present in anki dex) — though class names ARE obfuscated (androidx.fragment.app.Fragment = Landroidx/fragment/app/q;). NOTE anki intro ALSO uses framework fragments (Lip6; via android.app.FragmentManager/FragmentTransaction.add synthetic backfill, container=0x0). NEXT PROBE: why getSupportFragmentManager yields no Ref — check (1) is introduction activity an AppCompatActivity subclass at all, (2) does the dex method resolve (METHDBG getSupportFragmentManager), (3) does it return null dex-side because the FM controller was never initialized (attachController ordering). The typed-write machinery itself is proven-correct infrastructure; the leaf is purely manager acquisition.
+
+## cont.1712 — ViewPager2 lane CLOSED: continuous multi-page navigation validated end-to-end
+
+Input script tapping the onboarding FAB three times (2.5s/11.5s/19.5s):
+t=24s capture shows PAGE 3 of 3 — indicator fully advanced, FAB now a
+checkmark (finish action), full slide content rendered. The complete
+chain works: scrollBy fill -> fragment placement -> lifecycle machine
+-> slide inflation (zxcvbn init inside) -> interactive page -> repeat.
+Three sessions of descent ended in a single data-structure fix —
+the interpreter was never wedged, just million-fold starved by
+O(n^2) host map scans. Lane lessons banked: (1) finite-vs-infinite
+must be discriminated with LONG runs before wedging theories;
+(2) pc-level descent finds the frame but host-side algorithmic
+complexity can be the real cost; (3) instruction-rate anomalies
+(3M instr in 40s) mean time is inside host calls, not dex.
