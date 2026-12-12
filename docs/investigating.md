@@ -661,6 +661,45 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1519 — absent-class NoClassDefFoundError contract + slf4j host-arm removal (ktor family unblocked)
+
+Root-caused the ktor/slf4j null-logger chain (top open non-lane thread
+since cont.1518). TWO layered defects, both variations on the
+exception-contract lesson:
+
+1. **Absent-class invoke returned stub-null instead of throwing**
+   (systemic). AOSP/ART: invoking a method whose owner class is absent
+   from every dex throws a *catchable* NoClassDefFoundError. slf4j's
+   LoggerFactory.bind() DEPENDS on the throw — its
+   StaticLoggerBinder.getSingleton() probe is inside try/catch, and the
+   NOP-fallback initialization path is seeded by the catch matching the
+   class name in the message (slf4j-api-1.7.36 source verified against
+   the dex disassembly). Our lenient stub fabrication skipped the catch
+   entirely, poisoning the initialization state machine. Fix in
+   stub_placeholder: non-platform owner classes absent from every dex
+   now throw NoClassDefFoundError with "Failed resolution of:
+   <descriptor>" (slash form — matches slf4j's contains-check). Platform
+   namespaces (java/android/javax/dalvik/sun/org.json/org.xml/
+   org.xmlpull/org.w3c/org.apache/org.ietf) stay lenient — those classes
+   exist on a real device even when unimplemented here, so the
+   divergence is ours.
+
+2. **The pre-existing Lorg/slf4j/ host arm was actively harmful** and
+   shadowed the correct path (three-dimensional shadowing lesson again).
+   It minted host objects for the binder chain, so bind() "succeeded" —
+   but R8-obfuscated slf4j API method names (getLogger renamed) never
+   matched the arm's literal name checks and fell to `_ => Some(None)`
+   — genuine null — which is exactly what kotlin's null-contract
+   checkNotNull then killed in ktor's KtorSimpleLogger. Removed the arm
+   entirely: the exception contract now routes control flow exactly as
+   on a real device — binder absent → throw → catch → NOP fallback →
+   dex-defined NOPLogger instances.
+
+Verification: ebooksearchtaiwan (ktor client in clinit cascade)
+uncaught 1→0, first-ever render at 589 colors. Regression sweep:
+fossify.math 349→421, tarnhelm 816→894, F-Droid 634→703 — no
+regressions, modest improvements (exception-seeded paths correct
+themselves catalog-wide). Tests 695 passing.
 ## cont.670 — content-resolve DOES switch; end-state is group+spinner (2026-12-08)
 
 kp633 final dump analysis overturns the "never switches" theory:
@@ -27151,3 +27190,192 @@ reflection path itself already worked — mirror dispatch routes statics
 into the host static table; only the method implementation was missing.
 hubzilla's butterknife InstantiationException confirmed as the known
 cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
+
+## cont.1750 — queue state + CREATE-flow cost assessment (2026-12-12)
+
+- DB recreation blocked on iterative UI driving: the CREATE NEW flow needs
+  visual iteration (fab menu -> form fields) at ~2-3 probe cycles; direct
+  open of shared-storage kdbx files was attempted (tap hit a row, unlock
+  button fired hit=true) but the flow fell back to the browser — either
+  the tapped file is not a valid test1234 kdbx or the open failed silently.
+  Files available for the attempt: shared-storage Documents/keepass.kdbx,
+  flat7.kdbx, .ovelo-picked/nested1.kdbx (the original test1234 vault).
+  NEXT EXACT STEP: probe with INPUTDBG+STUBDBG tapping each visible row in
+  turn, or drive the fab -> CREATE flow visually; an alternative shortcut
+  is seeding the vault-recents persistence directly on disk if the format
+  is discoverable in the data/files dir.
+- cs_arg fix runtime-verified at the measurement level (cont.1749);
+  visual row-height verification awaits the DB. Suite 695+37 green.
+
+## cont.1516 — wave324 crash triage: lane confirmations + one open thread
+
+- ricevapp: Tink PrimitiveSet.setPrimary after androidx security-crypto
+  keyset read failure — the explicitly excluded Tink/EncryptedSharedPreferences
+  family. No action.
+- hubzilla butterknife: ViewBinding constructor DOES run but throws
+  IllegalStateException inside — butterknife's findRequiredView missing
+  a required view — inflation/view-tree depth (lane). The reflective
+  instantiation machinery itself is NOT the defect; recorded so this
+  stops being re-investigated as a reflection bug.
+- ebooksearchtaiwan: cascade root is a NameNotFoundException for package
+  "f.c0" — a string that does NOT exist in the dex, so it is constructed
+  or derived at runtime (prime suspect: a library querying
+  getPackageInfo(context.getPackageName()) where the context answers a
+  wrong package name). OPEN non-lane thread: verify what getPackageName
+  returns on library-held contexts. The kotlin-reflect CNFE in z.<clinit>
+  is noise — kotlin catches it internally by design.
+
+## cont.1751 — DECISIVE: entry rows correct with damper OFF post-cs_arg-fix; damper now deletion candidate (2026-12-12)
+
+- Unlock chain restored WITHOUT recreating anything: `clickview nested1`
+  reaches the vault row regardless of screen-order races (blind taps hit
+  wrong rows/dead files); unlock hit=true, Passwords screen reached,
+  zero success=false. The dead-file recents (2ed9/53fa/87ce — picked
+  copies since wiped) explain the earlier revoked-banner dead end.
+- VISUAL VERIFICATION OF THE CS_ARG FIX: entry rows render at full height
+  (folder row + Sub row, correct spacing) — and IDENTICALLY with
+  OVELO_MEAS_DAMPEN_OFF=1. Pre-fix dampen-off rows collapsed to stubs
+  (cont.1736 evidence). Before/after pair: keepass-entrylist-nomemo-dampenoff-cont1736.png
+  (collapsed) vs keepass-entrylist-dampenoff-fixed-cont1751.png (correct).
+- CONSEQUENCE: the damper is now a deletion candidate per the banked
+  methodology (real chain complete -> remove compensation). NEXT EXACT
+  STEP: delete the measure-damper heuristics, re-run this unlock chain
+  plus the full suite; if rows stay correct the cont.1736 measure
+  structural item closes as root-fixed-by-cs_arg (the width/height lane
+  split WAS the bistability — frame authority innocent).
+- REMAINING minor defect visible: entry label text renders very faint
+  (white/light on light background?) — a text color resolution issue,
+  separate lane. Suite 695+37 green.
+
+## cont.1517 — interaction-depth triage: tapview resolution vs input depth
+
+TuxMath/wikipedia tap failures decomposed: (1) tapview "Additions"
+resolves to None — the menu labels are baked into image assets, not
+rasterized text runs, so NO tap is even dispatched in semantic mode.
+Semantic-tap failure evidence must not be read as input-chain failure
+without checking the resolution line first — the inputdbg output
+`tapview X -> None` is the tell. (2) Coordinate taps on the same menu
+also do not navigate — a genuine input hit-depth gap for custom-drawn
+menu surfaces (lane: hit-frame/input depth). Working-input families
+(fossify widgets, F-Droid compose nav, TimeTable dialogs) remain
+verified; the failing shape is canvas/image-menu apps.
+
+## cont.1518 — ktor/slf4j null-logger chain: the top open non-lane thread
+
+ebooksearchtaiwan cascade fully traced (correcting cont.1516's open
+thread): the "f.c0" NameNotFound is benign — the appcompat
+autoStoreLocales probe builds ComponentName(context, Lf/c0;) — the
+obfuscated service class name IS the not-found package, and the dex
+catch at 0x35 handles it exactly as on-device. The REAL chain: ktor's
+DefaultRequestKt clinit → KtorSimpleLogger → slf4j LoggerFactory.getLogger
+(obfuscated r8.b) returns NULL → kotlin checkNotNull("getLogger(name)
+must not be null") throws → clinit dies → permanent cascade. slf4j 2.x
+contractually never returns null (NOPServiceProvider fallback), so the
+initialization state machine in the dex diverges under our runtime
+somewhere inside performInitialization — the versionSanityCheck NPE
+(null package implementation version, normal on Android, caught inside)
+is noise. ServiceLoader IS implemented (META-INF/services backed), so
+the divergence is subtler — candidates: provider instantiation failure
+handling, or the state-machine statics. This is THE systemic non-lane
+thread: ktor is the standard kotlin HTTP stack; every app that touches
+a ktor-client clinit at startup dies this way. Depth: needs clinit-state
+instrumentation to catch the exact divergence — parked at this evidence
+line, highest priority for the next non-lane work cycle.
+
+## cont.1752 — DAMPER DELETED: measurements store exactly what dex computes; rows stay correct (2026-12-12)
+
+- The oscillation damper (severe-shrink rejection on width+height) is
+  DELETED per the banked methodology: the real chain is complete
+  (cs_arg height-lane root fix, cont.1748) so the compensating heuristic
+  comes out. setMeasuredDimension now stores dex-computed values verbatim.
+- VERIFICATION: scripted test1234 unlock chain (clickview nested1 — the
+  race-proof lane) reaches Passwords with rows at full correct height and
+  NO damper in the binary (evidence keepass-entrylist-damper-deleted-cont1752.png
+  vs the collapsed pre-fix dampen-off baseline cont.1736). The cont.1736
+  measure structural item closes: the bistability WAS the width/height
+  lane split — frame authority innocent all along.
+- Test updated: measured_dimension_stores_exactly_what_dex_computed_post_damper
+  pins the no-rejection semantics (shrink/zero/re-wide all verbatim).
+  Suite 695+37 green. TIL width-chain re-verification (cont.1656) remains
+  as the last damper-adjacent followup — the width ratchet it compensated
+  may need the same real-chain treatment if it still reproduces.
+
+## cont.1753 — light-text root chase: TCOLORDBG ledger banked, attr 0x7f04011a resolves white (2026-12-12)
+
+- TCOLORDBG unlock-chain probe: entry-label MaterialTextViews carry XML
+  `textColor=?attr/0x7f04011a` and resolve to ffffffff (WHITE) — invisible
+  on the light-green list background, matching the faint-text defect.
+  Container/default text color resolves ff3c423a (dark, correct) so the
+  theme base resolution is healthy; the failure is specific to this attr.
+- color_v already chases TYPE_ATTRIBUTE through theme_color_apk (the
+  cont.1743 lane) — so white is what the chase LANDS ON, not a chase
+  failure. Hypotheses in order: (a) the attr's theme value is a color
+  state list XML reference and resolve_ref_color/drawable_flat_color
+  picks the wrong/default state or white; (b) a second-order attr alias
+  chain (colorOnSurface-style) resolves through a style lane the chase
+  doesn't cover; (c) white is genuinely correct in the apk but a dark
+  surface variant should apply (dynamic contrast quantize lanes).
+- NEXT EXACT STEP: offline-decode attr 0x7f04011a in the keepass arsc
+  (apk sha256 8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd,
+  store apks dir) — name, theme value in the applied theme, and whether
+  the value is a colorstatelist XML. probe_anki_theme_layers is the
+  fixture pattern. Suite 695+37 green; damper deletion landed (cont.1752).
+
+## cont.1754 — arsc offline decode: attr 0x7f04011a = keepass-custom color_dialog_fragment (2026-12-12)
+
+- Offline arsc decode (keepass apk 8ecc…dd59): attr 0x7f04011a is named
+  `color_dialog_fragment`, declared TYPE_REFERENCE — an app-custom attr,
+  NOT a material textColorPrimary. Its theme value must be read from the
+  applied theme's style item, not the attr declaration (next decode step:
+  walk the theme chain for this attr id and inspect whether the value is
+  a literal color, a color reference, or a colorstatelist XML reference).
+- INTERPRETATION: entry rows are dialog-styled surfaces in keepass and
+  their text pulls this custom attr. White resolution means the theme
+  value chain yields white — either genuinely (dark dialog surface
+  intended, and the SURFACE is what's mis-rendered light!) or through a
+  chase hole. NOTE the inversion hypothesis: perhaps the text color is
+  correct white and the list-item/diff surface background should be dark
+  — check what color_dialog_fragment-the-surface resolves to before
+  touching the text lane. Compare with on-device screenshots of keepass
+  entry lists (material you light theme: dark text on light surface —
+  so a white resolution is wrong EITHER way in light theme).
+- Suite 695+37 green; all pushed through cont.1753.
+
+## cont.1755 — offline style scan inconclusive; runtime theme lane is the correct next probe (2026-12-12)
+
+- Quick python arsc scan found ZERO style items keyed by 0x7f04011a
+  (color_dialog_fragment) and zero *dialog* color entries — either the
+  decoder's complex-entry alignment is wrong (item dtype byte offset
+  needed a fix mid-scan; results still null) or the theme value enters
+  through a lane the static table scan can't see. DO NOT trust the
+  python decoder further — it has not been cross-validated.
+- REDIRECT: probe at runtime instead — theme_color_apk already resolves
+  this attr at runtime (the chase exists, cont.1743 lane); a THEMEDBG
+  probe printing the resolution chain for 0x7f04011a on the unlock chain
+  shows exactly which hop yields white, with the dex-accessed theme id
+  known. That discriminates text-side vs surface-side inversion in one
+  probe. NEXT EXACT STEP: add a themedbg print in theme_color_apk for
+  the resolution result of attrs in the 0x7f04xxxx app range (or key on
+  0x7f04011a), run the clickview-nested1 unlock chain, read the hop log.
+- Suite 695+37 green; all pushed through cont.1754.
+
+## cont.1756 — color chain resolved to ONE hop: white comes from color 0x7f06010b resolution (2026-12-12)
+
+- Runtime chain probe (themedbg print landed in theme_color_apk, keyed on
+  the attr): `0x7f04011a dt=0x1 data=0x7f06010b theme=0x7f120146` — the
+  attr resolves in ONE TYPE_REFERENCE hop to color resource 0x7f06010b.
+  The white is whatever resolve_ref_color/drawable_flat_color yields for
+  that target — the chase machinery is NOT the hole.
+- Python arsc decoder proved UNRELIABLE for the target's identity (type
+  chunks repeat per config; first-chunk-only reads misname entries —
+  decoded 'notification_template_big_media' which is obviously wrong for
+  a keepass color). Do not trust it; the rust res.rs lane is the correct
+  reader. NEXT EXACT STEP: offline-rust probe (probe_anki_theme_layers
+  pattern) printing res.entry_value(0x7f06010b) — dtype+data — plus what
+  resolve_ref_color yields. If the target is a colorstatelist XML, check
+  drawable_flat_color's state-selection against on-device expectations;
+  if it's a literal white, the defect is surface-side (inversion
+  hypothesis at cont.1754) not text-side.
+- The debug print in theme_color_apk is gated on OVELO_TCOLORDBG +
+  attr==0x7f04011a — harmless to keep, but the attr key is keepass-specific;
+  generalize or drop when the lane closes. Suite 695+37 green.

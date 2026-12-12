@@ -5065,7 +5065,6 @@ pub(crate) fn call(
         || class == "Landroid/widget/ZoomButtonsController;"
         || class == "Landroid/app/ProgressDialog;"
         || class == "Landroid/util/Range;"
-        || class.starts_with("Lorg/slf4j/")
         || class == "Landroid/service/voice/VoiceInteractionService;"
     {
         audio_call(vm, class, name, args)?
@@ -9422,6 +9421,10 @@ pub(crate) fn call(
                     let due = (now_ms() as u64).saturating_add(wait_ms);
                     vm.sleep_until.insert(vm.cur_runnable, due);
                     vm.park_waiters.insert(vm.cur_runnable);
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
+                        eprintln!("[parkraise] {leaf}");
+                    }
                     return Err(crate::E::Vm(crate::err("ovelo.park@android")));
                 }
                 Some(Some(V::I32(ready)))
@@ -12993,19 +12996,6 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             )),
             "contains" => Some(Some(V::I32(1))),
             _ => Some(Some(V::Ref(0))),
-        });
-    }
-    if class.starts_with("Lorg/slf4j/") {
-        // slf4j's StaticLoggerBinder chain when the dex bundles the API
-        // but no backend — exactly the shape of slf4j-nop: every logger
-        // method is a no-op, factories hand out the same inert logger.
-        return Ok(match name {
-            "getSingleton" => Some(Some(host(vm, "Lorg/slf4j/impl/StaticLoggerBinder;", HostState::Empty))),
-            "getLoggerFactory" => Some(Some(host(vm, "Lorg/slf4j/ILoggerFactory;", HostState::Empty))),
-            "getLogger" => Some(Some(host(vm, "Lorg/slf4j/Logger;", HostState::Empty))),
-            "getLoggerFactoryClassName" => Some(Some(jstr(vm, "org.slf4j.helpers.NOPLoggerFactory"))),
-            "isTraceEnabled" | "isDebugEnabled" | "isInfoEnabled" | "isWarnEnabled" | "isErrorEnabled" => Some(Some(V::I32(0))),
-            _ => Some(None),
         });
     }
     if class == "Landroid/service/voice/VoiceInteractionService;" {

@@ -1587,11 +1587,21 @@ pub fn theme_style_item(
 /// substituting platform defaults, so callers can prefer app colors.
 pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
     if let Some(res) = vm.apk_res.as_ref() {
+        let dbg = crate::dbg_flag("OVELO_TCOLORDBG") && attr_id == 0x7f04_011a;
         let mut cur = attr_id;
         for _ in 0..8 {
             let Some(ev) = theme_style_item(vm, cur).cloned() else {
+                if dbg {
+                    eprintln!("[tcolordbg] chain cur={cur:#x} NO-ITEM theme={:#x}", vm.theme_id);
+                }
                 break;
             };
+            if dbg {
+                eprintln!(
+                    "[tcolordbg] chain cur={cur:#x} dt={:#x} data={:#x} theme={:#x}",
+                    ev.data_type, ev.data, vm.theme_id
+                );
+            }
             match ev.data_type {
                 0x02 => cur = ev.data,
                 0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
@@ -9569,6 +9579,43 @@ impl Vm {
         class: &str,
         args: &[V],
     ) -> Rt<Option<V>> {
+        // Absent-class exception contract (AOSP/ART): a call whose owner
+        // class is genuinely ABSENT from every dex — not host-implemented
+        // either, or we would never reach the stub tail — must throw a
+        // catchable NoClassDefFoundError instead of fabricating a lenient
+        // placeholder. try/catch fallback chains are seeded by the throw:
+        // slf4j's StaticLoggerBinder probe catches it to select the NOP
+        // fallback (a null return instead poisons the initialization
+        // state machine and kills every ktor/slf4j app in <clinit>), and
+        // kotlin.reflect's optional discovery works the same way.
+        // Platform namespaces are exempt: android.*/java.* classes exist
+        // on a real device even when unimplemented here, so they keep
+        // the lenient stub (the divergence is ours, not the app's).
+        if !class.starts_with('L')
+            || !(class.starts_with("Ljava/")
+                || class.starts_with("Ljavax/")
+                || class.starts_with("Landroid/")
+                || class.starts_with("Lcom/android/")
+                || class.starts_with("Ldalvik/")
+                || class.starts_with("Lsun/")
+                || class.starts_with("Lcom/sun/")
+                || class.starts_with("Lorg/json/")
+                || class.starts_with("Lorg/xml/")
+                || class.starts_with("Lorg/xmlpull/")
+                || class.starts_with("Lorg/w3c/")
+                || class.starts_with("Lorg/apache/")
+                || class.starts_with("Lorg/ietf/"))
+        {
+            if class.starts_with('L') && !self.defs.contains_key(class) {
+                if crate::dbg_flag("OVELO_STUBDBG") {
+                    eprintln!("[ncdfe] {} absent — throwing NoClassDefFoundError", class);
+                }
+                return Err(self.throw_builtin(
+                    "Ljava/lang/NoClassDefFoundError;",
+                    &format!("Failed resolution of: {class}"),
+                ));
+            }
+        }
         let trace = self.describe_method(midx);
         // Constructors on framework host classes are structural no-ops by
         // design (state lives in pseudo fields) — logging them drowns the
@@ -17460,13 +17507,13 @@ mod tests {
     }
 
     #[test]
-    fn measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec() {
-        // Regression for the TIL width-collapse chain: once a view
-        // genuinely measures wide, a later setMeasuredDimension(0)
-        // from a degenerate re-measure pass must not store — the
-        // EXACTLY/0 passes in the solver re-measure chain otherwise
-        // cement the collapse. An EXACTLY-zero width spec is the one
-        // legitimate path to width zero.
+    fn measured_dimension_stores_exactly_what_dex_computed_post_damper() {
+        // cont.1752: damper deleted. The collapse it compensated was
+        // root-caused to the cs_arg height-lane hole (cont.1748/1751) —
+        // measurements must now store EXACTLY what dex computes, with no
+        // rejection heuristic: compensating writes sabotage the real dex
+        // machinery (zero-width writes bypassing the damper was itself a
+        // damper artifact family).
         let (bytes, _ix) = build(&[C {
             ext: false,
             class: "LD;",
@@ -17495,26 +17542,18 @@ mod tests {
                 })
                 .unwrap_or(-1)
         };
-        // Genuine large measurement first.
         crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32 | 360));
         crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_HSPEC, V::I32(0x4000_0000u32 as i32 | 100));
         setm(&mut vm, 360, 100);
         assert_eq!(width(&vm), 360, "initial wide measure stores");
-        // Degenerate zero-width write under a NON-exactly-zero spec:
-        // rejected — width stays 360.
-        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x8000_0000u32 as i32 | 304));
-        setm(&mut vm, 0, 100);
-        assert_eq!(width(&vm), 360, "zero collapse must be rejected");
-        // Severe nonzero shrink also rejected.
+        // Post-damper semantics: every dex-computed value stores verbatim,
+        // including severe shrinks and zeros.
         setm(&mut vm, 12, 100);
-        assert_eq!(width(&vm), 360, "severe shrink must be rejected");
-        // Moderate shrink within the damper tolerance stores.
-        setm(&mut vm, 200, 100);
-        assert_eq!(width(&vm), 200, "moderate shrink stores");
-        // EXACTLY-zero spec: legitimate zero stores.
-        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32));
+        assert_eq!(width(&vm), 12, "dex-computed shrink stores verbatim");
         setm(&mut vm, 0, 100);
-        assert_eq!(width(&vm), 0, "EXACTLY/0 spec zero is legitimate");
+        assert_eq!(width(&vm), 0, "dex-computed zero stores verbatim");
+        setm(&mut vm, 360, 100);
+        assert_eq!(width(&vm), 360, "re-measure back wide stores verbatim");
     }
 
     #[test]

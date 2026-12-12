@@ -883,3 +883,20 @@ bisected instead of rediscovered.
 | `org.afrikalan.tuxmath` | 2026-12-12 | `b4eb0b3ba` | dense 50666 colors (assets/org.afrikalan.tuxmath-wave322-b4eb0b3ba.png) |
 | `org.wikipedia` | 2026-12-12 | `b4eb0b3ba` | dense 38131 colors (assets/org.wikipedia-wave322-b4eb0b3ba.png) |
 | `org.bitanon.studfinder` | 2026-12-12 | `b4eb0b3ba` | dense 35594 colors (assets/org.bitanon.studfinder-wave322-b4eb0b3ba.png) |
+| `com.bombfork.opensecretsanta` | 2026-12-12 | `04ae7e500` | dense 2330 colors (assets/com.bombfork.opensecretsanta-wave323-04ae7e500.png) |
+| `com.anysoftkeyboard.languagepack.sinhala` | 2026-12-12 | `04ae7e500` | dense 1302 colors (assets/com.anysoftkeyboard.languagepack.sinhala-wave323-04ae7e500.png) |
+| `io.github.zk_haunt.twistcubee` | 2026-12-12 | `04ae7e500` | dense 1090 colors (assets/io.github.zk_haunt.twistcubee-wave323-04ae7e500.png) |
+| `ca.leradar.app` | 2026-12-12 | `110683398` | dense 61237 colors (assets/ca.leradar.app-wave324-110683398.png) |
+| `eu.quelltext.counting` | 2026-12-12 | `110683398` | dense 2485 colors (assets/eu.quelltext.counting-wave324-110683398.png) |
+| `io.github.antonkulaga.glucowatch` | 2026-12-12 | `110683398` | dense 1422 colors (assets/io.github.antonkulaga.glucowatch-wave324-110683398.png) |
+| `nl.devluuk.sleepywifi` | 2026-12-12 | `c581e07fa` | dense 3341 colors (assets/nl.devluuk.sleepywifi-wave325-c581e07fa.png) |
+| `de.pritcloud.scalelauncher` | 2026-12-12 | `c581e07fa` | dense 619 colors (assets/de.pritcloud.scalelauncher-wave325-c581e07fa.png) |
+| `com.kazufukurou.nanji` | 2026-12-12 | `c581e07fa` | dense 562 colors (assets/com.kazufukurou.nanji-wave325-c581e07fa.png) |
+| `io.github.domi04151309.home` | 2026-12-12 | `c581e07fa` | dense 7309 colors (assets/io.github.domi04151309.home-wave326-c581e07fa.png) |
+| `io.github.hathibelagal.mykanji` | 2026-12-12 | `c581e07fa` | dense 5124 colors (assets/io.github.hathibelagal.mykanji-wave326-c581e07fa.png) |
+| `com.cityzen.cityzen` | 2026-12-12 | `c581e07fa` | dense 3580 colors (assets/com.cityzen.cityzen-wave326-c581e07fa.png) |
+| `com.damiengo.websiterss` | 2026-12-12 | `1c5596b3a` | dense 6546 colors (assets/com.damiengo.websiterss-wave327-1c5596b3a.png) |
+| `au.com.wallaceit.reddinator` | 2026-12-12 | `1c5596b3a` | dense 6193 colors (assets/au.com.wallaceit.reddinator-wave327-1c5596b3a.png) |
+| `com.asdoi.gymwen` | 2026-12-12 | `1c5596b3a` | dense 4852 colors (assets/com.asdoi.gymwen-wave327-1c5596b3a.png) |
+| `be.knars.netflixtoimdb` | 2026-12-12 | `1c5596b3a` | REGRESSION SUSPECT: best 22060 -> 197 (assets/be.knars.netflixtoimdb-wave327-1c5596b3a-regressed.png) |
+| `com.damiengo.websiterss` | 2026-12-12 | `1c5596b3a` | REGRESSION SUSPECT: best 25748 -> 6546 (assets/com.damiengo.websiterss-wave327-1c5596b3a-regressed.png) |
