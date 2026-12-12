@@ -57,6 +57,15 @@ pub struct ApkResources {
     /// Parsed binary XML documents. Layout passes query drawable XML
     /// every frame, while ZIP entries are immutable after install.
     documents: RefCell<HashMap<u32, Option<Rc<Vec<Element>>>>>,
+    /// `type/name` → res_id lookup index, built lazily on first use.
+    /// `typed_id_named`/`attr_id_named` fire per attribute resolution
+    /// during inflation and theme evaluation — the original scan of
+    /// every entry (with a per-entry `type_name` hash lookup) measured
+    /// at 18% of active leaf time in an inflation-heavy workload.
+    /// Entries are immutable after `open`, so the index needs no
+    /// invalidation. `or_insert` keeps the iteration's first match for
+    /// the (already order-unstable) duplicate case.
+    name_index: RefCell<Option<HashMap<Box<str>, u32>>>,
 }
 
 impl ApkResources {
@@ -103,6 +112,7 @@ impl ApkResources {
             style_by_name: HashMap::new(),
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
+            name_index: RefCell::new(None),
         };
         let arsc = res.read("resources.arsc")?;
         // Non-default config buckets accumulate in pending maps and are
@@ -525,19 +535,27 @@ impl ApkResources {
     /// carry the type explicitly and same-named entries can exist across
     /// types (a `drawable` and a `layout` sharing the base name).
     pub fn typed_id_named(&self, name: &str, ty: &str) -> Option<u32> {
-        self.entry_names
-            .iter()
-            .find(|(id, n)| n.as_str() == name && self.type_name(**id) == Some(ty))
-            .map(|(id, _)| *id)
+        let mut slot = self.name_index.borrow_mut();
+        let idx = slot.get_or_insert_with(|| {
+            let mut m = HashMap::with_capacity(self.entry_names.len());
+            for (id, n) in &self.entry_names {
+                if let Some(t) = self.type_names.get(id) {
+                    m.entry(format!("{t}/{n}").into_boxed_str()).or_insert(*id);
+                }
+            }
+            m
+        });
+        let mut key = String::with_capacity(ty.len() + name.len() + 1);
+        key.push_str(ty);
+        key.push('/');
+        key.push_str(name);
+        idx.get(key.as_str()).copied()
     }
 
     /// Named `attr` resource → res_id (e.g. `colorSurface` for a
     /// material attr the app defines).
     pub fn attr_id_named(&self, name: &str) -> Option<u32> {
-        self.entry_names
-            .iter()
-            .find(|(id, n)| n.as_str() == name && self.type_name(**id) == Some("attr"))
-            .map(|(id, _)| *id)
+        self.typed_id_named(name, "attr")
     }
 
     /// res_id → entry key name.
@@ -880,6 +898,7 @@ impl ApkResources {
             style_by_name: HashMap::new(),
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
+            name_index: RefCell::new(None),
         }
     }
 
