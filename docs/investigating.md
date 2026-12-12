@@ -30268,3 +30268,8 @@ cont.5682 — intervaltimer VALIDATED + coordinate conversion fixed (2026-12-12)
   handles per menu — if menu 4746 accumulates thousands of items,
   H1's growth mechanism is confirmed.
 - Suite green 761+37; pushed through cont.1815.
+
+cont.5683 — methodology correction validated across retests (2026-12-12):
+- markor: with correct small-delta swipes the showcase paginates MULTIPLE pages deep (reached Share->Markor import-options page vs previously stuck at page 2) — confirms the delta-timing artifact diagnosis. Layout overlapping in deep pages noted honestly.
+- cryptopass: coordinate taps in collapsed form land but focus never moves between rows (measure-collapse compresses rows into one region — lane); slider DID respond to a tap (25→15). Input delivery confirmed, targeting blocked by layout collapse.
+- fourthtools: keypad digits unresolvable both by tapview (canvas-drawn, no view text/desc) — genuinely coordinate-only.
