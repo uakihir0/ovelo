@@ -767,7 +767,7 @@ pub(crate) fn call(
                 }
                 "toList" | "toSet" | "toUnmodifiableList" | "toUnmodifiableSet" | "joining"
                 | "counting" | "mapping" | "toCollection" | "groupingBy" | "partitioningBy"
-                | "toMap" | "reducing"
+                | "toMap" | "reducing" | "collectingAndThen"
                     if class == "Ljava/util/stream/Collectors;" =>
                 {
                     // Static factories: mint a collector host recording
@@ -800,6 +800,16 @@ pub(crate) fn call(
                                 if let Some(d) = args.get(1).copied() {
                                     pseudo_set(vm, ch, P_COLLECTOR_ARG2, d);
                                 }
+                            }
+                        } else if name == "collectingAndThen" {
+                            // collectingAndThen(downstream, finisher):
+                            // reduce with the downstream collector, then
+                            // apply the finisher to its result.
+                            if let Some(d) = args.first().copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG, d);
+                            }
+                            if let Some(f) = args.get(1).copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG2, f);
                             }
                         } else if name == "toMap" {
                             // toMap(keyMapper, valueMapper[, mergeFn]) —
@@ -1227,6 +1237,45 @@ pub(crate) fn call(
                                             "Ljava/util/ArrayList;",
                                             HostState::List(out),
                                         )))
+                                    }
+                                    "collectingAndThen" => {
+                                        // Reduce with the downstream
+                                        // collector (ARG) over the same
+                                        // items, then apply the finisher
+                                        // (ARG2) — the exact AOSP chain.
+                                        let downstream = match coll {
+                                            Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG),
+                                            _ => None,
+                                        };
+                                        let finisher = match coll {
+                                            Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG2),
+                                            _ => None,
+                                        };
+                                        let reduced = match downstream {
+                                            Some(V::Ref(dh)) if dh != 0 => {
+                                                let stream = stream_obj(vm, items.clone());
+                                                match crate::jdk::call(
+                                                    vm,
+                                                    "Ljava/util/stream/Stream;",
+                                                    "collect",
+                                                    "",
+                                                    &[stream, V::Ref(dh)],
+                                                ) {
+                                                    Ok(Some(Some(r))) => r,
+                                                    _ => V::Ref(0),
+                                                }
+                                            }
+                                            _ => V::Ref(0),
+                                        };
+                                        match finisher {
+                                            Some(V::Ref(fh)) if fh != 0 => {
+                                                let out = vm
+                                                    .call_virtual_rt(fh, "apply", &[reduced])?
+                                                    .unwrap_or(V::Ref(0));
+                                                Some(Some(out))
+                                            }
+                                            _ => Some(Some(reduced)),
+                                        }
                                     }
                                     "toMap" | "partitioningBy" | "reducing" => {
                                         let map = host(

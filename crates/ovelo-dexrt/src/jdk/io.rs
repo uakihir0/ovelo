@@ -4107,6 +4107,30 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         let n = pseudo_get(vm, this_h, P_LINE_NO).unwrap_or(V::I32(0));
         return Ok(Some(Some(n)));
     }
+    if name == "lines"
+        && crate::jdk::class_of(vm, args.first().copied().unwrap_or(V::Ref(0)))
+            .contains("Reader")
+    {
+        // Stream<String> of the remaining lines — the exact AOSP lazy
+        // semantics collapse here to eager draining (no terminal-op
+        // interleave exists in this runtime), which is observably
+        // identical for every terminating pipeline. Uses the receiver's
+        // own readLine dispatch so buffering/decorators apply.
+        let rclass = crate::jdk::class_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+        let mut out: Vec<V> = Vec::new();
+        loop {
+            let line = crate::jdk::call(vm, &rclass, "readLine", "()Ljava/lang/String;", args)?;
+            match line {
+                Some(Some(V::Ref(h))) if h != 0 => out.push(V::Ref(h)),
+                _ => break,
+            }
+            if out.len() >= 1_000_000 {
+                break;
+            }
+        }
+        let st = host(vm, "Ljava/util/stream/Stream;", HostState::List(out));
+        return Ok(Some(Some(st)));
+    }
     if matches!(
         name,
         "read"
