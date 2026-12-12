@@ -32353,3 +32353,9 @@ ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, c
 - org.afrikalan.tuxmath: SPECTACULAR menu — full-bleed Earth-from-space background, correct multi-font game logo, glassy blue menu buttons with correct math operator icons (50772 colors, catalog-top). HONEST NEGATIVE: menu items are custom-drawn — tapview finds no text and coordinate taps produce no transition (custom game-menu input depth, same family as spacetraderclassic/brainstonz).
 - org.secuso.privacyfriendlysolitaire: VERIFIED SKIP CHAIN — wizard → main menu with accurate fanned-cards suit vector art + NEW GAME button. NEW GAME tap produced no transition in one probe — unverified, honestly recorded.
 - com.superproductivity.superproductivity: NEAR-PERFECT render of a complex Angular app — correct Today empty state, onboarding tooltip with keyboard-hint chip and pointer triangle correctly aimed at the FAB, bottom nav icons accurate. Input is unreachable because the entire UI is WebView content (tapview finds no view-tree text) — the rendering chain is verified, input needs the lane-owned WebView forwarding depth.
+
+## cont.5842 — wave379 tail: openlink license chain, backup menu, aurdroid negative
+
+- de.audioattack.openlink: full GPL license text + library licenses render correctly (version 1.5.11); black-box titlebar theme defect noted. Share-target helper — deeper function structural.
+- org.secuso.privacyfriendlybackup: clean menu with correct blue icons; core function needs other installed apps — structural in single-app model.
+- com.rascarlo.aurdroid: near-blank with only a gear icon — negative.
