@@ -28713,3 +28713,46 @@ inflated checkbox handles — a single boot then shows whether h29059
 was ever inflated-and-bound (generation split) or never bound
 (binding miss). Banked with #916 merged in the same session; the
 lavender EditText fill is dead (cont.5565).
+
+## cont.5567 — dialog compound labels: DOUBLE-GENERATION inflation is
+## the anomaly — generation 1 binds, generation 2 displays unbound
+
+Single-boot three-tracer correlation (VIEWDBG+TREEDBG+POSDBG) replaces
+the cont.5566 first approximation with exact mechanics:
+
+```
+gen1: row h21911 + checkbox h21916 — attach_at fired, textdbg setText
+      fired, viewdbg node walk reads text=Some("PHONE STORAGE...")
+gen2: row h24455 + checkbox h24459 — attach_at fired, NO setText ever,
+      treedbg text=None, displayed frame (0,4,256,32)
+paint: posdbg has ZERO lines for the label — consistent with the
+      displayed generation genuinely carrying no text
+```
+
+Both generations inflate the same row xml (exactly 2 inflation events
+per boot) and both attach — yet only generation 1 is ever bound. The
+displayed generation is the UNBOUND one. In real Android one visible
+row means exactly one inflation; the double inflation itself is the
+runtime anomaly — something in the RecyclerView measure/scrap lane or
+the dialog content-creation lane instantiates rows twice, and binding
+only reaches the first.
+
+NEXT EXACT PROBES, in cost order:
+1. Inflate-caller attribution: the two inflation events sit ~5k log
+   lines apart; grep the host inflate entry print (add one if absent)
+   with the calling dex method — measure-pass inflation vs
+   layout-pass inflation will show DIFFERENT callers if the RV scrap
+   measure lane is the second source
+2. Verify whether the whole DIALOG content inflates twice (not just
+   the row) — if the dialog itself is double-created, the binding
+   miss is a side effect of whichever creation ordering bug
+3. fossify FilterDialog source check (static, offline): how rows are
+   bound — if binding is delegated to adapter onBind, the question
+   stays why onBind never fires for gen2 — likely because the RV
+   believes position 0 is already laid out/bound from gen1's pass
+   (state keyed by position rather than by holder identity?)
+
+The fix shape depends on which probe lands: if (1) shows the scrap
+measure lane inflates, the correct behavior is REUSING the measured
+row for display (Android's scrap semantics) rather than inflating
+fresh; if (2), the dialog creation ordering is the target.
