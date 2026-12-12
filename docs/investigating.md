@@ -33566,3 +33566,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.reteclock: full-bleed black clock face — giant correct current time (15:28) + correct date (Sat, Dec 12 2026) + live seconds counter. Time-awareness chain perfect.
 - com.secuso.torchlight2: blue onboarding with flashlight vector decoded correctly.
 - com.sanskritbasics.memory: blank.
+
+## cont.5918 — privacyFriendlyCodeScanner onboarding skip chain; camera degradation correct
+
+- com.secuso.privacyFriendlyCodeScanner: onboarding renders pixel-near-perfect (blue full-bleed, QR vector icon, page dots); SKIP tapview chain reaches main scanner activity. Black viewfinder area is correct camera-less degradation. Blank white bottom strip noted honestly (likely control bar not materialized).
+- com.sanskritbasics: blank. NCBSinfo: partial — logo decoded but content empty.
