@@ -8118,6 +8118,18 @@ pub(crate) fn call(
             }
             Some(Some(stub_ctx(vm)))
         }
+        // Scrollbar metrics — AOSP config defaults at density 1.0:
+        // theme attr scrollbarSize is 4dp in the platform themes,
+        // config_scrollbarFadeDuration is 300ms and
+        // config_scrollbarDefaultDelayBeforeFade 1200ms. When a styled
+        // scrollbarSize attr exists on the view it wins (the View
+        // constructor's exact precedence).
+        "getScrollBarSize" => Some(Some(match attr_find(vm, this, "scrollbarSize") {
+            Some(V::I32(px)) if px > 0 => V::I32(px),
+            _ => V::I32(4),
+        })),
+        "getScrollBarFadeDuration" => Some(Some(V::I32(300))),
+        "getScrollBarDefaultDelayBeforeFade" => Some(Some(V::I32(1200))),
         "setFactory" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
                 pseudo_set(vm, this, u32::MAX - 980, v);

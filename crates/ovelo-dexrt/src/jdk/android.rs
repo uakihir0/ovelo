@@ -3174,6 +3174,17 @@ pub(crate) fn call(
             "getCookie" => Some(Some(V::Ref(0))),
             _ => Some(Some(V::I32(1))),
         }
+    } else if class == "Landroid/webkit/CookieSyncManager;" {
+        // Deprecated in API 21 with the sync functionality removed —
+        // AOSP's own implementation answers an instance and every sync
+        // operation is a no-op, so this is exact, not a stub.
+        match name {
+            "createInstance" | "getInstance" => {
+                Some(Some(host(vm, class, HostState::Empty)))
+            }
+            "sync" | "startSync" | "stopSync" | "resetSync" | "run" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/webkit/URLUtil;" {
         match name {
             // isValidUrl: the platform accepts anything with a scheme

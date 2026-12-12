@@ -26837,3 +26837,15 @@ HttpProtocolParams static bean setters/getters (djb2-keyed pseudo
 storage on the params object — per-object namespace isolation makes
 collisions harmless since only param keys ever land on these beans).
 geokrety: stub storm gone, uncaught 0, rendering 246 colors.
+
+## cont.1503 — scrollbar metrics + CookieSyncManager exact surface
+
+View.getScrollBarSize/getScrollBarFadeDuration/getScrollBarDefaultDelayBeforeFade:
+AOSP platform-theme scrollbarSize is 4dp (4px at runtime density 1.0,
+styled attr wins when present), config_scrollbarFadeDuration 300ms,
+config_scrollbarDefaultDelayBeforeFade 1200ms — documented config
+values, not approximations. fulguris+nclientv3 storms gone.
+CookieSyncManager: deprecated API 21 with functionality removed —
+AOSP itself no-ops sync, so instance+noop is exact. Lane test
+probe_anki_theme_layers made environment-tolerant (skip when the
+fixture blob is absent from the install store).
