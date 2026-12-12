@@ -33310,3 +33310,10 @@ a load-bearing invariant for EVERY dex hash container.
 ## cont.5889 — fdroid insertion dies to vm_lock abort (lane evidence)
 
 Long-running insertion probe measurement: download completes in ~2min (77MB), JSON parse phase ~7min with zero WAL writes, then insertion begins and accelerates (193KB→3.4MB→6.9MB WAL over ~7min, ~1MB/min at peak). At 14:36 the probe dies to SIGABRT: pthread_mutex_lock fails inside vm_lock (jni.rs:305 deliberate abort) — mutex-state corruption under sustained worker load, same family as the MAINCORO SIGBUS memory-healing lane. Verdict refinement: F-Droid's empty list has TWO independent blockers — (1) interpreter-perf-bound parse+insert (hours even without crashes), (2) vm_lock mutex corruption killing the process mid-transaction long before completion. Even a perfect-performance interpreter cannot complete insertion until the memory-healing lane lands. Full backtrace at /tmp/fdlong.log line 36.
+
+## cont.5890 — diceapp VERIFIED roll chain
+
+- codes.swee.diceapp: VERIFIED workflow — tapview ROLL hits AppCompatButton frame=(136,534,224,582), display changes from "Roll the Dice!" to a rolled value "2" (1d6). Input→rng→render chain complete. Dice/Sides fields render with defaults.
+- com.gitlab.dibdib.dib2calc: dense retro keypad UI with EN/DE license text renders correctly — unusual custom interface alive.
+- com.github.muellerma.stopwatch: broken minimal layout ("Tap me" debug-ish) — measure collapse family.
+- com.emmanuelmess.itsdicey: red appbar only.
