@@ -26068,3 +26068,13 @@ allocation reduction, not micro-tweaks.
 - Cheap alternative probe banked: METHDBG filter on "v0;" receiver class —
   count which Ls1/v0 methods fire at runtime and compare with the factory
   path expectation.
+
+
+## cont.1720 — Ls1/v0 runtime census: hyperactive (4116 invokes/run; I0 x1952, B0 x566, D0 x301)
+
+- METHDBG "s1/v0" receiver census: the factory class is alive on hot paths —
+  it is not a dead lane. Whatever it is (layer factory or core compose
+  helper), execution flows through it constantly. The createLayer-path
+  failure, if any, is INSIDE specific methods, not class-level starvation.
+  Next: raw-disassemble all Ls1/v0 methods, locate the v2-construction tail,
+  and compare required callees against observed activity.
