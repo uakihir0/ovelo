@@ -32224,3 +32224,8 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 ## cont.5829 — privatelock swipe-input chain: ViewPager responds, mid-transition capture
 
 com.wesaphzt.privatelock: swipe input drives the onboarding ViewPager — capture caught the genuine mid-transition state (page 1 sliding off, dark page 2 entering). Coordinate-tap fragility note: window size varies nondeterministically between runs (428x880 vs 472x924), making precomputed capture-space coordinates unreliable — swipe gestures are the robust wizard-advance input.
+
+## cont.5830 — wave378 harvest: Daily Pill COMPLETE WORKFLOW verified
+
+br.com.gualandi.dailypill: VERIFIED COMPLETE CHAIN — prompt "Have you taken your medicine today?" → tapview "YES, I HAVE" → state advances to "(Saturday) Medicine taken before 12:22 PM" with the correct weekday and current time, plus reminder-status hint with ENABLE action. Prompt → record → timestamped confirmation state machine fully alive.
+- v4lpt.vpt.f003.gdp (gesture drawing practice): dark welcome content + big red SELECT IMAGES button high fidelity; deeper flow needs the system file picker (structural).
