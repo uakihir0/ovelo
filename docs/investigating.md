@@ -31190,3 +31190,5 @@ cont.5793 — wave372 batch 3 (2026-12-12):
 - hexcolortimewallpaper blank content (wallpaper-service structural).
 - openpetfoodfacts SKIP both tapview-None and coordinate-ineffective — compose blocked class.
 - census independently confirms esperantajvortaroj wizard-unlocked after databases fix (342 colors).
+
+cont.5794 — net.stargw.fat VALIDATED (2026-12-12): tap dismisses help overlay → weight-entry UI: giant 70.0 KG, correct current date Sat 12 Dec 2026, drum picker lines. Overlay-dismissal input chain works. Workflow catalog 56+.
