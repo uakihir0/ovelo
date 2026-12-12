@@ -1069,3 +1069,6 @@ bisected instead of rediscovered.
 | `org.anothermonitor` | 2026-12-12 | `faa40d170` | dense 1891 colors (assets/org.anothermonitor-wave380-faa40d170.png) |
 | `cc.chenhe.qqnotifyevo` | 2026-12-12 | `faa40d170` | dense 1323 colors (assets/cc.chenhe.qqnotifyevo-wave380-faa40d170.png) |
 | `com.blueapps.egyptianwriter` | 2026-12-12 | `faa40d170` | dense 1076 colors (assets/com.blueapps.egyptianwriter-wave380-faa40d170.png) |
+| `truewatcher.tower` | 2026-12-12 | `c62f28db7` | dense 2373 colors (assets/truewatcher.tower-wave381-c62f28db7.png) |
+| `com.oF2pks.jquarks` | 2026-12-12 | `c62f28db7` | dense 1538 colors (assets/com.oF2pks.jquarks-wave381-c62f28db7.png) |
+| `org.blitzortung.android.app` | 2026-12-12 | `c62f28db7` | dense 1198 colors (assets/org.blitzortung.android.app-wave381-c62f28db7.png) |

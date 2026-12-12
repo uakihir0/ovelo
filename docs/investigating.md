@@ -32534,3 +32534,9 @@ lldb/sample unavailable on this machine — in-process probing only.
 - de.tcrass.minos: BEAUTIFUL — procedurally generated orange maze on black, blue player ball + X goal marker, correct chrome. Maze generation algorithm alive; ball control is likely tilt-based (untestable without sensors).
 - danielmeek32.compass: accurate sensor-less degradation — static 270° bearing display, correct icons.
 - io.github.munzzyy.puzzlepress: blank cream canvas — negative.
+
+## cont.5848 — wave tail: ipfsdroid structural, rosary cordova pattern, viewcarousel font defect
+
+- org.ligi.ipfsdroid: correct UI but core function needs a native node binary download — structural exclusion.
+- org.example.rosary: cordova file:///android_asset serve failure — the known cordova pattern (deep-WebView lane).
+- io.github.wandomium.viewcarousel: carousel demo renders green cards but glyphs show as replacement diamonds — custom-font pipeline defect family visible.
