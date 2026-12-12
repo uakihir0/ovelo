@@ -29554,3 +29554,6 @@ cont.5643 — wave361 batch 2: tally flawless-but-blocked (2026-12-12):
 cont.5644 — wave361 batch 3: diatronome gauge (2026-12-12):
 - diatronome: pitch-tuner gauge renders with correct scale geometry, red zones, needle, big note readout (Sol#4/+15c/19999Hz) — custom canvas + typography correct. Honest caveat: the Hz reading is noise-analysis garbage (no real mic signal in VM), so the audio pipeline output is meaningless though the display chain is live.
 - flashcard: Folders screen mostly empty, gray content card missing text, FAB icon missing — content depth marginal.
+
+cont.5645 — wave361 batch 4: fsclock (2026-12-12):
+- fsclock: fullscreen clock renders live correct time in huge digits with analog pendulum hands; minor right-edge clipping of trailing digits (layout width, lane).
