@@ -31870,3 +31870,22 @@ box + its text offset). androidx SwitchCompat/SwitchMaterial unaffected
 dex_drew. Verified visually: track + right-side thumb for the checked
 row. Residual cosmetic: text size is genuinely huge in this app by
 design (cont.5798).
+
+## cont.5800 — fastscroll lane: library identified + coroutine regression note
+
+- fossify contacts fastscroller is `com.qtalk.recyclerviewfastscroller`
+  (not reddit's) — dex classes present. Qtalk design: thin handle at
+  the right edge always visible + letter popup bubble ONLY while
+  dragging. ovelo renders a large lavender blob statically mid-right —
+  candidate defects: bubble visible when it should be hidden
+  (visibility lane), or handle sized/positioned wrong. Frames captured
+  in /tmp/vw5.log: consistent 56x56 candidates at (288,579,344,635).
+  NEXT: read the qtalk XML/dimen ground truth and the visibility
+  binding (popup visibility driven by drag state in dex — if host
+  visibility propagation lags, stale-visible bubble).
+- MAIN-REGRESSION flag (not mine, reproduced on clean main):
+  tests::main_coroutine_suspended_runnable_resumes_not_restarts fails
+  deterministically (3/3) — coroutine re-created each pass instead of
+  resumed. Recent concurrent-lane commits d1f380bc0/73318f824 touch
+  exactly this machinery — contended lane, left to the owners; noted
+  here so it is not mistaken for fallout of #938/#940.
