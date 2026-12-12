@@ -2795,6 +2795,16 @@ impl GuestUi {
             );
         }
         for (&h, rc) in self.views.iter().chain(self.dex_views.iter()) {
+            // OVELO_HIDECLS=<substring>: never capture views whose class
+            // matches — diagnostic for the compose capture-materialization
+            // question (cont.1717): if hiding the layer views leaves a
+            // correct UI, their content already rides the root expansion.
+            static HIDECLS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+            if let Some(f) = HIDECLS.get_or_init(|| std::env::var("OVELO_HIDECLS").ok()).as_deref() {
+                if !f.is_empty() && vm.dbg_class_contains(h, f) {
+                    continue;
+                }
+            }
             if dbg_flag("OVELO_DRAWDBG") {
                 eprintln!(
                     "[gldbg] cand h={h} gl={} att={} cls={} parent={:?} measured={:?}",
