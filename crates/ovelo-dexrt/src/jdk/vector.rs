@@ -2351,28 +2351,57 @@ fn parse_path(d: &str) -> Vec<Sub> {
         *i = end;
         std::str::from_utf8(&b[s..end]).ok()?.parse().ok()
     }
-    fn flag(b: &[u8], i: &mut usize) -> Option<bool> {
-        skip(b, i);
-        match b.get(*i) {
-            Some(b'0' | b'1') => {
-                // SVG permits fixed-width compact flags (`1125` = 1,1,25),
-                // while Android's PathParser first reads every arc operand
-                // as a float and only then treats the flag as nonzero.
-                // Decimal/exponent spellings (`0.0`, `1e0`) therefore take
-                // the numeric lane; a bare digit remains the compact lane.
-                let numeric = matches!(b.get(*i + 1), Some(b'.' | b'e' | b'E'));
-                if numeric {
-                    return num(b, i).map(|v| v != 0.0);
-                }
-                let out = b[*i] == b'1';
-                *i += 1;
-                Some(out)
-            }
-            // Android accepts arbitrary nonzero float spellings as truthy
-            // arc flags even though SVG restricts the tokens to 0/1.
-            Some(_) => num(b, i).map(|v| v != 0.0),
-            None => None,
-        }
+    fn num_at(b: &[u8], start: usize) -> Option<(f32, usize)> {
+        let mut i = start;
+        num(b, &mut i).map(|v| (v, i))
+    }
+    fn compact_flag_at(b: &[u8], start: usize) -> Option<(bool, usize)> {
+        let mut i = start;
+        skip(b, &mut i);
+        let out = match b.get(i) {
+            Some(b'0') => false,
+            Some(b'1') => true,
+            _ => return None,
+        };
+        Some((out, i + 1))
+    }
+    fn numeric_flag_at(b: &[u8], start: usize) -> Option<(bool, usize)> {
+        num_at(b, start).map(|(v, end)| (v != 0.0, end))
+    }
+    struct ArcArgs {
+        rx: f32,
+        ry: f32,
+        rot: f32,
+        large_arc: bool,
+        sweep: bool,
+        x: f32,
+        y: f32,
+        end: usize,
+    }
+    /// Parse one complete elliptical-arc argument group. Compact SVG flags
+    /// are fixed-width single digits, but Android also accepts float
+    /// spellings such as `0.0`. Trying the compact lane first resolves
+    /// ambiguous input correctly (`11.5` is flags 1,1 then x=.5); only
+    /// when that cannot produce the complete group do numeric flags win.
+    fn arc_args(b: &[u8], start: usize, compact_flags: bool) -> Option<ArcArgs> {
+        let (rx, pos) = num_at(b, start)?;
+        let (ry, pos) = num_at(b, pos)?;
+        let (rot, pos) = num_at(b, pos)?;
+        let flag_at = if compact_flags { compact_flag_at } else { numeric_flag_at };
+        let (large_arc, pos) = flag_at(b, pos)?;
+        let (sweep, pos) = flag_at(b, pos)?;
+        let (x, pos) = num_at(b, pos)?;
+        let (y, end) = num_at(b, pos)?;
+        Some(ArcArgs {
+            rx,
+            ry,
+            rot,
+            large_arc,
+            sweep,
+            x,
+            y,
+            end,
+        })
     }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
         if !cur.is_empty() {
@@ -2394,14 +2423,6 @@ fn parse_path(d: &str) -> Vec<Sub> {
     macro_rules! n {
         () => {
             match num(b, &mut i) {
-                Some(v) => v,
-                None => return out_done(out, cur, false),
-            }
-        };
-    }
-    macro_rules! fl {
-        () => {
-            match flag(b, &mut i) {
                 Some(v) => v,
                 None => return out_done(out, cur, false),
             }
@@ -2538,20 +2559,19 @@ fn parse_path(d: &str) -> Vec<Sub> {
                 pc = false;
             }
             b'A' => {
-                let (rx, ry) = (n!(), n!());
-                let rot = n!();
-                // Arc flags are fixed-width single digits. Unlike every
-                // numeric operand they need no following separator, so
-                // `0 1125,25` lexes as flags 1,1 and x=25.
-                let (laf, sf) = (fl!(), fl!());
-                let (nx, ny) = (n!(), n!());
+                let Some(a) = arc_args(b, i, true).or_else(|| arc_args(b, i, false)) else {
+                    return out_done(out, cur, false);
+                };
+                i = a.end;
+                let (laf, sf) = (a.large_arc, a.sweep);
+                let (nx, ny) = (a.x, a.y);
                 let p = if rel { (x + nx, y + ny) } else { (nx, ny) };
                 flatten_arc(
                     &mut cur,
                     (x, y),
-                    rx.abs(),
-                    ry.abs(),
-                    rot,
+                    a.rx.abs(),
+                    a.ry.abs(),
+                    a.rot,
                     laf,
                     sf,
                     p,
@@ -2767,6 +2787,23 @@ mod intrinsic_tests {
         let subs = super::parse_path("M.5.5L1-2");
         assert_eq!(subs.len(), 1);
         assert_eq!(subs[0].pts, vec![(0.5, 0.5), (1.0, -2.0)]);
+    }
+
+    #[test]
+    fn compact_arc_flags_do_not_swallow_a_leading_decimal_endpoint() {
+        // Backtracking matters in the ambiguous compact form: `11.5,25`
+        // is flags 1,1 followed by x=.5, not a numeric second flag 1.5
+        // followed by x=25 with no y operand.
+        let subs = super::parse_path("M2,2 A10,10 0 11.5,25 Z");
+        assert_eq!(subs.len(), 1, "ambiguous compact arc must keep its subpath");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 0.5).abs() < 0.01 && (*y - 25.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "compact arc must reach endpoint (.5,25): {:?}",
+            subs[0].pts
+        );
     }
 
     #[test]
