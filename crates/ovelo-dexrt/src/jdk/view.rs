@@ -8071,6 +8071,9 @@ pub(crate) fn call(
         "setFactory2" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
                 pseudo_set(vm, this, u32::MAX - 981, v);
+                if crate::dbg_flag("OVELO_FACTDBG") {
+                    eprintln!("[factdbg] setFactory2 this=h{this} v={v:?}");
+                }
             }
             Some(None)
         }
@@ -13750,6 +13753,9 @@ fn empty_view(vm: &mut Vm) -> V {
 /// matching AOSP's null-check). Tries the Factory2 four-arg overload
 /// first, then the legacy Factory three-arg one.
 fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
+    if crate::dbg_flag("OVELO_FACTDBG") {
+        eprintln!("[factdbg] create tag={tag} factory={:?}", vm.inflate_factory);
+    }
     let V::Ref(f) = vm.inflate_factory? else { return None };
     if f == 0 {
         return None;
@@ -13757,18 +13763,25 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
     let bare = tag.split_once('\u{0}').map(|(t, _)| t).unwrap_or(tag);
     let name = jstr(vm, bare);
     let args4 = [V::Ref(0), name, ctx, attrs];
-    let hit = vm
-        .call_virtual_sig(
-            f,
-            "onCreateView",
-            &[
-                "Landroid/view/View;",
-                "Ljava/lang/String;",
-                "Landroid/content/Context;",
-                "Landroid/util/AttributeSet;",
-            ],
-            &args4,
-        )
+    let r4 = vm.call_virtual_sig(
+        f,
+        "onCreateView",
+        &[
+            "Landroid/view/View;",
+            "Ljava/lang/String;",
+            "Landroid/content/Context;",
+            "Landroid/util/AttributeSet;",
+        ],
+        &args4,
+    );
+    if crate::dbg_flag("OVELO_FACTDBG") {
+        match &r4 {
+            Err(e) => eprintln!("[factdbg]   4arg err: {}", format!("{e}").chars().take(140).collect::<String>()),
+            Ok(None) => eprintln!("[factdbg]   4arg none"),
+            _ => {}
+        }
+    }
+    let hit = r4
         .ok()
         .flatten()
         .filter(|v| matches!(v, V::Ref(r) if *r != 0))
@@ -13788,6 +13801,10 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
             .flatten()
             .filter(|v| matches!(v, V::Ref(r) if *r != 0))
         });
+    if crate::dbg_flag("OVELO_FACTDBG") {
+        let cd = hit.map(|v| class_of(vm, v)).unwrap_or_default();
+        eprintln!("[factdbg]   -> tag={bare} hit={} cls={cd}", hit.is_some());
+    }
     if let Some(v @ V::Ref(h)) = hit {
         // Factory-made views never pass through make_view_named — the
         // view identity markers the rest of the pipeline keys on must
@@ -27717,7 +27734,30 @@ fn menu_item_action_view(vm: &mut Vm, ih: u32, view: V) {
 /// content under the window's decor, remembering it for findViewById.
 fn content_view_value(vm: &mut Vm, activity: u32, content: V) -> V {
     match content {
-        V::I32(id) if id != 0 => inflate_res(vm, id as u32, V::Ref(activity)),
+        V::I32(id) if id != 0 => {
+            // AOSP routes setContentView through the context's interned
+            // LayoutInflater — and appcompat's installViewFactory mutates
+            // exactly that singleton, so the Factory2 substitution
+            // (Button→AppCompatButton, …) applies to activity content
+            // inflation. Skipping the hook inflated plain framework
+            // widgets and butterknife's typed casts died
+            // (diaspora_android PodSelectionFragment_ViewBinding).
+            let factory = vm
+                .inflaters
+                .get(&activity)
+                .and_then(|h| {
+                    pseudo_get(vm, *h, u32::MAX - 981)
+                        .or_else(|| pseudo_get(vm, *h, u32::MAX - 980))
+                })
+                .filter(|f| matches!(f, V::Ref(r) if *r != 0));
+            let saved_factory = vm.inflate_factory;
+            if factory.is_some() {
+                vm.inflate_factory = factory;
+            }
+            let v = inflate_res(vm, id as u32, V::Ref(activity));
+            vm.inflate_factory = saved_factory;
+            v
+        }
         v @ V::Ref(_) => v,
         _ => V::Ref(0),
     }
