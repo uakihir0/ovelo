@@ -30791,3 +30791,5 @@ cont.5777 — fossify clock tab input negative (2026-12-12): clock ticks correct
 cont.5778 — Cofi COMPOSE navigation validated — second compose-input app (2026-12-12): tapview "Ultimate V60" (compose text IS in view tree here) navigated to recipe detail: circular timer track, ratios 30g/500g/1:55, brew steps with correct icons/times. Compose input breakthrough is NOT attendance-only — pattern: apps with proper compose semantics work. Honest caveat: center-circle tap did not start the brew timer (play-button depth or miss). Screenshot docs/app-screenshots/com.omelan.cofi-compose-recipe-navigation-03bc17912.png.
 
 cont.5779 — iceout live-map validation (2026-12-12): dark OSM tiles + REAL facility markers clustered along I-25 corridor, legend, bottom nav — live data + map rendering top-tier. FEED tab compose-blocked. Visual/data validation. Screenshot docs/app-screenshots/com.iceout.app-live-map-data-01c94c155.png.
+
+cont.5780 — omninotes wizard negative (2026-12-12): welcome wizard renders beautifully but arrow-button taps don't advance — wizard pager depth.
