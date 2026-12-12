@@ -13953,10 +13953,17 @@ pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
         ctx
     };
     if crate::dbg_flag("OVELO_INFLDBG") {
+        let stack: Vec<String> = vm
+            .describe_stack()
+            .into_iter()
+            .rev()
+            .take(10)
+            .collect();
         eprintln!(
-            "[infldbg] inflate_res {res_id:#x} ctx={} cur_act=h{}",
+            "[infldbg] inflate_res {res_id:#x} ctx={} cur_act=h{} stack={}",
             class_of(vm, ctx),
-            vm.cur_activity
+            vm.cur_activity,
+            stack.join(" <- ")
         );
     }
     let elems = vm.apk_res.as_ref().and_then(|r| r.layout_elements(res_id));
@@ -21358,6 +21365,10 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
 }
 
 pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
+    if crate::dbg_flag("OVELO_TEXTSTACK") {
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
+        eprintln!("[textstack] h{this} {}", frames.join(" <- "));
+    }
     pseudo_set(vm, this, P_TEXT, value);
     let text = match value {
         V::I32(id) if id > 0 => vm

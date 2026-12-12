@@ -29089,3 +29089,41 @@ cont.5609 — endoscope onboarding navigation verified post-proxy-fix (2026-12-1
 - tapview SKIP/NEXT chain advanced endoscope through all onboarding pages to the final page (HypeApp logo, 3/3 page indicator, DONE button, contact email) — the thirtyinch MVP wizard chain fully traverses post proxy-composition fix. Previously this app died on the splash. Honest notes: DONE tap did not complete in script (possibly listener timing); logo slightly edge-clipped; dark-red band artifact on left edge (page transition rendering).
 - Read4Speech: experiment screen renders (progress, play/record) but preferences dialog text overlaps (lane).
 - twitter2nitter: static info screen correct. audiosource: stuck at "Starting up..." (background-service app, plausibly benign). randogpx: blank white, no crash/stub — silent render failure (GL/map suspected, lane).
+## cont.5583 — guest-bridge reentrancy write-loss: defer-and-replay fix (fossify filter dialog root cause)
+
+**Defect**: fossify contacts filter dialog checkbox rows inflate and bind
+but labels never render. Multi-session forensic chain (cont.5565-5567)
+localized: gen2 row binding executes `setText`/`setOnClickListener`
+through dex dispatch, yet the host write never lands.
+
+**Root cause (fully proven)**: the GuestUi bridge is a single global
+`RefCell`. `GuestUi::on` wraps every registered setter with
+`ui2.try_borrow_mut()` and — on contention — used to silently drop the
+write. gen2's binding cascade runs nested inside an outer bridged frame
+(a host-driven measure/materialize pass dispatches guest code while
+holding the bridge borrow), so BOTH the text write and the click
+listener write were dropped. OVELO_UIBORROWDBG showed exactly:
+`DROP Landroid/widget/TextView;.setText recv=Some(Ref(29076))` +
+`DROP Landroid/view/View;.setOnClickListener`.
+
+**Fix**: defer-and-replay. The drop branch now enqueues the full write
+(handler + copied args) into `vm.pending_guest_ops`; the runnable drain
+replays it once the outer frame has released the bridge. Ops report
+done/not-done — the drain itself can fire inside a nested pump that
+still holds the borrow, so a not-done op is re-queued instead of dying
+with its first attempt. Probe evidence post-fix: REPLAY-RUN xN then
+`REPLAY-LANDED` for both writes; tree nodes show
+`text=Some("PHONE STORAGE ...")` on the displayed generation and the
+paint stream emits the label ops (previously zero).
+
+**Residual (next lane)**: the label paints in color=fffefbff (near
+white) on a WHITE dialog background — invisible. The dialog itself
+should be dark-surfaced under the app's dark theme; the text color is
+plausibly correct FOR that surface. Dialog background resolution is the
+follow-up defect. Also known limitation: replay ordering vs subsequent
+same-view writes is not strictly preserved (narrow window; documented
+in PR).
+
+**Debug flags added**: OVELO_UIBORROWDBG (defer/replay trace),
+OVELO_HOSTRETRYDBG (host-retry drain), OVELO_TEXTSTACK (set_text_value
+stack capture), INFLDBG extended with caller stack.

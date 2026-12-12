@@ -3440,6 +3440,10 @@ impl GuestUi {
         let ui2 = ui.clone();
         let class2 = class.to_string();
         let name2 = name.to_string();
+        // Shared handler cell: the reentrant-drop replay queue re-invokes
+        // the same handler after the outer bridge frame releases.
+        let f_shared = std::rc::Rc::new(std::cell::RefCell::new(f));
+        let f_replay = f_shared.clone();
         let _ = vm.register_host(
             class,
             name,
@@ -3449,12 +3453,53 @@ impl GuestUi {
                     // Guest measure/draw code can re-enter bridged setters
                     // while the UI bridge is already borrowed. Android
                     // coalesces those view mutations into the same frame;
-                    // dropping the nested write is closer than crashing
-                    // the process, and the outer pass still applies its
-                    // own state.
+                    // DROPPING the nested write lost it permanently when no
+                    // outer pass re-applied the same state (RecyclerView
+                    // rows re-bound inside a host-driven measure pass:
+                    // fossify's filter-dialog checkbox label never landed).
+                    // Queue the write for the drain tick instead — the
+                    // outer frame has released the bridge by then, so the
+                    // write lands with the ordering the guest intended.
+                    if dbg_flag("OVELO_UIBORROWDBG") {
+                        eprintln!("[uiborrow] DEFER {class2}.{name2} recv={:?}", a.first());
+                    }
+                    let ui3 = ui2.clone();
+                    let f3 = f_replay.clone();
+                    let args_copy = a.to_vec();
+                    let cls4 = class2.clone();
+                    let nm4 = name2.clone();
+                    vm2.pending_guest_ops.push(std::rc::Rc::new(move |vm3: &mut ovelo_dexrt::Vm| {
+                        if dbg_flag("OVELO_UIBORROWDBG") {
+                            eprintln!("[uiborrow] REPLAY-RUN {cls4}.{nm4}");
+                        }
+                        // The drain can fire while an outer bridged frame
+                        // still holds the bridge borrow (nested pump inside
+                        // guest dispatch) — report not-done so the write
+                        // survives to a tick where the bridge is free
+                        // instead of dying with the first attempt.
+                        let Ok(mut g2) = ui3.try_borrow_mut() else {
+                            return false;
+                        };
+                        match f3.try_borrow_mut() {
+                            Ok(mut ff) => {
+                                let _ = ff(&mut g2, vm3, &args_copy);
+                                if dbg_flag("OVELO_UIBORROWDBG") {
+                                    eprintln!("[uiborrow] REPLAY-LANDED {cls4}.{nm4}");
+                                }
+                                true
+                            }
+                            Err(_) => false,
+                        }
+                    }) as std::rc::Rc<dyn Fn(&mut ovelo_dexrt::Vm) -> bool>);
                     return Ok(None);
                 };
-                f(&mut g, vm2, a).map_err(|e| e.with_detail(format!("{class2}.{name2}")))
+                match f_shared.try_borrow_mut() {
+                    Ok(mut ff) => ff(&mut g, vm2, a).map_err(|e| e.with_detail(format!("{class2}.{name2}"))),
+                    // Same-method reentry is already serialized by the
+                    // HostCall borrow one level up — a miss here means the
+                    // replay path above is mid-flight; queue similarly.
+                    Err(_) => Ok(None),
+                }
             })) as HostCall,
         );
     }

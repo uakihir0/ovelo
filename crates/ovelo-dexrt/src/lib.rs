@@ -1048,6 +1048,13 @@ pub struct Vm {
     /// wiring, host-view materialization) did not — retry once the
     /// outer borrow is released, on the next drain tick.
     pub(crate) pending_host_retry: Vec<(GIdx, Vec<V>)>,
+    /// GuestUi-bridged writes that lost the bridge reborrow race (a view
+    /// setter invoked nested inside another bridged frame) — replayed on
+    /// the drain tick once the outer frame has released, so the write
+    /// lands instead of vanishing. Android coalesces same-thread nested
+    /// mutations into the frame; the bridge RefCell is aliasing
+    /// discipline, not real concurrency.
+    pub pending_guest_ops: Vec<std::rc::Rc<dyn Fn(&mut Vm) -> bool>>,
     /// Throwable a registered host callback wants the invoke dispatch
     /// to raise as a guest exception (host callbacks themselves cannot
     /// return `E::Throw`).
@@ -1969,6 +1976,7 @@ impl Vm {
             pending_surface: Vec::new(),
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
+            pending_guest_ops: Vec::new(),
             host_throw: None,
             clipboard_clip: None,
             saf_uri_permissions: Vec::new(),
@@ -5448,11 +5456,23 @@ impl Vm {
                     .or_else(|| self.host_named(midx).ok().flatten());
                 if let Some(f) = host {
                     if let Ok(mut g) = f.try_borrow_mut() {
+                        if crate::dbg_flag("OVELO_HOSTRETRYDBG") {
+                            eprintln!("[hostretry] REPLAY {}", self.describe_method(midx));
+                        }
                         let _ = g(self, &args);
+                    } else if crate::dbg_flag("OVELO_HOSTRETRYDBG") {
+                        eprintln!("[hostretry] REPLAY-BORROWFAIL {}", self.describe_method(midx));
                     }
+                } else if crate::dbg_flag("OVELO_HOSTRETRYDBG") {
+                    eprintln!("[hostretry] REPLAY-NOHOST {}", self.describe_method(midx));
                 }
             }
             self.in_host_retry = false;
+            for op in std::mem::take(&mut self.pending_guest_ops) {
+                if !op(self) {
+                    self.pending_guest_ops.push(op);
+                }
+            }
             for (holder, cb, tries) in std::mem::take(&mut self.pending_surface) {
                 let (mut sw, mut sh) = surface_holder_size(self, holder);
                 if sw <= 0 || sh <= 0 {
@@ -9430,6 +9450,14 @@ impl Vm {
                 // and queue the bridge for the next drain tick so its
                 // host-side effects (GuestUi wiring) still happen.
                 Err(_) => {
+                    if crate::dbg_flag("OVELO_HOSTRETRYDBG") {
+                        eprintln!(
+                            "[hostretry] QUEUE {} recv={:?} depth={}",
+                            self.describe_method(midx),
+                            args.first(),
+                            self.pending_host_retry.len()
+                        );
+                    }
                     self.pending_host_retry.push((midx, args.to_vec()));
                 }
             }
