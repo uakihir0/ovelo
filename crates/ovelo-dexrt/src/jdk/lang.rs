@@ -2432,6 +2432,36 @@ mod charset_oracle_tests {
     }
 
     #[test]
+    fn utf32_family_matches_oracle_bytes() {
+        // oracle: "A".getBytes("UTF-32BE") == [0,0,0,65]
+        assert_eq!(charset_encode("A", "UTF-32BE"), vec![0u8, 0, 0, 65]);
+        assert_eq!(charset_encode("A", "UTF-32LE"), vec![65u8, 0, 0, 0]);
+        // UTF-32 emits a big-endian BOM before the units
+        assert_eq!(
+            charset_encode("A", "UTF-32"),
+            vec![0u8, 0, 0xFE, 0xFF, 0, 0, 0, 65]
+        );
+        // astral plane: U+1F600 -> [0,1,0xF6,0x00] BE
+        assert_eq!(charset_encode("\u{1F600}", "UTF-32BE"), vec![0u8, 1, 0xF6, 0x00]);
+        // decode round-trips, BOM-sniffing both endiannesses
+        assert_eq!(charset_decode(&[0u8, 0, 0, 65], "UTF-32BE"), "A");
+        assert_eq!(charset_decode(&[65u8, 0, 0, 0], "UTF-32LE"), "A");
+        assert_eq!(
+            charset_decode(&[0u8, 0, 0xFE, 0xFF, 0, 0, 0, 65], "UTF-32"),
+            "A"
+        );
+        assert_eq!(
+            charset_decode(&[0xFFu8, 0xFE, 0, 0, 65, 0, 0, 0], "UTF-32"),
+            "A"
+        );
+        // non-scalar values decode as replacement (lenient default)
+        assert_eq!(charset_decode(&[0u8, 0, 0xD8, 0x00], "UTF-32BE"), "\u{FFFD}");
+        // canonical names resolve so forName stops throwing
+        assert_eq!(canonical_charset_name("utf-32be").as_deref(), Some("UTF-32BE"));
+        assert_eq!(canonical_charset_name("UTF-32").as_deref(), Some("UTF-32"));
+    }
+
+    #[test]
     fn euc_jp_and_iso2022_match_oracle() {
         assert_eq!(charset_encode("あ", "EUC-JP"), vec![0xA4u8, 0xA2]);
         assert_eq!(charset_decode(&[0xA4, 0xA2], "EUC-JP"), "あ");
@@ -2462,6 +2492,9 @@ pub(crate) fn canonical_charset_name(cs: &str) -> Option<String> {
         "utf16" => "UTF-16",
         "utf16be" => "UTF-16BE",
         "utf16le" => "UTF-16LE",
+        "utf32" => "UTF-32",
+        "utf32be" => "UTF-32BE",
+        "utf32le" => "UTF-32LE",
         "iso88591" | "latin1" | "88591" => "ISO-8859-1",
         "usascii" | "ascii" => "US-ASCII",
         "shiftjis" | "sjis" => "Shift_JIS",
@@ -2552,6 +2585,14 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
             out.extend(ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_be_bytes()));
             out
         }
+        "utf32be" => t.chars().flat_map(|c| (c as u32).to_be_bytes()).collect(),
+        "utf32le" => t.chars().flat_map(|c| (c as u32).to_le_bytes()).collect(),
+        "utf32" => {
+            // java's UTF-32 emits a big-endian BOM then BE units.
+            let mut out = vec![0x00, 0x00, 0xFE, 0xFF];
+            out.extend(t.chars().flat_map(|c| (c as u32).to_be_bytes()));
+            out
+        }
         _ => t.as_bytes().to_vec(),
     }
 }
@@ -2572,6 +2613,29 @@ pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
             .iter()
             .map(|&b| if b < 0x80 { b as char } else { '\u{FFFD}' })
             .collect(),
+        "utf32be" | "utf32le" | "utf32" => {
+            let mut little = norm == "utf32le";
+            let mut bs: &[u8] = bytes;
+            if norm == "utf32" && bs.len() >= 4 {
+                if bs[..4] == [0x00, 0x00, 0xFE, 0xFF] {
+                    bs = &bs[4..];
+                } else if bs[..4] == [0xFF, 0xFE, 0x00, 0x00] {
+                    bs = &bs[4..];
+                    little = true;
+                }
+            }
+            bs.as_chunks::<4>().0.iter().map(|c| {
+                let cp = if little {
+                    u32::from_le_bytes([c[0], c[1], c[2], c[3]])
+                } else {
+                    u32::from_be_bytes([c[0], c[1], c[2], c[3]])
+                };
+                // lenient decode: non-scalar values (surrogates, beyond
+                // U+10FFFF) become the replacement char, matching java's
+                // default CodingErrorAction.REPLACE.
+                char::from_u32(cp).unwrap_or('\u{FFFD}')
+            }).collect()
+        }
         "utf16be" | "utf16le" | "utf16" => {
             let mut little = norm == "utf16le";
             let mut bs: &[u8] = bytes;
