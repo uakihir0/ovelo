@@ -32125,6 +32125,28 @@ One cosmetic candidate noted: gallery "Search folders" hint text appears
 to overflow the search bar's top edge where contacts' shorter "Search"
 fits — unverified against upstream, unscoped.
 
+## cont.1850 — probe16: editor reached reproducibly; post-entry log freeze is the new question (2026-12-12)
+
+- probe16 reproduces the editor reach (EntryFragment onViewCreated at
+  line 14342, all clicks hit=true) — cont.1846 is not a flake.
+  However the log FREEZES after the entry click chain: no further
+  output lines for 150+ wall seconds while the process stays alive,
+  and the post-NestedEntry script events (tap 330/180, type EDITED —
+  now padded +60s/+30s) never fire. The input events are wall-clock
+  timed so their absence means the input-injection pump itself is
+  stalled, not the app UI. Suspects: (a) the entropy build starving
+  the main queue again — but cont.1840 fixed resumption; check
+  whether the freeze correlates with a SINGLE main-queue activation
+  that never suspends because it never crosses the quantum in one
+  frame — the OLD pre-activation-quantum hole: OVELO_ACTIVATION_QUANTUM
+  is still opt-in! probe16 didn't set it — the quantum gate env was
+  NOT exported in the probe script, so per-frame accounting is
+  active again and deep single-frame recursion can stall the main
+  queue exactly like pre-cont.1806. NEXT: flip ACTIVATION_QUANTUM to
+  default-on too (same per-Vm treatment as MAINCORO — it is the
+  correct accounting, the per-frame fallback is legacy) — a one-line
+  constructor change plus regression check, then re-probe.
+
 ## cont.5820 — factory-contract fix impact confirmed: dandelior (gsantner fork) also zero-crash
 
 net.gsantner.dandelior: previously crashed with the same ButterKnife cast chain — now boots zero-crash, dark-themed CUSTOM POD screen renders, and tapview OK dismisses the license dialog cleanly (view-system dialog buttons DO hit here — contrasting with silinote's dead dialog buttons; the difference is which window hosts the dialog). Honest gap: the pod list area is empty black — content population unverified (network fetch or list-adapter depth).
@@ -32145,3 +32167,11 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 
 - openfoodfacts.github.scrachx.openbeauty: VERIFIED FULL CHAIN — pink onboarding (barcode icon, tagline) → tapview SKIP → analytics consent page → tapview DECLINE → MAIN SCREEN: colorful cosmetics-barcode vector logo, search bar, complete bottom navigation (Scan/Compare/Home/History/Your lists) with correct icons. Major OpenFoodFacts-family app boots end-to-end with high fidelity.
 - org.secuso.privacyfriendlydame: verified chain into gameplay state — "Black player's turn" state label live, checker pieces render. Honest defect: board grid severely measure-collapsed (single row of pieces, grid squashed) — game state machine alive, visual fidelity poor (lane-adjacent measure family).
+
+## cont.1851 — activation quantum default-on (2026-12-12)
+
+- OVELO_ACTIVATION_QUANTUM flipped to default-on (=0 opts out): the
+  legacy per-frame counter never fires in deep recursion, which is
+  the cont.1806 hole — with it active-by-missed-env, any single
+  frame recursing past the quantum stalls its queue forever, the
+  suspected probe16 post-entry log freeze. Suite 815/815 green.
