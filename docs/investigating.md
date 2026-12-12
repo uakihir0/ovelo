@@ -29588,6 +29588,35 @@ cont.5644 — wave361 batch 3: diatronome gauge (2026-12-12):
 cont.5645 — wave361 batch 4: fsclock (2026-12-12):
 - fsclock: fullscreen clock renders live correct time in huge digits with analog pendulum hands; minor right-edge clipping of trailing digits (layout width, lane).
 
+## cont.1805 — MAINCORO probe: lifecycle revives but passes still stall; host-lane hypothesis (2026-12-12)
+
+- kpprobe11 (OVELO_MAINCORO=1+DRAINDBG) evidence: post-click the
+  EntryActivity lifecycle chain (onCreate/onPostCreate/onStart) now
+  fires AND the PasswordEntropy coroutine machinery progresses
+  (PasswordEntropy$1$1 creation, kotlinx CoroutineScheduler$Worker
+  unpark/park cycling — the IO dispatcher is ALIVE). 10 park@main
+  events total. This is a big improvement over the pre-fix freeze.
+- BUT zero `[drain] pass` lines print after the click (last pass at
+  log line 7090, click at 7097, 112 lines of life afterward across
+  ~100s) — long guest executions still monopolize each drain pass.
+  The timeslice machinery is not engaging during the heavy work.
+- LEADING HYPOTHESIS: the heavy loop is not in the dex step counter
+  at all — the quantum only counts dex instructions; if the Nbvcxz
+  dictionary construction runs inside ONE host-side invocation (a
+  stream/collect/putAll-style bulk lane or host TreeMap machinery
+  looping internally), no steps accumulate and no suspension can
+  trigger — coroutine backing is then irrelevant and the fix must be
+  INSIDE the host lane (chunked processing with explicit yield points,
+  or moving the bulk work back to per-element dex-visible operations).
+- NEXT EXACT STEP: sample(1) the stalled process post-click — the
+  stack distinguishes instantly: deep frames inside tree_insert_value/
+  natural_cmp_rt/collect host lanes = host-internal loop (hypothesis
+  confirmed); frames inside exec()/invoke_inner = dex-stepped loop
+  and the quantum logic itself is broken (check clinit_depth refusal
+  or is_worker misregistration). /tmp/kpsample.txt from kpprobe11 may
+  already hold this — READ IT FIRST.
+- Suite green 752+37; pushed through cont.1804.
+
 cont.5646 — activeTAN honest re-assessment (2026-12-12):
 - Current state: welcome flow renders with correct German typography (umlauts), laptop+phone QR vector art, gold CTA button — RECOGNIZABLE and mostly correct content.
 - HONEST fidelity verdict — NOT pixel-perfect: (1) right-edge clipping of the pager illustration (the phone card bleeds off-screen — viewpager page offset/clip defect); (2) large vertical spacing gaps vs the compact real layout; (3) no visible app bar/title branding; (4) page indicators not visible. No fastlane reference available in-apk for quantitative pixcmp. This corrects any earlier overstatement: it is a good-fidelity rendering with measurable layout defects, not a pixel-perfect one.
