@@ -955,3 +955,6 @@ bisected instead of rediscovered.
 | `com.arslan.shizuwall` | 2026-12-12 | `869d5db09` | dense 1387 colors (assets/com.arslan.shizuwall-wave344-869d5db09.png) |
 | `com.qralarm.app` | 2026-12-12 | `869d5db09` | dense 1095 colors (assets/com.qralarm.app-wave344-869d5db09.png) |
 | `eu.woshicado.circletoshare` | 2026-12-12 | `869d5db09` | dense 994 colors (assets/eu.woshicado.circletoshare-wave344-869d5db09.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-12 | `d13bb0d80` | dense 5201 colors (assets/com.kingalexgilbert.kingpost-wave345-d13bb0d80.png) |
+| `com.synsound.app` | 2026-12-12 | `d13bb0d80` | dense 1806 colors (assets/com.synsound.app-wave345-d13bb0d80.png) |
+| `com.rosan.dhizuku` | 2026-12-12 | `d13bb0d80` | dense 1307 colors (assets/com.rosan.dhizuku-wave345-d13bb0d80.png) |
