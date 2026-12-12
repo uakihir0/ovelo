@@ -28427,3 +28427,6 @@ cont.5564 — WeatherUSA ZIP-entry workflow validated (2026-12-12, non-lane veri
 cont.5565 — rilcontrol/efis custom rendering (2026-12-12, non-lane verification):
 - com.alaskalinuxuser.rilcontrol: SIM-radio control renders large circular buttons with composited SIM+play/stop icons correctly (image compositing chain).
 - player.efis.data.zar.aus: Kwik EFIS terrain-data manager renders a WORLD MAP grid with color-coded DEM coverage regions — correct continent geography in a grid layout; geographic data visualization chain works. uncaught 0 both.
+
+cont.5566 — clickview does NOT bypass the notice-button blockage (2026-12-12, non-lane verification):
+- NewPipe re-probe with clickview OK (direct performClick, bypassing hit-testing): notice still doesn't dismiss. Since clickview invokes performClick on the raster-resolved view, failure means the click LISTENER itself isn't wired/firing for these notice buttons — deeper than hit-testing: listener-attachment or window-hierarchy depth (lane). Contrast: clickview/tapview DO work in main-window content across many apps (cont.5532+). Refines the dialog-input blocker evidence for the lane.
