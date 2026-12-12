@@ -23128,26 +23128,26 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 let h = host(vm, "Landroid/content/res/Configuration;", HostState::Empty);
                 if let V::Ref(hh) = h {
-                    // `uiMode` night bit: apps gate text/icon colors on
-                    // `isSystemInDarkMode` — derive it from the theme's
-                    // resolved surface color so fossify's dark themes
-                    // get light text instead of black-on-dark.
-                    let lum = crate::theme_color_named(vm, "colorSurface")
-                        .or_else(|| crate::theme_color_named(vm, "colorBackground"))
-                        .map(|argb| {
-                            let (r, g, b) = ((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
-                            (299 * r as u32 + 587 * g as u32 + 114 * b as u32) as f32 / 255_000.0
-                        });
-                    let night = if crate::day_mode() {
-                        false
-                    } else {
-                        match lum {
-                            Some(l) => l < 0.5,
-                            None => true, // no resolvable theme: default dark
-                        }
-                    };
+                    // `uiMode` night bit reports the SYSTEM night mode
+                    // (AOSP semantics) — the host's dark-mode state,
+                    // which `day_mode` already reads from macOS
+                    // AppleInterfaceStyle. Deriving it from the app
+                    // theme's surface luminance instead was circular:
+                    // fossify keys its theme selection on this very
+                    // answer, and the first read happens in appcompat's
+                    // attachBaseContext under a pre-app theme whose
+                    // surface resolves white — the light answer then
+                    // self-selects the Light theme and every downstream
+                    // surface color (dialog colorSurfaceContainerHigh)
+                    // goes light (cont.5719).
+                    let night = !crate::day_mode();
                     // UI_MODE_TYPE_NORMAL | NIGHT_YES/NIGHT_NO
                     let ui_mode = 1 | if night { 0x20 } else { 0x10 };
+                    if crate::dbg_flag("OVELO_UIMODEDBG") {
+                        let cs = crate::theme_color_named(vm, "colorSurface");
+                        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(3).collect();
+                        eprintln!("[uimodedbg] uiMode={ui_mode:#x} night={night} cs={cs:?} theme={:#x} {}", vm.theme_id, frames.join(" <- "));
+                    }
                     if let Some(fidx) = vm
                         .field_index_of("Landroid/content/res/Configuration;", "uiMode")
                         .map(|g| vm.canon_field(g))
@@ -23836,6 +23836,17 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     other => other,
                 })
                 .filter(|v| matches!(v, V::I32(_)));
+            if crate::dbg_flag("OVELO_TADBG") && name == "getColor" {
+                let idx = args.get(1).copied().unwrap_or(V::I32(0));
+                let attrinfo = ta_index(vm, args).map(|(h, i)| {
+                    let aid = view::ta_attrs(vm, h).get(i).copied().unwrap_or(0) as u32;
+                    let an = vm.apk_res.as_ref().and_then(|r| r.attr_name(aid).map(|s| s.to_string()));
+                    let n_attrs = view::ta_attrs(vm, h).len();
+                    format!("attr={aid:#x}/{an:?} nattrs={n_attrs}")
+                }).unwrap_or_else(|| "no-ta".into());
+                let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(4).collect();
+                eprintln!("[tadbg] getColor idx={idx:?} def={def:?} found={found:?} {attrinfo} {}", frames.join(" <- "));
+            }
             Some(Some(found.unwrap_or(def)))
         }
         ("Landroid/content/res/TypedArray;", "getFraction") => {
