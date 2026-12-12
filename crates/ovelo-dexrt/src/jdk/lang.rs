@@ -4880,9 +4880,41 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
-            let items = direct_interface_names(&d)
+            // Dex classes carry their real `implements` list in the
+            // class_def — the hardcoded host table below only knows
+            // java.util collection types, so a dex class always read as
+            // interface-less. Reflection-driven interface walks
+            // (thirtyinch's TiView discovery in endoscope) then found
+            // nothing and crashed the activity. Read the dex list when
+            // the class has a dex definition; fall back to the host
+            // table only for host-only types.
+            let dex_ifaces: Option<Vec<String>> = (|| {
+                let g = vm.type_index_of(&d)?;
+                let (cg, def) = vm.def_loc_of(g)?;
+                if def.interfaces_off == 0 {
+                    return Some(Vec::new());
+                }
+                let dex = vm.dex_of(cg)?;
+                let list = dex.type_list(def.interfaces_off).ok()?;
+                let mut out = Vec::new();
+                for i in list {
+                    let gi = crate::gx(crate::gd(cg), i as u32);
+                    if let Ok(idesc) = vm.type_desc_of(gi) {
+                        out.push(idesc);
+                    }
+                }
+                Some(out)
+            })();
+            let names: Vec<String> = match dex_ifaces {
+                Some(list) => list,
+                None => direct_interface_names(&d)
+                    .iter()
+                    .map(|x| (*x).to_string())
+                    .collect(),
+            };
+            let items = names
                 .iter()
-                .map(|x| class_obj(vm, (*x).to_string()))
+                .map(|x| class_obj(vm, x.clone()))
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
