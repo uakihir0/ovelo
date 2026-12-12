@@ -8025,7 +8025,36 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             // Parked threads can't resume their Java stack, so run
             // queued work inline (see `park_drain`); past the nesting
-            // cap it falls back to the preempt-and-requeue unwind.
+            // cap it falls back to the preempt-and-requeue unwind. The
+            // unwind is load-bearing for worker requeue-and-restart
+            // (pinned by untimed_park_unwinds_without_blocking_waiter),
+            // but in a runBlocking context it destroys the waiter's Java
+            // stack — mirror the LockSupport arm's discrimination
+            // (collect.rs): drain and return in place for blocking
+            // waiters, unwind otherwise. The drain's ovelo.park error
+            // means "nothing runnable inside one slice", which a blocking
+            // waiter must treat as a spurious wakeup (legal per the
+            // park contract) rather than a fatal unwind.
+            let blocking_waiter = vm.cur_thread != 0
+                && vm
+                    .describe_stack()
+                    .iter()
+                    .rev()
+                    .take(8)
+                    .any(|m| {
+                        m.contains("runBlocking")
+                            || m.contains("BlockingCoroutine;.joinBlocking")
+                    });
+            if blocking_waiter {
+                match vm.park_drain() {
+                    Ok(()) => {}
+                    Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    Err(e) => return Err(e),
+                }
+                return Ok(Some(None));
+            }
             vm.park_drain()?;
             return Ok(Some(None));
         }

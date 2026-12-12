@@ -661,6 +661,85 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1523 — wave330 archaeology: extirpater OOM is semantic, not a bug
+
+us.spotco.extirpater's Drive.<init> throws OutOfMemoryError on
+new-array: the secure-erasure app allocates a 20M-entry byte[] fill
+buffer. The host cap (len*16 > 256MB, cont.1395) is keyed to real
+representation cost (16B/entry in Obj::Array) — the array would cost
+320MB of actual host RAM. On-device semantics aside, this app's entire
+purpose is deliberately filling the filesystem with zeroed temp files
+— hostile-to-runtime semantics, not a conversion target. The OOM
+correctly protects the host. Parked permanently; a compact byte-array
+representation would be the only honest fix and is not worth the churn
+for this app family.
+## cont.1522 — XML compound-drawable seeding at inflation (ulogger family, partial)
+
+TextViews declared with android:drawableStart/Top/End/Bottom in layout
+XML never had their compound drawables seeded: AOSP's TextView
+constructor reads them out of the typed array, but host-materialized
+views don't execute that constructor logic, and dex code never calls
+setCompoundDrawables for XML-declared icons. Both the rendering lane
+and programmatic readers (androidx
+TextViewCompat.getCompoundDrawablesRelative — ulogger's tint helper
+crashed on the null slot) observed nothing. Implemented
+seed_compound_drawables_from_attrs in view.rs and wired it into BOTH
+creation paths: make_view_named AND factory_create_view (appcompat's
+factory constructs the AppCompatTextView family directly — seeding
+only in the named path would miss every androidx app). Start/end fall
+back to the pre-RTL left/right spellings per AOSP.
+
+Verification: ulogger uncaught 2→1 — one of the two crash sites is
+resolved. The residual same-shaped NPE survives because that view's
+drawable arrives through a STYLE-indirected attribute rather than the
+layout's direct XML attributes — attrset_value does not consult the
+style cascade for this family. Tests 696 passing; fossify.contacts
+regression-checked clean at 932 colors.
+## cont.1521 — tacticmaster: SQLite-from-assets pipeline certified working end-to-end; residual is app-specific index seeding
+
+Verified the full pre-populated-database chain: SQLiteAssetHelper-style
+copy of assets/puzzle.db (36,782,080 bytes, byte-identical to the
+asset), ALTER TABLE migration runs, then
+`SELECT * FROM lichess_db_puzzle WHERE Rating >= 1550 AND <= 1650 AND
+Solved = 0 GROUP BY Rating ORDER BY RANDOM() LIMIT 5` returns rows=5 —
+the database holds 229,475 lichess puzzles and queries execute
+correctly. The residual "Invalid puzzle index" NoSuchElementException
+is in the app's own index bookkeeping (cp.e — the position into the
+5-puzzle working set — is negative or out of range when cp.a() runs);
+the seeding path that should initialize the index before first read
+never completes. Parked mid-archaeology: next step is tracing writes
+to Lcp;->e:I (likely a load-completion callback or SharedPreferences
+seed that does not fire in the same order as on-device).
+## cont.1520 — regression-suspect archaeology: ncdfe change cleared in both wave327 suspects
+
+wave327's automated regression record flagged be.knars.netflixtoimdb
+(22060→197) and com.damiengo.websiterss (25748→6546). Controlled
+verification with OVELO_TRACE_THROW on the post-change binary:
+
+- netflixtoimdb: 167 colors reproduced, uncaught 0, and ZERO
+  NoClassDefFoundError throws — the absent-class contract never fires
+  in this app, so cont.1519 is causally innocent here. Visual
+  comparison against the wave194 best screenshot shows the SAME
+  activity (same yellow NI app bar, same olive background) with the
+  instructional-image body entirely missing — a content-inflation
+  regression, not a state artifact (the wipe produces the same screen,
+  so it is not first-run-onboarding dismissal). Suspect: lane work in
+  the contemporaneous merge window, or WebView/image-content depth.
+- websiterss: likewise zero NoClassDefFoundError throws, uncaught 0;
+  present throws are glide/emoji internal exception-contract flows
+  (normal). Same conclusion.
+
+Method note: when a regression suspect appears, the first control is a
+TRACE_THROW probe counting NoClassDefFoundError — zero clears the
+exception-contract change cheaply before any bisect.
+
+tinymusicplayer archaeology (wave327/328 zero-color): NOT a runtime
+bug. The app is picker-first by design — its Launcher activity
+short-circuits to startActivityForResult(GET_CONTENT audio/*) and the
+whole UX depends on a system file picker that does not exist in the
+runtime. POST_NOTIFICATIONS was a red herring: verified granted=true
+via OVELO_PERMDEBUG (grant_manifest_permissions already seeds declared
+permissions at install). Parked as platform-infrastructure-dependent.
 ## cont.1519 — absent-class NoClassDefFoundError contract + slf4j host-arm removal (ktor family unblocked)
 
 Root-caused the ktor/slf4j null-logger chain (top open non-lane thread
@@ -27379,3 +27458,144 @@ line, highest priority for the next non-lane work cycle.
 - The debug print in theme_color_apk is gated on OVELO_TCOLORDBG +
   attr==0x7f04011a — harmless to keep, but the attr key is keepass-specific;
   generalize or drop when the lane closes. Suite 695+37 green.
+
+## cont.1757 — INVERSION CONFIRMED: text is correct colorOnTertiary white; the SURFACE is the defect (2026-12-12)
+
+- Offline-rust probe (probe_keepass_dialog_color, permanent fixture test):
+  attr 0x7f04011a = `colorOnTertiary` (NOT color_dialog_fragment — the
+  python decoder was misaligned; the rust lane is authoritative). Its
+  theme value `forest_theme_light_onTertiary` = literal 0xffffffff WHITE
+  — CORRECT by material3 design: colorOnTertiary text sits ON a
+  tertiary-colored surface.
+- CONCLUSION: the faint-text defect is surface-side. The entry-row
+  background should be the tertiary/dark color but renders the
+  light-green window color — the row's background drawable/color fails
+  to materialize (or resolves to the wrong attr). This closes the
+  text-vs-surface inversion discrimination banked at cont.1754.
+- NEXT EXACT STEP: BGDBG-style probe on the entry rows — which attr the
+  row background uses (likely colorTertiary/colorTertiaryContainer or a
+  statelist drawable) and what it resolves to; compare text-surface
+  pairs. The fix target is the background lane (drawable/ripple/statelist
+  resolution), NOT the text lane. Suite 695+37 green.
+
+## cont.1758 — surface probe: rows DO resolve a bg color but light; pairing inconsistent (2026-12-12)
+
+- BGDBG unlock-chain probe: entry-row ConstraintLayouts DO resolve
+  bg_color=Some(-1706268) — a light surface tone — while their texts bind
+  colorOnTertiary (white, correct-only-on-tertiary). The pair is
+  inconsistent EITHER way: on-device keepass light theme shows dark text
+  on light rows.
+- OPEN DISCRIMINATION (next exact step): determine whether the row
+  background SHOULD be tertiary (surface lane wrong — the bg attr
+  resolution picks a light surface instead of the tertiary container)
+  or the text should be colorOnSurface (text lane mis-binding). The
+  discriminating evidence: read the entry-row layout XML from the apk
+  (res/layout entry rows) and compare which attrs text vs background
+  reference — rust-side xml layout decode exists (layout_paths lane);
+  then compare with on-device rendering of the same apk.
+- Note: many views fire the colorOnTertiary chain (15+ in one probe) —
+  some are legitimate (buttons on tertiary). Only the entry-row labels
+  are visibly wrong. Suite 695+37 green; all pushed through cont.1757.
+
+## cont.1759 — critical counter-evidence: dex setTextColor delivers correct dark for some views (2026-12-12)
+
+- TCOLORDBG tail: h2360 AppCompatTextView P_TCOLOR direct=-12828102
+  (0xff3c423a — the correct dark) — dex itself calls setTextColor with
+  CORRECT colors in some paths, so dex-side color statelist resolution
+  is not wholesale broken. The white (colorOnTertiary) resolutions are
+  the HOST attr-chain lane firing for views whose XML textColor=?attr/
+  colorOnTertiary.
+- REFINED QUESTION: in the entry rows, which views use which lane? If
+  the visible labels are the direct-dark ones, the faint rendering is
+  NOT a color-resolution defect at all but an alpha/paint/render-lane
+  artifact (faint != wrong color — check render alpha or overlapping
+  paint). If they're the host-chain white ones, the pairing inversion
+  stands. NEXT EXACT STEP: TREEDBG capture correlating the entry-row
+  label view ids with their lane (h2360-family vs h3889-family), then
+  either fix the pairing or redirect to the render-alpha lane. Cheap
+  discriminator first: zoom the existing entry-list screenshot —
+  faint-gray vs pure-white glyph pixels discriminate alpha-fade from
+  white-on-light.
+- Suite 695+37 green; all pushed through cont.1758.
+
+## cont.1760 — DECISIVE pixel evidence: glyphs are PURE WHITE, not alpha-faded (2026-12-12)
+
+- Pixel census of the Sub label crop (kpu9 entry-list screenshot): glyph
+  pixels are 0xfdfefd/0xffffff pure white on the 0xdcf1db light surface —
+  no alpha fade. The text IS painted white; render-alpha hypothesis dead.
+  It IS a color-resolution defect. Evidence: keepass-sub-label-pixels-cont1760.png.
+- REFINED HYPOTHESIS (lane anatomy): dex delivers correct dark via direct
+  setTextColor for some views (h2360 family) — those may be correct in
+  render. The white views resolve through the HOST fallback chain. New
+  suspicion: for entry-label views the XML may bind nothing and the host
+  fallback lanes (themed_widget_style_in / default-style chain at
+  view.rs:3412-3430) invent the colorOnTertiary binding — i.e. NOT an xml
+  attr reference at all for the row labels. The h3889 xmlattr hit may
+  belong to a different view family (unlock screen). NEXT EXACT STEP:
+  BGDBG-style attr-key dump for one ENTRY-LIST label view — whether
+  textColor is in its XML attr map at all; if absent, audit which
+  fallback lane produces colorOnTertiary and compare with AOSP (should
+  be colorOnSurface-control-default for plain TextViews).
+- Suite 695+37 green; all pushed through cont.1759.
+
+## cont.1761 — probe-cap artifact identified; h2360 correlation unresolved (2026-12-12)
+
+- The tcolordbg print is capped at 20 lines/process (atomic N<20) — the
+  cap exhausts on the unlock screen, so ENTRY-LIST views never log their
+  lane. h2360's direct-dark lines fire late but its identity is
+  uncorroborated (could be the toolbar title, which renders correctly
+  dark). NEXT EXACT STEP: raise/retarget the cap (key the print on
+  post-unlock timing or on AppCompatTextView/MaterialTextView only) and
+  re-probe — the lane anatomy of exactly the white-painted labels is the
+  one missing fact. Everything else is established: glyphs pure white
+  (cont.1760), correct dark exists in dex lanes (cont.1759), colorOnTertiary
+  resolves white-correctly-by-design (cont.1757), rows have a light
+  surface bg (cont.1758).
+- ALTERNATE cheap discriminator if the probe iteration is expensive:
+  dump the dex ColorStateList extraction — setTextColor(ColorStateList)
+  host-object lane — whether default-state selection picks white for the
+  keepass statelist (state ordering bug candidate: enabled/disabled state
+  bits mis-weighted).
+- Suite 695+37 green; all pushed through cont.1760.
+
+## cont.1762 — ColorStateList lane static audit: match-order semantics documented, suspicion narrowed (2026-12-12)
+
+- color_state_list_resting_color = first state-row matching the resting
+  state, else constructor slot. Semantics roughly correct vs AOSP —
+  EXCEPT one candidate hole: AOSP getColorForState falls back to the
+  DEFAULT color (the empty-spec row) when stateful rows don't match,
+  and empty-spec rows match everything; the row ORDER in ovelo's
+  P_CSL_STATES population determines which white/dark row wins. If the
+  keepass label statelist lists the white row first with a spec that
+  incorrectly matches resting (e.g. negative state bits mishandled in
+  csl_spec_matches), white wins wrongly. NEXT EXACT STEP: instrument
+  csl_spec_matches/color_state_list_match with TCDBG (setTextColor
+  debug print exists) + row dump on the unlock chain — one probe shows
+  the exact row that yields white and whether its spec should match.
+- Suite 695+37 green; all pushed through cont.1761.
+
+## cont.5519 — appcompat drawableXxxCompat seeding (ulogger uncaught zero)
+
+Follow-up to cont.1522's XML compound-drawable seeding: ulogger's residual
+crash chain (Fragment.t1 → U0 → x2 → w2 → TextViewCompat →
+null drawable.setColorFilter) came from appcompat's OWN attribute family:
+the tracking cards declare `drawableStartCompat` in the app namespace, not
+the platform `drawableStart`. AppCompatTextHelper reads its compat attrs
+first (start/top/end/bottom), then the compat left/right set, then the
+platform attrs — the seeding slots now mirror that layered fallback.
+Verified: ulogger uncaught 1 → 0, full TRACKING UI renders. Tests 696.
+
+## cont.5520 — glucosio silent freeze at splash (open thread)
+
+org.glucosio.android (diabetes tracker, 1 dex) freezes after `ready/activity`
+lines: zero clinit output, zero stubs, zero throws, CPU 0.0%. The VM parks
+completely before SplashActivity's first clinit — resembles a startup lock
+wait or host-callback dependency, distinct from the accept() family fixed
+earlier (that one had dispatch output). Evidence: /tmp/glu*.log probes with
+STUBDBG/TRACE_THROW/CLINITDBG all silent. com.yash.xpenc is Flutter (excluded).
+
+UPDATE (same window): root cause confirmed lane — the APK ships
+lib/arm64-v8a/librealm-jni.so (Realm database). The [mach-exc] line that
+appears ONLY in glucosio's log is the JNI execution watcher installing
+exception ports: the freeze is the app entering native Realm init, which is
+the excluded native-ARM64-ELF lane. Not a non-lane runtime defect.

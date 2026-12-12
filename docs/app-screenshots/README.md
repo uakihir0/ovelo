@@ -900,3 +900,16 @@ bisected instead of rediscovered.
 | `com.asdoi.gymwen` | 2026-12-12 | `1c5596b3a` | dense 4852 colors (assets/com.asdoi.gymwen-wave327-1c5596b3a.png) |
 | `be.knars.netflixtoimdb` | 2026-12-12 | `1c5596b3a` | REGRESSION SUSPECT: best 22060 -> 197 (assets/be.knars.netflixtoimdb-wave327-1c5596b3a-regressed.png) |
 | `com.damiengo.websiterss` | 2026-12-12 | `1c5596b3a` | REGRESSION SUSPECT: best 25748 -> 6546 (assets/com.damiengo.websiterss-wave327-1c5596b3a-regressed.png) |
+| `io.github.lunchwine.spacetraderclassic` | 2026-12-12 | `c692edc0a` | dense 48791 colors (assets/io.github.lunchwine.spacetraderclassic-wave328-c692edc0a.png) |
+| `com.npes87184.s2tdroid.donate` | 2026-12-12 | `c692edc0a` | dense 3959 colors (assets/com.npes87184.s2tdroid.donate-wave328-c692edc0a.png) |
+| `com.anysoftkeyboard.languagepack.norwegian` | 2026-12-12 | `c692edc0a` | dense 1305 colors (assets/com.anysoftkeyboard.languagepack.norwegian-wave328-c692edc0a.png) |
+| `com.groce.app` | 2026-12-12 | `c692edc0a` | REGRESSION SUSPECT: best 2431 -> 246 (assets/com.groce.app-wave328-c692edc0a-regressed.png) |
+| `com.fm619.paperphoneplus` | 2026-12-12 | `fed8ee75d` | dense 8560 colors (assets/com.fm619.paperphoneplus-wave329-fed8ee75d.png) |
+| `org.strawberryforum.argentum` | 2026-12-12 | `fed8ee75d` | dense 6459 colors (assets/org.strawberryforum.argentum-wave329-fed8ee75d.png) |
+| `com.asdoi.gymwen` | 2026-12-12 | `fed8ee75d` | dense 4852 colors (assets/com.asdoi.gymwen-wave329-fed8ee75d.png) |
+| `one.zagura.IonLauncher` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 370 -> 103 (assets/one.zagura.IonLauncher-wave329-fed8ee75d-regressed.png) |
+| `org.stendhalgame.client` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 53010 -> 105 (assets/org.stendhalgame.client-wave329-fed8ee75d-regressed.png) |
+| `dev.atajan.lingva_android` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 1564 -> 478 (assets/dev.atajan.lingva_android-wave329-fed8ee75d-regressed.png) |
+| `eu.veldsoft.fish.rings` | 2026-12-12 | `5fdce83dc` | dense 5914 colors (assets/eu.veldsoft.fish.rings-wave331-5fdce83dc.png) |
+| `crypto.o0o0o0o0o.games.blackjack` | 2026-12-12 | `5fdce83dc` | dense 1122 colors (assets/crypto.o0o0o0o0o.games.blackjack-wave331-5fdce83dc.png) |
+| `com.anysoftkeyboard.languagepack.german` | 2026-12-12 | `5fdce83dc` | dense 939 colors (assets/com.anysoftkeyboard.languagepack.german-wave331-5fdce83dc.png) |
