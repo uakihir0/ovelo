@@ -27398,3 +27398,22 @@ line, highest priority for the next non-lane work cycle.
   statelist drawable) and what it resolves to; compare text-surface
   pairs. The fix target is the background lane (drawable/ripple/statelist
   resolution), NOT the text lane. Suite 695+37 green.
+
+## cont.1758 — surface probe: rows DO resolve a bg color but light; pairing inconsistent (2026-12-12)
+
+- BGDBG unlock-chain probe: entry-row ConstraintLayouts DO resolve
+  bg_color=Some(-1706268) — a light surface tone — while their texts bind
+  colorOnTertiary (white, correct-only-on-tertiary). The pair is
+  inconsistent EITHER way: on-device keepass light theme shows dark text
+  on light rows.
+- OPEN DISCRIMINATION (next exact step): determine whether the row
+  background SHOULD be tertiary (surface lane wrong — the bg attr
+  resolution picks a light surface instead of the tertiary container)
+  or the text should be colorOnSurface (text lane mis-binding). The
+  discriminating evidence: read the entry-row layout XML from the apk
+  (res/layout entry rows) and compare which attrs text vs background
+  reference — rust-side xml layout decode exists (layout_paths lane);
+  then compare with on-device rendering of the same apk.
+- Note: many views fire the colorOnTertiary chain (15+ in one probe) —
+  some are legitimate (buttons on tertiary). Only the entry-row labels
+  are visibly wrong. Suite 695+37 green; all pushed through cont.1757.
