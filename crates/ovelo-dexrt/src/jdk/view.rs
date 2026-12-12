@@ -13505,6 +13505,62 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
     clock_pattern_zoned_locale(pat, ms, off_ms, "en-US")
 }
 
+fn locale_week_rules(locale_tag: &str) -> (i64, i64) {
+    let (lang, _, region, _) = crate::jdk::io::locale_components(locale_tag);
+    // Calendar constants use Sunday=1; here 0 is Sunday for arithmetic.
+    if matches!(region.as_str(), "US" | "CA" | "JP" | "KR")
+        || (region.is_empty() && matches!(lang.as_str(), "en" | "ja" | "ko"))
+    {
+        (0, 1)
+    } else if matches!(region.as_str(), "AU" | "CN" | "TW" | "HK")
+        || (region.is_empty() && lang == "zh")
+    {
+        (1, 1)
+    } else {
+        (1, 4)
+    }
+}
+
+fn week1_start(year: i64, first_dow: i64, minimal_days: i64) -> i64 {
+    let jan1 = time::days_from_civil(year, 1, 1);
+    let jan1_dow = (jan1 + 4).rem_euclid(7); // epoch day 0 was Thursday; 0=Sun
+    let offset = (jan1_dow - first_dow).rem_euclid(7);
+    let in_first_partial_week = 7 - offset;
+    jan1
+        + if in_first_partial_week >= minimal_days {
+            -offset
+        } else {
+            in_first_partial_week
+        }
+}
+
+fn week_year_and_week(day: i64, y: i64, locale_tag: &str) -> (i64, i64) {
+    let (first_dow, minimal_days) = locale_week_rules(locale_tag);
+    let week_year = if day < week1_start(y, first_dow, minimal_days) {
+        y - 1
+    } else if day >= week1_start(y + 1, first_dow, minimal_days) {
+        y + 1
+    } else {
+        y
+    };
+    let week = (day - week1_start(week_year, first_dow, minimal_days)).div_euclid(7) + 1;
+    (week_year, week)
+}
+
+fn week_of_month(y: i64, mo: i64, d: i64, locale_tag: &str) -> i64 {
+    let (first_dow, minimal_days) = locale_week_rules(locale_tag);
+    let first = time::days_from_civil(y, mo, 1);
+    let first_dow_of_month = (first + 4).rem_euclid(7);
+    let offset = (first_dow_of_month - first_dow).rem_euclid(7);
+    let in_first_partial_week = 7 - offset;
+    let week1_start_day = if in_first_partial_week >= minimal_days {
+        1 - offset
+    } else {
+        8 - offset
+    };
+    (d - week1_start_day).div_euclid(7) + 1
+}
+
 pub(crate) fn clock_pattern_zoned_locale(pat: &str, ms: i64, off_ms: i64, locale_tag: &str) -> String {
     let names = crate::jdk::text::date_names_for_locale(locale_tag);
     let (y, mo, d, h24, mi, s, msf) = time::ms_fields(ms);
@@ -13553,6 +13609,24 @@ pub(crate) fn clock_pattern_zoned_locale(pat: &str, ms: i64, off_ms: i64, locale
                     y.to_string()
                 }
             }
+            'Y' => {
+                let (week_year, _) = week_year_and_week(ms.div_euclid(86_400_000), y, locale_tag);
+                if n == 2 {
+                    format!("{:02}", week_year % 100)
+                } else {
+                    week_year.to_string()
+                }
+            }
+            'G' => {
+                if y > 0 { "AD" } else { "BC" }.to_string()
+            }
+            'u' => num(((dow + 6) % 7 + 1) as i64),
+            'w' => {
+                let (_, week) = week_year_and_week(ms.div_euclid(86_400_000), y, locale_tag);
+                num(week)
+            }
+            'W' => num(week_of_month(y, mo, d, locale_tag)),
+            'F' => num((d - 1) / 7 + 1),
             // Java distinguishes context-sensitive month names (M)
             // from standalone month names (L); English renders both
             // the same, and Applications Info uses `LLL` in detail dates.

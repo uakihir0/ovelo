@@ -2678,15 +2678,36 @@ fn validate_decimal_format_pattern(pattern: &str) -> Result<(), String> {
             "Too many percent/per mille characters in pattern \"{pattern}\""
         ));
     }
-    let decimal_at = positive.iter().position(|c| *c == '.');
-    if positive.iter().enumerate().any(|(idx, c)| {
+    // Grouping belongs to the mantissa.  Exponent digits must not satisfy
+    // the digit-after-final-comma requirement (`#,E0` is malformed even
+    // though its exponent contains a zero).
+    let mut exponent_at = None;
+    let mut quote = false;
+    let mut scan = 0;
+    while scan < positive.len() {
+        match positive[scan] {
+            '\'' => {
+                if positive.get(scan + 1) == Some(&'\'') {
+                    scan += 1;
+                } else {
+                    quote = !quote;
+                }
+            }
+            'E' if !quote && exponent_at.is_none() => exponent_at = Some(scan),
+            _ => {}
+        }
+        scan += 1;
+    }
+    let mantissa_end = exponent_at.unwrap_or(positive.len());
+    let decimal_at = positive[..mantissa_end].iter().position(|c| *c == '.');
+    if positive[..mantissa_end].iter().enumerate().any(|(idx, c)| {
         *c == ',' && decimal_at.is_some_and(|decimal| idx > decimal)
     }) {
         return Err(malformed());
     }
-    if let Some(last_comma) = positive.iter().rposition(|c| *c == ',') {
-        let integer_end = decimal_at.unwrap_or(positive.len());
-        let digits_after_last = positive[last_comma + 1..integer_end.min(positive.len())]
+    if let Some(last_comma) = positive[..mantissa_end].iter().rposition(|c| *c == ',') {
+        let integer_end = decimal_at.unwrap_or(mantissa_end);
+        let digits_after_last = positive[last_comma + 1..integer_end]
             .iter()
             .any(|c| *c == '0' || *c == '#');
         if !digits_after_last {
@@ -3025,7 +3046,7 @@ fn message_currency_symbol(code: &'static str) -> &'static str {
         // disambiguated form exposed to foreign locales.
         "JPY" => "￥",
         "CNY" => "¥",
-        "MXN" | "CAD" | "AUD" | "USD" => "$",
+        "MXN" | "CAD" | "AUD" | "NZD" | "TWD" | "USD" => "$",
         "BRL" => "R$",
         _ => util::currency_symbol(code).unwrap_or(code),
     }
@@ -3066,12 +3087,225 @@ fn message_number_locale(tag: &str) -> MessageNumberLocale {
         currency_fraction_digits,
         currency_prefix,
         currency_space,
-        percent_space: if lang == "fr" || lang == "de" || (lang == "es" && region == "ES") {
+        percent_space: if lang == "fr"
+            || lang == "de"
+            || (lang == "es" && matches!(region.as_str(), "ES" | "US"))
+        {
             "\u{a0}"
         } else {
             ""
         },
     }
+}
+
+struct ScientificSpec {
+    max_int: usize,
+    min_int: usize,
+    max_frac: usize,
+    min_frac: usize,
+    min_exp_digits: usize,
+}
+
+fn scientific_spec(core: &str) -> Option<ScientificSpec> {
+    let epos = core.find('E')?;
+    let mantissa = &core[..epos];
+    let exponent = &core[epos + 1..];
+    let min_exp_digits = exponent.chars().take_while(|c| *c == '0').count();
+    if min_exp_digits == 0 || !mantissa.chars().any(|c| c == '0' || c == '#') {
+        return None;
+    }
+    let int_part = mantissa.split_once('.').map(|(i, _)| i).unwrap_or(mantissa);
+    let frac_part = mantissa.split_once('.').map(|(_, f)| f).unwrap_or("");
+    Some(ScientificSpec {
+        max_int: int_part.chars().filter(|c| *c == '0' || *c == '#').count(),
+        min_int: int_part.chars().filter(|c| *c == '0').count(),
+        max_frac: frac_part.chars().filter(|c| *c == '0' || *c == '#').count(),
+        min_frac: frac_part.chars().filter(|c| *c == '0').count(),
+        min_exp_digits,
+    })
+}
+
+fn trim_decimal_digits(digits: &str) -> String {
+    let trimmed = digits.trim_end_matches('0');
+    if trimmed.is_empty() { "0".into() } else { trimmed.into() }
+}
+
+fn float_decimal_components(v: f64) -> (String, i64) {
+    if v == 0.0 {
+        return ("0".into(), 0);
+    }
+    let text = format!("{v:.16e}");
+    let Some((mantissa, exponent)) = text.split_once('e') else {
+        return ("0".into(), 0);
+    };
+    let mut digits: String = mantissa.chars().filter(|c| c.is_ascii_digit()).collect();
+    while digits.starts_with('0') && digits.len() > 1 {
+        digits.remove(0);
+    }
+    (
+        trim_decimal_digits(&digits),
+        exponent.parse::<i64>().unwrap_or(0),
+    )
+}
+
+fn integer_decimal_components(digits: &str) -> (String, i64) {
+    let significant = digits.trim_start_matches('0');
+    if significant.is_empty() {
+        return ("0".into(), 0);
+    }
+    (
+        trim_decimal_digits(significant),
+        significant.len().saturating_sub(1) as i64,
+    )
+}
+
+fn round_significant_half_even(digits: &str, keep: usize) -> (String, bool) {
+    if digits.len() <= keep {
+        return (digits.to_string(), false);
+    }
+    let mut kept: Vec<u8> = digits.as_bytes()[..keep].to_vec();
+    let dropped = &digits.as_bytes()[keep..];
+    let first = dropped.first().copied().unwrap_or(b'0');
+    let rest_nonzero = dropped.iter().skip(1).any(|c| *c != b'0');
+    let last_odd = kept.last().is_some_and(|c| (c - b'0') % 2 == 1);
+    let round_up = first > b'5' || (first == b'5' && (rest_nonzero || last_odd));
+    if !round_up {
+        return (String::from_utf8_lossy(&kept).to_string(), false);
+    }
+    let mut idx = kept.len();
+    loop {
+        if idx == 0 {
+            kept.insert(0, b'1');
+            kept.resize(keep + 1, b'0');
+            return (String::from_utf8_lossy(&kept).to_string(), true);
+        }
+        idx -= 1;
+        if kept[idx] != b'9' {
+            kept[idx] += 1;
+            break;
+        }
+        kept[idx] = b'0';
+    }
+    kept.truncate(keep);
+    (String::from_utf8_lossy(&kept).to_string(), false)
+}
+
+fn format_scientific_decimal(
+    digits: &str,
+    first_exponent: i64,
+    spec: &ScientificSpec,
+    decimal: char,
+) -> String {
+    if digits == "0" {
+        let mut mantissa = "0".repeat(spec.min_int.max(1));
+        if spec.min_frac > 0 {
+            mantissa.push(decimal);
+            mantissa.push_str(&"0".repeat(spec.min_frac));
+        }
+        return format!("{mantissa}E{}", "0".repeat(spec.min_exp_digits));
+    }
+    let max_int = spec.max_int.max(1) as i64;
+    let choose_exponent = |first: i64| {
+        if spec.min_int == spec.max_int {
+            first - (max_int - 1)
+        } else {
+            first.div_euclid(max_int) * max_int
+        }
+    };
+    let mut first = first_exponent;
+    let mut exponent = choose_exponent(first);
+    let integer_digits = first - exponent + 1;
+    let keep = (integer_digits + spec.max_frac as i64).max(1) as usize;
+    let (rounded, carried) = round_significant_half_even(digits, keep);
+    let mut digits = trim_decimal_digits(&rounded);
+    if carried {
+        first += 1;
+        let adjusted = choose_exponent(first);
+        if adjusted != exponent {
+            exponent = adjusted;
+            digits = "1".into();
+        }
+    }
+    let integer_digits = (first - exponent + 1).max(1) as usize;
+    let positions = integer_digits + spec.max_frac;
+    let mut significant = digits;
+    while significant.len() < positions {
+        significant.push('0');
+    }
+    let mut int_part: String = significant.chars().take(integer_digits).collect();
+    while int_part.len() < integer_digits {
+        int_part.push('0');
+    }
+    while int_part.len() < spec.min_int {
+        int_part.insert(0, '0');
+    }
+    let mut frac: String = significant
+        .chars()
+        .skip(integer_digits)
+        .take(spec.max_frac)
+        .collect();
+    while frac.len() > spec.min_frac && frac.ends_with('0') {
+        frac.pop();
+    }
+    let mut mantissa = int_part;
+    if !frac.is_empty() {
+        mantissa.push(decimal);
+        mantissa.push_str(&frac);
+    }
+    let exp_sign = if exponent < 0 { "-" } else { "" };
+    let exp_digits = exponent.unsigned_abs().to_string();
+    format!(
+        "{mantissa}E{exp_sign}{}{exp_digits}",
+        "0".repeat(spec.min_exp_digits.saturating_sub(exp_digits.len()))
+    )
+}
+
+fn decimal_core_parts(sub: &str) -> Option<(&str, &str, &str)> {
+    if let Some(core_start) = sub.find(['0', '#', '.']) {
+        let core_end = sub.rfind(['0', '#', '.'])? + 1;
+        Some((&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]))
+    } else {
+        // DecimalFormat accepts literal-only patterns; the implicit
+        // integer digit is a single zero after the literal prefix.
+        Some((sub, "0", ""))
+    }
+}
+
+fn decimal_affix_locale(
+    raw: &str,
+    currency_code: &str,
+    currency_symbol: &str,
+) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::new();
+    let mut quote = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\'' {
+            if chars.get(i + 1) == Some(&'\'') {
+                out.push('\'');
+                i += 2;
+            } else {
+                quote = !quote;
+                i += 1;
+            }
+            continue;
+        }
+        if !quote && c == '¤' {
+            if chars.get(i + 1) == Some(&'¤') {
+                out.push_str(currency_code);
+                i += 2;
+            } else {
+                out.push_str(currency_symbol);
+                i += 1;
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
 }
 
 fn decimal_format(pat: &str, v: f64) -> Option<String> {
@@ -3093,15 +3327,9 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
     let neg_val = v.is_sign_negative() && v != 0.0;
     let sub = if neg_val { neg.unwrap_or(pos) } else { pos };
     // prefix/suffix are the non-digit-pattern runs around the 0/#/. core.
-    let core_start = sub.find(['0', '#', '.'])?;
-    let core_end = sub.rfind(['0', '#', '.'])? + 1;
-    let (prefix, core, suffix) = (&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]);
-    let prefix_owned = prefix
-        .replace("¤¤", loc.currency_code)
-        .replace('¤', loc.currency_symbol);
-    let suffix_owned = suffix
-        .replace("¤¤", loc.currency_code)
-        .replace('¤', loc.currency_symbol);
+    let (prefix, core, suffix) = decimal_core_parts(sub)?;
+    let prefix_owned = decimal_affix_locale(prefix, loc.currency_code, loc.currency_symbol);
+    let suffix_owned = decimal_affix_locale(suffix, loc.currency_code, loc.currency_symbol);
     let (prefix, suffix) = (prefix_owned.as_str(), suffix_owned.as_str());
     let (int_part, frac_part) = match core.split_once('.') {
         Some((i, f)) => (i, f),
@@ -3132,6 +3360,12 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
         1.0
     };
     let mag = v.abs() * scale;
+    if let Some(spec) = scientific_spec(core) {
+        let (digits, first_exponent) = float_decimal_components(mag);
+        let mantissa = format_scientific_decimal(digits.as_str(), first_exponent, &spec, loc.decimal);
+        let sign = if neg_val && neg.is_none() { "-" } else { "" };
+        return Some(format!("{sign}{prefix}{mantissa}{suffix}"));
+    }
     let mut text = format!("{mag:.max_frac$}");
     if let Some((i, f)) = text.split_once('.') {
         let mut f = f.to_string();
@@ -3177,15 +3411,9 @@ fn decimal_format_integer_locale(pat: &str, value: &str, locale_tag: &str) -> Op
         None => (pat, None),
     };
     let sub = if negative { neg.unwrap_or(pos) } else { pos };
-    let core_start = sub.find(['0', '#', '.'])?;
-    let core_end = sub.rfind(['0', '#', '.'])? + 1;
-    let (prefix, core, suffix) = (&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]);
-    let prefix_owned = prefix
-        .replace("¤¤", loc.currency_code)
-        .replace('¤', loc.currency_symbol);
-    let suffix_owned = suffix
-        .replace("¤¤", loc.currency_code)
-        .replace('¤', loc.currency_symbol);
+    let (prefix, core, suffix) = decimal_core_parts(sub)?;
+    let prefix_owned = decimal_affix_locale(prefix, loc.currency_code, loc.currency_symbol);
+    let suffix_owned = decimal_affix_locale(suffix, loc.currency_code, loc.currency_symbol);
     let (prefix, suffix) = (prefix_owned.as_str(), suffix_owned.as_str());
     let (int_part, frac_part) = match core.split_once('.') {
         Some((i, f)) => (i, f),
@@ -3217,6 +3445,12 @@ fn decimal_format_integer_locale(pat: &str, value: &str, locale_tag: &str) -> Op
         for _ in 0..scale_zeros {
             int_digits.push('0');
         }
+    }
+    if let Some(spec) = scientific_spec(core) {
+        let (digits, first_exponent) = integer_decimal_components(&int_digits);
+        let mantissa = format_scientific_decimal(digits.as_str(), first_exponent, &spec, loc.decimal);
+        let sign = if negative && neg.is_none() { "-" } else { "" };
+        return Some(format!("{sign}{prefix}{mantissa}{suffix}"));
     }
     while int_digits.len() < min_int {
         int_digits.insert(0, '0');
@@ -11902,7 +12136,7 @@ fn iso3_region(code: &str) -> Option<&'static str> {
     })
 }
 
-fn locale_components(tag: &str) -> (String, String, String, String) {
+pub(crate) fn locale_components(tag: &str) -> (String, String, String, String) {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
     let language = parts.first().map(|p| p.to_ascii_lowercase()).unwrap_or_default();
     let mut idx = 1;
@@ -21210,9 +21444,59 @@ mod sdf_tests {
             fmt(&mut vm, "{0,date,LLLL}", vec![V::I64(36 * 3_600_000)]),
             "January"
         );
+        let dec30_midnight_utc = 1_577_664_000_000;
+        let dec30_local_noon = dec30_midnight_utc + 12 * 3_600_000
+            - crate::jdk::time::host_tz_offset_ms(dec30_midnight_utc);
+        assert_eq!(
+            fmt(
+                &mut vm,
+                "{0,date,YYYY-MM-dd}",
+                vec![V::I64(dec30_local_noon)]
+            ),
+            "2020-12-30"
+        );
+        let jan7_midnight_utc = 1_704_585_600_000;
+        let jan7_local_noon = jan7_midnight_utc + 12 * 3_600_000
+            - crate::jdk::time::host_tz_offset_ms(jan7_midnight_utc);
+        assert_eq!(
+            fmt(
+                &mut vm,
+                "{0,date,G/u/w/W/F/Y}",
+                vec![V::I64(jan7_local_noon)]
+            ),
+            "AD/7/2/2/1/2024"
+        );
         assert_eq!(
             fmt(&mut vm, "{0,number,#,,##0}", vec![V::I32(1234)]),
             "1,234"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,abc}", vec![V::I32(1234)]),
+            "abc1234"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,'abc'#}", vec![V::I32(1234)]),
+            "abc1234"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,x0y}", vec![V::I32(1234)]),
+            "x1234y"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0E0}", vec![V::I32(1234)]),
+            "1E3"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0.00E0}", vec![V::F64(12.34)]),
+            "1.23E1"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,##0E0}", vec![V::F64(999.9)]),
+            "1E3"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,00E0}", vec![V::I32(1)]),
+            "10E-1"
         );
         assert_eq!(fmt(&mut vm, "{0,number}", vec![]), "{0}");
         assert_eq!(fmt(&mut vm, "{0,number}", vec![V::Ref(0)]), "null");
@@ -21276,6 +21560,7 @@ mod sdf_tests {
             ("{-1}", "negative argument number: -1"),
             ("{0,choice,0#zero|0#again}", "Choice Pattern incorrect: 0#zero|0#again"),
             ("{0,number,0.0.0}", "Multiple decimal separators in pattern \"0.0.0\""),
+            ("{0,number,#,E0}", "Malformed pattern \"#,E0\""),
             ("{0,date,yyyy-QQ}", "Illegal pattern character 'Q'"),
         ] {
             let bad = jstr(&mut vm, text);
@@ -21564,7 +21849,7 @@ mod sdf_tests {
             .unwrap_or_default();
         assert_eq!(text, "1\u{202f}234,5|1,234.5");
 
-        let format_numeric_locale = |vm: &mut Vm, tag: &str, pat: &str| -> String {
+        let format_numeric_locale = |vm: &mut Vm, tag: &str, pat: &str, value: f64| -> String {
             let locale = host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag.into()));
             let mf = host(vm, "Ljava/text/MessageFormat;", HostState::Empty);
             let pat = jstr(vm, pat);
@@ -21576,7 +21861,7 @@ mod sdf_tests {
                 &[mf, pat, locale],
             );
             assert!(matches!(init, Ok(Some(None))));
-            let vals = arr(vm, OBJ, vec![V::F64(1234.5)]);
+            let vals = arr(vm, OBJ, vec![V::F64(value)]);
             let formatted = crate::jdk::call(
                 vm,
                 "Ljava/text/MessageFormat;",
@@ -21593,12 +21878,24 @@ mod sdf_tests {
         };
         let numeric_pattern = "{0,number}|{0,number,currency}|{0,number,¤¤ #,##0.00}";
         assert_eq!(
-            format_numeric_locale(&mut vm, "es-MX", numeric_pattern),
+            format_numeric_locale(&mut vm, "es-MX", numeric_pattern, 1234.5),
             "1,234.5|$1,234.50|MXN 1,234.50"
         );
         assert_eq!(
-            format_numeric_locale(&mut vm, "pt-BR", numeric_pattern),
+            format_numeric_locale(&mut vm, "pt-BR", numeric_pattern, 1234.5),
             "1.234,5|R$\u{a0}1.234,50|BRL 1.234,50"
+        );
+        assert_eq!(
+            format_numeric_locale(&mut vm, "en-NZ", numeric_pattern, 1234.5),
+            "1,234.5|$1,234.50|NZD 1,234.50"
+        );
+        assert_eq!(
+            format_numeric_locale(&mut vm, "zh-TW", numeric_pattern, 1234.5),
+            "1,234.5|$1,234.50|TWD 1,234.50"
+        );
+        assert_eq!(
+            format_numeric_locale(&mut vm, "es-US", "{0,number,percent}", 0.25),
+            "25\u{a0}%"
         );
 
         for (tag, am, pm) in [
