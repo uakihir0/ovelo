@@ -14914,16 +14914,55 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         .map(Some);
     }
     if class == "Ljava/util/Formatter;" {
+        // The Formatter writes into the Appendable it was constructed
+        // with — AOSP calendar's static `mF = new Formatter(mSB)` pattern
+        // depends on it: the shared StringBuilder is reset with
+        // setLength(0) between titles, so writes that bypass the
+        // appendable accumulate every range ever formatted into one
+        // buffer (etar's toolbar read "1969196920262026…").
+        let fmt_target = |vm: &crate::Vm, h: u32| -> u32 {
+            match pseudo_get(vm, h, P_DATA) {
+                Some(V::Ref(t)) if t != 0 => t,
+                _ => h,
+            }
+        };
         return match name {
+            "<init>" => {
+                if let (Some(V::Ref(h)), Some(V::Ref(a))) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    let (h, a) = (h, a);
+                    // Capture the appendable when it is a host string
+                    // buffer (StringBuilder/StringBuffer/StringWriter);
+                    // Locale-first constructors leave the target self.
+                    if matches!(
+                        vm.heap.get(a),
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                    ) {
+                        pseudo_set(vm, h, P_DATA, V::Ref(a));
+                        if std::env::var("OVELO_FMTDBG").is_ok() {
+                            eprintln!("[fmtdbg] init fmt={h} appendable={a}");
+                        }
+                    }
+                }
+                None
+            }
             "format" => {
                 let fmt = sv(vm, args[1]).unwrap_or_default();
                 let flat: Vec<V> = args[2..].to_vec();
                 let out = simple_format(vm, &fmt, &flat);
                 if let V::Ref(h) = args[0] {
+                    let t = fmt_target(vm, h);
+                    if std::env::var("OVELO_FMTDBG").is_ok() {
+                        eprintln!("[fmtdbg] format fmt={h} target={t} out={out:?}");
+                    }
                     if let Some(Obj::Host {
                         state: HostState::StrBuf(b),
                         ..
-                    }) = vm.heap.get_mut(h)
+                    }) = vm.heap.get_mut(t)
                     {
                         b.push_str(&out);
                     }
@@ -14934,7 +14973,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 let t = s(
                     vm,
                     match args[0] {
-                        V::Ref(h) => h,
+                        V::Ref(h) => fmt_target(vm, h),
                         _ => 0,
                     },
                 )

@@ -8489,6 +8489,11 @@ impl Vm {
             | "Ljava/util/concurrent/CountDownLatch;"
             | "Ljava/util/concurrent/Semaphore;"
             | "Landroid/os/Message;" => HostState::Slot(V::I32(0)),
+            // Formatter accumulates into a string buffer — without this it
+            // allocated as an Empty host object, so format() writes were
+            // silent no-ops and toString() fell back to the class-name
+            // representation every calendar app surfaced as its title.
+            "Ljava/util/Formatter;" => HostState::StrBuf(String::new()),
             "Ljava/io/File;" => HostState::Path(String::new()),
             "Landroid/graphics/Path;" => HostState::GraphicsPath(Vec::new()),
             "Lorg/json/JSONObject;" => HostState::Map(Vec::new()),

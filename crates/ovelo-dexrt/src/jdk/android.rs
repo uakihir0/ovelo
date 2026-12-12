@@ -2657,6 +2657,38 @@ pub(crate) fn call(
                 _ => V::I64(0),
             })),
             "getCurrentTimezone" => Some(Some(jstr(vm, &crate::jdk::time::host_tz_id_pub(crate::jdk::now_ms())))),
+            "getJulianDay" => {
+                // Static — (millis, gmtoffSeconds). AOSP semantics: the
+                // Julian day number of the civil date the instant falls
+                // on in the zone gmtoff ahead of UTC, as floor division
+                // plus the epoch's JDN. Calendar apps' entire day-grid
+                // arithmetic keys off this (etar's DayFragment).
+                let millis = args.first().copied().map(i64v).unwrap_or(0);
+                let gmtoff = args.get(1).copied().map(i64v).unwrap_or(0);
+                let jdn = (millis + gmtoff * 1000).div_euclid(86_400_000) + 2_440_588;
+                Some(Some(V::I32(jdn as i32)))
+            }
+            "setJulianDay" => {
+                // Inverse of getJulianDay: rebase the stored millis onto
+                // midnight UTC of the requested Julian day.
+                if let Some(V::Ref(this)) = args.first() {
+                    let jdn = args.get(1).copied().map(i64v).unwrap_or(0);
+                    pseudo_set(vm, *this, crate::jdk::P_DATA, V::I64((jdn - 2_440_588) * 86_400_000));
+                }
+                Some(None)
+            }
+            "getWeekday" => {
+                let ms = match args.first() {
+                    Some(V::Ref(this)) => match pseudo_get(vm, *this, crate::jdk::P_DATA) {
+                        Some(V::I64(v)) => v,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let days = ms.div_euclid(86_400_000);
+                // 1970-01-01 was a Thursday; AOSP weekday is Sunday=0.
+                Some(Some(V::I32((days + 4).rem_euclid(7) as i32)))
+            }
             "format" => {
                 // AOSP strftime subset over the host-zone civil breakdown
                 // of the stored millis — libc localtime gives the exact
@@ -4797,6 +4829,165 @@ pub(crate) fn call(
                     format!("{minutes:02}:{seconds:02}")
                 };
                 return Ok(Some(Some(jstr(vm, &out))));
+            }
+            "formatDateRange" => {
+                // (Context, Formatter, startMs, endMs, flags[, tz]) —
+                // formats the range into the Formatter and returns it.
+                // AOSP elision contract: same day collapses to one date;
+                // same month elides the repeated month ("Dec 12 – 14");
+                // same year elides the repeated year; the year is shown
+                // unless NO_YEAR or neither side carries one. Without it
+                // every calendar app bar title rendered the Formatter's
+                // class name instead (etar showed "java/util/Formatter…").
+                const SHOW_TIME: i64 = 0x1;
+                const SHOW_WEEKDAY: i64 = 0x2;
+                const SHOW_YEAR: i64 = 0x4;
+                const NO_YEAR: i64 = 0x8;
+                const SHOW_DATE: i64 = 0x10;
+                const NO_MONTH_DAY: i64 = 0x20;
+                const ABBREV_MONTH: i64 = 0x10000;
+                const UTC: i64 = 0x2000;
+                let fmt_h = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                // call_builtin compacts wide args before dispatch (one
+                // entry per parameter), so the range args sit at 2/3/4.
+                let start_ms = args.get(2).copied().map(i64v).unwrap_or(0);
+                let end_ms = args.get(3).copied().map(i64v).unwrap_or(start_ms);
+                let flags = args.get(4).copied().map(i64v).unwrap_or(0);
+                let wallof = |ms: i64| -> i64 {
+                    if flags & UTC != 0 {
+                        ms
+                    } else {
+                        ms + time::host_tz_offset_ms(ms)
+                    }
+                };
+                let full_months = [
+                    "January", "February", "March", "April", "May", "June", "July", "August",
+                    "September", "October", "November", "December",
+                ];
+                let abbr_months = [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                    "Dec",
+                ];
+                let wdays = [
+                    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+                ];
+                let month_name = |mo: i64| -> &'static str {
+                    let idx = (mo.clamp(1, 12) - 1) as usize;
+                    if flags & ABBREV_MONTH != 0 {
+                        abbr_months[idx]
+                    } else {
+                        full_months[idx]
+                    }
+                };
+                // Date piece for one instant following AOSP's en ordering:
+                // optional weekday prefix, month-day unless suppressed,
+                // year when requested.
+                let piece = |ms: i64, with_year: bool, with_md: bool| -> String {
+                    let (y, mo, d, _, _, _, _) = time::ms_fields(wallof(ms));
+                    let days = wallof(ms).div_euclid(86_400_000);
+                    let wd = wdays[((days + 4).rem_euclid(7)) as usize];
+                    let mut out = String::new();
+                    if flags & SHOW_WEEKDAY != 0 {
+                        out.push_str(&format!("{wd}, "));
+                    }
+                    if with_md {
+                        out.push_str(&format!("{} {}", month_name(mo), d));
+                    }
+                    if with_year {
+                        if with_md {
+                            out.push_str(&format!(", {y}"));
+                        } else {
+                            out.push_str(&format!("{y}"));
+                        }
+                    }
+                    out
+                };
+                let show_year = flags & SHOW_YEAR != 0 && flags & NO_YEAR == 0;
+                let show_md = flags & NO_MONTH_DAY == 0;
+                let (sy, smo, sd, _, _, _, _) = time::ms_fields(wallof(start_ms));
+                let (ey, emo, ed, _, _, _, _) = time::ms_fields(wallof(end_ms));
+                let same_day = (sy, smo, sd) == (ey, emo, ed);
+                let mut text = if same_day {
+                    piece(start_ms, show_year, show_md)
+                } else if (sy, smo) == (ey, emo) && show_md {
+                    // Same month: "December 12 – 14, 2026".
+                    let mut out = format!("{} {} – {}", month_name(smo), sd, ed);
+                    if show_year {
+                        out.push_str(&format!(", {sy}"));
+                    }
+                    if flags & SHOW_WEEKDAY != 0 {
+                        out = format!("{} – {}", piece(start_ms, false, true), out);
+                    }
+                    out
+                } else if sy == ey && show_md {
+                    // Same year: "Dec 12 – Jan 2" then the year once.
+                    let a = piece(start_ms, false, true);
+                    let b = piece(end_ms, false, true);
+                    let mut out = format!("{a} – {b}");
+                    if show_year {
+                        out.push_str(&format!(", {sy}"));
+                    }
+                    out
+                } else {
+                    format!(
+                        "{} – {}",
+                        piece(start_ms, show_year, show_md),
+                        piece(end_ms, show_year, show_md)
+                    )
+                };
+                if flags & SHOW_TIME != 0 {
+                    let hm = |ms: i64| -> String {
+                        let (_, _, _, hh, mi, _, _) = time::ms_fields(wallof(ms));
+                        let h12 = {
+                            let h = hh % 12;
+                            if h == 0 {
+                                12
+                            } else {
+                                h
+                            }
+                        };
+                        format!("{}:{:02} {}", h12, mi, if hh < 12 { "AM" } else { "PM" })
+                    };
+                    text = if same_day {
+                        format!("{}, {} – {}", text, hm(start_ms), hm(end_ms))
+                    } else {
+                        format!("{}, {} – {}, {}", piece(start_ms, show_year, show_md), hm(start_ms), piece(end_ms, show_year, show_md), hm(end_ms))
+                    };
+                }
+                // Append into the Formatter's buffer exactly as its own
+                // format() implementation does.
+                if std::env::var("OVELO_DRDBG").is_ok() {
+                    eprintln!(
+                        "[drdbg] start={start_ms} end={end_ms} flags={flags:#x} out={text:?}"
+                    );
+                }
+                if fmt_h != 0 {
+                    // Write into the Formatter's captured appendable when
+                    // it has one (see the Formatter <init> wiring) — the
+                    // AOSP calendar pattern resets that shared builder
+                    // between titles, and bypassing it concatenated every
+                    // range into one endless buffer.
+                    let t = match pseudo_get(vm, fmt_h, crate::jdk::P_DATA) {
+                        Some(V::Ref(x)) if x != 0 => x,
+                        _ => fmt_h,
+                    };
+                    if let Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) = vm.heap.get_mut(t)
+                    {
+                        b.push_str(&text);
+                        if std::env::var("OVELO_DRDBG").is_ok() {
+                            eprintln!("[drdbg] wrote fmt={fmt_h} target={t} buf={b:?}");
+                        }
+                    } else if std::env::var("OVELO_DRDBG").is_ok() {
+                        eprintln!("[drdbg] WRITE-MISS fmt={fmt_h} target={t}");
+                    }
+                }
+                Some(Some(args.get(1).copied().unwrap_or(V::I32(0))))
             }
             "formatDateTime" => {
                 // Context receiver is args[0]; flags are Android's bitmask.
