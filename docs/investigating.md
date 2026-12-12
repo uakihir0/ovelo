@@ -29591,3 +29591,8 @@ cont.5645 — wave361 batch 4: fsclock (2026-12-12):
 cont.5646 — activeTAN honest re-assessment (2026-12-12):
 - Current state: welcome flow renders with correct German typography (umlauts), laptop+phone QR vector art, gold CTA button — RECOGNIZABLE and mostly correct content.
 - HONEST fidelity verdict — NOT pixel-perfect: (1) right-edge clipping of the pager illustration (the phone card bleeds off-screen — viewpager page offset/clip defect); (2) large vertical spacing gaps vs the compact real layout; (3) no visible app bar/title branding; (4) page indicators not visible. No fastlane reference available in-apk for quantitative pixcmp. This corrects any earlier overstatement: it is a good-fidelity rendering with measurable layout defects, not a pixel-perfect one.
+
+cont.5647 — wave361 batch 5 (2026-12-12):
+- shopt2: expandable shopping list renders seeded data correctly — Grocery Store (3) with Milk/Eggs/Cookies checkboxes, Hardware Store (1), expand arrows, undo icons. Row tap outcome inconclusive (no visible toggle). Minor title overlap.
+- bookcase: tab structure renders but action buttons show drawable corruption (barcode fragments bleeding over OPEN LIBRARY / black block over MANUAL ENTRY) — drawable rendering lane.
+- keeply: blank content despite wizard-unlocked.
