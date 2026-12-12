@@ -2550,7 +2550,11 @@ pub(crate) fn call(
         || class == "Ljava/text/MessageFormat;"
         || class.starts_with("Ljava/text/")
     {
-        misc_fmt(vm, class, name, args)
+        if class == "Ljava/text/MessageFormat;" {
+            message_format_call(vm, name, sig, args)?
+        } else {
+            misc_fmt(vm, class, name, args)
+        }
     } else {
         return Ok(None);
     })
@@ -2570,30 +2574,451 @@ const P_URLCONN_METHOD: u32 = u32::MAX - 1015;
 const P_URLCONN_PROPS: u32 = u32::MAX - 1016;
 const P_URLCONN_OUT: u32 = u32::MAX - 1017;
 
-/// MessageFormat typed substitution: `{N,number}` applies grouping and
-/// up to three fraction digits, `integer` rounds to a whole number,
-/// `percent` multiplies by 100 and suffixes `%`, `currency` uses two
-/// fraction digits. Plain `{N}` and unimplemented types (date/time —
-/// locale calendar machinery TODO) substitute the raw value.
-fn message_format_value(vm: &mut Vm, v: V, spec: &str) -> String {
-    let spec = spec.trim_start_matches(',');
-    let mut parts = spec.splitn(2, ',');
-    let kind = parts.next().unwrap_or("").trim();
-    let style = parts.next().unwrap_or("").trim();
-    if kind != "number" {
-        return v_to_s(vm, v);
+enum MessageFormatKind {
+    Auto,
+    Number(Option<String>),
+    Date(Option<String>),
+    Time(Option<String>),
+    Choice(String),
+}
+
+struct MessageFormatArgument {
+    index: usize,
+    kind: MessageFormatKind,
+}
+
+enum MessageFormatPiece {
+    Literal(String),
+    Argument(MessageFormatArgument),
+}
+
+fn unmatched_braces() -> String {
+    "Unmatched braces in the pattern.".to_string()
+}
+
+fn parse_message_format_pattern(pat: &str) -> Result<Vec<MessageFormatPiece>, String> {
+    let chars: Vec<char> = pat.chars().collect();
+    let mut pieces = Vec::new();
+    let mut literal = String::new();
+    let mut quote = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\'' {
+            if chars.get(i + 1) == Some(&'\'') {
+                literal.push('\'');
+                i += 2;
+            } else {
+                quote = !quote;
+                i += 1;
+            }
+            continue;
+        }
+        if c == '{' && !quote {
+            if !literal.is_empty() {
+                pieces.push(MessageFormatPiece::Literal(std::mem::take(&mut literal)));
+            }
+            let (arg, next) = parse_message_format_argument(&chars, i + 1)?;
+            pieces.push(MessageFormatPiece::Argument(arg));
+            i = next;
+            continue;
+        }
+        literal.push(c);
+        i += 1;
     }
-    let num = match v {
-        V::Ref(h) if h != 0 => crate::jdk::slot_of(vm, h).map(f64v).unwrap_or_else(|| f64v(v)),
-        _ => f64v(v),
+    if !literal.is_empty() {
+        pieces.push(MessageFormatPiece::Literal(literal));
+    }
+    Ok(pieces)
+}
+
+fn unknown_message_format_type(chars: &[char], start: usize) -> String {
+    let mut end = start;
+    while end < chars.len() && chars[end] != ',' && chars[end] != '}' {
+        end += 1;
+    }
+    let bad: String = chars[start..end].iter().collect();
+    format!("unknown format type: {}", bad.trim())
+}
+
+fn parse_message_format_argument(
+    chars: &[char],
+    start: usize,
+) -> Result<(MessageFormatArgument, usize), String> {
+    let len = chars.len();
+    let mut digits_end = start;
+    while digits_end < len && chars[digits_end].is_ascii_digit() {
+        digits_end += 1;
+    }
+    let mut delimiter = digits_end;
+    while delimiter < len && chars[delimiter] != ',' && chars[delimiter] != '}' {
+        delimiter += 1;
+    }
+    if delimiter >= len {
+        return Err(unmatched_braces());
+    }
+    if digits_end == start || delimiter != digits_end {
+        let token: String = chars[start..delimiter.min(len)].iter().collect();
+        return Err(format!("can't parse argument number: {token}"));
+    }
+    let token: String = chars[start..digits_end].iter().collect();
+    let index = match token.parse::<u32>() {
+        Ok(index) if index <= i32::MAX as u32 => index as usize,
+        _ => return Err(format!("can't parse argument number: {token}")),
     };
-    let (max_frac, scale, suffix) = match style {
-        "integer" => (0usize, 1.0f64, ""),
-        "percent" => (0, 100.0, "%"),
-        "currency" => (2, 1.0, ""),
-        _ => (3, 1.0, ""),
+    if chars[delimiter] == '}' {
+        return Ok((
+            MessageFormatArgument {
+                index,
+                kind: MessageFormatKind::Auto,
+            },
+            delimiter + 1,
+        ));
+    }
+
+    let mut j = delimiter + 1;
+    while j < len && chars[j].is_whitespace() {
+        j += 1;
+    }
+    let type_start = j;
+    while j < len && chars[j].is_ascii_alphabetic() {
+        j += 1;
+    }
+    let type_end = j;
+    while j < len && chars[j].is_whitespace() {
+        j += 1;
+    }
+    if j >= len {
+        return Err(unmatched_braces());
+    }
+    let type_token: String = chars[type_start..type_end]
+        .iter()
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if chars[j] != ',' && chars[j] != '}' {
+        return Err(unknown_message_format_type(chars, type_start));
+    }
+    if !type_token.is_empty()
+        && !matches!(type_token.as_str(), "time" | "date" | "number" | "choice")
+    {
+        return Err(unknown_message_format_type(chars, type_start));
+    }
+
+    let style = if chars[j] == '}' {
+        j += 1;
+        None
+    } else {
+        let (raw, next) = capture_message_subformat(chars, j + 1)?;
+        j = next;
+        if raw.is_empty() { None } else { Some(raw) }
     };
-    format_grouped(num * scale, max_frac, suffix)
+    if type_token == "choice" {
+        let raw = style.as_deref().unwrap_or("");
+        if parse_choice_segments(raw).is_err() {
+            return Err(format!("Choice Pattern incorrect: {raw}"));
+        }
+    }
+    let kind = match type_token.as_str() {
+        "" => MessageFormatKind::Auto,
+        "number" => MessageFormatKind::Number(style),
+        "date" => MessageFormatKind::Date(style),
+        "time" => MessageFormatKind::Time(style),
+        _ => MessageFormatKind::Choice(style.unwrap_or_default()),
+    };
+    Ok((MessageFormatArgument { index, kind }, j))
+}
+
+fn capture_message_subformat(chars: &[char], start: usize) -> Result<(String, usize), String> {
+    let mut out = String::new();
+    let mut depth = 1usize;
+    let mut quote = false;
+    let mut i = start;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\'' {
+            out.push(c);
+            if chars.get(i + 1) == Some(&'\'') {
+                out.push('\'');
+                i += 2;
+                continue;
+            }
+            quote = !quote;
+            i += 1;
+            continue;
+        }
+        if !quote {
+            if c == '{' {
+                depth += 1;
+            } else if c == '}' {
+                depth -= 1;
+                if depth == 0 {
+                    return Ok((out, i + 1));
+                }
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    Err(unmatched_braces())
+}
+
+fn choice_limit(text: &str) -> Option<f64> {
+    match text.trim() {
+        "NaN" => Some(f64::NAN),
+        "Infinity" | "+Infinity" => Some(f64::INFINITY),
+        "-Infinity" => Some(f64::NEG_INFINITY),
+        t => t.parse().ok(),
+    }
+}
+
+fn parse_choice_segments(pattern: &str) -> Result<Vec<(f64, bool, String)>, String> {
+    if pattern.is_empty() {
+        return Ok(Vec::new());
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let mut quote = false;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\'' {
+            if chars.get(i + 1) == Some(&'\'') {
+                i += 2;
+                continue;
+            }
+            quote = !quote;
+        } else if chars[i] == '|' && !quote {
+            parts.push(chars[start..i].iter().collect::<String>());
+            start = i + 1;
+        }
+        i += 1;
+    }
+    parts.push(chars[start..].iter().collect::<String>());
+
+    let mut out = Vec::new();
+    let mut previous: Option<(f64, bool)> = None;
+    for part in parts {
+        let part_chars: Vec<char> = part.chars().collect();
+        let mut split = None;
+        for (k, c) in part_chars.iter().enumerate() {
+            if *c == '#' || *c == '<' {
+                split = Some((k, *c));
+                break;
+            }
+        }
+        let Some((split_at, relation)) = split else {
+            return Err(format!("Choice Pattern incorrect: {pattern}"));
+        };
+        let limit_text: String = part_chars[..split_at].iter().collect();
+        let Some(limit) = choice_limit(&limit_text) else {
+            return Err(format!("Choice Pattern incorrect: {pattern}"));
+        };
+        let inclusive = relation == '#';
+        if let Some((previous_limit, previous_inclusive)) = previous {
+            let valid = limit > previous_limit
+                || (limit == previous_limit && previous_inclusive && !inclusive);
+            if !valid {
+                return Err("Incorrect order of intervals, must be in ascending order".into());
+            }
+        }
+        previous = Some((limit, inclusive));
+        out.push((limit, inclusive, part_chars[split_at + 1..].iter().collect()));
+    }
+    Ok(out)
+}
+
+fn message_format_number_value(vm: &Vm, v: V) -> Option<f64> {
+    match v {
+        V::I32(_) | V::I64(_) | V::F32(_) | V::F64(_) => Some(f64v(v)),
+        V::Ref(h) if h != 0
+            && desc_is_a(&class_of(vm, v), "Ljava/lang/Number;") =>
+        {
+            crate::jdk::slot_of(vm, h).map(f64v)
+        }
+        _ => None,
+    }
+}
+
+fn message_format_date_millis(vm: &Vm, v: V) -> Option<i64> {
+    match v {
+        V::I32(_) | V::I64(_) | V::F32(_) | V::F64(_) => Some(i64v(v)),
+        V::Ref(h) if h != 0 => match vm.heap.get(h) {
+            Some(Obj::Host { desc, state, .. }) => {
+                if desc_is_a(desc, "Ljava/util/Date;") {
+                    match state {
+                        HostState::Millis(ms) => Some(*ms),
+                        HostState::Slot(V::I64(ms)) => Some(*ms),
+                        HostState::Slot(V::I32(ms)) => Some(i64::from(*ms)),
+                        _ => None,
+                    }
+                } else if desc_is_a(desc, "Ljava/lang/Number;") {
+                    crate::jdk::slot_of(vm, h).map(i64v)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn message_format_number_text(num: f64, style: Option<&str>) -> String {
+    let raw = style.unwrap_or("").trim();
+    let key = raw.to_ascii_lowercase();
+    let pattern = match key.as_str() {
+        "" => "#,##0.###",
+        "integer" => "#,##0",
+        "currency" => "¤#,##0.00",
+        "percent" => "#,##0%",
+        _ => raw,
+    };
+    decimal_format(pattern, num).unwrap_or_else(|| format_grouped(num, 3, ""))
+}
+
+fn message_format_date_text(ms: i64, is_time: bool, auto: bool, style: Option<&str>) -> String {
+    let raw = style.unwrap_or("");
+    let key = raw.trim().to_ascii_lowercase();
+    let pattern = if auto {
+        "M/d/yy, h:mm a"
+    } else if is_time {
+        match key.as_str() {
+            "" | "medium" => "h:mm:ss a",
+            "short" => "h:mm a",
+            "long" | "full" => "h:mm:ss a z",
+            _ => raw,
+        }
+    } else {
+        match key.as_str() {
+            "" | "medium" => "MMM d, yyyy",
+            "short" => "M/d/yy",
+            "long" => "MMMM d, yyyy",
+            "full" => "EEEE, MMMM d, yyyy",
+            _ => raw,
+        }
+    };
+    let off = crate::jdk::time::host_tz_offset_ms(ms);
+    crate::jdk::view::clock_pattern_zoned(pattern, ms + off, off)
+}
+
+fn unquote_choice_text(raw: &str) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::new();
+    let mut quote = false;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\'' {
+            if chars.get(i + 1) == Some(&'\'') {
+                out.push('\'');
+                i += 2;
+            } else {
+                quote = !quote;
+                i += 1;
+            }
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn message_format_choice_text(pattern: &str, num: f64) -> Result<String, String> {
+    let segments = parse_choice_segments(pattern)?;
+    if segments.is_empty() {
+        return Ok(String::new());
+    }
+    let mut chosen = 0usize;
+    for (i, (limit, inclusive, _)) in segments.iter().enumerate() {
+        if num > *limit || (num == *limit && *inclusive) {
+            chosen = i;
+        }
+    }
+    Ok(unquote_choice_text(&segments[chosen].2))
+}
+
+fn message_format_expand(vm: &mut Vm, pat: &str, flat: &[V]) -> Result<String, String> {
+    // Scan once: `{N}`, `{N,number}`, `{N,number,#,##0}` all
+    // substitute the element at N; `''` collapses to a literal
+    // apostrophe and a quoted `{` is not a placeholder.
+    let pieces = parse_message_format_pattern(pat)?;
+    message_format_expand_pieces(vm, &pieces, flat, 0)
+}
+
+fn message_format_expand_pieces(
+    vm: &mut Vm,
+    pieces: &[MessageFormatPiece],
+    flat: &[V],
+    depth: usize,
+) -> Result<String, String> {
+    if depth > 16 {
+        return Err("MessageFormat choice recursion too deep".into());
+    }
+    let mut out = String::new();
+    for piece in pieces {
+        match piece {
+            MessageFormatPiece::Literal(text) => out.push_str(text),
+            MessageFormatPiece::Argument(arg) => {
+                let Some(v) = flat.get(arg.index).copied() else {
+                    out.push('{');
+                    out.push_str(&arg.index.to_string());
+                    out.push('}');
+                    continue;
+                };
+                if matches!(v, V::Ref(0)) {
+                    out.push_str("null");
+                    continue;
+                }
+                match &arg.kind {
+                    MessageFormatKind::Auto => {
+                        if let Some(num) = message_format_number_value(vm, v) {
+                            out.push_str(&message_format_number_text(num, None));
+                        } else if let Some(ms) = message_format_date_millis(vm, v) {
+                            out.push_str(&message_format_date_text(ms, false, true, None));
+                        } else {
+                            out.push_str(&v_to_s(vm, v));
+                        }
+                    }
+                    MessageFormatKind::Number(style) => {
+                        let Some(num) = message_format_number_value(vm, v) else {
+                            return Err("Cannot format given Object as a Number".into());
+                        };
+                        out.push_str(&message_format_number_text(num, style.as_deref()));
+                    }
+                    MessageFormatKind::Date(style) | MessageFormatKind::Time(style) => {
+                        let Some(ms) = message_format_date_millis(vm, v) else {
+                            return Err("Cannot format given Object as a Date".into());
+                        };
+                        let is_time = matches!(&arg.kind, MessageFormatKind::Time(_));
+                        out.push_str(&message_format_date_text(
+                            ms,
+                            is_time,
+                            false,
+                            style.as_deref(),
+                        ));
+                    }
+                    MessageFormatKind::Choice(pattern) => {
+                        let Some(num) = message_format_number_value(vm, v) else {
+                            return Err("Cannot format given Object as a Number".into());
+                        };
+                        let selected = message_format_choice_text(pattern, num)?;
+                        if selected.contains('{') {
+                            let nested = parse_message_format_pattern(&selected)?;
+                            out.push_str(&message_format_expand_pieces(
+                                vm,
+                                &nested,
+                                flat,
+                                depth + 1,
+                            )?);
+                        } else {
+                            out.push_str(&selected);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `1,234.5`-style grouping: thousands separators with at most
@@ -2622,6 +3047,40 @@ fn format_grouped(x: f64, max_frac: usize, suffix: &str) -> String {
         grouped.push(c);
     }
     format!("{}{grouped}{frac_part}{suffix}", if neg { "-" } else { "" })
+}
+
+const P_MSGFMT_PATTERN: u64 = 0xFFFD_FF60;
+
+fn message_format_flatten_one(vm: &Vm, v: V) -> Vec<V> {
+    match v {
+        V::Ref(0) => Vec::new(),
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => vec![v],
+        },
+        _ => vec![v],
+    }
+}
+
+fn message_format_object_array(vm: &Vm, v: V) -> Option<Vec<V>> {
+    match v {
+        V::Ref(0) => Some(Vec::new()),
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Array { elem, data, .. }) if elem.starts_with('L') || elem.starts_with('[') => {
+                Some(data.clone())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn message_format_flatten_rest(vm: &Vm, rest: &[V]) -> Vec<V> {
+    if rest.len() == 1 {
+        message_format_flatten_one(vm, rest[0])
+    } else {
+        rest.to_vec()
+    }
 }
 
 fn urlconn_url(vm: &Vm, h: u32) -> String {
@@ -7783,6 +8242,35 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             Some(None)
         }
         "format" => {
+            let message_formatter = match args.first().copied() {
+                Some(V::Ref(this)) => match vm.heap.get(this) {
+                    Some(Obj::Host { desc, .. }) => desc_is_a(desc, "Ljava/text/MessageFormat;"),
+                    Some(Obj::Instance { class_idx, .. }) => vm
+                        .type_desc_of(*class_idx)
+                        .map(|desc| desc_is_a(&desc, "Ljava/text/MessageFormat;"))
+                        .unwrap_or(false),
+                    _ => false,
+                },
+                _ => false,
+            };
+            if message_formatter {
+                let pattern = match args.first().copied() {
+                    Some(V::Ref(this)) => pseudo_get(vm, this, P_MSGFMT_PATTERN)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let Some(flat) = message_format_object_array(vm, args.get(1).copied().unwrap_or(V::Ref(0))) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ClassCastException;",
+                        "MessageFormat argument is not an Object[]",
+                    ));
+                };
+                return match message_format_expand(vm, &pattern, &flat) {
+                    Ok(out) => Ok(Some(Some(jdynstr(vm, &out)))),
+                    Err(msg) => Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg)),
+                };
+            }
             // SimpleDateFormat.format(Date) — honor the constructor's
             // pattern; undecorated placeholders fall back to ISO-ish text.
             let date_formatter = match args.first().copied() {
@@ -10924,6 +11412,140 @@ fn locale_construct(vm: &mut Vm, args: &[V]) -> Option<V> {
     None
 }
 
+const P_MSGFMT_LOCALE: u64 = 0xFFFD_FF61;
+
+fn message_format_pattern_text(vm: &mut Vm, v: V) -> Result<String, crate::E> {
+    if matches!(v, V::Ref(0)) {
+        return Err(vm.throw_builtin(
+            "Ljava/lang/NullPointerException;",
+            "Cannot invoke \"String.length()\" because \"pattern\" is null",
+        ));
+    }
+    Ok(sv(vm, v).unwrap_or_default())
+}
+
+fn message_format_call(
+    vm: &mut Vm,
+    name: &str,
+    sig: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
+    match name {
+        "<init>" => {
+            if args.len() < 2 {
+                return Ok(None);
+            }
+            let pattern = message_format_pattern_text(vm, args[1])?;
+            if let Err(msg) = parse_message_format_pattern(&pattern) {
+                return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg));
+            }
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, P_MSGFMT_PATTERN, args[1]);
+                if let Some(locale) = args.get(2).copied() {
+                    pseudo_set(vm, this, P_MSGFMT_LOCALE, locale);
+                }
+            }
+            Ok(Some(None))
+        }
+        "applyPattern" | "applyLocalizedPattern" => {
+            if args.len() < 2 {
+                return Ok(None);
+            }
+            let pattern = message_format_pattern_text(vm, args[1])?;
+            if let Err(msg) = parse_message_format_pattern(&pattern) {
+                return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg));
+            }
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, P_MSGFMT_PATTERN, args[1]);
+            }
+            Ok(Some(None))
+        }
+        "toPattern" => {
+            let text = match args.first().copied() {
+                Some(V::Ref(this)) => pseudo_get(vm, this, P_MSGFMT_PATTERN)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            Ok(Some(Some(jdynstr(vm, &text))))
+        }
+        "setLocale" => {
+            if let (Some(V::Ref(this)), Some(locale)) = (args.first().copied(), args.get(1).copied()) {
+                pseudo_set(vm, this, P_MSGFMT_LOCALE, locale);
+            }
+            Ok(Some(None))
+        }
+        "getLocale" => {
+            let locale = match args.first().copied() {
+                Some(V::Ref(this)) => pseudo_get(vm, this, P_MSGFMT_LOCALE)
+                    .unwrap_or_else(|| host(vm, "Ljava/util/Locale;", HostState::StrBuf("en-US".into()))),
+                _ => host(vm, "Ljava/util/Locale;", HostState::StrBuf("en-US".into())),
+            };
+            Ok(Some(Some(locale)))
+        }
+        "format" => {
+            let receiver = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let instance_call = receiver != 0
+                && desc_is_a(
+                    &class_of(vm, V::Ref(receiver)),
+                    "Ljava/text/MessageFormat;",
+                );
+            let pattern = if instance_call {
+                pseudo_get(vm, receiver, P_MSGFMT_PATTERN)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default()
+            } else {
+                message_format_pattern_text(vm, args.first().copied().unwrap_or(V::Ref(0)))?
+            };
+            let stringbuffer_overload = sig.contains("Ljava/lang/StringBuffer;");
+            let value_end = if stringbuffer_overload {
+                args.len().min(2)
+            } else {
+                args.len()
+            };
+            let flat = if instance_call {
+                match message_format_object_array(vm, args.get(1).copied().unwrap_or(V::Ref(0))) {
+                    Some(flat) => flat,
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/ClassCastException;",
+                            "MessageFormat argument is not an Object[]",
+                        ));
+                    }
+                }
+            } else if value_end == 2 {
+                message_format_flatten_one(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+            } else if value_end > 1 {
+                message_format_flatten_rest(vm, &args[1..value_end])
+            } else {
+                Vec::new()
+            };
+            let out = match message_format_expand(vm, &pattern, &flat) {
+                Ok(out) => out,
+                Err(msg) => {
+                    return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", &msg));
+                }
+            };
+            if stringbuffer_overload {
+                let sb = args.get(2).copied().unwrap_or(V::Ref(0));
+                let V::Ref(sh) = sb else {
+                    return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null StringBuffer"));
+                };
+                if sh == 0 {
+                    return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null StringBuffer"));
+                }
+                append_to_strbuf(vm, sh, &out);
+                return Ok(Some(Some(sb)));
+            }
+            Ok(Some(Some(jdynstr(vm, &out))))
+        }
+        _ => Ok(None),
+    }
+}
+
 fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     if class == "Ljava/util/Locale$Builder;" {
         // Fluent builder over the same tag strings the Locale host object
@@ -11374,83 +11996,6 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             // fast path — return the input unchanged.
             "normalize" => Some(args[0]),
             "isNormalized" => Some(V::I32(1)),
-            _ => return None,
-        }
-        .map(Some);
-    }
-    if class == "Ljava/text/MessageFormat;" {
-        return match name {
-            "format" => {
-                let pat = sv(vm, args[0]).unwrap_or_default();
-                // Varargs arrive as one Object[] — unwrap it; bare
-                // multiple args are taken positionally.
-                let rest = &args[1..];
-                let flat: Vec<V> = if rest.len() == 1 {
-                    match rest[0] {
-                        V::Ref(h) if h != 0 => match vm.heap.get(h) {
-                            Some(Obj::Array { data, .. }) => data.clone(),
-                            _ => rest.to_vec(),
-                        },
-                        _ => rest.to_vec(),
-                    }
-                } else {
-                    rest.to_vec()
-                };
-                // Scan once: `{N}`, `{N,number}`, `{N,number,#,##0}` all
-                // substitute the element at N (type/style formatting
-                // TODO); `''` collapses to a literal apostrophe and a
-                // quoted `{` is not a placeholder.
-                let chars: Vec<char> = pat.chars().collect();
-                let mut out = String::new();
-                let mut i = 0;
-                while i < chars.len() {
-                    let c = chars[i];
-                    if c == '\'' {
-                        if chars.get(i + 1) == Some(&'\'') {
-                            out.push('\'');
-                            i += 2;
-                            continue;
-                        }
-                        // quoted run until closing '
-                        i += 1;
-                        while i < chars.len() && chars[i] != '\'' {
-                            out.push(chars[i]);
-                            i += 1;
-                        }
-                        i += 1;
-                        continue;
-                    }
-                    if c == '{' {
-                        let mut j = i + 1;
-                        let mut idx = String::new();
-                        while j < chars.len() && chars[j].is_ascii_digit() {
-                            idx.push(chars[j]);
-                            j += 1;
-                        }
-                        if !idx.is_empty() {
-                            let mut spec = String::new();
-                            while j < chars.len() && chars[j] != '}' {
-                                spec.push(chars[j]);
-                                j += 1;
-                            }
-                            if j < chars.len() {
-                                let n: usize = idx.parse().unwrap_or(usize::MAX);
-                                if let Some(v) = flat.get(n) {
-                                    out.push_str(&message_format_value(vm, *v, &spec));
-                                } else {
-                                    // unreplaced placeholder survives verbatim
-                                    out.push_str(&chars[i..=j].iter().collect::<String>());
-                                }
-                                i = j + 1;
-                                continue;
-                            }
-                        }
-                    }
-                    out.push(c);
-                    i += 1;
-                }
-                Some(jstr(vm, &out))
-            }
             _ => return None,
         }
         .map(Some);
@@ -19902,10 +20447,306 @@ mod sdf_tests {
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default()
         };
-        assert_eq!(fmt(&mut vm, "{0}", V::I32(1234)), "1234");
+        assert_eq!(fmt(&mut vm, "{0}", V::I32(1234)), "1,234");
         assert_eq!(fmt(&mut vm, "{0,number}", V::I32(1234)), "1,234");
         assert_eq!(fmt(&mut vm, "{0,number,integer}", V::F64(1234.6)), "1,235");
         assert_eq!(fmt(&mut vm, "{0,number,percent}", V::F64(0.5)), "50%");
+    }
+
+    #[test]
+    fn message_format_instance_pattern_lifecycle() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mf = host(&mut vm, "Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = jstr(&mut vm, "{0} hits {1,number}");
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[mf, pat],
+        );
+        assert!(matches!(init, Ok(Some(None))));
+        let first = jstr(&mut vm, "abc");
+        let vals = arr(&mut vm, OBJ, vec![first, V::I32(1234)]);
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "format",
+            "(Ljava/lang/Object;)Ljava/lang/String;",
+            &[mf, vals],
+        );
+        let text = formatted
+            .ok()
+            .flatten()
+            .flatten()
+            .and_then(|v| sv(&vm, v))
+            .unwrap_or_default();
+        assert_eq!(text, "abc hits 1,234");
+
+        let replacement = jstr(&mut vm, "{1} then {0}");
+        let apply = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[mf, replacement],
+        );
+        assert!(matches!(apply, Ok(Some(None))));
+        let vals = arr(&mut vm, OBJ, vec![first, V::I32(1234)]);
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "format",
+            "(Ljava/lang/Object;)Ljava/lang/String;",
+            &[mf, vals],
+        );
+        let text = formatted
+            .ok()
+            .flatten()
+            .flatten()
+            .and_then(|v| sv(&vm, v))
+            .unwrap_or_default();
+        assert_eq!(text, "1,234 then abc");
+        let pattern = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "toPattern",
+            "()Ljava/lang/String;",
+            &[mf],
+        );
+        let pattern_text = pattern
+            .ok()
+            .flatten()
+            .flatten()
+            .and_then(|v| sv(&vm, v))
+            .unwrap_or_default();
+        assert_eq!(pattern_text, "{1} then {0}");
+    }
+
+    #[test]
+    fn message_format_java_semantics_oracle() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = |vm: &mut Vm, pat: &str, values: Vec<V>| -> String {
+            let p = jstr(vm, pat);
+            let values = arr(vm, OBJ, values);
+            let out = crate::jdk::call(
+                vm,
+                "Ljava/text/MessageFormat;",
+                "format",
+                "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
+                &[p, values],
+            );
+            out.ok()
+                .flatten()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+        };
+        assert_eq!(fmt(&mut vm, "a''b", vec![]), "a'b");
+        assert_eq!(fmt(&mut vm, "a'it''s'b", vec![]), "ait'sb");
+        assert_eq!(fmt(&mut vm, "a'{'x}b", vec![]), "a{x}b");
+        assert_eq!(fmt(&mut vm, "a'{'b", vec![]), "a{b");
+        assert_eq!(fmt(&mut vm, "{0,number,percent}", vec![V::F64(0.5)]), "50%");
+        assert_eq!(fmt(&mut vm, "{0,}", vec![V::I32(1234)]), "1,234");
+        assert_eq!(fmt(&mut vm, "{0,,}", vec![V::I32(1234)]), "1,234");
+        assert_eq!(fmt(&mut vm, "{0,,#}", vec![V::I32(1234)]), "1,234");
+        assert_eq!(fmt(&mut vm, "{0,number,#,##0.00}", vec![V::F64(1234.5)]), "1,234.50");
+        let boxed = host(&mut vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(1234)));
+        assert_eq!(fmt(&mut vm, "{0}", vec![boxed]), "1,234");
+        let boxed_millis = host(
+            &mut vm,
+            "Ljava/lang/Long;",
+            HostState::Slot(V::I64(180 * 86_400_000)),
+        );
+        assert_eq!(fmt(&mut vm, "{0,date,yyyy}", vec![boxed_millis]), "1970");
+        assert_eq!(fmt(&mut vm, "{0,number}", vec![]), "{0}");
+        assert_eq!(fmt(&mut vm, "{0,number}", vec![V::Ref(0)]), "null");
+        assert_eq!(
+            fmt(&mut vm, "{0,choice,0#zero|1#one|1<many}", vec![V::I32(2)]),
+            "many"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,choice,0#'ab'|1#''ab''}", vec![V::I32(0)]),
+            "ab"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,choice,0#'ab'|1#''ab''}", vec![V::I32(1)]),
+            "'ab'"
+        );
+        assert_eq!(
+            fmt(
+                &mut vm,
+                "{0,choice,0#none|1#one file|1<{0,number,integer} files}",
+                vec![V::I32(1234)],
+            ),
+            "1,234 files"
+        );
+    }
+
+    #[test]
+    fn message_format_rejects_unmatched_braces() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mf = host(&mut vm, "Ljava/text/MessageFormat;", HostState::Empty);
+        let bad = jstr(&mut vm, "{0,number,#");
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[mf, bad],
+        );
+        match init {
+            Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                Some(Obj::Throwable { descriptor, detail }) => {
+                    assert_eq!(descriptor, "Ljava/lang/IllegalArgumentException;");
+                    assert_eq!(detail, "Unmatched braces in the pattern.");
+                }
+                _ => panic!("malformed pattern threw a non-Throwable"),
+            },
+            _ => panic!("malformed constructor pattern must throw"),
+        }
+        for (text, expected) in [
+            ("{0,foo}", "unknown format type: foo"),
+            ("{x}", "can't parse argument number: x"),
+            ("{0,choice,0#zero|0#again}", "Choice Pattern incorrect: 0#zero|0#again"),
+        ] {
+            let bad = jstr(&mut vm, text);
+            let init = crate::jdk::call(
+                &mut vm,
+                "Ljava/text/MessageFormat;",
+                "<init>",
+                "(Ljava/lang/String;)V",
+                &[mf, bad],
+            );
+            match init {
+                Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                    Some(Obj::Throwable { descriptor, detail }) => {
+                        assert_eq!(descriptor, "Ljava/lang/IllegalArgumentException;");
+                        assert_eq!(detail, expected);
+                    }
+                    _ => panic!("malformed pattern threw a non-Throwable"),
+                },
+                _ => panic!("malformed constructor pattern must throw"),
+            }
+        }
+        let bad = jstr(&mut vm, "{0,number,#");
+        let values = arr(&mut vm, OBJ, vec![V::I32(1)]);
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "format",
+            "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
+            &[bad, values],
+        );
+        assert!(matches!(formatted, Err(crate::E::Throw(_))));
+    }
+
+    #[test]
+    fn message_format_base_format_and_stringbuffer_overloads() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mf = host(&mut vm, "Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = jstr(&mut vm, "{0} hits {1,number}");
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[mf, pat],
+        );
+        assert!(matches!(init, Ok(Some(None))));
+        let first = jstr(&mut vm, "abc");
+        let vals = arr(&mut vm, OBJ, vec![first, V::I32(1234)]);
+        for owner in ["Ljava/text/MessageFormat;", "Ljava/text/Format;"] {
+            let formatted = crate::jdk::call(
+                &mut vm,
+                owner,
+                "format",
+                "(Ljava/lang/Object;)Ljava/lang/String;",
+                &[mf, vals],
+            );
+            let text = formatted
+                .ok()
+                .flatten()
+                .flatten()
+                .and_then(|v| sv(&vm, v))
+                .unwrap_or_default();
+            assert_eq!(text, "abc hits 1,234", "owner {owner}");
+        }
+
+        let scalar = jstr(&mut vm, "not an arguments array");
+        let bad_cast = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/Format;",
+            "format",
+            "(Ljava/lang/Object;)Ljava/lang/String;",
+            &[mf, scalar],
+        );
+        assert!(matches!(bad_cast, Err(crate::E::Throw(_))));
+
+        let sb = host(
+            &mut vm,
+            "Ljava/lang/StringBuffer;",
+            HostState::StrBuf("pre ".into()),
+        );
+        let appended = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "format",
+            "(Ljava/lang/Object;Ljava/lang/StringBuffer;Ljava/text/FieldPosition;)Ljava/lang/StringBuffer;",
+            &[mf, vals, sb, V::Ref(0)],
+        );
+        assert!(matches!(appended, Ok(Some(Some(v))) if v == sb));
+        let text = match sb {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(text),
+                    ..
+                }) => text.clone(),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        };
+        assert_eq!(text, "pre abc hits 1,234");
     }
 
     #[test]
