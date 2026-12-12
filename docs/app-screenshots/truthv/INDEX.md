@@ -327,3 +327,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.secuso.privacyfriendlydame wave340: diff=0.371 ref_cov=0.529 cap_cov=0.435
 - com.kingalex.kingpong wave341: diff=0.264 ref_cov=0.160 cap_cov=0.277
 - org.mhatta.rakkyo wave341: diff=0.628 ref_cov=0.149 cap_cov=0.475
+- com.anysoftkeyboard.theme.three_d wave342: diff=0.265 ref_cov=0.616 cap_cov=0.721
+- org.strawberryforum.argentum wave342: diff=0.338 ref_cov=0.876 cap_cov=0.711
