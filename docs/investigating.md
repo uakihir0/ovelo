@@ -28948,3 +28948,48 @@ cont.5597 — darknetcrawler rich-text fidelity (2026-12-12):
 cont.5598 — wave353 zero-color triage (2026-12-12):
 - textselectionwebsearch: root activity finishes immediately by design (transient text-selection tool, no main UI) — benign zero-color.
 - rbv: kotlin-reflect clinit ClassNotFoundException is normal/caught on real Android; process goes quiet after WorkManager init with no window — pre-lifecycle hang pattern (scheduler lane-adjacent), no regression evidence (no prior nonzero baseline).
+
+## cont.1794 — DIAGNOSIS COMPLETE: the "hang" is Nbvcxz password-entropy dictionary construction — minutes of legitimate work in the interpreter, scheduled onto the main drain (2026-12-12)
+
+- METHDBG probe evidence: post-transition the main thread emits an
+  endless stream of `String.compareTo` calls whose targets walk
+  password-dictionary words in order ("bernie", "tomtom", "monkey1",
+  "1965", "island", …). The targets KEEP CHANGING — the work is
+  PROGRESSING, not looping: no infinite loop at all. 166k compareTo
+  invocations logged in the run.
+- Upstream source (cloned repo tag 4.5.9 = installed versionCode
+  45900): KeePassDX's `PasswordEntropy` builds a full **Nbvcxz**
+  instance inside `CoroutineScope(Dispatchers.Main).launch {
+  withContext(Dispatchers.IO) { … Nbvcxz(configuration) … } }` the
+  moment the entry screen's password view initializes. Nbvcxz
+  construction loads and index-sorts large ranked dictionaries —
+  microseconds-to-milliseconds of JITted work on a real device, but
+  minutes inside the dex interpreter.
+- THE STRUCTURAL DEFECT: the sample shows this work executing inside
+  drain_runnables ON THE MAIN THREAD — `withContext(Dispatchers.IO)`
+  work is not actually escaping to a background thread in ovelo's
+  coroutine-dispatch lane (or the interpreter's execution of it is so
+  slow that even correct threading leaves the entry screen's entropy
+  initialization blocking the chain). Either way the frame loop is
+  starved by legitimate work — the entry screen would eventually
+  render; it is a throughput/scheduling defect, not a logic hang.
+- Everything before this was correct but downstream: the
+  attachController fix (cont.1790) is real, verified, and necessary —
+  fragments complete their chain now; the remaining blocker is this
+  scheduling/throughput collapse.
+- NEXT EXACT STEPS (in order): (1) audit the dispatcher lane — how
+  kotlinx Dispatchers.IO/Default dispatch is host-implemented: grep
+  the dexrt for "Dispatchers" / the kotlinx-coroutines class arms and
+  check whether dispatch() posts to pending_runnables (main) instead
+  of a real pthread worker pool; (2) the honest fix is real worker
+  threading for IO/Default dispatches — check what infrastructure
+  exists (run_on_worker exists already in the drain path);
+  (3) pragmatic verification shortcut: OVELO timing — measure how
+  long the entry screen takes to appear if the probe runs 10+
+  minutes (the dictionary build eventually completes) — confirming
+  throughput-not-hang even before the fix; (4) as an interim compat
+  lever, the entropy estimation is cosmetic — IF a dex-faithful way
+  exists to let the screen render before entropy completes (the
+  upstream already asyncs it — so correct threading IS the only
+  needed fix), no app-specific hack is legitimate.
+- Suite green 731+37; everything pushed.
