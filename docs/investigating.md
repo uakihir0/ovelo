@@ -32132,3 +32132,7 @@ net.gsantner.dandelior: previously crashed with the same ButterKnife cast chain 
 ## cont.5821 — wave375 harvest: gpscockpit instrument panel verified partial-chain
 
 org.woheller69.gpscockpit: high-fidelity instrument dashboard — big speedometer gauge with needle + teal arc, compass rose with cardinal tick marks, telemetry grid (time/distance/speed/ascent/descent), correct no-GPS degradation ("Not supported" red label). tapview OK dismisses the developer-verification notice dialog revealing the full panel. START produces no visible state change — consistent with no-GPS refusal, honest partial verification.
+
+## cont.5822 — wave375 harvest: privacyfriendlyboardgameclock deep chain verified
+
+org.secuso.privacyfriendlyboardgameclock: VERIFIED DEEP CHAIN — onboarding SKIP → main (NEW GAME/CONTINUE) → tapview NEW GAME → game setup form with real defaults: Game Name prefill "Game 1", mode spinner "Clockwise", CHESS CLOCK/INFINITE checkboxes, game time 1h0m0s, round time 0h5m0s, CONFIRM. Honest defects: severe row overlap (measure collapse family), invisible toolbar title (white-on-white), left-edge clipping.
