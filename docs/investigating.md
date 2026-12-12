@@ -29461,3 +29461,8 @@ cont.5637 — wave360 batch 5: nightdream live clock (2026-12-12):
 cont.5638 — wave360 batch 6: de1984 validated (2026-12-12):
 - de1984 firewall VALIDATED: tapview LATER dismisses the welcome dialog revealing main screen with bottom nav — dialog-input chain works for this app's overlay. Main content empty as expected (VPN-service-dependent, out of scope).
 - midandpad: correct graceful degradation — "device does not support MIDI, exiting" honest capability signal (MIDI unimplemented, correct behavior).
+
+cont.5639 — mastodon zero-stub milestone (2026-12-12):
+- Official Mastodon now has ZERO stub hits across a full onboarding probe (was 2 getBestDateTimePattern before the ICU fix) — the non-lane framework surface for this major Retrofit/compose app is completely clean.
+- Visual: full mascot illustration renders (three elephants, landscape, clouds) with correct button layout; minor white-on-white washout on the wordmark. Buttons remain compose-clickable blocked (lane).
+- canidrive: setup form renders with radio selection states but heavy measure collapse overlap (lane).
