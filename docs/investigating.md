@@ -31264,3 +31264,9 @@ cont.5796 — stress VALIDATED 3-level deep chain (2026-12-12): MEASURE YOUR STR
   machinery, NOT dex-visible semantics — this is a fundamentally
   different (and more tractable) defect class than menu logic.
 - Suite green 789+37 last run; PANELDBG instrumentation committed.
+
+cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiMode #935 + polish #934):
+- First-boot modal dialog "New F-Droid changed app hiding" now renders CORRECTLY (card+scrim dim) AND tapview "Review settings" CLICKS THROUGH — navigates to Settings. Dialog input no longer fully blocked for compose alert dialogs.
+- Settings screen high fidelity: Display/Updates sections, correct icons, two-line preference typography, live-computed "Earliest next update: in 3 hours / in 22 hours", correct toggle off-state.
+- Main chrome renders: appbar icons, bottom nav Discover/Search/My apps correct icons, "Fetching app repositories…" + spinner. RepoUpdateWorker enqueued.
+- HONEST caveat: second boot renders blank (warm-start compose path fails); repo fetch completion unverified; app list not yet reached. The "app list missing" state the user remembered is partially cured — chrome + settings + dialog all work now; remaining gap is the warm-start/repo-content path.
