@@ -29246,3 +29246,6 @@ cont.5622 — wave357 zero-triage (2026-12-12):
 cont.5623 — wave357 batch final (2026-12-12):
 - KeepNotes for Nextcloud: clean login screen (account-gated, no deeper validation possible).
 - PlayDeals: correct appbar+error degradation ("Something went wrong"/Try Again) — silent network failure, no TLS/socket errors in log; untriaged.
+
+cont.5624 — metronome notice dismissal RE-VERIFIED (2026-12-12):
+- tapview ACKNOWLEDGED dismisses the metronome notice overlay cleanly — full UI revealed. This CORRECTS the past coordinate-tap attribution ("input unfired, overlay blockage") — it was coordinate methodology noise, not input depth. Custom embedded overlays accept input broadly (Snow CLOSE, metronome ACKNOWLEDGED). Honest rendering note: the gauge/arc custom canvas renders corrupted (black smears — lane).
