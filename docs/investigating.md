@@ -30311,3 +30311,7 @@ cont.5684 — quaap.primary DEEP gameplay validation (2026-12-12):
 - kpmenu probe (METHDBG onCreateOptionsMenu/onPrepare) in flight —
   read /tmp/kpmenu.log next context for the re-call rate evidence.
 - Suite green 761+37; pushed through cont.1816.
+
+cont.5685 — wave366 batch 1 (2026-12-12):
+- lifecounter: SKIP dismisses wizard → main 2-player counter screen, but player areas severely measure-collapsed (life totals/controls squished to thin strips — lane). Navigation validated, fidelity poor.
+- rechnen: tapview "Create user" fires → modal bottom sheet begins rising with correct scrim+handle, but sheet content renders as grey placeholder (compose sheet-content depth, lane). Partial.
