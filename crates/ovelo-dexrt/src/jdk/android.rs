@@ -10040,7 +10040,27 @@ pub(crate) fn call(
                 let text = crate::jdk::view::clock_pattern_zoned(&pat, ms + off, off);
                 Some(Some(jdynstr(vm, &text)))
             }
-            _ => Some(Some(stub_ret(vm, sig))),
+            // getBestDateTimePattern(Locale, skeleton) — AOSP implements
+            // this with ICU4C udatpg_getBestPattern; the macOS system
+            // libicucore exposes the identical API and CLDR data family,
+            // so FFI IS the faithful behavior (en_US yMMMd -> "MMM d, y",
+            // ja -> "y年M月d日") rather than an approximation. This is the
+            // localized-timestamp backbone for every desugared java.time
+            // app (mastodon et al.) — unimplemented it returned an empty
+            // string and every localized date/time rendered blank.
+            "getBestDateTimePattern" => {
+                let loc = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => super::io::locale_tag(vm, *h),
+                    _ => "en-US".into(),
+                };
+                let skel = args
+                    .get(1)
+                    .and_then(|v| sv(vm, *v))
+                    .unwrap_or_default();
+                let pat = icu_best_datetime_pattern(&loc, &skel).unwrap_or(skel);
+                Some(Some(jdynstr(vm, &pat)))
+            }
+            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
         }
     } else if class == "Landroid/text/format/Formatter;" {
         // formatFileSize / formatShortFileSize — binary-ish units the way
@@ -21057,7 +21077,7 @@ fn context_call(
                 // as the retained holder, breaking all downstream dispatch.
                 "getLastNonConfigurationInstance" => Some(Some(V::Ref(0))),
                 "onProvideKeyboardShortcuts" => Some(None),
-                _ => Some(Some(stub_ret(vm, sig))),
+                _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
             }
         }
         "runOnUiThread" => {
@@ -35851,5 +35871,53 @@ fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "<init>" => Some(None),
         _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------
+// ICU4C date-time pattern generator via the macOS system libicucore —
+// the same library family and CLDR data AOSP's ICU4C carries, so the
+// skeleton expansion is faithful per-locale behavior, not an
+// approximation. Symbols are unprefixed in the dyld shared cache.
+
+#[allow(unsafe_code)]
+pub(crate) fn icu_best_datetime_pattern(locale: &str, skeleton: &str) -> Option<String> {
+    use std::ffi::{c_void, CString};
+    #[link(name = "icucore")]
+    extern "C" {
+        fn udatpg_open(locale: *const std::ffi::c_char, err: *mut i32) -> *mut c_void;
+        fn udatpg_getBestPattern(
+            pg: *mut c_void,
+            skel: *const u16,
+            len: i32,
+            out: *mut u16,
+            cap: i32,
+            err: *mut i32,
+        ) -> i32;
+        fn udatpg_close(pg: *mut c_void);
+    }
+    let icu_loc = CString::new(locale.replace('-', "_")).ok()?;
+    let skel16: Vec<u16> = skeleton.encode_utf16().collect();
+    let mut err: i32 = 0;
+    unsafe {
+        let pg = udatpg_open(icu_loc.as_ptr(), &mut err);
+        if pg.is_null() {
+            return None;
+        }
+        let mut out = [0u16; 256];
+        let n = udatpg_getBestPattern(
+            pg,
+            skel16.as_ptr(),
+            skel16.len() as i32,
+            out.as_mut_ptr(),
+            256,
+            &mut err,
+        );
+        udatpg_close(pg);
+        if n > 0 && err <= 0 {
+            Some(String::from_utf16_lossy(&out[..n as usize]))
+        } else {
+            None
+        }
     }
 }

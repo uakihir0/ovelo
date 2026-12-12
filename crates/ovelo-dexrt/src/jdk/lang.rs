@@ -6287,7 +6287,7 @@ fn package_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option
             .unwrap_or_default();
             Some(Some(jdynstr(vm, &t)))
         }
-        _ => Some(Some(stub_ret(vm, sig))),
+        _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] Ljava/lang/Package;.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
     }
 }
 

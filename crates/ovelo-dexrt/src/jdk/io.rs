@@ -1476,7 +1476,7 @@ pub(crate) fn call(
                 Some(Some(arr(vm, "Ljavax/net/ssl/TrustManager;", vec![tm])))
             }
             "getDefaultAlgorithm" => Some(Some(jstr(vm, "PKIX"))),
-            _ => Some(Some(stub_ret(vm, sig))),
+            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
         }
     } else if class == "Ljavax/net/ssl/X509TrustManager;"
         || class == "Ljavax/net/ssl/TrustManager;"
@@ -1526,7 +1526,7 @@ pub(crate) fn call(
                 HostState::Empty,
             ))),
             "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
-            _ => Some(Some(stub_ret(vm, sig))),
+            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
         }
     } else if class == "Ljava/net/URLEncoder;" || class == "Ljava/net/URLDecoder;" {
         url_codec(vm, name, args)
