@@ -28412,3 +28412,7 @@ cont.5560 — soothingloop: transparent-notice-dialog pattern now cross-app (202
 
 cont.5561 — synsound pro-audio workspace spectacular rendering, input blocked (2026-12-12, non-lane verification):
 - com.synsound.app: complex technical仪表 UI at very high fidelity — status bar with live config readouts (MIC Default/RATE 44.1k/BUF 2048), quick-start card, gold Start engine, FFT config (4096-point), waveform/frequency panels with axis labels. uncaught 0. tapview "Start engine" no state change — consistent with compose/CMP-family input blockage (lane); rendering far ahead of input.
+
+cont.5562 — CORRECTION on the transparent-notice regression theory (2026-12-12, non-lane verification):
+- Tessella re-probed on the REFRESHED binary: welcome dialog still renders PERFECTLY — white card, scrim, rounded corners. Dialog-window rendering did NOT regress across the 82 merges. Therefore the transparent rendering of the Google-verification notices (NewPipe/TimeLapseCam/soothingloop) is NOT a systemic dialog regression: those notices are app-custom overlay implementations (the "Keep Android Open" campaign fragment), and their transparency is either correct-by-design or a notice-specific gap. cont.5554/5560's regression framing is hereby narrowed: only the input blockage (dialog-window tap routing, lane) is confirmed systemic.
+- TimeLapseCam: camera settings form renders structurally (Recording Mode/Project Title/Bit Rate/Flash OFF/Mute OFF rows) behind the notice.
