@@ -30998,3 +30998,54 @@ NEXT PROBES (scoped):
    android.rs:6007 — if fossify uses THAT, the Light pick is fully
    explained and the fix is obvious)
 2. verify which query the dex actually invokes.
+
+## cont.5719 SMOKING GUN: night-mode circular heuristic misfires at attachBaseContext
+
+fossify commons theme logic fully decoded (upstream source):
+`getThemeId` = `if (isDynamicTheme()) (if isSystemInDarkMode() DARK else LIGHT)`;
+`isDynamicTheme` = isSPlus && systemThemeEnabled (both true by default);
+`isSystemInDarkMode` = `resources.configuration.uiMode and UI_MODE_NIGHT_YES != 0`.
+
+RUNTIME-VERIFIED failure (uimodedbg): the FIRST uiMode derivation
+happens inside appcompat `attachBaseContext` — BEFORE fossify's
+setTheme — when vm.theme_id=0x7f1202ab (a pre-app theme) under which
+colorSurface resolves to 0xffffffff WHITE (lum=1.0) → night=false.
+fossify reads that answer milliseconds later and picks
+AppTheme.Base.System.LIGHT. AFTER setTheme the same derivation yields
+night=true (cs=0xff2a3042 lum=0.19) — but too late. Once the light
+theme is active, colorSurfaceContainerHigh resolves through the Light
+chain → dialog surfaces paint light lavender 0xffece6f0. THE WHOLE
+white-dialog defect is this circular heuristic misfiring.
+
+The semantic violation: AOSP uiMode night bits report the SYSTEM night
+mode — ovelo instead derives them from the current app theme's
+luminance. On macOS the true system state is available
+(day_mode() reads AppleInterfaceStyle — this host is Dark). Correct
+fix direction: when the host state is known, report it faithfully —
+the luminance heuristic may only legitimately refine the unknown-host
+case. Regression care: the heuristic was added (cont-era) so apps with
+dark hardcoded themes get light text — check git blame for the
+original motivating case before simplifying.
+
+## cont.5786 FIX: uiMode night bit = host dark mode — fossify dialog white surface CURED
+
+Root cause chain (cont.5716-5719): fossify's getThemeId keys on
+isSystemInDarkMode (Configuration.uiMode night bits). ovelo derived
+those bits from the app theme's surface luminance — circular — and the
+first derivation ran in appcompat attachBaseContext under the pre-app
+theme where colorSurface resolves white → night=false → fossify picked
+AppTheme.Base.System.LIGHT → dialog backgroundTint resolved through
+the Light chain to m3_ref_palette_neutral92 0xffece6f0 (white).
+
+Fix (android.rs getConfiguration): report the host state faithfully —
+`night = !day_mode()` — removing the luminance heuristic entirely.
+AOSP uiMode night bits report SYSTEM night mode; on macOS that is
+AppleInterfaceStyle, which day_mode already reads. Verified: fossify
+now picks AppTheme.Base.System (dark, 0x7f12001c), the filter/storage
+dialog paints dark with readable text and visible buttons (capture
+verified). 783+1 tests green. Probes shipped flag-gated:
+OVELO_UIMODEDBG (uiMode derivation + inputs + stack), OVELO_TADBG
+(TypedArray.getColor idx/def/found + attr name resolution + stack),
+examples/arscprobe.rs (arsc chain walker — parameterize by editing the
+id list; decoded the full backgroundTint→macro→colorSurfaceContainerHigh
+→dark/light chain).
