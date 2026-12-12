@@ -30274,6 +30274,9 @@ cont.5683 — methodology correction validated across retests (2026-12-12):
 - cryptopass: coordinate taps in collapsed form land but focus never moves between rows (measure-collapse compresses rows into one region — lane); slider DID respond to a tap (25→15). Input delivery confirmed, targeting blocked by layout collapse.
 - fourthtools: keypad digits unresolvable both by tapview (canvas-drawn, no view text/desc) — genuinely coordinate-only.
 
+cont.5684 — quaap.primary DEEP gameplay validation (2026-12-12):
+- Full chain with correct delta timing: CSV dialog DON'T RECORD → Math subject → GO! → Level 1 → IN-GAME math question screen with procedurally generated problem ("2+3" with choices 1/8/7/5 in one run, "0+0" with 3/2/1/0 in another — generation logic demonstrably alive across boots). Level descriptions render correctly through the 13-level list. Honest limit: answer grading unverifiable — questions are random per boot so correct answers can't be pre-scripted, and the single-char answer buttons don't resolve as shortest-run text (the "5" needle matched the header instead). Chain depth: 5 screens validated end-to-end.
+
 ## cont.1817 — SMOKING GUN: dex MenuBuilder add/size incoherence drives the re-inflation (2026-12-12)
 
 - kped14 repeat-guard lines: `[menu_inflate] res 0x7f0e000f repeat
@@ -30340,3 +30343,10 @@ cont.5683 — methodology correction validated across retests (2026-12-12):
   would leave menu half-built AND propagate as failure — upstream
   retry semantics).
 - Suite green 761+37; pushed through cont.1817.
+
+cont.5685 — wave366 batch 1 (2026-12-12):
+- lifecounter: SKIP dismisses wizard → main 2-player counter screen, but player areas severely measure-collapsed (life totals/controls squished to thin strips — lane). Navigation validated, fidelity poor.
+- rechnen: tapview "Create user" fires → modal bottom sheet begins rising with correct scrim+handle, but sheet content renders as grey placeholder (compose sheet-content depth, lane). Partial.
+
+cont.5686 — wave366 batch 2 (2026-12-12):
+- eatpoopyoucat: welcome screen near-flawless compose rendering (header, logo, buttons with icons, links). tapview Start Game FIRES and transitions, but the game-setup destination renders as green+empty white card — compose destination content depth (lane). The render/input asymmetry pattern at peak visual quality, honestly noted.
