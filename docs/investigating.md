@@ -33621,6 +33621,12 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.swim.abrechnung: blank.
 - com.stoptheballs: duplicate probe of already-recorded landscape game (still rendering correctly).
 
+## cont.5924 — probe rebuilt (#966-967, 845 tests); tunerly partial; timerdroid headers
+
+- Probe binary rebuilt with lane merges #966-967 (catchable guest exceptions, surrogate-faithful extraction). 845 tests pass.
+- com.tunerly: instrument tuner renders (Guitar/Standard selectors, logo). tapview Play matches and causes a state change (back arrow appears in toolbar) but resulting content unclear — honest partial.
+- com.tomatodev.timerdroid: section headers render, content empty. com.tmendes.birthdaydroid: blank.
+
 ## cont.1883 — EDITED keys fire, but ZERO EditText exists in editor scan roots (2026-12-13)
 
 - probe34 scan anatomy: 14 key scans total — first 8 (test1234)
