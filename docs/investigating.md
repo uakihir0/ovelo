@@ -30774,3 +30774,5 @@ cont.5769 — ConnectFour Studio FULL GAME LOOP validated (2026-12-12): dialog d
 cont.5770 — socialdeductiongame retest (2026-12-12): stunning watercolor artwork + correct enabled/disabled button states, but tapview New game still None — compose input breakthrough remains app-specific (attendance works; tally/socialdeduction don't).
 
 cont.5771 — wave369 batch (2026-12-12): contactevents onboarding renders (cake vector, page dots) but SKIP tap no-transition — negative. NOTE: push chain needed manual repair this round (merge commit raced); verified synced.
+
+cont.5772 — wave369 batch 2 (2026-12-12): mensaguthaben correctly degrades with "NFC is off" (hardware-dependent); cpuspy renders structure but no /sys cpu data (host-integration gap). Both marginal.
