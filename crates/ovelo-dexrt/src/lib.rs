@@ -458,6 +458,12 @@ pub struct Vm {
     /// skip — keeps the per-invoke check out of the method_sig
     /// string machinery on the hot path.
     bc_init_memo: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
+    /// Collections-family resolution memo: `has_kind_vm` walks the
+    /// superclass chain (up to 32 links, string-building each) once
+    /// per collection operation per family probe — the hierarchy is
+    /// frozen after class load, so (class, kinds-array) answers are
+    /// permanent.
+    pub(crate) coll_kind_memo: std::cell::RefCell<hashbrown::HashMap<(std::rc::Rc<str>, usize), bool>>,
     /// Package name of the guest app, set by the launcher so
     /// `Context.getPackageName` etc. answer correctly.
     pub guest_package: Option<String>,
@@ -1764,6 +1770,7 @@ impl Vm {
             hosts_named: HashMap::new(),
             aot: None,
             bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            coll_kind_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             guest_package: None,
             guest_app_class: None,
             guest_root: std::env::temp_dir().join("ovelo-guest"),

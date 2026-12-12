@@ -434,24 +434,39 @@ fn has_kind(class: &str, kinds: &[&str]) -> bool {
 /// invoke died unresolved. Walk the runtime superclass chain (dex-aware)
 /// and test family membership at each step.
 fn has_kind_vm(vm: &Vm, class: &str, kinds: &[&str]) -> bool {
+    // Every collections dispatch probes up to three families in
+    // sequence, each walk allocating per superclass link — and class
+    // hierarchies never mutate after load, so the answer is a pure
+    // function of (class, kinds). The array pointer discriminates the
+    // family: LIST/MAP/ITER are distinct static constants.
+    let key = (std::rc::Rc::from(class), kinds.as_ptr() as usize);
+    if let Some(hit) = vm.coll_kind_memo.borrow().get(&key).copied() {
+        return hit;
+    }
     let mut d = class.to_string();
+    let mut answer = false;
     for _ in 0..32 {
         if kinds.contains(&d.as_str()) {
-            return true;
+            answer = true;
+            break;
         }
         let supers = host_supers(&d);
         if supers.iter().any(|s| kinds.contains(s)) {
-            return true;
+            answer = true;
+            break;
         }
         let Some(next) = vm.super_desc(&d) else {
-            return false;
+            break;
         };
         if next == d {
-            return false;
+            break;
         }
         d = next;
     }
-    false
+    if let Ok(mut g) = vm.coll_kind_memo.try_borrow_mut() {
+        g.insert(key, answer);
+    }
+    answer
 }
 
 fn is_list(class: &str) -> bool {
