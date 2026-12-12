@@ -15611,7 +15611,7 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     if let Some(&a) = ints_after.first() {
         pseudo_set(vm, h, P_TA_DEF_ATTR, V::I32(a as i32));
         if crate::dbg_flag("OVELO_VIEWDBG") {
-            eprintln!("[viewdbg] ta_create h{h} def_attr={a:#x} set={set_h} ints_after={ints_after:?}");
+            eprintln!("[viewdbg] ta_create h{h} def_attr={a:#x} set={set_h} theme={eff_theme:#x} ints_after={ints_after:?}");
         }
     }
     if let Some(&r) = ints_after.get(1) {
@@ -15793,9 +15793,10 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
                 }
             }
             if std::env::var("OVELO_THEMEDBG").is_ok() {
+                let an = res.attr_name(attr_id).unwrap_or("?");
                 eprintln!(
-                    "[themedbg] hit attr={attr_id:#x} theme={:#x} dt={:#x} data={:#x}",
-                    vm.theme_id, ev.data_type, ev.data
+                    "[themedbg] hit attr={attr_id:#x}({an}) ta_theme={ta_theme:#x} dt={:#x} data={:#x}",
+                    ev.data_type, ev.data
                 );
             }
             // TYPE_NULL is an explicit `@null`. AOSP TypedArray treats it
@@ -15846,9 +15847,11 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
         style_hit!(ev);
     }
     if std::env::var("OVELO_THEMEDBG").is_ok() {
+        let an = res.attr_name(attr_id).unwrap_or("?");
         eprintln!(
-            "[themedbg] miss attr={attr_id:#x} theme={:#x} parent0={:?}",
+            "[themedbg] miss attr={attr_id:#x}({an}) ta_theme={ta_theme:#x} theme={:#x} layers={:?} parent0={:?}",
             vm.theme_id,
+            vm.theme_layers,
             res.style_parent(vm.theme_id),
         );
         use std::sync::Once;
@@ -23297,8 +23300,26 @@ pub(crate) fn view_center_by_text_kind(vm: &mut Vm, needle: &str) -> Option<(i32
     // always beats one that merely aggregates it from descendants — the
     // aggregate container's center is dead space whenever its interactive
     // children are spread out (dialog button bars, cont.1605).
+    // Zero-area frames are stale or never-layouted duplicates (an activity
+    // backstack can hold several copies of the same screen — anki intro,
+    // cont.1709): their center collapses to (0,0), which both reads as
+    // "onscreen" and wins the lowest-y tiebreak, so the scrap duplicate
+    // always beat the real laid-out button. When any candidate carries a
+    // real frame, skip the hollow ones; when none do (pure raster-indexed
+    // matches) keep the legacy behavior.
+    let any_framed = matches.iter().any(|(m, _)| {
+        pint(vm, *m, P_RIGHT) - pint(vm, *m, P_LEFT) > 0
+            && pint(vm, *m, P_BOTTOM) - pint(vm, *m, P_TOP) > 0
+    });
     let mut best: Option<(u32, bool, (i32, i32))> = None;
     for (m, direct) in matches.iter().copied() {
+        if any_framed {
+            let w = pint(vm, m, P_RIGHT) - pint(vm, m, P_LEFT);
+            let hgt = pint(vm, m, P_BOTTOM) - pint(vm, m, P_TOP);
+            if w <= 0 || hgt <= 0 {
+                continue;
+            }
+        }
         let c = center_of(vm, m);
         // On-screen band uses the live logical window — the hardcoded
         // 640 predates the 780-tall geometry and deprioritized every
@@ -35178,6 +35199,36 @@ mod compound_drawable_layout_tests {
             &[V::Ref(h), V::Ref(0), V::Ref(0), V::Ref(0), V::Ref(0)],
         );
         assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+    }
+
+    /// Regression (cont.1709): tapview matching must prefer a real laid-out
+    /// button over a stale zero-frame duplicate carrying the same label.
+    /// An activity backstack can hold several copies of one screen; the
+    /// scrap copy's center collapses to (0,0), which read as "onscreen" and
+    /// won the lowest-y tiebreak every time — scripted taps on the anki
+    /// intro's GET STARTED landed at the window origin instead.
+    #[test]
+    fn tapview_prefers_framed_button_over_zero_frame_duplicate() {
+        let mut vm = bare_vm();
+        let mk = |vm: &mut Vm, l: i32, t: i32, r: i32, b: i32| -> u32 {
+            let v = host(vm, "Lcom/google/android/material/button/MaterialButton;", HostState::Empty);
+            let V::Ref(h) = v else { panic!() };
+            pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+            let ts = vm.intern_str("GET STARTED");
+            pseudo_set(vm, h, P_TEXT, V::Ref(ts));
+            pseudo_set(vm, h, P_LEFT, V::I32(l));
+            pseudo_set(vm, h, P_TOP, V::I32(t));
+            pseudo_set(vm, h, P_RIGHT, V::I32(r));
+            pseudo_set(vm, h, P_BOTTOM, V::I32(b));
+            h
+        };
+        // stale scrap copy first in scan order — the regression winner.
+        let scrap = mk(&mut vm, 0, 0, 0, 0);
+        let real = mk(&mut vm, 80, 610, 280, 658);
+        vm.view_roots.push(scrap);
+        vm.view_roots.push(real);
+        let got = view_center_by_text_kind(&mut vm, "get started");
+        assert_eq!(got.map(|(x, y, _)| (x, y)), Some((180, 634)));
     }
 }
 

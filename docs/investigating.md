@@ -25574,3 +25574,39 @@ happened, and costs at most one frame otherwise.
 - NOTE: startDeckPicker name is R8-obfuscated in the dex (name scan found
   nothing) — string xref on "IntroductionSlidesShown" is the way to find the
   write site.
+
+
+## cont.1709 — input-chain root cause fixed: zero-frame stale duplicates hijacked tapview matching; anki intro COMPLETED end-to-end
+
+- REINTERPRETATION (cont.1708 corrected): there was no intro loop and no
+  prefs-write defect — the GET STARTED tap NEVER fired. All DeckPicker
+  launches in logs were boot-chain (`IntentHandler.launchDeckPickerIfNoOtherTasks`,
+  "Launching DeckPicker" — verified distinct from startDeckPicker's "Opening
+  deck picker, login: %b" in 2.25.3 upstream).
+- ROOT CAUSE: `view_center_by_text_kind` matching — activity backstacks hold
+  several copies of the same screen; stale scrap copies have zero-area frames,
+  collapsing their center to (0,0) — which both reads as "onscreen" and wins
+  the lowest-y tiebreak, so the scrap duplicate ALWAYS beat the real laid-out
+  button. Scripted taps landed at the window origin. Cross-app input defect
+  hitting every scripted/semantic tap on any screen with a backstack duplicate.
+- FIX: when any candidate carries a real frame, zero-area candidates are
+  skipped (pure raster-indexed matches keep legacy behavior). Regression test
+  `tapview_prefers_framed_button_over_zero_frame_duplicate` — 677+37 green.
+- SECONDARY LATENT BUG in all earlier anki probes: the script tapped (180,715)
+  which hits SYNC FROM ANKIWEB — GET STARTED's real frame is (80,610,280,658).
+  Use `tapview` semantics, not coordinates (README warned exactly this).
+- END-TO-END VERIFIED: tapview hits center (180,634) → click chain fires →
+  fragment result listener → startDeckPicker → "Opening deck picker" →
+  putBoolean("IntroductionSlidesShown") + apply flush → persisted true on disk
+  → DeckPicker renders: toolbar, empty-collection state, ADD fab — zero
+  exceptions. Evidence docs/evidence/anki-deckpicker-renders-cont1709.png.
+- TextAppearance crash non-reproducing in 6 consecutive runs post-fragment-fix
+  (timing-dependent leaf; ta_theme layering instrumentation now in tree:
+  themedbg hit/miss prints include ta_theme + theme_layers). Resolution in
+  healthy runs is correct — overlay (ThemeOverlay.Xiaomi) layers over the app
+  theme properly through vm.theme_layers. Intermittent ordering hole remains
+  a suspect but currently unreachable; deprioritized until it resurfaces.
+- NEXT QUEUE: (3) Compose/RenderNode placement probe; (4) sweep remainder;
+  (5) damper deletion (methodology lesson now doubly confirmed); anki next
+  leaves: protobuf GeneratedMessage CNFE, leakcanary CNFE, DeckPicker deeper
+  interaction (ADD flow), deck list rendering with actual collection data.
