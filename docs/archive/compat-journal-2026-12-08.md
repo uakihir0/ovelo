@@ -23865,3 +23865,56 @@ Consistent mechanical theories, unresolved:
 
 Next instrument needed: eprintln-based (flush-safe) tracing at the
 continuation-resume machinery plus the room3 driver's execute path.
+
+## cont.1724 — firstboot leaf: quantum-suspension refuted; native driver confirmed live
+
+Two more discriminators on the firstboot insert leaf:
+
+- OVELO_WORKER_QUANTUM=100000000 (forced worker preemption effectively
+  disabled): leaf reproduces identically (add_task fires, zero rows,
+  no Navigating). **The quantum suspend/resume machinery is NOT the
+  mechanism** — the regression-era suspicions are fully closed.
+- tasks.org bundles lib/arm64-v8a/libsqliteJni.so and it LOADS in
+  firstboot (291 exports) — the room3 BundledSQLiteDriver write path
+  is mechanically live, and caldav rows prove native writes land in
+  the same boot. The task-insert failure is therefore purely dex-side:
+  the native write is never invoked for the task chain.
+
+One unexplained trace anomaly: CoroutineScheduler.createNewWorker
+fires 10+ times per boot — workers churn (die and respawn) far more
+than a healthy boot should. If the transaction-body worker dies or is
+descheduled after a spurious/early resumption posts the continuation,
+every observation is explained (coroutine completes, body never runs).
+This is now the prime mechanical suspect — but proving it needs
+flush-safe resumption-order tracing, deferred as the next instrument.
+
+## cont.1725 — firstboot leaf: the create() continuation is never resumed, yet the outer coroutine completes
+
+Resume-tracing probe (METHDBG filter widened to the chain + resumeWith,
+flush-safe eprintln confirmed for both methdbg arms — the old
+stdout-buffering caveat no longer applies to METHDBG):
+
+- The continuation objects for the chain ARE constructed:
+  `TaskCreator$create$1`, nested `TaskDefaultsKt$setDefaultReminders$1`,
+  `TitleParser$parse$1` — create() is genuinely invoked and descends
+  into the defaults/title-parse logic.
+- **`resumeWith` NEVER fires on any TaskCreator continuation (0 hits)
+  while firing 3436 times boot-wide** on others (StateFlowImpl$collect,
+  OpenTaskDao chains, etc.). The general resumption machinery is
+  heavily active — the create chain specifically never resumes.
+- Yet firebase.addTask fires — the outer createNewTask coroutine
+  completes normally. Sequential consistency therefore demands that
+  the chain completed WITHOUT suspending: in CPS the continuation
+  objects are constructed even when the callee never suspends, so all
+  evidence is consistent with exactly one mechanism — **the insert
+  suspend call (Room3 `insert(task)` generated or the withContext
+  inside) returns as-if-completed without ever executing its body**:
+  either COROUTINE_SUSPENDED is mishandled as a normal return by the
+  state machine interpretation, or the dispatch of the body is dropped
+  while completion is posted.
+- Worker churn (createNewWorker) is identical in seeded and firstboot
+  (10 each) — churn is normal, not a firstboot signal. Refuted.
+
+This is the same family signature as the multi-day KeePassDX saga
+(cont.461-470: resumption active, specific completion effects missing)
+— a cross-app mega-leaf in the suspend/continuation interpretation.

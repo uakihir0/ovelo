@@ -1053,3 +1053,6 @@ bisected instead of rediscovered.
 | `dev.steamy.bitcointicker` | 2026-12-12 | `461f27f33` | dense 1677 colors (assets/dev.steamy.bitcointicker-wave375-461f27f33.png) |
 | `org.woheller69.gpscockpit` | 2026-12-12 | `461f27f33` | dense 1202 colors (assets/org.woheller69.gpscockpit-wave375-461f27f33.png) |
 | `org.scid.android` | 2026-12-12 | `461f27f33` | dense 1169 colors (assets/org.scid.android-wave375-461f27f33.png) |
+| `com.stoptheballs` | 2026-12-12 | `5e3a7ea5f` | dense 10829 colors (assets/com.stoptheballs-wave376-5e3a7ea5f.png) |
+| `eu.veldsoft.brainstonz` | 2026-12-12 | `5e3a7ea5f` | dense 8580 colors (assets/eu.veldsoft.brainstonz-wave376-5e3a7ea5f.png) |
+| `com.alaskalinuxuser.rilcontrol` | 2026-12-12 | `5e3a7ea5f` | dense 1854 colors (assets/com.alaskalinuxuser.rilcontrol-wave376-5e3a7ea5f.png) |

@@ -32163,6 +32163,11 @@ org.secuso.privacyfriendlyboardgameclock: VERIFIED DEEP CHAIN — onboarding SKI
 
 com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress map (water/terrain/buildings), rotating aim indicator, live HUD (pause, gem count, ball count x57, rotate/settings), correct landscape window aspect. The game loop is visibly running. Landscape-orientation apps render correctly when they do — contrast with openfool's blank landscape (wave373) for the failure family.
 
+## cont.5824 — wave375 harvest: Open Beauty Facts FULL CHAIN verified + privacyfriendlydame in-game
+
+- openfoodfacts.github.scrachx.openbeauty: VERIFIED FULL CHAIN — pink onboarding (barcode icon, tagline) → tapview SKIP → analytics consent page → tapview DECLINE → MAIN SCREEN: colorful cosmetics-barcode vector logo, search bar, complete bottom navigation (Scan/Compare/Home/History/Your lists) with correct icons. Major OpenFoodFacts-family app boots end-to-end with high fidelity.
+- org.secuso.privacyfriendlydame: verified chain into gameplay state — "Black player's turn" state label live, checker pieces render. Honest defect: board grid severely measure-collapsed (single row of pieces, grid squashed) — game state machine alive, visual fidelity poor (lane-adjacent measure family).
+
 ## cont.1851 — activation quantum default-on (2026-12-12)
 
 - OVELO_ACTIVATION_QUANTUM flipped to default-on (=0 opts out): the
@@ -32188,3 +32193,30 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
   not an app defect); (b) a real post-fragment stall. DISCRIMINATE:
   check whether drain pass lines continue after 23157 in kped17 —
   if passes flow with q=0 the runtime is healthy and (a) is correct.
+
+## cont.5825 — wave376 harvest: brainstonz textured board, gdroid chrome, lichess flutter-blank
+
+- eu.veldsoft.brainstonz: wood-grain texture background + 4x4 grid of hand-drawn symbol stones render richly — texture decode + custom drawing healthy. Coordinate tap produced no visible state change (canvas hit depth unverified, honest partial).
+- org.gdroid.gdroid: full chrome correct — teal toolbar, complete tab bar with icons (Home/categories/tags/starred/my apps/search), FAB. Content empty pending network repo fetch.
+- org.lichess.mobileV2: blank white — Flutter-family exclusion confirmed.
+- org.nuclearfog.smither: dark navy login wizard renders with correct theme/icons but severe layout scatter (measure collapse family).
+- MAINCORO SIGBUS still unfixed at current main — libresudoku maincoro-on still dies at window creation; OVELO_MAINCORO=0 remains mandatory for compose probing.
+
+## cont.5826 — wave377 harvest: privatelock onboarding fidelity, painlessmesh correct offline degradation, vibe measure overlap
+
+- com.wesaphzt.privatelock: high-fidelity onboarding — full-bleed blue, shield+lock vector art with correct transparency layering, page dots, advance arrow.
+- tk.giesecke.painlessmesh: mesh-network controller correct offline degradation — "Not connected" status, node selector grid (1-5/NSR/TSR), event log chrome.
+- me.lucky.vibe: settings render with correct checkbox states but labels overlap checkboxes (measure defect family).
+
+## cont.5827 — wave377 harvest: UML Class Editor FULL INTERACTION CHAIN verified
+
+- com.nathaniel.motus.umlclasseditor: VERIFIED DEEP CHAIN — correct arrow palette (inheritance/aggregation/composition vectors with dashes+diamonds) → tapview "+ CLASS" → placement mode prompt "Locate the new class" appears → coordinate tap on canvas → CLASS PLACED and edit state entered. Custom-canvas hit testing works here (view-backed canvas), contrasting with dead-hit game canvases. Honest defects: overlapping "New class"/"Update class" labels (measure family).
+- org.herrlado.ask.languagepack.czech: full welcome content — embedded keyboard screenshot artwork, feature text, correct theme. Language-pack companion correct.
+- io.github.deweyreed.clipboardcleaner: renders + shortcut buttons, but shows a failure dialog containing `[Ljava/lang/CharSequence;@782` — array-identity string surfacing. NOTE: plain array toString producing that form IS correct java behavior; the real defect is whatever clipboard-access failure the dialog reports. Needs deeper investigation, recorded.
+
+## cont.5828 — wave376/377 harvest tail: lws server console, archerystats keypad, babyname loading-stuck
+
+- net.basov.lws.fdroid: dark server console correct — document root path, syntax-colored status (red "not running"/green port 8080), SEND/QR CODE/BROWSER/SETTINGS actions.
+- de.neuwirthinformatik.alexander.archerystats: custom scoring keypad renders in archery order (10 top, DEL). Chain unclear — tapping 10 raised a "Start New Session" dialog; score entry requires session creation first, deeper flow unverified.
+- fr.hnit.babyname: stuck at "Loading…" — name-database load never completes (asset/db pipeline suspect, uninvestigated).
+- io.github.deweyreed.clipboardcleaner followup (cont.5827): boot log clean — zero uncaught, zero stubs. The failure dialog is the app's own clipboard-access diagnostic (clipboard genuinely restricted/empty), not a runtime defect; the array-identity string is correct java array toString behavior.
