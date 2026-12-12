@@ -16259,6 +16259,11 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or(V::Ref(0));
             Some(view::inflater(vm, Some(ctx)))
         }
+        // Framework default: null — activities only produce views here
+        // when they implement LayoutInflater.Factory2 (appcompat does in
+        // the dex subclass; a plain host Activity has nothing to add).
+        // The inflation fallback consults this hook per AOSP.
+        "onCreateView" => Some(V::Ref(0)),
         "setContentView" => {
             if let Some(V::Ref(this)) = args.first().copied() {
                 view::set_content_view(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
