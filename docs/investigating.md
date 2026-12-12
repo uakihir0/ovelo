@@ -30365,3 +30365,19 @@ cont.5686 — wave366 batch 2 (2026-12-12):
 
 cont.5687 — pwg password generation VALIDATED (2026-12-12):
 - tapview GENERATE → "vulni-julzo-lorgo-rirbe-borze-Ty84(" appears in the output field — pronounceable syllable structure with uppercase/digit/special exactly as the app describes. Generation logic → display chain complete. Clean full-app validation.
+
+## cont.1820 — populateOptionsMenu fires 8311x; immediate-caller evidence banked (2026-12-12)
+
+- kpmenu2 decisive: appcompat ToolbarActionBar.populateOptionsMenu
+  invoked 8311 times in the boot window — the churn engine itself is
+  the populate path re-running, not merely its downstream. The
+  interleaving evidence (lines immediately preceding each
+  populateOptionsMenu) identifies the caller — first extraction
+  command recorded in this session's shell history; next context:
+  re-run `grep -B2 populateOptionsMenu /tmp/kpmenu2.log` and read
+  the dominant predecessor. If it is DecorToolbar/ToolbarWidgetWrapper
+  requestMenu/relaunch lanes, the host-side toolbar/menu presenter
+  wiring misreports menu state; if it is the education chain, lane
+  (b) is confirmed. Either way the fix point is now a specific
+  method pair rather than a hypothesis family.
+- Suite green 761+37; all pushed through cont.1819.
