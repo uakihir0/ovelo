@@ -11052,17 +11052,36 @@ impl Vm {
                 }
             }
             if !matches!(kind, InvokeKind::Static) {
-                if let Some(f) = self.simple_getter_field(loc) {
-                    let h = match args.first() {
-                        Some(&V::Ref(h)) => h,
-                        _ => 0,
+                // AOSP verifier semantics: invoking any non-static method
+                // on a null receiver throws NPE AT THE INVOKE — the frame
+                // never enters. The check used to live inside the
+                // getter fast-path only, so ordinary methods were entered
+                // with this=null and the NPE surfaced deep inside the body
+                // at the first field access, corrupting both control flow
+                // (callers catch at the invoke) and crash attribution
+                // (cont.1490 dmfs chain).
+                {
+                    // Registers are untyped in dex — a literal 0 in the
+                    // receiver slot IS the null reference regardless of
+                    // how the value is tagged (the dmfs fragile chain
+                    // passes I32(0) through reflective plumbing).
+                    let recv_null = match args.first() {
+                        Some(&V::Ref(0)) | Some(&V::I32(0)) => true,
+                        None => true,
+                        _ => false,
                     };
-                    if h == 0 {
+                    if recv_null {
                         return Err(self.throw_builtin(
                             "Ljava/lang/NullPointerException;",
                             &format!("null receiver calling {}", self.describe_method(midx)),
                         ));
                     }
+                }
+                if let Some(f) = self.simple_getter_field(loc) {
+                    let h = match args.first() {
+                        Some(&V::Ref(h)) => h,
+                        _ => 0,
+                    };
                     let stored = match self.heap.get(h) {
                         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                             fields.get(&f).copied()
