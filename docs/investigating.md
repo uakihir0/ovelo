@@ -27868,3 +27868,20 @@ been seeded by dependency injection / app initialization. No missing
 method surface is involved — the property simply never gets set,
 consistent with initializer/Hilt sequencing depth (lifecycle
 lane-adjacent). Classified lane-adjacent; non-lane surface clean.
+
+## cont.1771 — statelist fix confirmed global; TIL width probe in flight (2026-12-12)
+
+- The file-browser capture during the edit-flow probe shows ALL statelist
+  texts now dark/correct across screens (file rows, dialog labels) —
+  the cont.1770 fix is global, not entry-list-specific. 708+37 suite green
+  with the rest-state-agreement regression tests; all pushed.
+- TIL width-chain re-verification (kicker item 2): the note-editor script
+  docs/evidence/kpscript3-edit-flow.txt has leading offset 150s and total
+  runtime ~310s — probe must run with timeout ≥ 400s and capture AFTER
+  the note-editor screen is reached (~280-300s). Width evidence target:
+  the note editor fields (TIL width lanes, cs_arg vs paint_text_arg —
+  cont.1656 question is whether any width split remains post-cont.1770).
+- NEXT EXACT STEP: run `timeout 400 /tmp/ovelo-safe run
+  com.kunzisoft.keepass.libre` with INPUT_SCRIPT=kpscript3-edit-flow.txt,
+  capture at ~290s, verify note-editor field widths span the content
+  width (no zero-width or clipped TILs). Then structural hunting.
