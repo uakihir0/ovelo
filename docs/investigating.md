@@ -27781,3 +27781,25 @@ ZERO stub lines. Tests 704.
   in the FILEMAP data; the recycler row layout is findable via
   entry_name entries containing 'entry'/'item'/'row') and evaluate its
   textColor offline. Suite 704+37 green; all pushed through cont.1766.
+
+## cont.1768 — FULL CHAIN DECODED: correct color is a statelist XML with attr-referenced items (2026-12-12)
+
+- Complete resolution chain for entry titles (all offline, rust lane):
+  row title AppCompatTextView style=KeepassDXStyle.Title.Entry →
+  android:textColor = ref 0x7f060546 `text_primary_color` = COLOR STATE
+  LIST XML `res/color/text_primary_color.xml`. Its items: keyed on
+  state_selected (0x010100a1) with colors that are ATTR REFERENCES
+  0x7f040113 / 0x7f040117 (colorOnSurface family) — NOT literals.
+- THE HOLE CANDIDATE (precise): ovelo's colorstatelist XML lane must
+  (a) load and parse the xml, (b) resolve per-item `?attr/` color values
+  through the theme, (c) select the resting-state row. White output means
+  one of these fails — most likely the attr-referenced item colors are
+  stored raw/unresolved and downstream falls back to white, or the xml
+  parse itself fails silently. The app data and theme are correct end to
+  end; this is the exact same attr-in-statelist pattern material3 uses
+  everywhere — the fix is cross-app.
+- NEXT EXACT STEP: read the colorstatelist inflation lane (search
+  xml selector item parse / P_CSL_STATES population from resources) —
+  check whether item colors of dtype TYPE_ATTRIBUTE get theme-resolved.
+  Then failing-first test with a fixture statelist, fix, and re-verify
+  the unlock-chain screenshots. Suite 704+37 green; pushed cont.1767.

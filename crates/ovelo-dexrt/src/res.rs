@@ -5544,6 +5544,58 @@ mod tint_style_probe {
                 }
             }
         }
+        // Find candidate row layouts by name and print their ids — the
+        // entry-list row layout is among them (cont.1767 next step).
+        let mut n = 0;
+        for (id, nm) in res.entry_names_iter() {
+            if (id >> 16) & 0xff == 0x0c
+                && (nm.contains("entry") || nm.contains("item") || nm.contains("row") || nm.contains("list"))
+            {
+                if n < 20 {
+                    eprintln!("ROWCAND {id:#x} {nm}");
+                }
+                n += 1;
+            }
+        }
+        eprintln!("ROWCAND total={n}");
+        // Decode the entry-row layout offline: which attrs do its text
+        // views bind (textColor/textAppearance/style)? cont.1767.
+        if let Some(els) = res.layout_elements(0x7f0c0064) {
+            for el in &els {
+                let mut parts = vec![];
+                for a in &el.attrs {
+                    if matches!(a.name.as_str(), "textColor" | "textAppearance" | "style" | "text") {
+                        parts.push(format!("{}={:?}", a.name, a.value));
+                    }
+                }
+                eprintln!("ROWXML d{} {} {:?}", el.depth, el.name, parts);
+            }
+        } else {
+            eprintln!("ROWXML layout decode failed");
+        }
+        // Resolve the row title/subtitle styles' textColor chains
+        // offline (cont.1767 decisive): 2131886468/444/416 decimal.
+        for dec in [2131886468u32, 2131886444, 2131886416, 2131886439] {
+            let nm = res.entry_name(dec).unwrap_or("?");
+            let parent = res.style_parent(dec).map(|p| format!("{p:#x}"));
+            let tc = res.style_item(dec, 0x0101_0098).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
+            // also any app-namespace textColor-ish attrs
+            let mut extra = vec![];
+            for (aid, anm) in res.entry_names_iter() {
+                if anm == "textColor" || anm.contains("textAppearance") {
+                    if let Some(ev) = res.style_item(dec, aid) {
+                        extra.push(format!("{anm}:{aid:#x}=dt{:#x}/{:#x}", ev.data_type, ev.data));
+                    }
+                }
+            }
+            eprintln!("ROWSTYLE {dec} {nm} parent={parent:?} fwTextColor={tc:?} extra={extra:?}");
+        }
+        for id in [0x7f060546u32, 0x7f060547] {
+            let nm = res.entry_name(id).unwrap_or("?");
+            let ev = res.entry_value(id).map(|e| format!("dt={:#x} data={:#x} str={:?}", e.data_type, e.data, e.string));
+            let fp = res.file_path(id).map(|s| s.to_string());
+            eprintln!("TITLECOLOR {id:#x} name={nm} entry={ev:?} file={fp:?}");
+        }
         for id in [0x7f06010bu32, 0x7f04011a, 0x7f120146] {
             let nm = res.entry_name(id).unwrap_or("?");
             let ev = res.entry_value(id).map(|e| format!("dt={:#x} data={:#x} str={:?}", e.data_type, e.data, e.string));
