@@ -24063,3 +24063,20 @@ symptoms fit the same resume corruption. URGENT LANE NOTE: bisecting
 on any heavy compose boot. Maincoro-off boots are not a fix (main
 continuations lose suspend semantics — the original monopolization
 problem returns) but a perfect bisect/test discriminator.
+
+## cont.1732 — unifying hypothesis: the navigation leaf may BE the maincoro corruption
+
+Timeline realization: cont.1842 made maincoro default-on BEFORE the
+morning's leaf probes — every piece of frame-pulse-starvation evidence
+(recordInvalidation fires, framecb pushed but never fires, performRecompose
+zero post-setTask) was gathered WITH maincoro active. The corruption
+implicated by the segv experiments (cont.1731) need not crash — a
+silently corrupted main-coroutine resume would kill the compose
+dispatcher/frame-clock chain in exactly the observed shape: scheduled
+but never firing. And preliminary leaf2 evidence (maincoro OFF):
+framecb push/fire cycling HEALTHILY through the quiet state (framecb
+due=1 repeats, passes depth=0 wo=false) — no starvation signature at
+all. If navigation completes end-to-end with maincoro off, the entire
+firstboot navigation leaf collapses into the maincoro corruption — one
+root cause for the segv regression AND the mega-leaf family. The
+leaf3 probe (maincoro off, slow-timing FAB chain) is the decisive test.
