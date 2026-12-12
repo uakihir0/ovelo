@@ -24184,3 +24184,23 @@ resume path — not memory reclamation, not scan caching, not handle
 reuse-by-collection. This also means the leaf corruption mechanism is
 deterministic and timing-local: whatever corrupts happens within the
 first suspend/resume cycles of a heavy boot, no collector involvement.
+
+## cont.1738 — corruption pinned to the QUANTUM-YIELD suspend path: preemption-disabled boots clean
+
+Decisive discriminator: tasks.org boot with maincoro ON +
+OVELO_WORKER_QUANTUM=100000000 (quantum preemption effectively
+disabled — coroutines only suspend for genuine blocking reasons) —
+ALIVE, zero segv, boot healthy. Same binary with default quantum
+crashes 4/4. Combined with the NOGC/NOSCANCACHE exonerations the
+mechanism is now fully pinned: **the corruption lives in the
+quantum-preemption suspend/resume cycle** — a yield at an arbitrary
+instruction boundary, not at a controlled blocking call. Whatever the
+yield path fails to preserve (interpreter frame/register state,
+drain-level reentrancy accounting, or lock discipline across the
+freeze) corrupts execution on resume — deterministically within the
+first heavy-boot preemption cycles. Real blocking parks do NOT corrupt
+(big-quantum boots exercise those and survive). The lane can now write
+a minimal repro without any app: a main-attributed dex continuation
+with a tight loop sufficient to trip the 1k-instruction quantum,
+suspended and resumed once, then checked for state integrity — no
+tasks.org boot needed.
