@@ -31919,3 +31919,11 @@ io.github.silinote: NEW NOTE tap opens the New-note dialog and coordinate-tap fo
 ## cont.5811 — MAINCORO regression workaround deployed to census harness
 
 wavegen.py and wave373.sh now probe with OVELO_MAINCORO=0 until the maincoro/memory lane resolves cont.5809's SIGBUS — without the opt-out every compose app's zero-color reading is a crash artifact, not a measurement. Wave373's first ~11 entries ran unpatched; treat compose zero rows in that wave as noise. IMPORTANT for the lane fixing cont.5809: F-Droid (compose) survives maincoro-on while both sudoku apps bus-error — the crash is content-dependent, not universal to compose.
+
+## cont.1845 — compact_args proto-parse memoized (2026-12-12)
+
+- compact_args re-parsed the dex proto metadata on every invoke;
+  the conversion plan is now memoized per method (Rc<Vec<String>>
+  of param descriptors), applied per call without dex re-reads or
+  per-param String clones. Suite 809/809 green. Microbench numbers
+  pending a quiet machine window.
