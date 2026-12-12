@@ -33548,3 +33548,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.otpextractor.secureotp: rich multi-card onboarding (notification access, Universal OTP feature card, Gmail warning, battery optimization) — colorful informative layout correct.
 - com.quchen.flashcard: Folders + FAB chrome. com.bagaturchess: stuck at Loading. com.aeropayout.game/com.paperknifeplus.app: blank. com.orpheusdroid.screenrecorder: overlapping dialog stack defect.
+
+## cont.5915 — passwordgenerator VERIFIED regeneration chain (fresh binary, 843 tests green)
+
+- com.vecturagames.android.app.passwordgenerator: VERIFIED workflow — GENERATE regenerates the password (GFtrmoe7U3QGXNIFEP22 → 3tsUX6OHITXagSPxbQle), correct charset honoring the checked options (lower+upper+digits, no symbols). Defect noted: entropy label shows raw format placeholders "%s (~%d bits)" — String.format gap for that label.
+- com.covertwogames.dozeoff.foss: beautiful dark onboarding with orange dotted-circle icon.
+- Probe binary rebuilt with lane merges through #965; 843 tests pass.
