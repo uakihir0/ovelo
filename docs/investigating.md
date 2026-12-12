@@ -33505,3 +33505,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 
 - com.physphil.android.unitconverterultimate: VERIFIED workflow — tapview GOT IT dismisses help dialog, digit input appends to the field (1.0 → 1.05), and the conversion updates LIVE and mathematically correctly: 1.05 sq km = 1,050,000 sq m exactly. Full radio unit list (HECTARE/ACRE/SQ MILE…) with correct selection states. Input→reactive-recompute→render chain complete with numeric correctness.
 - com.page.bizzle: minimalist writing app renders (dark editor). com.parishod.watomatic: appbar only.
+
+## cont.5911 — itinerary time-aware greeting correct; keytab settings
+
+- com.pixelarry.itinerary_planner: correct time-aware greeting ("Good Afternoon!" at 16h) — live-clock conditional logic working; empty-state + FAB render.
+- com.piotv.keytab: settings with correct green ON toggle switches (overlap defects).
+- com.pdb82.flashlighttiramisu: blank.
