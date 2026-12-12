@@ -25075,3 +25075,14 @@ from the historical best-rendered baseline.
   Decide with the damper-deletion philosophy in mind: (a) is the real
   fix, (b) only if (a) proves multi-session.
 
+
+cont.1494 — app.crescentcash.src regression suspect (236 -> 0):
+wave291 + two re-probes (fresh data, 30s window) — zero dispatch, no
+crash, silent boot stall. Only signal: slf4j LoggerFactory.
+versionSanityCheck NPEs on a null version string — but slf4j CATCHES
+that itself ("Unexpected problem occured" is its own print), and the
+same null plausibly occurs on real Android (dex-loaded classes carry
+no jar implementation version), so the stall is elsewhere: boot never
+proceeds past slf4j init, no uncaught, no dispatch. Bitcoin-wallet
+heavy init vs silent wedge undetermined — needs STALLDBG bisect.
+Parked as deep.
