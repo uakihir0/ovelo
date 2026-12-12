@@ -10995,6 +10995,13 @@ pub(crate) fn replace_host_state(vm: &mut Vm, this: V, class: &str, state: HostS
 
 fn digest_new(algorithm: &str) -> Option<DigestState> {
     let alg = algorithm.to_ascii_uppercase().replace('-', "");
+    // JCA standard aliases: "SHA" is SHA-1 on every Android/BouncyCastle
+    // provider — legacy apps (andstatus TamperingDetector) request it
+    // verbatim.
+    let alg = match alg.as_str() {
+        "SHA" => "SHA1".to_string(),
+        other => other.to_string(),
+    };
     match alg.as_str() {
         "SHA1" => Some(DigestState::Sha1(sha1::Sha1::new())),
         "MD5" => Some(DigestState::Md5(md5::Md5::new())),
@@ -13215,6 +13222,18 @@ fn mac_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 fn digest_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if name == "getInstance" {
+        // AOSP contract: an algorithm no provider offers raises
+        // NoSuchAlgorithmException — apps routinely catch it and fall
+        // back. Silently unresolving the call starves that control flow.
+        let algorithm = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+        if digest_new(&algorithm).is_none() {
+            return Err(vm.throw_builtin(
+                "Ljava/security/NoSuchAlgorithmException;",
+                &format!("{} MessageDigest not available", algorithm),
+            ));
+        }
+    }
     if name == "digest" && args.len() == 4 {
         let needed = match args.first() {
             Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -13240,6 +13259,10 @@ fn digest_call_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getInstance" => {
             let algorithm = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            // AOSP contract: an algorithm no provider offers raises
+            // NoSuchAlgorithmException — apps routinely catch it and fall
+            // back. Silently unresolving the call starves that control
+            // flow entirely.
             let state = digest_new(&algorithm)?;
             Some(Some(host(
                 vm,
