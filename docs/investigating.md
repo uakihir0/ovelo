@@ -33238,3 +33238,10 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.gravityplay: live landscape game canvas — starfield+nebula rendering, HUD (pause, ships x1, hearts x37500, coins x137) — landscape orientation correct, canvas pipeline alive.
 - com.jeffliu.balancetheball: correct rendering (instructions/ball/target/reset) — tilt input impossible so ball static = correct degradation.
 - com.kaeruct.raumballer: Loading files... stuck.
+
+## cont.5885 — chessclock.android VERIFIED complete clock chain (second chess clock app)
+
+- com.chessclock.android: VERIFIED workflow — tap starts the bottom clock: counts down 10:00→9:51 live, active clock white with cyan progress underline, inactive clock correctly dimmed gray, reset icon morphs to pause. Complete tap→state-machine→live-timer→visual-state chain.
+- com.martinmimigames.littlemusicplayer: how-to-use screen renders with correct structure.
+- com.cookiegames.smartcookie: onboarding renders with decoded phone mockup + page dots.
+- com.games.boardgames.aeonsend: appbar only.
