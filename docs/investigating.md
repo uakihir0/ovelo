@@ -31117,3 +31117,32 @@ cont.5788 — wave371 batch (2026-12-12):
   bug — then disassemble appcompat's create-flag logic to find the
   exact misreporting read.
 - Suite green 789+37; pushed through cont.1829.
+
+## cont.1831 — onPrepareOptionsMenu NEVER fires; clear DOES fire (major reinterpretation) (2026-12-12)
+
+- kpmenu6 decisive counters: clear 7323x (menus ARE cleared — the
+  cont.1825 'incoherence proof' was a broken-filter artifact: the
+  kpmenu5 clear pattern never matched, do not trust it),
+  onCreatePanelMenu 14644 == onCreateOptionsMenu 14646 (paired
+  re-creation), and onPrepareOptionsMenu ZERO — the prepare step
+  never runs at all, from any lane. Backing coherence stands
+  (cont.1829); the size fluctuations were clear-timing after all.
+- THE ANOMALY: prepare never firing is both suspicious and concrete.
+  The host invalidateOptionsMenu lane (android.rs:20536) explicitly
+  call_virtual_rt's onPrepareOptionsMenu — if even that never
+  lands, the call itself fails silently: wrong object (host activity
+  vs dex), method resolution miss, or the dex method doesn't exist
+  on the receiver the lane uses. NEXT EXACT STEP: instrument the
+  host lane with a temporary eprintln capturing the call result
+  (Ok/Err/None) — or first statically check what `this` is at the
+  invalidate lane (host Activity object vs dex instance) and whether
+  onPrepareOptionsMenu resolves on it. If the lane targets the host
+  object while the dex override lives on the dex instance, the
+  prepare chain is severed — meaning menus are never prepared, so
+  appcompat-visible menu state never stabilizes, feeding the
+  invalidation cycle.
+- Also note: the prepare-absence may itself be the reason
+  invalidation re-fires — if dex-side logic (or the toolbar
+  presenter) polls prepare-dependent state. Either way fixing the
+  prepare delivery is a necessary fix regardless of cycle topology.
+- Suite green 789+37; pushed through cont.1830.
