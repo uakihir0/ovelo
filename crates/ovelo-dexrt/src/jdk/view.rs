@@ -8056,6 +8056,12 @@ pub(crate) fn call(
                 .unwrap_or(-1.0);
             Some(Some(V::I32(px.round() as i32)))
         }
+        "getContext" if crate::dbg_flag("OVELO_CTXDBG") && !is_marked(vm, this) && class != INFLATER && class != WINDOW => {
+            if crate::dbg_flag("OVELO_VIEWDBG") || true {
+                eprintln!("[ctxdbg] getContext unmarked receiver class={class}");
+            }
+            None
+        }
         "getContext" if class == INFLATER || class == WINDOW || is_marked(vm, this) => {
             Some(Some(match pseudo_get(vm, this, P_CONTEXT) {
                 Some(v) => v,
