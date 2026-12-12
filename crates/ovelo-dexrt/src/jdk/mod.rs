@@ -4119,9 +4119,6 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
-    if let Some(r) = universal(vm, class, name, sig, args)? {
-        return Ok(Some(r));
-    }
     if let Some(r) = math::call(vm, class, name, sig, args)? {
         return Ok(Some(r));
     }
@@ -4153,6 +4150,15 @@ pub(crate) fn call(
         return Ok(Some(r));
     }
     if let Some(r) = gl::call(vm, class, name, sig, args)? {
+        return Ok(Some(r));
+    }
+    // Universal Object-semantics methods (toString/hashCode/equals/…)
+    // are the BASE implementations — every module's class-specific
+    // override must win first, so this arm runs last. Before this
+    // reorder, universal shadowed content-wise implementations in
+    // modules unless each was individually exempted (the growing
+    // exemption list at the top of `universal` was the symptom).
+    if let Some(r) = universal(vm, class, name, sig, args)? {
         return Ok(Some(r));
     }
     Ok(None)

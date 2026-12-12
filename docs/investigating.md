@@ -32240,3 +32240,9 @@ br.com.gualandi.dailypill: VERIFIED COMPLETE CHAIN — prompt "Have you taken yo
 ## cont.5832 — SimpleLogin login input chain VERIFIED
 
 io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand color, SIGN IN / LOG IN WITH PROTON / API key rows, version string). VERIFIED INPUT CHAIN: tapview Email address + type → "user@example.com" lands in the field; the validation error icon visible at rest disappears reactively once text is present (correct reactive validation behavior). Honest defects: password field's error-icon overlap, FORGOT PASSWORD text wrapping (measure).
+
+## cont.5833 — universal-shadowing GENERAL FIX: modules now dispatch before universal
+
+Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics methods — toString/hashCode/equals/…) now runs AFTER all modules instead of before them. Rationale: universal implements the BASE Object contract; every module's class-specific override must win. Before this fix, universal shadowed module implementations unless each was individually exempted — the growing exemption list inside `universal` (java.time, CharBuffer, BigInteger, UUID, BigDecimal, Point, Insets, Uri, ByteArrayOutputStream…) was the symptom of inverted dispatch order. The exemptions are now harmless dead code paths (modules win first anyway) but left in place as documentation.
+- Risk assessment: universal's dex-receiver deferral logic (`dex_instance_equals_defers`) still fires for dex instances — modules only intercept when they match the owner desc AND handle the method, which is the correct specificity order.
+- Verification: 816/816 tests pass. Regression probes: SimpleLogin login input chain identical, Daily Pill complete workflow identical (live timestamp 12:29 PM correct), attendance compose chain identical (Math 101 typed, validation slider correct). No behavioral regressions observed.
