@@ -23670,3 +23670,43 @@ always-on but only fires at full idle (zero cost in healthy runs);
 validation — the create-verify harness boot-flaked twice before a
 verdict could be reached (deferred: re-run editor-enter probe with the
 flag, then decide whether suppression graduates to default).
+
+## cont.1718 — death-window correlation: last re-await lands in the INNER BroadcastFrameClock; outer driver never re-awaits
+
+Time-bucketed correlation of a cold-boot probe (NO_FCB_REMOVE=1,
+DRAINDBG+METHDBG=withFrameNanos): seconds 0-35 show a healthy frame
+ecosystem — 33 pushes / 34 fires / 329 withFrameNanos invocations —
+then after ~35s NOTHING but tombstone re-arm pulses; zero frame awaits
+ever again. The death window capture:
+
+- the final live frame cycle (log line 2107-2125): a
+  `withFrameNanos$2$callback$1` awaiter fires inside the dispatcher
+  pulse, the continuation (`PausableMonotonicFrameClock$withFrameNanos$1`)
+  resumes, `invokeSuspend` runs — and the coroutine re-awaits into
+  `BroadcastFrameClock.withFrameNanos` — the INNER composition clock —
+  not the outer platform clock. After that line: no outer re-await,
+  ever.
+- subsequent dispatcher pulses fire empty (`steps=46 wallms=0` — the
+  trampoline+flag check only) because nothing re-registers into
+  `toRunOnFrame`: every awaiting coroutine now sits in inner
+  BroadcastFrameClock latch queues, and the driver that should tick
+  them never re-awaits the outer clock.
+- implication for the model: the outer frame chain dying after ~35s is
+  EXPECTED once all awaiters migrate inward — the freeze is not the
+  outer chain but the inner broadcast driver stalling. Two candidate
+  mechanisms: (a) the driver (recompose/subcomposition frame loop) is
+  itself parked in a way that never resumes — PausableMonotonicFrameClock
+  pause state is a suspect since it gates exactly this path; (b) the
+  driver re-awaits but its registration path never reaches the outer
+  pump in the cooperative VM.
+- the blank-first-boot causal chain is now: navigation to Welcome never
+  completes composition (screen_welcome never fires even though
+  hasAccount/needsCloudOnboarding collect fine) BECAUSE the
+  navigation transition machinery is frame-progress-driven (new
+  SeekableTransitionState navigation) and frame progress stalls at the
+  inner broadcast driver — consistent with the cont.1716 unifying leaf,
+  refined one level deeper.
+
+Next probe: trace the inner clock driver — PausableMonotonicFrameClock
+pause state + who calls the BroadcastFrameClock frame tick in this
+compose version.
