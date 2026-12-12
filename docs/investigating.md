@@ -32719,3 +32719,75 @@ properly-seeded receivers are unchanged (slot path wins). Regression test:
 unseeded receiver yields bound-respecting advancing sequences. Verified:
 fossify contacts boot now completes the full activity lifecycle instead of
 hanging; messages boot unaffected; 819+1 tests green.
+
+## cont.1862 — exit mechanism resolved; failure is boot-time list-never-populates (2026-12-13)
+
+- probe23 exit autopsy: "root activity finishing with no services"
+  — the input script's trailing `key back` events fire while still
+  at the root database-select activity (because clicks never hit),
+  finishing it. The early exit is DOWNSTREAM noise, not the defect.
+  The real failure: the initial database list never populates —
+  clickview nested1 never hits (hit=false x244), zero database
+  saves, entropy build never even starts. Reproducible across 5
+  consecutive post-merge probes vs 2 consecutive pre-merge successes.
+- Disk-full incident mid-bisect: 1GB of probe logs compressed away;
+  the fedc1a443 bisect build died on ENOSPC — bisect binary never
+  existed (a stale copy artifact was deleted; do not trust it).
+  Bisect remains available as fallback but expensive (~2.2G target).
+- Cheaper discriminator not yet run: line-by-line divergence
+  comparison of early boot between kped18.log (working) and
+  kped23.log.gz — find the FIRST lifecycle/marker line present in
+  18 but absent in 23; that localizes the stall to a subsystem.
+  ALSO: next probe should add OVELO_TRACE_THROW=1 to catch an init
+  exception killing the list-population chain.
+
+## cont.1863 — stall point localized: first activity resumes, then NOTHING (2026-12-13)
+
+- Lifecycle-stream diff (probe18 working vs probe23 broken): both
+  reach the first activity's onActivityPostResumed identically
+  (63 events), then probe18 proceeds to PrePaused → second activity
+  chain while probe23 NEVER pauses — no further lifecycle events at
+  all. Boot stalls exactly after the first resume: whatever should
+  trigger the next step (content population / second activity
+  launch — a post-resume runnable or coroutine) never executes or
+  never completes. This is the same SHAPE as the cont.1840
+  main-coroutine resume defect — suspect a regression in the
+  resume chain via #949/#951 interaction, OR a clinit-ownership
+  lane deadlock (the ownership blocking lane is ACTIVE even with
+  the suspension gate off — cont.1857/58 machinery is unconditional;
+  if a reader parks waiting for an owner whose completion signal is
+  missed, the activation never resumes — matches the freeze shape).
+  PRIME SUSPECT REVISED: the clinit ownership lane after all — the
+  probe22/23 "legacy semantics" reasoning only covered quantum
+  suspension INSIDE clinit, not the cross-activation blocking lane.
+- NEXT EXACT STEP: build a binary with the ownership lane DISABLED
+  (owner check bypassed — one-line gate) and probe — direct test of
+  the revised prime suspect, much cheaper than the fedc1a443 bisect.
+  If boot recovers, the ownership lane's completion signaling is the
+  defect: audit suspend_worker_until wake paths for clinit waiters.
+
+## cont.1864 — boot-stall isolation: ownership lane exonerated, drain goes idle post-resume (2026-12-13)
+
+- probe24 with OVELO_CLINIT_OWNER=0 (blocking lane fully bypassed,
+  discriminator gate added in lib.rs ensure_init): boot STILL stalls
+  identically — the clinit ownership lane is EXONERATED. Both clinit
+  lanes are now ruled out; the regression is in the concurrent merges
+  (#949 BitSet/random/queue, #951 ReentrantReadWriteLock) or their
+  interaction with the main-coroutine default-on world.
+- Drain anatomy of the stall (probe24): after the first activity's
+  PostResumed, the SAF cursor queries RUN and return IDENTICAL data
+  to the working probe18 (nested1.kdbx rows=1) — the data layer is
+  fine. Then the main queue drains to q=0 with 3 long sleepers
+  (~55s — harness clickview retries) and NO further app-posted work.
+  The list never populates because whatever consumes the cursor
+  result never completes/posts its continuation. Initializer traffic
+  present in both probes at similar counts — not the divergence.
+- NEXT EXACT STEP: find what consumes the saf_cursor result in
+  keepass (the loader/coroutine continuation after the query) and
+  trace whether it suspends and never resumes — METHDBG filter on
+  the continuation class. The shape (coroutine continuation never
+  resuming after a suspending query) points back at the
+  worker-coroutine resume lane under the ACTIVATION-quantum default
+  — compare against probe18 where the same query DID continue.
+  Also still available: the fedc1a443 binary bisect once disk allows
+  (~2.2G needed — compress probe logs aggressively first).
