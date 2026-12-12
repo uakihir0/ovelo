@@ -28804,3 +28804,8 @@ cont.5585 — wave350 heavyweights: AntennaPod/Aegis (2026-12-12):
 cont.5586 — wave350 sweep: fok/acrylicons (2026-12-12):
 - FoK firewall: full PackageManager enumeration with REAL row layout — app icons decoding (football fixtures/37C3/3D Model Viewer), correct icon+title+toggle rows, red status banner. Third strong row-layout counterexample.
 - Acryl Icons: hand-painted acrylic texture icons render with paint detail (19148 colors).
+
+cont.5587 — wave351 batch: cryptomator wizard nav validated (2026-12-12):
+- Cryptomator Lite: tapview NEXT advances wizard to page 2 — feature checklist, trial/license options, BACK/NEXT buttons. Wizard progression input chain works.
+- Cointrend: dark compose UI with correct bottom nav + error snackbar (network degradation) — input untested (compose class).
+- spaRSS DecSync: purple onboarding high fidelity.
