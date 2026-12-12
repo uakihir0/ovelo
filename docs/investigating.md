@@ -33690,3 +33690,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.wirelessalien.android.bhagavadgita: fidelity high — Krishna image decode, Devanagari verses correct (header verse rotates), chapter list with Sanskrit+English titles, verse counts, progress percentages. BUT chapter card tap lands (inputdbg confirms) with no navigation — MaterialCardView click listener not wired through (hit-chain gap, record for click-depth lane family).
 - com.wordtracer.app: instructions dialog renders correctly with inline bold spans; game board behind.
 - com.winston69.simpill: welcome dialog overlaps content (dialog-inline family).
+
+## cont.5929 — minimalcurconv two-field input + GO navigation verified (partial)
+
+- com.simonimal.minimalcurconv: partial-verified — USD/JPY landed in correct separate fields, GO navigates to converter screen (two Amount fields, GO BACK). Ratio input did not land before GO so live conversion unverified. Navigation + multi-field input chains confirmed.
+- com.nima.guessthatpokemon: blank. com.autismprime.animationmaker: minimal render.
