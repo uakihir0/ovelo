@@ -30021,3 +30021,7 @@ cont.5670 — wave364 batch 2 (2026-12-12):
 cont.5671 — wave364 batch 3 (2026-12-12):
 - ical: correct empty-calendar state but info dialog renders without scrim/background overlapping the form — transparent-overlay class defect.
 - heartbeat: near-blank title-only; camera-dependent.
+
+cont.5672 — wave364 batch 4 (2026-12-12):
+- intervaltimer: clean stepper UI (Active 45/Rest 15/Sets ∞, green play button) — coordinate tap on play missed again (methodology limit); rendering faithful.
+- bibleverseapp: bottom nav renders, verse content empty.
