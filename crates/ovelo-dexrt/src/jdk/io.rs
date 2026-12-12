@@ -12030,15 +12030,14 @@ pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
 }
 
 fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
-    // scheme — text before "://" or, for opaque URIs, before ':'
-    let (scheme, rest) = match u.find("://") {
-        Some(i) => (&u[..i], &u[i + 3..]),
-        None => match uri_scheme_end(u) {
-            // strict scheme rules — the colon in `a/b:c` is path text,
-            // not a scheme delimiter, because a `/` precedes it.
-            Some(i) => (&u[..i], &u[i + 1..]),
-            _ => ("", u),
-        },
+    // scheme detection is STRICTLY POSITIONAL — a whole-string scan for
+    // `://` finds scheme-like text inside the query of URLs like
+    // `file:/tmp?next=https://x` and mislabels everything downstream
+    // (oracle: getScheme() there is `file`, getPath `/tmp`). The `//`
+    // authority prefix stays in `rest` for the uniform extraction below.
+    let (scheme, rest) = match uri_scheme_end(u) {
+        Some(i) => (&u[..i], &u[i + 1..]),
+        None => ("", u),
     };
     // authority exists only when introduced by `//` — relative
     // references (`index.html`) and opaque URIs (`mailto:x`) carry no
@@ -22711,6 +22710,22 @@ mod regex_matcher_tests {
         for (input, want) in cases {
             assert_eq!(uri_normalize(input), want, "normalize {input}");
         }
+    }
+
+    #[test]
+    fn url_parts_scheme_detection_ignores_query_text() {
+        // oracle: file:/tmp/x?next=https://o/home parses scheme=file,
+        // path=/tmp/x — the query's scheme-like text must not leak.
+        let (scheme, _h, _p, path, query, _f) =
+            url_parts("file:/tmp/details.html?next=https://example.org/home");
+        assert_eq!(scheme, "file");
+        assert_eq!(path, "/tmp/details.html");
+        assert_eq!(query, "next=https://example.org/home");
+        // scheme-relative base with confusing query
+        let (s2, _h2, _p2, path2, _q2, _f2) =
+            url_parts("//example.com/page?next=https://other.example");
+        assert_eq!(s2, "");
+        assert_eq!(path2, "/page");
     }
 
     #[test]
