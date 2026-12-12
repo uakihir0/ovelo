@@ -27035,3 +27035,18 @@ Three small-contract surfaces closed from wave321's stub scan:
 WindowManager.LayoutParams.copyFrom deliberately NOT done: AOSP returns
 a diff bitmask driving relayout decisions — a wrong mask is worse than
 a missing method (silent layout corruption vs visible stub hit).
+
+## cont.1513 — bibleverseapp stable-low-color pattern characterized
+
+The wave flag (best 786 → stable 239 across waves 117/230/321) is NOT
+flapping — 239 is byte-stable across months, so it is a persistent
+state, not a regression-in-progress. Current-head probe: zero uncaught,
+zero stubs, bottom tab bar (Verse/Settings/Credits) renders but the
+content area is empty white AND tapview on Settings produces no visible
+change or selection-state shift — the content tree never materializes
+and nothing interactive is wired. Same family as the fossify unit
+converter blank screen: silent non-render without exceptions —
+fragment/view-tree materialization depth (lane territory). The 786
+historical best was likely captured in a pre-materialization-strictness
+era. Not a runtime regression in the crash sense; recorded so the
+stable-239 pattern stops re-flagging as a fresh suspect.
