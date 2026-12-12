@@ -30078,3 +30078,7 @@ which mints Slot from typed_array_color — THE LANE NOT YET EXCLUDED —
 the shape constructor reads styleable attrs (fillColor was never queried,
 but the material-you path may read colorSurface-typed custom attrs).
 Probe lzprobe tooling is committed-ready in examples/ for the next round.
+
+cont.5673 — wave364 batch 5 + regression check (2026-12-12):
+- fossify calc post-BigDecimal-exact-merge regression check: pixcmp 33.1/27.3% — identical to baseline, no regression from the exact-decimal lane merge.
+- abcore: correct daemon-download prompt; native-ELF dependent (excluded lane).
