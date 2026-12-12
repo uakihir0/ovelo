@@ -4904,6 +4904,20 @@ pub(crate) fn call(
                 "Landroid/media/session/MediaSession$Token;",
                 HostState::Empty,
             ))),
+            // AOSP: a session hands out a controller for its own token.
+            // The controller is chrome-side plumbing in this runtime, so
+            // the carrier is empty — transport controls and playback state
+            // queries already degrade through the arms above.
+            "getController" => Some(Some(host(
+                vm,
+                "Landroid/media/session/MediaController;",
+                HostState::Empty,
+            ))),
+            "getSessionInfo" => Some(Some(host(
+                vm,
+                "Landroid/os/Bundle;",
+                HostState::Empty,
+            ))),
             _ => None,
         }
     } else if class == "Landroid/app/Notification;"
@@ -12429,6 +12443,11 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::List(Vec::new()),
             ))),
             "registerAudioDeviceCallback" | "unregisterAudioDeviceCallback" => Some(None),
+            // per-stream volume adjustments: the host exposes one output
+            // channel and the runtime pipeline does not attenuate per
+            // stream, so these are absorbed no-ops (the same contract AOSP
+            // devices with fixed volume expose — volume keys are inert).
+            "setStreamVolume" | "adjustStreamVolume" | "adjustVolume" => Some(None),
             // A mid-scale volume reads as a normal un-muted device; zero
             // would make volume-sensitive UI (seekbars, mute badges)
             // render the wrong state.
