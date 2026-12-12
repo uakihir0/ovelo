@@ -29607,3 +29607,7 @@ cont.5649 — countaway navigation validated, form input blocked (2026-12-12):
 
 cont.5650 — wave361 final batch (2026-12-12):
 - lnaddr2invoice: onboarding renders with rich explanatory typography and a decoded profile photo (avatar image) — image decode + text layout both correct.
+
+cont.5651 — NewPipe regression check (2026-12-12):
+- Live feed healthy: real current streams with decoded thumbnails, LIVE badges, watcher counts (UFC 335: 24069 watching) — row layout now properly structured (thumbnail-left/text-right), improved vs earlier overlapping-text state.
+- The "Keep Android Open" custom overlay still renders as transparent text-over-feed (app-specific overlay, documented) with washed OK/Details — input still blocked (lane).
