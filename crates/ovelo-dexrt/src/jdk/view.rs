@@ -4594,9 +4594,20 @@ fn image_pixels_at(
             if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
                 let cd = class_of(vm, V::Ref(h));
                 if cd.contains("VectorDrawable") {
-                    eprintln!("[vres] h{h} resid={:?} slot={:?}",
-                        pseudo_get(vm, h, crate::jdk::P_DRAWABLE_RESID),
-                        pseudo_get(vm, h, crate::jdk::P_BITMAP_SLOT).map(|v| matches!(v, V::Ref(r) if r != 0)));
+                    let slotinfo = match pseudo_get(vm, h, crate::jdk::P_BITMAP_SLOT) {
+                        Some(V::Ref(sr)) if sr != 0 => {
+                            match super::android::bitmap_pixels(vm, V::Ref(sr)) {
+                                Some((w, hh, px)) => {
+                                    let nonzero = px.chunks(4).filter(|c| c[3] != 0).count();
+                                    format!("slot {w}x{hh} opaquepx={nonzero}")
+                                }
+                                None => "slot nobmp".into(),
+                            }
+                        }
+                        _ => "slot empty".into(),
+                    };
+                    eprintln!("[vres] h{h} resid={:?} {slotinfo}",
+                        pseudo_get(vm, h, crate::jdk::P_DRAWABLE_RESID));
                 }
             }
             // Owner-drawn drawable subclasses (Lottie, animated vector
