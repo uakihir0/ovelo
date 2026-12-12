@@ -20489,6 +20489,21 @@ fn context_call(
             // stubs in a scripted drive).
             let feature = args.get(1).copied().map(i32v).unwrap_or(-1);
             if feature == 0 {
+                if crate::dbg_flag("OVELO_PANELDBG") {
+                    let caller = vm
+                        .stack
+                        .iter()
+                        .rev()
+                        .filter(|m| {
+                            let d = vm.describe_method(**m);
+                            !d.contains("WindowCallback") && !d.contains("onCreatePanelMenu")
+                        })
+                        .take(4)
+                        .map(|m| vm.describe_method(*m).to_string())
+                        .collect::<Vec<_>>()
+                        .join(" <- ");
+                    eprintln!("[paneldbg] onCreatePanelMenu callers: {caller}");
+                }
                 let this = match args.first().copied() {
                     Some(V::Ref(h)) => h,
                     _ => 0,
