@@ -24225,3 +24225,24 @@ run? Whichever way it answers, the leaf narrows to a clean-config
 mechanism. NOTE the maincoro corruption findings (cont.1731-1738)
 stand independently — the segv regression and its quantum-yield
 pinning are unaffected by this negative.
+
+## cont.1740 — reframe: the frame-pulse starvation was a red herring — the dispatch DOES execute in the clean config
+
+fb-clean probe (bigq corruption-free + DRAINDBG): after setTask in
+firstboot the full normal sequence fires — the dispatchCallback
+runnable twin is enqueued, the frame twin pushed, the frame twin
+REMOVEd (normal twin-kill), and **the runnable twin RUNS — the compose
+dispatcher executes**. Invalidations record across a dozen+
+ObservedScopeMaps. Yet performRecompose stays zero: the leaf is NOT
+frame scheduling at all — it is inside the compose invalidation→
+recompose link proper. The seeded comparison (seed-rc) names the exact
+missing sequence: in seeded, setTask is followed by
+`Recomposer.deriveStateLocked`, resumption of the
+`runRecomposeAndApplyChanges$2` loop coroutine, `recordComposerModifications`,
+`CompositionContext.invalidate$runtime`, `getHasFrameWorkLocked` —
+then performRecompose. Whether the firstboot invalidation ever reaches
+deriveStateLocked/the loop resumption is the one remaining question —
+the fb-recomp probe (bigq + broad Recomposer filter) measures it.
+All frame-scheduling machinery including the twin-kill bookkeeping is
+now EXONERATED in the navigation leaf: every observed death was
+corruption noise (cont.1731-1738) or normal dispatch-pair discipline.
