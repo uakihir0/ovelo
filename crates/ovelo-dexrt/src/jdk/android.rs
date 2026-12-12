@@ -5948,6 +5948,10 @@ pub(crate) fn call(
             "requestDismissKeyguard" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/content/ContentProviderOperation;" {
+        cpo_call(vm, name, args)
+    } else if class == "Landroid/content/ContentProviderOperation$Builder;" {
+        cpob_call(vm, name, args)
     } else if class == "Landroid/content/pm/InstallSourceInfo;" {
         match name {
             // Honest sideload posture: no store installed these packages,
@@ -35281,4 +35285,129 @@ fn download_manager_call(
         _ => return Ok(None),
     }
     .map(Some))
+}
+
+// ContentProviderOperation batch-builder recording keys (5320-5324):
+// uri, op type, encoded value pairs, selection, expected count.
+const CPO_URI: u64 = u32::MAX as u64 - 5320;
+const CPO_TYPE: u64 = u32::MAX as u64 - 5321;
+const CPO_VALUES: u64 = u32::MAX as u64 - 5322;
+const CPO_SEL: u64 = u32::MAX as u64 - 5323;
+const CPO_COUNT: u64 = u32::MAX as u64 - 5324;
+
+fn cpo_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        // Static factories — no receiver slot; args[0] is the target Uri.
+        // The AOSP contract is a pure recording builder: nothing touches a
+        // provider until apply() runs, so the honest implementation is the
+        // recorded bean itself.
+        "newInsert" | "newUpdate" | "newDelete" | "newAssertQuery" => {
+            let ty = match name {
+                "newInsert" => 1,
+                "newUpdate" => 2,
+                "newDelete" => 3,
+                _ => 4,
+            };
+            let bv = host(
+                vm,
+                "Landroid/content/ContentProviderOperation$Builder;",
+                HostState::Empty,
+            );
+            if let V::Ref(b) = bv {
+                pseudo_set(vm, b, CPO_URI, args.first().copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, b, CPO_TYPE, V::I32(ty));
+            }
+            Some(Some(bv))
+        }
+        // Parcel/inspection surface on a built operation: read the recorded
+        // slots back exactly as AOSP's parcel round-trip would expose them.
+        "getUri" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::Ref(0))) };
+            Some(Some(pseudo_get(vm, h, CPO_URI).unwrap_or(V::Ref(0))))
+        }
+        "getType" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::I32(0))) };
+            Some(Some(pseudo_get(vm, h, CPO_TYPE).unwrap_or(V::I32(0))))
+        }
+        "isInsert" | "isUpdate" | "isDelete" | "isAssertQuery" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::I32(0))) };
+            let want = match name {
+                "isInsert" => 1,
+                "isUpdate" => 2,
+                "isDelete" => 3,
+                _ => 4,
+            };
+            let ty = match pseudo_get(vm, h, CPO_TYPE) { Some(V::I32(t)) => t, _ => 0 };
+            Some(Some(V::I32((ty == want) as i32)))
+        }
+        "isYieldAllowed" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::I32(0))) };
+            Some(Some(pseudo_get(vm, h, CPO_COUNT).map(|v| match v { V::I32(x) => V::I32((x < 0) as i32), _ => V::I32(0) }).unwrap_or(V::I32(0))))
+        }
+        "toString" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { 0 };
+            let ty = match pseudo_get(vm, h, CPO_TYPE) { Some(V::I32(t)) => t, _ => 0 };
+            let kind = match ty { 1 => "insert", 2 => "update", 3 => "delete", _ => "assert" };
+            Some(Some(host(vm, "Ljava/lang/String;", HostState::StrBuf(format!("ContentProviderOperation type={kind}")))))
+        }
+        "writeToParcel" | "<init>" => Some(None),
+        _ => None,
+    }
+}
+
+fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(None) };
+    match name {
+        // Fluent value recording: pairs are appended key-then-value into a
+        // string slot using \x01 as the pair separator. AOSP stores them in
+        // a ContentValues; the distinction only matters at apply() time, and
+        // the recording shape (ordered, dup keys overwrite) is preserved by
+        // overwriting same-key pairs.
+        "withValue" | "withValueBackReference" => {
+            let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let val = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_else(|| match args.get(2) { Some(V::I32(x)) => format!("{x}"), Some(V::I64(x)) => format!("{x}"), _ => String::new() });
+            let cur = pseudo_get(vm, h, CPO_VALUES).and_then(|v| sv(vm, v)).unwrap_or_default();
+            let kept: Vec<&str> = cur.split('\x01').collect::<Vec<_>>().chunks(2)
+                .filter(|c| c.first().copied() != Some(key.as_str()))
+                .flat_map(|c| c.iter().copied()).collect();
+            let mut out = kept.join("\x01");
+            if !out.is_empty() { out.push('\x01'); }
+            out.push_str(&key);
+            out.push('\x01');
+            out.push_str(&val);
+            let vs = host(vm, "Ljava/lang/String;", HostState::StrBuf(out));
+            pseudo_set(vm, h, CPO_VALUES, vs);
+            Some(Some(V::Ref(h)))
+        }
+        "withSelection" => {
+            let sel = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let ss = host(vm, "Ljava/lang/String;", HostState::StrBuf(sel));
+            pseudo_set(vm, h, CPO_SEL, ss);
+            Some(Some(V::Ref(h)))
+        }
+        "withValues" | "withSelectionArgs" | "withValueBackReferences" => Some(Some(V::Ref(h))),
+        "withYieldAllowed" => {
+            pseudo_set(vm, h, CPO_COUNT, V::I32(-1));
+            Some(Some(V::Ref(h)))
+        }
+        "withExpectedCount" => {
+            let n = match args.get(1) { Some(V::I32(x)) => *x, _ => 0 };
+            pseudo_set(vm, h, CPO_COUNT, V::I32(n));
+            Some(Some(V::Ref(h)))
+        }
+        "build" => {
+            let ov = host(vm, "Landroid/content/ContentProviderOperation;", HostState::Empty);
+            if let V::Ref(op) = ov {
+                for k in [CPO_URI, CPO_TYPE, CPO_VALUES, CPO_SEL, CPO_COUNT] {
+                    if let Some(v) = pseudo_get(vm, h, k) {
+                        pseudo_set(vm, op, k, v);
+                    }
+                }
+            }
+            Some(Some(ov))
+        }
+        "<init>" => Some(None),
+        _ => None,
+    }
 }
