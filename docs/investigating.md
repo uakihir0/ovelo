@@ -28993,3 +28993,26 @@ cont.5598 — wave353 zero-color triage (2026-12-12):
   upstream already asyncs it — so correct threading IS the only
   needed fix), no app-specific hack is legitimate.
 - Suite green 731+37; everything pushed.
+
+cont.5599 — planisphere live star chart (2026-12-12):
+- Planisphere renders a full computed star chart: real star field, constellation lines+labels, planets (Jupiter/Mars), coordinate grid, and a live header with current UTC time/location/magnitude — custom canvas + computational depth both working.
+- Music (muntashirakon): empty-state degradation honest (bottom nav, no media content).
+- pl.lebihan.network zero-color triage: activity self-finishes after onCreate (radio/telephony feature absent) — needs-feature pattern.
+
+cont.5600 — twistcubee playable entry + 3d drag (2026-12-12):
+- Twist Cubee: tapview PLAY enters the game — scramble logic ran (mixed cube), timer/move counter chrome, Undo/Redo/Scramble/Hint/Solve actions. A swipe drag ROTATED THE CUBE in 3D (orbit gesture pipeline works end-to-end); layer-turn hit depth unverified.
+- Social Deduction: watercolor menu at near-perfect fidelity incl. correct disabled primary-button state; New game tap unfired (compose clickable, lane).
+
+cont.5601 — jabralibre honest degradation (2026-12-12):
+- JabraLibre: headset-companion main screen renders (ANC mode cards, battery gauge placeholders correctly empty without a device, RECONNECT) — honest no-device state.
+
+cont.5602 — canidrive setup completes; coordinate methodology fixed (2026-12-12):
+- CanIDrive: tapping the setup check FAB at correct logical coords transitions to the main Drive Status screen — setup-completion workflow validated.
+- Methodology correction: input-script logical coords are constant across runs; only the capture-pixel ratio varies. Prior coordinate misses were conversion errors, not input blockage — past 'input depth' attributions from coordinate taps should be re-verified.
+
+cont.5603 — wave354 tail (2026-12-12):
+- muzei miyazaki: minimal wallpaper-source settings UI, mostly empty (artwork plugin).
+- memory game: menu card tap at corrected logical coords still unfired — genuine input blockage (custom/compose class), not conversion error.
+
+cont.5604 — searchview input blockage confirmed non-conversion (2026-12-12):
+- Poet Assistant: tapping the magnifier at corrected logical coords + typing still never focuses the SearchView, while plain EditText apps (transit, weatherusa) accept input fine — SearchView expansion/focus semantics is a distinct blockage class, candidate for widget-level (possibly non-lane) investigation.
