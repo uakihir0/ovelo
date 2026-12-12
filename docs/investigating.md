@@ -28794,3 +28794,9 @@ cont.5584 — endoscope thirtyinch deep-dive: getGenericInterfaces FIXED + proxy
 - FIXED (non-lane, tests 731 pass): getGenericInterfaces read only the host hardcoded table — dex classes scanned as interface-less. Extracted shared interface_descs_of helper (dex class_def interfaces_off walk) used by both getInterfaces and getGenericInterfaces. Broad reflection impact (Retrofit/Guice-style generic interface scans).
 - endoscope crash isolated precisely via dxdis + GETCLASSDBG/ISASSIGN/IFACEDBG traces: thirtyinch's wrap() scans `view.getClass()` interfaces for one extending TiView. Scanning the RAW activity SUCCEEDS (traces confirm correct getInterfaces + isAssignableFrom). The crash scan input is `CallOnMainThreadInvocationHandler` — the chaining passes an object our runtime types incorrectly. ROOT CAUSE HYPOTHESIS: real-java proxy.getClass() is a synthetic class whose getInterfaces() returns the PROXIED interface set; ours types proxies as the first interface, so chained scans diverge (discovery over the interface itself returns TiView instead of the specific view interface, degrading subsequent wraps). Full proxy-class identity semantics = deep runtime work, documented for the reflection lane.
 - SECONDARY BUG spotted: getSuperclass returns Object for interfaces (should be null) — minor, noted.
+
+cont.5585 — wave350 heavyweights: AntennaPod/Aegis (2026-12-12):
+- AntennaPod MAIN SCREEN + bottom-nav navigation validated: correct empty state, tapview Subscriptions navigates (title change, filter empty-state, FAB, nav selection). Zero uncaught. Major real-world app interactive.
+- Aegis onboarding high fidelity (logo/import/pager dots). Zero uncaught.
+- wave349 final: 24/24, 1 <100c (clock31 benign widget-only), 4 ≥1000c. wave350: zero <100c, 5 ≥1000c.
+- getSuperclass interface-null fix committed (734 tests pass); endoscope unchanged (proxy-typing composition is the remaining blocker, lane-documented).

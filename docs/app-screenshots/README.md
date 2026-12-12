@@ -971,3 +971,6 @@ bisected instead of rediscovered.
 | `org.billthefarmer.buses` | 2026-12-12 | `5b821822b` | dense 2460 colors (assets/org.billthefarmer.buses-wave349-5b821822b.png) |
 | `org.herrlado.ask.languagepack.slovak` | 2026-12-12 | `5b821822b` | dense 1343 colors (assets/org.herrlado.ask.languagepack.slovak-wave349-5b821822b.png) |
 | `biz.binarysolutions.vatcalculator` | 2026-12-12 | `5b821822b` | dense 1024 colors (assets/biz.binarysolutions.vatcalculator-wave349-5b821822b.png) |
+| `de.moooon.acrylicons` | 2026-12-12 | `95313c4c8` | dense 19148 colors (assets/de.moooon.acrylicons-wave350-95313c4c8.png) |
+| `net.stargw.fok` | 2026-12-12 | `95313c4c8` | dense 2010 colors (assets/net.stargw.fok-wave350-95313c4c8.png) |
+| `com.beemdevelopment.aegis` | 2026-12-12 | `95313c4c8` | dense 1534 colors (assets/com.beemdevelopment.aegis-wave350-95313c4c8.png) |
