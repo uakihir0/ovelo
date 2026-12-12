@@ -916,3 +916,6 @@ bisected instead of rediscovered.
 | `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-12 | `51c4f26ac` | dense 1816 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave332-51c4f26ac.png) |
 | `ch.cryptobit.letterbox` | 2026-12-12 | `51c4f26ac` | dense 1570 colors (assets/ch.cryptobit.letterbox-wave332-51c4f26ac.png) |
 | `com.bobek.compass` | 2026-12-12 | `51c4f26ac` | dense 710 colors (assets/com.bobek.compass-wave332-51c4f26ac.png) |
+| `com.smorgasbork.hotdeath` | 2026-12-12 | `cf568d4e3` | dense 1974 colors (assets/com.smorgasbork.hotdeath-wave333-cf568d4e3.png) |
+| `de.varengold.activeTAN` | 2026-12-12 | `cf568d4e3` | dense 1379 colors (assets/de.varengold.activeTAN-wave333-cf568d4e3.png) |
+| `io.github.codeg0blin.videowallpaper` | 2026-12-12 | `cf568d4e3` | dense 1038 colors (assets/io.github.codeg0blin.videowallpaper-wave333-cf568d4e3.png) |
