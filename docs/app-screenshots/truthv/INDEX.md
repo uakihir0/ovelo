@@ -361,3 +361,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.fossify.gallery wave364: diff=0.436 ref_cov=0.722 cap_cov=0.484
 - com.anysoftkeyboard.theme.classic_pc wave366: diff=0.442 ref_cov=0.583 cap_cov=0.607
 - de.schliweb.sambalite wave366: diff=0.692 ref_cov=0.126 cap_cov=0.444
+- com.kingalexgilbert.kingpost wave367: diff=0.294 ref_cov=0.455 cap_cov=0.247
+- eu.siacs.conversations wave367: diff=0.574 ref_cov=0.232 cap_cov=0.547

@@ -1028,3 +1028,6 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.theme.classic_pc` | 2026-12-12 | `baa88de7a` | dense 2720 colors (assets/com.anysoftkeyboard.theme.classic_pc-wave366-baa88de7a.png) |
 | `dev.develsinthedetails.eatpoopyoucat` | 2026-12-12 | `baa88de7a` | dense 1305 colors (assets/dev.develsinthedetails.eatpoopyoucat-wave366-baa88de7a.png) |
 | `de.schliweb.sambalite` | 2026-12-12 | `baa88de7a` | dense 1177 colors (assets/de.schliweb.sambalite-wave366-baa88de7a.png) |
+| `com.github.niccokunzmann.hanumanchalisa` | 2026-12-12 | `9efe6eb84` | dense 179063 colors (assets/com.github.niccokunzmann.hanumanchalisa-wave367-9efe6eb84.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-12 | `9efe6eb84` | dense 5083 colors (assets/com.kingalexgilbert.kingpost-wave367-9efe6eb84.png) |
+| `eu.siacs.conversations` | 2026-12-12 | `9efe6eb84` | dense 1894 colors (assets/eu.siacs.conversations-wave367-9efe6eb84.png) |

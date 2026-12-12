@@ -30496,3 +30496,8 @@ cont.5753 — tally expenses honest negative (2026-12-12): pixel-clean compose o
 
 cont.5754 — OpenSyncedLists dual-dialog dismissal chain validated (2026-12-12): tapview CLOSE dismissed What's-New changelog → rating prompt appeared → tapview NOT NOW dismissed it → main screen (empty list + cyan FAB) reached. Two chained embedded-dialog dismissals. Honest caveat: coordinate tap on the cyan FAB did not open list creation — FAB hit depth unconfirmed. Screenshot docs/app-screenshots/eu.schmidt.systems.opensyncedlists-dual-dialog-dismiss-main-62d645d23.png.
 - hugassist: beautiful welcome card renders but compose-tapview None — compose input still blocked there.
+
+cont.5755 — wave367 batch 2 (2026-12-12):
+- conversations (major XMPP client): onboarding renders (vector logo w/ shadow, correct copy) and tapview "I ALREADY HAVE AN ACCOUNT" navigates to login form (XMPP address/password fields, CANCEL/CONNECT). Navigation chain validated. Honest caveat: measure collapse (oversized logo, overlapping password label).
+- randomix: gorgeous purple-teal gradient + vector logo onboarding at high fidelity; swipe did not advance pager — visual-only.
+- fossify calc pixcmp 33.1/27.3% — unchanged post-rebuild, no regression.
