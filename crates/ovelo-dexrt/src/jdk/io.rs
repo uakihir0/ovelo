@@ -8088,10 +8088,36 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 if flags & 8 != 0 {
                     chars.push('m'); // MULTILINE
                 }
+                if flags & 1 != 0 {
+                    chars.push('d'); // UNIX_LINES
+                }
                 if !chars.is_empty() {
                     prefix = format!("(?{chars})");
                 }
             }
+            // LITERAL: the pattern is plain text — quote it away. An
+            // embedded `\E` would close the quote early, so each piece
+            // gets its own `\Q…\E` with the `\E` itself escaped.
+            let pat = if flags & 16 != 0 && pat.contains("\\E") {
+                // java Pattern.quote exactly: an embedded `\E` becomes
+                // close-quote + escaped-backslash + literal E + reopen.
+                let mut q = String::with_capacity(pat.len() * 2);
+                q.push_str("\\Q");
+                let mut cur = 0;
+                while let Some(off) = pat[cur..].find("\\E") {
+                    let idx = cur + off;
+                    q.push_str(&pat[cur..idx]);
+                    cur = idx + 2;
+                    q.push_str("\\E\\\\E\\Q");
+                }
+                q.push_str(&pat[cur..]);
+                q.push_str("\\E");
+                q
+            } else if flags & 16 != 0 {
+                format!("\\Q{pat}\\E")
+            } else {
+                pat
+            };
             Some(Some(host(
                 vm,
                 "Ljava/util/regex/Pattern;",
