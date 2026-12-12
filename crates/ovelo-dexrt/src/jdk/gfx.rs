@@ -5340,6 +5340,13 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 pseudo_set(vm, rh, PK_RN_LEFT, V::I32(i32v(l)));
                 pseudo_set(vm, rh, PK_RN_TOP, V::I32(i32v(t)));
                 vm.display_list_gen += 1;
+                if crate::dbg_flag("OVELO_RNPOSDBG") {
+                    static NNZ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let n = NNZ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n < 40 || n.is_multiple_of(500) {
+                        eprintln!("[rnposdbg] setPosition h{rh} l={} t={} nargs={}", i32v(l), i32v(t), args.len());
+                    }
+                }
             }
             Some(Some(V::I32(1)))
         }

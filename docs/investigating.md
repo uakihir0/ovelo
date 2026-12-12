@@ -25708,3 +25708,31 @@ steady-state cost, benefits all apps); (c) GC tuning (data banked:
 10k-allocs-per-collection, 70% boot garbage — headroom multiplier
 experiment never run). Until one of those is scoped, correctness
 lanes have better expected value per unit effort.
+
+
+## cont.1710 — Compose census: setPosition NEVER called — placement pass does not run at all
+
+- RNPOSDBG census on flashlight (all invocations printed, not just nonzero):
+  ZERO setPosition/setLeftTopRightBottom calls across a full boot. The collapse
+  is not wrong coordinates — the placement lane is never exercised at all.
+- Visible state: flashlight renders as a light background with "SOS" + icon
+  fragments piled at the origin (evidence
+  docs/evidence/flashlight-compose-origin-collapse-cont1710.png). Text DOES
+  rasterize — recording/playback of ops works — but every element sits at
+  (0,0).
+- REINTERPRETATION of the mechanism: in real Compose, most in-layout
+  positioning is baked into display-list recording as canvas translates at
+  record time (child offsets applied when the parent records its children),
+  with setPosition reserved for layers. If placement never runs, children
+  record at their default (0,0) offsets — exactly the observed pileup.
+- NEXT PROBE: does the measureAndLayout pass COMPLETE? Suspects: (a) the
+  reentrancy-guard lane (compose_measure_active) permanently true/false,
+  starving real layout; (b) layout never scheduled because the frame clock /
+  vsync-driven dispatch chain stalls; (c) placement runs but reads zero-sized
+  constraints — measure incomplete. Instrument: print measureAndLayout entry/
+  exit + relayout counts on the AndroidComposeView. NOTE obfuscation: in
+  flashlight dex the compose classes may be unobfuscated (simplemobiletools
+  publishes source — check whether R8 renamed androidx.compose internals).
+- The NODEDUMP lane needs obfuscation-resilient owner resolution (it reads the
+  "root" field by unobfuscated owner name) — same pattern class as the
+  fragment fixes: resolve by structure, not name.
