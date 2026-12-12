@@ -2414,36 +2414,77 @@ fn parse_path(d: &str) -> Vec<Sub> {
         }
         end
     }
+    fn uniform_arc_sequence(
+        b: &[u8],
+        start: usize,
+        end: usize,
+        compact: bool,
+    ) -> Option<Vec<ArcArgs>> {
+        let mut pos = start;
+        let mut out = Vec::new();
+        loop {
+            let mut next = pos;
+            skip(b, &mut next);
+            if next >= end {
+                pos = next;
+                break;
+            }
+            let a = arc_args(b, next, compact)?;
+            pos = a.end;
+            out.push(a);
+        }
+        let mut tail = pos;
+        skip(b, &mut tail);
+        (!out.is_empty() && tail == end).then_some(out)
+    }
     fn arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
-        // Flag styles are ambiguous locally and need not be uniform
-        // across implicit repetitions, so classify each group with the
+        // Uniform readings win over mixed ones: when the whole segment
+        // parses with one flag style, that style is what the author
+        // wrote — treating the flags as mixed restyles coordinates the
+        // numeric reading already nailed down.
+        if let Some(groups) = uniform_arc_sequence(b, start, end, true) {
+            return Some(groups);
+        }
+        if let Some(groups) = uniform_arc_sequence(b, start, end, false) {
+            return Some(groups);
+        }
+        // Neither uniform style parses, so the segment genuinely mixes
+        // compact and numeric flag groups. Classify each group with the
         // whole remainder in mind: compact fixed-width flags win when
         // the rest of the segment still parses, numeric float flags are
-        // the fallback. Memoized by position so adversarial digit runs
-        // stay linear in the segment length.
-        fn parseable(b: &[u8], pos: usize, end: usize, memo: &mut [u8]) -> bool {
-            let mut p = pos;
-            skip(b, &mut p);
-            if p >= end {
-                return true;
+        // the fallback. The parseability scan is an explicit backward
+        // pass — group count is attacker-controlled, so recursion here
+        // would hand deep paths a stack overflow.
+        // memo[p]: 0 unknown, 1 parseable, 2 unparseable — positions
+        // strictly increase within a group, so backward order satisfies
+        // every dependency without recursion.
+        let mut memo = vec![0u8; end + 1];
+        memo[end] = 1;
+        for p in (start..end).rev() {
+            let mut q = p;
+            skip(b, &mut q);
+            if q >= end {
+                memo[p] = 1;
+                continue;
             }
-            if memo[p] != 0 {
-                return memo[p] == 1;
+            if q != p {
+                memo[p] = memo[q];
+                continue;
             }
             let mut ok = false;
             for compact in [true, false] {
                 if let Some(a) = arc_args(b, p, compact) {
-                    if parseable(b, a.end, end, memo) {
+                    if a.end <= end && memo[a.end] == 1 {
                         ok = true;
                         break;
                     }
                 }
             }
             memo[p] = if ok { 1 } else { 2 };
-            ok
         }
-        let mut memo = vec![0u8; end + 1];
-        if !parseable(b, start, end, &mut memo) {
+        let mut first = start;
+        skip(b, &mut first);
+        if memo[first] != 1 {
             return None;
         }
         let mut out = Vec::new();
@@ -2457,7 +2498,7 @@ fn parse_path(d: &str) -> Vec<Sub> {
             let mut chosen = None;
             for compact in [true, false] {
                 if let Some(a) = arc_args(b, p, compact) {
-                    if parseable(b, a.end, end, &mut memo) {
+                    if a.end <= end && memo[a.end] == 1 {
                         chosen = Some(a);
                         break;
                     }
@@ -2918,6 +2959,43 @@ mod intrinsic_tests {
             "decimal-flag arc must reach endpoint (18,2): {:?}",
             subs[0].pts
         );
+    }
+
+    #[test]
+    fn uniform_numeric_arcs_win_over_mixed_readings() {
+        // 49 numeric tokens = seven uniform float-flag groups advancing
+        // (1,1) each. A compact-first misclassification instead reads
+        // sweep flag `1` + x `.0` per group and drifts to (1,8).
+        let mut d = String::from("M0,0 a");
+        for _ in 0..7 {
+            d.push_str("1 1 1 1 1.0 1 ");
+        }
+        d.push_str("1 1 1 0.0 1.0 1 1 z");
+        let subs = super::parse_path(&d);
+        assert_eq!(subs.len(), 1);
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 7.0).abs() < 0.01 && (*y - 7.0).abs() < 0.01
+        });
+        assert!(hit, "uniform numeric arcs must reach (7,7): {:?}", subs[0].pts);
+    }
+
+    #[test]
+    fn deeply_repeated_arcs_do_not_overflow_the_stack() {
+        // Repetition count is attacker-controlled input: the operand
+        // scan must be iterative end-to-end. Alternating compact-only
+        // and numeric-only groups defeats both uniform readings, so the
+        // mixed backtracking scan is what must stay stack-safe here.
+        let mut d = String::from("M0,0 a");
+        for _ in 0..2000 {
+            d.push_str("1,1 0 111,1 1,1 0 0.0 1.0 1,1 ");
+        }
+        d.push('z');
+        let subs = super::parse_path(&d);
+        assert_eq!(subs.len(), 1, "deep mixed repetition must still parse");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 4000.0).abs() < 0.5 && (*y - 4000.0).abs() < 0.5
+        });
+        assert!(hit, "4000 mixed groups must advance to (4000,4000)");
     }
 
     #[test]
