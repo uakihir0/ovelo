@@ -13820,6 +13820,80 @@ fn b64_decode(s: &str) -> Vec<u8> {
     out
 }
 
+/// Oracle-verified Base64 decode semantics per flavor:
+/// - basic/url reject any alien character (whitespace, wrong alphabet
+///   pair, stray bytes) and structurally bad padding; unpadded input
+///   is fine, a 1-char tail is not, padding must terminate the input.
+/// - mime skips every non-alphabet byte outright (space/tab/CR/LF/@).
+fn b64_decode_java(s: &str, flavor: &str) -> Result<Vec<u8>, String> {
+    let alphabet_val = |c: u8| -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some((c - b'A') as u32),
+            b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+            b'+' if flavor != "url" => Some(62),
+            b'/' if flavor != "url" => Some(63),
+            b'-' if flavor == "url" => Some(62),
+            b'_' if flavor == "url" => Some(63),
+            _ => None,
+        }
+    };
+    let mut chars: Vec<u8> = Vec::new();
+    for c in s.bytes() {
+        if alphabet_val(c).is_some() || c == b'=' {
+            chars.push(c);
+        } else if flavor == "mime" {
+            continue; // mime skips every alien byte
+        } else {
+            return Err(format!("Illegal base64 character {:x}", c));
+        }
+    }
+    // structural validation — oracle: mid-input padding throws,
+    // triple padding throws, a lone trailing char throws.
+    let mut end = chars.len();
+    let mut pads = 0;
+    while end > 0 && chars[end - 1] == b'=' {
+        end -= 1;
+        pads += 1;
+    }
+    if pads > 2 {
+        return Err("Illegal base64 ending".into());
+    }
+    if chars[..end].contains(&b'=') {
+        return Err("Illegal base64 character 3d".into());
+    }
+    let sig = &chars[..end];
+    if sig.len() % 4 == 1 {
+        return Err("Illegal base64 tail length".into());
+    }
+    // oracle: padding, when present, must be canonical — sig%4==2
+    // takes exactly `==`, sig%4==3 takes exactly `=`; `Zg=` throws.
+    if pads > 0 && sig.len() % 4 != (4 - pads) % 4 {
+        return Err("non-canonical padding".into());
+    }
+    // an all-padding input has no content at all
+    if sig.is_empty() && pads > 0 {
+        return Err("padding without content".into());
+    }
+    // decode the significant chars
+    let mut out = Vec::new();
+    let mut buf = 0u32;
+    let mut nbits = 0;
+    for &c in sig {
+        let v = alphabet_val(c).unwrap_or(64);
+        if v == 64 {
+            continue;
+        }
+        buf = (buf << 6) | v;
+        nbits += 6;
+        if nbits >= 8 {
+            nbits -= 8;
+            out.push((buf >> nbits) as u8);
+        }
+    }
+    Ok(out)
+}
+
 fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getEncoder" | "getUrlEncoder" | "getMimeEncoder" | "getDecoder" | "getUrlDecoder"
@@ -13829,7 +13903,18 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             } else {
                 "Ljava/util/Base64$Encoder;"
             };
-            Some(Some(host(vm, d, HostState::Empty)))
+            // flavor in state — strictness and wrapping discriminate:
+            // mime wraps at 76 + CRLF and skips whitespace on decode,
+            // url swaps the alphabet pair, both strict variants reject
+            // alien input where mime is lenient.
+            let flavor = if name.contains("Mime") {
+                "mime"
+            } else if name.contains("Url") {
+                "url"
+            } else {
+                "basic"
+            };
+            Some(Some(host(vm, d, HostState::StrBuf(flavor.into()))))
         }
         "encode" | "encodeToString" | "encodeToByteArray" => {
             // Instance-method receivers (java.util.Base64.Encoder) sit
@@ -13869,7 +13954,38 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 })
                 .next_back()
                 .unwrap_or(0);
-            let enc = b64_encode_flags(&data, flags & 8 != 0, flags & 1 == 0);
+            // java.util instance encoders carry their flavor — url
+            // swaps the alphabet pair, mime wraps at 76 with CRLF.
+            let flavor = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { desc, state: HostState::StrBuf(f), .. })
+                        if desc.starts_with("Ljava/util/Base64$") => f.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            let (url_safe, padding) = if flavor.is_empty() {
+                (flags & 8 != 0, flags & 1 == 0)
+            } else {
+                (flavor == "url", true)
+            };
+            let mut enc = b64_encode_flags(&data, url_safe, padding);
+            if flavor == "mime" {
+                // oracle: 76-char lines separated by CRLF, no trailing
+                // CRLF even when the output ends exactly at 76.
+                let mut wrapped = String::new();
+                let mut col = 0;
+                for c in enc.chars() {
+                    if col == 76 {
+                        wrapped.push_str("
+");
+                        col = 0;
+                    }
+                    wrapped.push(c);
+                    col += 1;
+                }
+                enc = wrapped;
+            }
             if name == "encodeToByteArray" || name == "encode" {
                 let vs: Vec<V> = enc.bytes().map(|b| V::I32(b as i32)).collect();
                 Some(Some(arr(vm, "B", vs)))
@@ -13903,7 +14019,32 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 },
                 _ => String::new(),
             };
-            let dec = b64_decode(&t);
+            // flavor discrimination — instance-method decoders carry
+            // their strictness class; the static android variant is
+            // lenient like mime by contract.
+            // flavor discrimination — java.util instance decoders are
+            // strict per flavor; the static android.util.Base64 path
+            // keeps its historical dual-alphabet leniency (android's
+            // own decoder accepts both alphabets under every flag set).
+            let flavor = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { desc, state: HostState::StrBuf(f), .. })
+                        if desc.starts_with("Ljava/util/Base64$") => Some(f.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let dec = match flavor.as_deref() {
+                Some(f) => match b64_decode_java(&t, f) {
+                    Ok(d) => d,
+                    Err(msg) => {
+                        // oracle: strict decoders throw IllegalArgumentException
+                        vm.host_throw_builtin("Ljava/lang/IllegalArgumentException;", &msg);
+                        return Some(Some(V::Ref(0)));
+                    }
+                },
+                None => b64_decode(&t),
+            };
             let vs: Vec<V> = dec.iter().map(|b| V::I32(*b as i8 as i32)).collect();
             Some(Some(arr(vm, "B", vs)))
         }
@@ -21943,6 +22084,61 @@ mod regex_matcher_tests {
             let r = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
             assert!(r.is_err(), "pattern [{bad}] must throw");
         }
+    }
+
+    // Base64 strictness — oracle matrix from the host JDK.
+    #[test]
+    fn base64_flavor_strictness_oracle() {
+        // basic rejects whitespace, wrong pair, mid-padding, triple-padding
+        assert!(b64_decode_java("aGVsbG8=", "basic").is_ok());
+        assert!(b64_decode_java("aGVsbG8", "basic").is_ok(), "unpadded ok");
+        assert!(b64_decode_java("aGVsbG8=\n", "basic").is_err(), "newline throws");
+        assert!(b64_decode_java("aGV sbG8=", "basic").is_err(), "space throws");
+        assert!(b64_decode_java("-__-", "basic").is_err(), "url pair alien to basic");
+        assert!(b64_decode_java("aG=VsbG8=", "basic").is_err(), "mid-padding throws");
+        assert!(b64_decode_java("aGVsbG8===", "basic").is_err(), "triple padding throws");
+        assert!(b64_decode_java("a", "basic").is_err(), "lone tail char throws");
+        assert!(b64_decode_java("aGV", "basic").map(|v| v.len()) == Ok(2), "3 chars decode 2 bytes");
+        // url flavor — inverse alphabet discrimination
+        assert!(b64_decode_java("-__-", "url").is_ok());
+        assert!(b64_decode_java("+//+", "url").is_err(), "std pair alien to url");
+        // mime leniency — skips everything alien
+        for alien in ["aGV sbG8=", "aGV\tsbG8=", "aGV\rsbG8=", "aGV\nsbG8=", "aGV@sbG8="] {
+            assert!(b64_decode_java(alien, "mime").is_ok(), "mime skips {alien:?}");
+        }
+        // padding-correlation matrix — oracle verbatim
+        assert!(b64_decode_java("Zg==", "basic").is_ok(), "canonical double pad");
+        assert!(b64_decode_java("Zg=", "basic").is_err(), "single pad with 2-sig throws");
+        assert!(b64_decode_java("Zg", "basic").is_ok(), "unpadded fine");
+        assert!(b64_decode_java("Zm8=", "basic").is_ok(), "canonical single pad");
+        assert!(b64_decode_java("====", "basic").is_err(), "all padding throws");
+        assert!(b64_decode_java("Zg==Zg==", "basic").is_err(), "concatenated segments throw");
+        // android dual-alphabet leniency — review regression: the
+        // static path must accept url-safe output
+        assert_eq!(b64_decode("-w=="), vec![0xfb], "android lenient decodes url chars");
+    }
+
+    // mime encode wrapping — oracle: 76-char lines CRLF-separated,
+    // no trailing CRLF even at exact width.
+    #[test]
+    fn base64_mime_wrapping_oracle() {
+        let wrap = |n: usize| {
+            let enc = b64_encode_flags(&vec![0u8; n], false, true);
+            let mut wrapped = String::new();
+            let mut col = 0;
+            for c in enc.chars() {
+                if col == 76 { wrapped.push_str("\r\n"); col = 0; }
+                wrapped.push(c);
+                col += 1;
+            }
+            wrapped
+        };
+        // 57 bytes -> exactly 76 chars, single line, no CRLF
+        let w57 = wrap(57);
+        assert_eq!(w57.len(), 76, "exact-width line unwrapped");
+        assert!(!w57.ends_with("\r\n"), "no trailing crlf");
+        // 58 bytes -> 76 + CRLF + 4 = 82
+        assert_eq!(wrap(58).len(), 82, "second line starts after crlf");
     }
 
     #[test]
