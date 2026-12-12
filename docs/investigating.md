@@ -26588,3 +26588,12 @@ state is genuine (no decks imported), not a rendering defect.
 Contradiction-scan sweep (multi-file constant-return arms) produced
 only receiver-class-dependent noise — no isHardwareAccelerated-class
 contradictions remain among constant arms.
+
+cont.1735 — open follow-up closed: RenderNode.setPosition is a red
+herring in the hwaccel path. Post-fix flashlight probe: 13 setPosition
+calls, ALL l=0 t=0 — yet rendering is correctly positioned. Conclusion:
+compose positions content by baking translates into the parent display
+list at record time; setPosition carries nothing in this lane and the
+capture-expansion compositor correctly relies on the baked offsets.
+No fix needed — the lane is correct as implemented. This removes the
+last open question from the hwaccel landing.
