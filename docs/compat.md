@@ -178,7 +178,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial fullscreen instructions render. |
 | Libra | `de.markusfisch.android.libra` | 🟡 | First-run empty state and preferences action render; the FAB circle now paints correctly (cont.1567: extraction-flapping fix — a failed background re-extraction no longer overwrites the established fill on alternate frames). |
 | Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens cleanly, but the app depends on SAF folder picking for content and remains blank. |
-| ShaderEditor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders, but the GLSurfaceView shader preview stays black. |
+| Shader Editor | `de.markusfisch.android.shadereditor` | 🟢 | Compose chrome renders correctly positioned (toolbar, 1/32 counter, action icons, bottom bracket keys) after the isHardwareAccelerated lane fix; shader text/GL surface depth unverified. |
 | WaveLines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas and FAB render; audio-reactive content cannot be verified. |
 | Solver | `org.billthefarmer.solver` | 🟢 | Word-solver grid, input, and action bar render. |
 | Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Empty alarm list, title bar, overflow, and add button render. |

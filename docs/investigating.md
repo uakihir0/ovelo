@@ -26288,3 +26288,12 @@ previously bypassed entirely).
   render-node lane as designed — re-probe RNPOSDBG), ShaderEditor compose
   verification with the same fix, whether any legacy app depended on the
   false answer (watch the sweep).
+
+
+## cont.1726 — ShaderEditor verifies the fix generalizes: correct positioning across compose apps
+
+- ShaderEditor with the same binary: toolbar title/counter/action icons
+  correctly placed top-right, bottom bracket keys spread correctly —
+  cross-app confirmation for R8-obfuscated compose (evidence:
+  docs/evidence/shadereditor-compose-hwaccel-fixed-cont1725.png).
+  compat.md rows updated: both flashlight and shadereditor 🟢.
