@@ -29788,3 +29788,7 @@ cont.5656 — wave362 batch 3 (2026-12-12):
 - periodical: calendar math correct (Dec 2026 current month, proper day grid) but layout clips right columns (measure lane).
 - bote: FAB coordinate-tap missed (coordinate lottery, no text label for tapview) — unverified.
 - KanaQuiz regression check passed — quiz rendering intact across all merges.
+
+cont.5657 — wave362 batch 4 + vat inconclusive (2026-12-12):
+- VAT calculator input re-test INCONCLUSIVE: coordinate tap can't reliably target the label-less EditText (coordinate lottery) and tapview has no text to match — the earlier "input unreached" attribution can neither be confirmed nor refuted by this harness; noted as methodology-bound.
+- kifossk: activity self-destroys before window opens (launcher-shortcut or early-finish pattern), capture impossible.
