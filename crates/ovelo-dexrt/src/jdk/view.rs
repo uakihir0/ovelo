@@ -21592,6 +21592,16 @@ fn dispatch_touch_inner(
         }
     }
     fn interactive_view(vm: &Vm, h: u32) -> bool {
+        // Compose's AndroidViewsHandler spans the whole composition to host
+        // embedded classic views, and its dex dispatchTouchEvent override
+        // would otherwise mark it interactive — making it the classic hit
+        // target at every point over pure Compose content and swallowing
+        // touches that Compose's own pointer input should resolve. The
+        // handler never consumes touches for itself in AOSP; only its
+        // interop children do, and those are hit directly.
+        if class_of(vm, V::Ref(h)) == "Landroidx/compose/ui/platform/AndroidViewsHandler;" {
+            return false;
+        }
         matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
             || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
             // Layout XML android:onClick creates a DeclaredOnClickListener
