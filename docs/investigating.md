@@ -27117,6 +27117,24 @@ WebView.getWebViewClassLoader (lane) itself.
   extraction is strictly additive and the lane inconsistency was real.
 - Suite 695+37 green; all pushed through cont.1747.
 
+## cont.1749 — post-fix runtime evidence: heights nonzero but verification blocked on database content (2026-12-12)
+
+- TEXTMEAS probe post-cs_arg-fix: Layout.getHeight returns lines=1 x pitch
+  (nonzero heights) for all 30 sampled layouts on the keepass file browser —
+  the zero-line collapse mechanism is not firing in the sampled lanes. w=0
+  degenerate widths read unbounded per the cont.1161 rule.
+- UNLOCK CHAIN: tap at 200,255 DID open a file and the unlock MaterialButton
+  fired hit=true — but the flow fell back to the file browser (the tapped
+  file in /document/pri... is not the real test database; password screen
+  either rejected or the open failed). Exact blocker for visual row-height
+  verification: the test database must be re-created through the CREATE flow
+  (or the vault re-registered) — files exist in shared storage
+  (.ovelo-picked/nested1.kdbx etc.) but no vault entry points at them after
+  the store reset. NEXT EXACT STEP: script the CREATE NEW flow (evidence
+  baseline shows the button) with password test1234, then re-run the
+  unlock probe measuring entry row heights.
+- Suite 695+37 green; all pushed through cont.1748.
+
 ## cont.1515 — ConnectivityManager.from: the reflection-routed static
 
 captiveportallogin onCreate death: the app resolves
