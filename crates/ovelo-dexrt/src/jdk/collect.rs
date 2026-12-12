@@ -6711,31 +6711,16 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
 
     match name {
         "set" | "clear" | "flip" => {
-            let p1 = p.get(1).copied();
-            let (lo, hi, on) = if p1 == Some("I") && p.len() >= 3 && p.get(2) == Some(&"I") {
-                (
-                    i32v(args[1]),
-                    i32v(args[2]),
-                    if p.len() == 3 + 1 || (p.len() > 2 && p.get(2) == Some(&"Z")) {
-                        args.get(3).map(|v| i32v(*v) != 0).unwrap_or(true)
-                    } else if p.len() > 2 && p.last() == Some(&"Z") {
-                        args.last().map(|v| i32v(*v) != 0).unwrap_or(true)
-                    } else {
-                        true
-                    },
-                )
-            } else if p1 == Some("I") && p.len() == 2 {
-                (i32v(args[1]), i32v(args[1]) + 1, true)
-            } else if p.len() >= 2 && p.last() == Some(&"Z") && p.len() == 3 {
-                // (I,Z) single-bit-with-value or (I,I,Z) range — pick by
-                // middle param type
-                if p.get(1) == Some(&"I") && p.get(2) == Some(&"Z") {
-                    (i32v(args[1]), i32v(args[1]) + 1, i32v(args[2]) != 0)
-                } else {
-                    (i32v(args[1]), i32v(args[2]), args.get(3).map(|v| i32v(*v) != 0).unwrap_or(true))
-                }
-            } else {
-                (i32v(args[1]), i32v(args[1]) + 1, true)
+            // Discriminate forms by param count/types: (I) single,
+            // (I,Z) single-with-value, (I,I) range, (I,I,Z)
+            // range-with-value. Index order in args: receiver first.
+            let iparams: Vec<&str> = p.iter().copied().filter(|x| *x == "I" || *x == "Z").collect();
+            let (lo, hi, on) = match iparams.as_slice() {
+                ["I"] => (i32v(args[1]), i32v(args[1]) + 1, true),
+                ["I", "Z"] => (i32v(args[1]), i32v(args[1]) + 1, i32v(args[2]) != 0),
+                ["I", "I"] => (i32v(args[1]), i32v(args[2]), true),
+                ["I", "I", "Z"] => (i32v(args[1]), i32v(args[2]), i32v(args[3]) != 0),
+                _ => (i32v(args[1]), i32v(args[1]) + 1, true),
             };
             let mut words = bs_words(vm, h);
             let lo = lo.max(0);
@@ -10626,6 +10611,24 @@ mod tests {
             assert_eq!(sv(&mut vm, v).unwrap_or_default(), "{3, 65}", "oracle: toString");
         } else {
             panic!("toString unresolved");
+        }
+        // oracle: range set(1,5) — cardinality 4, get(1) true, get(5) false
+        let g = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[g]);
+        let _ = crate::jdk::call(&mut vm, bc, "set", "(II)V", &[g, V::I32(1), V::I32(5)]);
+        let card = crate::jdk::call(&mut vm, bc, "cardinality", "", &[g]);
+        assert!(matches!(card, Ok(Some(Some(V::I32(4))))), "oracle: range cardinality 4");
+        let g1 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[g, V::I32(1)]);
+        let g5 = crate::jdk::call(&mut vm, bc, "get", "(I)Z", &[g, V::I32(5)]);
+        assert!(matches!(g1, Ok(Some(Some(V::I32(1))))) && matches!(g5, Ok(Some(Some(V::I32(0))))), "range boundaries");
+        // flip range: flip(2,6) on empty -> {2,3,4,5}
+        let hf = crate::jdk::host(&mut vm, bc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, bc, "<init>", "()V", &[hf]);
+        let _ = crate::jdk::call(&mut vm, bc, "flip", "(I)V", &[hf, V::I32(2)]);
+        let _ = crate::jdk::call(&mut vm, bc, "flip", "(II)V", &[hf, V::I32(2), V::I32(6)]);
+        let ts = crate::jdk::call(&mut vm, bc, "toString", "", &[hf]);
+        if let Ok(Some(Some(v))) = ts {
+            assert_eq!(sv(&mut vm, v).unwrap_or_default(), "{3, 4, 5}", "oracle: flip combination");
         }
         // byte array roundtrip
         let tba = crate::jdk::call(&mut vm, bc, "toByteArray", "", &[b]);
