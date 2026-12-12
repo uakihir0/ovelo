@@ -23635,3 +23635,25 @@ evidence from the same probe logs:
 button-bar defect is appcompat-generic — every appcompat AlertDialog
 with a button panel in a churning or non-churning app may share it
 (fossify dialogs avoid it by not using appcompat decor).
+
+**cont.1669 addendum — the corrupting spec is EXACTLY**: combined
+MEASDBG+LAYOUTDBG+VIEWDBG interleaving captured the full sequence. The
+host measure_child path CORRECTLY converts the strip's child specs to
+UNSPECIFIED height (`in=0x400000f8/0x8000016c -> 0x400000f8/0x0`), and
+those passes measure the bar at the correct 248x56. But a SEPARATE
+measure arrives with `spec=0x400000f8,0x4000016c` — EXACTLY 364 height —
+with NO preceding host measureChild line: it does not transit the host
+measure_child correction. Under EXACTLY the bar dutifully measures
+248x364 (correct AOSP semantics for a bad spec), and THAT value is what
+the fallback layout reads (`groupLayout parent h2155 child h2162
+meas=248x364`) — producing the parent-bottom-coordinate-correlated
+frames. The open question narrows to: which measure path emits
+EXACTLY-<strip-bottom> for the bar, bypassing the ScrollView
+UNSPECIFIED enforcement. Candidates: dex-side measure chain
+(AlertDialogLayout dex onMeasure cascading an EXACTLY content spec —
+note layout_dialog_buttons and layout_dialog_root both re-measure the
+dialog CONTENT with EXACTLY-derived specs, which cascade through the
+decor chain) or a host fallback not routing through measure_child.
+Next probe: backtrace-printing measure entry (the EXACTWRAP tracer
+pattern in the measure dispatcher is the template) filtered to h2162
+or ButtonBarLayout, one run gives exact attribution.
