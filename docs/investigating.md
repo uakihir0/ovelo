@@ -26782,3 +26782,25 @@ method's shape. Repro note: post-InputDevice/AsyncFileChannel probes
 of org.fossify.math no longer crash within 22s — the crash is late in
 the lifecycle; window open is slow-boot-bound. Census waves should
 watch org.fossify.* for recurrence.
+
+cont.1741 — TextAppearance root localized precisely (offline chain walk,
+probe_anki_theme_layers test in res.rs). The theme chain is CORRECT and
+complete: Theme_Dark.Launcher -> Theme_Dark -> Base.V29/V14 ->
+Theme.Material3.Dark -> MaterialComponents -> AppCompat with 288+134
+real items. Yet the three enforcement attrs
+(horizontalItemTextAppearanceActive/Inactive,
+itemTextAppearanceActiveBoldEnabled) are defined NOWHERE in the chain —
+they are anki-custom attrs (0x7f04xxxx) that no style binds. On a real
+device the same theme miss must occur, so BottomNavigationView's valid
+resolution comes through the defStyleAttr/defStyleRes lanes (or inline
+xml attrs), NOT the theme. ovelo implements those lanes (ta_lookup
+lanes 2-4) but they depend on P_TA_DEF_ATTR/P_TA_DEF_RES pseudo-props
+being set from constructor arguments — the enforcement crash therefore
+points at a CONSTRUCTOR-CHAIN hole: the 4-arg View constructors that
+carry defStyleAttr/defStyleRes either never run (R8 inlining/chain
+short-circuit) or the props never reach ta_lookup. Next discriminator:
+probe whether P_TA_DEF_ATTR is non-zero for the crashing component
+instance at inflate time (VIEWDBG themedbg extension), then trace the
+constructor chain for the bottom-nav class. This unifies the
+TextAppearance hole with the constructor-chain-hole defect class the
+kicker queue has been pointing at.

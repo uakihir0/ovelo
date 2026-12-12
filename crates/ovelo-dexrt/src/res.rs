@@ -5519,4 +5519,40 @@ mod tint_style_probe {
             }
         }
     }
+
+    #[test]
+    fn probe_anki_theme_layers() {
+        let path = "/Users/devin/.ovelo/store/apks/c7056f611c66fc91a8e290e18268a0d708e813704f51c66e4af1534d468f6790";
+        let bytes = std::fs::read(path).unwrap();
+        let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        for id in [0x7f130475u32, 0x7f130478, 0x7f130479] {
+            let nm = res.entry_name(id).unwrap_or("?");
+            let p = res.style_parent(id);
+            let n = res.style_attrs(id).len();
+            eprintln!("LAYER {id:#x} {nm} parent={p:?} items={n}");
+            if let Some(p) = p {
+                let nm2 = res.entry_name(p).unwrap_or("?");
+                eprintln!("  parent-name {p:#x} {nm2}");
+            }
+        }
+        // walk Theme_Dark chain, count items, look for the target attrs
+        let targets = [0x7f04031bu32, 0x7f04031c, 0x7f040367];
+        let mut cur = 0x7f130476u32; // Theme_Dark
+        for _ in 0..20 {
+            let nm = res.entry_name(cur).unwrap_or("?").to_string();
+            let items = res.style_attrs(cur);
+            let hit: Vec<String> = items.iter().filter(|(k, _)| targets.contains(k)).map(|(k, _)| format!("{k:#x}")).collect();
+            eprintln!("CHAIN {cur:#x} {nm} items={} targets-hit={hit:?}", items.len());
+            match res.style_parent(cur) {
+                Some(p) if p != 0 && p != cur => cur = p,
+                _ => break,
+            }
+        }
+        // manifest-theme candidates: find Theme ids whose name contains
+        // AnkiDroid or the app theme
+        for id in [0x7f04031bu32, 0x7f04031c, 0x7f040367] {
+            eprintln!("ATTR {id:#x} {:?}", res.entry_name(id).unwrap_or("?"));
+        }
+    }
+
 }
