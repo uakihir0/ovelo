@@ -336,3 +336,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.kingalexgilbert.kingpost wave345: diff=0.285 ref_cov=0.455 cap_cov=0.210
 - io.github.hathibelagal.mykanji wave346: diff=0.658 ref_cov=0.141 cap_cov=0.421
 - eu.veldsoft.svarka.odds.calculator wave347: diff=0.274 ref_cov=0.308 cap_cov=0.601
+- com.uli.bokyfivavahana2 wave348: diff=0.286 ref_cov=0.513 cap_cov=0.611

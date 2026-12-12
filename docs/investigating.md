@@ -28617,3 +28617,7 @@ cont.5578 — kotlinquiz CORRECTION: root cause is androidx Navigation, not Gson
 cont.5579 — bokyfivavahana2: near-perfect fidelity, input unverified (2026-12-12):
 - Malagasy liturgy app renders at STUNNING fidelity: serif appbar title + book icon, search field, perfect card list (icons/bold titles/Malagasy descriptions), bottom nav. Zero uncaught, 1359 colors. Malagasy latin text correct.
 - HONEST GAP: card tap (Salamo) does not navigate; search field text entry does not land (toolbar SearchView focus depth — inconclusive, not flutter: pure dex app). Rendering far ahead of input here.
+
+cont.5580 — sudoku tutorial overlay NEWLY ACTIVE after monitor-semantics merge (2026-12-12):
+- Post-rebuild (monitor semantics + unsafe layout merge): sudoku now shows a coach-mark tutorial that never appeared before ("Lock a number", 1 of 3). tapview Next ADVANCES to 2 of 3 ("Take notes") with gold arrow correctly pointing at Notes button.
+- Overlay input reception works — multi-step coach-mark navigation validated. Core game intact (daily puzzle, timer, counters). Regression-free + new depth unlocked.
