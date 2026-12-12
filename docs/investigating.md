@@ -30772,3 +30772,29 @@ cont.5769 — ConnectFour Studio FULL GAME LOOP validated (2026-12-12): dialog d
 - Everything else unchanged; all pushed through cont.1825.
 
 cont.5770 — socialdeductiongame retest (2026-12-12): stunning watercolor artwork + correct enabled/disabled button states, but tapview New game still None — compose input breakthrough remains app-specific (attendance works; tally/socialdeduction don't).
+
+## cont.1827 — positional add lane audited correct for host lists; the question narrows to backing kind (2026-12-12)
+
+- list_call's indexed add (collect.rs): correct semantics for
+  HostState::List receivers — bounds-checked insert at ii, element
+  args[2]. The incoherence therefore is NOT in the positional-add
+  logic itself. Remaining discriminating question: what backing does
+  the MenuBuilder mItems ArrayList instance actually get? ArrayList
+  is a JDK class absent from app dexes, so ovelo host-implements it —
+  instances should be Obj::Host List — but IF the construction lane
+  for MenuBuilder's `new ArrayList()` produces a dex Instance or a
+  host object whose state isn't List (e.g. Empty or adopted backing),
+  then list_mut reads a different/empty store while writes go
+  elsewhere. NEXT EXACT STEP: OVELO_LISTWATCH=1 exists (the lane at
+  the add arm prints instance-backed adds!) — probe boot with
+  LISTWATCH and check whether MenuBuilder mItems adds appear as
+  Obj::Instance lines: instance-backed adds ARE the smoking gun for
+  the split-store. Also grep which construction lane ArrayList
+  new-instance takes (host class table vs dex instantiate fallback)
+  and whether addInternal's insert lands through list_mut or a dex
+  fallback.
+- The unit control test attempt (array_list_add_then_size_is_coherent)
+  is inserted but blocked on testdex harness limits (class.missing /
+  builder panics) — parked with exact state; the probe-level
+  LISTWATCH evidence is the cheaper discriminator anyway.
+- Suite green 761+37; pushed through cont.1826.
