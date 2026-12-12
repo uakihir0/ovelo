@@ -5598,17 +5598,6 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
         }
         "desiredAssertionStatus" => Some(Some(V::I32(0))),
         "arrayType" | "componentType" => Some(Some(V::Ref(0))),
-        "toString" => {
-            let d = s(
-                vm,
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-            )
-            .unwrap_or_default();
-            Some(Some(jstr(vm, &format!("class {}", dotted(&d)))))
-        }
         _ => None,
     })
 }
