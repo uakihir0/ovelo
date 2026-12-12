@@ -839,3 +839,6 @@ bisected instead of rediscovered.
 | `info.guardianproject.ripple` | 2026-12-11 | `dd0672eb5` | dense 999 colors (assets/info.guardianproject.ripple-wave310-dd0672eb5.png) |
 | `org.secuso.privacyfriendlydame` | 2026-12-11 | `dd0672eb5` | dense 867 colors (assets/org.secuso.privacyfriendlydame-wave310-dd0672eb5.png) |
 | `za.co.lukestonehm.logicaldefence` | 2026-12-11 | `dd0672eb5` | REGRESSION SUSPECT: best 215 -> 33 (assets/za.co.lukestonehm.logicaldefence-wave310-dd0672eb5-regressed.png) |
+| `eu.veldsoft.svarka.odds.calculator` | 2026-12-11 | `24c4b761e` | dense 12995 colors (assets/eu.veldsoft.svarka.odds.calculator-wave311-24c4b761e.png) |
+| `com.markusborg.test` | 2026-12-11 | `24c4b761e` | dense 2431 colors (assets/com.markusborg.test-wave311-24c4b761e.png) |
+| `ro.bucharest.transit` | 2026-12-11 | `24c4b761e` | dense 2262 colors (assets/ro.bucharest.transit-wave311-24c4b761e.png) |
