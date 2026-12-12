@@ -24041,3 +24041,25 @@ blocked behind this regression. NOTE for the bisect: the leaf probes
 that reached the quiet state successfully (fb-drain/fb-pass, zero
 crashes across ~6 boots) ran on the pre-lane-flood binary built from
 the a7103f6b5-era tree this morning.
+
+## cont.1731 — boot segv regression PINNED: the maincoro machinery, not #949/#951
+
+Decisive experiment on current main (452064db2): tasks.org boot with
+OVELO_MAINCORO=0 — ALIVE, zero segv, Welcome screen renders perfectly
+(blue checkmark + full setup buttons, pixel-verified). The same binary
+with default maincoro-on crashes 4/4 deterministically at window-open
+or the ProfileInstaller frame-callback era, always immediately after a
+main-attributed activation reports `ovelo.park@main` — the park/yield
+of a main-queue coroutine followed by corruption on RESUME: pc jumps
+to garbage/poison (lr=0x45 with string-memory pointers, or
+pc=ad6c43d9a32c98c4). The maincoro suspend/resume path (cont.1804
+opt-in, cont.1842 default-on) corrupts execution state — the
+coroutine's saved activation or stack is invalidated while suspended.
+This exonerates #949 BitSet / #951 locks for the tasks.org crash and
+implicates the coroutine machinery itself — likely also the lane's
+KeePassDX boot regression (cont.1860/1861), whose stall-after-park
+symptoms fit the same resume corruption. URGENT LANE NOTE: bisecting
+#949/#951 is the wrong tree — repro is `OVELO_MAINCORO=0` vs default
+on any heavy compose boot. Maincoro-off boots are not a fix (main
+continuations lose suspend semantics — the original monopolization
+problem returns) but a perfect bisect/test discriminator.

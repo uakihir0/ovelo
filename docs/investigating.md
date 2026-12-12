@@ -33006,6 +33006,10 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
   to run_on_main/jdk/mod.rs (the OnceLock removal etc). probe
   scripts in /tmp/kpprobe2*.sh; input /tmp/kpedit3.txt; logs gzipped.
 
+## cont.5869 — latest lane merges: 823 tests, no regression, compose input unchanged for custom apps
+
+Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression check passes identically (live strikes 2830/60min, rate histogram live). DigitalValut Logos and apiflow compose input retested — still blocked (name field placeholder unchanged, Send request no-op) — compose input depth fix is app-family-specific: attendance/cofi/noter/CPR Beat/tichu class (semantics-based compose) works, custom-drawn compose still intercepted upstream. Lane family recorded. apiflow request builder now renders completely (tabs/headers/add-row) — fidelity improving.
+
 ## cont.1872 — continuations COMPLETE: the stall is downstream of successful resume (2026-12-13)
 
 - Code read (lib.rs:5771): `[drain] ran` is logged on `Ok(_)` —
@@ -33089,3 +33093,17 @@ org.wikipedia: wizard advances reliably through 4+ pages (language detection cor
   environment, or concurrent-session interference) — pivot the
   investigation accordingly. Read /tmp/kped26.log hit counts at
   ~6min for the verdict.
+
+## cont.5870 — harvest wave: lightning input positive, rapidsplit compose dialog blocked, pachli/acrylic blank
+
+- acr.browser.lightning: URL bar VIEW input fully works — tapview Search focuses, type example.com lands verbatim. Content area blank — WebView content lane. Input chain positive.
+- app.rapidsplit: high-fidelity compose onboarding dialog (blur backdrop over content, Sprache/Language selection, Deutsch/English radio rows, Step 1/3, Next) — but input fully blocked: tapview "Next" -> None (compose text NOT in index — indexing gap distinct from hit-routing) and coordinate taps also dead. Lane evidence: compose dialog semantics indexing missing.
+- agrigolo.opendrummer: teal appbar+logo renders, bottom banner text "SELECT A STYLE FROM THE MENU" clips leading glyph — text draw/measure defect family.
+- app.pachli (mastodon), anupam.acrylic: blank.
+
+## cont.5871 — bitac chain partial verified, uturn correct-by-design, chubbyclick/olauncher partials
+
+- ademar.bitac: tapview CHECK ADDRESS hits AppCompatButton frame=(0,732,360,780), navigates to check-address form; typing bitcoin address lands verbatim in the EditText. Honest partial: entering text inflates the field and pushes CANCEL/CHECK buttons below the fold — measure defect family, so the CHECK network chain is unreachable in practice.
+- ac.stresa.uturn: green-on-black monospace helper-app notice renders correctly — correct-by-design behavior for a companion app (no-op UI intentional).
+- agrigolo.chubbyclick: bottom nav (Home/Practice/Setlist) renders, content area white-on-white — same invisible-content family as bibleverse.
+- app.olauncher: black blank — launcher family structural.
