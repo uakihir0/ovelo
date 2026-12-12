@@ -32856,3 +32856,26 @@ messages/calendar regression clean; 820+1 tests green.
   coroutine worker runnable must degrade to park-retry, never a
   fatal error. probe24 continued running — final log at
   /tmp/kped24.log (gzip after death).
+
+## cont.1866 — park@mod is normal yield; the worker spins but never receives work (2026-12-13)
+
+- jdk/mod.rs:1746 — ovelo.park@mod is the NORMAL coroutine-yield
+  control-flow signal, not a fatal path. h5128 (kotlinx
+  CoroutineScheduler$Worker) enqueues once then suspend/resume-cycles
+  at ~5ms granularity indefinitely: the worker parks inside the
+  kotlinx scheduler waiting for tasks — legitimate, but it NEVER
+  receives one. The boot-stall question is therefore upstream: the
+  cursor-consuming continuation never gets dispatched into the
+  kotlinx scheduler at all. The continuation chain (dispatch →
+  worker pickup) dies before enqueue, OR the dispatcher itself is a
+  coroutine that suspended and never resumes.
+- NEXT EXACT STEP: METHDBG the keepass/kotlinx dispatch path —
+  filter 'Dispatchers,CoroutineDispatcher,dispatch,' probe — in
+  probe18 find which class dispatched the post-cursor continuation
+  and check whether that dispatch call even happens in probe24.
+  If dispatch happens but the scheduler never queues, suspect the
+  kotlinx scheduler's own internal state (atomicfu emulation — the
+  #949 random/queue fixes touched exactly this layer: kotlinx uses
+  LockFreeTaskQueue + atomicfu — a queue regression there drops
+  tasks silently). #949's "queue review fixes" is now the PRIME
+  SUSPECT — read its diff on the queue path specifically.
