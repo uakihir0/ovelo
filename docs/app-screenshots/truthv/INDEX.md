@@ -355,3 +355,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.vaudibert.canidrive wave360: diff=0.501 ref_cov=0.292 cap_cov=0.456
 - de.varengold.activeTAN wave361: diff=0.430 ref_cov=0.399 cap_cov=0.426
 - org.billthefarmer.print wave361: diff=0.494 ref_cov=0.342 cap_cov=0.575
+- me.hackerchick.sharetoinputstick wave362: diff=0.517 ref_cov=0.347 cap_cov=0.437

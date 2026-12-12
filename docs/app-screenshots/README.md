@@ -1011,3 +1011,7 @@ bisected instead of rediscovered.
 | `de.varengold.activeTAN` | 2026-12-12 | `fbfef0190` | dense 1334 colors (assets/de.varengold.activeTAN-wave361-fbfef0190.png) |
 | `eu.domob.shopt2` | 2026-12-12 | `fbfef0190` | dense 970 colors (assets/eu.domob.shopt2-wave361-fbfef0190.png) |
 | `org.billthefarmer.print` | 2026-12-12 | `fbfef0190` | dense 858 colors (assets/org.billthefarmer.print-wave361-fbfef0190.png) |
+| `com.quaap.dodatheexploda` | 2026-12-12 | `5694181f4` | dense 4137 colors (assets/com.quaap.dodatheexploda-wave362-5694181f4.png) |
+| `tranquvis.simplesmsremote` | 2026-12-12 | `5694181f4` | dense 878 colors (assets/tranquvis.simplesmsremote-wave362-5694181f4.png) |
+| `me.hackerchick.sharetoinputstick` | 2026-12-12 | `5694181f4` | dense 646 colors (assets/me.hackerchick.sharetoinputstick-wave362-5694181f4.png) |
+| `at.h4x.awhip` | 2026-12-12 | `5694181f4` | REGRESSION SUSPECT: best 3356 -> 276 (assets/at.h4x.awhip-wave362-5694181f4-regressed.png) |

@@ -29674,6 +29674,10 @@ cont.5653 — wave362 batch 1 (2026-12-12):
 - expreval: expression input validated (typed "2+3*4" lands in field) but EVALUATE outcome not visible — button renders washed/disabled-looking; evaluation chain unverified.
 - v2ex: app bar + FAB render, content empty (network-dependent).
 - doda the exploda: game character art decodes correctly; title text overlaps (measure lane).
+
+cont.5654 — wave362 batch 2 (2026-12-12):
+- Read4SpeechExperiments: dark-blue reading canvas renders with progress (Frase 1/4) and record controls; Spanish instruction overlay text overlaps (legacy measure).
+- heartbeat/passwordmaster/babyname: sensor- or database-dependent empty/loading states, marginal.
 ## cont.5652 — inset chain forensics: the ctor DOES fire, XML branch never does
 
 WRAPDBG probe results (post-#920):
@@ -29801,3 +29805,15 @@ lane drops its payload (inflation coverage defect).
   work — the constant-factor improvements (string fastpath etc.)
   remain valuable but no longer block UX.
 - Suite green 752+37; pushed through cont.1806 incl. evidence.
+
+cont.5655 — awhip validated (2026-12-12):
+- tapview UNDERSTOOD dismisses the safety notice → main screen with decoded whip illustration. Overlay-dismiss chain works.
+
+cont.5656 — wave362 batch 3 (2026-12-12):
+- periodical: calendar math correct (Dec 2026 current month, proper day grid) but layout clips right columns (measure lane).
+- bote: FAB coordinate-tap missed (coordinate lottery, no text label for tapview) — unverified.
+- KanaQuiz regression check passed — quiz rendering intact across all merges.
+
+cont.5657 — wave362 batch 4 + vat inconclusive (2026-12-12):
+- VAT calculator input re-test INCONCLUSIVE: coordinate tap can't reliably target the label-less EditText (coordinate lottery) and tapview has no text to match — the earlier "input unreached" attribution can neither be confirmed nor refuted by this harness; noted as methodology-bound.
+- kifossk: activity self-destroys before window opens (launcher-shortcut or early-finish pattern), capture impossible.
