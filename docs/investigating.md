@@ -29443,3 +29443,6 @@ cont.5633 — wave360 batch 2 (2026-12-12):
 - tunerly: tuner app renders (logo/play/selectors) but Play tap outcome ambiguous; layout shifts without clear navigation.
 - doorlock/yacguide: network- or database-dependent empty states, marginal.
 - Census uncaught scan across waves 359-360: all lane patterns (androidx Navigation, drawerlayout, fragment-attach) — non-lane surface remains clean.
+
+cont.5634 — Lantern Sudoku full gameplay re-validated on current build (2026-12-12):
+- tapview Play → daily puzzle board (pixel-faithful: grid, digits, timer 0:03 ticking, mistakes counter, coach-marks), tapview Skip dismisses tutorial, coordinate tap selects a cell, tapview 5 places the digit — the complete play loop fires end-to-end. Board rendering is near-exact versus real Android: proper grid weights, digit centering, number-pad remaining-count subscripts, Undo/Redo/Erase/Notes/Hint rail.
