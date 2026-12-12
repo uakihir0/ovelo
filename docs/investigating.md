@@ -24189,3 +24189,122 @@ MATCHING layer over the event stream (namespace handling, event
 ordering, or attribute shape), not the parser shell. Next probe: dump
 the exact event sequence (types+names+attrs) for res 7f140003 and
 diff against the xmlobjects descriptor expectations.
+
+
+## cont.1692 — ViewPager2 re-arm lane: micro-window bounded to ~4 instructions, pc-level instrumentation required
+
+Deep probe campaign on the aegis smooth-scroll death (all NO_AOT=1,
+composite METHDBG+ftrace probes, flaky-boot repeats cross-checked).
+The complete frame-1 execution sequence:
+
+```
+LinearSmoothScroller.onAnimation entry
+computeScrollVectorForPosition (scroller -> ScrollVectorProvider ->
+  LinearLayoutManager — reads ViewHolder.getLayoutPosition of first
+  child twice — position machinery alive)
+scrollStep fires (in some runs — variance: vector null in others?)
+getChildLayoutPosition(frameLayoutTarget) fires in LATER layout passes
+  — NOT inside onAnimation frame 1 (see below)
+— then total silence: no onTargetFound, no calculateTimeForScrolling,
+  no runIfNecessary, no mRunning iget, no second postOnAnimation —
+```
+
+Decisive field evidence:
+- mTargetView: iput null in startSmoothScroll; iget -> **null** inside
+  onAnimation; iput Ref(targetFrameLayout) in LayoutManager somewhere —
+  ordering suggests the target-view discovery happens LATER, so frame 1
+  reads null.
+- mRunning: iput 1 in startSmoothScroll; the ONLY iget in the whole run
+  is inside LayoutManager.addViewInt — **never inside onAnimation**.
+- mInterimTargetDx: only ever written once (constructor, 0) — the write
+  at onAnimation+00c6 never executes; the decay-read at +007d never
+  executes.
+
+The impossible-window paradox: with mTargetView null, control flow per
+disassembly is 0044 if-eqz taken -> 0067 iget mRunning — a straight
+fall of two field ops and a branch — yet the 0067 read never fires
+while method-entry evidence proves onAnimation was entered. Execution
+vanishes inside a window containing only: iput-boolean (003e), iget
+(0040/0042), if-eqz (0044), and at most the fall-through into 0067.
+No dex method invokes exist in this window — so either (a) the
+interpreter itself diverges on one of these primitive ops (unthinkable
+globally — but possibly a specific iget-object on a null-dereference
+or boolean-width issue), (b) an uncaught host-side fault escapes all
+throw tracing, or (c) the disassembly's branch-target rendering is
+misleading and the real flow passes through Log.e (host, untraceable
+by METHDBG) which then never returns.
+
+Additional pin: computeScrollVectorForPosition result feeds the
+scrollStep guard — in runs where scrollStep doesn't fire the vector is
+null/zero — LinearLayoutManager.computeScrollVectorForPosition uses
+getChildCount/first-child-position — the two getLayoutPosition reads
+inside it suggest it computes. Whether it RETURNS non-null is unknown
+(METHDBG has no return values).
+
+NEXT ACTIONS (in order):
+1. pc-level instruction tracer gated on method==onAnimation (small
+   interpreter patch, eprintln per pc) — settles the exact dying
+   instruction in one run. This is now unavoidable.
+2. If the dying op is the invoke-static Log.e — inspect the host
+   Log implementation for a divergent path (string interning of the
+   tag/message?).
+3. Verify computeScrollVectorForPosition's return value with a
+   return-printing trace point.
+
+IMPORTANT process note: probe variance is real — scrollStep fires in
+some runs and not others; every negative must be repeated. ftrace
+evidence is per-run and runs differ; always composite probes.
+
+## cont.1693 — ViewPager2 ROOT CAUSE CANDIDATE: scrollBy$1+0031 invokes offsetChildren on the WRONG CLASS
+
+The micro-window mystery is solved by the disassembly itself.
+LinearLayoutManager.scrollBy$1 tail (aegis classes.dex):
+
+```
+0022 invoke fill                    — fill WORKS (layoutChunk x2 traced)
+0026 add-int consumed
+002a if-le tgt=2e / mul-int scrolled
+002e iget mOrientationHelper
+0031 invoke-virtual Landroidx/room/RoomOpenDelegate;->offsetChildren  ← !!!
+0034-0038 mLastScrollDelta write, return
+```
+
+**The invoke at 0031 references `Landroidx/room/RoomOpenDelegate;` —
+an androidx.room class with zero relationship to RecyclerView.** Facts:
+- RoomOpenDelegate.offsetChildren EXISTS in the dex method table but
+  with code_off=0 (no code — abstract or phantom)
+- Landroidx/recyclerview/widget/OrientationHelper; does NOT exist in
+  either classes.dex or classes2.dex at all (disasmq empty both)
+- fill completes (layoutChunk traces), then total silence — no
+  offsetChildren execution, no completion, no traces — consistent with
+  the invoke either throwing a resolution error swallowed by the frame
+  callback machinery, or dispatching into the void.
+
+Open questions, in priority order:
+1. Is the wrong-class reference REAL (in the dex bytes) or a
+   disasmq/ovelo-dex method-index decoding artifact? The dex runs on
+   real Android, so if the reference is real, R8 must have merged or
+   aliased these somehow — implausible — more likely either a real
+   multi-dex method-index decoding BUG in ovelo-dex (index width?
+   string table?) or a disassembler-only artifact.
+2. DECISIVE NEXT EXPERIMENT: dump the raw method-id at code_off
+   0x1887a0+0x31*2 and manually decode class/name — independent of
+   disasmq's rendering. If the bytes really say OrientationHelper,
+   ovelo-dex's method-id table parsing is fine and the runtime
+   resolution is innocent — the hunt resumes elsewhere. If the bytes
+   really say RoomOpenDelegate, the dex genuinely references it and
+   resolution semantics (interface dispatch? fallback?) need study —
+   on real Android this invoke must resolve through the actual class
+   hierarchy somehow.
+3. Runtime-side: trace what the invoke at 0031 actually resolves to —
+   TRACE_CALL may show resolution failures. An unresolved invoke in
+   the interpreter should throw NoSuchMethodError — check why
+   TRACE_THROW misses it (possibly thrown as E::Vm runtime error
+   rather than a dex throwable — the host-error path may escape all
+   current tracing and be swallowed by the frame callback).
+
+Why this explains everything: fill works (layoutChunk evidence), the
+consumed arithmetic is pure int math, and the FIRST method invoke in
+the tail is the broken one — death exactly there, no dex-visible
+traces, no app-wide hang (the frame-callback catcher swallows it),
+zero offsetChildren forever.
