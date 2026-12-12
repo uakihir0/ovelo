@@ -11564,9 +11564,12 @@ pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
     };
     let scheme_pre = &base[..prefix_end];
     // Oracle: an opaque base (mailto:, urn:) yields the reference
-    // unchanged — hierarchical merge rules don't apply.
-    let base_opaque = uri_scheme_end(base).is_some()
-        && !base[uri_scheme_end(base).unwrap() + 1..].starts_with("//");
+    // unchanged — hierarchical merge rules don't apply. Opaqueness is
+    // the ssp not starting with `/` — `file:/tmp/x` IS hierarchical.
+    let base_opaque = match uri_scheme_end(base) {
+        Some(i) => !base[i + 1..].starts_with('/'),
+        None => false,
+    };
     if base_opaque {
         return ref_.to_string();
     }
@@ -11634,10 +11637,13 @@ pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
     // Oracle: the prefix must land on a segment boundary — `/a/b` does
     // NOT relativize `/a/bc` (java returns the absolute target), but
     // `/a/b` against itself strips to empty and `/a/b/` strips `/a/b/c`.
-    let boundary = tpath.len() == bpath.len()
-        || bpath.ends_with('/')
-        || tpath[bpath.len()..].starts_with('/');
-    if same_authority && !bpath.is_empty() && tpath.starts_with(&bpath) && boundary {
+    if same_authority && !bpath.is_empty() && tpath.starts_with(&bpath) && {
+        // Lazily evaluated — eagerly slicing tpath at bpath.len() panics
+        // when the base path is longer than the target's.
+        tpath.len() == bpath.len()
+            || bpath.ends_with('/')
+            || tpath[bpath.len()..].starts_with('/')
+    } {
         let mut out = tpath[bpath.len()..].to_string();
         if out.starts_with('/') {
             out.remove(0);
@@ -11917,7 +11923,7 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             if authority.is_empty() {
                 return Ok(Some(Some(V::Ref(0))));
             }
-            let out = if name == "getAuthority" {
+            let out = if name == "getAuthority" && class == "Ljava/net/URI;" {
                 uri_pct_decode(&authority)
             } else {
                 authority
@@ -11965,7 +11971,7 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             };
             match ui {
                 Some(u) => {
-                    let out = if name == "getUserInfo" {
+                    let out = if name == "getUserInfo" && class == "Ljava/net/URI;" {
                         uri_pct_decode(&u)
                     } else {
                         u
@@ -11980,12 +11986,25 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // comes back as `é`). Opaque URIs (mailto:) have no path —
         // getPath returns null there.
         "getPath" => {
-            if !t.contains("://") && !t.starts_with('/') {
-                // opaque — no hierarchical path component
+            // Oracle: null only for genuinely opaque URIs (ssp not
+            // starting with /) — relative refs and file:/x are
+            // hierarchical and DO carry their path.
+            let opaque = match uri_scheme_end(&t) {
+                Some(i) => !t[i + 1..].starts_with('/'),
+                None => false,
+            };
+            if opaque {
                 return Ok(Some(Some(V::Ref(0))));
             }
             let (_, _, _, path, ..) = url_parts(&t);
-            Some(Some(jstr(vm, &uri_pct_decode(&path))))
+            // Oracle: decoding is a URI-only behavior — java.net.URL
+            // getters return the still-encoded text.
+            let out = if class == "Ljava/net/URI;" {
+                uri_pct_decode(&path)
+            } else {
+                path
+            };
+            Some(Some(jstr(vm, &out)))
         }
         "getRawPath" => {
             let (_, _, _, path, ..) = url_parts(&t);
@@ -11996,7 +12015,12 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             if query.is_empty() {
                 return Ok(Some(Some(V::Ref(0))));
             }
-            Some(Some(jstr(vm, &uri_pct_decode(&query))))
+            let out = if class == "Ljava/net/URI;" {
+                uri_pct_decode(&query)
+            } else {
+                query
+            };
+            Some(Some(jstr(vm, &out)))
         }
         "getRawQuery" => {
             let (_, _, _, _, query, _) = url_parts(&t);
@@ -12007,7 +12031,12 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             if frag.is_empty() {
                 return Ok(Some(Some(V::Ref(0))));
             }
-            Some(Some(jstr(vm, &uri_pct_decode(&frag))))
+            let out = if class == "Ljava/net/URI;" {
+                uri_pct_decode(&frag)
+            } else {
+                frag
+            };
+            Some(Some(jstr(vm, &out)))
         }
         "getRawFragment" => {
             let (_, _, _, _, _, frag) = url_parts(&t);
@@ -12063,7 +12092,10 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // Opaque URIs (mailto:, urn:) — no //-authority, so the whole
         // post-scheme text is the scheme-specific part.
         "isOpaque" => Some(Some(V::I32(
-            (!t.contains("://") && t.contains(':') && !t.starts_with('/')) as i32,
+            (match uri_scheme_end(&t) {
+                Some(i) => !t[i + 1..].starts_with('/'),
+                None => false,
+            }) as i32,
         ))),
         "getSchemeSpecificPart" | "getRawSchemeSpecificPart" => {
             let ssp = match t.find(':') {
@@ -12085,30 +12117,61 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
 /// case-insensitively, path/query/fragment exactly, fragment is
 /// significant.
 pub(crate) fn uri_eq(a: &str, b: &str) -> bool {
-    let (asch, ahost, aport, apath, aq, af) = url_parts(a);
-    let (bsch, bhost, bport, bpath, bq, bf) = url_parts(b);
-    asch.eq_ignore_ascii_case(&bsch)
-        && ahost.eq_ignore_ascii_case(&bhost)
-        && aport == bport
-        && apath == bpath
-        && aq == bq
-        && af == bf
+    uri_canonical(a) == uri_canonical(b)
+}
+
+/// Canonical comparison form — oracle-derived: scheme and host fold
+/// case, `%` escape hex digits fold case (`%2f` == `%2F`), and the
+/// userinfo is significant (`alice@h` != `bob@h`).
+fn uri_canonical(u: &str) -> String {
+    let (scheme, host, port, path, query, frag) = url_parts(u);
+    // recover userinfo — url_parts drops it
+    let userinfo = {
+        let scheme_len = uri_scheme_end(u).map(|i| i + 1).unwrap_or(0);
+        let rest = &u[scheme_len..];
+        match rest.strip_prefix("//") {
+            Some(a) => {
+                let aend = a.find(['/', '?', '#']).unwrap_or(a.len());
+                a[..aend].rfind('@').map(|i| a[..i].to_string()).unwrap_or_default()
+            }
+            None => String::new(),
+        }
+    };
+    let fold_hex = |s: &str| -> String {
+        let bytes = s.as_bytes();
+        let mut out = String::with_capacity(s.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                out.push('%');
+                out.push((bytes[i + 1] as char).to_ascii_uppercase());
+                out.push((bytes[i + 2] as char).to_ascii_uppercase());
+                i += 3;
+            } else {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+        }
+        out
+    };
+    format!(
+        "{}://{}@{}:{}{}?{}#{}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
+        userinfo,
+        port,
+        fold_hex(&path),
+        fold_hex(&query),
+        fold_hex(&frag)
+    )
 }
 
 /// Consistent with uri_eq — case-folded scheme/host feed the hash so
 /// equal URIs hash equal.
 pub(crate) fn uri_hash(u: &str) -> i32 {
-    let (scheme, host, port, path, query, frag) = url_parts(u);
-    let canon = format!(
-        "{}://{}:{}:{}?{}#{}",
-        scheme.to_ascii_lowercase(),
-        host.to_ascii_lowercase(),
-        port,
-        path,
-        query,
-        frag
-    );
-    canon.bytes().fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32))
+    uri_canonical(u)
+        .bytes()
+        .fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32))
 }
 
 /// Normalized charset name ("UTF-8", "ISO-8859-1", "US-ASCII").
@@ -21868,6 +21931,9 @@ mod regex_matcher_tests {
         assert!(!uri_eq("http://h/a#x", "http://h/a"));
         // hash consistency — equal URIs must hash equal
         assert_eq!(uri_hash("HTTP://H/a"), uri_hash("http://h/a"));
+        // oracle round: userinfo is significant, escape hex-case folds
+        assert!(!uri_eq("http://alice@h/a", "http://bob@h/a"));
+        assert!(uri_eq("http://h/%2f", "http://h/%2F"));
     }
 
     // Review-round regressions — all oracle-verified before fixing:
