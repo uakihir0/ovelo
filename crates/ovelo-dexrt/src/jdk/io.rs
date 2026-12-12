@@ -11327,6 +11327,189 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// Split an absolute URL text into its JDK `URL` components. Missing
 /// parts come back empty/`-1`, matching the platform's lenient parse
 /// (no validation — `new URL` in the guest accepts anything).
+/// java.net.URI dot-segment normalization — oracle-derived, not bare
+/// RFC 3986: empty segments collapse (`/a//b` -> `/a/b`), a trailing
+/// `/.` or popping `/..` leaves a trailing slash, and `..` that has
+/// nothing left to pop is kept as a literal segment.
+pub(crate) fn uri_normalize_path(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let mut out: Vec<&str> = Vec::new();
+    let segs: Vec<&str> = path.split('/').collect();
+    let n = segs.len();
+    let mut trailing = false;
+    for (i, seg) in segs.iter().enumerate() {
+        let last = i + 1 == n;
+        match *seg {
+            "" => {
+                // The first empty of an absolute path is structural;
+                // every other empty collapses. A trailing empty is the
+                // trailing slash itself.
+                if last && i > 0 {
+                    trailing = true;
+                }
+            }
+            "." => {
+                if last {
+                    trailing = true;
+                }
+            }
+            ".." => {
+                // Pop the nearest real segment; a `..` with nothing to
+                // pop stays literal. Trailing-slash forcing applies only
+                // when the dot segment actually consumed something.
+                if let Some(pos) = out.iter().rposition(|s| *s != "..") {
+                    out.remove(pos);
+                    if last {
+                        trailing = true;
+                    }
+                } else {
+                    out.push("..");
+                }
+            }
+            s => out.push(s),
+        }
+    }
+    let body = out.join("/");
+    let mut res = String::new();
+    if absolute {
+        res.push('/');
+    }
+    res.push_str(&body);
+    if trailing && !res.ends_with('/') {
+        res.push('/');
+    }
+    // Corner: everything collapsed away under an absolute root.
+    if res.is_empty() && absolute {
+        res.push('/');
+    }
+    res
+}
+
+/// `URI.normalize()` — path normalization only; scheme, authority,
+/// query and fragment pass through verbatim.
+pub(crate) fn uri_normalize(spec: &str) -> String {
+    let (scheme, host, port, path, query, frag) = url_parts(spec);
+    uri_rebuild(spec, &scheme, &host, port, &uri_normalize_path(&path), &query, &frag)
+}
+
+/// Reassemble a URI from url_parts-style pieces, preserving the
+/// authority substring of the original spec verbatim (userinfo, host
+/// spelling) and dropping empty query/fragment markers like the
+/// original text did.
+fn uri_rebuild(
+    spec: &str,
+    _scheme: &str,
+    _host: &str,
+    _port: i32,
+    path: &str,
+    query: &str,
+    frag: &str,
+) -> String {
+    let (scheme_pre, rest) = match spec.find("://") {
+        Some(i) => (&spec[..i + 3], &spec[i + 3..]),
+        None => match spec.find(':') {
+            Some(i) if i > 0 && !spec[..i].contains(['/', '?', '#']) => {
+                (&spec[..=i], &spec[i + 1..])
+            }
+            _ => ("", spec),
+        },
+    };
+    let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..aend];
+    let mut out = String::new();
+    out.push_str(scheme_pre);
+    out.push_str(authority);
+    out.push_str(path);
+    if !query.is_empty() {
+        out.push('?');
+        out.push_str(query);
+    }
+    if !frag.is_empty() {
+        out.push('#');
+        out.push_str(frag);
+    }
+    out
+}
+
+/// `URI.resolve(ref)` — RFC 3986 section 5.3 with java's quirks: empty
+/// and query-only references MERGE against the base's parent directory
+/// (the RFC would keep the full base path), while fragment-only
+/// references keep the entire base document.
+pub(crate) fn uri_resolve(base: &str, ref_: &str) -> String {
+    // Absolute reference wins outright (still normalized).
+    if ref_.contains("://") || ref_.split(['/', '?', '#']).next().is_some_and(|h| h.contains(':') && !h.is_empty() && h.chars().next().is_some_and(|c| c.is_ascii_alphabetic())) {
+        return uri_normalize(ref_);
+    }
+    let (scheme, host, port, bpath, _bq, _bf) = url_parts(base);
+    let (scheme_pre, rest) = match base.find("://") {
+        Some(i) => (&base[..i + 3], &base[i + 3..]),
+        None => ("", &base[..]),
+    };
+    let aend = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..aend];
+    // Fragment-only: same document, fragment swapped in.
+    if let Some(frag) = ref_.strip_prefix('#') {
+        let no_frag = base.split('#').next().unwrap_or(base);
+        return format!("{no_frag}#{frag}");
+    }
+    // Scheme-relative //authority/path
+    if let Some(suffix) = ref_.strip_prefix("//") {
+        let full = format!("{scheme_pre}{suffix}");
+        return uri_normalize(&full);
+    }
+    // Split ref into path/query/fragment parts.
+    let (rno_frag, rfrag) = match ref_.find('#') {
+        Some(i) => (&ref_[..i], &ref_[i..]),
+        None => (ref_, ""),
+    };
+    let (rpath, rquery) = match rno_frag.find('?') {
+        Some(i) => (&rno_frag[..i], &rno_frag[i..]),
+        None => (rno_frag, ""),
+    };
+    let merged_path = if rpath.starts_with('/') {
+        rpath.to_string()
+    } else {
+        // Merge against the base's parent directory — java applies
+        // this even when the reference path is empty.
+        let parent = match bpath.rfind('/') {
+            Some(i) => &bpath[..=i],
+            None => "",
+        };
+        format!("{parent}{rpath}")
+    };
+    let npath = uri_normalize_path(&merged_path);
+    let mut out = String::new();
+    out.push_str(scheme_pre);
+    out.push_str(authority);
+    out.push_str(&npath);
+    out.push_str(rquery);
+    out.push_str(rfrag);
+    let _ = (scheme, host, port);
+    out
+}
+
+/// `URI.relativize(target)` — java only strips when scheme+authority
+/// match and the base path is a strict prefix of the target path; no
+/// `..` synthesis. Otherwise the target returns unchanged.
+pub(crate) fn uri_relativize(base: &str, target: &str) -> String {
+    let (bs, bh, bp, bpath, _, _) = url_parts(base);
+    let (ts, th, tp, tpath, tquery, tfrag) = url_parts(target);
+    let same_authority = bs == ts && bh == th && bp == tp;
+    if same_authority && !bpath.is_empty() && tpath.starts_with(&bpath) {
+        let mut out = tpath[bpath.len()..].to_string();
+        if !tquery.is_empty() {
+            out.push('?');
+            out.push_str(&tquery);
+        }
+        if !tfrag.is_empty() {
+            out.push('#');
+            out.push_str(&tfrag);
+        }
+        return out;
+    }
+    target.to_string()
+}
+
 fn url_parts(u: &str) -> (String, String, i32, String, String, String) {
     // scheme — text before "://" or, for opaque URIs, before ':'
     let (scheme, rest) = match u.find("://") {
@@ -11554,6 +11737,33 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 String::new()
             };
             Some(Some(jstr(vm, &authority)))
+        }
+        "normalize" => {
+            // java.net.URI dot-segment normalization — oracle-derived:
+            // empty segments collapse, trailing /. or popping /.. leaves
+            // a slash, un-poppable .. stays literal.
+            Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(uri_normalize(&t)))))
+        }
+        "resolve" => {
+            let reference = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/net/URI;",
+                HostState::StrBuf(uri_resolve(&t, &reference)),
+            )))
+        }
+        "relativize" => {
+            // Argument is a URI object — host strings carry the spec.
+            let target = s(vm, match args.get(1) {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            })
+            .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/net/URI;",
+                HostState::StrBuf(uri_relativize(&t, &target)),
+            )))
         }
         "getUserInfo" | "getRawUserInfo" => {
             // AOSP contract: null when the authority carries no userinfo
@@ -21316,6 +21526,65 @@ mod regex_matcher_tests {
         let hit2 = matcher_call(&mut vm, "matches", &[m2])
             .ok().flatten().flatten().unwrap();
         assert_eq!(i32v(hit2), 0, "quoting plumbing is not literal input");
+    }
+
+
+    // Every case oracle-probed against java.net.URI before wiring —
+    // including java's quirks (empty-segment collapse, merge-always
+    // resolution, prefix-only relativize).
+    #[test]
+    fn uri_normalize_matches_java() {
+        let cases = [
+            ("https://h/a/b/../c", "https://h/a/c"),
+            ("https://h/a/./b", "https://h/a/b"),
+            ("https://h/a/../b", "https://h/b"),
+            ("https://h/a/b/../../c", "https://h/c"),
+            ("https://h/a//b", "https://h/a/b"),
+            ("https://h/a///b", "https://h/a/b"),
+            ("https://h/../a", "https://h/../a"),
+            ("https://h/a/b/..", "https://h/a/"),
+            ("https://h/a/b/.", "https://h/a/b/"),
+            ("https://h/a/b/../../..", "https://h/.."),
+            ("https://h//", "https://h/"),
+            ("https://h", "https://h"),
+            ("a/b/../c", "a/c"),
+            ("a//b", "a/b"),
+            ("https://h/a//../b", "https://h/b"),
+            // query and fragment survive verbatim.
+            ("https://h/a/./b?q=1#f", "https://h/a/b?q=1#f"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(uri_normalize(input), want, "normalize {input}");
+        }
+    }
+
+    #[test]
+    fn uri_resolve_matches_java() {
+        let cases = [
+            ("https://h/a/b/c", "d", "https://h/a/b/d"),
+            ("https://h/a/b/c", "../d", "https://h/a/d"),
+            ("https://h/a/b/c", "/d", "https://h/d"),
+            ("https://h/a/b/c", "//other/x", "https://other/x"),
+            ("https://h/a/b/c", "https://abs/x", "https://abs/x"),
+            ("https://h/a/b/c", "?q", "https://h/a/b/?q"),
+            ("https://h/a/b/c", "#f", "https://h/a/b/c#f"),
+            ("https://h/a/b/c", "", "https://h/a/b/"),
+            ("https://h/a/b/c", "d/e/../f", "https://h/a/b/d/f"),
+            ("https://h/a/b", "d", "https://h/a/d"),
+            ("https://h/a/b/", "d", "https://h/a/b/d"),
+        ];
+        for (base, reference, want) in cases {
+            assert_eq!(uri_resolve(base, reference), want, "resolve {base} + {reference}");
+        }
+    }
+
+    #[test]
+    fn uri_relativize_matches_java() {
+        // java only strips when the base path is a strict prefix —
+        // no `../` synthesis, absolute target otherwise.
+        assert_eq!(uri_relativize("https://h/a/b", "https://h/a/c"), "https://h/a/c");
+        assert_eq!(uri_relativize("https://h/a/b/", "https://h/a/b/c"), "c");
+        assert_eq!(uri_relativize("https://h/a", "https://other/b"), "https://other/b");
     }
 
     #[test]
