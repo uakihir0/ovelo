@@ -26147,3 +26147,34 @@ during boot benefits (termux.api family pattern).
   widget host), but the ACRA hole is a real cross-app defect class:
   annotation-interface reflection (annotationType on the annotation class
   itself) — cheap to fix structurally later.
+
+
+## cont.1722 — placement RUNS but computes zero positions; lambda-dead theory refuted
+
+- Resize census across all 13 flashlight layers: correct varied sizes —
+  360x780 fullscreen x3, 360x716 content x2, 360x64 top bars x2, 56x33 (SOS),
+  40x40 icons x3, one 0x0 — MEASURE PASS IS FULLY HEALTHY. All c1.d (move)
+  values are exactly 0 — no layer ever gets a nonzero position.
+- Theory refinement: creation-time c1.d fires from inside the coordinator
+  placement path (updateLayer is only reached during placeSelf/placement) —
+  the fact that it fires 13 times means the placement pass DOES run and
+  place() IS reached. Therefore the placement-lambda-dead theory is
+  REFUTED: placement executes, but positions arrive as zero — the zero is
+  computed in the measure-policy/placement coordinate arithmetic itself.
+- What survives as explanation: either (a) the x/y ints computed in measure
+  policies are zeroed by a dex arithmetic/state defect in the specific
+  arithmetic shapes those policies use (while height accumulation for
+  measure uses different shapes that work), or (b) positions depend on
+  reading layout-node state (measured width/height of siblings/parent
+  constraints) that reads back as zero/defaults in the placement scope even
+  though it was correct during measure — a STATE VISIBILITY defect class
+  (snapshot-scoped reads!). Compose positions are often computed from
+  alignment lines / measuredSize reads — if those reads in the placement
+  lambda hit snapshot-state visibility defects, zeros result while the
+  measure pass (writing scope) saw correct values. STRONGEST LEAF for next
+  segment: probe alignment-line/measure-result state reads during placement
+  — compare values read in measure scope vs placement scope for the same
+  node. The compose snapshot system runs pure-dex in ovelo — multiversion
+  visibility defects there would produce exactly this measure-ok/place-zero
+  asymmetry.
+- ovelo-ui 37 tests still green after probe instrumentation additions.
