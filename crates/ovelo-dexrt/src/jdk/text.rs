@@ -24,8 +24,8 @@ const P_LALIGN: u64 = u32::MAX as u64 - 5311;
 /// ParsePosition index/error state. These are pseudo keys rather than
 /// dex field ids because framework method handles (not direct field
 /// references) are what desugared java.time bytecode uses.
-const P_PARSE_INDEX: u32 = u32::MAX - 1076;
-const P_PARSE_ERROR: u32 = u32::MAX - 1077;
+pub(crate) const P_PARSE_INDEX: u32 = u32::MAX - 1076;
+pub(crate) const P_PARSE_ERROR: u32 = u32::MAX - 1077;
 
 fn bi_len(vm: &Vm, this: u32) -> i64 {
     // BreakIterator positions are UTF-16 code units per the Java
