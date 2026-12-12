@@ -303,3 +303,8 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - ch.joshuah.bibleverseapp wave321: diff=0.437 ref_cov=0.250 cap_cov=0.264
 - org.wikipedia wave322: diff=0.276 ref_cov=0.636 cap_cov=0.335
 - io.github.zk_haunt.twistcubee wave323: diff=0.270 ref_cov=0.394 cap_cov=0.507
+- com.kazufukurou.nanji wave325: diff=0.414 ref_cov=0.647 cap_cov=0.376
+- de.pritcloud.scalelauncher wave325: diff=0.505 ref_cov=0.589 cap_cov=0.444
+- io.github.hathibelagal.mykanji wave326: diff=0.547 ref_cov=0.140 cap_cov=0.327
+- com.damiengo.websiterss wave327: diff=0.348 ref_cov=0.486 cap_cov=0.408
+- com.damiengo.websiterss wave327: diff=0.348 ref_cov=0.486 cap_cov=0.408
