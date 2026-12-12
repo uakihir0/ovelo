@@ -879,6 +879,10 @@ pub struct Vm {
     /// on the interpreter hot path (cont.1800 profile: call_builtin 56
     /// samples); the result is immutable per method, so cache it.
     json_put_zparams_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<Vec<usize>>>>,
+    /// cont.1845: memoized compact_args conversion plans — the proto
+    /// parse per invoke was pure repeated work; plan is the list of
+    /// param descriptors (as Rc<str>) in order, applied per call.
+    compact_plan_cache: std::cell::RefCell<HashMap<GIdx, Option<std::rc::Rc<Vec<String>>>>>,
     /// descriptor → superclass descriptor — `super_desc` resolved the
     /// dex class_def + its super string on every hop of every
     /// `assignable_desc` walk.
@@ -2097,6 +2101,7 @@ impl Vm {
             reg_pool: Vec::new(),
             method_desc_cache: std::cell::RefCell::new(HashMap::new()),
             json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
+            compact_plan_cache: std::cell::RefCell::new(HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
@@ -9332,24 +9337,31 @@ impl Vm {
             out.push(args.first().copied().unwrap_or(V::Ref(0)));
             i = 1;
         }
-        let Some(d) = self.dex_of(midx) else {
+        let plan = {
+            let mut cache = self.compact_plan_cache.borrow_mut();
+            cache
+                .entry(midx)
+                .or_insert_with(|| {
+                    let d = self.dex_of(midx)?;
+                    let mid = d.method(gl(midx)).ok()?;
+                    let p = d.proto(mid.proto_idx as u32).ok()?;
+                    let ps = d.proto_params(p).ok()?;
+                    let mut descs = Vec::new();
+                    for ty in ps {
+                        let desc = d.type_descriptor(ty as u32).ok()?;
+                        descs.push(desc);
+                    }
+                    Some(std::rc::Rc::new(descs))
+                })
+                .clone()
+        };
+        let Some(plan) = plan else {
             return args.to_vec();
         };
-        let Ok(mid) = d.method(gl(midx)) else {
-            return args.to_vec();
-        };
-        let Ok(p) = d.proto(mid.proto_idx as u32) else {
-            return args.to_vec();
-        };
-        let Ok(ps) = d.proto_params(p) else {
-            return args.to_vec();
-        };
-        for ty in ps {
-            let Ok(desc) = d.type_descriptor(ty as u32) else {
-                return args.to_vec();
-            };
+        for desc in plan.iter() {
+            let desc: &str = desc.as_str();
             let v = args.get(i).copied().unwrap_or(V::I32(0));
-            let v = match desc.as_str() {
+            let v = match desc {
                 // const f32 bits live in an int register at the boundary.
                 "F" => match v {
                     V::I32(b) => V::F32(f32::from_bits(b as u32)),
@@ -9371,7 +9383,7 @@ impl Vm {
                 _ => v,
             };
             out.push(v);
-            i += if matches!(desc.as_str(), "J" | "D") {
+            i += if matches!(desc, "J" | "D") {
                 2
             } else {
                 1
