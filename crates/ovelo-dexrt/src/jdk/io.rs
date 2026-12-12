@@ -9193,12 +9193,70 @@ fn parse_date_pattern_lenient(
         }
         if matches!(c, 'X' | 'x' | 'z' | 'Z') {
             let rest: String = t[ti..].iter().collect();
-            if rest.starts_with('Z')
-                || rest.to_ascii_uppercase().starts_with("UTC")
-                || rest.to_ascii_uppercase().starts_with("GMT")
-            {
+            let upper = rest.to_ascii_uppercase();
+            let gmt_len = if upper.starts_with("GMT") {
+                Some(3)
+            } else if upper.starts_with("UTC") {
+                Some(3)
+            } else {
+                None
+            };
+            // RFC-822/GMT named zones carry fixed offsets — java.text
+            // resolves them through the zone table; mail-era timestamps
+            // (`EST`, `PDT`, …) parse as the standard-time offset.
+            const NAMED: [(&str, i64); 9] = [
+                ("EST", -5),
+                ("EDT", -4),
+                ("CST", -6),
+                ("CDT", -5),
+                ("MST", -7),
+                ("MDT", -6),
+                ("PST", -8),
+                ("PDT", -7),
+                ("JST", 9),
+            ];
+            let named = NAMED
+                .iter()
+                .find(|(name, _)| upper.starts_with(name))
+                .map(|(name, off)| (name.len(), *off));
+            if rest.starts_with('Z') && matches!(c, 'X' | 'x') {
                 had_zone = true;
-                ti += if rest.starts_with('Z') { 1 } else { 3 };
+                ti += 1;
+            } else if let Some((nlen, hours)) = named.filter(|_| gmt_len.is_none()) {
+                tzoff = hours * 3_600_000;
+                had_zone = true;
+                ti += nlen;
+            } else if let Some(glen) = gmt_len {
+                had_zone = true;
+                ti += glen;
+                // A GMT/UTC prefix absorbs a trailing numeric offset —
+                // `GMT+09:00` localizes the instant instead of dropping
+                // the offset as trailing garbage.
+                let tail: String = t[ti..].iter().collect();
+                if matches!(tail.as_bytes().first(), Some(b'+') | Some(b'-')) {
+                    let sign = if tail.starts_with('-') { -1 } else { 1 };
+                    let digits: String = tail[1..]
+                        .chars()
+                        .filter(|c| c.is_ascii_digit())
+                        .take(4)
+                        .collect();
+                    if digits.len() >= 2 {
+                        if let (Ok(hh), Ok(mm)) = (
+                            digits[..2].parse::<i64>(),
+                            if digits.len() >= 4 {
+                                digits[2..4].parse::<i64>()
+                            } else {
+                                Ok(0)
+                            },
+                        ) {
+                            tzoff = sign * (hh * 3_600_000 + mm * 60_000);
+                            ti += 1 + tail[1..]
+                                .chars()
+                                .take_while(|c| c.is_ascii_digit() || *c == ':')
+                                .count();
+                        }
+                    }
+                }
             } else if matches!(rest.as_bytes().first(), Some(b'+') | Some(b'-')) {
                 let sign = if rest.starts_with('-') { -1 } else { 1 };
                 let digits: String = rest[1..]
@@ -22028,6 +22086,66 @@ mod sdf_tests {
             let want = end + 4; // ` 15 2024` tail after the month letters
             assert_eq!(idx, Some(want as i32), "{text} end index: got {idx:?}");
         }
+    }
+
+    #[test]
+    fn parse_zones_cover_gmt_offsets_and_named_zones() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = match host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("yyyy-MM-dd HH:mm z".into())) {
+            V::Ref(h) => h,
+            _ => panic!(),
+        };
+        let parse_ms = |vm: &mut Vm, text: &str| -> Option<(i64, i32)> {
+            let t = jstr(vm, text);
+            let pv = host(vm, "Ljava/text/ParsePosition;", HostState::Empty);
+            let V::Ref(pos) = pv else { panic!() };
+            let _ = crate::jdk::call(
+                vm,
+                "Ljava/text/ParsePosition;",
+                "<init>",
+                "(I)V",
+                &[V::Ref(pos), V::I32(0)],
+            );
+            let r = format_call(vm, "parse", &[V::Ref(h), t, V::Ref(pos)]);
+            let idx = crate::jdk::pseudo_get(vm, pos, crate::jdk::text::P_PARSE_INDEX).map(i32v);
+            match r {
+                Ok(Some(Some(V::Ref(dh)))) if dh != 0 => match vm.heap.get(dh) {
+                    Some(Obj::Host {
+                        state: HostState::Millis(ms),
+                        ..
+                    }) => Some((*ms, idx.unwrap_or(-1))),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        // Wall time 2024-01-15 10:30 — the zone decides the instant:
+        // UTC/GMT keep 10:30 UTC = 1705314600000, offsets shift it.
+        let utc_ms = 1_705_314_600_000i64;
+        // Oracle: GMT+09:00 absorbs the offset — 10:30 at +09:00 is
+        // 01:30 UTC.
+        let (ms, idx) = parse_ms(&mut vm, "2024-01-15 10:30 GMT+09:00").expect("GMT+09:00 must parse");
+        assert_eq!(ms, utc_ms - 9 * 3_600_000, "GMT+09:00 offset must apply");
+        assert_eq!(idx, 26, "full zone consumed, got {idx}");
+        // Bare GMT and UTC stay at zero offset.
+        let (ms, _) = parse_ms(&mut vm, "2024-01-15 10:30 GMT").expect("GMT must parse");
+        assert_eq!(ms, utc_ms, "bare GMT is zero offset");
+        // Named zones: PST is UTC-8 — 10:30 PST is 18:30 UTC.
+        let (ms, idx) = parse_ms(&mut vm, "2024-01-15 10:30 PST").expect("PST must parse");
+        assert_eq!(ms, utc_ms + 8 * 3_600_000, "PST is UTC-8");
+        assert_eq!(idx, 20, "zone name consumed, got {idx}");
+        // Oracle: a bare `Z` input is NOT a valid zone for the z/Z
+        // letters (only X/x accept the ISO designator).
+        assert!(parse_ms(&mut vm, "2024-01-15 10:30 Z").is_none(), "bare Z must fail under z");
     }
 
     #[test]
