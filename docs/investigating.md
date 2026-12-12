@@ -30757,3 +30757,16 @@ cont.5767 — wave368 batch 2 (2026-12-12): g2l overlay-permission dependent (cl
 cont.5768 — tri.peaks game entry validated (2026-12-12): tapview NEW GAME enters the card table — green felt, Ace-of-clubs card art decoded correctly, live ad banner loaded over network (ad framework working). Honest caveat: tableau cards obscured/measure-collapsed behind ad; score text overlaps at bottom. Screenshot docs/app-screenshots/eu.veldsoft.tri.peaks-new-game-entered-e1e36bdd9.png.
 
 cont.5769 — ConnectFour Studio FULL GAME LOOP validated (2026-12-12): dialog dismissed via tapview OK, column tap dropped RED player piece, AI computed and responded with yellow piece — status bar "Computer played 2 in 0.05 s", live engine panel (InfoMove:3, Level:14 Perfect, Depth:Book 2d, Value:Yellow (38), Source:Book 2d). Player-input→game-state→AI-computation→rendering chain COMPLETE — top-tier validation. Screenshot docs/app-screenshots/io.github.patrickric.connectfourstudio-full-game-loop-ai-8dc4dfcb7.png.
+
+## cont.1826 — handoff state: control test still owed (2026-12-12)
+
+- Next context FIRST ACTION: the dex ArrayList control test —
+  construct, add x3, assert size()==3 in the testdex harness. If
+  green (expected), the incoherence is specific to MenuBuilder's
+  construction/insertion path and the disassembly step in cont.1825
+  proceeds; if RED, a general ArrayList backing defect exists —
+  either way the answer is failing-first evidence. Then implement
+  the backing-coherence fix, verify menu churn collapse via
+  kpmenu4-shape evidence (add count bounded, populate count ~1 per
+  activity), and both hogs should die — unblocking entry-open.
+- Everything else unchanged; all pushed through cont.1825.
