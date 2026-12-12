@@ -32175,3 +32175,11 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
   the cont.1806 hole — with it active-by-missed-env, any single
   frame recursing past the quantum stalls its queue forever, the
   suspected probe16 post-entry log freeze. Suite 815/815 green.
+
+## cont.5825 — wave376 harvest: brainstonz textured board, gdroid chrome, lichess flutter-blank
+
+- eu.veldsoft.brainstonz: wood-grain texture background + 4x4 grid of hand-drawn symbol stones render richly — texture decode + custom drawing healthy. Coordinate tap produced no visible state change (canvas hit depth unverified, honest partial).
+- org.gdroid.gdroid: full chrome correct — teal toolbar, complete tab bar with icons (Home/categories/tags/starred/my apps/search), FAB. Content empty pending network repo fetch.
+- org.lichess.mobileV2: blank white — Flutter-family exclusion confirmed.
+- org.nuclearfog.smither: dark navy login wizard renders with correct theme/icons but severe layout scatter (measure collapse family).
+- MAINCORO SIGBUS still unfixed at current main — libresudoku maincoro-on still dies at window creation; OVELO_MAINCORO=0 remains mandatory for compose probing.
