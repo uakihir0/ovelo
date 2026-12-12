@@ -849,6 +849,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             tv.checked = info.compound_checked;
             tv.set_text(tv.text.clone());
         }
+        if tv.switch_widget != info.switch_widget {
+            tv.switch_widget = info.switch_widget;
+            tv.set_text(tv.text.clone());
+        }
     }
     if changed {
         g.invalidate();
@@ -4605,6 +4609,7 @@ mod tests {
             scroll_y: 0,
             linear_vertical: true,
             compound_checked: None,
+            switch_widget: false,
             adapter_row: false,
         };
         update_dex_view(&mut v, &info, 0);
