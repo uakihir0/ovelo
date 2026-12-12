@@ -28326,3 +28326,5 @@ cont.5550 — voyager compose-multiplatform input blocked; rendering/input split
 cont.5551 — spokennumbers navigation validated; 727 tests (2026-12-12, non-lane verification):
 - com.example.spokennumbers: tapview "SPOKEN NUMBERS" navigates menu → game config screen — radio groups with correct selection states (FEMALE VOICE/DECIMAL NUMBERS selected), EVALUATION MODE checkbox, slider, increment field all render. View-based config forms remain the strongest input surface.
 - Test count now 727 (lane merges added 10 since 717), all passing on refreshed probe.
+
+cont.5552 — fossify calc regression-free across 82 lane merges (2026-12-12): refreshed-probe pixcmp 34.0/27.9% vs baseline 33.9/27.8% — no drift; full 123×456=56,088 chain still exact (compose digit input intact). Diff saturated at lane boundary (rounded pastel buttons + appbar tint).
