@@ -28208,3 +28208,7 @@ cont.5538 — transdroid full form navigation; rakkyo overlap (2026-12-12, non-l
 
 cont.5539 — argentum WebView fully live: JS timers+-carousel running (2026-12-12, non-lane verification):
 - org.strawberryforum.argentum: WebView loads the LIVE American Girl store — full e-commerce page with logo/icons/promo banners. PROOF OF LIVE JAVASCRIPT: countdown timer ticks between captures (17:27:59 → 17:27:31) and promo carousel rotates ("Holiday Shipping Upgrade" → "20% off orders \$150+"). WebView rendering+JS pipeline works; cookie-consent dialog renders with formatted bold links. tapview "Accept all" doesn't dismiss — web-content input forwarding (deep WebView lane) rather than native hit-testing.
+
+cont.5540 — birthdayadapter tab navigation verified; rapidsplit blur backdrop (2026-12-12, non-lane verification):
+- org.birthdayadapter: setup wizard renders at HIGH fidelity (numbered steps with icons, live "Next background sync: in 4" state). tapview "Preferences" navigates Main → Preferences tab successfully — another main-window tapview chain. Preferences content renders all sections but rows OVERLAP heavily (recurring list-row overlap pattern in settings screens, lane).
+- app.rapidsplit: language-selection dialog with BLURRED BACKDROP rendering correctly (backdrop blur works!) — dialog itself high fidelity (Sprache/Language options, checkmark, Step 1/3) but input blocked per dialog-input pattern (lane).
