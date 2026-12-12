@@ -22927,3 +22927,49 @@ suggests a shared root in flow/snapshot invalidation rather than anything
 task-specific. Next: confirm by counting fragment onCreateView/
 onDestroyView cycles in the fresh state; if churn is confirmed, trace
 what invalidates the list flow when the result set is empty.
+
+## cont.955 — fresh-state FAB leaf: churn theory dead, coroutine body never observably executes
+
+Differential evidence battery on the fresh-install FAB leaf (cont.953/954):
+
+- **Churn theory DEAD**: fresh-state idle CPU 1.8% vs seeded 1.6% (42s windows, no input) — no perpetual invalidation. The 300 JobCancellations in 42s were boot-transient settling noise.
+- **Empty-list theories DEAD**: the seeded install — where FAB works — also has `tasks` count 0. The list is empty in both states.
+- **No exceptions**: TRACE_THROW filtered to SQLiteException/IllegalState/IllegalArgument/NullPointer across a full fresh probe window — zero hits, zero vmerr.
+- **Neither coroutine branch executes**: the else branch (`Timber.e` + `listSettingsRequest.launch` — an activity launch) would produce a visible screen change; the if branch opens the editor. Neither happens in fresh state. In seeded state the if branch completes. Conclusion: the `lifecycleScope.launch` coroutine body never observably executes at all in fresh state.
+- **METHDBG confound**: `com/todoroo/astrid/service/TaskCreator` is an R8 horizontal-merge mega-class hosting unrelated compose-runtime methods (`clear`, `prepare`, `dispatchRememberObservers`, `pathOverlapsCorner`); `createWithValues`/`createNewTask`/`addTask`/`onTaskListItemClicked` never appear even in the WORKING seeded case — they are either renamed or inlined. Name-based method tracing is dead for this app.
+- **Single remaining data delta**: fresh-created `caldav_lists` row has `cdl_access = -1` (ACCESS_UNKNOWN) vs the seeded install's `0` (ACCESS_OWNER). The writability query (`!= ACCESS_READ_ONLY(2)`) passes either way, but the -1 write itself suggests either an insert column-binding divergence in ovelo's db layer or the app's own later normalization step never ran in the fresh probes.
+
+## cont.956 — REFRAME: the "fresh-state FAB" leaf is a FIRST-BOOT-AFTER-SETUP leaf; FAB works on second boot
+
+Decisive single-variable accident: while testing the cdl_access theory, the probe was structured as two boots — boot 1 ran ONLY the setup flow (tapview "Continue without sync", then killed), boot 2 tapped the FAB. Result: **the editor fully opened** (md5 71871387a0c10c2ec9628a2b6b033a9f, the canonical fully-open editor capture) — in an install that was created fresh minutes earlier. Every prior failing probe ran setup and the FAB tap in the SAME boot. The seeded install, where FAB always worked, was of course always a second-or-later boot.
+
+Reframe: after "Continue without sync" completes setup, lifecycle-launched coroutines in the task-list fragment (createNewTask's `lifecycleScope.launch`) never execute their bodies **for the rest of that boot**; on the next boot everything works. The candidate mechanism family: the onboarding/setup activity transition never completes in ovelo — the main activity or its fragments never reach a lifecycle state the scopes depend on (or the setup activity leaks in front). Input, rendering, and classic click listeners all work in the broken state — only the coroutine execution is absent.
+
+Also measured in passing:
+- cdl_access in this fresh run was already 0 (ACCESS_OWNER) before patching — the -1 in cont.955's older copy was transient or stale; the access-value theory is dead.
+- The editor opening does NOT persist a row (`tasks` count 0 even reading with the wal present) — consistent with the separate save/persistence leaf documented in cont.950: `createWithValues` should insert before navigating, so the insert chain itself is suspect even when navigation works. This is now the sharpest open inconsistency: editor opens ⟹ addTask returned ⟹ insert must have run — yet no row. Either the insert silently no-ops in the db layer, or it goes to a different database file/handle than the one being read.
+
+## cont.957 — CORRECTION: no insert is EXPECTED on editor open; the FAB chain was never broken in second-boot state
+
+Re-reading `TaskCreator.kt` carefully: the FAB path is `createWithValues(filter, "")` → `create(...)` which only builds the Task **in memory** — no dao insert at all. The insert chain I previously attributed to it (`configure` → `taskDao.createNew` → tag/caldav inserts) belongs to `basicQuickAddTask`, a different caller — my earlier sed matched its first `createWithValues` occurrence and I read the wrong function body. The task is actually inserted when the editor SAVES (taskSaver.save downstream of the edit screen). Consequences:
+
+- Zero INSERT INTO tasks on editor open is correct real-device behavior, not a defect — the cont.956 "insert chain suspect" note is retracted.
+- The editor opening with an in-memory task in seeded/second-boot state means the ENTIRE FAB chain — click, lifecycleScope.launch, coroutine body, createWithValues, navigation — is healthy there.
+- The leaf structure simplifies to exactly two divergences: (1) FIRST-BOOT leaf: after the setup flow completes in the same boot, the coroutine never executes — the genuine fresh-state defect; (2) SAVE leaf: confirming/closing the editor never persists the task.
+- Bonus evidence from the capture: the editor's list chip correctly shows "Default list" — the caldav db read path feeding the editor is healthy.
+
+## cont.958 — ROOT CAUSE + FIX: AndroidViewsHandler swallowed every compose-content touch; tasks.org create→save→persist now works end-to-end
+
+The whole save/dialog dead-end family was ONE hit-test defect. Compose's `AndroidViewsHandler` — the full-screen container hosting embedded classic views — has dex `dispatchTouchEvent`/`onTouchEvent` overrides (compose-android ships in the apk), so `interactive_view` judged it interactive. When a tap landed over pure compose content, the structural hit was the handler itself, the classic-target walk stopped at it immediately, and the event was delivered to a container that has no children at that point — compose's pointer input never ran. Every pure-compose clickable in any screen mixing interop classic views was dead: the editor save IconButton, priority circles, dialog buttons. Classic targets (the FAB) and interop children (the title EditText) were unaffected, which masked the shape.
+
+Fix: `interactive_view` returns false for `AndroidViewsHandler` — it never consumes touches itself in AOSP; only its interop children do, and those are hit directly. Three visible lines.
+
+Verification (seeded install): FAB tap → editor opens → `type SPV6` → tap the save IconButton at logical (24,42) — hit now correctly targets `AndroidComposeView` — **`tasks` table contains the row `SPV6`**. The full chain — click, lifecycleScope coroutine, editViewModel.save, Room insert, editor close navigation — completes. dexrt 676/676 green.
+
+Probe-hygiene correction: earlier "save doesn't work" evidence was fatally confounded — the focused title field's caret blink keeps the frame generation advancing forever, so `waitidle` held to its cap (quiet×10+5s, up to 20s per wait) and my 32-36s probe windows killed the process before the post-typing taps ever fired. touchdbg proved only the pre-typing taps had ever hit-tested. Scripts interacting with focused text fields must use fixed-cadence taps, not waitidle.
+
+Open remainder: the first-boot-after-setup coroutine leaf (cont.956) is a genuinely separate mechanism — the FAB click fired there but the coroutine body never ran; not touch-related.
+
+## cont.959 — popup-dialog input leaf characterized: taps reach the dialog's AndroidComposeView, dismiss fires, but teardown no-ops
+
+Post-fix probe of the discard-confirmation dialog (fixed-cadence script, no waitidle confound): taps at the "Discard"/"Keep editing" positions hit the dialog window's own `AndroidComposeView` correctly — ancestors `DialogLayout 0,0,288,160` inside `LinearLayout 36,287,324,493`, matching the rendered dialog — and dex `dispatchTouchEvent` runs on it. So cross-window input routing to compose popups is fine. The anomaly: immediately after the DOWN dispatch, `dismiss()` fires on TWO dialog handles and `dialog_dismiss` runs — yet the dialog stays visibly up at capture time. Two candidate readings: (a) the click actually lands on the button and the dismisses are the correct downstream teardown, but `dialog_dismiss` early-returns because the dialog's `P_POPUP_ROOT` was never registered (or registered on a different object), so the visuals never tear down; (b) the tap is misinterpreted as a scrim/outside touch — which also triggers dismiss — meaning compose's in-dialog hit-testing positions diverge from the rendering. The 86-dismiss volume in earlier probes and the dismiss firing on the DOWN action (before any clickable resolution completes) mildly favor (b) or a hybrid. Either way the visible symptom is a dialog that cannot be escaped by tapping. Next: instrument dialog_show/dismiss pairing to check whether P_POPUP_ROOT registration is missing, then trace compose's in-dialog hit positions.

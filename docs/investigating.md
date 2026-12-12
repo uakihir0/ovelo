@@ -25610,3 +25610,101 @@ happened, and costs at most one frame otherwise.
   (5) damper deletion (methodology lesson now doubly confirmed); anki next
   leaves: protobuf GeneratedMessage CNFE, leakcanary CNFE, DeckPicker deeper
   interaction (ADD flow), deck list rendering with actual collection data.
+## cont.1721 — field_keys_named Rc conversion: the measure-path
+## clone-out-of-memo eliminated — 92% clone reduction under the
+## function, with an attribution-methodology correction
+
+malloc/clone attribution on the post-#900 profile showed
+`field_keys_named` driving 20+ Vec<String>-clone samples plus the
+malloc pressure inside lp_field_t: the fields_named cache EXISTED
+but its hit path deep-cloned the whole Vec<(String, GIdx)> per call
+— and LayoutParams field reads fire per view per measure pass. Same
+disease as type_desc, same cure: cache stores Rc<Vec<..>>, hits are
+refcount bumps. The cascade (30 callers) was mostly absorbed by
+auto-deref; the mechanical fallout — by-value iteration sites, one
+into_iter-consumption per site class, two regex false positives in
+UNRELATED keys variables (collect.rs tree sort + a test) — is the
+exact price shape of signature-wide conversions; each was caught by
+the compiler or the diff audit and reverted.
+
+METHODOLOGY CORRECTION: leaf-symbol counting UNDER-counts inlineable
+clone work — the Vec<String> clone leaf never appears as its own
+symbol because the copy is inlined into callers. Caller-attributed
+counting (walking the stack up from memmove/malloc leaves) is the
+correct instrument, and it shows the win unambiguously:
+```
+samples under field_keys_named    73 -> 19   (-74%)
+clone/memmove under field_keys    36 -> 3    (-92%)
+samples under lp_field_t         127 -> 103  (-19%, residual is the
+                                             hierarchy walk's own
+                                             String clones — NEXT)
+```
+The lp_field_t residual is now the measure-path allocation king:
+`hier.insert(d.clone())` per hierarchy hop plus a fresh HashSet per
+field read. Unlike field_keys it has no memo at all — the hierarchy
+is per-OBJECT-CLASS not per-field, so the right design is a
+class -> ancestor-set memo keyed by descriptor, shared across all
+field reads of that class.
+
+## cont.1722 — ancestor_set_of memo: the lp_field_t residual
+## eliminated — measure-path hierarchy walks are now O(1) amortized
+
+The cont.1721 followup: after the field_keys Rc conversion,
+lp_field_t's residual (103 samples) was the class-hierarchy walk —
+every LayoutParams field read/write allocated a fresh HashSet and
+walked up to 32 superclass links with a String clone per hop, and
+the setMargins arm did so INSIDE the four-field loop (4x per call).
+The walk is a pure function of the object class (hierarchies are
+immutable after dex load — the #895 invariant), so ancestor_set_of
+memos it VM-wide keyed by start descriptor, sharing an immutable
+Rc<HashSet>. One correctness subtlety: the lp_ctor_keys site used
+to insert the static receiver class into its LOCAL set — the shared
+memo must not be mutated, so that one addition moved inline into
+the filter predicate (and it is normally redundant anyway: the
+runtime class derives from the static type). The setMargins hoist
+out of the four-field loop is trivially correct since the object
+does not change across iterations.
+
+Measured, same aegis workload, caller-attributed:
+```
+samples under lp_field_t    103 -> 20   (-81%)
+samples under ancestor_set_of         0  (below the sampling floor)
+```
+The residual 20 is now honest field-read machinery (hash lookups,
+V copies) rather than repeated derivation. The measure-path
+allocation lane opened in cont.1721 is closed: both the keys clone
+and the hierarchy walk are amortized away.
+
+## cont.1723 — perf campaign endgame assessment: the interpreter
+## cost structure is now diffuse long-tail — pivot criteria
+
+Post-#903 leaf attribution on the same aegis workload (99% idle —
+the boot itself is fast since #893): nothing interpreter-side exceeds
+~5% and the top entries are either untouchable host framework cost
+(objc_autoreleasePool/getMethodNoSuper/vLookupTable = AppKit+Core-
+Animation pixel pipeline) or honest machinery:
+
+```
+memmove 24 (5.1%)        — diffuse: hash_key copies 5, softbuffer
+                           blit 5, extends_named 4, dex strings 3
+HostWindow 23 (4.9%)     — event/render driver, not dex
+src_over 20 (4.2%)       — pixel compositing, inherent
+pseudo_get ~28 combined  — one hashbrown probe per field access;
+                           hashbrown 0.15 default is already fold-
+                           hash, and tables are small: this is the
+                           frequency cost of the field-storage design
+                           itself, not per-lookup waste
+dbg_flag residual 10     — RwLock+hash per call; small
+malloc+free 20 combined  — was 49+65 at campaign start
+```
+
+PIVOT CRITERIA MET: further interpreter micro-optimization is
+sub-3%-per-item with rising blast radius. The remaining big runtime
+levers are architectural, not incremental: (a) AOT coverage of
+invoke/field/array opcodes (the whitelist currently excludes all of
+them — cont.1711 finding), i.e. a real compiler project; (b) the
+render pipeline itself (src_over/HostWindow/softbuffer blits —
+steady-state cost, benefits all apps); (c) GC tuning (data banked:
+10k-allocs-per-collection, 70% boot garbage — headroom multiplier
+experiment never run). Until one of those is scoped, correctness
+lanes have better expected value per unit effort.

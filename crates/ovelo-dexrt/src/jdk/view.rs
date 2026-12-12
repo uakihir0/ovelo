@@ -3226,9 +3226,9 @@ fn lp_field_ref(vm: &Vm, lp: u32, name: &str) -> u32 {
         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields,
         _ => return 0,
     };
-    for (owner, g) in vm.field_keys_named(name, "Landroid/view/View;") {
+    for (owner, g) in vm.field_keys_named(name, "Landroid/view/View;").iter() {
         let _ = owner;
-        if let Some(V::Ref(r)) = fields.get(&g) {
+        if let Some(V::Ref(r)) = fields.get(g) {
             return *r;
         }
     }
@@ -6897,6 +6897,9 @@ pub(crate) fn call(
         "setMargins"
             if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
         {
+            // Ancestors are per-class, not per-field — compute once
+            // for all four margin writes (and memoized VM-wide).
+            let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(this)));
             for (name, key, arg) in [
                 ("leftMargin", P_LP_ML, args.get(1)),
                 ("topMargin", P_LP_MT, args.get(2)),
@@ -6905,26 +6908,17 @@ pub(crate) fn call(
             ] {
                 let Some(v) = arg.copied() else { continue };
                 pseudo_set(vm, this, key, v);
-                let mut hier = hashbrown::HashSet::new();
-                let mut d = class_of(vm, V::Ref(this));
-                for _ in 0..32 {
-                    if !hier.insert(d.clone()) {
-                        break;
-                    }
-                    let Some(next) = vm.super_desc(&d) else { break };
-                    d = next;
-                }
                 let keys: Vec<GIdx> = vm
                     .field_keys_named(name, "I")
-                    .into_iter()
-                    .filter(|(owner, _)| hier.contains(owner) || owner.ends_with("LayoutParams;"))
-                    .map(|(_, g)| g)
+                    .iter()
+                    .filter(|pair| hier.contains(pair.0.as_str()) || pair.0.ends_with("LayoutParams;"))
+                    .map(|(_, g)| *g)
                     .collect();
-                for g in keys {
+                for g in keys.iter() {
                     if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
                         vm.heap.get_mut(this)
                     {
-                        fields.insert(g, v);
+                        fields.insert(*g, v);
                     }
                 }
             }
@@ -6954,15 +6948,15 @@ pub(crate) fn call(
             pseudo_set(vm, this, abs_key, V::I32(v));
             let keys: Vec<GIdx> = vm
                 .field_keys_named(canon, "I")
-                .into_iter()
-                .filter(|(owner, _)| owner.ends_with("LayoutParams;"))
-                .map(|(_, g)| g)
+                .iter()
+                .filter(|pair| pair.0.ends_with("LayoutParams;"))
+                .map(|(_, g)| *g)
                 .collect();
-            for g in keys {
+            for g in keys.iter() {
                 if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
                     vm.heap.get_mut(this)
                 {
-                    fields.insert(g, V::I32(v));
+                    fields.insert(*g, V::I32(v));
                 }
             }
             Some(None)
@@ -13975,12 +13969,12 @@ fn find_named_object(vm: &Vm, root: u32, needle: &str) -> Option<u32> {
 fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     let keys: Vec<u64> = vm
         .field_keys_named(name, ty)
-        .into_iter()
-        .map(|(_, g)| g)
+        .iter()
+        .map(|(_, g)| *g)
         .collect();
     if let Some(fields) = fields_mut(vm, h) {
-        for g in keys {
-            fields.insert(g, v);
+        for g in keys.iter() {
+            fields.insert(*g, v);
         }
     }
 }
@@ -16735,12 +16729,12 @@ fn lp_resolve_dir(vm: &mut Vm, lp: u32, dir: i32) {
         }
         let keys: Vec<GIdx> = vm
             .field_keys_named(name, "I")
-            .into_iter()
-            .map(|(_, g)| g)
+            .iter()
+            .map(|(_, g)| *g)
             .collect();
         if let Some(f) = fields_mut(vm, lp) {
-            for g in keys {
-                f.insert(g, V::I32(v));
+            for g in keys.iter() {
+                f.insert(*g, V::I32(v));
             }
         }
     }
@@ -16882,15 +16876,7 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
     // name scan also knows unrelated LayoutParams classes (and hash-map
     // order is unstable), so a first-hit fallback can keep reading the
     // initial aliased value after the real field is updated.
-    let mut hier = hashbrown::HashSet::new();
-    let mut d = class_of(vm, V::Ref(lp));
-    for _ in 0..32 {
-        if !hier.insert(d.clone()) {
-            break;
-        }
-        let Some(next) = vm.super_desc(&d) else { break };
-        d = next;
-    }
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(lp)));
     keys.iter()
         .filter(|(owner, _)| hier.contains(owner))
         .find_map(|(_, g)| fields.get(g).copied())
@@ -20111,21 +20097,16 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
     // name — but only owners inside THIS object's own class hierarchy:
     // an unrelated class declaring its own `width` must not get a
     // LayoutParams value.
-    let mut hier = hashbrown::HashSet::new();
-    let mut d = class_of(vm, V::Ref(this));
-    for _ in 0..32 {
-        if !hier.insert(d.clone()) {
-            break;
-        }
-        let Some(next) = vm.super_desc(&d) else { break };
-        d = next;
-    }
-    hier.insert(class.to_string());
+    // The memoized ancestor set is shared — the static receiver
+    // class the old code inserted locally is matched inline instead
+    // of mutating a copy (it is normally an ancestor already: the
+    // runtime class derives from the static type).
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(this)));
     let lp_keys = |vm: &Vm, name: &str, ty: &str| -> Vec<GIdx> {
         vm.field_keys_named(name, ty)
-            .into_iter()
-            .filter(|(owner, _)| hier.contains(owner) || owner.ends_with("LayoutParams;"))
-            .map(|(_, g)| g)
+            .iter()
+            .filter(|pair| hier.contains(pair.0.as_str()) || pair.0 == class || pair.0.ends_with("LayoutParams;"))
+            .map(|(_, g)| *g)
             .collect()
     };
     let mut writes: Vec<(String, String, V)> = Vec::new();
@@ -21614,6 +21595,16 @@ fn dispatch_touch_inner(
         }
     }
     fn interactive_view(vm: &Vm, h: u32) -> bool {
+        // Compose's AndroidViewsHandler spans the whole composition to host
+        // embedded classic views, and its dex dispatchTouchEvent override
+        // would otherwise mark it interactive — making it the classic hit
+        // target at every point over pure Compose content and swallowing
+        // touches that Compose's own pointer input should resolve. The
+        // handler never consumes touches for itself in AOSP; only its
+        // interop children do, and those are hit directly.
+        if class_of(vm, V::Ref(h)) == "Landroidx/compose/ui/platform/AndroidViewsHandler;" {
+            return false;
+        }
         matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
             || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
             // Layout XML android:onClick creates a DeclaredOnClickListener
@@ -29831,17 +29822,7 @@ fn ov_menu_inflate(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
 
 fn lp_write_field_t(vm: &mut Vm, lp: u32, name: &str, ty: &str, v: V) -> bool {
     let keys = vm.field_keys_named(name, ty);
-    let mut hier = hashbrown::HashSet::new();
-    let mut d = class_of(vm, V::Ref(lp));
-    for _ in 0..32 {
-        if !hier.insert(d.clone()) {
-            break;
-        }
-        let Some(next) = vm.super_desc(&d) else {
-            break;
-        };
-        d = next;
-    }
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(lp)));
     let key = keys
         .iter()
         .filter(|(owner, _)| hier.contains(owner))

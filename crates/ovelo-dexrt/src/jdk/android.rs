@@ -1483,8 +1483,8 @@ fn write_named_guest_field(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     let keys = vm.field_keys_named(name, ty);
     match vm.heap.get_mut(h) {
         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            for (_, key) in keys {
-                fields.insert(key, v);
+            for (_, key) in keys.iter() {
+                fields.insert(*key, v);
             }
         }
         _ => {}
@@ -2503,6 +2503,11 @@ pub(crate) fn call(
         // IME state is host-driven; in-band selection/scroll updates are
         // advisory hints the runtime's keyboard injection does not need.
         match name {
+            "getCurrentInputMethodSubtype" => {
+                // The host keyboard is a plain latin alphabetic subtype —
+                // mint the carrier so locale/mode reads never null out.
+                Some(Some(host(vm, "Landroid/view/inputmethod/InputMethodSubtype;", HostState::Empty)))
+            }
             "updateSelection" => {
                 if crate::dbg_flag("OVELO_KEYDBG") {
                     let view = match args.get(1) {
@@ -5943,6 +5948,10 @@ pub(crate) fn call(
             "requestDismissKeyguard" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/content/ContentProviderOperation;" {
+        cpo_call(vm, name, args)
+    } else if class == "Landroid/content/ContentProviderOperation$Builder;" {
+        cpob_call(vm, name, args)
     } else if class == "Landroid/content/pm/InstallSourceInfo;" {
         match name {
             // Honest sideload posture: no store installed these packages,
@@ -6338,8 +6347,8 @@ pub(crate) fn call(
                     // through any of them hit.
                     let keys = vm.field_keys_named("mObservers", "Ljava/util/ArrayList;");
                     if let Some(f) = fields_mut(vm, this) {
-                        for (_, cg) in keys {
-                            f.insert(cg, list);
+                        for (_, cg) in keys.iter() {
+                            f.insert(*cg, list);
                         }
                     }
                 }
@@ -6613,22 +6622,6 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/DownloadManager;" {
         download_manager_call(vm, name, args)?
-    } else if class == "Landroid/app/job/JobInfo;" {
-        // JobInfo bean getters — the builder-written values; jobs never
-        // run on this runtime but the info object round-trips state.
-        match name {
-            "getMinPeriodMillis" | "getMinFlexMillis" | "getIntervalMillis"
-            | "getFlexMillis" | "getMaxExecutionDelayMillis" | "getInitialBackoffMillis" => {
-                Some(Some(V::I64(0)))
-            }
-            "getId" => Some(Some(V::I32(0))),
-            "isRequireCharging" | "isRequireDeviceIdle" | "isRequireBatteryNotLow"
-            | "isRequireStorageNotLow" | "isPersisted" | "isPeriodic" => {
-                Some(Some(V::I32(0)))
-            }
-            "getNetworkType" => Some(Some(V::I32(0))),
-            _ => None,
-        }
     } else if class == "Landroid/net/TrafficStats;" {
         // TrafficStats — no per-uid traffic accounting exists on the
         // host integration; UNSUPPORTED(-1) is the documented answer for
@@ -10044,6 +10037,19 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/app/PendingIntent;" {
         match name {
+            "getActivities" => {
+                // Array variant: the recorded intent is the LAST one in
+                // the array per AOSP (the back-stack top is what fires).
+                let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
+                if let V::Ref(ph) = pi {
+                    let kv = jstr(vm, "activity");
+                    pseudo_set(vm, ph, P_ACTION, kv);
+                    if let Some(intent) = args.get(3).copied() {
+                        pseudo_set(vm, ph, P_DATA, intent);
+                    }
+                }
+                Some(Some(pi))
+            }
             "getActivity" | "getService" | "getForegroundService" | "getBroadcast" => {
                 let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
                 if let V::Ref(ph) = pi {
@@ -16437,6 +16443,24 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobInfo;", "getService") => {
             Some(Some(pseudo_get(vm, this, P_COMPONENT).unwrap_or(V::Ref(0))))
         }
+        ("Landroid/app/job/JobInfo;", "getIntervalMillis") => {
+            Some(Some(pseudo_get(vm, this, P_JOB_PERIODIC).unwrap_or(V::I64(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getFlexMillis") => {
+            Some(Some(pseudo_get(vm, this, P_JOB_FLEX).unwrap_or(V::I64(0))))
+        }
+        ("Landroid/app/job/JobInfo;", "getMaxExecutionDelayMillis" | "getInitialBackoffMillis") => {
+            Some(Some(V::I64(0)))
+        }
+        ("Landroid/app/job/JobInfo;", "isRequireCharging" | "isRequireDeviceIdle" | "isRequireBatteryNotLow"
+        | "isRequireStorageNotLow" | "isPersisted") => {
+            Some(Some(V::I32(0)))
+        }
+        ("Landroid/app/job/JobInfo;", "isPeriodic") => {
+            let p = matches!(pseudo_get(vm, this, P_JOB_PERIODIC), Some(V::I64(x)) if x != 0);
+            Some(Some(V::I32(p as i32)))
+        }
+        ("Landroid/app/job/JobInfo;", "getNetworkType") => Some(Some(V::I32(0))),
         ("Landroid/app/job/JobInfo;", "getMinPeriodMillis") => {
             Some(Some(pseudo_get(vm, this, P_JOB_PERIODIC).unwrap_or(V::I64(0))))
         }
@@ -35263,4 +35287,129 @@ fn download_manager_call(
         _ => return Ok(None),
     }
     .map(Some))
+}
+
+// ContentProviderOperation batch-builder recording keys (5320-5324):
+// uri, op type, encoded value pairs, selection, expected count.
+const CPO_URI: u64 = u32::MAX as u64 - 5320;
+const CPO_TYPE: u64 = u32::MAX as u64 - 5321;
+const CPO_VALUES: u64 = u32::MAX as u64 - 5322;
+const CPO_SEL: u64 = u32::MAX as u64 - 5323;
+const CPO_COUNT: u64 = u32::MAX as u64 - 5324;
+
+fn cpo_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        // Static factories — no receiver slot; args[0] is the target Uri.
+        // The AOSP contract is a pure recording builder: nothing touches a
+        // provider until apply() runs, so the honest implementation is the
+        // recorded bean itself.
+        "newInsert" | "newUpdate" | "newDelete" | "newAssertQuery" => {
+            let ty = match name {
+                "newInsert" => 1,
+                "newUpdate" => 2,
+                "newDelete" => 3,
+                _ => 4,
+            };
+            let bv = host(
+                vm,
+                "Landroid/content/ContentProviderOperation$Builder;",
+                HostState::Empty,
+            );
+            if let V::Ref(b) = bv {
+                pseudo_set(vm, b, CPO_URI, args.first().copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, b, CPO_TYPE, V::I32(ty));
+            }
+            Some(Some(bv))
+        }
+        // Parcel/inspection surface on a built operation: read the recorded
+        // slots back exactly as AOSP's parcel round-trip would expose them.
+        "getUri" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::Ref(0))) };
+            Some(Some(pseudo_get(vm, h, CPO_URI).unwrap_or(V::Ref(0))))
+        }
+        "getType" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::I32(0))) };
+            Some(Some(pseudo_get(vm, h, CPO_TYPE).unwrap_or(V::I32(0))))
+        }
+        "isInsert" | "isUpdate" | "isDelete" | "isAssertQuery" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::I32(0))) };
+            let want = match name {
+                "isInsert" => 1,
+                "isUpdate" => 2,
+                "isDelete" => 3,
+                _ => 4,
+            };
+            let ty = match pseudo_get(vm, h, CPO_TYPE) { Some(V::I32(t)) => t, _ => 0 };
+            Some(Some(V::I32((ty == want) as i32)))
+        }
+        "isYieldAllowed" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(Some(V::I32(0))) };
+            Some(Some(pseudo_get(vm, h, CPO_COUNT).map(|v| match v { V::I32(x) => V::I32((x < 0) as i32), _ => V::I32(0) }).unwrap_or(V::I32(0))))
+        }
+        "toString" => {
+            let h = if let Some(&V::Ref(h)) = args.first() { h } else { 0 };
+            let ty = match pseudo_get(vm, h, CPO_TYPE) { Some(V::I32(t)) => t, _ => 0 };
+            let kind = match ty { 1 => "insert", 2 => "update", 3 => "delete", _ => "assert" };
+            Some(Some(host(vm, "Ljava/lang/String;", HostState::StrBuf(format!("ContentProviderOperation type={kind}")))))
+        }
+        "writeToParcel" | "<init>" => Some(None),
+        _ => None,
+    }
+}
+
+fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let h = if let Some(&V::Ref(h)) = args.first() { h } else { return Some(None) };
+    match name {
+        // Fluent value recording: pairs are appended key-then-value into a
+        // string slot using \x01 as the pair separator. AOSP stores them in
+        // a ContentValues; the distinction only matters at apply() time, and
+        // the recording shape (ordered, dup keys overwrite) is preserved by
+        // overwriting same-key pairs.
+        "withValue" | "withValueBackReference" => {
+            let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let val = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_else(|| match args.get(2) { Some(V::I32(x)) => format!("{x}"), Some(V::I64(x)) => format!("{x}"), _ => String::new() });
+            let cur = pseudo_get(vm, h, CPO_VALUES).and_then(|v| sv(vm, v)).unwrap_or_default();
+            let kept: Vec<&str> = cur.split('\x01').collect::<Vec<_>>().chunks(2)
+                .filter(|c| c.first().copied() != Some(key.as_str()))
+                .flat_map(|c| c.iter().copied()).collect();
+            let mut out = kept.join("\x01");
+            if !out.is_empty() { out.push('\x01'); }
+            out.push_str(&key);
+            out.push('\x01');
+            out.push_str(&val);
+            let vs = host(vm, "Ljava/lang/String;", HostState::StrBuf(out));
+            pseudo_set(vm, h, CPO_VALUES, vs);
+            Some(Some(V::Ref(h)))
+        }
+        "withSelection" => {
+            let sel = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let ss = host(vm, "Ljava/lang/String;", HostState::StrBuf(sel));
+            pseudo_set(vm, h, CPO_SEL, ss);
+            Some(Some(V::Ref(h)))
+        }
+        "withValues" | "withSelectionArgs" | "withValueBackReferences" => Some(Some(V::Ref(h))),
+        "withYieldAllowed" => {
+            pseudo_set(vm, h, CPO_COUNT, V::I32(-1));
+            Some(Some(V::Ref(h)))
+        }
+        "withExpectedCount" => {
+            let n = match args.get(1) { Some(V::I32(x)) => *x, _ => 0 };
+            pseudo_set(vm, h, CPO_COUNT, V::I32(n));
+            Some(Some(V::Ref(h)))
+        }
+        "build" => {
+            let ov = host(vm, "Landroid/content/ContentProviderOperation;", HostState::Empty);
+            if let V::Ref(op) = ov {
+                for k in [CPO_URI, CPO_TYPE, CPO_VALUES, CPO_SEL, CPO_COUNT] {
+                    if let Some(v) = pseudo_get(vm, h, k) {
+                        pseudo_set(vm, op, k, v);
+                    }
+                }
+            }
+            Some(Some(ov))
+        }
+        "<init>" => Some(None),
+        _ => None,
+    }
 }
