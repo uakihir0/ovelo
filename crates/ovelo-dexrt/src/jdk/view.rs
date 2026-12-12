@@ -29798,6 +29798,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21545 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] dialog_show registered h{dialog} root h{root}");
+    }
     if !vm.view_roots.contains(&root) {
         vm.view_roots.push(root);
     }
@@ -29827,8 +29830,16 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
     pseudo_set(vm, dialog, P_DIALOG_DISMISSED, V::I32(1));
     let root = match pseudo_get(vm, dialog, P_POPUP_ROOT) {
         Some(V::Ref(r)) if r != 0 => r,
-        _ => return,
+        _ => {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!("[touchdbg] dialog_dismiss h{dialog} root-miss — no teardown");
+            }
+            return;
+        }
     };
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] dialog_dismiss h{dialog} teardown root h{root}");
+    }
     if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
         detach(vm, parent, V::Ref(root), false);
     }
