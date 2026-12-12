@@ -10703,6 +10703,12 @@ pub(crate) fn call(
             "getDuration" => Some(Some(V::I64(300))),
             "getStartDelay" => Some(Some(V::I64(0))),
             "isRunning" => Some(Some(V::I32(0))),
+            // TransitionManager statics: schedule a scene animation.
+            // Scene transitions are purely visual chrome — with no
+            // scene-transition renderer the honest surface is a no-op
+            // (AOSP itself fast-paths to nothing when transitions are
+            // suppressed or the hierarchy is not yet laid out).
+            "beginDelayedTransition" | "go" | "endTransitions" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/animation/Animator;"
