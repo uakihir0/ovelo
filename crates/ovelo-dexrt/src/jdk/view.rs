@@ -5676,7 +5676,13 @@ fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u
                 .ok()
                 .flatten()
                 .and_then(|v| sv(vm, v))
-                .unwrap_or_else(|| format!("object@{h}")),
+                .unwrap_or_else(|| {
+                    let d = crate::jdk::class_of(vm, V::Ref(h));
+                    format!(
+                        "{}@{h:x}",
+                        d.trim_start_matches('L').trim_end_matches(';')
+                    )
+                }),
         },
         V::I32(v) => v.to_string(),
         V::I64(v) => v.to_string(),

@@ -33129,3 +33129,49 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
   failing-first inflation test. If clean, test #953+#955+#956 as
   the NIO lane. Bisect infrastructure warm: /tmp/ovelo-bisect
   worktree + CARGO_TARGET_DIR sharing + kpprobe2N.sh pattern.
+
+## cont.5872 — stoicreading2 four-level deep chain verified; androdns query dispatch partial
+
+- app.reading.stoic.stoicreading2: FULL four-level navigation chain verified — philosophers list (14 entries, correct content but overlapping rows — measure collapse) → tapview MARCUS AURELIUS → works list (THE MEDITATIONS) → 12-book list (correct — Meditations has 12 books) → BOOK 1 → the actual text of Meditations Book 1 rendered cleanly with numbered paragraphs (George Long translation). Reader-level text rendering is high-fidelity; list-level rows overlap. Verified workflow.
+- androdns.android.leetdreams.ch.androdns: rich DNS tool UI renders completely (QNAME/server/protocol/qtype fields, RD/CD/DO/TCP checkboxes, results table) though rows overlap (measure collapse). tapview QUERY fires — status row transitions to "query sent" — but no DNS answer arrives after 12s: UDP/DatagramSocket response path broken or stubbed. Honest partial: UI chain through query dispatch verified; network answer missing. Lane-adjacent evidence: UDP receive path.
+- app.mcevoy.syncrecordapp: waveform visualization + CREATE ARRAY button + configured server URL render (layout clipped at edges).
+- amirz.dngprocessor: blank.
+
+## cont.5873 — harvest wave: tomtasche high fidelity, farebot correct degradation, poetassistant toolbar search measure collapse
+
+- at.tomtasche.reader (OpenDocument Reader): high-fidelity empty state — logo, OPEN A FILE pill button, expanded "What you can do" section with correct feature text, Settings collapsed section, FAB. Faithful rendering.
+- au.id.micolous.farebot: correct-by-design hardware degradation — "Please enable NFC to read card info / NFC off" dialog with Cancel/NFC settings on dark scrim. NFC absence correctly detected.
+- ca.rmen.android.poetassistant: RHYMER/THESAURUS tab chrome renders with icons; honest defects — (1) inline ImageSpan missing in hint text ("Tap on  to look up a word" has a gap where the magnifier icon belongs), (2) toolbar SearchView has zero-size frame (0,0,0,0) in the view tree — measure collapse makes the search input unreachable by both tapview and coordinates. Input blocked.
+- be.digitalia.fosdem: "No data available" empty state — correct rendering, data download unverified.
+
+## cont.5874 — vat/nasaimages input negatives, apkextractor duplication defect
+
+- biz.binarysolutions.vatcalculator: form renders (6% rate chip, Base/Tax/Total rows, SHOW SUPPORT) but overlapping radio labels; tapview Base matched the label at (325,235) yet field focus/input never lands — input negative, likely custom EditText path or hit-area mismatch.
+- atm.nasaimages: chrome renders (appbar, image/download/share/next controls) but image area stays dark through taps — network image load chain dead.
+- axp.tool.apkextractor: defect evidence — "Apk Extractor" label duplicated mid-screen (fragment/menu duplication family), app list empty.
+- br.com.jotdown: blank.
+
+## cont.5875 — identity toString names the class; farrelltonsolar gauge fidelity; nounours
+
+Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-string fallbacks produced object@N — violating the Object.toString contract (class@hexhash). Now both name the runtime class. Verified on ca.farrelltonsolar.classic: the leaked tab label went from object@1011 to android/widget/ListView@3f3 — exposing the true mechanism: the tab-label extraction falls back to stringifying the tab's CONTENT view (a ListView) instead of resolving the indicator text — TabHost extraction gap recorded for the view-tree lane.
+- ca.farrelltonsolar.classic: spectacular canvas fidelity — five analog gauges (Input Volts/Current, big Power dial with green/yellow/red arcs, Battery Volts/Current), brushed-metal texture, correct needles, zero-value degradation correct without Bluetooth. Tab strip overlap defect recorded.
+- ca.rmen.nounours: rainbow gradient + teddy bear photo decode correct, appbar icons render.
+- be.ppareit.swiftp_free, bombvault.halleluja.design: blank.
+
+Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-string fallbacks produced  — violating the Object.toString contract (). Now both name the runtime class. Verified on ca.farrelltonsolar.classic: the leaked tab label went from  to  — exposing the true mechanism: the tab-label extraction falls back to stringifying the tab's CONTENT view (a ListView) instead of resolving the indicator text — TabHost extraction gap recorded for the view-tree lane.
+- ca.farrelltonsolar.classic: spectacular canvas fidelity — five analog gauges (Input Volts/Current, big Power dial with green/yellow/red arcs, Battery Volts/Current), brushed-metal texture, correct needles, zero-value degradation correct without Bluetooth. Tab strip overlap defect recorded.
+- ca.rmen.nounours: rainbow gradient + teddy bear photo decode correct, appbar icons render.
+- be.ppareit.swiftp_free, bombvault.halleluja.design: blank.
+
+## cont.5876 — harvest wave: infraarcana SDL error correct path, locationshare clean degradation
+
+- camp.werewolf.infraarcana: SDL error dialog renders correctly — "SDL C/Java version mismatch (expected 2.30.9, got )" — the empty version string is correct evidence the native SDL lib never loaded (native-ARM64 lane); error path rendering verified.
+- ca.cmetcalfe.locationshare: clean Material UI — indigo appbar, TURN ON GPS + SHARE/COPY/VIEW buttons in correct disabled-looking state without GPS. Hardware degradation correct.
+- btools.routingapp: first-run "Choose brouter data base dir" dialog renders.
+- audio.omgsoundboard: dark blank.
+
+## cont.5877 — randomlydie high-fidelity compose but input blocked; adfree permission render
+
+- ca.vaults.randomlydie: high-fidelity Material 3 UI — Tap to Roll card, range/type dropdown chips, number-of-items stepper, die-face chips (2-100, 6 selected teal), 2d6 FAB. But compose input fully blocked: tapview "Tap to Roll" -> None (not indexed) and coordinate tap dead — custom compose input family.
+- ch.abertschi.adfree: dark permission-grant screen renders correctly.
+- ca.rmen.android.scrumchatter, cc.occm.app: blank.
