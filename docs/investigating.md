@@ -32900,3 +32900,22 @@ messages/calendar regression clean; 820+1 tests green.
   kotlinx LockFreeTaskQueue semantics in mind (embedded queue
   head/tail index arithmetic), and/or the continuation-dispatch
   METHDBG probe comparing dispatch sites between probe18/probe24.
+
+## cont.1868 — font-chain correlation noted; investigation state for next context (2026-12-13)
+
+- probe24 FontCallback traffic: exactly 4 hits at lines 28-34 then
+  NEVER again (of 8468 lines) vs probe18's 32 spread through boot —
+  consistent with the font chain completing initial callbacks then
+  boot stalling before any further UI inflation. Correlation not
+  causation: the callbacks are downstream of UI work generally.
+- Summary of exonerations this thread: clinit quantum suspension
+  (probe22), clinit ownership lane (probe24), SAF data layer
+  (identical cursor results), exit artifacts (key-back noise).
+  Standing facts: stall is exactly at first-activity-post-resume;
+  the cursor-consumer continuation never dispatches into kotlinx;
+  kotlinx workers spin idle at 5ms park granularity; the regression
+  window is the merge range containing #947/#948/#949/#951.
+  UNREAD: collect.rs #948/#949 queue diffs — read with kotlinx
+  LockFreeTaskQueue head/tail arithmetic in mind FIRST next context.
+  Binary bisect still available as the decisive fallback once disk
+  allows (compress logs first — target needs ~2.2G).
