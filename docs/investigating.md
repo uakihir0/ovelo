@@ -32663,3 +32663,8 @@ net.stargw.applist: VERIFIED — lists the ovelo store's installed apps with rea
 
 - org.baitmooth.snow: VERIFIED CHAIN — tapview CLOSE dismisses the changelog dialog → main screen near-perfect: nebula banner with crisp monotone vector icon grid preview, action cards. Honest note: dialog bullet emoji rendered as repeating glyph clusters (emoji font coverage gap).
 - io.github.jeffin_v.apiflow: pixel-clean render, but tapview Send request matched coordinates with no visible reaction — compose-depth input blocked (lane family). Honest negative.
+
+## cont.5861 — variometer Enter chain verified
+
+info.altimeter.variometer: VERIFIED CHAIN — tapview Enter transitions from the sparse intro to the variometer instrument: circular dual-scale dial (0-4 m/s UP/DOWN) with correct tick marks; red X is the correct no-barometer degradation. Custom canvas instrument rendering alive.
+- de.niendo.ImapNotes3: sparse broken render — honest negative. de.felixnuesse.disky: teal onboarding wizard renders (silhouette vector illustration).
