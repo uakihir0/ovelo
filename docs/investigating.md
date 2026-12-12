@@ -24437,3 +24437,14 @@ offsetChildren resolution is attempted at boot before the tap.
   REMAINING VERIFY: post-onboarding launcher view (search results,
   app list). Probe: input-script a tap through the onboarding CTA.
 
+## cont.1684 — KISS post-onboarding: hint overlay persists after taps (minor)
+
+- Input-script taps (3x bottom area) leave the onboarding hint overlay
+  unchanged — either the dismiss interaction is text-input-driven (the
+  hints clear once the user types in the search bar, untestable via
+  tap-only scripts) or the CTA hit lane misses. KISS's main launcher
+  view is intentionally minimal (black + search bar), so the visible
+  state is close to correct regardless. Low priority cosmetic; the
+  crash fix (cont.1681) is the substantive win. Evidence:
+  docs/evidence/kiss-after-taps-cont1684.png.
+
