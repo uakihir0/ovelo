@@ -31181,3 +31181,5 @@ cont.5791 — wave371/372 batch (2026-12-12):
   method context identifies the invalidation driver directly rather
   than by inference. Implement that first if returning to the menu.
 - Suite green 789+37; pushed through cont.1831.
+
+cont.5792 — wave372 batch 2 (2026-12-12): blackbox PIN keypad renders (ghost duplication defect) but digit taps ineffective (compose custom input class); dozenalclock computes dozenal time live (10;5760) but layout collapsed; uclock Tap me ineffective. Negatives honestly recorded.
