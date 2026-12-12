@@ -23681,3 +23681,17 @@ decor chain) or a host fallback not routing through measure_child.
 Next probe: backtrace-printing measure entry (the EXACTWRAP tracer
 pattern in the measure dispatcher is the template) filtered to h2162
 or ButtonBarLayout, one run gives exact attribution.
+
+
+## cont.1488 — temperature null-ListView chain: framework-id hypothesis
+
+com.gmail.jiwopene.temperature: onResume crashes with null receiver on
+ListView.setAdapter — findViewById misses. Inflation produces NO errors
+or stubs at all. Layout res/layout/activity_temperatures.xml contains a
+ListView element whose only framework reference in the binary is the u32
+0x01020000 (framework android.R.id family — app uses ListActivity-style
+@android:id/list semantics). Hypothesis: id registration or lookup of
+FRAMEWORK ids (0x0102xxxx) diverges — either inflation stores the id
+attr under a resolved/different key or findViewById matching treats the
+framework range specially. Next probe: trace the id value the inflation
+assigns to the ListView node vs the id the dex looks up.
