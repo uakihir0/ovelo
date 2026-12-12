@@ -292,3 +292,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - ua.com.radiokot.lnaddr2invoice wave313: diff=0.321 ref_cov=0.497 cap_cov=0.577
 - de.hohnepeople.keepadb wave314: diff=0.288 ref_cov=0.331 cap_cov=0.235
 - org.secuso.privacyfriendlyboardgameclock wave314: diff=0.490 ref_cov=0.354 cap_cov=0.437
+- com.kingalexgilbert.kingpost wave315: diff=0.285 ref_cov=0.455 cap_cov=0.210
+- org.asafonov.blockbuster wave315: diff=0.224 ref_cov=0.218 cap_cov=0.450
