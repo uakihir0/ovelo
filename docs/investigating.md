@@ -24353,3 +24353,23 @@ NEXT ACTIONS:
    in the frame-callback machinery — possibly the frame callback
    catches and swallows all errors silently, which is its own defect
    worth fixing for diagnosability).
+
+## cont.1695 — resolution probe ambiguity: neither rslvhit nor rslvdbg fires for offsetChildren
+
+OVELO_RSLVHIT=offsetChildren + OVELO_RSLVDBG=1 probe: ZERO offsetChildren
+lines of either kind. If execution reached scrollBy$1+0031 and the
+invoke-virtual executed, resolution must hit or miss — unless the
+resolution result is CACHED (both tracers live in the uncached path;
+resolve_cache hits skip all tracing). Corollary: either (a) an earlier
+resolution attempt — possibly at boot — already cached this key, or
+(b) execution never reaches 0031 at all and the death is inside fill's
+return path or the int arithmetic — far less likely since fill is
+pure dex control flow. ALSO observed: resolution misses on core methods
+(String.length recv=Discriminant — non-Instance receiver!) during
+normal operation, meaning invoke-miss is NOT necessarily fatal —
+there is a recovery/fallback path somewhere that absorbs resolution
+failures silently. That absorption machinery is itself a prime suspect
+for swallowing the scroll death. NEXT: find where invoke-miss errors
+are caught/absorbed (the frame callback or the interpreter error
+boundary), or trace with cache-effect awareness: capture whether
+offsetChildren resolution is attempted at boot before the tap.
