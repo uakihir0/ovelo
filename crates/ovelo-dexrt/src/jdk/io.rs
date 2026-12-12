@@ -2599,6 +2599,134 @@ fn unmatched_braces() -> String {
     "Unmatched braces in the pattern.".to_string()
 }
 
+/// Canonical pattern reconstruction — java's toPattern rebuilds from
+/// the parsed structure, not the original text: literals re-quote
+/// minimally (only `{` needs quoting; `}` never does), apostrophes
+/// double, choice limits gain `.0`, and date/time styles round-trip
+/// through the keyword table with its medium-dropping quirk.
+fn message_format_canonical_pattern(pieces: &[MessageFormatPiece]) -> String {
+    let mut out = String::new();
+    for piece in pieces {
+        match piece {
+            MessageFormatPiece::Literal(text) => {
+                let mut i = 0;
+                let chars: Vec<char> = text.chars().collect();
+                while i < chars.len() {
+                    let c = chars[i];
+                    if c == '\'' {
+                        out.push('\'');
+                        out.push('\'');
+                    } else if c == '{' {
+                        // quote the open brace — the only char that
+                        // NEEDS quoting in a literal run
+                        out.push_str("'{'");
+                    } else {
+                        out.push(c);
+                    }
+                    i += 1;
+                }
+            }
+            MessageFormatPiece::Argument(arg) => {
+                out.push('{');
+                out.push_str(&arg.index.to_string());
+                match &arg.kind {
+                    MessageFormatKind::Auto => {}
+                    MessageFormatKind::Number(style) => {
+                        out.push_str(",number");
+                        if let Some(st) = style {
+                            out.push(',');
+                            out.push_str(st);
+                        }
+                    }
+                    MessageFormatKind::Date(style) => {
+                        out.push_str(",date");
+                        // oracle quirk: short/medium drop to bare
+                        // `date`, long/full round-trip
+                        if let Some(st) = style {
+                            let keep = matches!(st.as_str(), "long" | "full");
+                            if keep {
+                                out.push(',');
+                                out.push_str(st);
+                            } else if !matches!(st.as_str(), "short" | "medium" | "long" | "full") {
+                                // custom SimpleDateFormat pattern
+                                out.push(',');
+                                out.push_str(st);
+                            }
+                        }
+                    }
+                    MessageFormatKind::Time(style) => {
+                        out.push_str(",time");
+                        if let Some(st) = style {
+                            let drop_it = matches!(st.as_str(), "medium");
+                            if !drop_it {
+                                out.push(',');
+                                out.push_str(st);
+                            }
+                        }
+                    }
+                    MessageFormatKind::Choice(raw) => {
+                        out.push_str(",choice");
+                        out.push(',');
+                        out.push_str(&canonical_choice_pattern(raw));
+                    }
+                }
+                out.push('}');
+            }
+        }
+    }
+    out
+}
+
+/// Choice subformat canonicalization — limits re-print as java
+/// doubles (0 -> "0.0"), separators unchanged.
+fn canonical_choice_pattern(raw: &str) -> String {
+    let mut out = String::new();
+    let mut chars = raw.chars().peekable();
+    let mut first = true;
+    loop {
+        // read the numeric limit
+        let mut num = String::new();
+        while let Some(&c) = chars.peek() {
+            if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || (num.is_empty() && c == ' ') {
+                num.push(c);
+                chars.next();
+            } else {
+                break;
+            }
+        }
+        if num.trim().is_empty() {
+            break;
+        }
+        if !first {
+            out.push('|');
+        }
+        first = false;
+        let trimmed = num.trim();
+        let canon = trimmed
+            .parse::<f64>()
+            .map(|d| {
+                if d == d.trunc() && d.abs() < 1e15 {
+                    format!("{d:.1}")
+                } else {
+                    format!("{d}")
+                }
+            })
+            .unwrap_or_else(|_| trimmed.to_string());
+        out.push_str(&canon);
+        // the # or < separator plus the literal text up to |
+        while let Some(c) = chars.next() {
+            if c == '|' {
+                break;
+            }
+            out.push(c);
+        }
+        if chars.peek().is_none() {
+            break;
+        }
+    }
+    out
+}
+
 fn parse_message_format_pattern(pat: &str) -> Result<Vec<MessageFormatPiece>, String> {
     let chars: Vec<char> = pat.chars().collect();
     let mut pieces = Vec::new();
@@ -13955,11 +14083,18 @@ fn message_format_call(
             Ok(Some(None))
         }
         "toPattern" => {
-            let text = match args.first().copied() {
+            let stored = match args.first().copied() {
                 Some(V::Ref(this)) => pseudo_get(vm, this, P_MSGFMT_PATTERN)
                     .and_then(|v| sv(vm, v))
                     .unwrap_or_default(),
                 _ => String::new(),
+            };
+            // java canonicalizes — rebuild from the parsed structure,
+            // not the original text (review-evidence battery:
+            // a'{0}'b -> a'{'0}b, choice limits gain .0, medium drops)
+            let text = match parse_message_format_pattern(&stored) {
+                Ok(pieces) => message_format_canonical_pattern(&pieces),
+                Err(_) => stored,
             };
             Ok(Some(Some(jdynstr(vm, &text))))
         }
@@ -21483,6 +21618,93 @@ mod regex_matcher_tests {
     // match result feeds `.map(Some)`, a bare `None` arm collapsed to
     // unhandled — void methods must answer Some(None). File.<init> was the
     // loudest instance (1383 stub hits per Material Files startup).
+    // Differential probe — oracle outputs captured from the host JDK.
+    fn mf_probe_format(pattern: &str, strs: &[&str]) -> String {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = vm.heap.intern_str(pattern);
+        let _ = crate::jdk::call(
+            &mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V",
+            &[V::Ref(mh), V::Ref(pat)],
+        );
+        let vals: Vec<V> = strs
+            .iter()
+            .map(|t| if t.is_empty() { V::Ref(0) } else { V::Ref(vm.heap.intern_str(t)) })
+            .collect();
+        let arr = match vm.alloc_array("Ljava/lang/Object;", vals) {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        let r = crate::jdk::call(
+            &mut vm, "Ljava/text/MessageFormat;", "format", "([Ljava/lang/Object;)Ljava/lang/String;",
+            &[V::Ref(mh), V::Ref(arr)],
+        );
+        match r {
+            Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+            _ => "ERR".to_string(),
+        }
+    }
+
+    fn mf_probe_format_num(pattern: &str, nums: &[i32]) -> String {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+        let pat = vm.heap.intern_str(pattern);
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
+        let vals: Vec<V> = nums.iter().map(|n| {
+            let ih = vm.alloc_host("Ljava/lang/Integer;", HostState::Slot(V::I32(*n)));
+            V::Ref(ih)
+        }).collect();
+        let arr = match vm.alloc_array("Ljava/lang/Object;", vals) {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        let r = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "format", "([Ljava/lang/Object;)Ljava/lang/String;", &[V::Ref(mh), V::Ref(arr)]);
+        match r {
+            Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+            _ => "ERR".to_string(),
+        }
+    }
+
+    #[test]
+    fn messageformat_oracle_battery() {
+        assert_eq!(mf_probe_format("it''s {0}s", &["x"]), "it's xs", "doubled-quote");
+        assert_eq!(mf_probe_format("a'{0}'b", &["x"]), "a{0}b", "quoted-braces");
+        assert_eq!(mf_probe_format("a'''{0}'''b", &["x"]), "a'{0}'b", "triple-quote");
+        assert_eq!(mf_probe_format("{0}", &[""]), "null", "null-arg");
+        // unmatched apostrophe: java drops it and quotes to end —
+        // the {0} never formats
+        assert_eq!(mf_probe_format("don't {0}", &["x"]), "dont {0}", "unmatched-quote");
+        // out-of-bounds index renders literally, no throw
+        assert_eq!(mf_probe_format("{1}", &["a"]), "{1}", "oob-index");
+        // quoted brace runs literal
+        assert_eq!(mf_probe_format("a'}'b", &[]), "a}b", "quoted-close-brace");
+        // toPattern canonicalizes — braces become quoted
+        let tp = {
+            let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            }]);
+            let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+            let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+            let pat = vm.heap.intern_str("a'{0}'b");
+            let _ = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
+            match crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "toPattern", "()Ljava/lang/String;", &[V::Ref(mh)]) {
+                Ok(Some(Some(V::Ref(sh)))) => sv(&vm, V::Ref(sh)).unwrap_or_default(),
+                _ => "ERR".to_string(),
+            }
+        };
+        assert_eq!(tp, "a'{'0}b", "canonical-topattern");
+        // choice nested arg recursion
+        assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[5]), "5 files", "choice-nested");
+        assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[0]), "no files", "choice-zero");
+        assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[1]), "one file", "choice-one");
+    }
+
     #[test]
     fn file_init_is_handled_void() {
         let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
