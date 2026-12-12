@@ -3671,6 +3671,25 @@ pub(crate) fn call(
             "update" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/speech/tts/TextToSpeech;" {
+        // No speech synthesizer exists on this host — honest surface:
+        // listener/callback registration itself succeeds (AOSP returns
+        // SUCCESS for registration regardless of engine state), nothing
+        // is ever synthesized so the callbacks legitimately never fire,
+        // and synthesis requests report ERROR (-1) exactly as AOSP does
+        // when no engine is bound.
+        match name {
+            "setOnUtteranceProgressListener" | "setTtsListener" => Some(Some(V::I32(0))),
+            "speak" | "synthesizeToFile" | "playEarcon" | "playSilence" => {
+                Some(Some(V::I32(-1)))
+            }
+            "isSpeaking" => Some(Some(V::I32(0))),
+            "stop" | "shutdown" => Some(None),
+            "getEngines" => Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![])))),
+            "isLanguageAvailable" => Some(Some(V::I32(-2))), // LANG_NOT_SUPPORTED
+            "setLanguage" => Some(Some(V::I32(-2))),
+            _ => None,
+        }
     } else if class == "Landroid/os/SystemProperties;" {
         // Private platform API — Compose reads debug flags through it
         // and registers a change listener; defaults + no-op keep the

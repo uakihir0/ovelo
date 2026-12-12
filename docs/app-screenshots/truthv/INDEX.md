@@ -295,3 +295,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.kingalexgilbert.kingpost wave315: diff=0.285 ref_cov=0.455 cap_cov=0.210
 - org.asafonov.blockbuster wave315: diff=0.224 ref_cov=0.218 cap_cov=0.450
 - com.anysoftkeyboard.languagepack.catalan wave318: diff=0.319 ref_cov=0.747 cap_cov=0.713
+- com.damiengo.websiterss wave319: diff=0.339 ref_cov=0.486 cap_cov=0.440
+- io.github.u_20240816.trovepass wave319: diff=0.434 ref_cov=0.291 cap_cov=0.364

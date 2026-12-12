@@ -26942,3 +26942,36 @@ discriminator data: the horizontalItem*/ActiveBoldEnabled misses are
 confirmed benign (present pre- and post-fix, no crash correlation).
 Evidence docs/evidence/anki-intro-post-fix-cont1746.png. Test gap
 unchanged (arsc-fixture-bound), runtime throw-count is the verifier.
+
+## cont.1506 — sudoq kotlin-null chain narrowed (parked, lane-adjacent)
+
+`Lv3/a;.d()` reads `profiles.xml` through an XML deserializer wrapper
+(`a1/d.p(File)`) and kotlin-checkNotNulls the result — the null-crash
+means the parse produced null rather than throwing. FileInputStream's
+FNFE contract is already exact, so the failure is inside XML pull
+parsing depth (silent null instead of parsed content or exception) —
+lane-adjacent (xml state machine family). Not view-context related;
+the getContext fix does not cover it. Note the catch in d() wraps
+IOExceptions in IllegalStateException, so on-device the first-boot
+path must produce a parseable-or-absent profile without throwing —
+suggesting the file may exist but parse to nothing under ovelo.
+
+## cont.1507 — TextToSpeech no-engine surface
+
+No synthesizer exists on the host: listener registration SUCCESS,
+speak/synthesize ERROR, isLanguageAvailable LANG_NOT_SUPPORTED — the
+exact AOSP answers when no engine is bound (com.waist.line verified).
+
+## cont.1508 — mobilosignal "regression" is measurement state, not runtime
+
+wave319 flagged mobilosignal 2356→428 as a regression suspect.
+Re-probed twice at current HEAD: stable ~390 both runs, second-run
+(no wipe) same. The capture is NOT empty: it shows the notification-
+permission onboarding screen — which auto-closes the app after a 5s
+countdown. Modern Android (13+) genuinely requires POST_NOTIFICATIONS
+at runtime; the historical 2356-color capture (wave229) predates both
+the permission enforcement and the fresh-boot wipe census (wave292+).
+The dense main UI likely never renders because the permission grant
+flow can't be completed in a fresh-boot probe — a measurement-state
+artifact, arguably MORE correct behavior rather than a runtime
+regression. Lane-adjacent if anything (permission grant UX depth).

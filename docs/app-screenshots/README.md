@@ -17,6 +17,10 @@ bisected instead of rediscovered.
 ## Index
 
 | Package | Date | Git hash | State |
+| `org.fossify.math` | 2026-11-25 | `35f2acf89` | interactive calculator — 7+2=9 computed end-to-end via semantic taps; getContext catch-all conversion (assets/org.fossify.math-interactive-35f2acf89.png) |
+| `org.fossify.gallery` | 2026-11-25 | `35f2acf89` | 4721 colors — folder grid with labels rendering; layout overlap caveats (assets/org.fossify.gallery-35f2acf89.png) |
+| `org.fossify.contacts` | 2026-11-25 | `35f2acf89` | 864 colors — search bar, empty state, FABs, bottom nav (assets/org.fossify.contacts-35f2acf89.png) |
+| `com.saiga.find.messagefinder` | 2026-11-25 | `35f2acf89` | 10840 colors — full onboarding high fidelity after getContext fix (assets/com.saiga.find.messagefinder-getcontext-fix-35f2acf89.png) |
 | `com.otpextractor.secureotp` | 2026-12-10 | `e2983fec` | rich 1752 colors — census zero was probe-collision artifact, re-probe confirms dense rendering (assets/secureotp-rich-e2983fec.png) |
 | `nya.kitsunyan.foxydroid` | 2026-12-10 | `f30af99d2` | **APP LIST RESTORED** — full F-Droid index chain works end-to-end: 18.6MB download, jar signature verification (verify_v1), jackson parse, sqlite merge, validation, commit (5116 products), list renders with icons/versions/descriptions (nya.kitsunyan.foxydroid/list-restored-f30af99d2.png) |
 | `com.thirtydegreesray.openhub` | 2026-12-11 | `pending-overload-fix` | login screen renders after reference-aware overload resolution fixed greenDAO schema creation (was: crash in onCreate, zero tables) (com.thirtydegreesray.openhub-login-overload-fix.png) |
@@ -864,3 +868,7 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.languagepack.catalan` | 2026-12-11 | `3244ed56b` | dense 5759 colors (assets/com.anysoftkeyboard.languagepack.catalan-wave318-3244ed56b.png) |
 | `com.tengu.sharetoclipboard` | 2026-12-11 | `3244ed56b` | dense 1765 colors (assets/com.tengu.sharetoclipboard-wave318-3244ed56b.png) |
 | `com.quaap.computationaldemonology` | 2026-12-11 | `3244ed56b` | dense 1052 colors (assets/com.quaap.computationaldemonology-wave318-3244ed56b.png) |
+| `com.damiengo.websiterss` | 2026-12-12 | `65225afd5` | dense 25748 colors (assets/com.damiengo.websiterss-wave319-65225afd5.png) |
+| `com.wirelessalien.android.bhagavadgita` | 2026-12-12 | `65225afd5` | dense 12421 colors (assets/com.wirelessalien.android.bhagavadgita-wave319-65225afd5.png) |
+| `io.github.u_20240816.trovepass` | 2026-12-12 | `65225afd5` | dense 1464 colors (assets/io.github.u_20240816.trovepass-wave319-65225afd5.png) |
+| `barilyuk.mobilosignal` | 2026-12-12 | `65225afd5` | REGRESSION SUSPECT: best 2356 -> 428 (assets/barilyuk.mobilosignal-wave319-65225afd5-regressed.png) |

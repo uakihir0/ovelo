@@ -859,7 +859,7 @@ pub(crate) fn call(
                     Some(Some(c))
                 }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
-                | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble"
+                | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj"
                 | "reduce" | "findFirst" | "findAny" | "anyMatch" | "allMatch" | "noneMatch"
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
                 | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
@@ -899,7 +899,7 @@ pub(crate) fn call(
                             }
                             Some(Some(stream_obj(vm, out)))
                         }
-                        "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "flatMap" => {
+                        "map" | "mapToInt" | "mapToLong" | "mapToDouble" | "mapToObj" | "flatMap" => {
                             let mut out = Vec::new();
                             if let Some(V::Ref(f)) = args.get(1).copied() {
                                 for item in items {
