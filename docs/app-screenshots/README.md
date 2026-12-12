@@ -849,3 +849,6 @@ bisected instead of rediscovered.
 | `net.opendsp.x4x4` | 2026-12-11 | `b36f11d08` | dense 3557 colors (assets/net.opendsp.x4x4-wave313-b36f11d08.png) |
 | `org.xbmc.kore` | 2026-12-11 | `b36f11d08` | dense 2539 colors (assets/org.xbmc.kore-wave313-b36f11d08.png) |
 | `ua.com.radiokot.lnaddr2invoice` | 2026-12-11 | `b36f11d08` | dense 2328 colors (assets/ua.com.radiokot.lnaddr2invoice-wave313-b36f11d08.png) |
+| `de.hohnepeople.keepadb` | 2026-12-11 | `75287c902` | dense 1705 colors (assets/de.hohnepeople.keepadb-wave314-75287c902.png) |
+| `com.synsound.app` | 2026-12-11 | `75287c902` | dense 1689 colors (assets/com.synsound.app-wave314-75287c902.png) |
+| `org.secuso.privacyfriendlyboardgameclock` | 2026-12-11 | `75287c902` | dense 1128 colors (assets/org.secuso.privacyfriendlyboardgameclock-wave314-75287c902.png) |

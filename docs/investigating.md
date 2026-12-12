@@ -26665,3 +26665,76 @@ the DeckPicker deck-list RecyclerView never gets its adapter attached
 attached even for an empty collection. Whether the empty-state render
 is genuinely app-intended or a symptom of a setAdapter hole is the
 next discriminator — check setAdapter dispatch + attach timing.
+
+cont.1738 — adapter-leaf analysis: "No adapter attached" persists with
+ZERO adapterdbg lanes firing — dex setAdapter never reaches the host
+tracking arm, so the adapter is never attached at all (not dropped).
+Upstream leaf: the anki collection database never opens — no sqlite/
+collection.anki2 activity anywhere in the log; the per-app store shows
+no databases directory at all. Two hypotheses: (a) collection creation
+dies silently inside coroutine execution (consistent with the empty-
+state fallback rendering), or (b) fresh-install empty state is
+genuinely correct but a real install should still create the Default
+deck — either way the collection-open chain is the next discriminator.
+Side finding: WorkManager no_backup migration — sqlite opened the bare
+path /data/local/ovelo/no_backup as a database, indicating a rename
+target that lost the final segment in some earlier run (state persists
+across runs; the renameTo extraction fix is already in tree — stale
+corruption may be baked into the store; a fresh-store repro is the
+cheap discriminator). Keepass credential: deferred — the scripted
+test1234 unlock chain remains the validated workaround; only a
+human-created real-credential database would exercise the biometric/
+strongbox paths, not needed for current work.
+
+## cont.1501 — InputDevice NPE storm + static-arg indexing bug pattern
+
+wave314 showed `InputDevice.getSources`/`getDevice` at 2316 hits —
+initially read as a missing-implementation stub storm. Actually the
+hits were **NPEs**: `null receiver calling getSources` — game2048
+polls `InputDevice.getDevice(id)` per frame in onDrawFrame and the
+null return fed straight into `.getSources()`.
+
+Fix: honest per-AOSP implementation — the virtual keyboard (id -1,
+sources SOURCE_KEYBOARD=0x101) as a cached singleton
+(`vm.input_device_h`), absent ids honestly null. NPE storm 821→0
+verified on game2048, uncaught 0.
+
+**Systemic bug pattern discovered**: static builtin methods must read
+their first parameter at `args[0]` — `compact_args` only inserts a
+receiver slot for instance methods. `InputDevice.getDevice` initially
+read `args.get(1)` (copying the instance-method idiom) and so always
+saw id=0 → null → the NPE storm survived the first fix attempt.
+`SharedMemory.create` had the same latent bug (fixed same commit);
+its earlier "verification" never exercised the size argument.
+When a builtin "resolves" but behaves like a null-returning stub,
+check static-vs-instance arg indexing FIRST.
+
+cont.1739 — fresh-store throw census (TRACE_THROW, 50s anki run):
+(1) BouncyCastleJsseProvider CNFE is LEGITIMATE — the class is
+genuinely absent from the anki dexes (verified offline: 3 dexes, zero
+hits) — app-optional dependency, not an ovelo defect.
+(2) CNFE Landroidx/fragment/app/Fragment; is SUSPICIOUS — the name IS
+present in one dex — possible classloader-lane lookup hole; needs a
+resolution-path probe before any fix.
+(3) The material TextAppearance crash REPRODUCES on fresh store (6
+fires/run: y00.n x4, jq8.m x2) — contradicting the earlier
+unreproduced status; it is timing-dependent. Crucially the throw is
+DEX-side material ThemeEnforcement code executing correctly — the
+failure is upstream in theme attribute resolution producing 0 for
+whatever attr the component checks. Next probe: THEMEDBG + identify
+the exact attribute id at the failing obtainStyledAttributes site
+(offline dex disassembly of jq8.m around +0042).
+(4) TypeCastException null-Handler x3 traces to
+leakcanary MainProcessAppWatcherInstaller chain — leakcanary is
+debug-only noise, deprioritized.
+
+## cont.1501b — AsynchronousFileChannel (libgdx asset chain)
+
+game2048 (libgdx) loads assets through AsynchronousFileChannel.open +
+size + positional read with CompletionHandler. Implemented honestly in
+nio_file_call: real host file, positional read/write into the guest
+ByteBuffer (P_BBUF_BASE/POS/LIM-aware), handler.completed invoked inline
+— the spec permits the initiating thread to complete. Routing fix:
+nio_file_call was gated on `Ljava/nio/file/` prefix only, so channels/
+classes never reached it. Post-fix probe: zero stubs, zero exceptions,
+dispatch complete (previously 3 stubs + NPE storm per frame).

@@ -560,6 +560,7 @@ pub struct Vm {
     /// Interned main `Looper` — `Looper.myLooper()` and
     /// `Handler.getLooper()` must return the same handle.
     pub(crate) main_looper_h: u32,
+    pub(crate) input_device_h: u32,
     pub(crate) main_dispatcher_h: u32,
     /// Interned `Application` — `getApplication[Context]` must return a
     /// real Application-typed object (callers `check-cast` it).
@@ -1825,6 +1826,7 @@ impl Vm {
             worker_thread_h: 0,
             next_tid: 2,
             main_looper_h: 0,
+            input_device_h: 0,
             main_dispatcher_h: 0,
             app_h: 0,
             json_null_h: 0,

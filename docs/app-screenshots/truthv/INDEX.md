@@ -290,3 +290,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - net.opendsp.x4x4 wave313: diff=0.168 ref_cov=0.265 cap_cov=0.316
 - org.xbmc.kore wave313: diff=0.330 ref_cov=0.461 cap_cov=0.646
 - ua.com.radiokot.lnaddr2invoice wave313: diff=0.321 ref_cov=0.497 cap_cov=0.577
+- de.hohnepeople.keepadb wave314: diff=0.288 ref_cov=0.331 cap_cov=0.235
+- org.secuso.privacyfriendlyboardgameclock wave314: diff=0.490 ref_cov=0.354 cap_cov=0.437
