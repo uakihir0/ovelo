@@ -32575,3 +32575,9 @@ lands.
 org.tasks: the previously-reported white-blank regression is gone — onboarding renders (logo, Add account / Continue without sync / Import backup). VERIFIED CHAIN: tapview "Continue without sync" → main screen high fidelity: My Tasks title, correct empty-state inbox vector + "There are no tasks here.", settings gear, bottom bar with search/sort icons + blue FAB. Major-app verification.
 - org.billthefarmer.shorty: radio shortcut form functional structure (PLAY/STOP/PAUSE/RESUME radios, station fields) with heavy overlap defects.
 - org.eagsoftware.rowmate: faint/mostly blank — negative.
+
+## cont.5851 — Blitzortung LIVE lightning data — top-tier verification
+
+org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the intro dialog revealing the full live map: real OSM Europe/Africa tiles with correct multi-script country labels (Arabic correct), "3449 strikes/60 minutes" counter UPDATED between probes (3445→3449 — live data flowing), strike-rate histogram live (75.6→76.6/min) with time-decay color coding, legend, scale bar. Real-time geospatial data chain fully alive.
+- truewatcher.tower: splash/logo render only — partial.
+- de.kaffeemitkoffein.tinyweatherforecastgermany: splash with correct GPLv3 art — wizard probe pending.
