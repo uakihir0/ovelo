@@ -4,6 +4,9 @@
 # post-relayout position (105,340 — the field relayouts -91px on first
 # keystroke, cont.718), types X, and asserts via Vision OCR that the
 # render is exactly "hello woXld" (tools/caret-detect.py).
+# Fixed-cadence script (no waitidle): a focused compose field blinks the
+# caret forever, so frame generation never goes idle and waitidle deadlocks
+# the script (cont.949 spin cost makes quiet windows impossible here).
 # exit 0 = caret moved and insertion at offset 8; exit 1 = misplacement/drop; exit 2 = harness/nav issue
 set -e
 cd "$(dirname "$0")/.."
@@ -13,7 +16,7 @@ pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 OUT="${1:-/tmp/k9-caret-verify.png}"
 LOG="${2:-/tmp/k9-caret-verify.log}"
-printf "14000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n3000 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type hello world\n2500 tap 100 417\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-caret-verify-script.txt
+printf "14000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n3000 tap 180 507\n2500 tap 180 507\n4000 type hello world\n2500 tap 100 417\n1500 type X\n" > /tmp/k9-caret-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-caret-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 85; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
 WID=""

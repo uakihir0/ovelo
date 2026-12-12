@@ -1004,3 +1004,7 @@ bisected instead of rediscovered.
 | `org.freemaps.datum` | 2026-12-12 | `6e65a6e15` | dense 24443 colors (assets/org.freemaps.datum-wave359-6e65a6e15.png) |
 | `com.santiagorodriguez.countaway` | 2026-12-12 | `6e65a6e15` | dense 6897 colors (assets/com.santiagorodriguez.countaway-wave359-6e65a6e15.png) |
 | `ua.com.radiokot.lnaddr2invoice` | 2026-12-12 | `6e65a6e15` | dense 2328 colors (assets/ua.com.radiokot.lnaddr2invoice-wave359-6e65a6e15.png) |
+| `de.goraran.astroclock` | 2026-12-12 | `623d412e5` | dense 8989 colors (assets/de.goraran.astroclock-wave360-623d412e5.png) |
+| `io.github.hathibelagal.eidetic` | 2026-12-12 | `623d412e5` | dense 940 colors (assets/io.github.hathibelagal.eidetic-wave360-623d412e5.png) |
+| `com.vaudibert.canidrive` | 2026-12-12 | `623d412e5` | dense 897 colors (assets/com.vaudibert.canidrive-wave360-623d412e5.png) |
+| `io.github.dorumrr.de1984` | 2026-12-12 | `623d412e5` | REGRESSION SUSPECT: best 4792 -> 689 (assets/io.github.dorumrr.de1984-wave360-623d412e5-regressed.png) |

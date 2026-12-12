@@ -29462,3 +29462,39 @@ lane in material components, which builds the inset programmatically.
   root defect. Audit `dispatch`/`enqueue` host lanes for executors:
   grep jdk for Executor/executor dispatch handling.
 - Suite green; pushed through cont.1801.
+
+cont.5632 — wave360 batch 1 + regression watch (2026-12-12):
+- fossify calc pixcmp 33.1/27.3% — identical to baseline across all recent merges, saturated at lane boundary, no regression.
+- F-Droid re-check: dialog still modally blocking (lane), but bottom-nav icons (compass/magnifier/grid) now render correctly behind the scrim — visual improvement from recent merges.
+- eidetic memory game: 3x3 number grid renders with hearts/lives; numbers remain visible at 14s — either waiting-for-start or the memorize countdown timer not ticking (unverified, marginal).
+- kechi: piece rows render but board texture missing (black) — marginal game rendering depth.
+- colors.overflow: only EXIT button visible in dark void — menu content missing (measure collapse family).
+
+cont.5633 — wave360 batch 2 (2026-12-12):
+- arbeitszeiterfassung2 uncaught triaged: NPE on null receiver for NavigationDrawerFragment.setUp — findFragmentById returned null, the fragment-attach lane pattern (same family as kotlinquiz/notally). Not non-lane.
+- tunerly: tuner app renders (logo/play/selectors) but Play tap outcome ambiguous; layout shifts without clear navigation.
+- doorlock/yacguide: network- or database-dependent empty states, marginal.
+- Census uncaught scan across waves 359-360: all lane patterns (androidx Navigation, drawerlayout, fragment-attach) — non-lane surface remains clean.
+
+cont.5634 — Lantern Sudoku full gameplay re-validated on current build (2026-12-12):
+- tapview Play → daily puzzle board (pixel-faithful: grid, digits, timer 0:03 ticking, mistakes counter, coach-marks), tapview Skip dismisses tutorial, coordinate tap selects a cell, tapview 5 places the digit — the complete play loop fires end-to-end. Board rendering is near-exact versus real Android: proper grid weights, digit centering, number-pad remaining-count subscripts, Undo/Redo/Erase/Notes/Hint rail.
+
+cont.5635 — wave360 batch 3: astroclock showcase + dsaassistent validated (2026-12-12):
+- astroclock STUNNING: full 24h astronomical dial — compass rose (German N/NO/O/SO...), star field, Saturn marker with rise time, sun/moon hands, live date+time+location (51.22°N 12.32°O), ECHTZEIT playback controls. Real astronomical computation on custom canvas at 8989 colors, visually near-flawless.
+- dsaassistent VALIDATED input chain: coordinate tap focuses the Courage EditText, typed "12" lands in the field. RPG character-sheet form input works.
+
+cont.5636 — wave360 batch 4 (2026-12-12):
+- forecastie LIVE DATA validated: real London weather fetched and displayed (9.7°C overcast, wind/pressure/humidity/sunrise/UV, "Last update 7:54 AM" current) — but white-on-white text contrast failure (theme-fidelity lane). Data chain end-to-end functional.
+- SicMu Player: seeded tone library enumerated with durations, star ratings, playback controls; media-scan chain live, layout overlapping (measure lane).
+
+cont.5637 — wave360 batch 5: nightdream live clock (2026-12-12):
+- nightdream validated visually: huge blue clock digits with correct current time and date — live-time rendering near-flawless for the clock use case.
+
+cont.5638 — wave360 batch 6: de1984 validated (2026-12-12):
+- de1984 firewall VALIDATED: tapview LATER dismisses the welcome dialog revealing main screen with bottom nav — dialog-input chain works for this app's overlay. Main content empty as expected (VPN-service-dependent, out of scope).
+- midandpad: correct graceful degradation — "device does not support MIDI, exiting" honest capability signal (MIDI unimplemented, correct behavior).
+
+cont.5639 — mastodon zero-stub milestone (2026-12-12):
+- Official Mastodon now has ZERO stub hits across a full onboarding probe (was 2 getBestDateTimePattern before the ICU fix) — the non-lane framework surface for this major Retrofit/compose app is completely clean.
+- Visual: full mascot illustration renders (three elephants, landscape, clouds) with correct button layout; minor white-on-white washout on the wordmark. Buttons remain compose-clickable blocked (lane).
+- canidrive: setup form renders with radio selection states but heavy measure collapse overlap (lane).
