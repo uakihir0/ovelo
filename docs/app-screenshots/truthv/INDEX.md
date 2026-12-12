@@ -308,3 +308,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - io.github.hathibelagal.mykanji wave326: diff=0.547 ref_cov=0.140 cap_cov=0.327
 - com.damiengo.websiterss wave327: diff=0.348 ref_cov=0.486 cap_cov=0.408
 - com.damiengo.websiterss wave327: diff=0.348 ref_cov=0.486 cap_cov=0.408
+- com.anysoftkeyboard.languagepack.norwegian wave328: diff=0.286 ref_cov=0.593 cap_cov=0.533

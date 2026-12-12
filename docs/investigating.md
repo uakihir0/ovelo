@@ -661,6 +661,51 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1521 — tacticmaster: SQLite-from-assets pipeline certified working end-to-end; residual is app-specific index seeding
+
+Verified the full pre-populated-database chain: SQLiteAssetHelper-style
+copy of assets/puzzle.db (36,782,080 bytes, byte-identical to the
+asset), ALTER TABLE migration runs, then
+`SELECT * FROM lichess_db_puzzle WHERE Rating >= 1550 AND <= 1650 AND
+Solved = 0 GROUP BY Rating ORDER BY RANDOM() LIMIT 5` returns rows=5 —
+the database holds 229,475 lichess puzzles and queries execute
+correctly. The residual "Invalid puzzle index" NoSuchElementException
+is in the app's own index bookkeeping (cp.e — the position into the
+5-puzzle working set — is negative or out of range when cp.a() runs);
+the seeding path that should initialize the index before first read
+never completes. Parked mid-archaeology: next step is tracing writes
+to Lcp;->e:I (likely a load-completion callback or SharedPreferences
+seed that does not fire in the same order as on-device).
+## cont.1520 — regression-suspect archaeology: ncdfe change cleared in both wave327 suspects
+
+wave327's automated regression record flagged be.knars.netflixtoimdb
+(22060→197) and com.damiengo.websiterss (25748→6546). Controlled
+verification with OVELO_TRACE_THROW on the post-change binary:
+
+- netflixtoimdb: 167 colors reproduced, uncaught 0, and ZERO
+  NoClassDefFoundError throws — the absent-class contract never fires
+  in this app, so cont.1519 is causally innocent here. Visual
+  comparison against the wave194 best screenshot shows the SAME
+  activity (same yellow NI app bar, same olive background) with the
+  instructional-image body entirely missing — a content-inflation
+  regression, not a state artifact (the wipe produces the same screen,
+  so it is not first-run-onboarding dismissal). Suspect: lane work in
+  the contemporaneous merge window, or WebView/image-content depth.
+- websiterss: likewise zero NoClassDefFoundError throws, uncaught 0;
+  present throws are glide/emoji internal exception-contract flows
+  (normal). Same conclusion.
+
+Method note: when a regression suspect appears, the first control is a
+TRACE_THROW probe counting NoClassDefFoundError — zero clears the
+exception-contract change cheaply before any bisect.
+
+tinymusicplayer archaeology (wave327/328 zero-color): NOT a runtime
+bug. The app is picker-first by design — its Launcher activity
+short-circuits to startActivityForResult(GET_CONTENT audio/*) and the
+whole UX depends on a system file picker that does not exist in the
+runtime. POST_NOTIFICATIONS was a red herring: verified granted=true
+via OVELO_PERMDEBUG (grant_manifest_permissions already seeds declared
+permissions at install). Parked as platform-infrastructure-dependent.
 ## cont.1519 — absent-class NoClassDefFoundError contract + slf4j host-arm removal (ktor family unblocked)
 
 Root-caused the ktor/slf4j null-logger chain (top open non-lane thread

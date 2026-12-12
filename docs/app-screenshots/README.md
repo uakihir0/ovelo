@@ -900,3 +900,7 @@ bisected instead of rediscovered.
 | `com.asdoi.gymwen` | 2026-12-12 | `1c5596b3a` | dense 4852 colors (assets/com.asdoi.gymwen-wave327-1c5596b3a.png) |
 | `be.knars.netflixtoimdb` | 2026-12-12 | `1c5596b3a` | REGRESSION SUSPECT: best 22060 -> 197 (assets/be.knars.netflixtoimdb-wave327-1c5596b3a-regressed.png) |
 | `com.damiengo.websiterss` | 2026-12-12 | `1c5596b3a` | REGRESSION SUSPECT: best 25748 -> 6546 (assets/com.damiengo.websiterss-wave327-1c5596b3a-regressed.png) |
+| `io.github.lunchwine.spacetraderclassic` | 2026-12-12 | `c692edc0a` | dense 48791 colors (assets/io.github.lunchwine.spacetraderclassic-wave328-c692edc0a.png) |
+| `com.npes87184.s2tdroid.donate` | 2026-12-12 | `c692edc0a` | dense 3959 colors (assets/com.npes87184.s2tdroid.donate-wave328-c692edc0a.png) |
+| `com.anysoftkeyboard.languagepack.norwegian` | 2026-12-12 | `c692edc0a` | dense 1305 colors (assets/com.anysoftkeyboard.languagepack.norwegian-wave328-c692edc0a.png) |
+| `com.groce.app` | 2026-12-12 | `c692edc0a` | REGRESSION SUSPECT: best 2431 -> 246 (assets/com.groce.app-wave328-c692edc0a-regressed.png) |
