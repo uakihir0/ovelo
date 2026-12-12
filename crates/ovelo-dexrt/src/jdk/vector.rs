@@ -2353,13 +2353,26 @@ fn parse_path(d: &str) -> Vec<Sub> {
     }
     fn flag(b: &[u8], i: &mut usize) -> Option<bool> {
         skip(b, i);
-        let out = match b.get(*i) {
-            Some(b'0') => false,
-            Some(b'1') => true,
-            _ => return None,
-        };
-        *i += 1;
-        Some(out)
+        match b.get(*i) {
+            Some(b'0' | b'1') => {
+                // SVG permits fixed-width compact flags (`1125` = 1,1,25),
+                // while Android's PathParser first reads every arc operand
+                // as a float and only then treats the flag as nonzero.
+                // Decimal/exponent spellings (`0.0`, `1e0`) therefore take
+                // the numeric lane; a bare digit remains the compact lane.
+                let numeric = matches!(b.get(*i + 1), Some(b'.' | b'e' | b'E'));
+                if numeric {
+                    return num(b, i).map(|v| v != 0.0);
+                }
+                let out = b[*i] == b'1';
+                *i += 1;
+                Some(out)
+            }
+            // Android accepts arbitrary nonzero float spellings as truthy
+            // arc flags even though SVG restricts the tokens to 0/1.
+            Some(_) => num(b, i).map(|v| v != 0.0),
+            None => None,
+        }
     }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
         if !cur.is_empty() {
@@ -2754,6 +2767,24 @@ mod intrinsic_tests {
         let subs = super::parse_path("M.5.5L1-2");
         assert_eq!(subs.len(), 1);
         assert_eq!(subs[0].pts, vec![(0.5, 0.5), (1.0, -2.0)]);
+    }
+
+    #[test]
+    fn decimal_arc_flags_parse_as_nonzero_numbers() {
+        // Android's native PathParser reads all seven arc operands as
+        // floats and later checks the flags with `!= 0`; asset authors can
+        // therefore write the flags as `0.0`/`1.0`. The fixed-width SVG
+        // compact form must not regress that accepted Android form.
+        let subs = super::parse_path("M2,2 A10,10 0 0.0 1.0 18,2 Z");
+        assert_eq!(subs.len(), 1, "decimal-flag arc must keep its subpath");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 18.0).abs() < 0.01 && (*y - 2.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "decimal-flag arc must reach endpoint (18,2): {:?}",
+            subs[0].pts
+        );
     }
 
     #[test]
