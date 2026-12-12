@@ -29249,3 +29249,7 @@ cont.5623 — wave357 batch final (2026-12-12):
 
 cont.5624 — metronome notice dismissal RE-VERIFIED (2026-12-12):
 - tapview ACKNOWLEDGED dismisses the metronome notice overlay cleanly — full UI revealed. This CORRECTS the past coordinate-tap attribution ("input unfired, overlay blockage") — it was coordinate methodology noise, not input depth. Custom embedded overlays accept input broadly (Snow CLOSE, metronome ACKNOWLEDGED). Honest rendering note: the gauge/arc custom canvas renders corrupted (black smears — lane).
+
+cont.5625 — wave358 batch 1 (2026-12-12):
+- DNS Toggle: structured settings render (sections, +/- buttons, descriptions) but toggle switches corrupt (broken arcs/dashes — vector clipping) and row labels missing. Mixed fidelity.
+- Rakkyo: overlapping collapsed dialog text layers (dialog stacking class, lane).
