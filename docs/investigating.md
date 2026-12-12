@@ -28921,3 +28921,30 @@ cont.5591 — endoscope onboarding navigates (2026-12-12):
   method-level spin identity.
 - Suite green 731+37; all pushed. The attachController fix stands
   verified regardless — fragments complete their chain now.
+
+cont.5592 — wave352 batch post-proxy-fix (2026-12-12):
+- wave351 final: 24/24, zero <100c, 6 >=1000c — catalog-wide rendering health holds.
+- Hungarian Rings: custom-canvas menu renders (colored ball-ring typography); menu tap unreached — coordinate variance + custom hit depth (lane).
+- mpvremote: remote-control UI renders with seekbar blue fill + green checked checkbox; layout sparse.
+
+cont.5593 — bucharest transit workflow + tunefriend fidelity (2026-12-12):
+- Bucharest Transit: live OSM tiles of Bucharest with correct Romanian diacritics; tapview LINES switches tab (highlight state correct), search field focuses and typed '104' lands accurately — tab nav + search input chain validated. Line list empty (upstream data load).
+- TuneFriend: login form at near-perfect fidelity (gradient title/button, dark fields, checkbox state) — no visible layout breakage.
+
+cont.5594 — voyager regression-free post-proxy-fix (2026-12-12):
+- Voyager feed renders real Lemmy posts with inline photo decode, vote/comment counts, avatars, Settings badge — zero uncaught after the proxy-class semantics change. Compose flagship unaffected.
+
+cont.5595 — wave353 batch (2026-12-12):
+- SecureOTP: near-perfect fidelity — feature bullets, colored section headers, permission CTAs all correct.
+- CanIDrive: setup form renders with radio selection state (OTHER selected green) but label overlap/clipping (known row-overlap pattern, lane).
+
+cont.5596 — mastodon onboarding renders; io leads (2026-12-12):
+- Official Mastodon app renders onboarding (mascot illustration, server-choice CTAs) — major Retrofit-based production app post-proxy-fix. PICK ANOTHER SERVER tap unfired (input depth).
+- Non-lane leads from trace: (1) android/net/http/X509TrustManagerExtensions missing (conscrypt surface, DEX_UNSUPPORTED) — cert-pinning customizations die; (2) OkHttp DiskLruCache journal rename fails (journal.tmp -> journal) degrading HTTP caching. Both non-fatal here.
+
+cont.5597 — darknetcrawler rich-text fidelity (2026-12-12):
+- Darknet Crawler consent screen: inline bold emphasis spans within paragraphs render accurately, monospace amber labels — high text-layout fidelity evidence.
+
+cont.5598 — wave353 zero-color triage (2026-12-12):
+- textselectionwebsearch: root activity finishes immediately by design (transient text-selection tool, no main UI) — benign zero-color.
+- rbv: kotlin-reflect clinit ClassNotFoundException is normal/caught on real Android; process goes quiet after WorkManager init with no window — pre-lifecycle hang pattern (scheduler lane-adjacent), no regression evidence (no prior nonzero baseline).
