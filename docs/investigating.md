@@ -661,6 +661,45 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1519 — absent-class NoClassDefFoundError contract + slf4j host-arm removal (ktor family unblocked)
+
+Root-caused the ktor/slf4j null-logger chain (top open non-lane thread
+since cont.1518). TWO layered defects, both variations on the
+exception-contract lesson:
+
+1. **Absent-class invoke returned stub-null instead of throwing**
+   (systemic). AOSP/ART: invoking a method whose owner class is absent
+   from every dex throws a *catchable* NoClassDefFoundError. slf4j's
+   LoggerFactory.bind() DEPENDS on the throw — its
+   StaticLoggerBinder.getSingleton() probe is inside try/catch, and the
+   NOP-fallback initialization path is seeded by the catch matching the
+   class name in the message (slf4j-api-1.7.36 source verified against
+   the dex disassembly). Our lenient stub fabrication skipped the catch
+   entirely, poisoning the initialization state machine. Fix in
+   stub_placeholder: non-platform owner classes absent from every dex
+   now throw NoClassDefFoundError with "Failed resolution of:
+   <descriptor>" (slash form — matches slf4j's contains-check). Platform
+   namespaces (java/android/javax/dalvik/sun/org.json/org.xml/
+   org.xmlpull/org.w3c/org.apache/org.ietf) stay lenient — those classes
+   exist on a real device even when unimplemented here, so the
+   divergence is ours.
+
+2. **The pre-existing Lorg/slf4j/ host arm was actively harmful** and
+   shadowed the correct path (three-dimensional shadowing lesson again).
+   It minted host objects for the binder chain, so bind() "succeeded" —
+   but R8-obfuscated slf4j API method names (getLogger renamed) never
+   matched the arm's literal name checks and fell to `_ => Some(None)`
+   — genuine null — which is exactly what kotlin's null-contract
+   checkNotNull then killed in ktor's KtorSimpleLogger. Removed the arm
+   entirely: the exception contract now routes control flow exactly as
+   on a real device — binder absent → throw → catch → NOP fallback →
+   dex-defined NOPLogger instances.
+
+Verification: ebooksearchtaiwan (ktor client in clinit cascade)
+uncaught 1→0, first-ever render at 589 colors. Regression sweep:
+fossify.math 349→421, tarnhelm 816→894, F-Droid 634→703 — no
+regressions, modest improvements (exception-seeded paths correct
+themselves catalog-wide). Tests 695 passing.
 ## cont.670 — content-resolve DOES switch; end-state is group+spinner (2026-12-08)
 
 kp633 final dump analysis overturns the "never switches" theory:

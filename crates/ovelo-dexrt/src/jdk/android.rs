@@ -5065,7 +5065,6 @@ pub(crate) fn call(
         || class == "Landroid/widget/ZoomButtonsController;"
         || class == "Landroid/app/ProgressDialog;"
         || class == "Landroid/util/Range;"
-        || class.starts_with("Lorg/slf4j/")
         || class == "Landroid/service/voice/VoiceInteractionService;"
     {
         audio_call(vm, class, name, args)?
@@ -12993,19 +12992,6 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             )),
             "contains" => Some(Some(V::I32(1))),
             _ => Some(Some(V::Ref(0))),
-        });
-    }
-    if class.starts_with("Lorg/slf4j/") {
-        // slf4j's StaticLoggerBinder chain when the dex bundles the API
-        // but no backend — exactly the shape of slf4j-nop: every logger
-        // method is a no-op, factories hand out the same inert logger.
-        return Ok(match name {
-            "getSingleton" => Some(Some(host(vm, "Lorg/slf4j/impl/StaticLoggerBinder;", HostState::Empty))),
-            "getLoggerFactory" => Some(Some(host(vm, "Lorg/slf4j/ILoggerFactory;", HostState::Empty))),
-            "getLogger" => Some(Some(host(vm, "Lorg/slf4j/Logger;", HostState::Empty))),
-            "getLoggerFactoryClassName" => Some(Some(jstr(vm, "org.slf4j.helpers.NOPLoggerFactory"))),
-            "isTraceEnabled" | "isDebugEnabled" | "isInfoEnabled" | "isWarnEnabled" | "isErrorEnabled" => Some(Some(V::I32(0))),
-            _ => Some(None),
         });
     }
     if class == "Landroid/service/voice/VoiceInteractionService;" {
