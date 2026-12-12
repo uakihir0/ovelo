@@ -21703,6 +21703,17 @@ mod regex_matcher_tests {
         assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[5]), "5 files", "choice-nested");
         assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[0]), "no files", "choice-zero");
         assert_eq!(mf_probe_format_num("{0,choice,0#no files|1#one file|2<{0} files}", &[1]), "one file", "choice-one");
+        // constructor validation — oracle: these must throw
+        for bad in ["x {0", "{ 0 }", "a{b}c"] {
+            let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false, class: "LD;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            }]);
+            let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+            let mh = vm.alloc_host("Ljava/text/MessageFormat;", HostState::Empty);
+            let pat = vm.heap.intern_str(bad);
+            let r = crate::jdk::call(&mut vm, "Ljava/text/MessageFormat;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(mh), V::Ref(pat)]);
+            assert!(r.is_err(), "pattern [{bad}] must throw");
+        }
     }
 
     #[test]
