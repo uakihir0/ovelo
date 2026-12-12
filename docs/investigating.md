@@ -33431,3 +33431,8 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
   editor fragments. If confirmed, archive the log under
   docs/evidence as the end-to-end freeze-fix validation and record
   the Nbvcxz wall-clock number.
+
+## cont.5899 — parallel-probe focus-loss discovery; kinnaid render
+
+- Harness finding: parallel probe batches intermittently lose windows because a later-opening window steals focus and the earlier app receives onStop/onDestroy — explaining flaky empty captures. Solo probing is reliable.
+- com.icesu.kinnaid: food randomizer renders functionally — RANDOM/ELIMINATE mode buttons, food input + ADD FOOD, START RANDOM. Text-contrast defect on the title (white on light gray).

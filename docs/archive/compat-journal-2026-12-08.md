@@ -24246,3 +24246,23 @@ the fb-recomp probe (bigq + broad Recomposer filter) measures it.
 All frame-scheduling machinery including the twin-kill bookkeeping is
 now EXONERATED in the navigation leaf: every observed death was
 corruption noise (cont.1731-1738) or normal dispatch-pair discipline.
+
+## cont.1741 — leaf narrowed to the Recomposer loop coroutine resumption itself
+
+fb-recomp probe (bigq + broad Recomposer filter): after setTask in
+firstboot, `Recomposer.deriveStateLocked` FIRES (×2) and
+`recordComposerModifications` fires — the invalidation DOES reach the
+Recomposer and the modification IS recorded. But the
+`runRecomposeAndApplyChanges$2` loop coroutine NEVER resumes and
+performRecompose never runs. Compare seeded: the same write triggers
+deriveStateLocked → continuation resumeWith/invokeSuspend on the loop
+coroutine → performRecompose. The leaf is now exactly one mechanism:
+**the Recomposer's run loop coroutine, once parked awaiting work, is
+never re-resumed when new invalidations arrive** — either its
+awaiting-work suspension is terminal in firstboot or the re-dispatch of
+its continuation is dropped/never executed. Firstboot-specific because
+the loop coroutine there has parked at least once before the navigation
+write (whereas seeded state apparently keeps it in a state where the
+resume path differs). This also explains why dispatchCallback running
+produced nothing — the dispatcher executes fine, but the loop
+continuation's resumption either isn't in its queue or dies inside.
