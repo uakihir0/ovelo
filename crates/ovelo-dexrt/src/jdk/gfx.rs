@@ -1508,6 +1508,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "translate" => {
             let (dx, dy) = (flt(arg(args, 1)), flt(arg(args, 2)));
+            if crate::dbg_flag("OVELO_XLATEDBG") {
+                static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n < 40 || n.is_multiple_of(1000) {
+                    eprintln!("[xlatedbg] translate dx={dx} dy={dy}");
+                }
+            }
             if let V::Ref(h) = this {
                 let cur = mat_read(vm, h);
                 mat_write(vm, h, mat_mul(cur, mat_op("Translate", dx, dy, 0.0, 0.0)));
