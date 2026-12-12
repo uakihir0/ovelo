@@ -33590,3 +33590,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.stealthcotper.networktools: PING tap lands (inputdbg a0/a1) but no visible output — silent degradation.
 - com.sunilpaulmathew.snotz: color customization screen renders.
 - com.soumikshah.investmenttracker: blank.
+
+## cont.5922 — supershopaholic render fidelity high, input blocked; mastercom form; screentimetracker overlap
+
+- com.supershopaholic: menu fidelity high — rainbow gradient title, styled spans (italic/bold) correct, game HUD visible behind semi-transparent overlay. BUT tapview None and coordinate tap no effect — canvas-overlay input routing blocked (custom canvas hit depth family).
+- com.stypox.mastercom_workbook: login form renders with prefill fields.
+- com.soberdigital.screentimetracker: terms text + dialog text badly overlapping — dialog-inline-render defect severe case.
