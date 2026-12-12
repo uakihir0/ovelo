@@ -24749,3 +24749,35 @@ volume by boot-phase completion markers; or probe with no tap at all
 — if the freeze frontier still appears, it is boot-time inflation
 reality and the entire investigation reframes to boot pre-inflation.
 This is now the single most valuable probe in the lane.
+
+## cont.1705 — boot-vs-tap RESOLVED: freeze is tap-triggered; wedge converges on addViewToContainer reentrancy
+
+No-tap control run: zero SecuritySetupSlide inflation, and at the
+13s kill the app is mid-draw (hdv dispatchDraw/onDraw lines flowing,
+145k total) — boot is healthy and indefinitely stable. The freeze is
+entirely scroll-triggered. Combined frontier picture: slide inflation
+PROGRESSES through all elements (ProgressBar/TextView/CheckBox SHOW
+PASSWORD) — then silence. Wedge window narrowed to the immediate
+post-inflation segment of createView:
+```
+00cd performCreateView   — completes (elements inflate)
+00d0-00f9 mView bookkeeping, setSaveFromParentEnabled, setTag
+00fb addViewToContainer  ← PRIME — inserts inflated slide into the
+                             container mid-scroll-transaction
+```
+Sharpest reentrancy form: the whole chain began inside
+RecyclerView.addViewInt (scroll fill); the fragment transaction now
+inserts the slide's view back into the SAME view hierarchy — a host
+insertion nested inside a host insertion. Real Android handles this
+natively; ovelo's host view-attachment machinery (attach_at/pseudo
+bookkeeping or the layout-invalidation cascade) is the suspect for
+blocking or corrupting state on the nested insertion. NEXT PROBES:
+1. pctrace addViewToContainer descent — expect entry and identify
+   the final host crossing;
+2. instrument the host attach path with a recursion-depth or
+   in-progress marker — a reentrancy counter in addView/attach_at
+   would show the nesting directly;
+3. static read of the host insertion path for non-reentrant state
+   (single-slot in-progress flags, borrowed RefCell panics caught
+   silently — the interpreter swallowing a host panic would produce
+   EXACTLY this silent-freeze signature).
