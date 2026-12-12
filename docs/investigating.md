@@ -23697,3 +23697,23 @@ or ButtonBarLayout, one run gives exact attribution.
   subclass with sibling collection fields; insertWithOnConflict's
   algorithm honors every app using CONFLICT_REPLACE/IGNORE bulk loads.
 
+## cont.1670 — anki intro scoped: images framed-but-empty, body text one line short
+
+- Probe evidence: both AppCompatImageViews measure+layout CORRECTLY
+  (h17679 frame 0,0,360,348 top illustration; h17715 105,273,255,423
+  centered badge) yet paint nothing; png payloads in the obfuscated
+  res/ pool are valid PNGs (magic-verified), and png decoding provably
+  works elsewhere (pie menu icons render). So the failure is upstream
+  of decode: either srcCompat attr resolution into P_IMAGE (view.rs
+  20346 lane — fires only on ovelo's inflation path; anki uses view
+  binding/dex inflation which may bypass it), resource-id → drawable
+  minting for obfuscated res ids, or the dex-side setImage* lane
+  (view.rs 9471). NEXT PROBE: VIEWDBG/pseudo-dump whether P_IMAGE is
+  set on the two image handles at tree time; if set, trace the
+  drawable paint lane; if unset, trace which inflation path the intro
+  fragment uses.
+- Body text clip: FixedTextView h17879 frame height 69px for a 4-line
+  body — one line short; the multiline measure underestimates line
+  count or line height for this text size. NEXT: measure probe on the
+  exact string (visible in the screenshot) with the view's text size.
+
