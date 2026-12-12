@@ -35,6 +35,15 @@ pub(crate) struct Dec {
 
 #[allow(dead_code)]
 impl Dec {
+    /// Truncated integer part as a decimal string — the shared
+    /// implementation of the narrowing extractors (intValue &co).
+    pub(crate) fn truncated_digits(&self) -> String {
+        match self.with_scale(0, ROUND_DOWN) {
+            Some(d) => d.unscaled.to_string(),
+            None => self.unscaled.to_string(),
+        }
+    }
+
     /// f64 conversion — java's doubleValue parses the decimal text,
     /// which rounds correctly to nearest; dividing a pre-parsed
     /// mantissa loses a digit before scaling.
