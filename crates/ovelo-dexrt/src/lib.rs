@@ -15139,6 +15139,25 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
+        // Per-instruction pc trace for pinpointing silent divergence
+        // inside dex methods (cont.1693 tooling: the ViewPager2 scroll
+        // death was invisible to entry-only method tracing — execution
+        // entered scrollBy$1, ran fill, then vanished with no hit, no
+        // miss, no throw). OVELO_PCTRACE is a comma-separated substring
+        // filter on the method description; matching methods print every
+        // executed pc. Extremely noisy — use narrow filters with
+        // OVELO_NO_AOT=1 (AOT-compiled frames bypass the interpreter).
+        static PCTRACE: std::sync::OnceLock<Option<Vec<String>>> = std::sync::OnceLock::new();
+        if let Some(filters) = PCTRACE.get_or_init(|| {
+            std::env::var("OVELO_PCTRACE").ok().map(|v| {
+                v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+            })
+        }) {
+            let desc = self.describe_method(fr.loc.midx);
+            if filters.iter().any(|f| desc.contains(f.as_str())) {
+                eprintln!("[pctrace] {} pc={pc:#x} op={op:#04x}", desc);
+            }
+        }
         // Per-opcode-class step attribution (cont.197 decision input):
         // decides whether the object-layout redesign clears the
         // cost-benefit bar. Buckets: iget/iput, sget/sput, array ops,
