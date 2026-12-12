@@ -28547,3 +28547,36 @@ cont.5572 — snow icon pack: changelog dismiss + navigation evidence (2026-12-1
 - Version changelog CLOSE tapview DISMISSED the card (custom embedded overlay — input DOES reach it, consistent with the refined finding that only REAL dialog windows block input).
 - Main UI high fidelity: vector icon grid (globe/network/phone/bird/origami/cactus/camera/castle/bowl/calendar/TV/hexagon) over bokeh banner, share icon, Apply Snow/Custom icons/Icon Request rows. Zero uncaught, 18290 colors.
 - tapview "Icon Request": navigation FIRED (appbar gained back arrow, banner collapsed) but target content empty — depth gap in the destination screen (inconclusive attribution; no uncaught).
+
+## cont.1789 — INVERSION: color crash is CAUGHT upstream — likely benign red herring (2026-12-12)
+
+- Upstream source secured (clone at /tmp/kpsrc, tag 4.5.9 matches
+  versionCode 45900; file lives in the database MODULE:
+  database/.../StringUtil.kt). `toFormattedColorInt` is genuinely
+  unguarded (`this[0] == '#'` — crashes on empty exactly as observed).
+  BUT the caller `Database.customColor` getter wraps it in
+  `try { ... } catch (_: Exception) {}` — the exception is SWALLOWED BY
+  DESIGN even on real android; empty color strings are a handled case.
+  TRACE_THROW prints at construction time, not propagation — the throw
+  ledger is NOT evidence of coroutine death. The JobCancellation spam
+  is normal repeatOnLifecycle behavior.
+- CORRECTED PRIORITY: the color-crash lane is demoted to a footnote
+  (verify dex catch semantics are correct — they almost certainly are,
+  apps depend on them universally — a quick fixture test would close
+  it). The PRIMARY defect line returns to: (1) the save-loop density
+  question — is the post-transition save spam cause or symptom? and
+  (2) the content keying/registration lane — still unexplained why no
+  content root resolves post-transition in ACTDBG probes.
+- REMAINING COLOR-LANE NOTE: `mDatabaseKDBX?.color` empty-string means
+  the kdbx xml HAS an empty color element — the vault written by the
+  app-in-ovelo. On real android the same file parses the same way and
+  the catch swallows it — the vault is NOT corrupt by this evidence
+  (theory cont.1788b weakened).
+- NEXT EXACT STEP: verify what the post-transition frames actually do —
+  the starvation read may be wrong too: re-run kpprobe9 (ACTDBG) and
+  look ONLY at whether no-content prints appear in a HEALTHY long run
+  (probe9b was save-flooded but entries DID start in it — recheck
+  whether the editor screen actually appeared in a capture — probe9
+  had NO capture! THE SIMPLEST MISSING EVIDENCE: a screenshot 60s
+  after the click in a run where EntryActivity started. Add capture to
+  kpprobe9 and rerun — visual first, then keys.) Suite 708+37 green.
