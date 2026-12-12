@@ -23881,3 +23881,22 @@ Not a crash regression; cold-window variance. Cleared.
   re-creation. Cross-app: every fragment-recreated programmatic
   content (very common in modern androidx apps).
 
+## cont.1676 — anki final refinement: constructor-chain skip in host inflation
+
+- METHDBG: the intro fragment's onViewCreated DOES run (once,
+  SetupCollectionFragment) — lifecycle theory dead. Sharper: the
+  programmatic setImageDrawable on the first instance is almost
+  certainly APPCOMPAT INFLATION-INTERNAL (AppCompatImageView's dex
+  constructor processes srcCompat via loadImageFromAttributes →
+  setImageDrawable). The displayed instances never received it because
+  ovelo's host inflation instantiates host view objects WITHOUT running
+  the dex constructor chain — the appcompat attrs lane never executes —
+  and the host-side pseudo lane (view.rs 20346) apparently does not
+  cover this layout's image wiring (attr present in xml? style-
+  mediated? verify). NEXT (cheap, decisive): extract the intro layout
+  xml from the apk (scan res/*.xml for a vector reference near intro
+  strings) and read exactly how the illustration is wired —
+  srcCompat directly on the ImageView, or via style/binding. If direct,
+  the 20346 lane should have fired — debug why not (gate, attr parse,
+  or the lane not running for this inflation path at all).
+
