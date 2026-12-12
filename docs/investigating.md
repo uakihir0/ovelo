@@ -28517,3 +28517,10 @@ cont.5572 — snow icon pack: changelog dismiss + navigation evidence (2026-12-1
 - Version changelog CLOSE tapview DISMISSED the card (custom embedded overlay — input DOES reach it, consistent with the refined finding that only REAL dialog windows block input).
 - Main UI high fidelity: vector icon grid (globe/network/phone/bird/origami/cactus/camera/castle/bowl/calendar/TV/hexagon) over bokeh banner, share icon, Apply Snow/Custom icons/Icon Request rows. Zero uncaught, 18290 colors.
 - tapview "Icon Request": navigation FIRED (appbar gained back arrow, banner collapsed) but target content empty — depth gap in the destination screen (inconclusive attribution; no uncaught).
+
+cont.5573 — scorehub: rich boxart list + player-add workflow (2026-12-12):
+- Game list renders FULL fidelity: boxart thumbnails (7 Wonders/Akropolis/Belote/Cactus/Cribbage/Escoba — photographic covers decoding), title+subtitle rows with chevrons, search bar, sort control "Sorted: A → Z". Zero uncaught, 17987 colors. Rows with image+text+chevron correct — second counterexample (after opensetlist) to the row-overlap pattern.
+- tapview Akropolis → navigation to game setup screen (back arrow, Selected Players, ADD PLAYER/START GAME).
+- tapview ADD PLAYER → embedded form with Player Name field + color picker (color wheel renders mostly black — picker rendering fidelity gap) + CANCEL/ADD.
+- type "Alice" + tapview ADD → player materializes in list with color dot. Text entry → validation → list update chain complete.
+- HONEST GAP: player checkbox does not toggle (row tapview, coordinate tap 99/173 both fail) and START GAME does not advance with zero selected players — either selection-required validation no-op (correct behavior) or checkbox-toggle depth gap; inconclusive.
