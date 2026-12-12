@@ -11,9 +11,13 @@ fn main() {
     for i in 0..d.field_ids_len() as u32 {
         if let Ok(f) = d.field(i) {
             let owner = d.type_descriptor(f.class_idx as u32).unwrap_or_default();
-            if owner == "Landroidx/compose/ui/layout/Placeable;" {
+            let want_owner = args.get(2).map(|s| s.as_str()).unwrap_or("Landroidx/compose/ui/layout/Placeable;");
+            let want_name = args.get(3).map(|s| s.as_str()).unwrap_or("");
+            if owner == want_owner {
                 let n = d.string(f.name_idx).unwrap_or_default();
-                targets.push((i, format!("{owner}.{n}")));
+                if want_name.is_empty() || n == want_name {
+                    targets.push((i, format!("{owner}.{n}")));
+                }
             }
         }
     }
