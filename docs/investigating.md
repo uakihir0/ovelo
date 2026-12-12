@@ -29233,3 +29233,6 @@ cont.5619 — recknoningskills (2026-12-12):
 cont.5620 — bikalo random-generation verified (2026-12-12):
 - bikalo (German Bible chapter picker): tapview "Drück mich" fired — random chapter generated and displayed ("Lese im Buch 1. Thessalonicher das Kapitel 2"). Tap->randomize->display chain proven; embedded photo decodes correctly.
 - oversec: accessibility-service-dependent, dialog layout broken — platform-service app, permanently degraded class.
+
+cont.5621 — calllimiter onboarding chain (2026-12-12):
+- Call Limiter: tapview chain advanced onboarding multiple pages (welcome -> terms acknowledgment -> App Permissions page) — wizard navigation chain proven. Honest fidelity note: permission-row labels overlap their descriptions (two-line overlap defect). App is telephony-dependent beyond onboarding.

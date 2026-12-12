@@ -994,3 +994,6 @@ bisected instead of rediscovered.
 | `com.anysoftkeyboard.languagepack.greek` | 2026-12-12 | `bde14e3d7` | dense 1343 colors (assets/com.anysoftkeyboard.languagepack.greek-wave356-bde14e3d7.png) |
 | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 2026-12-12 | `bde14e3d7` | dense 942 colors (assets/de.kaffeemitkoffein.tinyweatherforecastgermany-wave356-bde14e3d7.png) |
 | `org.stendhalgame.client` | 2026-12-12 | `bde14e3d7` | REGRESSION SUSPECT: best 53010 -> 205 (assets/org.stendhalgame.client-wave356-bde14e3d7-regressed.png) |
+| `io.github.jens_3.socialdeductiongame` | 2026-12-12 | `fd8602867` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave357-fd8602867.png) |
+| `com.anysoftkeyboard.theme.israel64` | 2026-12-12 | `fd8602867` | dense 10744 colors (assets/com.anysoftkeyboard.theme.israel64-wave357-fd8602867.png) |
+| `com.alaskalinuxuser.justchess` | 2026-12-12 | `fd8602867` | dense 2702 colors (assets/com.alaskalinuxuser.justchess-wave357-fd8602867.png) |
