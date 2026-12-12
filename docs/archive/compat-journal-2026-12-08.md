@@ -23336,3 +23336,44 @@ passes: "caret moved mid-text, X at space-stripped index 6". Run 2's
 caret failure was therefore harness flake-by-design, and every other
 gate in that suite is validated as-is; runtime regression count from
 the backing-fix wave: zero.
+
+## cont.1708 — anki deck-list leaf: lifecycle-delivery chain narrowed hard
+
+Systematic elimination with ground-truth source (v2.25.3 tarball) and
+live probes, all on the backing-fix binary:
+
+* The deck tree protobuf parses WITH children — constructor trace shows
+  the root node recursing into the child (Default deck): protobuf
+  repeated fields, presence bits, name/level/collapsed reads all
+  correct (root collapsed=0 level=0; child collapsed=1 level=1).
+* filterAndFlattenDisplay source analysis: empty filter is inactive,
+  accept() is unconditional-true, so even a collapsed Default deck MUST
+  produce a row. Flatten cannot legitimately yield empty given this tree.
+* No guest exception in the flatten window (TRACE_THROW): the transform
+  completes and stateIn updates — StateFlow emission/resumption
+  machinery is proven working because currentDeckId fires inside the
+  combine transform at all (viewModelScope is Main.immediate, so main
+  dispatch works).
+* The UI collection path is launchCollectionInLifecycleScope =
+  repeatOnLifecycle(STARTED) + collect with a lastValue dedup that
+  cannot skip the first emission. The leaf is therefore inside the
+  lifecycle -> collector chain.
+* Host-side flush_fragment_lifecycle DOES deliver onStart/onResume to
+  the injected ReportFragments (verified with new instrumentation:
+  "flush h… onStart ok"). getActivity is host-implemented via pseudo
+  and returns the activity. The break is dex-side downstream of
+  ReportFragment or in repeatOnLifecycle coroutine machinery.
+* Disassembly of the renamed ReportFragment (Lip6;): on API 29+ its
+  dispatch method returns WITHOUT touching the registry — registry
+  advance on modern API levels comes from the LifecycleDispatcher
+  ALC path, not the fragment. ovelo does dispatch the full ALC event
+  cascade (onActivityStarted/Resumed x16 callbacks), so the dex-side
+  chain has every input it needs — the residual leaf is inside the
+  dex coroutine resumption after lifecycle gating (same as tasks.org
+  first-boot, cont.966) or silent death inside the dex lifecycle
+  dispatch internals.
+* Methodology note: AnkiDroid R8-renames ALL androidx and kotlinx
+  names — StateFlowImpl/repeatOnLifecycle/collect produce zero
+  trace hits even when executing. Only framework overrides
+  (onStart etc.) and string literals are traceable. Name-based
+  negative evidence is void in this app.
