@@ -6897,6 +6897,9 @@ pub(crate) fn call(
         "setMargins"
             if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
         {
+            // Ancestors are per-class, not per-field — compute once
+            // for all four margin writes (and memoized VM-wide).
+            let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(this)));
             for (name, key, arg) in [
                 ("leftMargin", P_LP_ML, args.get(1)),
                 ("topMargin", P_LP_MT, args.get(2)),
@@ -6905,15 +6908,6 @@ pub(crate) fn call(
             ] {
                 let Some(v) = arg.copied() else { continue };
                 pseudo_set(vm, this, key, v);
-                let mut hier = hashbrown::HashSet::new();
-                let mut d = class_of(vm, V::Ref(this));
-                for _ in 0..32 {
-                    if !hier.insert(d.clone()) {
-                        break;
-                    }
-                    let Some(next) = vm.super_desc(&d) else { break };
-                    d = next;
-                }
                 let keys: Vec<GIdx> = vm
                     .field_keys_named(name, "I")
                     .iter()
@@ -16879,15 +16873,7 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
     // name scan also knows unrelated LayoutParams classes (and hash-map
     // order is unstable), so a first-hit fallback can keep reading the
     // initial aliased value after the real field is updated.
-    let mut hier = hashbrown::HashSet::new();
-    let mut d = class_of(vm, V::Ref(lp));
-    for _ in 0..32 {
-        if !hier.insert(d.clone()) {
-            break;
-        }
-        let Some(next) = vm.super_desc(&d) else { break };
-        d = next;
-    }
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(lp)));
     keys.iter()
         .filter(|(owner, _)| hier.contains(owner))
         .find_map(|(_, g)| fields.get(g).copied())
@@ -20108,20 +20094,15 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
     // name — but only owners inside THIS object's own class hierarchy:
     // an unrelated class declaring its own `width` must not get a
     // LayoutParams value.
-    let mut hier = hashbrown::HashSet::new();
-    let mut d = class_of(vm, V::Ref(this));
-    for _ in 0..32 {
-        if !hier.insert(d.clone()) {
-            break;
-        }
-        let Some(next) = vm.super_desc(&d) else { break };
-        d = next;
-    }
-    hier.insert(class.to_string());
+    // The memoized ancestor set is shared — the static receiver
+    // class the old code inserted locally is matched inline instead
+    // of mutating a copy (it is normally an ancestor already: the
+    // runtime class derives from the static type).
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(this)));
     let lp_keys = |vm: &Vm, name: &str, ty: &str| -> Vec<GIdx> {
         vm.field_keys_named(name, ty)
             .iter()
-            .filter(|pair| hier.contains(pair.0.as_str()) || pair.0.ends_with("LayoutParams;"))
+            .filter(|pair| hier.contains(pair.0.as_str()) || pair.0 == class || pair.0.ends_with("LayoutParams;"))
             .map(|(_, g)| *g)
             .collect()
     };
@@ -29810,17 +29791,7 @@ fn ov_menu_inflate(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
 
 fn lp_write_field_t(vm: &mut Vm, lp: u32, name: &str, ty: &str, v: V) -> bool {
     let keys = vm.field_keys_named(name, ty);
-    let mut hier = hashbrown::HashSet::new();
-    let mut d = class_of(vm, V::Ref(lp));
-    for _ in 0..32 {
-        if !hier.insert(d.clone()) {
-            break;
-        }
-        let Some(next) = vm.super_desc(&d) else {
-            break;
-        };
-        d = next;
-    }
+    let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(lp)));
     let key = keys
         .iter()
         .filter(|(owner, _)| hier.contains(owner))

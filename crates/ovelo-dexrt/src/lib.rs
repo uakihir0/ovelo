@@ -792,6 +792,12 @@ pub struct Vm {
     /// instances under every owner a reader's field ref might name
     /// (R8 renames owners like `ViewGroup$LayoutParams` arbitrarily).
     fields_named_cache: std::cell::RefCell<Option<FieldsByName>>,
+    /// class descriptor → ancestor set including the class itself.
+    /// LayoutParams field reads/writes rebuild this per access (up to
+    /// 32 superclass hops, a String clone per hop) — measure passes
+    /// fire it per view per frame, and the hierarchy is immutable
+    /// after dex load, so the answer is a pure function of the class.
+    ancestor_memo: std::cell::RefCell<HashMap<String, std::rc::Rc<hashbrown::HashSet<String>>>>,
     /// `midx` → `(class, name, proto_sig)` — decoding the proto string
     /// re-reads half the dex tables per call; layout/measure passes
     /// issue it tens of thousands of times on the same methods.
@@ -1995,6 +2001,7 @@ impl Vm {
             field_idx_cache: std::cell::RefCell::new(HashMap::new()),
             type_idx_cache: std::cell::RefCell::new(HashMap::new()),
             fields_named_cache: std::cell::RefCell::new(None),
+            ancestor_memo: std::cell::RefCell::new(HashMap::new()),
             method_sig_cache: std::cell::RefCell::new(HashMap::new()),
             code_cache: std::cell::RefCell::new(HashMap::new()),
             insn_cache: std::cell::RefCell::new(HashMap::new()),
@@ -2072,6 +2079,7 @@ impl Vm {
         self.field_idx_cache.borrow_mut().clear();
         self.type_idx_cache.borrow_mut().clear();
         self.fields_named_cache.borrow_mut().take();
+        self.ancestor_memo.borrow_mut().clear();
         self.method_sig_cache.borrow_mut().clear();
         self.code_cache.borrow_mut().clear();
         self.insn_cache.borrow_mut().clear();
@@ -3458,6 +3466,35 @@ impl Vm {
     /// lambdas per class (they are JVM singletons — sharing identity
     /// is the correct semantic, and per-call-site re-allocation
     /// dominated the heap census after boxed integers).
+
+    /// Ancestor set of `desc` including `desc` itself, memoized —
+    /// the walk is up to 32 hops with a String clone per hop and
+    /// measure-pass LayoutParams reads rebuild it per field access.
+    /// Hierarchies are immutable after dex load, so the answer is a
+    /// pure function of the descriptor (cont.1721 followup).
+    pub(crate) fn ancestor_set_of(
+        &self,
+        desc: &str,
+    ) -> std::rc::Rc<hashbrown::HashSet<String>> {
+        if let Some(hit) = self.ancestor_memo.borrow().get(desc) {
+            return hit.clone();
+        }
+        let mut set = hashbrown::HashSet::new();
+        let mut d = desc.to_string();
+        for _ in 0..32 {
+            if !set.insert(d.clone()) {
+                break;
+            }
+            let Some(next) = self.super_desc(&d) else { break };
+            d = next;
+        }
+        let rc = std::rc::Rc::new(set);
+        self.ancestor_memo
+            .borrow_mut()
+            .insert(desc.to_string(), rc.clone());
+        rc
+    }
+
     pub(crate) fn alloc_instance_interned(&mut self, ty: GIdx) -> u32 {
         let captureless_lambda = self
             .type_desc_of(ty)
