@@ -27116,3 +27116,20 @@ WebView.getWebViewClassLoader (lane) itself.
   row heights before/after. The mechanism fix stands on its own regardless:
   extraction is strictly additive and the lane inconsistency was real.
 - Suite 695+37 green; all pushed through cont.1747.
+
+## cont.1515 — ConnectivityManager.from: the reflection-routed static
+
+captiveportallogin onCreate death: the app resolves
+`ConnectivityManager.from(Context)` REFLECTIVELY
+(Class.getMethod("from", Context.class) + Method.invoke) and stores the
+result — the static was unimplemented, so the field stayed null and the
+later `cm.bindProcessToNetwork(network)` hit the kotlin-null contract.
+Implemented both halves of the exact contract: from() mints the
+connectivity manager (AOSP: literally getSystemService), and
+bindProcessToNetwork/setProcessDefaultNetwork answer true — on a
+single-network host the bind trivially succeeds, which is AOSP's exact
+outcome rather than an approximation. Verified: uncaught 0. NOTE the
+reflection path itself already worked — mirror dispatch routes statics
+into the host static table; only the method implementation was missing.
+hubzilla's butterknife InstantiationException confirmed as the known
+cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
