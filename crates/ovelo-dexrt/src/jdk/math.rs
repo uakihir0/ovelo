@@ -35,6 +35,13 @@ pub(crate) struct Dec {
 
 #[allow(dead_code)]
 impl Dec {
+    /// f64 approximation for numeric-coercion consumers — java's own
+    /// doubleValue semantics, exactness deliberately lost.
+    pub(crate) fn to_f64(&self) -> f64 {
+        let base: f64 = self.unscaled.to_string().parse().unwrap_or(0.0);
+        base / 10f64.powi(self.scale)
+    }
+
     pub(crate) fn zero() -> Self {
         Dec { unscaled: num_bigint::BigInt::default(), scale: 0 }
     }
@@ -324,7 +331,8 @@ impl Dec {
     /// Round to `precision` significant digits under `mode` — the
     /// MathContext operation. Zero passes through unchanged.
     pub(crate) fn round_mc(&self, precision: i32, mode: i32) -> Dec {
-        if self.unscaled == num_bigint::BigInt::default() {
+        // MathContext.UNLIMITED carries precision 0 — no rounding at all.
+        if precision <= 0 || self.unscaled == num_bigint::BigInt::default() {
             return self.clone();
         }
         let cur = self.precision();
@@ -1333,15 +1341,15 @@ pub(crate) fn call(
             Some(None)
         }
         "valueOf" => {
-            // valueOf(double) is canonical-short; valueOf(long[,scale])
-            // is exact — the oracle separates these sharply.
-            if args.len() >= 2 && matches!(args.get(1), Some(V::I64(_) | V::I32(_))) && args.get(2).is_some() {
-                let unscaled = match args.get(1).copied().unwrap() {
+            // Static — NO receiver: valueOf(1234L, 2) arrives as
+            // [I64(1234), I32(2)]. The two-arg shape is the scaled form.
+            if args.len() >= 2 && matches!(args.first(), Some(V::I64(_) | V::I32(_))) {
+                let unscaled = match args.first().copied().unwrap() {
                     V::I64(i) => num_bigint::BigInt::from(i),
                     V::I32(i) => num_bigint::BigInt::from(i),
                     _ => num_bigint::BigInt::default(),
                 };
-                let scale = i32v(args[2]);
+                let scale = i32v(args[1]);
                 Some(Some(new_bd(vm, Dec { unscaled, scale })))
             } else {
                 let v = args.first().copied().unwrap_or(V::I64(0));
@@ -1370,9 +1378,23 @@ pub(crate) fn call(
                 let mode = rounding_mode(vm, args[3]);
                 td.div_rounded(&d, scale, mode)
             } else if args.len() >= 3 {
-                // (divisor, roundingMode) — scale stays this.scale
-                let mode = rounding_mode(vm, args[2]);
-                td.div_rounded(&d, td.scale, mode)
+                if let Some((precision, mode)) = mc_parts(vm, args[2]) {
+                    if precision <= 0 {
+                        // UNLIMITED — the exact-division contract applies
+                        td.div_exact(&d)
+                    } else {
+                        // divide(divisor, mc) — quotient rounded to the
+                        // context's significant digits. Guard digits beyond
+                        // the precision keep the rounding exact.
+                        let guard_scale = td.scale + d.scale + precision + 4;
+                        td.div_rounded(&d, guard_scale, ROUND_DOWN)
+                            .map(|q| q.round_mc(precision, mode))
+                    }
+                } else {
+                    // (divisor, roundingMode) — scale stays this.scale
+                    let mode = rounding_mode(vm, args[2]);
+                    td.div_rounded(&d, td.scale, mode)
+                }
             } else {
                 td.div_exact(&d)
             };
@@ -1852,6 +1874,28 @@ mod tests {
         let z = Dec::parse("0.00").unwrap().strip_zeros();
         assert_eq!(z.to_java_string(), "0");
         assert_eq!(z.scale, 0);
+    }
+
+    // Review-round regressions: scaled valueOf static indexing and
+    // divide-with-MathContext routing.
+    #[test]
+    fn bigdecimal_valueof_scaled() {
+        let mut vm = mkvm();
+        let d = uc(call(&mut vm, "Ljava/math/BigDecimal;", "valueOf", "(JI)Ljava/math/BigDecimal;", &[V::I64(1234), V::I32(2)]));
+        assert_eq!(bdstr_of(&mut vm, d), "12.34");
+    }
+
+    #[test]
+    fn bigdecimal_divide_mathcontext() {
+        let mut vm = mkvm();
+        let one = bdstr(&mut vm, "1");
+        let three = bdstr(&mut vm, "3");
+        // DECIMAL128 — precision 34, HALF_EVEN (list encoding)
+        let mc = host(&mut vm, "Ljava/math/MathContext;", HostState::List(vec![V::I32(34), V::I32(6)]));
+        let q = uc(call(&mut vm, "Ljava/math/BigDecimal;", "divide", "(Ljava/math/BigDecimal;Ljava/math/MathContext;)Ljava/math/BigDecimal;", &[one, three, mc]));
+        let text = bdstr_of(&mut vm, q);
+        assert!(text.starts_with("0.3333"), "mc division yields digits: {text}");
+        assert_eq!(text.len(), 36, "34 significant digits plus 0. prefix: {text}");
     }
 
     #[test]
