@@ -27185,3 +27185,25 @@ cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
   wrong package name). OPEN non-lane thread: verify what getPackageName
   returns on library-held contexts. The kotlin-reflect CNFE in z.<clinit>
   is noise — kotlin catches it internally by design.
+
+## cont.1751 — DECISIVE: entry rows correct with damper OFF post-cs_arg-fix; damper now deletion candidate (2026-12-12)
+
+- Unlock chain restored WITHOUT recreating anything: `clickview nested1`
+  reaches the vault row regardless of screen-order races (blind taps hit
+  wrong rows/dead files); unlock hit=true, Passwords screen reached,
+  zero success=false. The dead-file recents (2ed9/53fa/87ce — picked
+  copies since wiped) explain the earlier revoked-banner dead end.
+- VISUAL VERIFICATION OF THE CS_ARG FIX: entry rows render at full height
+  (folder row + Sub row, correct spacing) — and IDENTICALLY with
+  OVELO_MEAS_DAMPEN_OFF=1. Pre-fix dampen-off rows collapsed to stubs
+  (cont.1736 evidence). Before/after pair: keepass-entrylist-nomemo-dampenoff-cont1736.png
+  (collapsed) vs keepass-entrylist-dampenoff-fixed-cont1751.png (correct).
+- CONSEQUENCE: the damper is now a deletion candidate per the banked
+  methodology (real chain complete -> remove compensation). NEXT EXACT
+  STEP: delete the measure-damper heuristics, re-run this unlock chain
+  plus the full suite; if rows stay correct the cont.1736 measure
+  structural item closes as root-fixed-by-cs_arg (the width/height lane
+  split WAS the bistability — frame authority innocent).
+- REMAINING minor defect visible: entry label text renders very faint
+  (white/light on light background?) — a text color resolution issue,
+  separate lane. Suite 695+37 green.
