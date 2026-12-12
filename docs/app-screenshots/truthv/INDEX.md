@@ -221,3 +221,9 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - de.HS_Aalen.don wave277: diff=0.248 ref_cov=0.291 cap_cov=0.522
 - org.strawberryforum.argentum wave277: diff=0.358 ref_cov=0.876 cap_cov=0.648
 - v4lpt.vpt.f036.esw wave278: diff=0.185 ref_cov=0.613 cap_cov=0.670
+- com.sbv.linkdroid wave279: diff=0.545 ref_cov=0.288 cap_cov=0.722
+- de.pritcloud.appstow wave279: diff=0.699 ref_cov=0.234 cap_cov=0.722
+- com.oriondev.moneywallet wave281: diff=0.326 ref_cov=0.521 cap_cov=0.521
+- com.blogspot.e_kanivets.moneytracker wave282: diff=0.382 ref_cov=0.392 cap_cov=0.135
+- eu.veldsoft.colors.overflow wave282: diff=0.487 ref_cov=0.234 cap_cov=0.383
+- org.billthefarmer.accordion wave282: diff=0.202 ref_cov=0.370 cap_cov=0.722
