@@ -2644,6 +2644,12 @@ pub(crate) fn native_addr(vm: &Vm, class: &str, name: &str, sig: &str) -> Option
 /// its basename inside `lib/arm64-v8a/`.
 pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Rt<Option<usize>> {
     init_tables();
+    // Publish the VM before any native code runs: library constructors
+    // and JNI_OnLoad can spawn guest threads that attach and call env
+    // functions before the first method-invocation `with_vm` — foreign
+    // threads have no TLS binding and read exactly this fallback (a
+    // null read hard-panics; rsdroid's logging init hit it).
+    FALLBACK_VM.store(vm as *mut Vm as usize, std::sync::atomic::Ordering::Release);
     crate::native::set_file_roots(
         &vm.guest_root,
         &vm.external_root,
