@@ -29670,9 +29670,21 @@ pub fn flush_fragment_lifecycle(vm: &mut Vm) {
         if vm.heap.get(frag).is_none() {
             continue;
         }
-        let _ = vm.call_virtual_rt(frag, "onActivityCreated", &[V::Ref(0)]);
-        let _ = vm.call_virtual_rt(frag, "onStart", &[]);
-        let _ = vm.call_virtual_rt(frag, "onResume", &[]);
+        let dbg = crate::dbg_flag("OVELO_FRAGDBG");
+        for (mname, args) in [
+            ("onActivityCreated", vec![V::Ref(0)]),
+            ("onStart", vec![]),
+            ("onResume", vec![]),
+        ] {
+            let r = vm.call_virtual_rt(frag, mname, &args);
+            if dbg {
+                match &r {
+                    Ok(_) => eprintln!("[fragdbg] flush h{frag} {mname} ok"),
+                    Err(crate::E::Throw(h)) => eprintln!("[fragdbg] flush h{frag} {mname} THROW h{h}"),
+                    Err(_) => eprintln!("[fragdbg] flush h{frag} {mname} vmerr"),
+                }
+            }
+        }
     }
 }
 
