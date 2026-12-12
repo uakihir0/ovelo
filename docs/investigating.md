@@ -26598,6 +26598,26 @@ capture-expansion compositor correctly relies on the baked offsets.
 No fix needed — the lane is correct as implemented. This removes the
 last open question from the hwaccel landing.
 
+cont.1736 — NO_MEAS_MEMO experiment: memo-staleness theory REFUTED.
+keepass + DAMPEN_OFF + NO_MEAS_MEMO (every measure re-executes the full
+dex onMeasure chain — memo disabled): file-picker rows render PERFECTLY
+(evidence keepass-picker-nomemo-cont1736.png — correct heights, no
+collapse) but entry-list rows STILL collapse identically
+(evidence keepass-entrylist-nomemo-dampenoff-cont1736.png — same
+clipped fragments). Conclusion: the collapsed measurement is not a
+stale-cache artifact — the dex measurement output itself is genuinely
+small/unstable for entry rows at measure time, fresh or not. Refined
+structural picture: measurement is BISTABLE (correct 780 occurs —
+the damper-on baseline works precisely because rejection preserves
+those) and the host layout pass ADOPTS measured sizes as frames,
+while real Android's frames come from the dex ViewGroup.layout chain
+executing synchronously after in-pass binding. The structural fix is
+therefore NOT about measure timing/memo but about frame authority:
+host must composite dex-computed layout frames, not host-measured
+sizes — requires the dex layout traversal lane to cover the tree
+(the cont.1730 multi-session work, now precisely scoped). Per kicker:
+recording exact blocking evidence and moving to other queue items.
+
 ## cont.1500b: fossify getContext-null — resolution failure, not marking
 
 Follow-up evidence (ctxdbg instrumentation, now kept as OVELO_CTXDBG):
@@ -26631,3 +26651,17 @@ All instrumentation (OVELO_CTXDBG arms + entry log + RSLVDBG) is committed
 for the next session's single-step probe: capture the EXACT receiver of
 the crashing call by logging method+receiver at the throw site via
 TRACE_THROW extension.
+
+cont.1737 — Anki interaction-depth probe + next leaf identified.
+Intro tapview now correctly no-ops (prefs persisted — the app goes
+straight to DeckPicker; inputdbg confirms tapview "GET STARTED" -> None
+because the intro no longer exists — correct behavior, not a defect).
+ADD fab tap: zero exceptions, no crash; state change ambiguous in
+captures (mini-fab menu timing vs waitidle-held-2007ms — app never
+reaches idle within 2s windows, timing evidence). NEW LEAF: log shows
+repeated "[W/RecyclerView] No adapter attached; skipping layout" —
+the DeckPicker deck-list RecyclerView never gets its adapter attached
+(or attach is silently dropped). In real Android the adapter IS
+attached even for an empty collection. Whether the empty-state render
+is genuinely app-intended or a symptom of a setAdapter hole is the
+next discriminator — check setAdapter dispatch + attach timing.

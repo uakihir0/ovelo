@@ -1622,7 +1622,22 @@ fn drain_pending_activity(
         } else {
             None
         };
+        // A finish()ing outgoing activity is not queued for resume, but
+        // AOSP still delivers its full teardown cascade when the new
+        // activity displaces it — skipping it here meant the activity
+        // evaporated untracked: zero onPause/onStop/onDestroy, fragment
+        // autosave and dex cleanup never ran, and retire never happened
+        // (AnkiDroid intro after startActivity+finish, cont.967).
+        let outgoing_finishing = if *this != 0 && vm.is_finishing(*this) {
+            Some(*this)
+        } else {
+            None
+        };
         if let Some(old) = outgoing {
+            let pause = ["onPause".to_string()];
+            run_activity_cbs(vm, old, &pause);
+        }
+        if let Some(old) = outgoing_finishing {
             let pause = ["onPause".to_string()];
             run_activity_cbs(vm, old, &pause);
         }
@@ -1675,6 +1690,24 @@ fn drain_pending_activity(
                         // resumed activity.
                         vm.set_activity(*this);
                     }
+                }
+                // finish()ing outgoing: full teardown after the new
+                // activity is up (AOSP order), then retire — this is the
+                // only place a mid-transition finish gets its cascade,
+                // since the activity never re-enters the back stack.
+                if let Some(old) = outgoing_finishing {
+                    if ovelo_dexrt::pseudo_get(vm, old, ovelo_dexrt::P_TEARDOWN_DONE).is_none() {
+                        ovelo_dexrt::pseudo_set(
+                            vm,
+                            old,
+                            ovelo_dexrt::P_TEARDOWN_DONE,
+                            ovelo_dexrt::V::I32(1),
+                        );
+                        let teardown = ["onStop".to_string(), "onDestroy".to_string()];
+                        run_activity_cbs(vm, old, &teardown);
+                        vm.set_activity(*this);
+                    }
+                    vm.retire_activity(old);
                 }
             }
             Err(e) => {
