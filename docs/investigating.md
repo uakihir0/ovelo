@@ -30146,3 +30146,15 @@ cont.5676 — wave365 batch 1 (2026-12-12):
 - schulrechner: cordova app — WebView asset loading fails (file:///android_asset/www unserved, deep-WebView lane).
 - polycal: widget-only by design, correct info text (benign).
 - tapview methodology refinement: contentDescription IS already matched (P_CDESC scan in view_center_by_text_kind) — icon buttons targetable when the app ships a desc; portknocker's FAB has none (resources contain no add/create string) confirming the methodology ceiling is app-dependent.
+
+## cont.1814 — TRACE_MENU discriminator probe in flight at handoff (2026-12-12)
+
+- kpprobe14 launched (OVELO_TRACE_MENU=1 replacing DRAINDBG, output
+  /tmp/kped14.log, ~10min lifetime): counts [menu_inflate] item lines
+  — repeating count = re-inflation churn (dex-side completion
+  signaling defect); items never finishing = in-loop stuck (host
+  lane). READ THE LOG FIRST next context; the answer selects the fix
+  lane for the shared menu root that floods both ToolbarActionBar$1
+  and the education-lambda repost storm (cont.1813) and crowds out
+  entry-open.
+- Suite green 761+37; all pushed through cont.1813.
