@@ -282,3 +282,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.kingalex.kingpong wave291: diff=0.264 ref_cov=0.160 cap_cov=0.277
 - info.guardianproject.ripple wave310: diff=0.349 ref_cov=0.020 cap_cov=0.114
 - org.secuso.privacyfriendlydame wave310: diff=0.371 ref_cov=0.529 cap_cov=0.435
+- eu.veldsoft.svarka.odds.calculator wave311: diff=0.328 ref_cov=0.308 cap_cov=0.529
+- ro.bucharest.transit wave311: diff=0.148 ref_cov=0.230 cap_cov=0.722
