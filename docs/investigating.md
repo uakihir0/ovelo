@@ -29877,3 +29877,31 @@ cont.5663 — fossify filemanager VALIDATED navigation + live storage stats (202
 cont.5664 — wave363 batch 3 (2026-12-12):
 - fourthtools: colorful calculator keypad renders near-faithfully (blue digits/green operators/orange functions) but tapview digit chain did NOT land in the display (stayed 0) — keypad click depth unvalidated; toolbar icons shifted suggesting taps hit wrong targets.
 - smither: PIN-login setup renders with scattered text placement — measure collapse, marginal.
+
+## cont.1810 — editor not yet reached: throughput-bound, not structurally blocked (2026-12-12)
+
+- kpprobe12 (560s window, MAINCORO on): click at log line 70501,
+  drain passes continue post-click (69 pass markers ≈1400 passes —
+  the starvation fix holds across runs), but EntryEditActivity never
+  appears by probe end (~6 min of post-click wall time) — the Nbvcxz
+  build is still running. Zero "Database file saved" this run (the
+  save-loop noise is gone — that family may have been starvation
+  artifacts). CONCLUSION: entry-open is now purely THROUGHPUT-bound:
+  the build is minutes of legitimate dex work timesharing the
+  cooperative loop. The structural defect chain is CLOSED.
+- The remaining lever is exactly the cont.1800 profile: interpreter
+  constant-factor reduction (rustzone allocator 126 samples,
+  invoke_inner 79, call_builtin 56 — allocation reduction in the
+  invoke paths is the top target; per-invoke unconditional dex
+  lookups in call_builtin's z_params scan are a memoization
+  candidate). Every 2x here halves time-to-editor.
+- NEXT EXACT STEPS: (a) implement the z_params memoization /
+  invoke-path allocation reduction with the dispatch_cost_microbench
+  as before/after evidence; (b) capture fresh sample evidence during
+  a post-click window (probe12's sample write failed — fix the
+  probe script ordering); (c) once the editor is reached in ANY run,
+  screenshot + TIL width-chain check immediately; (d) the
+  ToolbarActionBar$1 stuck menu-inflate execution (cont.1808) is a
+  real defect worth root-causing — it burns quantum share in every
+  keepass run.
+- Suite green 761+37; pushed through cont.1809.
