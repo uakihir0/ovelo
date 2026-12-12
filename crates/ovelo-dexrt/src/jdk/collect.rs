@@ -1341,6 +1341,15 @@ pub(crate) fn call(
                         0
                     };
                     if suspend_due != 0 {
+                        if crate::dbg_flag("OVELO_PARKDBG") && suspend_due == u64::MAX {
+                            let frames: Vec<String> =
+                                vm.describe_stack().iter().rev().take(8).cloned().collect();
+                            eprintln!(
+                                "[parkdbg] worker-inf-suspend r={} frames: {}",
+                                vm.cur_runnable,
+                                frames.join(" | ")
+                            );
+                        }
                         vm.sleep_until.insert(vm.cur_runnable, suspend_due);
                         vm.park_waiters.insert(vm.cur_runnable);
                         vm.parked_thread_runnable
@@ -1451,6 +1460,15 @@ pub(crate) fn call(
                 if vm.cur_runnable == 0
                     || !vm.worker_yielders.contains_key(&vm.cur_runnable)
                 {
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if n % 500 == 0 {
+                            let frames: Vec<String> =
+                                vm.describe_stack().iter().rev().take(8).cloned().collect();
+                            eprintln!("[parkdbg] absorb-park n={n} frames: {}", frames.join(" | "));
+                        }
+                    }
                     match vm.park_drain() {
                         Ok(()) => {}
                         Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
@@ -4276,6 +4294,19 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return Err(e);
             }
             if iter_remove_unsupported(vm, h) {
+                if crate::dbg_flag("OVELO_ITERDBG") {
+                    let srcdesc = match pseudo_get(vm, h, P_ITER_SOURCE) {
+                        Some(V::Ref(s)) => match vm.heap.get(s) {
+                            Some(Obj::Host { desc, .. }) => desc.clone(),
+                            Some(_) => "(guest-obj)".to_string(),
+                            None => "(dead-src)".to_string(),
+                        },
+                        _ => "(no-source)".to_string(),
+                    };
+                    let frames: Vec<String> =
+                        vm.describe_stack().iter().rev().take(6).cloned().collect();
+                    eprintln!("[iterdbg] remove-UOE src={srcdesc} frames: {}", frames.join(" | "));
+                }
                 let e = vm.throw_builtin(
                     "Ljava/lang/UnsupportedOperationException;",
                     "iterator remove",
