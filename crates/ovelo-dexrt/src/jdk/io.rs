@@ -16745,7 +16745,14 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
         })),
         "setTimeToLive" if class == "Ljava/net/MulticastSocket;" => {
             if let Some(&V::Ref(this)) = args.first() {
-                pseudo_set(vm, this, u32::MAX - 5119, args.get(1).copied().unwrap_or(V::I32(1)));
+                let ttl = i32v(args.get(1).copied().unwrap_or(V::I32(1)));
+                if !(0..=255).contains(&ttl) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "TTL out of range",
+                    ));
+                }
+                pseudo_set(vm, this, u32::MAX - 5119, V::I32(ttl));
             }
             Some(None)
         }
@@ -21082,6 +21089,37 @@ mod multicast_socket_tests {
             matches!(ttl, Ok(Some(Some(V::I32(17))))),
             "setTimeToLive must reach the stateful bean arm"
         );
+        for invalid_ttl in [-1, 256] {
+            let invalid = call(
+                &mut vm,
+                "Ljava/net/MulticastSocket;",
+                "setTimeToLive",
+                "(I)V",
+                &[sock, V::I32(invalid_ttl)],
+            );
+            assert!(invalid.is_err(), "TTL {invalid_ttl} must throw IllegalArgumentException");
+        }
+        let ttl_after_invalid = call(
+            &mut vm,
+            "Ljava/net/MulticastSocket;",
+            "getTimeToLive",
+            "()I",
+            &[sock],
+        );
+        assert!(
+            matches!(ttl_after_invalid, Ok(Some(Some(V::I32(17))))),
+            "rejected TTL values must not overwrite the previous state"
+        );
+        for boundary in [0, 255] {
+            let valid = call(
+                &mut vm,
+                "Ljava/net/MulticastSocket;",
+                "setTimeToLive",
+                "(I)V",
+                &[sock, V::I32(boundary)],
+            );
+            assert!(matches!(valid, Ok(Some(None))), "boundary TTL {boundary} must be accepted");
+        }
 
         let set_loopback = call(
             &mut vm,
