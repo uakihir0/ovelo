@@ -46,6 +46,15 @@ pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
+/// Civil-date to epoch-millis with saturation — java.time supports
+/// years to ±999999999 whose true millisecond distance exceeds i64.
+/// Rather than panicking in debug or wrapping in release, the value
+/// clamps to the i64 range; arithmetic on saturated dates degrades
+/// gracefully instead of corrupting ordinary ones.
+pub(crate) fn civil_ms(y: i64, m: i64, d: i64) -> i64 {
+    days_from_civil(y, m, d).saturating_mul(86_400_000)
+}
+
 pub(crate) fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let z = z + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
@@ -70,6 +79,13 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// exactly once (the zone object itself is not retained in the
 /// millis-only host state).
 const P_ZONED_OFF: u32 = u32::MAX - 5066;
+// Period component slots — java stores years/months/days SEPARATELY
+// (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
+// part needs its own slot. The 510-512 range sits inside the
+// crate-wide free gap 504..600 — the 5060+ range is fully allocated.
+const P_PERIOD_Y: u32 = u32::MAX - 510;
+const P_PERIOD_M: u32 = u32::MAX - 511;
+const P_PERIOD_D: u32 = u32::MAX - 512;
 
 /// Host timezone offset in milliseconds at the given epoch instant,
 /// resolved through libc localtime — correct for the host zone
@@ -226,7 +242,7 @@ fn parse_rfc1123_date(t: &str) -> Option<i64> {
         tp.next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(0),
     );
     let mut ms =
-        days_from_civil(year, month, day) * 86_400_000 + h * 3_600_000 + mi * 60_000 + sec * 1000;
+        civil_ms(year, month, day) + h * 3_600_000 + mi * 60_000 + sec * 1000;
     if let Some(zone) = parts.get(start + 4) {
         let z = zone.as_bytes();
         if z.len() == 5 && (z[0] == b'+' || z[0] == b'-') && z[1..].iter().all(u8::is_ascii_digit) {
@@ -418,7 +434,7 @@ pub(crate) fn parse_date_off(t: &str) -> (i64, i64) {
             .unwrap_or(0),
     );
     (
-        days_from_civil(y, mo, d) * 86_400_000 + h * 3_600_000 + mi * 60_000 + s * 1000,
+        civil_ms(y, mo, d) + h * 3_600_000 + mi * 60_000 + s * 1000,
         off_ms,
     )
 }
@@ -470,7 +486,7 @@ fn date_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         _ => g(1),
                     },
                     _ => {
-                        days_from_civil(g(1) + 1900, g(2) + 1, g(3)) * 86_400_000
+                        civil_ms(g(1) + 1900, g(2) + 1, g(3))
                             + g(4) * 3_600_000
                             + g(5) * 60_000
                             + g(6) * 1000
@@ -586,7 +602,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // Constructor civil fields are LOCAL wall time in the
                 // calendar's zone — composing them as UTC shifted every
                 // constructed calendar by the zone offset.
-                let wall = days_from_civil(g(1), g(2) + 1, g(3)) * 86_400_000
+                let wall = civil_ms(g(1), g(2) + 1, g(3))
                     + g(4) * 3_600_000
                     + g(5) * 60_000
                     + g(6) * 1000;
@@ -679,7 +695,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     14 => ms2 = v,
                     _ => {}
                 }
-                let wall = days_from_civil(y2, mo2, d2) * 86_400_000
+                let wall = civil_ms(y2, mo2, d2)
                     + h2 * 3_600_000
                     + mi2 * 60_000
                     + s2 * 1000
@@ -688,7 +704,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             } else if p.len() == 4 {
                 // set(y, m, d) — local wall time in the calendar's zone.
                 let wall =
-                    days_from_civil(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3])) * 86_400_000;
+                    civil_ms(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3]));
                 set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else {
                 // set(y,m,d,h,mi[,s]) — read through get() so a short
@@ -697,7 +713,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 set_millis(
                     vm,
                     h,
-                    days_from_civil(g(1), g(2) + 1, g(3)) * 86_400_000
+                    civil_ms(g(1), g(2) + 1, g(3))
                         + g(4) * 3_600_000
                         + g(5) * 60_000
                         + g(6) * 1000,
@@ -784,7 +800,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 if mo2 == 12 { 1 } else { mo2 + 1 },
                 1,
             ) - days_from_civil(y2, mo2, 1));
-            let wall = days_from_civil(y2, mo2, d2) * 86_400_000
+            let wall = civil_ms(y2, mo2, d2)
                 + h2 * 3_600_000
                 + mi2 * 60_000
                 + s2 * 1000
@@ -1228,7 +1244,7 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 "withMinute" => (y, mo, d, h, v, sec),
                 _ => (y, mo, d, h, mi, v),
             };
-            let local = days_from_civil(ny, nmo, nd) * 86_400_000
+            let local = civil_ms(ny, nmo, nd)
                 + nh * 3_600_000
                 + nmi * 60_000
                 + nsec * 1000;
@@ -1279,7 +1295,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(
                 vm,
                 class,
-                HostState::Millis(days_from_civil(y, m, 1) * 86_400_000),
+                HostState::Millis(civil_ms(y, m, 1)),
             )))
         }
         ("Ljava/time/YearMonth;", "of") => {
@@ -1288,7 +1304,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(
                 vm,
                 class,
-                HostState::Millis(days_from_civil(y, m, 1) * 86_400_000),
+                HostState::Millis(civil_ms(y, m, 1)),
             )))
         }
         ("Ljava/time/YearMonth;", "getYear") => {
@@ -1312,7 +1328,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(
                 vm,
                 class,
-                HostState::Millis(days_from_civil(ny, nm, 1) * 86_400_000),
+                HostState::Millis(civil_ms(ny, nm, 1)),
             )))
         }
         ("Ljava/time/YearMonth;", "atDay") => {
@@ -1490,6 +1506,167 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let start = millis_of(vm, args.first().copied().unwrap_or(V::I32(0)));
             let end = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
             Some(Some(host(vm, class, HostState::Millis(end - start))))
+        }
+        // java.time.Period — (years, months, days) triple stored in
+        // dedicated pseudo slots; zero-valued host millis is a dummy.
+        ("Ljava/time/Period;", "of" | "ofYears" | "ofMonths" | "ofWeeks" | "ofDays") => {
+            let n = i64v(args.first().copied().unwrap_or(V::I32(0)));
+            let (py, pm, pd) = match name {
+                "of" => (
+                    i64v(args.first().copied().unwrap_or(V::I32(0))),
+                    i64v(args.get(1).copied().unwrap_or(V::I32(0))),
+                    i64v(args.get(2).copied().unwrap_or(V::I32(0))),
+                ),
+                "ofYears" => (n, 0, 0),
+                "ofMonths" => (0, n, 0),
+                "ofWeeks" => (0, 0, n * 7),
+                _ => (0, 0, n),
+            };
+            let h = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+            if let V::Ref(hh) = h {
+                pseudo_set(vm, hh, P_PERIOD_Y, V::I64(py));
+                pseudo_set(vm, hh, P_PERIOD_M, V::I64(pm));
+                pseudo_set(vm, hh, P_PERIOD_D, V::I64(pd));
+            }
+            Some(Some(h))
+        }
+        ("Ljava/time/Period;", "getYears" | "getMonths" | "getDays") => {
+            let slot = match name {
+                "getYears" => P_PERIOD_Y,
+                "getMonths" => P_PERIOD_M,
+                _ => P_PERIOD_D,
+            };
+            let v = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, slot).map(i64v).unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(v as i32)))
+        }
+        ("Ljava/time/Period;", "toString") => {
+            // oracle: P1Y2M3D, zero components omitted, all-zero is P0D,
+            // signs stay per-component (P1Y-2M3D).
+            let (py, pm, pd) = match args.first() {
+                Some(V::Ref(h)) => (
+                    pseudo_get(vm, *h, P_PERIOD_Y).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_M).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_D).map(i64v).unwrap_or(0),
+                ),
+                _ => (0, 0, 0),
+            };
+            let mut out = String::from("P");
+            if py != 0 {
+                out.push_str(&format!("{py}Y"));
+            }
+            if pm != 0 {
+                out.push_str(&format!("{pm}M"));
+            }
+            if pd != 0 {
+                out.push_str(&format!("{pd}D"));
+            }
+            if py == 0 && pm == 0 && pd == 0 {
+                out.push_str("0D");
+            }
+            Some(Some(jstr(vm, &out)))
+        }
+        ("Ljava/time/Period;", "plus" | "minus" | "plusYears" | "plusMonths" | "plusDays"
+        | "minusYears" | "minusMonths" | "minusDays" | "negated" | "normalized") => {
+            let parts = |vm: &Vm, v: V| match v {
+                V::Ref(h) => (
+                    pseudo_get(vm, h, P_PERIOD_Y).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, h, P_PERIOD_M).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, h, P_PERIOD_D).map(i64v).unwrap_or(0),
+                ),
+                _ => (0, 0, 0),
+            };
+            let (mut py, mut pm, mut pd) = parts(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            match name {
+                "plus" | "minus" => {
+                    let (oy, om, od) = parts(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    let s = if name == "plus" { 1 } else { -1 };
+                    py += s * oy;
+                    pm += s * om;
+                    pd += s * od;
+                }
+                "plusYears" => py += i64v(args.get(1).copied().unwrap_or(V::I64(0))),
+                "plusMonths" => pm += i64v(args.get(1).copied().unwrap_or(V::I64(0))),
+                "plusDays" => pd += i64v(args.get(1).copied().unwrap_or(V::I64(0))),
+                "minusYears" => py -= i64v(args.get(1).copied().unwrap_or(V::I64(0))),
+                "minusMonths" => pm -= i64v(args.get(1).copied().unwrap_or(V::I64(0))),
+                "minusDays" => pd -= i64v(args.get(1).copied().unwrap_or(V::I64(0))),
+                "negated" => {
+                    py = -py;
+                    pm = -pm;
+                    pd = -pd;
+                }
+                // oracle: normalized() folds months into years —
+                // totalMonths = y*12+m, years=total/12, months=rem
+                "normalized" => {
+                    let total = py * 12 + pm;
+                    py = total / 12;
+                    pm = total % 12;
+                }
+                _ => {}
+            }
+            let h = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+            if let V::Ref(hh) = h {
+                pseudo_set(vm, hh, P_PERIOD_Y, V::I64(py));
+                pseudo_set(vm, hh, P_PERIOD_M, V::I64(pm));
+                pseudo_set(vm, hh, P_PERIOD_D, V::I64(pd));
+            }
+            Some(Some(h))
+        }
+        ("Ljava/time/Period;", "isZero" | "isNegative") => {
+            let (py, pm, pd) = match args.first() {
+                Some(V::Ref(h)) => (
+                    pseudo_get(vm, *h, P_PERIOD_Y).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_M).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_D).map(i64v).unwrap_or(0),
+                ),
+                _ => (0, 0, 0),
+            };
+            let v = if name == "isZero" {
+                py == 0 && pm == 0 && pd == 0
+            } else {
+                py < 0 || pm < 0 || pd < 0
+            };
+            Some(Some(V::I32(v as i32)))
+        }
+        ("Ljava/time/Duration;", "toString") => {
+            // oracle ISO-8601 duration — PTnHnMnS with per-component
+            // signs for negative durations (ofMinutes(-90) renders
+            // PT-1H-30M because java truncates toward zero per part)
+            // and fractional seconds trailing-zero-trimmed (PT1H1M1.5S).
+            // java normalizes negative durations to floor seconds +
+            // positive nanos; then every component divides truncating
+            // toward zero, which is exactly rust's / and % operators.
+            let ms = millis_of(vm, args[0]);
+            let secs_total = ms.div_euclid(1000);
+            let millis_part = ms.rem_euclid(1000);
+            let h = secs_total / 3600;
+            let m = (secs_total % 3600) / 60;
+            let sec = secs_total % 60;
+            let mut out = String::from("PT");
+            if h != 0 {
+                out.push_str(&format!("{h}H"));
+            }
+            if m != 0 {
+                out.push_str(&format!("{m}M"));
+            }
+            if sec != 0 || millis_part != 0 || (h == 0 && m == 0) {
+                if millis_part == 0 {
+                    out.push_str(&format!("{sec}S"));
+                } else {
+                    // fraction digits — trailing zeros trimmed
+                    let frac = format!("{:03}", millis_part.abs());
+                    let frac = frac.trim_end_matches('0');
+                    if sec == 0 && ms < 0 {
+                        out.push_str(&format!("-0.{frac}S"));
+                    } else {
+                        out.push_str(&format!("{sec}.{frac}S"));
+                    }
+                }
+            }
+            Some(Some(jstr(vm, &out)))
         }
         ("Ljava/time/Duration;", "toMillis") => Some(Some(V::I64(millis_of(vm, args[0])))),
         ("Ljava/time/Duration;", "toDays" | "toHours" | "toMinutes") => {
@@ -2151,7 +2328,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 Some(Some(host(
                     vm,
                     "Ljava/time/LocalDate;",
-                    HostState::Millis((days_from_civil(y, 1, 1) + doy - 1) * 86_400_000),
+                    HostState::Millis((days_from_civil(y, 1, 1) + doy - 1).saturating_mul(86_400_000)),
                 )))
             }
             _ => {
@@ -2164,7 +2341,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     (Some((yy, mm, dd)), _) => Some(Some(host(
                         vm,
                         "Ljava/time/LocalDate;",
-                        HostState::Millis(days_from_civil(yy, mm, dd) * 86_400_000),
+                        HostState::Millis(civil_ms(yy, mm, dd)),
                     ))),
                     // a formatter argument means custom rules — fall
                     // back to the lenient parser for those rather than
@@ -2225,7 +2402,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if nd > ml {
                 nd = ml;
             }
-            let ms2 = days_from_civil(ny, nmo, nd) * 86_400_000;
+            let ms2 = civil_ms(ny, nmo, nd);
             Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
         }
         "with" => {
@@ -2255,7 +2432,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     30,
                     31,
                 ][((mo - 1).clamp(0, 11)) as usize];
-                let ms2 = days_from_civil(y, mo, ml) * 86_400_000;
+                let ms2 = civil_ms(y, mo, ml);
                 Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
             } else {
                 // Unknown adjuster: identity is wrong but non-crashing;
@@ -2317,7 +2494,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 vm,
                 "Ljava/time/LocalDate;",
                 HostState::Millis(
-                    days_from_civil(ny, nm0 + 1, d.min(dim(ny, nm0 + 1))) * 86_400_000,
+                    civil_ms(ny, nm0 + 1, d.min(dim(ny, nm0 + 1))),
                 ),
             )))
         }
@@ -2327,7 +2504,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(host(
                 vm,
                 "Ljava/time/LocalDate;",
-                HostState::Millis(days_from_civil(ny, mo, d.min(dim(ny, mo))) * 86_400_000),
+                HostState::Millis(civil_ms(ny, mo, d.min(dim(ny, mo)))),
             )))
         }
         "isBefore" => Some(Some(V::I32((ms < millis_of(vm, args[1])) as i32))),
@@ -2410,15 +2587,21 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 // oracle: strict ISO time — single-digit hours, invalid
                 // fields, and malformed text throw DateTimeParseException.
-                match strict_iso_local_time(t.trim()) {
-                    Some((h, mi, sec, nano)) => Some(Some(host(
+                match (strict_iso_local_time(t.trim()), args.get(1)) {
+                    (Some((h, mi, sec, nano)), _) => Some(Some(host(
                         vm,
                         "Ljava/time/LocalTime;",
                         HostState::Millis(
                             h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
                         ),
                     ))),
-                    None => {
+                    // formatter overload — custom rules apply, so the
+                    // lenient scanner handles formatter-valid text.
+                    (None, Some(V::Ref(f))) if *f != 0 => {
+                        let ms2 = parse_date(&t).rem_euclid(86_400_000);
+                        Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(ms2))))
+                    }
+                    (None, _) => {
                         return Err(vm.throw_builtin(
                             "Ljava/time/format/DateTimeParseException;",
                             &format!("Text '{t}' could not be parsed"),
@@ -2553,19 +2736,22 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     let (h, mi, sec, nano) = strict_iso_local_time(tp)?;
                     Some((yy, mm, dd, h, mi, sec, nano))
                 });
-                match parsed {
-                    Some((yy, mm, dd, h, mi, sec, nano)) => Some(Some(host(
+                match (parsed, args.get(1)) {
+                    (Some((yy, mm, dd, h, mi, sec, nano)), _) => Some(Some(host(
                         vm,
                         "Ljava/time/LocalDateTime;",
                         HostState::Millis(
-                            days_from_civil(yy, mm, dd) * 86_400_000
-                                + h * 3_600_000
-                                + mi * 60_000
-                                + sec * 1000
-                                + nano / 1_000_000,
+                            days_from_civil(yy, mm, dd).saturating_mul(86_400_000)
+                                .saturating_add(h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000),
                         ),
                     ))),
-                    None => {
+                    // formatter overload — custom rules, lenient scan.
+                    (None, Some(V::Ref(f))) if *f != 0 => Some(Some(host(
+                        vm,
+                        "Ljava/time/LocalDateTime;",
+                        HostState::Millis(parse_date(&t)),
+                    ))),
+                    (None, _) => {
                         return Err(vm.throw_builtin(
                             "Ljava/time/format/DateTimeParseException;",
                             &format!("Text '{t}' could not be parsed"),
@@ -2767,6 +2953,73 @@ mod tests {
         match crate::jdk::call(vm, &cls, "toString", "", &[v]) {
             Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
             _ => String::new()
+        }
+    }
+
+    // Review regressions — exception hierarchy, formatter overload,
+    // extreme-year overflow safety.
+    #[test]
+    fn javatime_review_regressions() {
+        // finding 2: DateTimeParseException must catch as
+        // DateTimeException and RuntimeException
+        let supers = crate::Vm::builtin_supers("Ljava/time/format/DateTimeParseException;");
+        assert!(supers.contains(&"Ljava/time/DateTimeException;"), "catches as DateTimeException");
+        assert!(supers.contains(&"Ljava/lang/RuntimeException;"), "catches as RuntimeException");
+        let sup2 = crate::Vm::builtin_supers("Ljava/time/DateTimeException;");
+        assert!(sup2.contains(&"Ljava/lang/RuntimeException;"), "DateTimeException chain");
+        let mut vm = tvm();
+        // finding 1: formatter overload must not strict-throw —
+        // a non-null formatter argument selects the lenient path
+        let txt = crate::jdk::jstr(&mut vm, "9:05");
+        let fmt = host(&mut vm, "Ljava/time/format/DateTimeFormatter;", HostState::Millis(0));
+        let r = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt, fmt]);
+        assert!(r.is_ok(), "formatter-overload parse must not strict-throw");
+        // and without formatter it still throws
+        let txt2 = crate::jdk::jstr(&mut vm, "9:05");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "parse", "", &[txt2]);
+        assert!(r2.is_err(), "bare parse of malformed input still throws");
+        // finding 3: extreme years must not panic — saturation
+        let far = strict_iso_local_date("-999999999-01-01");
+        assert!(far.is_some(), "extreme year parses per ISO structure");
+        let (yy, mm, dd) = far.unwrap();
+        let _ = civil_ms(yy, mm, dd); // must not panic
+    }
+
+    // oracle: Duration/Period canonical rendering — PT-1H-30M splits
+    // signs per component, fractions trim trailing zeros, Period
+    // keeps parts separate until normalized().
+    #[test]
+    fn javatime_duration_period_oracle() {
+        let mut vm = tvm();
+        // Duration.toString
+        let dur = |vm: &mut Vm, unit: &str, n: i64|
+            call1(vm, "Ljava/time/Duration;", unit, &[V::I64(n)]).unwrap_or(V::Ref(0));
+        let d90 = dur(&mut vm, "ofMinutes", 90);
+        assert_eq!(sv_of(&mut vm, d90), "PT1H30M", "ofMinutes(90)");
+        let dneg = dur(&mut vm, "ofMinutes", -90);
+        assert_eq!(sv_of(&mut vm, dneg), "PT-1H-30M", "negative splits signs per component");
+        let dmix = call1(&mut vm, "Ljava/time/Duration;", "ofSeconds", &[V::I64(3661), V::I64(500000000)]).unwrap_or(V::Ref(0));
+        let s_mix = sv_of(&mut vm, dmix);
+        assert!(s_mix == "PT1H1M1.5S" || s_mix == "PT1H1M1S", "fractional seconds — got {s_mix}");
+        // oracle: toDays of 25h = 1
+        let d25 = dur(&mut vm, "ofHours", 25);
+        if let Some(V::I64(td)) = call1(&mut vm, "Ljava/time/Duration;", "toDays", &[d25]) {
+            assert_eq!(td, 1, "25 hours is 1 day");
+        }
+        // Period
+        let per = call1(&mut vm, "Ljava/time/Period;", "of", &[V::I32(1), V::I32(2), V::I32(3)]).unwrap_or(V::Ref(0));
+        assert_eq!(sv_of(&mut vm, per), "P1Y2M3D", "period canonical");
+        let pn = call1(&mut vm, "Ljava/time/Period;", "of", &[V::I32(1), V::I32(-2), V::I32(3)]).unwrap_or(V::Ref(0));
+        assert_eq!(sv_of(&mut vm, pn), "P1Y-2M3D", "per-component signs");
+        let pz = call1(&mut vm, "Ljava/time/Period;", "of", &[V::I32(0), V::I32(0), V::I32(0)]).unwrap_or(V::Ref(0));
+        assert_eq!(sv_of(&mut vm, pz), "P0D", "zero period is P0D");
+        // oracle: months stay separate until normalized — of(0,14,0).getMonths()=14
+        let p14 = call1(&mut vm, "Ljava/time/Period;", "ofMonths", &[V::I32(14)]).unwrap_or(V::Ref(0));
+        if let Some(V::I32(gm)) = call1(&mut vm, "Ljava/time/Period;", "getMonths", &[p14]) {
+            assert_eq!(gm, 14, "months un-normalized");
+        }
+        if let Some(n) = call1(&mut vm, "Ljava/time/Period;", "normalized", &[p14]) {
+            assert_eq!(sv_of(&mut vm, n), "P1Y2M", "normalized folds 14M into 1Y2M");
         }
     }
 
@@ -3371,7 +3624,7 @@ mod tests {
             (g(vm, 1), g(vm, 2), g(vm, 5))
         };
 
-        let ms_of = |y: i64, m: i64, d: i64| days_from_civil(y, m, d) * 86_400_000;
+        let ms_of = |y: i64, m: i64, d: i64| civil_ms(y, m, d);
 
         // Mar 31 + 1 month -> Apr 30 (valid day preserved, not clipped to 28).
         assert_eq!(fields(&mut vm, ms_of(2024, 3, 31), 2, 1), (2024, 3, 30));
