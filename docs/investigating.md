@@ -30857,3 +30857,195 @@ cont.5786 — NON-LANE FIX: databases-dir path normalization inconsistency (2026
 - ROOT CAUSE: mkdirs on `/data/data/<pkg>/databases/` (trailing slash) stripped to empty rest → normalization skipped → un-normalized subtree created, while file OPEN of `/data/data/<pkg>/databases/x.db` rewrote to `/data/local/ovelo/databases/x.db` — copy failed ENOENT for want of the parent. Every asset-database-copy app affected.
 - FIX (io.rs fspath): the databases directory itself (with/without trailing slash) now rewrites onto the normalized location, keeping mkdir/open/delete consistent.
 - VALIDATED: esperantajvortaroj — previously died on loading splash forever ("could not open database"); now "successfully opened database vortaro.db" → SearchActivity starts → search field accepts typed input ("hundo" + clear-X). Esperanto diacritics correct.
+## cont.5715 fossify does NOT write the dialog background — material owns the surface
+
+From the fossify-commons source (Activity.kt `setupDialogStuff`, fetched
+upstream): in the MaterialAlertDialogBuilder branch fossify only colors
+the BUTTONS and text views — it never sets the dialog window background.
+The observed BitmapDrawable-inside-InsetDrawable window write is the
+DEFAULT material panel construction, not a fossify override. The white
+surface is therefore fully owned by the material dialog-background
+creation chain: MaterialAlertDialogBuilder's createMaterialShapeDrawable
+lane (theme-driven, elevation-overlay composited).
+
+Unifies with the draw-time compositing decode (cont.5714): the panel
+shape is created with a theme-resolved fill and colorized at draw time.
+Ovelo's rasterization flattening of the shape reads the stored fill
+(which is absent/husk) — producing the white surface regardless of the
+correct upstream theme resolution. The repair target is the
+rasterize/flatten lane for MaterialShapeDrawable: it must reproduce
+what the draw path computes — the fill CSL resting color composited
+with the elevation overlay — or, when the stored fill is absent,
+fall back to the dialog theme's colorSurface resolution.
+
+Also note: `mtrl_alert_dialog_background`-family drawables do not
+exist as XML in this apk's res/ — the panel is programmatic. The
+minified dialog package means MaterialAlertDialogBuilder itself is
+under an R8-renamed class; the construction lane can be found by
+scanning for `Lz3/h` news in classes referencing Dialog/Builder
+strings if needed.
+
+## cont.5716 field-map reversal — c0=setFillColor, k0=setStrokeColor; Lp3/b = MaterialAlertDialogBuilder
+
+CRITICAL CORRECTION to cont.5710/5713: writer-scan of all four CSL
+state fields proves `Lz3/h$c.e` is the FILL (written by `c0` = the real
+setFillColor), `f` is the stroke (k0 = setStrokeColor — consistent with
+the j0/i0 stroke-width wrappers calling it), `h` = tintList (written by
+setTintList). The earlier "k0=fill never called externally" puzzle
+dissolves — it was never the fill setter.
+
+`Lp3/b` = the R8-renamed MaterialAlertDialogBuilder. Its constructor
+chain fully decoded:
+1. `Lo3/a.c(context, f3/b.f-hmm, canonicalName)` — resolveOrThrow of
+   the surface color attr — the default input.
+2. `obtainStyledAttributes(context, null, Lf3/l.c2, defAttr, defRes)`
+   — the MaterialAlertDialog styleable.
+3. `bgcolor = ta.getColor(index=h2, default=step-1)` — h2 is
+   MaterialAlertDialog_backgroundTint.
+4. `new Lz3/h(context, null, defAttr, defRes)` + `Q` (elevation init)
+   + `c0(ColorStateList.valueOf(bgcolor))` — THE FILL WRITE, matching
+   upstream material source exactly.
+
+The host TA lane reads correctly-shaped: absent lookup → returns def
+(the correctly-resolved colorSurface). REMAINING FAILURE CANDIDATES,
+final form: (a) the styleable index mapping h2→attr is wrong so the
+lookup reads a different attr entirely; (b) the default input itself
+is 0 because `l`'s resourceId/data selection misreads the TypedValue
+(res_id is 0 for the colorSurface resolution — the data lane must be
+taken); (c) c0/valueOf execute correctly but the mining/rasterize lane
+loses it downstream. Probe inserted: OVELO_TADBG prints
+getColor(idx,def,found)+stack — one dialog boot decides.
+
+## cont.5717 dialog white surface — ROOT CAUSE CORNERED: Light-theme branch walk
+
+COMPLETE resolution chain decoded via arsc ground truth (arscprobe.rs
+example — untracked in ovelo-dexrt/examples):
+
+1. fossify writes NO dialog background in the Material branch — material
+   theming owns it entirely (cont.5715).
+2. `Lp3/b` (MaterialAlertDialogBuilder) reads
+   `ta.getColor(index=4, default=resolveOrThrow(colorSurface))` —
+   RUNTIME-VERIFIED: idx 4 = backgroundTint (nattrs=5, matches upstream
+   styleable), default = correct dark 0xff2a3042. Both index mapping
+   AND the default chain are CORRECT.
+3. The lookup FINDS backgroundTint defined — `MaterialAlertDialog.Material3`
+   style carries `backgroundTint = ?attr/colorSurfaceContainerHigh`
+   (type=0x2 TYPE_ATTRIBUTE, macro-expanded at compile time).
+4. arsc ground truth for colorSurfaceContainerHigh:
+   - Dark themes: `@color/m3_sys_color_dark_surface_container_high` →
+     `m3_ref_palette_neutral17` = **0xff2b2930** (correct dark)
+   - Light themes: `m3_ref_palette_neutral92` = **0xffece6f0** (light)
+5. RUNTIME RESOLVES TO 0xffece6f0 — EXACTLY the LIGHT branch value.
+   **ovelo's theme resolution walks a LIGHT theme branch for the dialog.**
+
+Why colorSurface is simultaneously correct-dark: fossify overrides it to
+`@color/you_dialog_background_color` which is a type-0x1 reference to
+FRAMEWORK resource 0x0106004e (material-you system color) — resolved
+through ovelo's hardcoded framework_color table, completely independent
+of the theme walk. fossify does NOT override colorSurfaceContainerHigh,
+so it falls through to the material3 theme chain — and THAT walk goes
+light.
+
+OPEN QUESTIONS for next probe (scoped):
+- The lookup happens against the DIALOG theme (materialAlertDialogTheme
+  overlay = ThemeOverlay.Material3.MaterialAlertDialog over the app
+  theme). Does ovelo's overlay application preserve the base theme chain
+  (overlay-first-then-base ordering) or replace it?
+- Does the walk reach Theme.Material3.Dark's items at all — print the
+  walked style chain when resolving colorSurfaceContainerHigh in the
+  dialog builder lane.
+- Candidate mechanisms: (a) overlay replaces base chain and some default
+  Light fallback fills the gap; (b) parent-chain walk falls off the Dark
+  chain midway; (c) dialog theme ends up as a Light.Dialog variant.
+
+Theme facts: AppTheme.Base parent=Theme.Material3.Dark.NoActionBar
+(0x7f120365); materialAlertDialogTheme=ThemeOverlay.Material3.
+MaterialAlertDialog (0x7f1203e7 — NOTE: the fossify custom overlay
+ThemeOverlay.App.MaterialAlertDialog exists in source but the compiled
+AppTheme.Base item points at the material one — hmm, verify which).
+
+## cont.5718 ROOT CAUSE PINNED: runtime theme is AppTheme.Base.System.LIGHT
+
+RUNTIME-VERIFIED (themedbg): `vm.theme_id = 0x7f12001d` at dialog
+construction — that id is **`AppTheme.Base.System.Light`** (fossify's
+light variant, parent Theme.Material3.Light.NoActionBar). Statically
+this theme resolves colorSurfaceContainerHigh to the LIGHT resource
+0x7f06029a — exactly the observed white-dialog color. The overlay lane
+is innocent (defines nothing for csh); the entire white surface comes
+from the activity running under the LIGHT theme.
+
+The mystery's remaining question: WHY does fossify pick the Light
+variant. fossify commons calls `setTheme(getThemeId(...))` in
+BaseSimpleActivity.onCreate before super — getThemeId presumably keys
+on system dark mode. ovelo's night reporting is a HEURISTIC
+(android.rs getConfiguration arm): it derives uiMode night bits from
+the CURRENT theme's colorSurface luminance — fossify overrides
+colorSurface to you_dialog_background_color → framework 0x0106004e
+(dark) — so luminance should say night=TRUE. Contradiction: either
+(a) the luminance resolution runs BEFORE the theme is set or fails at
+that call time (resources cached Configuration is keyed P_RESOURCES_
+CONFIGURATION — the cache may predate/bypass re-derivation), or
+(b) fossify's getThemeId logic doesn't use isSystemInDarkMode at all
+(preference default is light/system-light), or (c) the framework
+color resolution for 0x0106004e was failing at THAT time.
+
+NEXT PROBES (scoped):
+1. disassemble fossify commons getThemeId in dex (search
+   Lorg/fossify/commons/extensions/ for the theme-selection method —
+   check what system/dark query it uses: Configuration.uiMode directly,
+   isNightModeActive, or UiModeManager.getNightMode — note ovelo's
+   UiModeManager.getNightMode returns constant 1 = MODE_NIGHT_NO!! —
+   android.rs:6007 — if fossify uses THAT, the Light pick is fully
+   explained and the fix is obvious)
+2. verify which query the dex actually invokes.
+
+## cont.5719 SMOKING GUN: night-mode circular heuristic misfires at attachBaseContext
+
+fossify commons theme logic fully decoded (upstream source):
+`getThemeId` = `if (isDynamicTheme()) (if isSystemInDarkMode() DARK else LIGHT)`;
+`isDynamicTheme` = isSPlus && systemThemeEnabled (both true by default);
+`isSystemInDarkMode` = `resources.configuration.uiMode and UI_MODE_NIGHT_YES != 0`.
+
+RUNTIME-VERIFIED failure (uimodedbg): the FIRST uiMode derivation
+happens inside appcompat `attachBaseContext` — BEFORE fossify's
+setTheme — when vm.theme_id=0x7f1202ab (a pre-app theme) under which
+colorSurface resolves to 0xffffffff WHITE (lum=1.0) → night=false.
+fossify reads that answer milliseconds later and picks
+AppTheme.Base.System.LIGHT. AFTER setTheme the same derivation yields
+night=true (cs=0xff2a3042 lum=0.19) — but too late. Once the light
+theme is active, colorSurfaceContainerHigh resolves through the Light
+chain → dialog surfaces paint light lavender 0xffece6f0. THE WHOLE
+white-dialog defect is this circular heuristic misfiring.
+
+The semantic violation: AOSP uiMode night bits report the SYSTEM night
+mode — ovelo instead derives them from the current app theme's
+luminance. On macOS the true system state is available
+(day_mode() reads AppleInterfaceStyle — this host is Dark). Correct
+fix direction: when the host state is known, report it faithfully —
+the luminance heuristic may only legitimately refine the unknown-host
+case. Regression care: the heuristic was added (cont-era) so apps with
+dark hardcoded themes get light text — check git blame for the
+original motivating case before simplifying.
+
+## cont.5786 FIX: uiMode night bit = host dark mode — fossify dialog white surface CURED
+
+Root cause chain (cont.5716-5719): fossify's getThemeId keys on
+isSystemInDarkMode (Configuration.uiMode night bits). ovelo derived
+those bits from the app theme's surface luminance — circular — and the
+first derivation ran in appcompat attachBaseContext under the pre-app
+theme where colorSurface resolves white → night=false → fossify picked
+AppTheme.Base.System.LIGHT → dialog backgroundTint resolved through
+the Light chain to m3_ref_palette_neutral92 0xffece6f0 (white).
+
+Fix (android.rs getConfiguration): report the host state faithfully —
+`night = !day_mode()` — removing the luminance heuristic entirely.
+AOSP uiMode night bits report SYSTEM night mode; on macOS that is
+AppleInterfaceStyle, which day_mode already reads. Verified: fossify
+now picks AppTheme.Base.System (dark, 0x7f12001c), the filter/storage
+dialog paints dark with readable text and visible buttons (capture
+verified). 783+1 tests green. Probes shipped flag-gated:
+OVELO_UIMODEDBG (uiMode derivation + inputs + stack), OVELO_TADBG
+(TypedArray.getColor idx/def/found + attr name resolution + stack),
+examples/arscprobe.rs (arsc chain walker — parameterize by editing the
+id list; decoded the full backgroundTint→macro→colorSurfaceContainerHigh
+→dark/light chain).
