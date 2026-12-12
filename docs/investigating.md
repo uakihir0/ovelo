@@ -28249,3 +28249,6 @@ cont.5541 — 2048 SWIPE GAMEPLAY VALIDATED (2026-12-12, non-lane verification):
 cont.5542 — QuickDic LIST SCROLL validated; sqliteviewer file browser (2026-12-12, non-lane verification):
 - de.reimardoeffinger.quickdic: scripted upward swipe SCROLLS the dictionary list — post-swipe capture shows later alphabet entries (Dutch/Finnish/French/German/Greek/Hawaiian/Hebrew/Hindi) beyond the initial viewport (Arabic/Cantonese/Chinese). Second validated gesture type: ListView scroll fling chain. Flags decode perfectly throughout; purple size pills still overlap rows (z-order, lane).
 - com.orpheusdroid.sqliteviewer: file browser renders (folder row, app bar actions) — sparse but functional; wizard-unlocked per census.
+
+cont.5543 — transdroid BACK-KEY navigation validated (2026-12-12, non-lane verification):
+- org.transdroid.full: after tapview "Add server" → New server form, scripted `key back` returns to the empty state ("No server configured" + Add server button). Third validated input type: back-key navigation chain (onBackPressed → fragment/activity pop → re-render). Input harness now proven across tap, swipe/fling, scroll, text entry, and back-key.
