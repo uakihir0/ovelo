@@ -983,3 +983,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.hungarian.rings` | 2026-12-12 | `c9fd06cb9` | dense 5406 colors (assets/eu.veldsoft.hungarian.rings-wave353-c9fd06cb9.png) |
 | `com.otpextractor.secureotp` | 2026-12-12 | `c9fd06cb9` | dense 2036 colors (assets/com.otpextractor.secureotp-wave353-c9fd06cb9.png) |
 | `org.darknetcrawler.mobile` | 2026-12-12 | `c9fd06cb9` | dense 1567 colors (assets/org.darknetcrawler.mobile-wave353-c9fd06cb9.png) |
+| `io.github.jens_3.socialdeductiongame` | 2026-12-12 | `e2f37ba00` | dense 42802 colors (assets/io.github.jens_3.socialdeductiongame-wave354-e2f37ba00.png) |
+| `net.ebt.muzei.miyazaki` | 2026-12-12 | `e2f37ba00` | dense 1806 colors (assets/net.ebt.muzei.miyazaki-wave354-e2f37ba00.png) |
+| `io.github.zk_haunt.twistcubee` | 2026-12-12 | `e2f37ba00` | dense 1179 colors (assets/io.github.zk_haunt.twistcubee-wave354-e2f37ba00.png) |

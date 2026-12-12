@@ -28971,3 +28971,6 @@ cont.5603 — wave354 tail (2026-12-12):
 
 cont.5604 — searchview input blockage confirmed non-conversion (2026-12-12):
 - Poet Assistant: tapping the magnifier at corrected logical coords + typing still never focuses the SearchView, while plain EditText apps (transit, weatherusa) accept input fine — SearchView expansion/focus semantics is a distinct blockage class, candidate for widget-level (possibly non-lane) investigation.
+
+cont.5605 — f-droid app-list blockage root-caused (2026-12-12):
+- F-Droid bottom nav (Discover/Search/My apps) renders correctly; repository fetch starts. The app list never appears because a first-run dialog ('New F-Droid changed app hiding') is fully modal: scrim tap, button tap, AND key back all fail to dismiss — dialog-window input routing (lane) is the direct and sole blocker of the user-reported 'app list missing' regression. Dialog rendering itself (card+scrim) is correct.
