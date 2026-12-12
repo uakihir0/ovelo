@@ -6741,6 +6741,28 @@ impl Vm {
     /// diagnostics — `Luv0;.t <- DateTimeFormatter;.parseDateTime <-
     /// Lgt1;.g0`. Consecutive repeats collapse (recursion) and the
     /// string is length-capped so recursive call paths stay readable.
+    /// Host-side diagnostic: nearest dex frames as a compact string —
+    /// the caller chain of whatever host method is currently executing.
+    pub(crate) fn caller_describe(&self) -> String {
+        let mut out = String::new();
+        let mut prev = None;
+        for &midx in self.stack.iter().rev() {
+            if Some(midx) == prev {
+                continue;
+            }
+            prev = Some(midx);
+            if !out.is_empty() {
+                out.push_str(" <- ");
+            }
+            out.push_str(&self.describe_method(midx));
+            if out.len() > 240 {
+                out.push_str(" <- ...");
+                break;
+            }
+        }
+        out
+    }
+
     fn throw_site_desc(&self) -> String {
         let mut out = String::new();
         let mut prev = None;
