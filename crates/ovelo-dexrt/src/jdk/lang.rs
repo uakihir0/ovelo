@@ -3960,6 +3960,36 @@ fn boxed_call(
 }
 
 fn number_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    // Oracle: BigDecimal narrows by truncating toward zero AND wrapping
+    // to the target width — 4294967296.intValue() is 0, not a clamped
+    // i32::MAX. The f64 slot path both clamps and loses the digits.
+    if let V::Ref(h) = args[0] {
+        if let Some(d) = crate::jdk::math::bd_dec(vm, h) {
+            let digits = d.truncated_digits();
+            return Some(Some(match name {
+                "intValue" => {
+                    let n: i128 = digits.parse().unwrap_or(0);
+                    V::I32(n as i32)
+                }
+                // width-wrap exactly like java — 257 as a byte is 1
+                "shortValue" => {
+                    let n: i128 = digits.parse().unwrap_or(0);
+                    V::I32((n as i32) as i16 as i32)
+                }
+                "byteValue" => {
+                    let n: i128 = digits.parse().unwrap_or(0);
+                    V::I32((n as i32) as i8 as i32)
+                }
+                "longValue" => {
+                    let n: i128 = digits.parse().unwrap_or(0);
+                    V::I64(n as i64)
+                }
+                "doubleValue" => V::F64(d.to_f64()),
+                "floatValue" => V::F32(d.to_f64() as f32),
+                _ => return None,
+            }));
+        }
+    }
     let v = match args[0] {
         V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
         x => x,

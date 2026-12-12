@@ -3837,6 +3837,17 @@ pub(crate) fn slot_of(vm: &Vm, h: u32) -> Option<V> {
             state: HostState::Slot(v),
             ..
         }) => Some(*v),
+        // Exact-decimal BigDecimals carry their canonical string, not a
+        // slot — numeric consumers (Number coercion, DecimalFormat)
+        // read the f64 approximation exactly as they did under the old
+        // representation.
+        Some(Obj::Host {
+            desc,
+            state: HostState::StrBuf(text),
+            ..
+        }) if desc == "Ljava/math/BigDecimal;" => {
+            crate::jdk::math::bd_dec(vm, h).map(|d| V::F64(d.to_f64()))
+        }
         Some(Obj::Instance { .. }) | Some(Obj::Host { .. }) => pseudo_get(vm, h, P_SLOT),
         _ => None,
     }
