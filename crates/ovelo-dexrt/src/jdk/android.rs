@@ -24253,6 +24253,10 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 pseudo_set(vm, *this, P_CSL_STATES, states);
                 pseudo_set(vm, *this, P_CSL_COLORS, V::Ref(*colors));
                 if let Some(c) = list_get(vm, *colors, 0) {
+                    if crate::dbg_flag("OVELO_CSLDBG") && matches!(c, V::I32(0)) {
+                        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(10).collect();
+                        eprintln!("[csldbg] <init> colors[0]=0 {}", frames.join(" <- "));
+                    }
                     slot_put(vm, *this, c);
                 }
                 if let Some(c) = color_state_list_resting_color(vm, *this) {
@@ -24262,6 +24266,10 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(None)
         }
         ("Landroid/content/res/ColorStateList;", "valueOf") => {
+            if crate::dbg_flag("OVELO_CSLDBG") && matches!(args[0], V::I32(0)) {
+                let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(10).collect();
+                eprintln!("[csldbg] valueOf(0) {}", frames.join(" <- "));
+            }
             Some(Some(host(vm, class, HostState::Slot(args[0]))))
         }
         ("Landroid/content/res/ColorStateList;", "isStateful") => Some(Some(match args[0] {

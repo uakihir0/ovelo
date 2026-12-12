@@ -359,3 +359,5 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - net.gitsaibot.af wave363: diff=0.539 ref_cov=0.599 cap_cov=0.358
 - org.fossify.filemanager wave363: diff=0.317 ref_cov=0.656 cap_cov=0.426
 - org.fossify.gallery wave364: diff=0.436 ref_cov=0.722 cap_cov=0.484
+- com.anysoftkeyboard.theme.classic_pc wave366: diff=0.442 ref_cov=0.583 cap_cov=0.607
+- de.schliweb.sambalite wave366: diff=0.692 ref_cov=0.126 cap_cov=0.444
