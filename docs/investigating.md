@@ -32202,3 +32202,7 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 - de.neuwirthinformatik.alexander.archerystats: custom scoring keypad renders in archery order (10 top, DEL). Chain unclear — tapping 10 raised a "Start New Session" dialog; score entry requires session creation first, deeper flow unverified.
 - fr.hnit.babyname: stuck at "Loading…" — name-database load never completes (asset/db pipeline suspect, uninvestigated).
 - io.github.deweyreed.clipboardcleaner followup (cont.5827): boot log clean — zero uncaught, zero stubs. The failure dialog is the app's own clipboard-access diagnostic (clipboard genuinely restricted/empty), not a runtime defect; the array-identity string is correct java array toString behavior.
+
+## cont.5829 — privatelock swipe-input chain: ViewPager responds, mid-transition capture
+
+com.wesaphzt.privatelock: swipe input drives the onboarding ViewPager — capture caught the genuine mid-transition state (page 1 sliding off, dark page 2 entering). Coordinate-tap fragility note: window size varies nondeterministically between runs (428x880 vs 472x924), making precomputed capture-space coordinates unreliable — swipe gestures are the robust wizard-advance input.
