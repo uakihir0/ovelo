@@ -23411,3 +23411,23 @@ Full decode of the renamed androidx lifecycle machinery in anki's dex
 * New tooling landed: OVELO_SDK_INT override, structural registry scan
   in advance_activity_lifecycle (fragdbg), flush_fragment_lifecycle
   outcome tracing.
+
+## cont.1710 — tasks.org first-boot leaf: navigation FIRES, render never happens
+
+Deterministic repro (wiped data, cold boot): window opens, callbacks
+complete, then the window stays blank forever — process idle at 3% CPU,
+log frozen, byte-identical captures across 5 minutes. Timber shows the
+decision chain completes: hasAccount null→null→false, then
+**`Firebase screen_welcome`** fires at boot+25s — the navigation to the
+welcome screen EXECUTED. Yet nothing ever renders. The leaf is therefore
+NOT the navigation decision; it is downstream — the welcome screen's
+first composition/render. NB: MainActivity's hasAccount StateFlow
+collection demonstrably works here (the log lines print from the
+collecting lambda), so at least some repeatOnLifecycle/flow collection
+machinery is functional in this app. This narrows the leaf family
+further: flow→log works, flow→render does not. Why second boots work:
+hasAccount=true navigates directly to the task list — a DIFFERENT
+screen — so the leaf may be specific to the welcome/setup screen's
+composition path rather than boot count. (Note: an earlier probe this
+session captured the setup screen rendered correctly — either flaky or
+state-dependent; the wiped-data repro is the deterministic negative.)
