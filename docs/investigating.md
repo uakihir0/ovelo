@@ -29648,3 +29648,7 @@ cont.5653 — wave362 batch 1 (2026-12-12):
 - expreval: expression input validated (typed "2+3*4" lands in field) but EVALUATE outcome not visible — button renders washed/disabled-looking; evaluation chain unverified.
 - v2ex: app bar + FAB render, content empty (network-dependent).
 - doda the exploda: game character art decodes correctly; title text overlaps (measure lane).
+
+cont.5654 — wave362 batch 2 (2026-12-12):
+- Read4SpeechExperiments: dark-blue reading canvas renders with progress (Frase 1/4) and record controls; Spanish instruction overlay text overlaps (legacy measure).
+- heartbeat/passwordmaster/babyname: sensor- or database-dependent empty/loading states, marginal.
