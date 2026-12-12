@@ -876,3 +876,7 @@ bisected instead of rediscovered.
 | `net.gsantner.markor` | 2026-12-12 | `835012cfc` | dense 2732 colors (assets/net.gsantner.markor-wave320-835012cfc.png) |
 | `de.varengold.activeTAN` | 2026-12-12 | `835012cfc` | dense 1334 colors (assets/de.varengold.activeTAN-wave320-835012cfc.png) |
 | `org.sw24softwares.starkeverben` | 2026-12-12 | `835012cfc` | REGRESSION SUSPECT: best 718 -> 279 (assets/org.sw24softwares.starkeverben-wave320-835012cfc-regressed.png) |
+| `truewatcher.tower` | 2026-12-12 | `5a35fbb47` | dense 2379 colors (assets/truewatcher.tower-wave321-5a35fbb47.png) |
+| `com.numguesser.tonio_rpchp.numberguesser` | 2026-12-12 | `5a35fbb47` | dense 2186 colors (assets/com.numguesser.tonio_rpchp.numberguesser-wave321-5a35fbb47.png) |
+| `com.halftab.breakthrough` | 2026-12-12 | `5a35fbb47` | dense 2106 colors (assets/com.halftab.breakthrough-wave321-5a35fbb47.png) |
+| `ch.joshuah.bibleverseapp` | 2026-12-12 | `5a35fbb47` | REGRESSION SUSPECT: best 786 -> 239 (assets/ch.joshuah.bibleverseapp-wave321-5a35fbb47-regressed.png) |
