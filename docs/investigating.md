@@ -27885,3 +27885,28 @@ lane-adjacent). Classified lane-adjacent; non-lane surface clean.
   com.kunzisoft.keepass.libre` with INPUT_SCRIPT=kpscript3-edit-flow.txt,
   capture at ~290s, verify note-editor field widths span the content
   width (no zero-width or clipped TILs). Then structural hunting.
+
+## cont.1772 — TIL width probe: partial reach, blocking evidence recorded (2026-12-12)
+
+- Edit-flow probe (kpscript3-edit-flow.txt, timeout 400): unlock chain
+  fired, group drill-in reached — capture at ~290s shows inside the Sub
+  group with the NestedEntry row rendered full-width, dark correct
+  labels (evidence: docs/evidence/keepass-group-drillin-cont1771.png).
+  Log confirms live edit activity: repeated "Database file saved
+  SnapFileDatabaseInfo" entries — the save pipeline round-trips.
+- BLOCKING EVIDENCE: `clickview NestedEntry` did not open the note
+  editor in this run — screen stayed static on the group list across
+  three captures (identical bytes); no crash/throw in the log. Cause
+  hypotheses (undiscriminated): (a) the click fired before the drill-in
+  composition settled (20s gap should suffice — cold-boot flakiness
+  possible), (b) entry-open lane itself is stubbed/broken in the runtime
+  (needs METHDBG on the click handler). NOT verified either way.
+- Width-lane status: statically both lanes extract the pdata text
+  correctly post-cont.1748/1006; dynamic evidence shows rows full-width
+  with correct text. The TIL-specific width question (note editor
+  fields) remains UNVERIFIED pending a successful editor reach.
+- NEXT EXACT STEP: rerun the edit-flow probe with a longer gap before
+  clickview NestedEntry (or INPUTDBG to confirm the click landed), plus
+  METHDBG filtered on the entry-open handler. If the click lands but no
+  editor opens, the entry-open lane is the next structural defect.
+  Then structural hunting queue.
