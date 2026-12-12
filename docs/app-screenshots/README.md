@@ -910,3 +910,6 @@ bisected instead of rediscovered.
 | `one.zagura.IonLauncher` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 370 -> 103 (assets/one.zagura.IonLauncher-wave329-fed8ee75d-regressed.png) |
 | `org.stendhalgame.client` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 53010 -> 105 (assets/org.stendhalgame.client-wave329-fed8ee75d-regressed.png) |
 | `dev.atajan.lingva_android` | 2026-12-12 | `fed8ee75d` | REGRESSION SUSPECT: best 1564 -> 478 (assets/dev.atajan.lingva_android-wave329-fed8ee75d-regressed.png) |
+| `eu.veldsoft.fish.rings` | 2026-12-12 | `5fdce83dc` | dense 5914 colors (assets/eu.veldsoft.fish.rings-wave331-5fdce83dc.png) |
+| `crypto.o0o0o0o0o.games.blackjack` | 2026-12-12 | `5fdce83dc` | dense 1122 colors (assets/crypto.o0o0o0o0o.games.blackjack-wave331-5fdce83dc.png) |
+| `com.anysoftkeyboard.languagepack.german` | 2026-12-12 | `5fdce83dc` | dense 939 colors (assets/com.anysoftkeyboard.languagepack.german-wave331-5fdce83dc.png) |
