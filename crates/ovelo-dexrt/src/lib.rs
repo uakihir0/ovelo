@@ -7957,6 +7957,22 @@ impl Vm {
     /// Known supers of builtin throwable descriptors.
     pub(crate) fn builtin_supers(d: &str) -> &'static [&'static str] {
         match d {
+            // java.time hierarchy — DateTimeParseException must catch
+            // as DateTimeException AND RuntimeException, or validation
+            // error flows in guest apps escape their handlers.
+            "Ljava/time/format/DateTimeParseException;" => &[
+                "Ljava/time/DateTimeException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/time/DateTimeException;" => &[
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/lang/ArrayIndexOutOfBoundsException;"
             | "Ljava/lang/StringIndexOutOfBoundsException;" => &[
                 "Ljava/lang/IndexOutOfBoundsException;",
