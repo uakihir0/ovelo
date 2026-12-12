@@ -4302,6 +4302,14 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
     {
         return Ok(None);
     }
+    // ByteArrayOutputStream.toString is a content serialization override
+    // in the real JDK — the universal identity fallback shadowed io.rs's
+    // implementation, so resource-loading chains that capture text
+    // through a byte stream surfaced `java/io/ByteArrayOutputStream@…`
+    // as their content (LoanPro's What's-New dialog body).
+    if class == "Ljava/io/ByteArrayOutputStream;" && name == "toString" {
+        return Ok(None);
+    }
     Ok(match name {
         "toString" if ret(sig) == STRING && class != STRING => {
             // JSON containers serialize through `json_dump_v`, not the
