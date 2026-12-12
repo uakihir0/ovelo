@@ -32313,3 +32313,7 @@ Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics metho
 
 v4lpt.vpt.pwg: VERIFIED — tapview GENERATE → password field shows "bulme-sirgu-pirji-borza-menko-Uq52?": pronounceable syllable groups + uppercase letter + digits + special character, exactly matching the app's advertised generation rules. Randomness, syllable generation, rule adherence, and clipboard copy path all alive.
 - Methodology correction: tapview matching is substring/prefix-tolerant across multiline labels — the earlier None was from querying the full two-line label "GENERATE NEW PASSWORD" while the view text carries a newline. Query a distinctive prefix.
+
+## cont.5838 — tichu counter COMPLETE reactive-validation chain verified
+
+ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, correct icons, bottom nav) → tapview CREATE → Create group screen with correctly DISABLED grey "Create & continue" (empty-field state accurate) → type "Friends" into Group name → text lands with cursor and correct floating-label collapse, and the button transitions to blue ENABLED — reactive validation across navigation + input + state machine all alive end-to-end.
