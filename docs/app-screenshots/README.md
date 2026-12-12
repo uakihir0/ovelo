@@ -1035,3 +1035,6 @@ bisected instead of rediscovered.
 | `io.github.jens_3.socialdeductiongame` | 2026-12-12 | `29d021ef8` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave369-29d021ef8.png) |
 | `com.noirgym.app` | 2026-12-12 | `29d021ef8` | dense 18535 colors (assets/com.noirgym.app-wave369-29d021ef8.png) |
 | `eu.quelltext.counting` | 2026-12-12 | `29d021ef8` | dense 2525 colors (assets/eu.quelltext.counting-wave369-29d021ef8.png) |
+| `us.spotco.maps` | 2026-12-12 | `c26ea2624` | dense 13468 colors (assets/us.spotco.maps-wave370-c26ea2624.png) |
+| `com.iceout.app` | 2026-12-12 | `c26ea2624` | dense 1962 colors (assets/com.iceout.app-wave370-c26ea2624.png) |
+| `one.scarecrow.games.OPMT` | 2026-12-12 | `c26ea2624` | dense 1028 colors (assets/one.scarecrow.games.OPMT-wave370-c26ea2624.png) |

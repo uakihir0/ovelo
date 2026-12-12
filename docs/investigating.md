@@ -30839,3 +30839,12 @@ cont.5780 — omninotes wizard negative (2026-12-12): welcome wizard renders bea
   post-insert len for menu-ish receivers — but probes are the only
   way to observe either way.
 - Suite green 788+37; pushed through cont.1827.
+
+cont.5781 — privacyfriendlytodolist deep chain validated (2026-12-12): tapview SKIP dismisses wizard → main screen (correct empty state) → tapview ADD NEW TASK opens creation form (Name/Description/Deadline/Reminder/Recurrence/Progress) → typed "Buy milk" into Name. 4-deep chain. Honest caveat: save completion unverified (BACK exits app in probe; save mechanism unclear). Screenshot docs/app-screenshots/org.secuso.privacyfriendlytodolist-create-task-input-dddec5324.png.
+
+cont.5782 — spotco.maps WebView fidelity top-tier (2026-12-12): full Google Maps rendering in WebView — correct Seattle geography, live traffic alert card, category chips, layers widget, attribution. Live tiles+data. Input to web content lane-blocked (known). Screenshot docs/app-screenshots/us.spotco.maps-google-maps-webview-live-c26ea2624.png.
+- mindustry: black screen with faint artifacts — libGDX/GL lane. Honest negative despite wizard-unlocked flag.
+
+cont.5783 — wave370 batch (2026-12-12):
+- ecwt: menu card tap enters MorseTrainer screen (pink appbar, AUTO SEND checkbox correctly checked) — navigation validated, sparse content.
+- OPMT: custom wave-art menu renders but tapview matched zero-frame button (0,0,0,0) — measure-collapse artifact; input negative.
