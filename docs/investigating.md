@@ -28591,3 +28591,10 @@ cont.5573 — scorehub: rich boxart list + player-add workflow (2026-12-12):
 cont.5574 — kotlinquiz: click FIRES but question array empty — non-lane lead (2026-12-12):
 - Name entry works ("Devin" in field). tapview/clickview START: the click DOES fire — app's own log shows "[startquiz] Devin / startQuiz: 5" then "Failure(error=aget idx 0 len 0)" x2.
 - KEY EVIDENCE: xml/button click wiring works in main window (corrects overly-broad input blockage assumptions); the failure is DATA: an object-array aget at idx 0 on len 0 — question-list population produces an empty array. Non-lane candidate: array creation/fill in dexrt (filled-new-array or static-init path) or app serialization. The app catches the exception itself so no uncaught.
+
+cont.5575 — wave347 sweep: jrbp/svarka/fourthtools/draw (2026-12-12):
+- JRBP Survey: tapview TEST → "Map - Test Mode" navigation WORKS (appbar actions, timer 0:00, START/STOP) but map canvas area empty — tile/grid rendering absent in offline mode (rendering depth, inconclusive).
+- Svarka odds calculator: CALCULATE button + output labels render; bottom AD BANNERS (24/7 Rock, ebingo) decode — ad-network image pipeline working. Input fields region shows dashes only (partial).
+- Fourth Tools calculator: colored keypad grid renders well (C/R/^/digits/operators) but digit taps don't reach the display — custom-keypad hit depth (lane pattern); header overlap collapse present.
+- com.tomer.draw: permission explainer renders with overlap collapse.
+- kotlinquiz follow-up: app uses Gson + assets/question.json (nested answers arrays). "startQuiz: 5" then aget idx0 len0 — Gson reflection deserialization silently yields empty nested arrays. Lead for reflection/serialization depth.
