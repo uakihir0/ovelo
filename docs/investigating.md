@@ -28383,3 +28383,6 @@ cont.5559 — OpenSetlist chord-sheet detail: preseeded DB rows render + tapview
 
 cont.5560 — soothingloop: transparent-notice-dialog pattern now cross-app (2026-12-12, non-lane verification):
 - ie.delilahsthings.soothingloop: noise-mixer rows render (custom waveform/wind/stream/bird icons + volume slider tracks). BUT the Google-verification notice renders TRANSPARENT overlapping content with no scrim/card — the SAME pattern as NewPipe post-merges (cont.5554). Two independent apps → systemic dialog-background regression or theme-resolution change in recent lane merges; strong lane evidence. Before the merge batch both rendered as proper cards.
+
+cont.5561 — synsound pro-audio workspace spectacular rendering, input blocked (2026-12-12, non-lane verification):
+- com.synsound.app: complex technical仪表 UI at very high fidelity — status bar with live config readouts (MIC Default/RATE 44.1k/BUF 2048), quick-start card, gold Start engine, FFT config (4096-point), waveform/frequency panels with axis labels. uncaught 0. tapview "Start engine" no state change — consistent with compose/CMP-family input blockage (lane); rendering far ahead of input.
