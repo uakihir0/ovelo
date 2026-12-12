@@ -13239,15 +13239,30 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         vm.heap.get(this),
         Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
     ) && esz(vm) == 1;
-    // IntBuffer.wrap(int[]) keeps the array as-is: whole elements per slot,
+    // Typed wrap(arr) keeps the array as-is: whole elements per slot,
     // positions indexing slots — the byte machinery would truncate every
     // element to its low byte.
-    let is_elembacked = is_charbuf
-        || (matches!(
-            vm.heap.get(this),
-            Some(Obj::Host { desc, .. }) if desc.contains("IntBuffer")
-        ) && esz(vm) == 1
-            && pseudo_get(vm, this, P_BBUF_RAW).is_some());
+    let elem_kind = match vm.heap.get(this) {
+        Some(Obj::Host { desc, .. })
+            if esz(vm) == 1 && pseudo_get(vm, this, P_BBUF_RAW).is_some() =>
+        {
+            if desc.contains("IntBuffer") {
+                Some("int")
+            } else if desc.contains("LongBuffer") {
+                Some("long")
+            } else if desc.contains("FloatBuffer") {
+                Some("float")
+            } else if desc.contains("DoubleBuffer") {
+                Some("double")
+            } else if desc.contains("ShortBuffer") {
+                Some("short")
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    let is_elembacked = is_charbuf || elem_kind.is_some();
     Ok(match name {
         "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
         "toString" if class.contains("CharBuffer") => {
@@ -13439,6 +13454,14 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 "Ljava/nio/CharBuffer;"
             } else if class.contains("IntBuffer") {
                 "Ljava/nio/IntBuffer;"
+            } else if class.contains("LongBuffer") {
+                "Ljava/nio/LongBuffer;"
+            } else if class.contains("FloatBuffer") {
+                "Ljava/nio/FloatBuffer;"
+            } else if class.contains("DoubleBuffer") {
+                "Ljava/nio/DoubleBuffer;"
+            } else if class.contains("ShortBuffer") {
+                "Ljava/nio/ShortBuffer;"
             } else {
                 "Ljava/nio/ByteBuffer;"
             };
@@ -13978,9 +14001,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             // CharBuffer unit mode: slots hold whole UTF-16 units — a char
             // put writes one unit into one slot, never byte pairs.
             let single_char_put = matches!(name, "put" | "putChar")
-                && matches!(args.get(1), Some(V::I32(_)) | Some(V::I64(_)))
+                && matches!(
+                    args.get(if args.len() == 3 { 2 } else { 1 }),
+                    Some(V::I32(_)) | Some(V::I64(_)) | Some(V::F32(_)) | Some(V::F64(_))
+                )
                 && (args.len() == 2
-                    || (args.len() == 3 && matches!(args[1], V::I32(_) | V::I64(_)) && matches!(args[2], V::I32(_) | V::I64(_))));
+                    || (args.len() == 3 && matches!(args[1], V::I32(_) | V::I64(_))));
             if is_elembacked && single_char_put {
                 let (indexed, idx, val) = if args.len() == 3 {
                     (true, i32v(args[1]), i32v(args[2]))
@@ -14004,10 +14030,18 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     ));
                 }
                 let at = base(vm) + idx as usize;
+                let raw = args[if args.len() == 3 { 2 } else { 1 }];
                 if let Some(bh) = backing(vm) {
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
                         if let Some(slot) = data.get_mut(at) {
-                            *slot = V::I32(if is_charbuf { (val as u16) as i32 } else { val });
+                            *slot = match elem_kind {
+                                Some("long") => V::I64(i64v(raw)),
+                                Some("float") => V::F32(f64v(raw) as f32),
+                                Some("double") => V::F64(f64v(raw)),
+                                Some("short") => V::I32((val as u16) as i32),
+                                Some("int") => V::I32(val),
+                                _ => V::I32(if is_charbuf { (val as u16) as i32 } else { val }),
+                            };
                         }
                     }
                 }
@@ -14649,6 +14683,28 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         },
                         "buffer read out of bounds",
                     ));
+                }
+                if let Some(kind) = elem_kind {
+                    // Typed elements: return the slot value in its own width —
+                    // longs stay 64-bit, floats keep their precision.
+                    let raw = backing(vm).and_then(|b| match vm.heap.get(b) {
+                        Some(Obj::Array { data, .. }) => data.get(at).copied(),
+                        _ => None,
+                    });
+                    let out = match (kind, raw) {
+                        ("long", v) => V::I64(v.map(i64v).unwrap_or(0)),
+                        ("float", Some(V::F32(f))) => V::F32(f),
+                        ("float", Some(V::F64(f))) => V::F32(f as f32),
+                        ("float", v) => V::F32(f32::from_bits(v.map(i32v).unwrap_or(0) as u32)),
+                        ("double", Some(V::F64(f))) => V::F64(f),
+                        ("double", v) => V::F64(f64::from_bits(v.map(i64v).unwrap_or(0) as u64)),
+                        ("short", v) => V::I32(v.map(|x| i32v(x) as i16 as i32).unwrap_or(0)),
+                        (_, v) => V::I32(v.map(i32v).unwrap_or(0)),
+                    };
+                    if !indexed {
+                        pseudo_set(vm, this, P_BBUF_POS, V::I32(idx + 1));
+                    }
+                    return Ok(Some(Some(out)));
                 }
                 let unit = backing(vm)
                     .and_then(|b| match vm.heap.get(b) {
@@ -29631,6 +29687,41 @@ mod nio_buffer_oracle_tests {
             assert!(matches!(sch, Ok(Some(Some(V::I32(v)))) if v == 'y' as i32), "oracle: view subSequence reads correct char");
         } else {
             panic!("subSequence unresolved");
+        }
+    }
+
+    // sixteenth battery — long/float/double wrap element fidelity
+    #[test]
+    fn typed_wrap_element_fidelity() {
+        let mut vm = test_vm();
+        // LongBuffer.wrap keeps whole i64 elements
+        let lc = "Ljava/nio/LongBuffer;";
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "J".into(),
+            data: vec![V::I64(0x0102030405060708), V::I64(-9)],
+        });
+        let lb = match call(&mut vm, lc, "wrap", "", &[V::Ref(arr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LongBuffer.wrap unresolved"),
+        };
+        let g = call(&mut vm, lc, "get", "", &[lb, V::I32(0)]);
+        assert!(matches!(g, Ok(Some(Some(V::I64(0x0102030405060708))))), "oracle: long element whole");
+        // FloatBuffer.wrap keeps float precision
+        let fc = "Ljava/nio/FloatBuffer;";
+        let farr = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vec![V::F32(1.5), V::F32(-2.25)],
+        });
+        let fb = match call(&mut vm, fc, "wrap", "", &[V::Ref(farr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("FloatBuffer.wrap unresolved"),
+        };
+        let fg = call(&mut vm, fc, "get", "", &[fb, V::I32(0)]);
+        assert!(matches!(fg, Ok(Some(Some(V::F32(f)))) if (f - 1.5).abs() < 1e-6), "oracle: float precision survives");
+        // write-through into the shared array
+        let _ = call(&mut vm, lc, "put", "", &[lb, V::I32(1), V::I64(42)]);
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(arr) {
+            assert!(matches!(data[1], V::I64(42)), "oracle: long write-through");
         }
     }
 }
