@@ -29824,3 +29824,8 @@ cont.5658 — chess clock FULL VALIDATION (2026-12-12):
 cont.5659 — wave362 final batch (2026-12-12):
 - stately: login form renders with correct theme and fields; network-auth dependent, unverifiable depth.
 - s2tdroid: clean converter rows render; SAF-picker dependent workflow (out of scope).
+
+cont.5660 — wave363 batch 1 (2026-12-12):
+- tinykeepass: correct locked-state UI with proper enabled/disabled button states (RESET CONFIGURE correctly grayed).
+- spider (kknickkk): SSH-connection app not solitaire — network-dependent form, marginal.
+- retromusic: bottom nav barely renders, content white-on-white/empty — content depth failure.
