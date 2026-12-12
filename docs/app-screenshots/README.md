@@ -832,3 +832,6 @@ bisected instead of rediscovered.
 | `org.billthefarmer.melodeon` | 2026-12-11 | `130831742` | dense 19094 colors (assets/org.billthefarmer.melodeon-wave290-130831742.png) |
 | `com.geauxweather.app` | 2026-12-11 | `130831742` | dense 1695 colors (assets/com.geauxweather.app-wave290-130831742.png) |
 | `com.raiiware.forcestophelper` | 2026-12-11 | `130831742` | dense 1676 colors (assets/com.raiiware.forcestophelper-wave290-130831742.png) |
+| `com.kingalex.kingpong` | 2026-12-11 | `e56739359` | dense 4512 colors (assets/com.kingalex.kingpong-wave291-e56739359.png) |
+| `de.reimardoeffinger.quickdic` | 2026-12-11 | `e56739359` | dense 2448 colors (assets/de.reimardoeffinger.quickdic-wave291-e56739359.png) |
+| `de.felixnuesse.timedsilence` | 2026-12-11 | `e56739359` | dense 1472 colors (assets/de.felixnuesse.timedsilence-wave291-e56739359.png) |
