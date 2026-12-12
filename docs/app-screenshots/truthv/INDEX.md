@@ -329,3 +329,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.mhatta.rakkyo wave341: diff=0.628 ref_cov=0.149 cap_cov=0.475
 - com.anysoftkeyboard.theme.three_d wave342: diff=0.265 ref_cov=0.616 cap_cov=0.721
 - org.strawberryforum.argentum wave342: diff=0.338 ref_cov=0.876 cap_cov=0.711
+- app.vger.voyager wave343: diff=0.439 ref_cov=0.693 cap_cov=0.605
