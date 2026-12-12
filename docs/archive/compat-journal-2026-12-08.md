@@ -23761,3 +23761,26 @@ monopolization problem the commit addressed (cont.1805) is re-open for
 the default configuration — the correct fix must make mass worker
 suspension SAFE before re-enabling activation scoping (suspend/resume
 loss analysis in the worker coroutine machinery).
+
+## cont.1721 — post-regression leaf re-evaluation: everything diagnosed in the 40h window is suspect
+
+The quantum regression (9980a292a, landed Dec 12 08:14) means every
+leaf diagnosis, probe result, and negative verdict produced in the
+~40h window before the cont.1720 fix may be a regression symptom
+rather than a real defect — mass worker-coroutine suspension corrupts
+exactly the coroutine/frame machinery most leaves were attributed to.
+Re-evaluation queue, highest value first:
+
+1. first-boot navigation leaf (cont.956 family) — RETESTED: still
+   present post-fix (firstboot-verify FAILs consistently: add_task
+   fires, Navigating to Primary never does, no persisted row) while
+   the seeded-boot create flow passes end-to-end (Navigating to
+   Primary visible in timber, row persisted). The residual leaf is
+   real but narrow: post-setup first-boot context only. Hypotheses:
+   the welcome→list initial navigation leaves the scaffold/nav state
+   inconsistent, or the heavier post-setup boot load changes timing.
+2. dialog churn leaf (cont.965) — untested post-fix.
+3. AnkiDroid deck-list leaf — untested post-fix; the json/backing
+   fixes were pre-regression-window or inside it — needs a fresh look.
+4. tasks-firstboot harness timing — the save-tap timing may simply be
+   racing the heavier post-setup boot; capture evidence pending.
