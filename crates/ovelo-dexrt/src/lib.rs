@@ -17497,13 +17497,13 @@ mod tests {
     }
 
     #[test]
-    fn measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec() {
-        // Regression for the TIL width-collapse chain: once a view
-        // genuinely measures wide, a later setMeasuredDimension(0)
-        // from a degenerate re-measure pass must not store — the
-        // EXACTLY/0 passes in the solver re-measure chain otherwise
-        // cement the collapse. An EXACTLY-zero width spec is the one
-        // legitimate path to width zero.
+    fn measured_dimension_stores_exactly_what_dex_computed_post_damper() {
+        // cont.1752: damper deleted. The collapse it compensated was
+        // root-caused to the cs_arg height-lane hole (cont.1748/1751) —
+        // measurements must now store EXACTLY what dex computes, with no
+        // rejection heuristic: compensating writes sabotage the real dex
+        // machinery (zero-width writes bypassing the damper was itself a
+        // damper artifact family).
         let (bytes, _ix) = build(&[C {
             ext: false,
             class: "LD;",
@@ -17532,26 +17532,18 @@ mod tests {
                 })
                 .unwrap_or(-1)
         };
-        // Genuine large measurement first.
         crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32 | 360));
         crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_HSPEC, V::I32(0x4000_0000u32 as i32 | 100));
         setm(&mut vm, 360, 100);
         assert_eq!(width(&vm), 360, "initial wide measure stores");
-        // Degenerate zero-width write under a NON-exactly-zero spec:
-        // rejected — width stays 360.
-        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x8000_0000u32 as i32 | 304));
-        setm(&mut vm, 0, 100);
-        assert_eq!(width(&vm), 360, "zero collapse must be rejected");
-        // Severe nonzero shrink also rejected.
+        // Post-damper semantics: every dex-computed value stores verbatim,
+        // including severe shrinks and zeros.
         setm(&mut vm, 12, 100);
-        assert_eq!(width(&vm), 360, "severe shrink must be rejected");
-        // Moderate shrink within the damper tolerance stores.
-        setm(&mut vm, 200, 100);
-        assert_eq!(width(&vm), 200, "moderate shrink stores");
-        // EXACTLY-zero spec: legitimate zero stores.
-        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32));
+        assert_eq!(width(&vm), 12, "dex-computed shrink stores verbatim");
         setm(&mut vm, 0, 100);
-        assert_eq!(width(&vm), 0, "EXACTLY/0 spec zero is legitimate");
+        assert_eq!(width(&vm), 0, "dex-computed zero stores verbatim");
+        setm(&mut vm, 360, 100);
+        assert_eq!(width(&vm), 360, "re-measure back wide stores verbatim");
     }
 
     #[test]

@@ -27225,6 +27225,28 @@ cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
   returns on library-held contexts. The kotlin-reflect CNFE in z.<clinit>
   is noise — kotlin catches it internally by design.
 
+## cont.1751 — DECISIVE: entry rows correct with damper OFF post-cs_arg-fix; damper now deletion candidate (2026-12-12)
+
+- Unlock chain restored WITHOUT recreating anything: `clickview nested1`
+  reaches the vault row regardless of screen-order races (blind taps hit
+  wrong rows/dead files); unlock hit=true, Passwords screen reached,
+  zero success=false. The dead-file recents (2ed9/53fa/87ce — picked
+  copies since wiped) explain the earlier revoked-banner dead end.
+- VISUAL VERIFICATION OF THE CS_ARG FIX: entry rows render at full height
+  (folder row + Sub row, correct spacing) — and IDENTICALLY with
+  OVELO_MEAS_DAMPEN_OFF=1. Pre-fix dampen-off rows collapsed to stubs
+  (cont.1736 evidence). Before/after pair: keepass-entrylist-nomemo-dampenoff-cont1736.png
+  (collapsed) vs keepass-entrylist-dampenoff-fixed-cont1751.png (correct).
+- CONSEQUENCE: the damper is now a deletion candidate per the banked
+  methodology (real chain complete -> remove compensation). NEXT EXACT
+  STEP: delete the measure-damper heuristics, re-run this unlock chain
+  plus the full suite; if rows stay correct the cont.1736 measure
+  structural item closes as root-fixed-by-cs_arg (the width/height lane
+  split WAS the bistability — frame authority innocent).
+- REMAINING minor defect visible: entry label text renders very faint
+  (white/light on light background?) — a text color resolution issue,
+  separate lane. Suite 695+37 green.
+
 ## cont.1517 — interaction-depth triage: tapview resolution vs input depth
 
 TuxMath/wikipedia tap failures decomposed: (1) tapview "Additions"
@@ -27259,3 +27281,62 @@ thread: ktor is the standard kotlin HTTP stack; every app that touches
 a ktor-client clinit at startup dies this way. Depth: needs clinit-state
 instrumentation to catch the exact divergence — parked at this evidence
 line, highest priority for the next non-lane work cycle.
+
+## cont.1752 — DAMPER DELETED: measurements store exactly what dex computes; rows stay correct (2026-12-12)
+
+- The oscillation damper (severe-shrink rejection on width+height) is
+  DELETED per the banked methodology: the real chain is complete
+  (cs_arg height-lane root fix, cont.1748) so the compensating heuristic
+  comes out. setMeasuredDimension now stores dex-computed values verbatim.
+- VERIFICATION: scripted test1234 unlock chain (clickview nested1 — the
+  race-proof lane) reaches Passwords with rows at full correct height and
+  NO damper in the binary (evidence keepass-entrylist-damper-deleted-cont1752.png
+  vs the collapsed pre-fix dampen-off baseline cont.1736). The cont.1736
+  measure structural item closes: the bistability WAS the width/height
+  lane split — frame authority innocent all along.
+- Test updated: measured_dimension_stores_exactly_what_dex_computed_post_damper
+  pins the no-rejection semantics (shrink/zero/re-wide all verbatim).
+  Suite 695+37 green. TIL width-chain re-verification (cont.1656) remains
+  as the last damper-adjacent followup — the width ratchet it compensated
+  may need the same real-chain treatment if it still reproduces.
+
+## cont.1753 — light-text root chase: TCOLORDBG ledger banked, attr 0x7f04011a resolves white (2026-12-12)
+
+- TCOLORDBG unlock-chain probe: entry-label MaterialTextViews carry XML
+  `textColor=?attr/0x7f04011a` and resolve to ffffffff (WHITE) — invisible
+  on the light-green list background, matching the faint-text defect.
+  Container/default text color resolves ff3c423a (dark, correct) so the
+  theme base resolution is healthy; the failure is specific to this attr.
+- color_v already chases TYPE_ATTRIBUTE through theme_color_apk (the
+  cont.1743 lane) — so white is what the chase LANDS ON, not a chase
+  failure. Hypotheses in order: (a) the attr's theme value is a color
+  state list XML reference and resolve_ref_color/drawable_flat_color
+  picks the wrong/default state or white; (b) a second-order attr alias
+  chain (colorOnSurface-style) resolves through a style lane the chase
+  doesn't cover; (c) white is genuinely correct in the apk but a dark
+  surface variant should apply (dynamic contrast quantize lanes).
+- NEXT EXACT STEP: offline-decode attr 0x7f04011a in the keepass arsc
+  (apk sha256 8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd,
+  store apks dir) — name, theme value in the applied theme, and whether
+  the value is a colorstatelist XML. probe_anki_theme_layers is the
+  fixture pattern. Suite 695+37 green; damper deletion landed (cont.1752).
+
+## cont.1754 — arsc offline decode: attr 0x7f04011a = keepass-custom color_dialog_fragment (2026-12-12)
+
+- Offline arsc decode (keepass apk 8ecc…dd59): attr 0x7f04011a is named
+  `color_dialog_fragment`, declared TYPE_REFERENCE — an app-custom attr,
+  NOT a material textColorPrimary. Its theme value must be read from the
+  applied theme's style item, not the attr declaration (next decode step:
+  walk the theme chain for this attr id and inspect whether the value is
+  a literal color, a color reference, or a colorstatelist XML reference).
+- INTERPRETATION: entry rows are dialog-styled surfaces in keepass and
+  their text pulls this custom attr. White resolution means the theme
+  value chain yields white — either genuinely (dark dialog surface
+  intended, and the SURFACE is what's mis-rendered light!) or through a
+  chase hole. NOTE the inversion hypothesis: perhaps the text color is
+  correct white and the list-item/diff surface background should be dark
+  — check what color_dialog_fragment-the-surface resolves to before
+  touching the text lane. Compare with on-device screenshots of keepass
+  entry lists (material you light theme: dark text on light surface —
+  so a white resolution is wrong EITHER way in light theme).
+- Suite 695+37 green; all pushed through cont.1753.
