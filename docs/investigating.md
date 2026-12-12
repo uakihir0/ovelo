@@ -28252,3 +28252,6 @@ cont.5542 — QuickDic LIST SCROLL validated; sqliteviewer file browser (2026-12
 
 cont.5543 — transdroid BACK-KEY navigation validated (2026-12-12, non-lane verification):
 - org.transdroid.full: after tapview "Add server" → New server form, scripted `key back` returns to the empty state ("No server configured" + Add server button). Third validated input type: back-key navigation chain (onBackPressed → fragment/activity pop → re-render). Input harness now proven across tap, swipe/fling, scroll, text entry, and back-key.
+
+cont.5544 — QuickDic SEARCH FILTER validated (2026-12-12, non-lane verification):
+- de.reimardoeffinger.quickdic: tapview Search Text + type "french" FILTERS the dictionary list live — only French-family rows remain (French/English-French/French-Arabic/.../French-Swedish, correct flags), section headers "Dictionaries on device"/"Downloadable dictionaries" with green check appear, X clear button present. Full chain: text input → filter logic → adapter refresh → re-render.
