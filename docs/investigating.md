@@ -29377,3 +29377,9 @@ cont.5629 — wave358 batch 2 + poetassistant re-verification (2026-12-12):
 - Poet Assistant SearchView input blockage CONFIRMED as genuine (not coordinate noise): the embedded search field is visible/expanded yet typed text does not land — action-view focus class stands as a distinct lane-adjacent blocker. Also noted: the empty-state hint "Tap on [icon] to look up a word" is missing its inline ImageSpan icon — image-in-text rendering gap, single-instance observation.
 - G2L: permission dialog renders but layout degraded (full-width stretch, text clipped at right edge — dialog layout fidelity, lane).
 - touchdroid/raumballer: splash/loading states render; network/file dependent depth unverified.
+
+cont.5630 — wave359 interaction harvest (2026-12-12):
+- trackworktime VALIDATED workflow: tapview NOT NOW dismisses the storage-permission rationale overlay (embedded overlay input confirmed again), then tapview START TRACKING fires and the button retitles to "START NEW PERIOD" — tracking state machine live. Honest caveat: legacy-layout measure collapse is severe (cramped overlapping rows, unlabeled checkboxes) — visual fidelity poor despite functional chain (lane: measure collapse).
+- freemaps.datum: stunning satellite basemap (Leaflet WebView) renders at 24443 colors with correct attribution text; the "Got it" overlay button is unreachable — WebView-content input forwarding (excluded lane).
+- subster: beautiful dark compose UI renders pixel-clean but "Connect your server" compose clickable blocked (lane).
+- Census stub mine post-ShortcutQuery: top remaining hits are RenderNode setters (6/wave, single-app) and ThreadGroup.enumerate (single-app) — no catalog-wide non-lane leverage left at the stub level; framework surface effectively clean.
