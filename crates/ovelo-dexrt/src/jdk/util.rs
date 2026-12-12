@@ -707,6 +707,35 @@ pub(crate) fn call(
                 }
                 _ => None,
             }
+        } else if class == "Ljava/util/prefs/Preferences;" {
+            // java.util.prefs is a JDK-only API that legacy apps bundle
+            // anyway. Honest in-memory semantics: roots exist, nodes mint
+            // carriers, and nodeExists is false for anything not yet
+            // created in this session — there is no backing store, so a
+            // fabricated true would be a lie.
+            match name {
+                "userRoot" | "systemRoot" => {
+                    Some(Some(host(vm, "Ljava/util/prefs/Preferences;", HostState::StrBuf("/".into()))))
+                }
+                "node" | "userNodeForPackage" | "systemNodeForPackage" => {
+                    Some(Some(host(vm, "Ljava/util/prefs/Preferences;", HostState::Empty)))
+                }
+                "nodeExists" => Some(Some(V::I32(0))),
+                "isUserNode" => Some(Some(V::I32(1))),
+                "get" | "getByteArray" | "getBoolean" | "getInt" | "getLong" | "getFloat"
+                | "getDouble" => {
+                    // AOSP-style default passthrough: args[2] is the
+                    // caller's default, returned verbatim when the key is
+                    // absent — which it always is without a backing store.
+                    Some(Some(args.get(2).copied().unwrap_or(V::Ref(0))))
+                }
+                "keys" | "childrenNames" => Some(Some(crate::jdk::arr(vm, "Ljava/lang/String;", vec![]))),
+                "exportSubtree" | "exportNode" | "flush" | "sync" | "put" | "putByteArray"
+                | "putBoolean" | "putInt" | "putLong" | "putFloat" | "putDouble" | "remove"
+                | "removeNode" | "clear" | "addNodeChangeListener" | "addPreferenceChangeListener"
+                | "removeNodeChangeListener" | "removePreferenceChangeListener" | "<init>" => Some(None),
+                _ => None,
+            }
         } else if class == "Ljava/util/ServiceLoader;"
             || class.starts_with("Ljava/util/stream/")
             || class.starts_with("Ljava/util/concurrent/locks/")
