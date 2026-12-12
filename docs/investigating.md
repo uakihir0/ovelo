@@ -26509,3 +26509,25 @@ Decisive probe running: keepass + dampen-off + quiescent —
 if rows render correctly the ordering theory is CONFIRMED and the
 damper can die; if rows still collapse the theory is refuted and the
 next leaf is the rebind-intrinsic lane (cont.1729).
+
+cont.1732 — MEAS_QUIESCENT experiment REFUTED (precise negative evidence).
+keepass + DAMPEN_OFF + QUIESCENT: rows collapse identically to
+dampen-off alone (visual: same clipped fragments/overlaps); COLLAPSE
+events still occur (ConstraintLayout 780->48). Decisive detail: the
+gate logged ZERO deferrals across the whole run — pending_runnables is
+ALWAYS empty at pass time because drive_dex_layout_pass runs AFTER the
+frame's drain in the same loop iteration. The host-side queue can
+never observe the true in-flight state: coroutine binds compute on
+worker threads and simply have not been POSTED yet — the queue looks
+quiescent while the UI is logically mid-population. No host-side
+quiescence gate can detect this. Refined theory: the oscillation is
+not ordering vs queued work but SPEC MISMATCH — the host sweep
+measures with EXACTLY window specs, while real Android's RecyclerView
+measures children inside its own layout pass with LayoutManager
+specs AND binds synchronously within that same pass. The dex-side
+layout pass in ovelo executes partially (some lanes short-circuit) —
+the structural fix direction narrows to: make the dex layout pass the
+sole measurement authority (complete dex chain execution), host sweep
+only for trees dex never drives. That is the multi-session work
+banked at cont.1730, now with the negative evidence that no cheaper
+host-side gate suffices. Lane stays in tree (env-gated, inert).
