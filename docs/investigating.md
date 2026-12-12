@@ -32948,3 +32948,27 @@ messages/calendar regression clean; 820+1 tests green.
   is_message/dispatch_task classification or coroutine registration
   from the merge window would reproduce exactly this shape on the
   MAIN lane (the cont.1840 fix only covered the drain branch).
+
+## cont.1870 — layout never runs: the precise stall anatomy (2026-12-13)
+
+- probe24 treedbg dump (the script's end-of-probe tree capture):
+  the content tree EXISTS — FitWindowsLinearLayout frame
+  (0,0,360,780), ContentFrameLayout, toolbar children all vis=1 —
+  but EVERY child below the root shows `frame=None`: measure/layout
+  never ran for them. In the working probe18 the nested1 row had a
+  real frame (0,0,360,28) when the click matched. The boot chain
+  itself completes normally through emoji2/profileinstaller in both
+  probes — the ONLY structural difference: layout passes never
+  execute after the first resume in probe24, so no view ever gets
+  bounds, clickview never hits, and the click-driven activity chain
+  (MainCredential → Group → Entry) never starts.
+- doFrame count is 1 in BOTH probes — layout is not choreographer-
+  driven in this engine; find what actually drives the layout pass
+  (ViewRootImpl traversal request? direct measure in the window
+  attach path?) and why it stopped firing post-merge-window. THE
+  next exact step: grep the drain/fragdbg traffic in probe18 for
+  the layout driver — 'traversal', 'performLayout', 'ViewRootImpl',
+  'requestLayout' — first in probe18 (find what fires), then check
+  presence in probe24. That names the missing runnable, and its
+  dispatch path is the regression site. Everything prior is
+  exonerated; the merge window remains #947-#951 + interactions.
