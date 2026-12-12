@@ -949,3 +949,6 @@ bisected instead of rediscovered.
 | `org.strawberryforum.argentum` | 2026-12-12 | `1b4111cd0` | dense 6493 colors (assets/org.strawberryforum.argentum-wave342-1b4111cd0.png) |
 | `app.rapidsplit` | 2026-12-12 | `1b4111cd0` | dense 2816 colors (assets/app.rapidsplit-wave342-1b4111cd0.png) |
 | `com.anysoftkeyboard.theme.three_d` | 2026-12-12 | `1b4111cd0` | dense 2307 colors (assets/com.anysoftkeyboard.theme.three_d-wave342-1b4111cd0.png) |
+| `app.vger.voyager` | 2026-12-12 | `aee8be984` | dense 64588 colors (assets/app.vger.voyager-wave343-aee8be984.png) |
+| `eu.veldsoft.tuty.fruty.slot` | 2026-12-12 | `aee8be984` | dense 25800 colors (assets/eu.veldsoft.tuty.fruty.slot-wave343-aee8be984.png) |
+| `com.anysoftkeyboard.languagepack.sinhala` | 2026-12-12 | `aee8be984` | dense 1302 colors (assets/com.anysoftkeyboard.languagepack.sinhala-wave343-aee8be984.png) |
