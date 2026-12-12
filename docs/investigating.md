@@ -28894,3 +28894,6 @@ cont.5592 — wave352 batch post-proxy-fix (2026-12-12):
 cont.5593 — bucharest transit workflow + tunefriend fidelity (2026-12-12):
 - Bucharest Transit: live OSM tiles of Bucharest with correct Romanian diacritics; tapview LINES switches tab (highlight state correct), search field focuses and typed '104' lands accurately — tab nav + search input chain validated. Line list empty (upstream data load).
 - TuneFriend: login form at near-perfect fidelity (gradient title/button, dark fields, checkbox state) — no visible layout breakage.
+
+cont.5594 — voyager regression-free post-proxy-fix (2026-12-12):
+- Voyager feed renders real Lemmy posts with inline photo decode, vote/comment counts, avatars, Settings badge — zero uncaught after the proxy-class semantics change. Compose flagship unaffected.
