@@ -27799,3 +27799,15 @@ view-tree-attach family, which is a designated lane. Non-lane surface
 stays clean. `de.qwerty287.ftpclient` uncaught in the same wave is
 `Navigation.findNavController` — androidx Navigation lane, no
 investigation needed.
+
+## cont.5527 pachli activeThemeId = initializer/Hilt sequencing depth
+
+`app.pachli` crashes in `BaseActivity.onCreate` with kotlin
+`NotNullVar` — "Property activeThemeId should be initialized before
+get". Evidence: zero stub-shell output under OVELO_STUBDBG (no missing
+SharedPreferences surface); the crash hits in `Hilt_BaseActivity`
+super-chain territory where the theme property is expected to have
+been seeded by dependency injection / app initialization. No missing
+method surface is involved — the property simply never gets set,
+consistent with initializer/Hilt sequencing depth (lifecycle
+lane-adjacent). Classified lane-adjacent; non-lane surface clean.
