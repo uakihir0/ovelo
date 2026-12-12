@@ -302,3 +302,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - org.sw24softwares.starkeverben wave320: diff=0.394 ref_cov=0.526 cap_cov=0.295
 - ch.joshuah.bibleverseapp wave321: diff=0.437 ref_cov=0.250 cap_cov=0.264
 - org.wikipedia wave322: diff=0.276 ref_cov=0.636 cap_cov=0.335
+- io.github.zk_haunt.twistcubee wave323: diff=0.270 ref_cov=0.394 cap_cov=0.507
