@@ -390,5 +390,18 @@ mod newline_tests {
         assert_eq!(t.lines.len(), 2, "leading newline must split even when content fits");
         assert!(t.lines[1].width > 0, "second line carries the digits");
     }
+
+    #[test]
+    fn anki_intro_body_wrap_probe() {
+        let fonts = FontSet::default();
+        let body = "Anki's card scheduler saves time by strengthening your weakest memories and preserving your strongest";
+        // The anki intro body wraps to exactly 3 lines at every
+        // plausible size/width — pinning the measure lane's correctness
+        // so the visible clip is isolated to the draw lane (positioning
+        // or size mismatch), not the height arithmetic (cont.1685).
+        let t = layout(body, TextStyle { size_px: 15.0 }, &fonts, Some(328), false);
+        assert_eq!(t.lines.len(), 3, "intro body wraps to 3 lines at 15px/328w");
+        assert_eq!(t.height, 54, "3 lines at 15px pitch measure 54px");
+    }
 }
 

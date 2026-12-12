@@ -24448,3 +24448,22 @@ offsetChildren resolution is attempted at boot before the tap.
   crash fix (cont.1681) is the substantive win. Evidence:
   docs/evidence/kiss-after-taps-cont1684.png.
 
+## cont.1685 — anki body-clip DECISIVE evidence: measure/draw height mismatch at 18px
+
+- Offline layout replication: intro body string (113 chars) wraps to
+  3 lines at 15px in widths 328-360 — measure-lane arithmetic itself
+  is correct for the assumed size (pinned as regression test
+  anki_intro_body_wrap_probe in ovelo-ui).
+- POSDBG on the live view: text draws at size=18 (not 15!), lines=4,
+  frame 360x69 at y529, draw positions y546/567/588 — 4 lines at 18px
+  need ~84px+ but the frame is 69 → line 4 ("strongest") clips.
+  Measured height was 52 (measdbg cont.1679 probe) — INCONSISTENT with
+  4 lines at 18px (~84): the measure either ran stale (before the full
+  text/size was applied — the RPN stale-pin defect class) or the
+  measure width cap diverges. NEXT: check when the measure last ran vs
+  the text/size application order (measure invalidation lane — does
+  setText/setTextSize on a dex-side TextView subclass trigger
+  requestLayout?); the fix likely belongs in the invalidation lane,
+  cross-app. Secondary question: is 18px even correct — verify against
+  the intro layout xml textSize attr.
+
