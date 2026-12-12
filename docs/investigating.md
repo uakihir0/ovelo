@@ -33231,3 +33231,10 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - com.joeld.minesweeper: high-fidelity difficulty menu (Easy/Medium/Hard cards with correct board specs). tapview New Game navigates to game screen (mine count 8, mode buttons); board tap starts the game — timer counts up (0s→8s live). Honest partial: the board renders as solid tan — cell grid/reveal states do not visually render (custom canvas cell rendering gap), so the game is logically live but visually broken.
 - com.example.kotlinquiz: input chain verified — "Akihiro" typed into name EditText, START navigates to question screen with option rows + SUBMIT. Honest partial: question/option TEXT does not render (empty boxes) — content rendering broken despite correct structure. Script-timing note: type costs ~160ms/char in the harness clock — taps targeting post-type state need >1s padding after type.
 - com.bagaturchess: Loading... stuck. com.dozingcatsoftware.cardswithcats: blank.
+
+## cont.5884 — simplefileexplorer real enumeration, gravityplay live landscape canvas
+
+- com.martinmimigames.simplefileexplorer: REAL filesystem enumeration verified — /storage/emulated/0/ listing shows actual directory contents (.g2l/A2DPVol/Android/BARIA/brouter/CustomRiddle) with folder icons and filter field. Measure overlap defect (oversized icons) but enumeration chain working.
+- com.gravityplay: live landscape game canvas — starfield+nebula rendering, HUD (pause, ships x1, hearts x37500, coins x137) — landscape orientation correct, canvas pipeline alive.
+- com.jeffliu.balancetheball: correct rendering (instructions/ball/target/reset) — tilt input impossible so ball static = correct degradation.
+- com.kaeruct.raumballer: Loading files... stuck.
