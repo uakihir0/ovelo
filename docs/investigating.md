@@ -33543,3 +33543,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 ## cont.5913 — moneywallet/privacylock/wairtonow blanks
 
 - com.oriondev.moneywallet, com.paranoid.privacylock: blank. com.outerworldapps.wairtonow: dark chrome only.
+
+## cont.5914 — secureotp rich render; game-batch mostly blank
+
+- com.otpextractor.secureotp: rich multi-card onboarding (notification access, Universal OTP feature card, Gmail warning, battery optimization) — colorful informative layout correct.
+- com.quchen.flashcard: Folders + FAB chrome. com.bagaturchess: stuck at Loading. com.aeropayout.game/com.paperknifeplus.app: blank. com.orpheusdroid.screenrecorder: overlapping dialog stack defect.
