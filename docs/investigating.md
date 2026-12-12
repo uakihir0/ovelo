@@ -32831,3 +32831,28 @@ null forever, the one-shot guard threw.
 Fix: setFactory2 now chains into both slots. Verified: crash-loop gone,
 window renders stable (dark theme, search bar), process idles at low cpu;
 messages/calendar regression clean; 820+1 tests green.
+
+## cont.1865 — smoking gun: CoroutineScheduler$Worker dies with ovelo.park@mod error (2026-12-13)
+
+- probe24 log line right after the nested1.kdbx cursor queries:
+  `[drain] h=5128 Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;
+  main=false err=OveloError { category: DexUnsupported, phase: DexExec,
+  cause: "ovelo.park@mod" }` — the kotlinx worker runnable itself
+  COMPLETES WITH a park error. ovelo.park must never escape as a
+  runnable-fatal error: it means a suspend_worker_until call site
+  (in jdk/mod.rs — plausibly the NEW #951 lock spin-loops) suspended
+  in a context that either isn't coroutine-backed (park error
+  propagates as fatal, killing the worker thread permanently) or
+  loses the coroutine. Each dead worker shrinks the kotlinx
+  scheduler pool; enough deaths starve every continuation — matches
+  the drain-idle-after-cursor stall exactly.
+- NEXT EXACT STEP: (a) enumerate the ovelo.park@mod call sites in
+  jdk/mod.rs — the suspend_worker_until additions from #951 and
+  neighbours; (b) check the drain park-handling first branch: why
+  didn't `worker_coroutines.contains_key(&r)` catch this — either
+  the runnable was never coroutine-registered (host-side dispatch of
+  the worker runnable bypasses coroutining?) or the coroutine was
+  consumed. A failing-first unit test: suspend inside a non-
+  coroutine worker runnable must degrade to park-retry, never a
+  fatal error. probe24 continued running — final log at
+  /tmp/kped24.log (gzip after death).
