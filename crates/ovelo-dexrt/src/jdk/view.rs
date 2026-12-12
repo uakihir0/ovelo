@@ -14286,7 +14286,7 @@ fn inflate_static_fragment(
             }
             if let Some(ty) = fty {
                 let bare = ty.trim_start_matches('L').trim_end_matches(';');
-                if bare.contains('/') {
+                if ty.starts_with('L') {
                     manager = find_named_object(vm, act, bare).unwrap_or(0);
                     if manager == 0 {
                         manager = find_named_object(vm, act, &ty).unwrap_or(0);
@@ -14329,6 +14329,37 @@ fn inflate_static_fragment(
                 }
             }
         }
+        if host == 0 {
+            // Same obfuscation trap as the manager (cont.1699/1702): the
+            // HostCallbacks class is R8-renamed (`p73` in anki) so every
+            // name-based lookup misses — but its class survives as the
+            // declared type of the fragment's mHost field. Scan the
+            // activity object graph for an instance of that type.
+            if let Some(ty) = vm.declared_field_type("mHost") {
+                // NOTE no slash requirement: R8-flattened class names
+                // (`Lp73;`) carry no package separators at all.
+                if ty.starts_with('L') {
+                    let mut todo = vec![(act, 0u32)];
+                    let mut seen = std::collections::HashSet::new();
+                    while let Some((hh, depth)) = todo.pop() {
+                        if hh == 0 || depth > 5 || !seen.insert(hh) || seen.len() > 256 {
+                            continue;
+                        }
+                        let cd = class_of(vm, V::Ref(hh));
+                        if cd == ty || vm.assignable_desc(&cd, &ty) {
+                            host = hh;
+                            break;
+                        }
+                        for r in instance_refs(vm, hh) {
+                            todo.push((r, depth + 1));
+                        }
+                    }
+                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                        eprintln!("[fragdbg] structural host scan ty={ty} -> h{host}");
+                    }
+                }
+            }
+        }
     }
 
     let fdesc = "Landroidx/fragment/app/Fragment;";
@@ -14364,6 +14395,33 @@ fn inflate_static_fragment(
         }
         if std::env::var_os("OVELO_FRAGDBG").is_some() {
             eprintln!("[fragdbg] typed manager write frag={frag} hit={typed}");
+        }
+        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            let hd = if host != 0 { class_of(vm, V::Ref(host)) } else { "-".to_string() };
+            eprintln!("[fragdbg] wiring host h{host} class={hd} frag h{frag}");
+        }
+        // The fragment's CHILD manager holds its own host reference in
+        // real androidx (performAttach wires it through attachController);
+        // the synthetic ordering never runs that, leaving a null
+        // host-typed receiver inside the child manager's dispatch —
+        // `iget <HostCallbacks>.<f>` NPEs cascading through the fragment's
+        // onCreate chain (anki cont.1702). Structural wiring: the child
+        // manager is the fragment instance field whose class matches the
+        // manager's own type family; write the host into it too.
+        if host != 0 {
+            let mdesc = class_of(vm, V::Ref(manager));
+            for r in instance_refs(vm, frag) {
+                if r == manager || r == 0 {
+                    continue;
+                }
+                let rd = class_of(vm, V::Ref(r));
+                if rd == mdesc || vm.assignable_desc(&rd, &mdesc) {
+                    let hit = set_instance_field_typed_named(vm, r, host, "mHost");
+                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                        eprintln!("[fragdbg] child-mgr host write h{r} hit={hit}");
+                    }
+                }
+            }
         }
         backfill_manager_nonconfig(vm, manager);
         let pushed = register_static_fragment(vm, manager, frag);
