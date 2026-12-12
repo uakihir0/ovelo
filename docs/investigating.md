@@ -33073,6 +33073,27 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
   the suspect. Remaining unread: #948 queue-ctor/interrupt fidelity
   diff — read after probe25 verdict.
 
+## cont.1875 — binary provenance verified; decisive bisect probe26 running (2026-12-13)
+
+- probe25 (ACTQ=0) stalled identically — activation-quantum gate
+  EXONERATED. All env-gate lanes now ruled out; the regression is
+  merge-window code or external state. #948 audit: queue ctor
+  sig-discrimination rewrite (capacity-binding only for (I) sigs,
+  PBQ(int) correctly not a bound, interruptible waits) — reads as
+  correctness improvements; no smoking gun but unverified against
+  kotlinx's exact usage shapes.
+- Binary provenance verified by strings: /tmp/ovelo-safe (probe22-25
+  binary) DOES contain the OVELO_CLINIT_OWNER gate → those probes
+  genuinely tested the gated lanes. /tmp/ovelo-bisect-bin lacks
+  both gate strings → genuinely the fedc1a443 pre-merge-window
+  build. probe26 now running the bisect binary with default env:
+  if boot recovers the regression is inside the merge window
+  (#947/#948/#949/#951) — bisect further per-PR; if it still fails
+  the cause is EXTERNAL to the binary (store state, machine
+  environment, or concurrent-session interference) — pivot the
+  investigation accordingly. Read /tmp/kped26.log hit counts at
+  ~6min for the verdict.
+
 ## cont.5870 — harvest wave: lightning input positive, rapidsplit compose dialog blocked, pachli/acrylic blank
 
 - acr.browser.lightning: URL bar VIEW input fully works — tapview Search focuses, type example.com lands verbatim. Content area blank — WebView content lane. Input chain positive.
