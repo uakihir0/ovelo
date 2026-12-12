@@ -13231,6 +13231,12 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             _ => None,
         }
     };
+    // CharBuffer backing stores one UTF-16 unit per slot — positions index
+    // slots directly and values must not truncate to bytes.
+    let is_charbuf = matches!(
+        vm.heap.get(this),
+        Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
+    );
     Ok(match name {
         "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
         "toString" if class.contains("CharBuffer") => {
@@ -13250,7 +13256,10 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 c if c.contains("LongBuffer") => ("Ljava/nio/LongBuffer;", 8),
                 c if c.contains("DoubleBuffer") => ("Ljava/nio/DoubleBuffer;", 8),
                 c if c.contains("ShortBuffer") => ("Ljava/nio/ShortBuffer;", 2),
-                c if c.contains("CharBuffer") => ("Ljava/nio/CharBuffer;", 2),
+                // CharBuffer backing is one UTF-16 unit per slot — the
+                // decode/write paths all store whole units, so treating it
+                // as byte pairs would split every char.
+                c if c.contains("CharBuffer") => ("Ljava/nio/CharBuffer;", 1),
                 _ => ("Ljava/nio/ByteBuffer;", 1),
             };
             let n = i32v(
@@ -13471,11 +13480,24 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if at + es > data.len() {
                     return None;
                 }
+                // Unit-backed buffers (CharBuffer over char[]) store whole
+                // UTF-16 units per slot — truncating them to bytes makes
+                // 'Ł' compare equal to 'A'. Byte-backed views assemble
+                // their elements from individual byte slots instead.
+                let unit_backed = matches!(
+                    vm.heap.get(h),
+                    Some(Obj::Host { desc, .. }) if desc.contains("CharBuffer")
+                );
+                if unit_backed && es == 1 {
+                    return Some(i32v(data[at]) as u16 as i64);
+                }
                 let mut e: Vec<u8> = data[at..at + es]
                     .iter()
                     .map(|v| i32v(*v) as u8)
                     .collect();
-                if pseudo_get(vm, h, P_BBUF_ORD).is_some() {
+                // Order is a VALUE: an explicit order(BIG_ENDIAN) stores 0 —
+                // presence alone must not read as little-endian.
+                if i32v(pseudo_get(vm, h, P_BBUF_ORD).unwrap_or(V::I32(0))) != 0 {
                     e.reverse();
                 }
                 Some(match es {
@@ -13536,8 +13558,40 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     if !is_buf {
                         return Ok(Some(Some(V::I32(if name == "equals" { 0 } else { 1 }))));
                     }
-                    if name == "equals" && this_es != other_es {
-                        return Ok(Some(Some(V::I32(0))));
+                    if name == "equals" {
+                        // java: buffers of different types are never equal —
+                        // an IntBuffer and a FloatBuffer over identical bits
+                        // stay distinct map keys.
+                        let this_desc = match vm.heap.get(this) {
+                            Some(Obj::Host { desc, .. }) => desc.clone(),
+                            _ => String::new(),
+                        };
+                        let other_desc = match vm.heap.get(oh) {
+                            Some(Obj::Host { desc, .. }) => desc.clone(),
+                            _ => String::new(),
+                        };
+                        let family = |d: &str| {
+                            if d.contains("ByteBuffer") || d.contains("MappedByteBuffer") {
+                                "byte"
+                            } else if d.contains("IntBuffer") {
+                                "int"
+                            } else if d.contains("FloatBuffer") {
+                                "float"
+                            } else if d.contains("LongBuffer") {
+                                "long"
+                            } else if d.contains("DoubleBuffer") {
+                                "double"
+                            } else if d.contains("ShortBuffer") {
+                                "short"
+                            } else if d.contains("CharBuffer") {
+                                "char"
+                            } else {
+                                "other"
+                            }
+                        };
+                        if family(&this_desc) != family(&other_desc) || this_es != other_es {
+                            return Ok(Some(Some(V::I32(0))));
+                        }
                     }
                     let (_, ap, al) = window(vm, this);
                     let (_, bp, bl) = window(vm, oh);
@@ -13816,6 +13870,47 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 ));
             }
             let (pos0, es) = (bpos(vm), esz(vm));
+            // CharBuffer unit mode: slots hold whole UTF-16 units — a char
+            // put writes one unit into one slot, never byte pairs.
+            let single_char_put = matches!(name, "put" | "putChar")
+                && matches!(args.get(1), Some(V::I32(_)) | Some(V::I64(_)))
+                && (args.len() == 2
+                    || (args.len() == 3 && matches!(args[1], V::I32(_) | V::I64(_)) && matches!(args[2], V::I32(_) | V::I64(_))));
+            if is_charbuf && single_char_put {
+                let (indexed, idx, val) = if args.len() == 3 {
+                    (true, i32v(args[1]), i32v(args[2]))
+                } else {
+                    (false, pos0 as i32, i32v(args[1]))
+                };
+                if idx < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        "negative buffer index",
+                    ));
+                }
+                if idx as usize >= blim(vm) {
+                    return Err(vm.throw_builtin(
+                        if indexed {
+                            "Ljava/lang/IndexOutOfBoundsException;"
+                        } else {
+                            "Ljava/nio/BufferOverflowException;"
+                        },
+                        "char put out of bounds",
+                    ));
+                }
+                let at = base(vm) + idx as usize;
+                if let Some(bh) = backing(vm) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+                        if let Some(slot) = data.get_mut(at) {
+                            *slot = V::I32((val as u16) as i32);
+                        }
+                    }
+                }
+                if !indexed {
+                    pseudo_set(vm, this, P_BBUF_POS, V::I32(idx + 1));
+                }
+                return Ok(Some(Some(args[0])));
+            }
             // One V -> `es` bytes, endian-adjusted like `put`'s reverse.
             let elem_bytes = |vm: &Vm, v: V| -> Vec<u8> {
                 let mut b = match (v, es) {
@@ -14002,7 +14097,9 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         }
                                         let n = v.len();
                                         src_adv = Some((sh, sp, ses, n));
-                                        src_little = pseudo_get(vm, sh, P_BBUF_ORD).is_some();
+                                        src_little = i32v(
+                                            pseudo_get(vm, sh, P_BBUF_ORD).unwrap_or(V::I32(0)),
+                                        ) != 0;
                                     }
                                     v
                                 }
@@ -14214,6 +14311,46 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 vm.heap.get(this),
                 Some(Obj::Host { desc, .. }) if desc.contains("Float")
             );
+            // CharBuffer unit mode: slots hold whole UTF-16 units — read the
+            // slot value directly instead of truncating through bytes.
+            if is_charbuf && matches!(name, "get" | "getChar") {
+                let indexed = args.len() > 1 && matches!(args[1], V::I32(_) | V::I64(_));
+                let idx = if indexed {
+                    i32v(args[1])
+                } else {
+                    bpos(vm) as i32
+                };
+                if idx < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        "negative buffer index",
+                    ));
+                }
+                let at = base(vm) + idx as usize;
+                let lim = blim(vm);
+                if idx as usize >= lim {
+                    return Err(vm.throw_builtin(
+                        if indexed {
+                            "Ljava/lang/IndexOutOfBoundsException;"
+                        } else {
+                            "Ljava/nio/BufferUnderflowException;"
+                        },
+                        "buffer read out of bounds",
+                    ));
+                }
+                let unit = backing(vm)
+                    .and_then(|b| match vm.heap.get(b) {
+                        Some(Obj::Array { data, .. }) => {
+                            data.get(at).map(|v| i32v(*v) as u16 as i32)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                if !indexed {
+                    pseudo_set(vm, this, P_BBUF_POS, V::I32(idx + 1));
+                }
+                return Ok(Some(Some(V::I32(unit))));
+            }
             // java: reading past the limit throws — BufferUnderflowException
             // for the position form, IndexOutOfBounds for indexed access.
             // Zero-fill silently swallowed malformed parser arithmetic.
@@ -28903,6 +29040,98 @@ mod nio_buffer_oracle_tests {
             let ao = call(&mut vm, bc, "arrayOffset", "", &[ro]);
             assert!(ao.is_err(), "oracle: read-only arrayOffset throws");
         }
+    }
+
+    // tenth battery — CharBuffer unit fidelity (oracle: allocate/put/flip/toString "xy")
+    #[test]
+    fn charbuffer_unit_fidelity() {
+        let mut vm = test_vm();
+        let cc = "Ljava/nio/CharBuffer;";
+        let cb = match call(&mut vm, cc, "allocate", "", &[V::I32(4)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("CharBuffer.allocate unresolved"),
+        };
+        let _ = call(&mut vm, cc, "put", "", &[cb, V::I32('x' as i32)]);
+        let _ = call(&mut vm, cc, "put", "", &[cb, V::I32('y' as i32)]);
+        // non-ascii unit survives intact (truncation to bytes would corrupt)
+        let _ = call(&mut vm, cc, "put", "", &[cb, V::I32(0x3042)]); // あ
+        let g2 = call(&mut vm, cc, "get", "", &[cb, V::I32(2)]);
+        assert!(matches!(g2, Ok(Some(Some(V::I32(0x3042))))), "oracle: non-ascii unit not truncated");
+        let _ = call(&mut vm, cc, "flip", "", &[cb]);
+        // get reads the unit back whole
+        let g = call(&mut vm, cc, "get", "", &[cb, V::I32(0)]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(v)))) if v == 'x' as i32), "oracle: unit read back whole");
+        // overflow on full buffer: clear then fill
+        let _ = call(&mut vm, cc, "clear", "", &[cb]);
+        let _ = call(&mut vm, cc, "position", "", &[cb, V::I32(4)]);
+        let ovf = call(&mut vm, cc, "put", "", &[cb, V::I32('z' as i32)]);
+        assert!(ovf.is_err(), "oracle: char put overflow throws");
+    }
+
+    // eleventh battery — review findings: explicit-BE order, cross-type equality, unit extraction
+    #[test]
+    fn buffer_review_regressions_2() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let ic = "Ljava/nio/IntBuffer;";
+        // explicit order(BIG_ENDIAN) must behave as big-endian in copies:
+        // same-order copy preserves bytes verbatim (no reordering)
+        let src_bb = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "putInt", "", &[src_bb, V::I32(0x01020304)]);
+        if let V::Ref(sh) = src_bb {
+            pseudo_set(&mut vm, sh, crate::jdk::P_BBUF_ORD, V::I32(0)); // explicit BIG
+        }
+        let _ = call(&mut vm, bc, "position", "", &[src_bb, V::I32(0)]);
+        let _ = call(&mut vm, bc, "limit", "", &[src_bb, V::I32(4)]);
+        let src = match call(&mut vm, bc, "asIntBuffer", "", &[src_bb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let dst_bb = alloc_bb(&mut vm, 16);
+        if let V::Ref(dh) = dst_bb {
+            pseudo_set(&mut vm, dh, crate::jdk::P_BBUF_ORD, V::I32(0)); // explicit BIG
+        }
+        let dst = match call(&mut vm, bc, "asIntBuffer", "", &[dst_bb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let r = call(&mut vm, ic, "put", "", &[dst, src]);
+        assert!(r.is_ok(), "same-order copy succeeds");
+        let got = call(&mut vm, ic, "get", "", &[dst, V::I32(0)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x01020304))))), "oracle: explicit-BE copy preserves the value");
+        // cross-type: IntBuffer never equals FloatBuffer even with same bits
+        let ibb = alloc_bb(&mut vm, 4);
+        let iv = match call(&mut vm, bc, "asIntBuffer", "", &[ibb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let fbb = alloc_bb(&mut vm, 4);
+        let fv = match call(&mut vm, bc, "asFloatBuffer", "", &[fbb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asFloatBuffer unresolved"),
+        };
+        let xeq = call(&mut vm, ic, "equals", "", &[iv, fv]);
+        assert!(matches!(xeq, Ok(Some(Some(V::I32(0))))), "oracle: cross-type never equal");
+        // unit extraction: 'A' vs 'Ł' must not compare equal
+        let cc = "Ljava/nio/CharBuffer;";
+        let arr_a = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32('A' as i32)],
+        });
+        let arr_l = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32(0x141)], // Ł
+        });
+        let ca = match call(&mut vm, cc, "wrap", "", &[V::Ref(arr_a)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("CharBuffer.wrap unresolved"),
+        };
+        let cl = match call(&mut vm, cc, "wrap", "", &[V::Ref(arr_l)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("CharBuffer.wrap unresolved"),
+        };
+        let ceq = call(&mut vm, cc, "equals", "", &[ca, cl]);
+        assert!(matches!(ceq, Ok(Some(Some(V::I32(0))))), "oracle: A and Ł not equal after truncation fix");
     }
 }
 
