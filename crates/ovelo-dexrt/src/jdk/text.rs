@@ -483,6 +483,16 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             if let Some(V::Ref(syms)) = args.get(2).copied() {
                 pseudo_set(vm, this, P_DFS_SYM, V::Ref(syms));
             }
+            // The grouping flag is sticky instance state seeded from the
+            // initial pattern — an empty applyPattern never re-derives
+            // it, so it must exist as explicit state from construction.
+            if !pat.is_empty() {
+                let (pos_sub, _) = crate::jdk::io::split_decimal_subpatterns(&pat);
+                let grouping = crate::jdk::io::decimal_core_parts(pos_sub)
+                    .map(|parts| parts.core.split('.').next().unwrap_or("").contains(','))
+                    .unwrap_or(false);
+                pseudo_set(vm, this, P_DF_GROUPING, V::I64(grouping as i64));
+            }
             Some(None)
         }
         "getInstance" | "getNumberInstance" | "getIntegerInstance" => {
@@ -522,13 +532,54 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         }
         "applyPattern" | "applyLocalizedPattern" => {
             if let Some(V::Ref(p)) = args.get(1).copied() {
-                // Java's applyPattern re-derives grouping usage from the
-                // new pattern in both directions — a stale
-                // setGroupingUsed override never survives it (oracle:
-                // false+#,##0.00 re-enables, true+0 disables).
-                let grouping = sv(vm, V::Ref(p)).map(|text| {
-                    let (pos_sub, _) = crate::jdk::io::split_decimal_subpatterns(&text);
-                    crate::jdk::io::decimal_core_parts(pos_sub)
+                let raw = sv(vm, V::Ref(p)).unwrap_or_default();
+                // applyLocalizedPattern reads the symbols' separators as
+                // the structural characters: with decimal ',' grouping
+                // '.', the localized `#.###` is the canonical `#,###`
+                // (oracle-verified). Quoted literals are not translated.
+                let canonical = if name == "applyLocalizedPattern" {
+                    let syms = match pseudo_get(vm, this, P_DFS_SYM) {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    let dec = char::from_u32(dfs_sep(vm, syms, P_DFS_DECIMAL_SEP, b'.' as i64) as u32).unwrap_or('.');
+                    let grp = char::from_u32(dfs_sep(vm, syms, P_DFS_GROUPING_SEP, b',' as i64) as u32).unwrap_or(',');
+                    let mut out = String::with_capacity(raw.len());
+                    let mut quote = false;
+                    let mut chars = raw.chars().peekable();
+                    while let Some(c) = chars.next() {
+                        if c == '\'' {
+                            if chars.peek() == Some(&'\'') {
+                                chars.next();
+                                out.push('\'');
+                                out.push('\'');
+                            } else {
+                                quote = !quote;
+                                out.push(c);
+                            }
+                            continue;
+                        }
+                        if !quote && c == grp {
+                            out.push(',');
+                        } else if !quote && c == dec {
+                            out.push('.');
+                        } else {
+                            out.push(c);
+                        }
+                    }
+                    out
+                } else {
+                    raw
+                };
+                // Grouping re-derivation happens inside the subpattern
+                // scan loop — which never runs for an empty pattern, so
+                // the flag stays sticky from before (oracle: `#,##0` +
+                // applyPattern("") keeps grouping on, `0` + empty keeps
+                // it off). Non-empty patterns re-derive in both
+                // directions regardless of any setGroupingUsed override.
+                if !canonical.is_empty() {
+                    let (pos_sub, _) = crate::jdk::io::split_decimal_subpatterns(&canonical);
+                    let grouping = crate::jdk::io::decimal_core_parts(pos_sub)
                         .map(|parts| {
                             parts
                                 .core
@@ -537,12 +588,11 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
                                 .unwrap_or("")
                                 .contains(',')
                         })
-                        .unwrap_or(false)
-                });
-                if let Some(g) = grouping {
-                    pseudo_set(vm, this, P_DF_GROUPING, V::I64(g as i64));
+                        .unwrap_or(false);
+                    pseudo_set(vm, this, P_DF_GROUPING, V::I64(grouping as i64));
                 }
-                pseudo_set(vm, this, P_DATA, V::Ref(p));
+                let ph = vm.heap.intern_str(&canonical);
+                pseudo_set(vm, this, P_DATA, V::Ref(ph));
             }
             Some(None)
         }

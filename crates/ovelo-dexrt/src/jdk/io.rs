@@ -23819,6 +23819,163 @@ mod sdf_tests {
         }
     }
 
+    #[test]
+    fn decimal_format_empty_pattern_keeps_sticky_grouping() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: applyPattern("") never re-runs the subpattern scan, so
+        // the grouping flag keeps whatever it was — `#,##0` stays
+        // grouping-on and `1,234` parses as 1234.
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "#,##0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), pat],
+        );
+        let empty = jstr(&mut vm, "");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), empty],
+        );
+        let t = jstr(&mut vm, "1,234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t]);
+        let Ok(Some(Some(v))) = r else { panic!("empty-pattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1234))), "sticky grouping must skip commas, got {inner:?}");
+        // Conversely a grouping-free constructor keeps grouping off
+        // through an empty applyPattern: `1,234` parses as 1.
+        let fmt2_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt2) = fmt2_v else { panic!() };
+        let pat0 = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), pat0],
+        );
+        let empty2 = jstr(&mut vm, "");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), empty2],
+        );
+        let t2 = jstr(&mut vm, "1,234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt2), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("second empty-pattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "sticky grouping-off must stop at the comma, got {inner:?}");
+    }
+
+    #[test]
+    fn decimal_format_apply_localized_pattern_translates_separators() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: with decimal ',' grouping '.', the localized pattern
+        // `#.###` is the canonical `#,###` — grouping turns on and input
+        // grouped with dots parses as a single number.
+        let syms_v = host(&mut vm, "Ljava/text/DecimalFormatSymbols;", HostState::Empty);
+        let V::Ref(syms) = syms_v else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "<init>",
+            "()V",
+            &[V::Ref(syms)],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "setDecimalSeparator",
+            "(C)V",
+            &[V::Ref(syms), V::I32(',' as i32)],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "setGroupingSeparator",
+            "(C)V",
+            &[V::Ref(syms), V::I32('.' as i32)],
+        );
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/text/DecimalFormatSymbols;)V",
+            &[V::Ref(fmt), pat, V::Ref(syms)],
+        );
+        let locpat = jstr(&mut vm, "#.###");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyLocalizedPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), locpat],
+        );
+        let t = jstr(&mut vm, "1.234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t]);
+        let Ok(Some(Some(v))) = r else { panic!("localized pattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1234))), "localized `#.###` must group with dots, got {inner:?}");
+        // And the localized `#,###` — commas are decimal separators in
+        // these symbols — carries no grouping, so dot input terminates.
+        let locpat2 = jstr(&mut vm, "#,###");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyLocalizedPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), locpat2],
+        );
+        let t2 = jstr(&mut vm, "1.234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("second localized parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "localized `#,###` has no grouping, got {inner:?}");
+    }
+
     // Scanner was an inert stub — every scan saw empty input.
     #[test]
     fn scanner_tokenizes_the_source() {
