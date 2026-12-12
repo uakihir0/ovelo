@@ -24595,3 +24595,206 @@ CREATED-stall machinery (kp494) which lives in the same neighborhood.
   FixedTextView.onMeasure + check what the dex measure lane captures
   (guest.rs measure dispatch for dex-overridden onMeasure).
 
+
+## cont.1699 — wedge descended to the lifecycle state machine: createView never returns
+
+pctrace descent chain complete through the fragment transaction core:
+```
+commitNow+0x9 → execSingleAction+0x1c →
+removeRedundantOperationsAndExecute+0x51 → executeOpsTogether+0x407 →
+moveToExpectedState loop — iterations decoded against disassembly:
+  00bb attach              ✓ completes
+  00b6 create              ✓ completes
+  00ae ensureInflatedView  ✓ completes
+  00b1 createView          ✗ NEVER RETURNS — interpreter frozen
+```
+Loop-spinning ruled out by volume: 10.5 post-tap seconds produced only
+~45 tail lines — a true wedge inside the createView invoke, not an
+advancing-but-never-converging state loop. The fragment lifecycle
+driver itself works correctly through three state transitions.
+
+Hypothesis shape: createView inflates the fragment's view hierarchy —
+either (a) the inflation of the page-2 layout XML wedges in the dex
+LayoutInflater chain (view-inflation recursion, factory loops), or
+(b) the fragment's onCreateView app code wedges (aegis intro page
+fragments are simple — unlikely to loop), or (c) the addView of the
+inflated view into the container re-enters the RecyclerView/ViewPager2
+machinery REENTRANTLY — note this entire transaction was triggered
+FROM INSIDE addViewInt of the very RecyclerView — the nested view
+insertion into the same hierarchy is the classic reentrancy trap.
+Hypothesis (c) is structurally attractive: on real Android this exact
+reentrancy is legal and handled; if ovelo's host view insertion or
+the interpreter reentry path deadlocks/corrupts on it, everything fits.
+
+## cont.1700 — WEDGE ROOT CAUSE: infinite self-recursion in FragmentLayoutInflaterFactory.onCreateView
+
+The descent bottomed out. Complete chain:
+```
+performCreateView+0x19 → SecuritySetupSlide.onCreateView (app, runs once)
+  → FragmentLayoutInflaterFactory.onCreateView — RE-ENTERED 36+ times
+  cycle length exactly 2 instructions: pc=0x0(const/4) pc=0x1(invoke)
+  — zero forward progress, pure infinite self-recursion
+```
+Byte-level decode of the recursing overload (idx 10639, code_off
+0x168148 — the SMALL 3-arg-style delegate): pc=0x1 is invoke-virtual
+of method idx 10638 = the same class's BIG onCreateView overload
+(code_off 0x167d84, the real 228-line implementation). Delegation to
+the other overload is the correct pattern — BUT the trace never shows
+the big implementation executing: consecutive re-entries are exactly
+2 instructions apart, meaning the invoke dispatches BACK INTO the
+small overload itself.
+
+**Prime mechanism: virtual-resolution overload confusion.** ovelo's
+resolve_virtual walks comparing name+proto_sig — if the sig comparison
+degenerates (proto_sig mismatch in encoding, or a fallback path
+matching name-only), the 3-arg invoke can bind to the same-name
+wrong-signature method — direct infinite self-recursion. The merged
+R8 dex (cont.1694) makes overload correctness critical everywhere.
+Alternative: the dispatch is correct but the big overload IMMEDIATELY
+re-invokes the small one through the factory chain — ruled out by the
+2-instruction cycle (the big body never appears at all).
+
+NEXT DECISIVE EXPERIMENTS:
+1. Print both proto descriptors fully (ovrprobe proto#997/proto#1009)
+   and compare against what resolution computes — direct evidence of
+   sig confusion.
+2. OVELO_RSLVHIT=onCreateView probe — prints start/hit class per
+   resolution — if hits land on the wrong overload the hit_desc
+   distinguishes only by class, not sig — extend tracer or use
+   resolve-cache awareness.
+3. Read resolve_virtual signature comparison — proto_sig() encoding
+   vs the invoke site's sig string — look for normalization gaps
+   (leading 'L', generics erasure, array encoding).
+FIX SHAPE once confirmed: correct overload-exact resolution — a
+one-line-class fix with ecosystem-wide blast radius — every overloaded
+virtual in every app currently risks misbinding.
+
+## cont.1701 — recursion reframed: factory correctly declines; the host inflation loop re-invokes it forever
+
+Opcode-level cycle analysis (overloads distinguished by entry op —
+small=0x12, big=0x1c) corrected the cont.1700 self-recursion framing:
+```
+SMALL-entry → +0x1 invokes BIG (virtual delegation — resolution CORRECT)
+BIG runs full pass-through: not FragmentContainerView, not "fragment"
+  tag → pc=0x1d0 return-object null — CORRECT per AOSP
+SMALL completes (pc=0x4/0x5) and returns null to host
+→ IMMEDIATELY another SMALL-entry — forever
+```
+The factory chain is healthy — the runaway is in ovelo's HOST
+inflation machinery (view.rs factory_create_view callers): the null
+return must mean "fall through to default construction" but instead
+the element is retried through the factory endlessly. Suspect shape:
+the inflate loop's element-progression — if the null-factory element
+does not advance the XML cursor / child index, or the element is a
+`<fragment>`-family tag whose fallback construction itself re-enters
+fragment inflation (note make_view_named maps "fragment" →
+FragmentContainerView construction at view.rs ~13786 — construction
+of that in the dex triggers ANOTHER inflation cycle — mutual
+host↔dex recursion rather than a same-frame loop).
+
+READ FIRST NEXT TURN: the caller(s) of factory_create_view in
+view.rs — trace element progression and the null-fallback path. The
+fix is in host inflation control flow, not dex resolution. All
+virtual-resolution machinery is hereby EXONERATED in this lane —
+the delegation dispatch landed correctly on the 4-arg every time.
+
+## cont.1702 — recursion evidence QUALIFIED: build_tree fallback is correct — open question re-scoped
+
+Reading the host inflation (view.rs:20281): the null-fallback IS
+correct — `factory_create_view(...).unwrap_or_else(|| make_view_named(...))`
+— no host loop there. And SecuritySetupSlide.onCreateView appears
+exactly ONCE — the outer fragment chain does NOT recurse. Re-scoped
+possibilities, in order:
+1. LEGITIMATE-BUT-HUGE inflation: the slide layout may simply have
+   many elements — 36 factory entries could be real element iteration.
+   DISCRIMINATOR: count the slide layout's elements (resdump the
+   aegis layout XML for the security-setup slide) vs the factory
+   entry count in a full uncapped trace. If entries >> elements — true loop.
+2. Element-level recursion: one element's construction re-triggers
+   inflation of the same layout (FragmentContainerView path) — but
+   the traced tag was neither fragment-family, weakening this.
+3. The inflation completes and the wedge is AFTER — ruled out by
+   timing: 10.5s post-tap window ends still producing entries
+   (inflation of a small layout is millisecond-scale even interpreted).
+Note: the two-overload delegation adds a constant 2x multiplier to
+entry counts (small+big per element) — calibrate the discriminator.
+ALSO: the pctrace evidence shows each individual element inflating
+in microseconds-worth of instructions — the entries-per-second rate
+in the window bounds whether 36 entries could be legitimate progress
+rate or must be a tight loop. Compute from timestamps next turn.
+
+## cont.1703 — wedge re-scoped again: inflation PROGRESSS fully — the freeze is downstream of element construction
+
+VIEWDBG evidence (42k lines — host machinery churning): the slide
+inflation progresses through real elements in order — TextViews, then
+CheckBox "SHOW PASSWORD" (the security slide content) — each
+attaching to parent h10771 correctly. The trace ends cleanly
+mid-stream only because of the kill. Combined with the volume
+argument (36 factory entries in 10.5s is far below loop rates — even
+1000 dex-instr/sec would yield 10k+ lines), the tight-loop framing
+is DEAD: dex-side inflation completes. The freeze is downstream —
+post-inflation: addViewToContainer at createView+0xfb, the
+FragmentStateAdapter completion paths, or a host-side block inside
+one specific view operation. The interpreter is stuck inside a HOST
+call that produces no pctrace lines (host code never emits them).
+NEXT: the discriminators converge on host-side blocking —
+1. correlate the LAST dex evidence (any method entry/pctrace) with
+   the last host evidence (viewdbg) in one combined run — whatever
+   comes immediately after the final line pair is the wedge site;
+2. prime suspect refreshed: re-entrant host view operations — the
+   insertion of the inflated slide view back into the very container
+   hierarchy mid-scroll-measure that triggered the whole chain —
+   host reentrancy guard or lock.
+
+## cont.1704 — freeze frontier captured; boot-vs-tap timing discriminator queued
+
+The correlated final-line probe: the log ends with the SecuritySetupSlide
+elements inflating cleanly in sequence — ProgressBar, TextView,
+CheckBox "SHOW PASSWORD" — each attaching correctly to the slide's
+LinearLayout h10771. CRITICAL UNRESOLVED QUESTION: ViewPager2
+pre-inflates adjacent pages (offscreenPageLimit) — the slide
+inflation in the capture could be BOOT-time pre-inflation rather
+than tap-triggered. Two sharply different worlds:
+(a) if boot-time — the boot inflation itself never completes and the
+    entire freeze exists BEFORE the tap — the tap merely revealed it;
+    consistent with the static pager but NOT with earlier evidence
+    that pre-tap the app was interactive (1500 fill-lines/2.5s);
+(b) if tap-time — inflation completes fine and the wedge is strictly
+    downstream (addViewToContainer/transaction completion).
+DISCRIMINATOR QUEUED: input-script tap at 2500ms — split viewdbg
+volume by boot-phase completion markers; or probe with no tap at all
+— if the freeze frontier still appears, it is boot-time inflation
+reality and the entire investigation reframes to boot pre-inflation.
+This is now the single most valuable probe in the lane.
+
+## cont.1705 — boot-vs-tap RESOLVED: freeze is tap-triggered; wedge converges on addViewToContainer reentrancy
+
+No-tap control run: zero SecuritySetupSlide inflation, and at the
+13s kill the app is mid-draw (hdv dispatchDraw/onDraw lines flowing,
+145k total) — boot is healthy and indefinitely stable. The freeze is
+entirely scroll-triggered. Combined frontier picture: slide inflation
+PROGRESSES through all elements (ProgressBar/TextView/CheckBox SHOW
+PASSWORD) — then silence. Wedge window narrowed to the immediate
+post-inflation segment of createView:
+```
+00cd performCreateView   — completes (elements inflate)
+00d0-00f9 mView bookkeeping, setSaveFromParentEnabled, setTag
+00fb addViewToContainer  ← PRIME — inserts inflated slide into the
+                             container mid-scroll-transaction
+```
+Sharpest reentrancy form: the whole chain began inside
+RecyclerView.addViewInt (scroll fill); the fragment transaction now
+inserts the slide's view back into the SAME view hierarchy — a host
+insertion nested inside a host insertion. Real Android handles this
+natively; ovelo's host view-attachment machinery (attach_at/pseudo
+bookkeeping or the layout-invalidation cascade) is the suspect for
+blocking or corrupting state on the nested insertion. NEXT PROBES:
+1. pctrace addViewToContainer descent — expect entry and identify
+   the final host crossing;
+2. instrument the host attach path with a recursion-depth or
+   in-progress marker — a reentrancy counter in addView/attach_at
+   would show the nesting directly;
+3. static read of the host insertion path for non-reentrant state
+   (single-slot in-progress flags, borrowed RefCell panics caught
+   silently — the interpreter swallowing a host panic would produce
+   EXACTLY this silent-freeze signature).

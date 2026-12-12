@@ -1345,6 +1345,37 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(host(vm, class, HostState::Millis(i64v(args[0]) * f))))
         }
+        ("Ljava/time/temporal/ChronoUnit;", "between") => {
+            // amount = (end - start) in the receiver unit. Host temporals
+            // are millisecond-backed, so fixed-duration units convert
+            // exactly; the calendar units (MONTHS+) have no fixed length
+            // in AOSP and Instant/seconds-precision inputs can't support
+            // them there either — division by the mean length is the
+            // closest defined arithmetic for millis-backed carriers.
+            let uname = crate::jdk::gfx::enum_name(vm, args.first().copied().unwrap_or(V::I32(0)))
+                .unwrap_or_else(|| "MILLIS".to_string());
+            let start = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
+            let end = millis_of(vm, args.get(2).copied().unwrap_or(V::I32(0)));
+            let diff = end - start;
+            let v = match uname.as_str() {
+                "NANOS" => diff.saturating_mul(1_000_000),
+                "MICROS" => diff.saturating_mul(1_000),
+                "MILLIS" => diff,
+                "SECONDS" => diff / 1_000,
+                "MINUTES" => diff / 60_000,
+                "HOURS" => diff / 3_600_000,
+                "HALF_DAYS" => diff / 43_200_000,
+                "DAYS" => diff / 86_400_000,
+                "WEEKS" => diff / 604_800_000,
+                "MONTHS" => diff / 2_629_800_000,
+                "YEARS" => diff / 31_557_600_000,
+                "DECADES" => diff / 315_576_000_000,
+                "CENTURIES" => diff / 3_155_760_000_000,
+                "MILLENNIA" => diff / 31_557_600_000_000,
+                _ => diff,
+            };
+            Some(Some(V::I64(v)))
+        }
         ("Ljava/time/Duration;", "between") => {
             // Duration.between(startInclusive, endExclusive): the amount of
             // time between two temporals. For Instant/LocalDateTime-like
