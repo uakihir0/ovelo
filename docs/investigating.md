@@ -27927,3 +27927,27 @@ normal catch-and-fallback probes. Lane-classified.
   METHDBG filtered on the entry-open handler. If the click lands but no
   editor opens, the entry-open lane is the next structural defect.
   Then structural hunting queue.
+
+## cont.1773 — NEW STRUCTURAL DEFECT FOUND: entry-open lane dead (2026-12-12)
+
+- Reproduced twice with INPUTDBG: `clickview "NestedEntry" fired
+  hit=true` — the click LANDS on the entry row's ConstraintLayout
+  (h620820090) yet the note editor never opens; screen stays static on
+  the group list across minutes. Not a timing issue (35s gap). Log
+  shows no throw/crash — the handler chain silently dies.
+- This is a live structural defect independent of the color/measure
+  lanes: group rows open (Sub drill-in works, same list mechanism) but
+  ENTRY rows don't — the entry-open path (likely a listener invoking
+  EntryActivity/fragment launch, possibly through an interface-method
+  or Kotlin-coroutine lane) is broken or stubbed.
+- NEXT EXACT STEP: METHDBG probe filtered on the entry click — rerun
+  kpedit2.txt with OVELO_METHDBG (remember: stdout block-buffered — use
+  `stdbuf -oL` or check flush; eprintln flags preferred) plus
+  OVELO_STUBDBG and TRACE_THROW, capture which method chain fires after
+  the NestedEntry click and where it stops. Compare against the working
+  Sub-group click chain in the same log — the divergence point is the
+  defect. THEN fix + failing-first test.
+- Width-chain verification (kicker item 2) remains blocked behind this
+  defect: the note editor is unreachable until entry-open works.
+  Recorded per queue rules; evidence captures at /tmp/kped-editor.png
+  (copied next push) and inputdbg ledger in /tmp/kped.log.
