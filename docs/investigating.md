@@ -26078,3 +26078,42 @@ allocation reduction, not micro-tweaks.
   failure, if any, is INSIDE specific methods, not class-level starvation.
   Next: raw-disassemble all Ls1/v0 methods, locate the v2-construction tail,
   and compare required callees against observed activity.
+
+
+## cont.1721 — BREAKTHROUGH: layer interface methods DO fire — positions are genuinely ZERO in placement state
+
+- METHDBG on the exact disassembly candidates: `Ls1/c1;.f` x13 and `Ls1/c1;.d`
+  x14 fire on Lt1/v2 receivers with I64 args. c1 is the obfuscated
+  OwnedLayer-family interface. `c1.f` carries 1546188227340 = hi 360 lo 780
+  — IntSize-packed FULLSCREEN SIZE — that is resize (correct!). `c1.d`
+  carries I64(0) — the move-equivalent position — and it is ZERO.
+- MOVEDBG missed these because the invokes carry a second Ref param
+  (args.len()==3 — the layer interface methods are (J,L..;)V-shaped, not
+  plain (J)V) — the earlier "move never fires" conclusion is CORRECTED:
+  the lane fires, but the placement positions themselves are zero.
+- PACKING EXONERATED: IntSize packing/decoding produces correct sizes
+  (360x780 decodes right) — long arithmetic in the dex runtime is fine.
+  Therefore placement genuinely COMPUTES zero positions — the defect is in
+  the placement coordinate propagation upstream of the layer commit.
+- REVISED MODEL: positions placed at zero everywhere — the parent placement
+  blocks either never run their place() calls with real offsets or the
+  offset arithmetic reads zeroed state. The correct baked translates inside
+  recordings must come from in-layout drawing coordinates, NOT placement
+  positions — consistent with everything observed.
+- NEXT ENTRY POINTS: (1) trace the place/placeAt chain — coordinator place
+  invokes are also IntOffset-packed (J..)V shapes on non-View classes;
+  census which proto shapes carry nonzero longs at all during a run
+  (widen MOVEDBG to count per-class regardless of receiver type — if ALL
+  longs in the whole run are sizes/timestamps and never positions, the zero
+  is born even further upstream — in the measure-pass layout logic);
+  (2) disassemble the flashlight measure/place chain of the root content
+  layout (Column/Box measure policies are R8-renamed but structurally
+  findable through the placeable chain); (3) check the density/px-conversion
+  lane — positions in dp multiplied by density — if density reads as 0.0 in
+  the placement scope ALL positions collapse to zero while px-computed sizes
+  (constraints) survive — STRONGEST current suspect given the asymmetry:
+  sizes derive from constraints (px), positions from dp arithmetic!
+  Probe: read what density value the placement scope sees — dp-to-px
+  rounding of x.5 values at density 1.0 vs 0.0 — CHECK the density lane
+  first, it is cheap: grep how density is exposed to dex and probe the
+  actual value flowing into layout arithmetic.
