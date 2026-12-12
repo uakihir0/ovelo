@@ -23975,3 +23975,40 @@ Tooling: OVELO_PERMDEBUG=1 eprintln tracer in pm_call checkPermission —
 prints perm arg, grant verdict, set size — committed as permanent
 equipment following the MEASWHO pattern.
 
+## cont.1677 — anki intro FIXED: shape/gradient renderer + xml-background lane
+
+- TWO cross-app fixes landed:
+  (a) render_shape — standalone xml `<shape>` drawables (solid fill,
+      linear gradients with center color, oval/rect masking, uniform
+      corner radius) now rasterize; wired first in the drawable_bitmap
+      chain. Unit test: shape_gradient_renders_nonuniform_pixels
+      (anki intro_gradient rasterizes non-empty with color variance).
+  (b) bg_image_pixels no longer restricts backgrounds to bitmap files —
+      xml drawables (shapes/layer-lists/vectors) rasterize through the
+      full lane. THE ROOT CAUSE of the missing illustration: the intro
+      hero images are `background=Reference` attrs (intro_gradient
+      shape + intro_ankidroid_logo layer-list), NOT srcCompat — the
+      instance-split investigation was a red herring for these views.
+- VERIFIED end-to-end: blue gradient hero + ankidroid logo badge both
+  render (evidence anki-intro-fixed-cont1677.png vs
+  anki-intro-before-cont1677.png). Remaining anki defect: body text
+  clipped one line short (measure lane — separate item).
+- 671+36 green.
+
+## cont.1678 — anki body-clip: measure chain verified correct, suspicion on layout engine internals
+
+- Measure lane walk: TextView measure (widget.rs 687) caps wrap width
+  at spec minus padding correctly; measure_text wraps via
+  ovelo_ui::layout with the same engine the draw lane uses; height
+  comes from t.height (or line_h*maxLines when capped). The body
+  FixedTextView measures EXACTLY-360 x AT_MOST-780 — wrap input
+  correct. Frame height 69 fits ~3.8 lines at 18px — the visible
+  partial 4th line means layout height is one line short of the
+  render's line count OR ascent+descent underestimates the real line
+  pitch for this font. NEXT: replicate offline — call ovelo_ui::layout
+  with the exact string at width 328 (360-32 padding) and size ~15 and
+  compare height vs the drawn line count; check whether the draw lane
+  adds inter-line spacing the measure lane omits (draw-line pitch vs
+  layout height mismatch is the prime suspect — count lines×pitch in
+  the text draw ops).
+
