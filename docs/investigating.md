@@ -28119,6 +28119,37 @@ cont.5533 — dialog-window input blocked confirmed across apps; tessella high-f
 - art.tessell.editor: modal dialog rendering is CORRECT here (scrim + z-order + rounded card) — proves the dialog rendering path can work; contrast with NewPipe where the dialog overlaps the list without scrim. Difference worth lane investigation: tessella dialog is a proper window, NewPipe's may be a composed in-window overlay.
 - com.nishantboro.splititeasy: renders main screen with correct purple theme and card structure but cards paint black (background drawable/color-state issue) and title text overlaps.
 
+## cont.1779 — DECISIVE: content root never resolves post-transition (2026-12-12)
+
+- Tree-dump probe (kpedit2.txt + `touch /tmp/ovelo-dump-now` at 300s,
+  click confirmed fired): THE FILE WAS NEVER CONSUMED — still exists at
+  probe end. The treedump check sits inside refresh_dex_tree AFTER root
+  resolution but BEFORE the unchanged-tree early return, on the frame
+  path that runs every tick. An unconsumed file = NO frame with a
+  resolved content root ran in the 12s+ after the touch. Since ANY
+  content (even GroupActivity's) would consume it, the post-transition
+  refresh resolves NO ROOT AT ALL: `activity_content(EntryActivity)` is
+  None AND no popup roots — the early `return false` fires every frame
+  and the host displays the last composed frame (GroupActivity pixels)
+  forever. Matches every observation: frozen screen, no crash, fine
+  lifecycle, fine fragment.
+- So the fragment/view wiring cont.1778 verified is all correct, but
+  the ACTIVITY-LEVEL content registration is missing: either
+  EntryActivity.onCreate never calls setContentView (dex path dies
+  before it — maybe the coroutine-mediated initialization), or
+  setContentView runs but the P_CONTENT/decor registration doesn't key
+  to the new activity handle, or legacy_actionbar_decor/decor lanes
+  miss the second activity's window.
+- NEXT EXACT STEP: grep the kped4.log for setContentView/inflate
+  evidence after EntryActivity start (viewdbg wasn't on — use a
+  METHDBG='setContentView' filtered probe on kpedit2.txt, self-capture
+  pattern). If setContentView never fires → trace why onCreate aborts
+  silently before it (TRACE_THROW in the same probe — the throw may be
+  caught dex-side). If it fires → read the P_CONTENT/decor registration
+  keying (view.rs content_root/window_of/decor_of chain) for activity
+  handle assumptions. THEN fix + failing-first test.
+- Suite 708+37 green; pushed through cont.1778.
+
 cont.5534 — hexodus custom-sphere render; compose-click inconsistency narrowed (2026-12-12, non-lane verification):
 - app.hexodus.ios: CUSTOM 3D-projected hexagonal sphere mesh renders correctly (minesweeper-on-sphere puzzle) with mine counter (170), timer, control icons — complex custom canvas/vector pipeline works. Hex cell taps don't reveal (custom hit-depth, lane family).
 - fossify.math pixcmp evolution on current binary: 33.3/27.4% (vs 33.9/27.8% original) — stable baseline. Button grid layout positions ALIGN well with reference; residual diffs remain button pastel backgrounds + appbar color (both lane-owned rendering).

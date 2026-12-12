@@ -2309,29 +2309,197 @@ fn parse_path(d: &str) -> Vec<Sub> {
     fn num(b: &[u8], i: &mut usize) -> Option<f32> {
         skip(b, i);
         let s = *i;
-        if *i < b.len() && (b[*i] == b'+' || b[*i] == b'-') {
-            *i += 1;
+        let mut j = s;
+        if j < b.len() && (b[j] == b'+' || b[j] == b'-') {
+            j += 1;
         }
-        let mut any = false;
-        while *i < b.len() {
-            match b[*i] {
-                c if c.is_ascii_digit() || c == b'.' => *i += 1,
-                c @ (b'e' | b'E') if any => {
-                    *i += 1;
-                    let _ = c;
-                    if *i < b.len() && (b[*i] == b'+' || b[*i] == b'-') {
-                        *i += 1;
-                    }
-                }
-                _ => break,
+        let mut digits = false;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+            digits = true;
+        }
+        if j < b.len() && b[j] == b'.' {
+            j += 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+                digits = true;
             }
-            any = true;
         }
-        if *i == s || !any {
+        if !digits {
             *i = s;
             return None;
         }
-        std::str::from_utf8(&b[s..*i]).ok()?.parse().ok()
+        // The decimal point belongs to at most one number. Likewise an
+        // exponent only joins the token when at least one exponent digit
+        // follows; otherwise the `e` remains input and the path correctly
+        // stops as malformed. This is what lets compressed coordinates
+        // like `.5.5` and `1-2` lex as two numbers.
+        let mut end = j;
+        if j < b.len() && matches!(b[j], b'e' | b'E') {
+            let mut k = j + 1;
+            if k < b.len() && (b[k] == b'+' || b[k] == b'-') {
+                k += 1;
+            }
+            let exp_digits = k;
+            while k < b.len() && b[k].is_ascii_digit() {
+                k += 1;
+            }
+            if k > exp_digits {
+                end = k;
+            }
+        }
+        *i = end;
+        std::str::from_utf8(&b[s..end]).ok()?.parse().ok()
+    }
+    fn num_at(b: &[u8], start: usize) -> Option<(f32, usize)> {
+        let mut i = start;
+        num(b, &mut i).map(|v| (v, i))
+    }
+    fn compact_flag_at(b: &[u8], start: usize) -> Option<(bool, usize)> {
+        let mut i = start;
+        skip(b, &mut i);
+        let out = match b.get(i) {
+            Some(b'0') => false,
+            Some(b'1') => true,
+            _ => return None,
+        };
+        Some((out, i + 1))
+    }
+    fn numeric_flag_at(b: &[u8], start: usize) -> Option<(bool, usize)> {
+        num_at(b, start).map(|(v, end)| (v != 0.0, end))
+    }
+    #[derive(Clone, Copy)]
+    struct ArcArgs {
+        rx: f32,
+        ry: f32,
+        rot: f32,
+        large_arc: bool,
+        sweep: bool,
+        x: f32,
+        y: f32,
+        end: usize,
+    }
+    /// Parse one complete elliptical-arc argument group. Compact SVG flags
+    /// are fixed-width single digits, but Android also accepts float
+    /// spellings such as `0.0`. Trying the compact lane first resolves
+    /// ambiguous input correctly (`11.5` is flags 1,1 then x=.5); only
+    /// when that cannot produce the complete group do numeric flags win.
+    fn arc_args(b: &[u8], start: usize, compact_flags: bool) -> Option<ArcArgs> {
+        let (rx, pos) = num_at(b, start)?;
+        let (ry, pos) = num_at(b, pos)?;
+        let (rot, pos) = num_at(b, pos)?;
+        let flag_at = if compact_flags { compact_flag_at } else { numeric_flag_at };
+        let (large_arc, pos) = flag_at(b, pos)?;
+        let (sweep, pos) = flag_at(b, pos)?;
+        let (x, pos) = num_at(b, pos)?;
+        let (y, end) = num_at(b, pos)?;
+        Some(ArcArgs {
+            rx,
+            ry,
+            rot,
+            large_arc,
+            sweep,
+            x,
+            y,
+            end,
+        })
+    }
+    fn command_end(b: &[u8], start: usize) -> usize {
+        let mut end = start;
+        while end < b.len() {
+            // `e`/`E` are exponent letters, never path commands.
+            if b[end].is_ascii_alphabetic() && !matches!(b[end], b'e' | b'E') {
+                break;
+            }
+            end += 1;
+        }
+        end
+    }
+    fn uniform_arc_sequence(
+        b: &[u8],
+        start: usize,
+        end: usize,
+        compact: bool,
+    ) -> Option<Vec<ArcArgs>> {
+        let mut pos = start;
+        let mut out = Vec::new();
+        loop {
+            let mut next = pos;
+            skip(b, &mut next);
+            if next >= end {
+                pos = next;
+                break;
+            }
+            let a = arc_args(b, next, compact)?;
+            pos = a.end;
+            out.push(a);
+        }
+        let mut tail = pos;
+        skip(b, &mut tail);
+        (!out.is_empty() && tail == end).then_some(out)
+    }
+    fn arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
+        // Uniform readings win over mixed ones: when the whole segment
+        // parses with one flag style, that style is what the author
+        // wrote — treating the flags as mixed restyles coordinates the
+        // numeric reading already nailed down.
+        if let Some(groups) = uniform_arc_sequence(b, start, end, true) {
+            return Some(groups);
+        }
+        if let Some(groups) = uniform_arc_sequence(b, start, end, false) {
+            return Some(groups);
+        }
+        // Neither uniform style parses, so the segment genuinely mixes
+        // compact and numeric flag groups. Explore forward from the
+        // segment start: a state is a group boundary, each boundary has
+        // at most two successors (compact/numeric), and every position
+        // is expanded at most once — the scan stays linear in the
+        // input length no matter how adversarial the repetition, with
+        // no recursion for deep paths to overflow. Compact lanes are
+        // explored first so ambiguous groups prefer the SVG spelling.
+        use std::collections::{HashMap, HashSet};
+        let normalized = |mut p: usize| {
+            skip(b, &mut p);
+            p
+        };
+        let start_pos = normalized(start);
+        let mut parent: HashMap<usize, (usize, ArcArgs)> = HashMap::new();
+        let mut visited: HashSet<usize> = HashSet::new();
+        let mut worklist = vec![start_pos];
+        let mut terminal = None;
+        while let Some(p) = worklist.pop() {
+            if p >= end {
+                terminal = Some(p);
+                break;
+            }
+            if !visited.insert(p) {
+                continue;
+            }
+            // LIFO: push the numeric successor first so the compact
+            // successor is explored first — compact-first preference.
+            for compact in [false, true] {
+                if let Some(a) = arc_args(b, p, compact) {
+                    let q = normalized(a.end);
+                    if q <= end && !visited.contains(&q) && !parent.contains_key(&q) {
+                        parent.insert(q, (p, a));
+                        worklist.push(q);
+                    }
+                }
+            }
+        }
+        let Some(mut cursor) = terminal else {
+            return None;
+        };
+        let mut out = Vec::new();
+        while cursor != start_pos {
+            let Some(&(prev, a)) = parent.get(&cursor) else {
+                return None;
+            };
+            out.push(a);
+            cursor = prev;
+        }
+        out.reverse();
+        (!out.is_empty()).then_some(out)
     }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
         if !cur.is_empty() {
@@ -2489,22 +2657,33 @@ fn parse_path(d: &str) -> Vec<Sub> {
                 pc = false;
             }
             b'A' => {
-                let (rx, ry) = (n!(), n!());
-                let rot = n!();
-                let (laf, sf) = (n!(), n!());
-                let (nx, ny) = (n!(), n!());
-                let p = if rel { (x + nx, y + ny) } else { (nx, ny) };
-                flatten_arc(
-                    &mut cur,
-                    (x, y),
-                    rx.abs(),
-                    ry.abs(),
-                    rot,
-                    laf != 0.0,
-                    sf != 0.0,
-                    p,
-                );
-                (x, y) = p;
+                // Arc flags cannot be classified locally: `0.5` may be a
+                // numeric sweep flag or the compact flag 0 followed by x=.5,
+                // and implicit repetitions may even mix the two styles.
+                // Only the complete operand segment up to the next command
+                // disambiguates those readings, so each group is classified
+                // with backtracking over the remainder.
+                let end = command_end(b, i);
+                let Some(args) = arc_sequence(b, i, end) else {
+                    return out_done(out, cur, false);
+                };
+                i = end;
+                for a in args {
+                    let (laf, sf) = (a.large_arc, a.sweep);
+                    let (nx, ny) = (a.x, a.y);
+                    let p = if rel { (x + nx, y + ny) } else { (nx, ny) };
+                    flatten_arc(
+                        &mut cur,
+                        (x, y),
+                        a.rx.abs(),
+                        a.ry.abs(),
+                        a.rot,
+                        laf,
+                        sf,
+                        p,
+                    );
+                    (x, y) = p;
+                }
                 pc = false;
                 pq = false;
             }
@@ -2706,6 +2885,161 @@ fn accumulate_rule(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize
 
 #[cfg(test)]
 mod intrinsic_tests {
+    #[test]
+    fn compact_decimal_numbers_split_at_the_second_decimal_point() {
+        // Path-data compression may omit every separator that the grammar
+        // makes redundant: `.5.5` is two coordinates, and `1-2` is x=1,
+        // y=-2. Greedy decimal scanning otherwise makes the first number
+        // unparsable and truncates the path.
+        let subs = super::parse_path("M.5.5L1-2");
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].pts, vec![(0.5, 0.5), (1.0, -2.0)]);
+    }
+
+    #[test]
+    fn numeric_arc_flags_do_not_capture_following_commands() {
+        // Numeric sweep flags are ambiguous with compact flags until the
+        // whole command segment is considered: `0.5` is the sweep flag
+        // here, while `.5` is not the x coordinate. Accepting the compact
+        // read leaves `2` behind and truncates the following line command.
+        let subs = super::parse_path("M2,2 A10,10 0 0 0.5 18,2 L20,5 Z");
+        assert_eq!(subs.len(), 1, "numeric-flag arc must keep its subpath");
+        let arc_hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 18.0).abs() < 0.01 && (*y - 2.0).abs() < 0.01
+        });
+        let line_hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 20.0).abs() < 0.01 && (*y - 5.0).abs() < 0.01
+        });
+        assert!(
+            arc_hit && line_hit,
+            "arc must reach (18,2) and the following line (20,5): {:?}",
+            subs[0].pts
+        );
+    }
+
+    #[test]
+    fn compact_arc_flags_do_not_swallow_a_leading_decimal_endpoint() {
+        // Backtracking matters in the ambiguous compact form: `11.5,25`
+        // is flags 1,1 followed by x=.5, not a numeric second flag 1.5
+        // followed by x=25 with no y operand.
+        let subs = super::parse_path("M2,2 A10,10 0 11.5,25 Z");
+        assert_eq!(subs.len(), 1, "ambiguous compact arc must keep its subpath");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 0.5).abs() < 0.01 && (*y - 25.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "compact arc must reach endpoint (.5,25): {:?}",
+            subs[0].pts
+        );
+    }
+
+    #[test]
+    fn decimal_arc_flags_parse_as_nonzero_numbers() {
+        // Android's native PathParser reads all seven arc operands as
+        // floats and later checks the flags with `!= 0`; asset authors can
+        // therefore write the flags as `0.0`/`1.0`. The fixed-width SVG
+        // compact form must not regress that accepted Android form.
+        let subs = super::parse_path("M2,2 A10,10 0 0.0 1.0 18,2 Z");
+        assert_eq!(subs.len(), 1, "decimal-flag arc must keep its subpath");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 18.0).abs() < 0.01 && (*y - 2.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "decimal-flag arc must reach endpoint (18,2): {:?}",
+            subs[0].pts
+        );
+    }
+
+    #[test]
+    fn uniform_numeric_arcs_win_over_mixed_readings() {
+        // 49 numeric tokens = seven uniform float-flag groups advancing
+        // (1,1) each. A compact-first misclassification instead reads
+        // sweep flag `1` + x `.0` per group and drifts to (1,8).
+        let mut d = String::from("M0,0 a");
+        for _ in 0..7 {
+            d.push_str("1 1 1 1 1.0 1 ");
+        }
+        d.push_str("1 1 1 0.0 1.0 1 1 z");
+        let subs = super::parse_path(&d);
+        assert_eq!(subs.len(), 1);
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 7.0).abs() < 0.01 && (*y - 7.0).abs() < 0.01
+        });
+        assert!(hit, "uniform numeric arcs must reach (7,7): {:?}", subs[0].pts);
+    }
+
+    #[test]
+    fn deeply_repeated_arcs_do_not_overflow_the_stack() {
+        // Repetition count is attacker-controlled input: the operand
+        // scan must be iterative end-to-end. Alternating compact-only
+        // and numeric-only groups defeats both uniform readings, so the
+        // mixed backtracking scan is what must stay stack-safe here.
+        let mut d = String::from("M0,0 a");
+        for _ in 0..2000 {
+            d.push_str("1,1 0 111,1 1,1 0 0.0 1.0 1,1 ");
+        }
+        d.push('z');
+        let subs = super::parse_path(&d);
+        assert_eq!(subs.len(), 1, "deep mixed repetition must still parse");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 4000.0).abs() < 0.5 && (*y - 4000.0).abs() < 0.5
+        });
+        assert!(hit, "4000 mixed groups must advance to (4000,4000)");
+    }
+
+    #[test]
+    fn mixed_arc_flag_styles_parse_group_by_group() {
+        // Implicit repetition does not force a uniform flag style: the
+        // first group compacts its flags (`0118` = 0,1 then x=18) while
+        // the second writes them as decimal numbers. Each group must be
+        // classified with the whole remainder in mind.
+        let subs = super::parse_path("M2,2 A10,10 0 0118,2 10,10 0 0.0 1.0 20,5 L22,6 Z");
+        assert_eq!(subs.len(), 1, "mixed-style arcs must keep their subpath");
+        for (ex, ey) in [(18.0, 2.0), (20.0, 5.0), (22.0, 6.0)] {
+            let hit = subs[0]
+                .pts
+                .iter()
+                .any(|(x, y)| (*x - ex).abs() < 0.01 && (*y - ey).abs() < 0.01);
+            assert!(hit, "missing point ({ex},{ey}): {:?}", subs[0].pts);
+        }
+    }
+
+    #[test]
+    fn repeated_compact_arc_groups_keep_implicit_repetition() {
+        // Segment-level parsing must preserve SVG's implicit repetition:
+        // one `a` command can carry several complete seven-operand groups.
+        let subs = super::parse_path("M0,0 a1,1 0 002,2 1,1 0 002,2 z");
+        assert_eq!(subs.len(), 1);
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 4.0).abs() < 0.01 && (*y - 4.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "second relative arc must reach endpoint (4,4): {:?}",
+            subs[0].pts
+        );
+    }
+
+    #[test]
+    fn compact_arc_flags_parse_as_single_digits() {
+        // SVG/VectorDrawable arc flags are fixed-width tokens: in the W3C
+        // compact form `0 1125,25` after the rotation is large=1, sweep=1,
+        // x=25 — not large=11. Greedy number parsing otherwise discards the
+        // whole arc as malformed.
+        let subs = super::parse_path("M200,120 h-25 a25,25 0 1125,25 z");
+        assert_eq!(subs.len(), 1, "compact arc must keep its subpath");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 200.0).abs() < 0.01 && (*y - 145.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "relative compact arc must reach endpoint (200,145): {:?}",
+            subs[0].pts
+        );
+    }
+
     #[test]
     fn evenodd_winding_carves_holes_nonzero_fills_solid() {
         // fillType regression pin (cont.1558): two concentric squares wound
