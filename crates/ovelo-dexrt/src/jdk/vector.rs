@@ -2403,6 +2403,68 @@ fn parse_path(d: &str) -> Vec<Sub> {
             end,
         })
     }
+    fn command_end(b: &[u8], start: usize) -> usize {
+        let mut end = start;
+        while end < b.len() {
+            // `e`/`E` are exponent letters, never path commands.
+            if b[end].is_ascii_alphabetic() && !matches!(b[end], b'e' | b'E') {
+                break;
+            }
+            end += 1;
+        }
+        end
+    }
+    fn compact_arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
+        let mut pos = start;
+        let mut out = Vec::new();
+        loop {
+            let mut next = pos;
+            skip(b, &mut next);
+            if next >= end {
+                pos = next;
+                break;
+            }
+            let a = arc_args(b, next, true)?;
+            pos = a.end;
+            out.push(a);
+        }
+        let mut tail = pos;
+        skip(b, &mut tail);
+        (!out.is_empty() && tail == end).then_some(out)
+    }
+    fn numeric_arc_sequence(b: &[u8], start: usize, end: usize) -> Option<Vec<ArcArgs>> {
+        let mut vals = Vec::new();
+        let mut pos = start;
+        while pos < end {
+            let Some((v, next)) = num_at(b, pos) else {
+                break;
+            };
+            if next > end {
+                return None;
+            }
+            vals.push(v);
+            pos = next;
+        }
+        let mut tail = pos;
+        skip(b, &mut tail);
+        if vals.is_empty() || vals.len() % 7 != 0 || tail != end {
+            return None;
+        }
+        let out = vals
+            .chunks_exact(7)
+            .map(|c| ArcArgs {
+                rx: c[0],
+                ry: c[1],
+                rot: c[2],
+                large_arc: c[3] != 0.0,
+                sweep: c[4] != 0.0,
+                x: c[5],
+                y: c[6],
+                end,
+            })
+            .collect();
+        Some(out)
+    }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
         if !cur.is_empty() {
             out.push(Sub { pts: cur, closed });
@@ -2559,24 +2621,35 @@ fn parse_path(d: &str) -> Vec<Sub> {
                 pc = false;
             }
             b'A' => {
-                let Some(a) = arc_args(b, i, true).or_else(|| arc_args(b, i, false)) else {
+                // Arc flags cannot be classified locally: `0.5` may be a
+                // numeric sweep flag or the compact flag 0 followed by x=.5.
+                // Only the complete operand segment up to the next command
+                // disambiguates those readings. Compact SVG flags win when
+                // they consume the whole segment; Android's float operands
+                // are the fallback.
+                let end = command_end(b, i);
+                let Some(args) = compact_arc_sequence(b, i, end)
+                    .or_else(|| numeric_arc_sequence(b, i, end))
+                else {
                     return out_done(out, cur, false);
                 };
-                i = a.end;
-                let (laf, sf) = (a.large_arc, a.sweep);
-                let (nx, ny) = (a.x, a.y);
-                let p = if rel { (x + nx, y + ny) } else { (nx, ny) };
-                flatten_arc(
-                    &mut cur,
-                    (x, y),
-                    a.rx.abs(),
-                    a.ry.abs(),
-                    a.rot,
-                    laf,
-                    sf,
-                    p,
-                );
-                (x, y) = p;
+                i = end;
+                for a in args {
+                    let (laf, sf) = (a.large_arc, a.sweep);
+                    let (nx, ny) = (a.x, a.y);
+                    let p = if rel { (x + nx, y + ny) } else { (nx, ny) };
+                    flatten_arc(
+                        &mut cur,
+                        (x, y),
+                        a.rx.abs(),
+                        a.ry.abs(),
+                        a.rot,
+                        laf,
+                        sf,
+                        p,
+                    );
+                    (x, y) = p;
+                }
                 pc = false;
                 pq = false;
             }
@@ -2790,6 +2863,27 @@ mod intrinsic_tests {
     }
 
     #[test]
+    fn numeric_arc_flags_do_not_capture_following_commands() {
+        // Numeric sweep flags are ambiguous with compact flags until the
+        // whole command segment is considered: `0.5` is the sweep flag
+        // here, while `.5` is not the x coordinate. Accepting the compact
+        // read leaves `2` behind and truncates the following line command.
+        let subs = super::parse_path("M2,2 A10,10 0 0 0.5 18,2 L20,5 Z");
+        assert_eq!(subs.len(), 1, "numeric-flag arc must keep its subpath");
+        let arc_hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 18.0).abs() < 0.01 && (*y - 2.0).abs() < 0.01
+        });
+        let line_hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 20.0).abs() < 0.01 && (*y - 5.0).abs() < 0.01
+        });
+        assert!(
+            arc_hit && line_hit,
+            "arc must reach (18,2) and the following line (20,5): {:?}",
+            subs[0].pts
+        );
+    }
+
+    #[test]
     fn compact_arc_flags_do_not_swallow_a_leading_decimal_endpoint() {
         // Backtracking matters in the ambiguous compact form: `11.5,25`
         // is flags 1,1 followed by x=.5, not a numeric second flag 1.5
@@ -2820,6 +2914,22 @@ mod intrinsic_tests {
         assert!(
             hit,
             "decimal-flag arc must reach endpoint (18,2): {:?}",
+            subs[0].pts
+        );
+    }
+
+    #[test]
+    fn repeated_compact_arc_groups_keep_implicit_repetition() {
+        // Segment-level parsing must preserve SVG's implicit repetition:
+        // one `a` command can carry several complete seven-operand groups.
+        let subs = super::parse_path("M0,0 a1,1 0 002,2 1,1 0 002,2 z");
+        assert_eq!(subs.len(), 1);
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 4.0).abs() < 0.01 && (*y - 4.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "second relative arc must reach endpoint (4,4): {:?}",
             subs[0].pts
         );
     }
