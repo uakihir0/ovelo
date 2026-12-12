@@ -26297,3 +26297,18 @@ previously bypassed entirely).
   cross-app confirmation for R8-obfuscated compose (evidence:
   docs/evidence/shadereditor-compose-hwaccel-fixed-cont1725.png).
   compat.md rows updated: both flashlight and shadereditor 🟢.
+
+cont.1494 — diaspora butterknife chain RESOLVED to architecture, not bug:
+FACTDBG with factory-class logging shows THREE factories in one boot —
+two are AppCompatDelegateImpl (correctly substituting Button → real dex
+AppCompatButton) and the third is FragmentManagerImpl, which legitimately
+declines plain-widget tags (null return, no throw) exactly as support-v4
+does — its onCreateView only handles fragment/class-name tags. The
+podselection fragment's views inflate through the fragment-side inflater
+whose factory is the manager. On real Android, plain widgets in fragment
+layouts still become AppCompat* — so the divergence is in HOW the
+fragment-side inflater chain should reach the appcompat delegate
+(support-lib internal delegation), not in the factory machinery itself.
+cloneInContext now copies Factory/Factory2/Filter per AOSP (shipped);
+the parent-argument passed to Factory2.onCreateView is currently always
+null, which may matter for support-lib internal chaining — next lead.
