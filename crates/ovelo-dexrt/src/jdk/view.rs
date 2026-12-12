@@ -6086,6 +6086,39 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
+    // AOSP LayoutInflater contract: setFactory/setFactory2 are one-shot —
+    // a second installation on the same inflater throws
+    // IllegalStateException, and a null factory argument NPEs. This is
+    // load-bearing for the entire appcompat ecosystem: the support
+    // library's fragment machinery probes the installation and its own
+    // error handling keeps AppCompatDelegate in place, whereas silently
+    // overwriting (the pre-fix behavior) let FragmentManagerImpl replace
+    // the delegate and fragments inflated plain framework widgets —
+    // ButterKnife-type view binding then crashed on the class mismatch
+    // (diaspora_android: "Cannot cast android.widget.Button to
+    // android.support.v7.widget.AppCompatButton").
+    if (name == "setFactory" || name == "setFactory2")
+        && vm.assignable_desc(class, "Landroid/view/LayoutInflater;")
+    {
+        let already = this != 0
+            && pseudo_get(vm, this, u32::MAX - 983).is_some();
+        if already {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/IllegalStateException;",
+                "A factory has already been set on this LayoutInflater",
+            ));
+        }
+        let nullary = matches!(args.get(1), None | Some(V::Ref(0)) | Some(V::I32(0)));
+        if nullary {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/NullPointerException;",
+                "Given factory can not be null",
+            ));
+        }
+        if this != 0 {
+            pseudo_set(vm, this, u32::MAX - 983, V::I32(1));
+        }
+    }
     Ok(match name {
         // ArrayAdapter.createFromResource(context, textArrayResId, resource).
         // The framework implementation resolves the resource array and then
@@ -7861,13 +7894,28 @@ pub(crate) fn call(
             Some(Some(make_view_named(vm, &name, attrs, V::Ref(0))))
         }
         "cloneInContext" => {
-            // AOSP copies mFactory/mFactory2/mFilter onto the clone —
-            // appcompat substitution must survive the clone chains
-            // fragment/host inflation performs. interned-per-context
-            // means same-context clones already share the mutated object;
-            // cross-context clones need the copy (cont.1493).
+            // AOSP cloneInContext ALWAYS mints a distinct inflater object:
+            // the factory fields (mFactory/mFactory2/mPrivateFactory) are
+            // copied onto it, but mFactorySet is NOT — the clone may have
+            // a factory installed exactly once more. This object-identity
+            // distinction is load-bearing for the whole support-library
+            // fragment flow: Fragment.getLayoutInflater clones the
+            // activity inflater and installs the FragmentManager on the
+            // clone (legal there, illegal on the interned original),
+            // and FactoryMerger chaining keeps the copied appcompat
+            // delegate in the consultation path. Interning the clone back
+            // to the same object (the pre-fix behavior) made the fragment
+            // install hit the already-set interned inflater and either
+            // silently overwrite appcompat (pre-throw behavior) or throw
+            // into guest code that never expects it.
             let src = args.first().copied().unwrap_or(V::Ref(0));
-            let cl = inflater(vm, args.get(1).copied());
+            let cl = {
+                let h = vm.alloc_host(INFLATER, HostState::Empty);
+                if let Some(c) = args.get(1).copied() {
+                    pseudo_set(vm, h, P_CONTEXT, c);
+                }
+                V::Ref(h)
+            };
             if let (V::Ref(s), V::Ref(c)) = (src, cl) {
                 if s != 0 && c != 0 && s != c {
                     for k in [u32::MAX - 980, u32::MAX - 981, u32::MAX - 982] {
@@ -8313,13 +8361,13 @@ pub(crate) fn call(
         "getScrollBarDefaultDelayBeforeFade" => Some(Some(V::I32(1200))),
         "setFactory" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
-                pseudo_set(vm, this, u32::MAX - 980, v);
+                chain_factory_install(vm, this, u32::MAX - 980, v);
             }
             Some(None)
         }
         "setFactory2" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
-                pseudo_set(vm, this, u32::MAX - 981, v);
+                chain_factory_install(vm, this, u32::MAX - 981, v);
                 if crate::dbg_flag("OVELO_FACTDBG") {
                     eprintln!("[factdbg] setFactory2 this=h{this} v={v:?}");
                 }
@@ -14138,6 +14186,35 @@ fn seed_compound_drawables_from_attrs(vm: &mut Vm, h: u32, desc: &str, attrs: V)
     }
 }
 
+/// Install a layout-inflater factory with AOSP's FactoryMerger
+/// semantics: when a factory is already present the new one does not
+/// replace it — the merger consults the NEW factory first and falls
+/// through to the existing one. This is the load-bearing mechanism for
+/// fragments inside appcompat activities: support-v4 installs the
+/// FragmentManager on the cloned inflater, and the merger keeps
+/// AppCompatDelegate in the chain so `<Button>` still inflates as
+/// AppCompatButton (diaspora_android's ButterKnife binding crashed on
+/// the plain-Button mismatch before this).
+/// The chain lives in the slot as either the bare factory value (single
+/// installation — the common case) or a host List consulted front-to-back.
+fn chain_factory_install(vm: &mut Vm, this: u32, slot: u32, v: V) {
+    let existing = pseudo_get(vm, this, slot);
+    match existing {
+        Some(V::Ref(eh)) if eh != 0 => {
+            let mut chain: Vec<V> = Vec::new();
+            if let Some(Obj::Host { state: HostState::List(items), .. }) = vm.heap.get(eh) {
+                chain.extend(items.iter().copied());
+            } else {
+                chain.push(V::Ref(eh));
+            }
+            chain.insert(0, v);
+            let list = host(vm, "Ljava/util/ArrayList;", HostState::List(chain));
+            pseudo_set(vm, this, slot, list);
+        }
+        _ => pseudo_set(vm, this, slot, v),
+    }
+}
+
 fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) -> Option<V> {
     if crate::dbg_flag("OVELO_FACTDBG") {
         let fc = vm.inflate_factory.map(|fv| class_of(vm, fv)).unwrap_or_default();
@@ -14147,47 +14224,67 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
     if f == 0 {
         return None;
     }
+    // FactoryMerger unrolling: the slot may hold a host List of factories
+    // in consultation order (newest first) — see chain_factory_install.
+    let handles: Vec<u32> =
+        if let Some(Obj::Host { state: HostState::List(items), .. }) = vm.heap.get(f) {
+            items
+                .iter()
+                .filter_map(|v| match v {
+                    V::Ref(r) if *r != 0 => Some(*r),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            vec![f]
+        };
     let bare = tag.split_once('\u{0}').map(|(t, _)| t).unwrap_or(tag);
     let name = jstr(vm, bare);
     let args4 = [V::Ref(parent), name, ctx, attrs];
-    let r4 = vm.call_virtual_sig(
-        f,
-        "onCreateView",
-        &[
-            "Landroid/view/View;",
-            "Ljava/lang/String;",
-            "Landroid/content/Context;",
-            "Landroid/util/AttributeSet;",
-        ],
-        &args4,
-    );
-    if crate::dbg_flag("OVELO_FACTDBG") {
-        match &r4 {
-            Err(e) => eprintln!("[factdbg]   4arg err: {}", format!("{e}").chars().take(140).collect::<String>()),
-            Ok(None) => eprintln!("[factdbg]   4arg none"),
-            _ => {}
+    let mut hit = None;
+    for f in handles {
+        let r4 = vm.call_virtual_sig(
+            f,
+            "onCreateView",
+            &[
+                "Landroid/view/View;",
+                "Ljava/lang/String;",
+                "Landroid/content/Context;",
+                "Landroid/util/AttributeSet;",
+            ],
+            &args4,
+        );
+        if crate::dbg_flag("OVELO_FACTDBG") {
+            match &r4 {
+                Err(e) => eprintln!("[factdbg]   4arg err: {}", format!("{e}").chars().take(140).collect::<String>()),
+                Ok(None) => eprintln!("[factdbg]   4arg none"),
+                _ => {}
+            }
         }
-    }
-    let hit = r4
-        .ok()
-        .flatten()
-        .filter(|v| matches!(v, V::Ref(r) if *r != 0))
-        .or_else(|| {
-            let args3 = [name, ctx, attrs];
-            vm.call_virtual_sig(
-                f,
-                "onCreateView",
-                &[
-                    "Ljava/lang/String;",
-                    "Landroid/content/Context;",
-                    "Landroid/util/AttributeSet;",
-                ],
-                &args3,
-            )
+        hit = r4
             .ok()
             .flatten()
             .filter(|v| matches!(v, V::Ref(r) if *r != 0))
-        });
+            .or_else(|| {
+                let args3 = [name, ctx, attrs];
+                vm.call_virtual_sig(
+                    f,
+                    "onCreateView",
+                    &[
+                        "Ljava/lang/String;",
+                        "Landroid/content/Context;",
+                        "Landroid/util/AttributeSet;",
+                    ],
+                    &args3,
+                )
+                .ok()
+                .flatten()
+                .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+            });
+        if hit.is_some() {
+            break;
+        }
+    }
     if crate::dbg_flag("OVELO_FACTDBG") {
         let cd = hit.map(|v| class_of(vm, v)).unwrap_or_default();
         eprintln!("[factdbg]   -> tag={bare} hit={} cls={cd}", hit.is_some());

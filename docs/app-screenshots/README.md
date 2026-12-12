@@ -1050,3 +1050,6 @@ bisected instead of rediscovered.
 | `cat.pantsu.nyaapantsu` | 2026-12-12 | `8666e6cd6` | dense 6406 colors (assets/cat.pantsu.nyaapantsu-wave374-8666e6cd6.png) |
 | `com.destructo.botox` | 2026-12-12 | `8666e6cd6` | dense 2101 colors (assets/com.destructo.botox-wave374-8666e6cd6.png) |
 | `com.jakubhlavacek.gtfsrealtimemap` | 2026-12-12 | `8666e6cd6` | dense 1816 colors (assets/com.jakubhlavacek.gtfsrealtimemap-wave374-8666e6cd6.png) |
+| `dev.steamy.bitcointicker` | 2026-12-12 | `461f27f33` | dense 1677 colors (assets/dev.steamy.bitcointicker-wave375-461f27f33.png) |
+| `org.woheller69.gpscockpit` | 2026-12-12 | `461f27f33` | dense 1202 colors (assets/org.woheller69.gpscockpit-wave375-461f27f33.png) |
+| `org.scid.android` | 2026-12-12 | `461f27f33` | dense 1169 colors (assets/org.scid.android-wave375-461f27f33.png) |
