@@ -8623,6 +8623,22 @@ pub(crate) fn call(
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
             }
+            "symlink" => {
+                // Real host symlink — the sandboxed app data tree is the
+                // only place guests link inside, and host semantics match.
+                let target = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let link = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                match std::os::unix::fs::symlink(&target, &link) {
+                    Ok(()) => Some(None),
+                    Err(e) => {
+                        let msg = format!("symlink: {} (os error {})", link, e.raw_os_error().unwrap_or(0));
+                        return Err(vm.throw_builtin(
+                            "Landroid/system/ErrnoException;",
+                            &msg,
+                        ));
+                    }
+                }
+            }
             "memfd_create" => {
                 // Material Components builds dynamic-color resource tables
                 // through memfd+ResourcesLoader on API 30–32. Desktop hosts
@@ -12631,6 +12647,11 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     pseudo_set(vm, h, u32::MAX - 5114, args.get(1).copied().unwrap_or(V::I32(0)));
                 }
                 Some(None)
+            }
+            "getRingerMode" => {
+                // A desktop host has no ringer; NORMAL is the honest
+                // non-silent default (stream volumes stay audible).
+                Some(Some(V::I32(2)))
             }
             "getMode" => {
                 let m = match args.first().copied() {
