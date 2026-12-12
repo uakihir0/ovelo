@@ -23775,3 +23775,26 @@ measurement chain is now correct for the first time — every app using
 real AlertDialog (unobfuscated androidx) benefits. Remaining cosmetic:
 dialog panel background indistinct in dark theme, experiment list item
 subtitle overlap (measurement lane).
+
+## cont.1672 — anki illustration: mechanism hypothesis at the capture/fallback gate
+
+- Chain verified GOOD up to the paint: the illustration's VectorDrawable
+  rasterizes correctly (imgset print: bitmap_pixels 200x140 at
+  setImageDrawable time), the resid/bitmap-slot machinery works, small
+  24x24 vector icons rasterize with real content (285 opaque px).
+- The vres print fires only for the small icon, NEVER for the
+  illustration — image_pixels_at is never even queried for it. In the
+  paint lane (gfx.rs ~5956): `direct.or_else(field-scan)` then
+  `Some(d) if has_draw(vm, d) => Some(d)` takes the dex-capture path
+  for any drawable that HAS a draw method; the bitmap-synthesis
+  fallback only fires in the `_` arm. Host VectorDrawable objects
+  presumably pass has_draw (host-emulated draw exists) → capture comes
+  back empty (host draw records nothing) → NOTHING paints and the
+  fallback never engages. NEXT: verify has_draw's answer for the host
+  VectorDrawable class; the fix shape is either (a) treat host-emulated
+  drawables as no-dex-draw so the bitmap fallback engages, or (b) make
+  the capture lane rasterize host vector/bitmap drawables directly.
+  Cross-app: every host-materialized vector image src in every app.
+- Body-text clip still open; small-icon visibility unverified (may
+  already paint — check next screenshot closely).
+
