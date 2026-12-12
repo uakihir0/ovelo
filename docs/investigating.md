@@ -26849,3 +26849,11 @@ these ids. Next discriminator: log the lane-3 outcome for attr
 Probe harness: probe_anki_theme_layers in res.rs is now a permanent
 offline diagnostic (skips silently when the machine-local apk fixture
 is absent). Suite green 694+37 at bank time.
+
+## cont.1502 — legacy apache-http bean machinery (geokrety)
+
+SchemeRegistry.register/getScheme positional+name-keyed recording,
+HttpProtocolParams static bean setters/getters (djb2-keyed pseudo
+storage on the params object — per-object namespace isolation makes
+collisions harmless since only param keys ever land on these beans).
+geokrety: stub storm gone, uncaught 0, rendering 246 colors.
