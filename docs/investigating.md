@@ -27696,3 +27696,21 @@ in the pixcmp comparison was live-recomposition latency, not a functional
 defect. Remaining fidelity deltas vs the fastlane reference: button pill
 backgrounds (gfx-pipeline lane, zero drawRoundRect ops emitted) and the
 green-vs-white app bar.
+
+## cont.1765 — byte-scan decisive: NO layout binds colorOnTertiary; 2 xml files total reference it (2026-12-12)
+
+- keepass resources are R8-obfuscated flat res/ files (1095 xml, random
+  names — resource shrinking). Byte-scan for the attr id across ALL of
+  them: only res/mP.xml and res/v6.xml reference 0x7f04011a, ZERO direct
+  color refs (0x7f06010b) anywhere. CONCLUSION: entry-row layouts do NOT
+  bind colorOnTertiary literally — the white reaches the labels through
+  an INDIRECTION (textAppearance/style chain resolution at runtime) or
+  the host fallback lanes invent it. This kills the 'XML binds it,
+  surface should be dark' variant of the inversion hypothesis — the
+  defect is in resolution, not in app data.
+- NEXT EXACT STEP: identify mP.xml/v6.xml (likely color statelists or
+  styles — decode their string pools properly with the rust arsc/xml
+  lane, not python byte guessing) and probe which lane binds the labels'
+  color at runtime: keyed print in the constructor cascade (the lane
+  that writes P_TCOLOR outside setTextColor) dumping the resolution
+  source for one entry-label view. Suite 695+37 green; pushed cont.1764.
