@@ -26543,3 +26543,19 @@ sole measurement authority (complete dex chain execution), host sweep
 only for trees dex never drives. That is the multi-session work
 banked at cont.1730, now with the negative evidence that no cheaper
 host-side gate suffices. Lane stays in tree (env-gated, inert).
+
+## cont.1500: fossify ConverterView getContext null — dex-instance context attachment suspect
+
+com.dumberkit.calculator evidence: `ConverterView.o()` iterates view fields
+and calls `View.getContext()` — the result is null, and the immediate
+getClass on it crashes onResume. The view.rs getContext gate falls back to
+stub_ctx for MARKED views, so a null means the receiver missed every arm —
+i.e. is_marked() false on a dex-constructed custom view instance.
+mark_view_alloc runs in both the new-instance opcode and instantiate_with
+paths, gated on assignable(ty, Landroid/view/View;) — suspicion: either
+assignable fails to trace a dex custom-view chain through framework supers,
+or the objects iterated are host shells from the constructor-death fallback
+(which mints without marking). Affects the fossify app family catalog-wide
+(shared fossil/commons view library). Next probe: NEWINST trace for
+ConverterView allocation + pseudo field readback, or direct assignable
+unit probe on a multi-level dex view hierarchy.
