@@ -36040,6 +36040,66 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
             }
         }
     }
+    // Minification-proof terminal mining: under R8 the fill getters are
+    // renamed, so the name-based loop above can never resolve them on
+    // obfuscated dex drawables (fossify's MaterialShapeDrawable `Lz3/h`
+    // — the whole dialog-surface chain walks fine and dies here,
+    // cont.5652). The fill ColorStateList is still physically present in
+    // the instance field graph (the drawable's state object holds it).
+    // Walk two levels — the instance's own fields plus one nested
+    // state-object level — and when exactly ONE ColorStateList reference
+    // exists in that graph it can only be the fill (a stroked shape
+    // carries two and falls back to the log for a later heuristic).
+    if pseudo_get(vm, dh, P_DRAW_COLOR).is_none() {
+        let mut csls: Vec<u32> = Vec::new();
+        // Iterative worklist — closures cannot recurse in Rust. Items are
+        // (object handle, depth); instance fields enqueue refs, CSL refs
+        // collect, nested dex instances descend one level further.
+        let mut worklist: Vec<(u32, u32)> = vec![(dh, 0)];
+        while let Some((objh, depth)) = worklist.pop() {
+            if depth > 2 {
+                continue;
+            }
+            let field_vals: Vec<V> = match vm.heap.get(objh) {
+                Some(crate::value::Obj::Instance { fields, .. }) => {
+                    fields.values().copied().collect()
+                }
+                _ => Vec::new(),
+            };
+            for v in field_vals {
+                if let V::Ref(fh) = v {
+                    if fh == 0 {
+                        continue;
+                    }
+                    let desc = match vm.heap.get(fh) {
+                        Some(crate::value::Obj::Host { desc, .. }) => desc.clone(),
+                        _ => String::new(),
+                    };
+                    if desc == "Landroid/content/res/ColorStateList;" {
+                        if !csls.contains(&fh) {
+                            csls.push(fh);
+                        }
+                    } else if matches!(vm.heap.get(fh), Some(crate::value::Obj::Instance { .. })) {
+                        worklist.push((fh, depth + 1));
+                    }
+                }
+            }
+        }
+        if fm && !csls.is_empty() {
+            eprintln!("[fillmine-cslscan] h{dh} found={csls:?}");
+        }
+        if csls.len() == 1 {
+            if let Some(c) = color_state_list_resting_color(vm, csls[0]) {
+                let argb = i32v(c);
+                if argb != 0 {
+                    pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb));
+                    if fm {
+                        eprintln!("[fillmine] h{dh} via-fieldwalk h{} -> {argb:08x}", csls[0]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

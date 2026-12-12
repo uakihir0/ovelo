@@ -29666,3 +29666,113 @@ cont.5651 — NewPipe regression check (2026-12-12):
   regression test (deep-recursive spin yields at quantum), then the
   editor becomes reachable for the TIL width-chain check.
 - Suite green 752+37; pushed through cont.1805.
+
+cont.5652 — launcher probes post-ShortcutQuery-fix (2026-12-12):
+- IonLauncher: ZERO stub hits (the ShortcutQuery storm source is quiet) but renders blank — launchers structurally have nothing to enumerate in ovelo's single-app model; the fix is still correct for chain integrity. clauncher: only ContextThemeWrapper.applyOverrideConfiguration (void-method benign noise; faithful resource-override depth is lane-adjacent).
+
+cont.5653 — wave362 batch 1 (2026-12-12):
+- expreval: expression input validated (typed "2+3*4" lands in field) but EVALUATE outcome not visible — button renders washed/disabled-looking; evaluation chain unverified.
+- v2ex: app bar + FAB render, content empty (network-dependent).
+- doda the exploda: game character art decodes correctly; title text overlaps (measure lane).
+## cont.5652 — inset chain forensics: the ctor DOES fire, XML branch never does
+
+WRAPDBG probe results (post-#920):
+- `<init>` arm FIRES for the window-bg InsetDrawables:
+  `ctor h26139 InsetDrawable wrapped=Ref(26137)` — so P_WRAPPED_DRAWABLE
+  IS populated on the OUTER wrapper. The material lib constructs these
+  programmatically in dex (new InsetDrawable).
+- BUT the topology is inset-wrapping-inset: h26139 wraps h26137, and
+  h26137 ITSELF is an InsetDrawable whose ctor arm NEVER fires —
+  no `ctor h26137` line exists. Its P_WRAPPED_DRAWABLE is never set,
+  dead-ending the mining descent one level down.
+- The XML `<inset>` inflation branch (vector.rs) NEVER fires either —
+  xml-inset probe count zero. So h26137 is not XML-inflated through
+  drawable_for_res.
+
+OPEN QUESTION (next probe): what creates h26137? Candidates:
+(a) dex new-instance + <init> with a sig the arm misses — the arm matches
+    (class, "<init>") without sig discrimination so this should not miss
+(b) the object is created host-side in some inflation path that assigns
+    the InsetDrawable class without constructor dispatch — grep host(
+    mint sites again more broadly, including layout inflater drawable
+    resolution and theme-attr drawable resolution
+(c) the object is appcompat's abc or material lib XML inflated through a
+    DIFFERENT drawable creation lane than drawable_for_res (e.g. the
+    Resources.getDrawable host implementation or ResourcesImpl load)
+
+Once the creation site is found: populate P_WRAPPED_DRAWABLE there (or
+route through the ctor arm) and the mining chain completes end-to-end.
+
+## cont.5653 — inset lane paused at the mint-site question; pivot note
+
+State: outer inset ctor fires (dex `new InsetDrawable` in material lib),
+inner inset (h26137-class objects) never sees ctor NOR xml-inset dispatch.
+fillmine-try shows them as Obj::Host — so they were allocated through the
+host allocation path (framework-class allocation) rather than guest
+Instance construction. Key open mechanic: in ART, new-instance does NOT
+run the constructor — the following invoke-direct does. If ovelo's dex
+new-instance opcode path for framework classes allocates Obj::Host but
+the subsequent invoke-direct resolution misses the host ctor table for
+some frames, the pseudo never populates. VERIFY NEXT: does the dex
+new-instance+invoke-direct sequence for framework classes reach
+graphics_call reliably — the 4 observed ctor hits prove the path CAN
+work, so the inner ones must differ somehow (possibly constructed inside
+a DIFFERENT timing/frame context, or the same-object reuse: h26139 wraps
+h26137 which is itself an inset — maybe the material lib nests two
+insets and only the outer ctor ran because the inner one was constructed
+BEFORE some registration point in boot).
+
+Instrumentation in tree (uncommitted): wrapdbg ctor-enter probe in
+android.rs graphics_call — keep until the lane closes.
+
+PIVOT: lane ROI is thin — switching to breadth per goal. Queue:
+1. contacts row white-ellipse artifact (shape clipping, visible in every
+   screenshot)
+2. compound measure width (dex-side switch narrow measure)
+3. this lane when fresh — the mint-site question is one grep away once
+   the constructor-dispatch timing is understood
+
+## cont.5654 — white-ellipse lane opened: early tree evidence
+
+The artifact: white ellipse at the right side of fossify contact rows
+(every screenshot). Row structure probe: the visible letter-tile avatar
+is the GREEN circle on the left — so the ellipse is a SEPARATE view.
+Candidate identities: (a) contact photo ImageView whose oval clipping
+fails and whose placeholder/white fill shows (fossify rows carry both a
+letter tile and a photo image — the photo hides when absent), (b) a
+fastscroll bubble. Tree probe shows h16348 AppCompatImageView 48x48 with
+img=Some but vis=0/frame=None — invisible, so NOT the ellipse. The
+ellipse-view identity is still open — need frames in the row band
+(y≈88-130 window coords) from a fresh probe, matching right-side x.
+
+## cont.5655 — fossify material dialog: theme resolution PROVEN correct; the failure is CSL creation-lane coverage
+
+Full forensic chain for the still-white filter dialog (post-#920):
+
+1. paint-mining chain walks fully: InsetDrawable -> LayerDrawable ->
+   dex `Lz3/h` (R8-minified MaterialShapeDrawable). Every hop resolves.
+2. Terminal failure: name-based getter mining can NEVER work under R8
+   (getFillColor is renamed). field-walk mining (this PR) fixes that
+   class — but for the dialog drawables it finds TWO CSLs with BOTH
+   resting colors 00000000.
+3. Theme resolution is NOT the defect: `resolveAttribute(colorSurface)`
+   yields the correct `0xff2a3042` (dark surface) end-to-end, and the
+   TypedValue writeback path is structurally sound.
+4. SMOKING GUN timeline: immediately after each correct colorSurface
+   resolution, material calls `ColorStateList.valueOf(0)` twice and
+   `valueOf(-1)` — the dialog shape fill is literally constructed with
+   transparent black. Material therefore does NOT consume the
+   resolveAttribute result for the dialog background; the fill comes
+   through the obtainStyledAttributes/TypedArray lane (MaterialShapeDrawable
+   constructor reads styleable fillColor/strokeColor), which is the
+   unresolved lane.
+5. Both dialog CSLs are host objects with NO state rows, NO color rows,
+   and a zero slot — created through a lane that never populates any
+   extraction surface (not valueOf, not the two-arg constructor — both
+   of those fire correctly elsewhere).
+
+NEXT PROBE (scoped): instrument TypedArray.getColorStateList/getColor —
+the MaterialShapeDrawable constructor lane — print the styleable index,
+the resolved result, and the defStyle cascade. The fill either resolves
+to 0 there (TypedArray lane defect) or the CSL construction from that
+lane drops its payload (inflation coverage defect).
