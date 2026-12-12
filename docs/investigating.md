@@ -28912,3 +28912,8 @@ cont.5597 — darknetcrawler rich-text fidelity (2026-12-12):
 cont.5598 — wave353 zero-color triage (2026-12-12):
 - textselectionwebsearch: root activity finishes immediately by design (transient text-selection tool, no main UI) — benign zero-color.
 - rbv: kotlin-reflect clinit ClassNotFoundException is normal/caught on real Android; process goes quiet after WorkManager init with no window — pre-lifecycle hang pattern (scheduler lane-adjacent), no regression evidence (no prior nonzero baseline).
+
+cont.5599 — planisphere live star chart (2026-12-12):
+- Planisphere renders a full computed star chart: real star field, constellation lines+labels, planets (Jupiter/Mars), coordinate grid, and a live header with current UTC time/location/magnitude — custom canvas + computational depth both working.
+- Music (muntashirakon): empty-state degradation honest (bottom nav, no media content).
+- pl.lebihan.network zero-color triage: activity self-finishes after onCreate (radio/telephony feature absent) — needs-feature pattern.

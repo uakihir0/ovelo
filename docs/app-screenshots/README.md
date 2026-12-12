@@ -980,3 +980,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.hungarian.rings` | 2026-12-12 | `e86ad8fd9` | dense 5406 colors (assets/eu.veldsoft.hungarian.rings-wave352-e86ad8fd9.png) |
 | `com.tunefriend.app` | 2026-12-12 | `e86ad8fd9` | dense 2841 colors (assets/com.tunefriend.app-wave352-e86ad8fd9.png) |
 | `ro.bucharest.transit` | 2026-12-12 | `e86ad8fd9` | dense 2264 colors (assets/ro.bucharest.transit-wave352-e86ad8fd9.png) |
+| `eu.veldsoft.hungarian.rings` | 2026-12-12 | `c9fd06cb9` | dense 5406 colors (assets/eu.veldsoft.hungarian.rings-wave353-c9fd06cb9.png) |
+| `com.otpextractor.secureotp` | 2026-12-12 | `c9fd06cb9` | dense 2036 colors (assets/com.otpextractor.secureotp-wave353-c9fd06cb9.png) |
+| `org.darknetcrawler.mobile` | 2026-12-12 | `c9fd06cb9` | dense 1567 colors (assets/org.darknetcrawler.mobile-wave353-c9fd06cb9.png) |

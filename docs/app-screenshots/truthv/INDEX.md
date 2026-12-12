@@ -343,3 +343,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.arslan.shizuwall wave351: diff=0.371 ref_cov=0.278 cap_cov=0.422
 - com.tunefriend.app wave352: diff=0.237 ref_cov=0.379 cap_cov=0.173
 - ro.bucharest.transit wave352: diff=0.148 ref_cov=0.230 cap_cov=0.722
+- com.otpextractor.secureotp wave353: diff=0.523 ref_cov=0.269 cap_cov=0.488
