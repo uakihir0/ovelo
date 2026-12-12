@@ -24415,3 +24415,16 @@ for swallowing the scroll death. NEXT: find where invoke-miss errors
 are caught/absorbed (the frame callback or the interpreter error
 boundary), or trace with cache-effect awareness: capture whether
 offsetChildren resolution is attempted at boot before the tap.
+
+## cont.1683 — sweep: BinaryEye verified rendering; KISS post-onboarding next
+
+- BinaryEye cold-boot: toolbar (logo/title/action icons), scan FAB in
+  correct green circle render; camera preview black = hardware absence
+  (expected on macOS lane, NOT a defect). Minor cosmetic: logo white
+  box overlaps the toolbar title text (only "...code" visible) —
+  appbar icon/title layout lane, low priority. Evidence:
+  docs/evidence/binaryeye-main-cont1683.png.
+- KISS fixed state end-to-end: onboarding renders (cont.1681) —
+  REMAINING VERIFY: post-onboarding launcher view (search results,
+  app list). Probe: input-script a tap through the onboarding CTA.
+
