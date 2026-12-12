@@ -28957,3 +28957,6 @@ cont.5599 — planisphere live star chart (2026-12-12):
 cont.5600 — twistcubee playable entry + 3d drag (2026-12-12):
 - Twist Cubee: tapview PLAY enters the game — scramble logic ran (mixed cube), timer/move counter chrome, Undo/Redo/Scramble/Hint/Solve actions. A swipe drag ROTATED THE CUBE in 3D (orbit gesture pipeline works end-to-end); layer-turn hit depth unverified.
 - Social Deduction: watercolor menu at near-perfect fidelity incl. correct disabled primary-button state; New game tap unfired (compose clickable, lane).
+
+cont.5601 — jabralibre honest degradation (2026-12-12):
+- JabraLibre: headset-companion main screen renders (ANC mode cards, battery gauge placeholders correctly empty without a device, RECONNECT) — honest no-device state.
