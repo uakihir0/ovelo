@@ -33140,3 +33140,10 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
 - ca.farrelltonsolar.classic: spectacular canvas fidelity — five analog gauges (Input Volts/Current, big Power dial with green/yellow/red arcs, Battery Volts/Current), brushed-metal texture, correct needles, zero-value degradation correct without Bluetooth. Tab strip overlap defect recorded.
 - ca.rmen.nounours: rainbow gradient + teddy bear photo decode correct, appbar icons render.
 - be.ppareit.swiftp_free, bombvault.halleluja.design: blank.
+
+## cont.5876 — harvest wave: infraarcana SDL error correct path, locationshare clean degradation
+
+- camp.werewolf.infraarcana: SDL error dialog renders correctly — "SDL C/Java version mismatch (expected 2.30.9, got )" — the empty version string is correct evidence the native SDL lib never loaded (native-ARM64 lane); error path rendering verified.
+- ca.cmetcalfe.locationshare: clean Material UI — indigo appbar, TURN ON GPS + SHARE/COPY/VIEW buttons in correct disabled-looking state without GPS. Hardware degradation correct.
+- btools.routingapp: first-run "Choose brouter data base dir" dialog renders.
+- audio.omgsoundboard: dark blank.
