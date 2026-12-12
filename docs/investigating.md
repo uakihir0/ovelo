@@ -32645,6 +32645,32 @@ Direct sqlite evidence on the live db copy: schema fully created (AppMetadata/Ve
 free.rm.skytube.legacy.oss: VERIFIED CHAIN — tapview CANCEL dismisses the privacy-features dialog, coordinate tap (208,516 logical) dismisses the Google-2026/2027 warning dialog → Trending (US) tab live with REAL YouTube data: full thumbnail decode, "HotSpanish Vlogs 1.612.040 views" real view counts. Honest: thumbnails don't span full row width (measure gap right side).
 - METHODOLOGY TRAP recorded: tapview "OK" matched the **bookmarks** tab (substring "ok" in "bookmarks"!) instead of the dialog button — substring matching is case-insensitive and tree-order-first. Prefer unique button labels (CANCEL) or coordinates when a substring collides with tab/chrome text.
 
+## cont.1861 — boot regression narrowed: entropy never even starts (2026-12-13)
+
+- probe22 autopsy: exited EARLY via exit_requested (not frozen); a
+  plausible mechanism — the input script's trailing `key back` events
+  fire early under stall-pacing shift while still in the database
+  list, finishing the activity. probe23 (clean rerun, zero competing
+  load) at ~7min: hit=true 0, database saved 0, and Nbvcxz entropy
+  lines ZERO — in the working probe18 the entropy build was visible
+  early (30 lines). The stall is therefore EARLY boot, before the
+  entropy build even starts — consistent across 5 consecutive probes
+  (19-23), vs 2 consecutive pre-merge successes (17-18).
+- #951 diff read: views delegate to shared state object with strict
+  writer exclusion + reader counting; the spin loops use the
+  suspend-or-park-drain pattern, main thread parks instead of
+  suspending — structurally sound on inspection, no smoking gun.
+  Remaining suspect list: #949 multiword BitSet / random / queue
+  fixes — NOT yet audited. BitSet is used in class-init bookkeeping
+  and bitfield handling broadly; a regression there would stall
+  early boot exactly like this.
+- NEXT EXACT STEP (binary bisect, decisive): probe23 finishes at
+  ~19min — read final state first. Then build the binary at the
+  probe18-era commit (pre-#949/#951 merges; probe17/18 were built
+  from the cont.1851 tree), run the identical probe: if boot
+  recovers, bisect #949 vs #951 individually. NEVER cargo build
+  while a probe runs. Archive probe23 final log either way.
+
 ## cont.5857 — F-Droid forensics stage 2: download SUCCEEDS, parse/insert is the bottleneck
 
 Fresh probe with OVELO_HTTPDBG: the 77MB index-v2 JSON downloads COMPLETELY within ~20s (body len=77344934 ct=application/json, plus a 2.6KB jar fetch). Network stack fine (ktor+okhttp engine — NIO-selector stubs irrelevant). After "stream_body direct" + "Database integrity check passed" the worker keeps running with no SUCCESS — the kotlinx.serialization parse of 77MB JSON in the interpreter is the bottleneck (interpreter-perf lane), NOT a broken download. Earlier probes' instant SUCCESS + empty insertion: insert never committed because kills rolled back the in-flight transaction; SAX Driver stubs were a red herring (cumulative per-throw stub-list noise). Kotlin reflection typeOf IllegalArgumentException throws observed (kotlinx reflection fallback path) — possibly benign noise, recorded. Long uninterrupted probe running; monitoring WAL growth for whether insertion EVER commits.
