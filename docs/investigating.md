@@ -28440,3 +28440,35 @@ cont.5560 — soothingloop: transparent-notice-dialog pattern now cross-app (202
   should be structural, StateFlow re-emits every time — THE structural
   hypothesis matching all evidence. THEN fix + failing-first test.
 - Suite 708+37 green; pushed through cont.1785.
+
+cont.5561 — synsound pro-audio workspace spectacular rendering, input blocked (2026-12-12, non-lane verification):
+- com.synsound.app: complex technical仪表 UI at very high fidelity — status bar with live config readouts (MIC Default/RATE 44.1k/BUF 2048), quick-start card, gold Start engine, FFT config (4096-point), waveform/frequency panels with axis labels. uncaught 0. tapview "Start engine" no state change — consistent with compose/CMP-family input blockage (lane); rendering far ahead of input.
+
+cont.5562 — CORRECTION on the transparent-notice regression theory (2026-12-12, non-lane verification):
+- Tessella re-probed on the REFRESHED binary: welcome dialog still renders PERFECTLY — white card, scrim, rounded corners. Dialog-window rendering did NOT regress across the 82 merges. Therefore the transparent rendering of the Google-verification notices (NewPipe/TimeLapseCam/soothingloop) is NOT a systemic dialog regression: those notices are app-custom overlay implementations (the "Keep Android Open" campaign fragment), and their transparency is either correct-by-design or a notice-specific gap. cont.5554/5560's regression framing is hereby narrowed: only the input blockage (dialog-window tap routing, lane) is confirmed systemic.
+- TimeLapseCam: camera settings form renders structurally (Recording Mode/Project Title/Bit Rate/Flash OFF/Mute OFF rows) behind the notice.
+
+cont.5563 — notificationalerter PACKAGE ENUMERATION works; aksharam network failure data point (2026-12-12, non-lane verification):
+- com.example.notificationalerter: lists installed applications with checkboxes/icons (WORM/A2DP Volume/Com-Phone/UT.um/Lightning/BitAC/Chubby Click/OpenDrummer/Open Hitomi…) — PackageManager enumeration chain functional, app icons partially decoding.
+- in.digistorm.aksharam: FAILS to reach the network ("Could not connect to the internet") while voyager/newpipe succeed — differential network-reachability data point (endpoint-specific or network-path coverage; unresolved).
+
+cont.5564 — WeatherUSA ZIP-entry workflow validated (2026-12-12, non-lane verification):
+- biz.binarysolutions.weatherusa: setup radios render correct selection state; coordinate tap into ZIP field + type "90210" + tapview DONE navigates to the main screen with "Location: 90210" PERSISTED — input/validation/preference chain works. "Fetched: Never" honest initial state. Honest fidelity notes: UPDATE buttons overlap each other and the forecast table headers render empty (row-overlap family + table depth, lane).
+
+cont.5565 — rilcontrol/efis custom rendering (2026-12-12, non-lane verification):
+- com.alaskalinuxuser.rilcontrol: SIM-radio control renders large circular buttons with composited SIM+play/stop icons correctly (image compositing chain).
+- player.efis.data.zar.aus: Kwik EFIS terrain-data manager renders a WORLD MAP grid with color-coded DEM coverage regions — correct continent geography in a grid layout; geographic data visualization chain works. uncaught 0 both.
+
+cont.5566 — clickview does NOT bypass the notice-button blockage (2026-12-12, non-lane verification):
+- NewPipe re-probe with clickview OK (direct performClick, bypassing hit-testing): notice still doesn't dismiss. Since clickview invokes performClick on the raster-resolved view, failure means the click LISTENER itself isn't wired/firing for these notice buttons — deeper than hit-testing: listener-attachment or window-hierarchy depth (lane). Contrast: clickview/tapview DO work in main-window content across many apps (cont.5532+). Refines the dialog-input blocker evidence for the lane.
+
+cont.5567 — F-Droid real-AlertDialog input blocked; repo fetching alive (2026-12-12, non-lane verification):
+- org.fdroid.fdroid: proper modal dialog ("New F-Droid changed app hiding") renders CORRECTLY with scrim+white card — real AlertDialog rendering unregressed (consistent with cont.5562). Behind it "Fetching app repositories" progress = repo network chain alive. tapview "Review settings" does NOT dismiss/navigate — confirms the input blockage hits REAL dialog windows too, not just overlay notices (lane: window-hierarchy input routing).
+
+cont.5567b — lift/cleantimer preseeded-data evidence (2026-12-12, non-lane verification):
+- ca.momi.lift: preseeded workout routine renders (Bench Press/Barbell Row green-checked, Overhead Press/Deadlift unchecked, RECORD WORKOUT button) — checkbox states correct, row overlap partial.
+- com.mzhang.cleantimer: Rubik's cube timer GENERATES a real scramble (U F2 R' U2 F' B U' R B R D' L2 R2 correct notation) and shows 00:00.000 — scramble-generation logic works; timer text overlaps scramble (layout depth, lane).
+- org.secuso.privacyfriendlydame re-probe: board rendering unchanged (top row only) — custom board depth persists across merges (lane).
+
+cont.5568 — My Kanji quiz loop validated (2026-12-12, non-lane verification):
+- io.github.hathibelagal.mykanji: kanji quiz renders beautifully (furigana typography 雨(あめ) correct, cat mascot, streak card). tapview "Rain" (correct answer) PROGRESSES the quiz — next question 二人(ふたり) with fresh options. Answer-validation→question-generation chain works (2nd validated quiz app after KanaQuiz). Honest note: "0/106 seen"/"Streak: 0" counters didn't increment after one answer — stats-update depth gap or requires more answers; unverified.

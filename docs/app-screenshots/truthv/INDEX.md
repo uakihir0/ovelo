@@ -333,3 +333,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.arslan.shizuwall wave344: diff=0.371 ref_cov=0.278 cap_cov=0.422
 - com.qralarm.app wave344: diff=0.229 ref_cov=0.197 cap_cov=0.256
 - eu.woshicado.circletoshare wave344: diff=0.443 ref_cov=0.699 cap_cov=0.722
+- com.kingalexgilbert.kingpost wave345: diff=0.285 ref_cov=0.455 cap_cov=0.210
