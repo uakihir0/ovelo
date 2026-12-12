@@ -306,10 +306,15 @@ impl Dec {
     }
 
     pub(crate) fn strip_zeros(&self) -> Dec {
+        // Oracle: zero strips all the way to scale 0 regardless of its
+        // constructed scale — 0.00 becomes plain 0.
+        if self.unscaled == num_bigint::BigInt::default() {
+            return Dec { unscaled: num_bigint::BigInt::default(), scale: 0 };
+        }
         let ten = num_bigint::BigInt::from(10u32);
         let mut u = self.unscaled.clone();
         let mut scale = self.scale;
-        while scale > 0 && &u % &ten == num_bigint::BigInt::default() && u != num_bigint::BigInt::default() {
+        while scale > 0 && &u % &ten == num_bigint::BigInt::default() {
             u /= &ten;
             scale -= 1;
         }
@@ -1532,6 +1537,25 @@ pub(crate) fn call(
             let n: i128 = scaled.unscaled.to_string().parse().unwrap_or(0);
             Some(Some(V::I64(n as i64)))
         }
+        // Exact extractors throw ArithmeticException when any nonzero
+        // fraction would be discarded — oracle: 1.5.intValueExact() throws.
+        "intValueExact" | "longValueExact" | "shortValueExact" | "byteValueExact" => {
+            match td.with_scale(0, ROUND_UNNECESSARY) {
+                Some(d) => {
+                    let n: i128 = d.unscaled.to_string().parse().unwrap_or(0);
+                    Some(Some(match name {
+                        "longValueExact" => V::I64(n as i64),
+                        _ => V::I32(n as i32),
+                    }))
+                }
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ArithmeticException;",
+                        "Rounding necessary",
+                    ));
+                }
+            }
+        }
         _ => None,
     })
 }
@@ -1810,6 +1834,26 @@ mod tests {
     }
 
     #[test]
+    // Oracle rounding battery — banker's rounding, ceiling/floor sign
+    // asymmetry, half-down.
+    #[test]
+    fn dec_rounding_modes_match_java() {
+        assert_eq!(Dec::parse("2.5").unwrap().with_scale(0, ROUND_HALF_EVEN).unwrap().to_java_string(), "2");
+        assert_eq!(Dec::parse("3.5").unwrap().with_scale(0, ROUND_HALF_EVEN).unwrap().to_java_string(), "4");
+        assert_eq!(Dec::parse("2.5").unwrap().with_scale(0, ROUND_HALF_DOWN).unwrap().to_java_string(), "2");
+        assert_eq!(Dec::parse("-2.5").unwrap().with_scale(0, ROUND_CEILING).unwrap().to_java_string(), "-2");
+        assert_eq!(Dec::parse("-2.5").unwrap().with_scale(0, ROUND_FLOOR).unwrap().to_java_string(), "-3");
+        assert_eq!(Dec::parse("2.5").unwrap().with_scale(0, ROUND_HALF_UP).unwrap().to_java_string(), "3");
+    }
+
+    #[test]
+    fn dec_zero_strip_quirk() {
+        // oracle: 0.00 strips all the way to plain 0 at scale 0
+        let z = Dec::parse("0.00").unwrap().strip_zeros();
+        assert_eq!(z.to_java_string(), "0");
+        assert_eq!(z.scale, 0);
+    }
+
     #[test]
     fn bigint_add_subtract_with_borrows() {
         let mut vm = mkvm();
