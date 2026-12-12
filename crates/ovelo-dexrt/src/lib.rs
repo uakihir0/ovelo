@@ -8857,17 +8857,22 @@ impl Vm {
         match rt.clinit {
             2 => return Ok(()),
             1 => {
-                // cont.1857: clinit execution can now quantum-suspend, so an
-                // in-progress init is no longer proof of recursive access.
-                // The owning activation proceeds (recursive init); any OTHER
-                // runnable must wait — park-and-retry rather than observing
-                // half-initialized statics (the probe19 boot regression).
+                // cont.1857/1858: clinit execution can now quantum-suspend,
+                // so an in-progress init is no longer proof of recursive
+                // access. The owning activation proceeds (recursive init);
+                // any OTHER runnable must wait. suspend_worker_until yields
+                // the coroutine in place — after resumption control lands
+                // HERE and we must re-enter ensure_init (the init likely
+                // completed meanwhile), NOT return a park error — the error
+                // return unwinds the very frames the coroutine preserved
+                // (cont.1858 probe20 lesson). Non-coroutine callers fall
+                // through to the legacy degraded path.
                 let owner = self.clinit_owner.get(&class_idx).copied().unwrap_or(0);
                 if owner == self.cur_runnable || owner == 0 {
                     return Ok(());
                 }
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64 + 5) {
-                    return Err(E::Vm(crate::err("ovelo.park@clinit")));
+                    return self.ensure_init(class_idx);
                 }
                 return Ok(());
             }
@@ -15610,7 +15615,17 @@ impl Vm {
             } else {
                 steps > quantum
             };
-            if over_quantum {
+            // cont.1859: clinit suspension is opt-in (OVELO_CLINIT_SUSPEND=1)
+            // — the cont.1855 removal of the guard froze-fixed the entropy
+            // build but broke boot deterministically (probe19-21: the file
+            // picker never renders). The ownership+retry lane (cont.1857-58)
+            // stays in place for when the gate is on; default keeps the
+            // pre-existing uninterruptible-clinit semantics until the boot
+            // regression mechanism is understood.
+            static CLINITSUS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let clinit_suspend_ok = *CLINITSUS
+                .get_or_init(|| std::env::var("OVELO_CLINIT_SUSPEND").map(|v| v == "1").unwrap_or(false));
+            if over_quantum && (clinit_suspend_ok || self.clinit_depth == 0) {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
                 // `run()` activation, so the budget is a timeslice there —
