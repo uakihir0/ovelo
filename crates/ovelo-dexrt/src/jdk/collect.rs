@@ -2175,7 +2175,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
                 let src = list_snapshot(vm, sh);
-                if std::env::var_os("OVELO_CCTORDBG").is_some() {
+                if crate::dbg_flag("OVELO_CCTORDBG") {
                     eprintln!(
                         "[cctordbg] <init> {} sig={sig} srcclass={} srclen={:?} dstbacked={}",
                         crate::jdk::class_of(vm, args[0]),
@@ -2210,7 +2210,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             let dup = is_set
                 && list_snapshot(vm, h)
                     .is_some_and(|l| l.iter().any(|e| value_eq(vm, *e, args[1])));
-            let lw_line = if std::env::var_os("OVELO_LISTWATCH").is_some()
+            let lw_line = if crate::dbg_flag("OVELO_LISTWATCH")
                 && matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
             {
                 Some(format!(

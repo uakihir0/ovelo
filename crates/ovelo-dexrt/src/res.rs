@@ -244,21 +244,21 @@ impl ApkResources {
         let mut pend_styles: HashMap<u32, PendStyle> = HashMap::new();
         let mut pend_plurals: HashMap<u32, (i64, Vec<(String, EntryValue)>)> = HashMap::new();
         let parsed = parse_arsc(&arsc);
-        if std::env::var("OVELO_RESDEBUG").is_ok() {
+        if crate::dbg_flag("OVELO_RESDEBUG") {
             eprintln!("[resdebug] parse: {}", match &parsed {
                 Ok(v) => format!("{} pkgs", v.len()),
                 Err(e) => format!("ERR {e:?}"),
             });
         }
         let pkgs = parsed.ok()?;
-        if std::env::var("OVELO_RESDEBUG").is_ok() {
+        if crate::dbg_flag("OVELO_RESDEBUG") {
             for pkg in &pkgs {
                 for t in &pkg.types {
                     eprintln!("[resdebug] type {} entries={}", t.name, t.entries.len());
                 }
             }
         }
-        if std::env::var("OVELO_RESDEBUG").is_ok() {
+        if crate::dbg_flag("OVELO_RESDEBUG") {
             for pkg in &pkgs {
                 for t in &pkg.types {
                     if t.name == "dimen" {
@@ -277,7 +277,7 @@ impl ApkResources {
             }
             for t in &pkg.types {
                 for e in &t.entries {
-                    if std::env::var("OVELO_RESDEBUG").is_ok() && e.res_id == 0x7f070033 {
+                    if crate::dbg_flag("OVELO_RESDEBUG") && e.res_id == 0x7f070033 {
                         eprintln!("[resdebug] 0x7f070033 cfg={} value={} parent={:#x}", e.config, e.value.is_some(), e.parent);
                     }
                     res.type_names
@@ -1070,7 +1070,7 @@ impl ApkResources {
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;
         let r = parse_axml(&xml);
-        if std::env::var("OVELO_AXMLDBG").is_ok() {
+        if crate::dbg_flag("OVELO_AXMLDBG") {
             eprintln!("[axmldbg] layout {res_id:#x} -> {}", match &r {
                 Ok(e) => format!("{} elems root={}", e.len(), e.first().map(|x| x.name.as_str()).unwrap_or("?")),
                 Err(e) => format!("ERR {e}"),

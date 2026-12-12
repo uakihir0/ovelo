@@ -7477,7 +7477,7 @@ pub(crate) fn call(
                     .skip(1)
                     .find_map(|a| sv(vm, *a))
                     .unwrap_or_default();
-                if std::env::var_os("OVELO_CONTENTDBG").is_some() {
+                if crate::dbg_flag("OVELO_CONTENTDBG") {
                     eprintln!("[content] query enter uri={uri:?} nargs={}", args.len());
                 }
                 // query(uri, projection, selection, selectionArgs,
@@ -7502,7 +7502,7 @@ pub(crate) fn call(
                         let provider_args: Vec<V> = (1..=4)
                             .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
                             .collect();
-                        if std::env::var_os("OVELO_CONTENTDBG").is_some() { eprintln!("[content] query dispatch authority={authority}"); }
+                        if crate::dbg_flag("OVELO_CONTENTDBG") { eprintln!("[content] query dispatch authority={authority}"); }
                         match vm.call_virtual_rt(ph, "query", &provider_args)? {
                             Some(v) => Some(v),
                             None => {
@@ -17345,7 +17345,7 @@ pub(crate) fn decode_color_data(data_type: u8, v: u32) -> u32 {
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
-    let dbg_fail = std::env::var("OVELO_COLDBG").is_ok();
+    let dbg_fail = crate::dbg_flag("OVELO_COLDBG");
     for _ in 0..8 {
         let Some(res) = vm.apk_res.as_ref() else {
             break;
@@ -17980,7 +17980,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let r = typed
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::Ref(0));
-                if std::env::var("OVELO_PREFDBG").is_ok() {
+                if crate::dbg_flag("OVELO_PREFDBG") {
                     eprintln!(
                         "prefdbg getString key={:?} -> {:?}",
                         sv(vm, args[1]),
@@ -18022,7 +18022,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     "getBoolean" => V::I32((i32v(v) != 0) as i32),
                     _ => V::I32(i32v(v)),
                 };
-                if std::env::var("OVELO_PREFDBG").is_ok() {
+                if crate::dbg_flag("OVELO_PREFDBG") {
                     eprintln!(
                         "prefdbg {name} key={:?} -> {:?}",
                         sv(vm, args[1]),
@@ -18340,7 +18340,7 @@ fn context_call(
             // activity theme for arrays created elsewhere. TypedArray
             // creation prefers this receiver-keyed value.
             if let (Some(V::Ref(cx)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
-                if std::env::var("OVELO_THEMEDBG").is_ok() {
+                if crate::dbg_flag("OVELO_THEMEDBG") {
                     eprintln!("[themedbg] setTheme cx=h{cx} val={:#x}", i32v(v));
                 }
                 // setTheme(0) carries no theme — package id 0x00 does not
@@ -18385,7 +18385,7 @@ fn context_call(
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
             let r = prefs_file(vm, &file);
-            if std::env::var("OVELO_PREFDBG").is_ok() {
+            if crate::dbg_flag("OVELO_PREFDBG") {
                 eprintln!("prefdbg getSharedPreferences file={file} ret={r:?}");
             }
             Some(Some(r))
@@ -21639,7 +21639,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         }
                     }
                 }
-                if std::env::var("OVELO_PKGDBG").is_ok() {
+                if crate::dbg_flag("OVELO_PKGDBG") {
                     eprintln!("[pkgdbg] getResourcesForApplication extracted pkg={pkg:?} guest={:?}", vm.guest_package);
                 }
                 let known = pkg == "android"
@@ -27703,7 +27703,7 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
     }
     let mut entries = Vec::new();
     let path = io::fspath(vm, &format!("/data/local/ovelo/shared_prefs/{file}.xml"));
-    if std::env::var("OVELO_PREFDBG").is_ok() {
+    if crate::dbg_flag("OVELO_PREFDBG") {
         eprintln!(
             "prefdbg load-path file={file} path={} exists={}",
             path.display(),
@@ -27768,7 +27768,7 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
     ) else {
         unreachable!()
     };
-    if std::env::var("OVELO_PREFDBG").is_ok() {
+    if crate::dbg_flag("OVELO_PREFDBG") {
         eprintln!("prefdbg load file={file} entries={}", entries_len(vm, h));
     }
     vm.prefs_files.insert(file.to_string(), h);
