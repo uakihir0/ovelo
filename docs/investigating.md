@@ -24869,3 +24869,32 @@ NEXT READ: the InputStreamReader/BufferedReader host implementation
 in io.rs — the read(char[]) and EOF propagation contract — look for
 `0` vs `-1` confusion at buffer end. THE FIX should be small and
 ecosystem-wide: every resource-reading app benefits.
+
+## cont.1708 — host reader chain audit: EOF logic correct everywhere — suspicion shifts to materialization-skip or reset-cycling
+
+Full audit of the read path:
+- byte stream read: avail==0 → -1 correct (io.rs:3849)
+- readLine pop_unit: Chars/Bytes both terminate with -1 correct
+- InputStreamReader creation: eager materialization of the whole
+  stream into Chars — finite by construction
+YET the loop is real. Sharpest remaining candidates:
+1. MATERIALIZATION-SKIP: io.rs:1215-1229 — the Chars conversion only
+   applies `if let Some(Obj::Instance)` — if the InputStreamReader
+   object is already a Host object (or re-created through a path
+   where the instance arm misses), the materialized chars are
+   silently DISCARDED and the reader keeps no backing — pop_unit
+   then falls to call_virtual_rt(inner,"read") — virtual read
+   delegating through the wrapper chain — potentially looping
+   WITHOUT byte-level progress (each virtual read re-entering the
+   delegation without consuming). THIS IS THE PRIME MECHANISM —
+   it produces a hot loop with zero stream position advancement,
+   matching every observation.
+2. reset-cycling: stream_call "reset" zeroes pos — if the zxcvbn
+   parse logic or the wrapper chain marks+resets per line, pos
+   never advances net-net. Weaker: zxcvbn does not reset.
+NEXT PROBE (decisive, cheap): OVELO_STREAMDBG already prints positions
+for byte reads — extend observation to whether pop_unit's direct arm
+or the virtual fallback is taken — or simpler: check whether the
+InputStreamReader object for #50246 is Host-Chars or still Instance
+at loop time (one-shot diagnostic print). If Instance — candidate 1
+confirmed and the fix is the materialization coverage.
