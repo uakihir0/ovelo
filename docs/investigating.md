@@ -30101,3 +30101,35 @@ Probe lzprobe tooling is committed-ready in examples/ for the next round.
 cont.5673 — wave364 batch 5 + regression check (2026-12-12):
 - fossify calc post-BigDecimal-exact-merge regression check: pixcmp 33.1/27.3% — identical to baseline, no regression from the exact-decimal lane merge.
 - abcore: correct daemon-download prompt; native-ELF dependent (excluded lane).
+
+## cont.1813 — probe13 postmortem: education-lambda flood crowds out entry-open; shared root suspected (2026-12-12)
+
+- kpprobe13 post-click drain evidence: NO EntryActivity launch this
+  run — every pass is consumed by two hogs: (1) ToolbarActionBar$1
+  park cycling (cont.1808's stuck execution), (2)
+  FileDatabaseSelectActivity$$ExternalSyntheticLambda19 — 23295
+  executions in one probe, each reposting a NEW instance with zero
+  delay (true busy-repost flood). Upstream source: onCreateOptionsMenu
+  posts performedNextEducation() once per invocation (FileDatabase-
+  SelectActivity.kt:412) — so the flood means onCreateOptionsMenu is
+  being invoked CONTINUOUSLY, which happens when menu population
+  never completes: BOTH hogs share the menu-inflation non-completion
+  root (cont.1808's menu_inflate_level frames).
+- menu_inflate_level audit state: submenu recursion at view.rs:28186
+  `menu_inflate_level(vm, doc, i, depth + 2, sub_h)` — depth+2 stride
+  is suspicious (XML nesting increments depth by 1 per level; if the
+  doc's submenu items sit at depth+1 the recursion breaks instantly
+  unconsumed, items inflate at the WRONG level — mis-nesting but not
+  non-termination). Non-termination more likely lives in the dex-side
+  completion signaling (menu never marked fully-populated → appcompat
+  re-invokes onCreateOptionsMenu forever). NEXT EXACT STEP: probe
+  with OVELO_TRACE_MENU=1 counting [menu_inflate] item lines per
+  inflation — if the count resets/repeats, it's re-inflation churn;
+  if elements never finish, it's in-loop stuck. Also read the
+  appcompat ToolbarActionBar$1 dex: it posts mMenuInvalidator-style
+  repopulation — discrimination tells which side drives.
+- The exit tail in kped13 was scripted (final key back events), not
+  a defect. Nbvcxz build timing unmeasurable while the menu hogs
+  dominate — fixing the menu root may unblock entry-open WITHOUT
+  further throughput work.
+- Suite green 761+37; pushed through cont.1812.
