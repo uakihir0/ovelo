@@ -32668,3 +32668,8 @@ net.stargw.applist: VERIFIED — lists the ovelo store's installed apps with rea
 
 info.altimeter.variometer: VERIFIED CHAIN — tapview Enter transitions from the sparse intro to the variometer instrument: circular dual-scale dial (0-4 m/s UP/DOWN) with correct tick marks; red X is the correct no-barometer degradation. Custom canvas instrument rendering alive.
 - de.niendo.ImapNotes3: sparse broken render — honest negative. de.felixnuesse.disky: teal onboarding wizard renders (silhouette vector illustration).
+
+## cont.5862 — geokrety multi-widget input chain verified
+
+pl.nkg.geokrety: VERIFIED CHAIN — tapview GEOKRETY.ORG checkbox toggles green-checked, latitude 35.68 + longitude 139.69 typed into correct fields with focus transition. Checkbox+multi-field input chain alive in a classic view-based setup form.
+- io.github.digitalvalut.logos: improved render (welcome form over the colorful grid) but compose input blocked — "Your name" never receives typed text (compose-depth app-dependent family). Honest negative.
