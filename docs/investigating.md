@@ -31196,3 +31196,9 @@ cont.5794 — net.stargw.fat VALIDATED (2026-12-12): tap dismisses help overlay 
 cont.5795 — headi VALIDATED 2-step chain (2026-12-12): tapview START fires real validation logic — dialog "No pain present / Please add at least one new type of pain in the menu Pains" appears; tapview OK dismisses it, main UI restored. Alert-dialog input routing works here (nuance vs dialog-blockage rule). Workflow catalog 57+.
 
 cont.5796 — stress VALIDATED 3-level deep chain (2026-12-12): MEASURE YOUR STRESS LEVEL → instructions page → START → PSS questionnaire page 1/10 with real question text + 5 radio options + NEXT + progress. Caveat: radio labels cramped. Workflow catalog 58+.
+
+cont.5797 — F-DROID BREAKTHROUGH (2026-12-12): post lane-merges (dark-mode uiMode #935 + polish #934):
+- First-boot modal dialog "New F-Droid changed app hiding" now renders CORRECTLY (card+scrim dim) AND tapview "Review settings" CLICKS THROUGH — navigates to Settings. Dialog input no longer fully blocked for compose alert dialogs.
+- Settings screen high fidelity: Display/Updates sections, correct icons, two-line preference typography, live-computed "Earliest next update: in 3 hours / in 22 hours", correct toggle off-state.
+- Main chrome renders: appbar icons, bottom nav Discover/Search/My apps correct icons, "Fetching app repositories…" + spinner. RepoUpdateWorker enqueued.
+- HONEST caveat: second boot renders blank (warm-start compose path fails); repo fetch completion unverified; app list not yet reached. The "app list missing" state the user remembered is partially cured — chrome + settings + dialog all work now; remaining gap is the warm-start/repo-content path.
