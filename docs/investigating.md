@@ -30204,3 +30204,6 @@ cont.5680 — wave365 batch 3 (2026-12-12): awaydoomscrollin blank dark; tblaunc
 cont.5681 — METHODOLOGY CORRECTION + fossify calc full re-validation (2026-12-12):
 - INPUT SCRIPT TIMING IS CUMULATIVE DELTAS, not absolute timestamps (README: "a millisecond delay added to the running script clock"). Many past partial-chain results were artifacts: only the first 1-2 events ever fired within probe windows (markor "paginated once", cryptopass single-field, calc digit chains stalling). Logical coordinate space is 360x780 regardless of capture pixel size.
 - fossify calc FULL multi-digit chain re-validated with correct deltas: 789×42 = 33,138 mathematically correct with thousands separator — post-BigDecimal-exact-merge depth confirmed end-to-end.
+
+cont.5682 — intervaltimer VALIDATED + coordinate conversion fixed (2026-12-12):
+- Coordinate tap with CORRECT logical-space conversion (capture-proportion → 360x780) hit the play button: timer entered ACTIVE running state — SET 1/ACTIVE/counting display with pause+stop controls appearing. Timer state machine validated live. Countdown exactness unverified (capture timing) but the transition chain is proven. Methodology: logical coords = proportion of content region × 360x780 — past coordinate failures were partly scale artifacts on top of the delta-timing bug.
