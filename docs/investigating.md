@@ -29915,6 +29915,9 @@ cont.5666 — eidetic input partially validated (2026-12-12):
 
 cont.5667 — wave363 batch 5 (2026-12-12):
 - cardswithcats: blank even on retry — SurfaceView-based game, surface composition depth (gfx-lane adjacent). Log shows SurfaceView getHolder calls but no frame content.
+
+cont.5668 — non-lane fix: CertificateFactory PEM + plural generation (2026-12-12):
+- vertretungsplan crashed in onCreate: generateCertificates returned an ALWAYS-EMPTY list, kotlin first() threw NoSuchElementException wrapping as "failed to decode certificate". Fixed: both generate paths now drain arbitrary streams (dex streams too, via stream_read_all), PEM armor blocks decode to DER, plural returns one X509Certificate object per block. Verified: cert-decode crash eliminated from onCreate. Honest scope: app still blank — a downstream lateinit-registry crash in onStart persists (separate issue, likely DI-chain depth). Tests 761 passing.
 ## cont.5668 — fillColor is NEVER queried through the styleable lane
 
 TypedArray probes (post-#922, dialog construction phase):

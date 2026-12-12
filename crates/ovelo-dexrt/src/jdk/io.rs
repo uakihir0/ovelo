@@ -196,27 +196,30 @@ pub(crate) fn call(
                 HostState::Empty,
             ))),
             "generateCertificate" => {
-                let der: std::rc::Rc<Vec<u8>> = match args.get(1).copied() {
-                    Some(V::Ref(sh)) => match vm.heap.get(sh) {
-                        Some(Obj::Host {
-                            state: HostState::Bytes(b, _),
-                            ..
-                        }) => b.clone(),
-                        _ => std::rc::Rc::new(Vec::new()),
-                    },
-                    _ => std::rc::Rc::new(Vec::new()),
-                };
+                let raw = cert_stream_bytes(vm, args.get(1).copied())?;
+                let der = parse_cert_ders(&raw).into_iter().next().unwrap_or_default();
                 Some(Some(host(
                     vm,
                     "Ljava/security/cert/X509Certificate;",
-                    HostState::Bytes(der, 0),
+                    HostState::Bytes(std::rc::Rc::new(der), 0),
                 )))
             }
-            "generateCertificates" => Some(Some(host(
-                vm,
-                "Ljava/util/ArrayList;",
-                HostState::Empty,
-            ))),
+            "generateCertificates" => {
+                let raw = cert_stream_bytes(vm, args.get(1).copied())?;
+                let mut certs = Vec::new();
+                for der in parse_cert_ders(&raw) {
+                    certs.push(host(
+                        vm,
+                        "Ljava/security/cert/X509Certificate;",
+                        HostState::Bytes(std::rc::Rc::new(der), 0),
+                    ));
+                }
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(certs),
+                )))
+            }
             _ => None,
         }
     } else if class == "Ljava/security/CodeSigner;"
@@ -17024,6 +17027,58 @@ fn byte_stream_snapshot(vm: &Vm, v: V, depth: usize) -> Option<(std::rc::Rc<Vec<
 /// byte at a time. Nested host wrappers previously
 /// fell silent at the dex boundary because the `stream_call` fast path has
 /// no answer for `Obj::Instance` streams.
+
+/// Certificate stream bytes: host byte-backed streams answer directly,
+/// anything else is drained through the generic stream reader so dex
+/// stream implementations (app-owned PEM readers) work too.
+fn cert_stream_bytes(vm: &mut Vm, stream: Option<V>) -> Rt<Vec<u8>> {
+    match stream {
+        Some(V::Ref(sh)) => {
+            if let Some(Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) = vm.heap.get(sh)
+            {
+                return Ok(b.as_ref().clone());
+            }
+            stream_read_all(vm, sh)
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Split certificate bytes into DER payloads: PEM armors are base64-decoded
+/// (possibly several concatenated blocks), a bare blob is one DER cert.
+fn parse_cert_ders(bytes: &[u8]) -> Vec<Vec<u8>> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        if text.contains("-----BEGIN CERTIFICATE-----") {
+            use base64::Engine as _;
+            let mut out = Vec::new();
+            let mut rest = text;
+            while let Some(start) = rest.find("-----BEGIN CERTIFICATE-----") {
+                let after = &rest[start + "-----BEGIN CERTIFICATE-----".len()..];
+                match after.find("-----END CERTIFICATE-----") {
+                    Some(end) => {
+                        let body: String =
+                            after[..end].chars().filter(|c| !c.is_whitespace()).collect();
+                        if let Ok(der) = base64::engine::general_purpose::STANDARD.decode(body) {
+                            out.push(der);
+                        }
+                        rest = &after[end + "-----END CERTIFICATE-----".len()..];
+                    }
+                    None => break,
+                }
+            }
+            return out;
+        }
+    }
+    if bytes.is_empty() {
+        Vec::new()
+    } else {
+        vec![bytes.to_vec()]
+    }
+}
+
 fn stream_read_all(vm: &mut Vm, inner: u32) -> Rt<Vec<u8>> {
     let mut out = Vec::new();
     let mut host_answered = false;

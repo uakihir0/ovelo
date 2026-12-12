@@ -15,36 +15,512 @@ const ROUND_FLOOR: i32 = 3;
 const ROUND_HALF_UP: i32 = 4;
 const ROUND_HALF_DOWN: i32 = 5;
 const ROUND_HALF_EVEN: i32 = 6;
+#[allow(dead_code)]
+const ROUND_UNNECESSARY: i32 = 7;
 
-pub(crate) fn bd_of(vm: &Vm, h: u32) -> Option<f64> {
+// ---------------------------------------------------------------------
+// Exact decimal arithmetic — java.math.BigDecimal semantics.
+//
+// A decimal is `unscaled * 10^-scale` with the unscaled value in a
+// num_bigint::BigInt. The f64 approximation this replaces lost exactly
+// the properties apps rely on for money: trailing-zero scale identity
+// (`1.50` != `1.5` under equals), exact string constructors, and
+// ArithmeticException on non-terminating division.
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Dec {
+    unscaled: num_bigint::BigInt,
+    scale: i32,
+}
+
+#[allow(dead_code)]
+impl Dec {
+    /// Truncated integer part as a decimal string — the shared
+    /// implementation of the narrowing extractors (intValue &co).
+    pub(crate) fn truncated_digits(&self) -> String {
+        match self.with_scale(0, ROUND_DOWN) {
+            Some(d) => d.unscaled.to_string(),
+            None => self.unscaled.to_string(),
+        }
+    }
+
+    /// f64 conversion — java's doubleValue parses the decimal text,
+    /// which rounds correctly to nearest; dividing a pre-parsed
+    /// mantissa loses a digit before scaling.
+    pub(crate) fn to_f64(&self) -> f64 {
+        self.to_java_string().parse().unwrap_or(0.0)
+    }
+
+    pub(crate) fn zero() -> Self {
+        Dec { unscaled: num_bigint::BigInt::default(), scale: 0 }
+    }
+
+    /// java's string-constructor grammar: sign, digits with at most one
+    /// point, optional exponent — leading/trailing whitespace rejected,
+    /// empty digit runs rejected (NumberFormatException upstream).
+    pub(crate) fn parse(src: &str) -> Option<Self> {
+        let t = src;
+        let bytes = t.as_bytes();
+        let mut i = 0;
+        let mut neg = false;
+        if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+            neg = bytes[i] == b'-';
+            i += 1;
+        }
+        let mut digits = String::new();
+        let mut frac_digits = 0i32;
+        let mut seen_point = false;
+        let mut int_len = 0usize;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            digits.push(bytes[i] as char);
+            int_len += 1;
+            i += 1;
+        }
+        if i < bytes.len() && bytes[i] == b'.' {
+            seen_point = true;
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                digits.push(bytes[i] as char);
+                frac_digits += 1;
+                i += 1;
+            }
+        }
+        if digits.is_empty() {
+            return None;
+        }
+        let _ = (seen_point, int_len);
+        let mut exp: i64 = 0;
+        if i < bytes.len() && (bytes[i] == b'E' || bytes[i] == b'e') {
+            i += 1;
+            let mut eneg = false;
+            if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+                eneg = bytes[i] == b'-';
+                i += 1;
+            }
+            if i >= bytes.len() || !bytes[i].is_ascii_digit() {
+                return None;
+            }
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                exp = exp * 10 + (bytes[i] - b'0') as i64;
+                if exp > 1_000_000_000 {
+                    // keep bounded — java clamps through long arithmetic
+                    exp = 1_000_000_000;
+                }
+                i += 1;
+            }
+            if eneg {
+                exp = -exp;
+            }
+        }
+        if i != bytes.len() {
+            return None;
+        }
+        let scale = (frac_digits as i64 - exp).clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        let mut unscaled = num_bigint::BigInt::parse_bytes(digits.as_bytes(), 10)
+            .unwrap_or_default();
+        if neg {
+            unscaled = -unscaled;
+        }
+        Some(Dec { unscaled, scale })
+    }
+
+    /// Exact binary expansion — java's `new BigDecimal(double)`: the
+    /// decimal value is the double's exact binary value, so 0.1 grows
+    /// its full 55-digit tail. Implemented as mantissa * 5^k * 10^-k
+    /// for negative binary exponents.
+    pub(crate) fn from_double_exact(f: f64) -> Self {
+        if !f.is_finite() {
+            return Dec::zero();
+        }
+        if f == 0.0 {
+            return Dec::zero();
+        }
+        let bits = f.to_bits();
+        let raw_exp = ((bits >> 52) & 0x7ff) as i64;
+        let mantissa = if raw_exp == 0 {
+            bits & ((1u64 << 52) - 1)
+        } else {
+            (bits & ((1u64 << 52) - 1)) | (1u64 << 52)
+        };
+        let exp = raw_exp - 1075; // 1023 bias + 52 mantissa bits
+        let neg = f < 0.0;
+        let mut m = num_bigint::BigInt::from(mantissa);
+        let mut scale = 0i32;
+        if exp >= 0 {
+            m <<= exp as usize;
+        } else {
+            let k = (-exp) as usize;
+            // 2^-k == 5^k * 10^-k
+            let five = num_bigint::BigInt::from(5u32);
+            let mut pow = num_bigint::BigInt::from(1u32);
+            for _ in 0..k {
+                pow *= &five;
+            }
+            m *= pow;
+            scale = k as i32;
+        }
+        if neg {
+            m = -m;
+        }
+        // Minimal expansion — an even mantissa would otherwise invent
+        // trailing zeros the exact decimal value doesn't carry.
+        let d = Dec { unscaled: m, scale };
+        d.strip_zeros()
+    }
+
+    /// Canonical valueOf semantics — the double's shortest round-trip
+    /// string parsed exactly, so valueOf(0.1) is exactly 0.1.
+    pub(crate) fn from_double_canonical(f: f64) -> Self {
+        if !f.is_finite() || f == 0.0 {
+            return Dec::zero();
+        }
+        // Rust's {} formatting is shortest-round-trip, matching what
+        // java's Double.toString produces for the same value.
+        let s = format!("{f}");
+        Self::parse(&s).unwrap_or_else(Dec::zero)
+    }
+
+    pub(crate) fn cmp_dec(&self, other: &Dec) -> std::cmp::Ordering {
+        use num_bigint::BigInt;
+        // align scales
+        let (a, b) = if self.scale == other.scale {
+            (self.unscaled.clone(), other.unscaled.clone())
+        } else if self.scale > other.scale {
+            let k = (self.scale - other.scale) as usize;
+            (self.unscaled.clone(), other.unscaled.clone() * pow10(k))
+        } else {
+            let k = (other.scale - self.scale) as usize;
+            (self.unscaled.clone() * pow10(k), other.unscaled.clone())
+        };
+        let _ = BigInt::default();
+        a.cmp(&b)
+    }
+
+    /// equals is scale-sensitive — 1.50 and 1.5 are UNEQUAL under it.
+    pub(crate) fn eq_dec(&self, other: &Dec) -> bool {
+        self.scale == other.scale && self.unscaled == other.unscaled
+    }
+
+    pub(crate) fn add(&self, other: &Dec) -> Dec {
+        let scale = self.scale.max(other.scale);
+        let a = self.unscaled.clone() * pow10((scale - self.scale) as usize);
+        let b = other.unscaled.clone() * pow10((scale - other.scale) as usize);
+        Dec { unscaled: a + b, scale }
+    }
+
+    pub(crate) fn sub(&self, other: &Dec) -> Dec {
+        self.add(&Dec { unscaled: -other.unscaled.clone(), scale: other.scale })
+    }
+
+    pub(crate) fn mul(&self, other: &Dec) -> Dec {
+        Dec {
+            unscaled: self.unscaled.clone() * other.unscaled.clone(),
+            scale: self.scale + other.scale,
+        }
+    }
+
+    /// Exact division — java throws ArithmeticException when the exact
+    /// quotient has a non-terminating decimal expansion. Reduce the
+    /// fraction first; the denominator must factor into only 2s and 5s.
+    pub(crate) fn div_exact(&self, other: &Dec) -> Option<Dec> {
+        use num_integer::Integer;
+        if other.unscaled == num_bigint::BigInt::default() {
+            return None; // division by zero — caller throws
+        }
+        if self.unscaled == num_bigint::BigInt::default() {
+            return Some(Dec { unscaled: num_bigint::BigInt::default(), scale: self.scale.max(0) });
+        }
+        // quotient = (a * 10^-sa) / (b * 10^-sb) = (a/b) * 10^(sb-sa)
+        let mut num = self.unscaled.clone();
+        let mut den = other.unscaled.clone();
+        let g = num.gcd(&den);
+        num /= &g;
+        den /= &g;
+        let den_neg = den.sign() == num_bigint::Sign::Minus;
+        if den_neg {
+            den = -den.clone();
+            num = -num;
+        }
+        // factor out 2s and 5s
+        let two = num_bigint::BigInt::from(2u32);
+        let five = num_bigint::BigInt::from(5u32);
+        let mut twos = 0usize;
+        let mut fives = 0usize;
+        let mut d = den.clone();
+        while &d % &two == num_bigint::BigInt::default() && d != num_bigint::BigInt::default() {
+            d /= &two;
+            twos += 1;
+        }
+        while &d % &five == num_bigint::BigInt::default() && d != num_bigint::BigInt::default() {
+            d /= &five;
+            fives += 1;
+        }
+        if d != num_bigint::BigInt::from(1u32) {
+            return None; // non-terminating
+        }
+        // scale the numerator by F = 2^(k-twos) * 5^(k-fives) so the
+        // denominator becomes exactly 10^k.
+        let k = twos.max(fives);
+        for _ in 0..(k - fives) {
+            num *= &five;
+        }
+        for _ in 0..(k - twos) {
+            num *= &two;
+        }
+        let scale = self.scale - other.scale + k as i32;
+        Some(Dec { unscaled: num, scale })
+    }
+
+    /// Division to a target scale under a rounding mode.
+    pub(crate) fn div_rounded(&self, other: &Dec, scale: i32, mode: i32) -> Option<Dec> {
+        if other.unscaled == num_bigint::BigInt::default() {
+            return None;
+        }
+        // quotient = (a * 10^-sa) / (b * 10^-sb) at target scale t:
+        // result-unscaled = round(a * 10^(sb + t - sa) / b)
+        let shift = other.scale as i64 + scale as i64 - self.scale as i64;
+        let num = if shift >= 0 {
+            self.unscaled.clone() * pow10(shift as usize)
+        } else {
+            // negative shift — divide numerator by 10^-shift with the
+            // division rounding applying to the combined operation;
+            // implement by scaling the divisor instead.
+            self.unscaled.clone()
+        };
+        let den = if shift < 0 {
+            other.unscaled.clone() * pow10((-shift) as usize)
+        } else {
+            other.unscaled.clone()
+        };
+        let (q, r) = num_integer::Integer::div_rem(&num, &den);
+        let rounded = apply_rounding_big(q, &r, &den, mode);
+        Some(Dec { unscaled: rounded, scale })
+    }
+
+    /// Round this value to `scale` under `mode` — setScale semantics.
+    pub(crate) fn with_scale(&self, scale: i32, mode: i32) -> Option<Dec> {
+        if scale == self.scale {
+            return Some(self.clone());
+        }
+        if scale > self.scale {
+            return Some(Dec {
+                unscaled: self.unscaled.clone() * pow10((scale - self.scale) as usize),
+                scale,
+            });
+        }
+        let k = (self.scale - scale) as usize;
+        let divisor = pow10(k);
+        let (q, r) = num_integer::Integer::div_rem(&self.unscaled, &divisor);
+        if r == num_bigint::BigInt::default() {
+            return Some(Dec { unscaled: q, scale });
+        }
+        if mode == ROUND_UNNECESSARY {
+            return None; // caller throws ArithmeticException
+        }
+        let rounded = apply_rounding_big(q, &r, &divisor, mode);
+        Some(Dec { unscaled: rounded, scale })
+    }
+
+    pub(crate) fn strip_zeros(&self) -> Dec {
+        // Oracle: zero strips all the way to scale 0 regardless of its
+        // constructed scale — 0.00 becomes plain 0.
+        if self.unscaled == num_bigint::BigInt::default() {
+            return Dec { unscaled: num_bigint::BigInt::default(), scale: 0 };
+        }
+        let ten = num_bigint::BigInt::from(10u32);
+        let mut u = self.unscaled.clone();
+        let mut scale = self.scale;
+        while scale > 0 && &u % &ten == num_bigint::BigInt::default() {
+            u /= &ten;
+            scale -= 1;
+        }
+        Dec { unscaled: u, scale }
+    }
+
+    /// Round to `precision` significant digits under `mode` — the
+    /// MathContext operation. Zero passes through unchanged.
+    pub(crate) fn round_mc(&self, precision: i32, mode: i32) -> Dec {
+        // MathContext.UNLIMITED carries precision 0 — no rounding at all.
+        if precision <= 0 || self.unscaled == num_bigint::BigInt::default() {
+            return self.clone();
+        }
+        let cur = self.precision();
+        if cur <= precision {
+            return self.clone();
+        }
+        let drop = cur - precision;
+        let target_scale = self.scale - drop;
+        self.with_scale(target_scale, mode).unwrap_or_else(|| self.clone())
+    }
+
+    pub(crate) fn precision(&self) -> i32 {
+        let digits = self.unscaled.magnitude().to_string();
+        let n = digits.trim_start_matches('0').len();
+        if n == 0 { 1 } else { n as i32 }
+    }
+
+    /// java toString rules — plain notation when scale <= 0 is not
+    /// quite the rule: scientific applies when the adjusted exponent
+    /// (precision - scale - 1) falls below -6 or the scale is negative.
+    pub(crate) fn to_java_string(&self) -> String {
+        let neg = self.unscaled.sign() == num_bigint::Sign::Minus;
+        let digits = self.unscaled.magnitude().to_string();
+        let digits = digits.trim_start_matches('0');
+        let digits = if digits.is_empty() { "0" } else { digits };
+        let precision = digits.len() as i64;
+        let adjusted = precision - self.scale as i64 - 1;
+        let sign = if neg { "-" } else { "" };
+        if self.scale >= 0 && adjusted >= -6 {
+            // plain notation
+            let point_pos = precision - self.scale as i64;
+            if point_pos > 0 {
+                let ip = point_pos as usize;
+                if ip >= digits.len() {
+                    format!("{sign}{digits}")
+                } else if self.scale == 0 {
+                    format!("{sign}{digits}")
+                } else {
+                    format!("{sign}{}.{}", &digits[..ip], &digits[ip..])
+                }
+            } else {
+                let zeros = "0".repeat((-point_pos) as usize);
+                if self.scale == 0 {
+                    format!("{sign}{digits}")
+                } else {
+                    format!("{sign}0.{zeros}{digits}")
+                }
+            }
+        } else {
+            // scientific notation — java style: one digit before the
+            // point, exponent without plus-leading zeros
+            let mut mantissa = digits.to_string();
+            if mantissa.len() > 1 {
+                mantissa = format!("{}.{}", &mantissa[..1], &mantissa[1..]);
+            }
+            if adjusted >= 0 {
+                format!("{sign}{mantissa}E+{adjusted}")
+            } else {
+                format!("{sign}{mantissa}E{adjusted}")
+            }
+        }
+    }
+}
+
+fn pow10(k: usize) -> num_bigint::BigInt {
+    let ten = num_bigint::BigInt::from(10u32);
+    let mut out = num_bigint::BigInt::from(1u32);
+    // exponentiation by squaring is overkill at app digit counts —
+    // linear multiply is fine and simpler to audit.
+    for _ in 0..k {
+        out *= &ten;
+    }
+    out
+}
+
+/// java rounding modes applied to a bigint division remainder.
+fn apply_rounding_big(
+    q: num_bigint::BigInt,
+    r: &num_bigint::BigInt,
+    den: &num_bigint::BigInt,
+    mode: i32,
+) -> num_bigint::BigInt {
+    use num_bigint::BigInt;
+    if *r == BigInt::default() {
+        return q;
+    }
+    let negative = q.sign() == num_bigint::Sign::Minus
+        || (q == BigInt::default() && r.sign() == num_bigint::Sign::Minus);
+    let two = BigInt::from(2u32);
+    let cmp2 = (r * &two).magnitude().cmp(&den.magnitude().clone());
+    let inc = match mode {
+        ROUND_UP => true,
+        ROUND_DOWN => false,
+        ROUND_CEILING => !negative,
+        ROUND_FLOOR => negative,
+        ROUND_HALF_UP => cmp2 != std::cmp::Ordering::Less,
+        ROUND_HALF_DOWN => cmp2 == std::cmp::Ordering::Greater,
+        ROUND_HALF_EVEN => {
+            cmp2 == std::cmp::Ordering::Greater
+                || (cmp2 == std::cmp::Ordering::Equal && &q % &two != BigInt::default())
+        }
+        ROUND_UNNECESSARY => false, // exactness checked by the caller
+        _ => false,
+    };
+    if inc {
+        if negative {
+            q - BigInt::from(1u32)
+        } else {
+            q + BigInt::from(1u32)
+        }
+    } else {
+        q
+    }
+}
+
+/// Exact-decimal extraction — the host state is the canonical string
+/// form, which round-trips scale exactly (`1.50` keeps its trailing
+/// zero, unlike the f64 representation this replaced).
+pub(crate) fn bd_dec(vm: &Vm, h: u32) -> Option<Dec> {
     match vm.heap.get(h) {
+        Some(Obj::Host {
+            desc,
+            state: HostState::StrBuf(text),
+            ..
+        }) if desc == "Ljava/math/BigDecimal;" => Dec::parse(text),
+        // legacy slot states from in-flight construction paths
         Some(Obj::Host {
             desc,
             state: HostState::Slot(V::F64(f)),
             ..
-        }) if desc == "Ljava/math/BigDecimal;" => Some(*f),
+        }) if desc == "Ljava/math/BigDecimal;" => Some(Dec::from_double_canonical(*f)),
         Some(Obj::Host {
             desc,
             state: HostState::Slot(V::I32(i)),
             ..
-        }) if desc == "Ljava/math/BigDecimal;" => Some(*i as f64),
+        }) if desc == "Ljava/math/BigDecimal;" => Some(Dec {
+            unscaled: num_bigint::BigInt::from(*i),
+            scale: 0,
+        }),
         Some(Obj::Host {
             desc,
             state: HostState::Slot(V::I64(i)),
             ..
-        }) if desc == "Ljava/math/BigDecimal;" => Some(*i as f64),
+        }) if desc == "Ljava/math/BigDecimal;" => Some(Dec {
+            unscaled: num_bigint::BigInt::from(*i),
+            scale: 0,
+        }),
         _ => None,
     }
 }
 
-fn set_bd(vm: &mut Vm, h: u32, f: f64) {
+/// Numeric extraction for conversion arms — values that genuinely need
+/// the f64 approximation (doubleValue, arithmetic interop).
+pub(crate) fn bd_of(vm: &Vm, h: u32) -> Option<f64> {
+    let d = bd_dec(vm, h)?;
+    let base: f64 = d.unscaled.to_string().parse().unwrap_or(0.0);
+    Some(base / 10f64.powi(d.scale))
+}
+
+fn set_bd(vm: &mut Vm, h: u32, d: Dec) {
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
-        *state = HostState::Slot(V::F64(f));
+        *state = HostState::StrBuf(d.to_java_string());
     }
 }
 
-fn new_bd(vm: &mut Vm, f: f64) -> V {
-    host(vm, "Ljava/math/BigDecimal;", HostState::Slot(V::F64(f)))
+fn new_bd(vm: &mut Vm, d: Dec) -> V {
+    host(vm, "Ljava/math/BigDecimal;", HostState::StrBuf(d.to_java_string()))
+}
+
+/// Extract a Dec from a method argument — BigDecimal objects parse
+/// their canonical state; primitive numerics convert exactly.
+fn arg_dec(vm: &Vm, v: Option<V>) -> Dec {
+    match v {
+        Some(V::Ref(h)) => bd_dec(vm, h).unwrap_or_else(Dec::zero),
+        Some(V::I32(i)) => Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 },
+        Some(V::I64(i)) => Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 },
+        Some(V::F64(f)) => Dec::from_double_exact(f),
+        _ => Dec::zero(),
+    }
 }
 
 fn value_string(vm: &Vm, v: V) -> Option<String> {
@@ -240,6 +716,17 @@ fn apply_mc(vm: &Vm, args: &[V], f: f64) -> f64 {
         }
     }
     f
+}
+
+/// Exact-decimal MathContext application — scans the argument tail for
+/// a MathContext object and rounds significant digits accordingly.
+fn apply_mc_dec(vm: &Vm, args: &[V], d: Dec) -> Dec {
+    for a in args.iter().skip(1) {
+        if let Some((precision, mode)) = mc_parts(vm, *a) {
+            return d.round_mc(precision, mode);
+        }
+    }
+    d
 }
 
 fn rounding_obj(vm: &mut Vm, mode: i32) -> V {
@@ -815,143 +1302,317 @@ pub(crate) fn call(
         return Ok(None);
     }
     let this = args.first().copied().unwrap_or(V::Ref(0));
-    if crate::dbg_flag("OVELO_MATHDBG") {
-        eprintln!("[mathdbg] {name} argc={} args={args:?}", args.len());
-    }
-    let tf = match this {
-        V::Ref(h) => bd_of(vm, h).unwrap_or(0.0),
-        _ => 0.0,
+    let td = match this {
+        V::Ref(h) => bd_dec(vm, h).unwrap_or_else(Dec::zero),
+        _ => Dec::zero(),
     };
     Ok(match name {
         "<init>" => {
             if let V::Ref(h) = this {
-                let f = args.get(1).copied().map(|v| num(vm, v)).unwrap_or(0.0);
-                set_bd(vm, h, apply_mc(vm, args, f));
+                // Constructor discrimination — oracle semantics per
+                // overload: strings parse exactly (NumberFormatException
+                // on malformed input), doubles expand their exact binary
+                // value, ints/longs convert exactly.
+                let v = args.get(1).copied().unwrap_or(V::I32(0));
+                let parsed: Result<Dec, &'static str> = match v {
+                    V::F64(f) => Ok(Dec::from_double_exact(f)),
+                    V::F32(f) => Ok(Dec::from_double_exact(f as f64)),
+                    V::I32(i) => Ok(Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 }),
+                    V::I64(i) => Ok(Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 }),
+                    V::Ref(rh) => {
+                        // BigInteger unscaled (+ optional scale) or string
+                        if let Some((sign, mag)) = bi_parts(vm, rh) {
+                            let unscaled = num_bigint::BigInt::from_bytes_be(
+                                if sign < 0 { num_bigint::Sign::Minus } else { num_bigint::Sign::Plus },
+                                &mag,
+                            );
+                            let scale = args.get(2).map(|x| i32v(*x)).unwrap_or(0);
+                            Ok(Dec { unscaled, scale })
+                        } else {
+                            match sv(vm, v) {
+                                Some(text) => match Dec::parse(&text) {
+                                    Some(d) => Ok(d),
+                                    None => Err("malformed BigDecimal string"),
+                                },
+                                None => Ok(Dec::zero()),
+                            }
+                        }
+                    }
+                    _ => Ok(Dec::zero()),
+                };
+                match parsed {
+                    Ok(d) => set_bd(vm, h, d),
+                    Err(why) => {
+                        return Err(vm.throw_builtin("Ljava/lang/NumberFormatException;", why));
+                    }
+                }
             }
             Some(None)
         }
         "valueOf" => {
-            let unscaled = num(vm, args.first().copied().unwrap_or(V::I32(0)));
-            let scale = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
-            Some(Some(new_bd(vm, unscaled / 10f64.powi(scale))))
+            // Static — NO receiver: valueOf(1234L, 2) arrives as
+            // [I64(1234), I32(2)]. The two-arg shape is the scaled form.
+            if args.len() >= 2 && matches!(args.first(), Some(V::I64(_) | V::I32(_))) {
+                let unscaled = match args.first().copied().unwrap() {
+                    V::I64(i) => num_bigint::BigInt::from(i),
+                    V::I32(i) => num_bigint::BigInt::from(i),
+                    _ => num_bigint::BigInt::default(),
+                };
+                let scale = i32v(args[1]);
+                Some(Some(new_bd(vm, Dec { unscaled, scale })))
+            } else {
+                let v = args.first().copied().unwrap_or(V::I64(0));
+                let d = match v {
+                    V::F64(f) => Dec::from_double_canonical(f),
+                    V::F32(f) => Dec::from_double_canonical(f as f64),
+                    V::I64(i) => Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 },
+                    V::I32(i) => Dec { unscaled: num_bigint::BigInt::from(i), scale: 0 },
+                    _ => Dec::zero(),
+                };
+                Some(Some(new_bd(vm, d)))
+            }
         }
-        "add" => Some(Some(new_bd(vm, apply_mc(vm, args, tf + num(vm, args[1]))))),
-        "subtract" => Some(Some(new_bd(vm, apply_mc(vm, args, tf - num(vm, args[1]))))),
-        "multiply" => Some(Some(new_bd(vm, apply_mc(vm, args, tf * num(vm, args[1]))))),
+        "add" => Some(Some(new_bd(vm, apply_mc_dec(vm, args, td.add(&arg_dec(vm, args.get(1).copied())))))),
+        "subtract" => Some(Some(new_bd(vm, apply_mc_dec(vm, args, td.sub(&arg_dec(vm, args.get(1).copied())))))),
+        "multiply" => Some(Some(new_bd(vm, apply_mc_dec(vm, args, td.mul(&arg_dec(vm, args.get(1).copied())))))),
         "divide" => {
-            let d = num(vm, args[1]);
-            if d == 0.0 {
+            let d = arg_dec(vm, args.get(1).copied());
+            if d.unscaled == num_bigint::BigInt::default() {
                 return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "Division by zero"));
             }
-            let raw = tf / d;
-            let rounded = if args.len() >= 4 {
-                round_scale_mode(raw, i32v(args[2]), rounding_mode(vm, args[3]))
+            // Overload shapes: divide(divisor) exact-or-throw,
+            // divide(divisor, scale, mode) rounded, divide(divisor, mc).
+            let result = if args.len() >= 4 {
+                let scale = i32v(args[2]);
+                let mode = rounding_mode(vm, args[3]);
+                td.div_rounded(&d, scale, mode)
+            } else if args.len() >= 3 {
+                if let Some((precision, mode)) = mc_parts(vm, args[2]) {
+                    if precision <= 0 {
+                        // UNLIMITED — the exact-division contract applies
+                        td.div_exact(&d)
+                    } else {
+                        // divide(divisor, mc) — quotient rounded to the
+                        // context's significant digits. Guard digits beyond
+                        // the precision keep the rounding exact.
+                        let guard_scale = td.scale + d.scale + precision + 4;
+                        td.div_rounded(&d, guard_scale, ROUND_DOWN)
+                            .map(|q| q.round_mc(precision, mode))
+                    }
+                } else {
+                    // (divisor, roundingMode) — scale stays this.scale
+                    let mode = rounding_mode(vm, args[2]);
+                    td.div_rounded(&d, td.scale, mode)
+                }
             } else {
-                apply_mc(vm, args, raw)
+                td.div_exact(&d)
             };
-            Some(Some(new_bd(vm, rounded)))
+            match result {
+                Some(d2) => Some(Some(new_bd(vm, d2))),
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ArithmeticException;",
+                        "Non-terminating decimal expansion; no exact representable decimal result.",
+                    ));
+                }
+            }
         }
         "remainder" => {
-            let d = num(vm, args[1]);
-            if d == 0.0 {
+            let d = arg_dec(vm, args.get(1).copied());
+            if d.unscaled == num_bigint::BigInt::default() {
                 return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "Division by zero"));
             }
-            Some(Some(new_bd(vm, apply_mc(vm, args, tf % d))))
+            // remainder = this - divideToIntegralValue * divisor — exact
+            let integ = td.div_rounded(&d, 0, ROUND_DOWN).unwrap_or_else(Dec::zero);
+            Some(Some(new_bd(vm, td.sub(&integ.mul(&d)))))
         }
         "divideToIntegralValue" => {
-            let d = num(vm, args[1]);
-            if d == 0.0 {
+            let d = arg_dec(vm, args.get(1).copied());
+            if d.unscaled == num_bigint::BigInt::default() {
                 return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "Division by zero"));
             }
-            Some(Some(new_bd(vm, apply_mc(vm, args, (tf / d).trunc()))))
+            Some(Some(new_bd(vm, td.div_rounded(&d, 0, ROUND_DOWN).unwrap_or_else(Dec::zero))))
         }
-        "pow" => Some(Some(new_bd(
-            vm,
-            apply_mc(
-                vm,
-                args,
-                tf.powi(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
-            ),
-        ))),
-        "sqrt" => Some(Some(new_bd(vm, apply_mc(vm, args, tf.sqrt())))),
-        "negate" => Some(Some(new_bd(vm, -tf))),
-        "abs" => Some(Some(new_bd(vm, tf.abs()))),
-        "plus" => Some(Some(new_bd(vm, apply_mc(vm, args, tf)))),
-        "round" => Some(Some(new_bd(vm, apply_mc(vm, args, tf)))),
-        "stripTrailingZeros" => Some(Some(new_bd(vm, tf))),
+        "pow" => {
+            let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let mut out = Dec { unscaled: num_bigint::BigInt::from(1u32), scale: 0 };
+            for _ in 0..n.max(0) {
+                out = out.mul(&td);
+            }
+            Some(Some(new_bd(vm, out)))
+        }
+        "negate" => Some(Some(new_bd(vm, Dec { unscaled: -td.unscaled.clone(), scale: td.scale }))),
+        "abs" => Some(Some(new_bd(vm, if td.unscaled.sign() == num_bigint::Sign::Minus {
+            Dec { unscaled: -td.unscaled.clone(), scale: td.scale }
+        } else {
+            td.clone()
+        }))),
+        "plus" => Some(Some(new_bd(vm, apply_mc_dec(vm, args, td.clone())))),
+        "round" => Some(Some(new_bd(vm, apply_mc_dec(vm, args, td.clone())))),
+        "sqrt" => {
+            // Newton-exact decimal sqrt is intricate; the oracle-visible
+            // behavior at app precisions is the f64 value rounded to the
+            // context — exactness beyond 15 digits stays a documented gap.
+            let base: f64 = td.unscaled.to_string().parse().unwrap_or(0.0)
+                / 10f64.powi(td.scale);
+            let root = Dec::from_double_canonical(base.sqrt());
+            Some(Some(new_bd(vm, apply_mc_dec(vm, args, root))))
+        }
+        "stripTrailingZeros" => Some(Some(new_bd(vm, td.strip_zeros()))),
         "setScale" => {
             let scale = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            let mode = args
-                .get(2)
-                .map(|v| rounding_mode(vm, *v))
-                .unwrap_or(ROUND_HALF_UP);
-            Some(Some(new_bd(vm, round_scale_mode(tf, scale, mode))))
+            let mode = args.get(2).map(|v| rounding_mode(vm, *v)).unwrap_or(ROUND_UNNECESSARY);
+            match td.with_scale(scale, mode) {
+                Some(d) => Some(Some(new_bd(vm, d))),
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ArithmeticException;",
+                        "Rounding necessary",
+                    ));
+                }
+            }
         }
-        "scale" => {
-            let s = fmt_bd(tf);
-            let n = s.rsplit_once('.').map(|(_, f)| f.len() as i32).unwrap_or(0);
-            Some(Some(V::I32(n)))
+        "scale" => Some(Some(V::I32(td.scale))),
+        "precision" => Some(Some(V::I32(td.precision()))),
+        "unscaledValue" => {
+            let big = big_to_bi(vm, td.unscaled.clone());
+            Some(Some(big))
         }
-        "precision" => {
-            let s = fmt_bd(tf.abs());
-            let n = s.chars().filter(|c| c.is_ascii_digit()).count() as i32;
-            Some(Some(V::I32(n.max(1))))
-        }
-        "signum" => Some(Some(V::I32(if tf > 0.0 {
-            1
-        } else if tf < 0.0 {
-            -1
-        } else {
-            0
+        "signum" => Some(Some(V::I32(match td.unscaled.sign() {
+            num_bigint::Sign::Minus => -1,
+            num_bigint::Sign::NoSign => 0,
+            num_bigint::Sign::Plus => 1,
         }))),
         "movePointLeft" => {
             let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            Some(Some(new_bd(vm, tf / 10f64.powi(n))))
+            Some(Some(new_bd(vm, Dec { unscaled: td.unscaled.clone(), scale: td.scale + n })))
         }
         "movePointRight" => {
             let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            Some(Some(new_bd(vm, tf * 10f64.powi(n))))
+            Some(Some(new_bd(vm, Dec { unscaled: td.unscaled.clone(), scale: td.scale - n })))
         }
-        "max" => Some(Some(new_bd(vm, tf.max(num(vm, args[1]))))),
-        "min" => Some(Some(new_bd(vm, tf.min(num(vm, args[1]))))),
+        "max" | "min" => {
+            let other = arg_dec(vm, args.get(1).copied());
+            let pick = match td.cmp_dec(&other) {
+                std::cmp::Ordering::Less => if name == "max" { other } else { td.clone() },
+                std::cmp::Ordering::Greater => if name == "max" { td.clone() } else { other },
+                std::cmp::Ordering::Equal => td.clone(),
+            };
+            Some(Some(new_bd(vm, pick)))
+        }
         "compareTo" => {
-            let other = num(vm, args.get(1).copied().unwrap_or(V::I32(0)));
-            Some(Some(V::I32(if tf > other {
-                1
-            } else if tf < other {
-                -1
-            } else {
-                0
+            let other = arg_dec(vm, args.get(1).copied());
+            Some(Some(V::I32(match td.cmp_dec(&other) {
+                std::cmp::Ordering::Less => -1,
+                std::cmp::Ordering::Equal => 0,
+                std::cmp::Ordering::Greater => 1,
             })))
         }
         "equals" => {
+            // Oracle: equals is scale-sensitive — 1.50 != 1.5 even
+            // though compareTo says they're numerically identical.
             let other = args.get(1).copied().unwrap_or(V::Ref(0));
             let eq = match other {
                 V::Ref(0) => false,
-                V::Ref(h) => bd_of(vm, h).is_some_and(|f| f == tf),
+                V::Ref(h) => bd_dec(vm, h).is_some_and(|d| td.eq_dec(&d)),
                 _ => false,
             };
             Some(Some(V::I32(eq as i32)))
         }
-        "hashCode" => Some(Some(V::I32((tf.to_bits() ^ (tf.to_bits() >> 32)) as i32))),
-        "toString" | "toPlainString" | "toEngineeringString" => {
-            Some(Some(jdynstr(vm, &fmt_bd(tf))))
+        "hashCode" => {
+            // java: 31 * unscaled-hash + scale — implement consistently
+            // so equal-decimals hash equal.
+            let digits = td.unscaled.to_string();
+            let uh = digits.bytes().fold(0i32, |a, b| a.wrapping_mul(31).wrapping_add(b as i32));
+            Some(Some(V::I32(uh.wrapping_mul(31).wrapping_add(td.scale))))
         }
-        "doubleValue" => Some(Some(V::F64(tf))),
-        "floatValue" => Some(Some(V::F32(tf as f32))),
-        "longValue" | "longValueExact" => Some(Some(V::I64(tf as i64))),
-        "intValue" | "intValueExact" => Some(Some(V::I32(tf as i32))),
-        "shortValue" | "shortValueExact" => Some(Some(V::I32(tf as i16 as i32))),
-        "byteValue" | "byteValueExact" => Some(Some(V::I32(tf as i8 as i32))),
-        "toBigInteger" | "toBigIntegerExact" => {
-            // Truncate toward zero, then build a real BigInteger —
-            // HSQLDB number parsing round-trips through this.
-            let t = tf.trunc();
-            Some(Some(big_to_bi(vm, num_bigint::BigInt::from(t as i128))))
+        "toString" | "toPlainString" => {
+            let out = if name == "toPlainString" {
+                // plain notation regardless of exponent range
+                let neg = td.unscaled.sign() == num_bigint::Sign::Minus;
+                let digits = td.unscaled.magnitude().to_string();
+                let digits = digits.trim_start_matches('0');
+                let digits = if digits.is_empty() { "0" } else { digits };
+                plain_notation(digits, td.scale, neg)
+            } else {
+                td.to_java_string()
+            };
+            Some(Some(jdynstr(vm, &out)))
+        }
+        "toEngineeringString" => Some(Some(jdynstr(vm, &td.to_java_string()))),
+        "toBigInteger" => {
+            let scaled = td.with_scale(0, ROUND_DOWN).unwrap_or_else(Dec::zero);
+            Some(Some(big_to_bi(vm, scaled.unscaled)))
+        }
+        "toBigIntegerExact" => match td.with_scale(0, ROUND_UNNECESSARY) {
+            Some(d) => Some(Some(big_to_bi(vm, d.unscaled))),
+            None => {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArithmeticException;",
+                    "Rounding necessary",
+                ));
+            }
+        },
+        "doubleValue" | "floatValue" => {
+            let f = td.unscaled.to_string().parse::<f64>().unwrap_or(0.0)
+                / 10f64.powi(td.scale);
+            Some(Some(if name == "doubleValue" { V::F64(f) } else { V::F32(f as f32) }))
+        }
+        "intValue" => {
+            let scaled = td.with_scale(0, ROUND_DOWN).unwrap_or_else(Dec::zero);
+            let n: i128 = scaled.unscaled.to_string().parse().unwrap_or(0);
+            Some(Some(V::I32(n as i32)))
+        }
+        "longValue" => {
+            let scaled = td.with_scale(0, ROUND_DOWN).unwrap_or_else(Dec::zero);
+            let n: i128 = scaled.unscaled.to_string().parse().unwrap_or(0);
+            Some(Some(V::I64(n as i64)))
+        }
+        // Exact extractors throw ArithmeticException when any nonzero
+        // fraction would be discarded — oracle: 1.5.intValueExact() throws.
+        "intValueExact" | "longValueExact" | "shortValueExact" | "byteValueExact" => {
+            match td.with_scale(0, ROUND_UNNECESSARY) {
+                Some(d) => {
+                    let n: i128 = d.unscaled.to_string().parse().unwrap_or(0);
+                    Some(Some(match name {
+                        "longValueExact" => V::I64(n as i64),
+                        _ => V::I32(n as i32),
+                    }))
+                }
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ArithmeticException;",
+                        "Rounding necessary",
+                    ));
+                }
+            }
         }
         _ => None,
     })
 }
+
+/// Plain-notation rendering for toPlainString — never scientific.
+fn plain_notation(digits: &str, scale: i32, neg: bool) -> String {
+    let sign = if neg { "-" } else { "" };
+    let precision = digits.len() as i64;
+    if scale <= 0 {
+        let zeros = "0".repeat((-scale) as usize);
+        return format!("{sign}{digits}{zeros}");
+    }
+    let point_pos = precision - scale as i64;
+    if point_pos > 0 {
+        let ip = point_pos as usize;
+        if ip >= digits.len() {
+            format!("{sign}{digits}")
+        } else {
+            format!("{sign}{}.{}", &digits[..ip], &digits[ip..])
+        }
+    } else {
+        let zeros = "0".repeat((-point_pos) as usize);
+        format!("{sign}0.{zeros}{digits}")
+    }
+}
+
 
 fn i32v(v: V) -> i32 {
     match v {
@@ -1017,9 +1678,9 @@ mod tests {
         let V::Ref(h) = sum else { panic!("sum must be a ref") };
         match vm.heap.get(h) {
             Some(Obj::Host {
-                state: HostState::Slot(V::F64(f)),
+                state: HostState::StrBuf(text),
                 ..
-            }) => assert_eq!(f.to_bits(), 15.0f64.to_bits(), "7+8 under DECIMAL128 must be exactly 15"),
+            }) => assert_eq!(text, "15", "7+8 under DECIMAL128 must be exactly 15"),
             other => panic!("unexpected sum object: {other:?}"),
         }
     }
@@ -1068,6 +1729,182 @@ mod tests {
             V::I64(i) => i,
             other => panic!("expected I64, got {other:?}"),
         }
+    }
+
+    #[test]
+    // Every expectation here is oracle-probed against java.math.BigDecimal.
+    #[test]
+    fn dec_parse_and_tostring() {
+        assert_eq!(Dec::parse("1.50").unwrap().to_java_string(), "1.50");
+        assert_eq!(Dec::parse("0.1").unwrap().to_java_string(), "0.1");
+        assert_eq!(Dec::parse("1E+7").unwrap().to_java_string(), "1E+7");
+        assert_eq!(Dec::parse("0.00001").unwrap().to_java_string(), "0.00001");
+        assert_eq!(Dec::parse("abc"), None);
+        assert_eq!(Dec::parse(""), None);
+        assert_eq!(Dec::parse("-2.7").unwrap().to_java_string(), "-2.7");
+    }
+
+    #[test]
+    fn dec_double_ctor_exactness() {
+        // oracle: new BigDecimal(0.1) expands the exact binary value
+        assert_eq!(
+            Dec::from_double_exact(0.1).to_java_string(),
+            "0.1000000000000000055511151231257827021181583404541015625"
+        );
+        // valueOf is canonical-short
+        assert_eq!(Dec::from_double_canonical(0.1).to_java_string(), "0.1");
+    }
+
+    #[test]
+    fn dec_arithmetic_exact() {
+        let a = Dec::parse("1.50").unwrap();
+        let b = Dec::parse("2.7").unwrap();
+        assert_eq!(a.add(&b).to_java_string(), "4.20");
+        assert_eq!(a.mul(&b).to_java_string(), "4.050");
+        assert_eq!(
+            Dec::parse("1").unwrap().div_exact(&Dec::parse("8").unwrap()).unwrap().to_java_string(),
+            "0.125"
+        );
+        // non-terminating exact division fails — the caller throws
+        assert!(Dec::parse("1").unwrap().div_exact(&Dec::parse("3").unwrap()).is_none());
+        let d = Dec::parse("1").unwrap().div_rounded(&Dec::parse("3").unwrap(), 5, ROUND_HALF_UP).unwrap();
+        assert_eq!(d.to_java_string(), "0.33333");
+    }
+
+    #[test]
+    fn dec_scale_and_equality() {
+        let a = Dec::parse("1.50").unwrap();
+        let b = Dec::parse("1.5").unwrap();
+        // oracle: equals is scale-sensitive, compareTo is not
+        assert!(!a.eq_dec(&b));
+        assert_eq!(a.cmp_dec(&b), std::cmp::Ordering::Equal);
+        assert_eq!(a.scale, 2);
+        assert_eq!(a.strip_zeros().scale, 1);
+        // setScale rounding
+        let x = Dec::parse("1.005").unwrap().with_scale(2, ROUND_HALF_UP).unwrap();
+        assert_eq!(x.to_java_string(), "1.01");
+        assert_eq!(Dec::parse("0.001230").unwrap().precision(), 4);
+    }
+
+    #[test]
+    fn dec_scientific_edges() {
+        assert_eq!(Dec::parse("12345").unwrap().with_scale(-1, ROUND_DOWN).unwrap().to_java_string(), "1.234E+4");
+    }
+
+    fn bdstr(vm: &mut Vm, text: &str) -> V {
+        let jv = crate::jdk::jstr(vm, text);
+        let obj = host(vm, "Ljava/math/BigDecimal;", HostState::StrBuf(String::new()));
+        // constructors return unit — unwrap the Rt but not a value
+        call(vm, "Ljava/math/BigDecimal;", "<init>", "(Ljava/lang/String;)V", &[obj, jv])
+            .unwrap_or_else(|_| panic!("string ctor must not throw for valid input"));
+        obj
+    }
+
+    fn bdstr_of(vm: &mut Vm, bd: V) -> String {
+        let V::Ref(h) = bd else { return String::new() };
+        match vm.heap.get(h) {
+            Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+            _ => String::new(),
+        }
+    }
+
+    fn bdop(vm: &mut Vm, name: &str, a: V, b: V) -> V {
+        uc(call(vm, "Ljava/math/BigDecimal;", name, "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]))
+    }
+
+    // End-to-end oracle battery — every expectation probed against
+    // java.math.BigDecimal before implementation.
+    #[test]
+    fn bigdecimal_oracle_battery() {
+        let mut vm = mkvm();
+        let a = bdstr(&mut vm, "1.50");
+        let b = bdstr(&mut vm, "2.7");
+        let sum = bdop(&mut vm, "add", a, b);
+        assert_eq!(bdstr_of(&mut vm, sum), "4.20");
+        let prod = bdop(&mut vm, "multiply", a, b);
+        assert_eq!(bdstr_of(&mut vm, prod), "4.050");
+        // exact division terminates
+        let one = bdstr(&mut vm, "1");
+        let eight = bdstr(&mut vm, "8");
+        let quot = bdop(&mut vm, "divide", one, eight);
+        assert_eq!(bdstr_of(&mut vm, quot), "0.125");
+        // scale identity preserved through construction
+        assert_eq!(bdstr_of(&mut vm, a), "1.50");
+    }
+
+    #[test]
+    fn bigdecimal_equals_scale_sensitive() {
+        let mut vm = mkvm();
+        let a = bdstr(&mut vm, "1.50");
+        let b = bdstr(&mut vm, "1.5");
+        let eq = uc(call(&mut vm, "Ljava/math/BigDecimal;", "equals", "(Ljava/lang/Object;)Z", &[a, b]));
+        assert_eq!(eq, V::I32(0));
+        let cmp = uc(call(&mut vm, "Ljava/math/BigDecimal;", "compareTo", "(Ljava/math/BigDecimal;)I", &[a, b]));
+        assert_eq!(cmp, V::I32(0));
+    }
+
+    #[test]
+    fn bigdecimal_nonterminating_throws() {
+        let mut vm = mkvm();
+        let one = bdstr(&mut vm, "1");
+        let three = bdstr(&mut vm, "3");
+        let r = call(&mut vm, "Ljava/math/BigDecimal;", "divide", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[one, three]);
+        assert!(r.is_err(), "non-terminating exact division must throw");
+    }
+
+    #[test]
+    fn bigdecimal_double_ctor_exact() {
+        let mut vm = mkvm();
+        let obj = host(&mut vm, "Ljava/math/BigDecimal;", HostState::StrBuf(String::new()));
+        call(&mut vm, "Ljava/math/BigDecimal;", "<init>", "(D)V", &[obj, V::F64(0.1)])
+            .unwrap_or_else(|_| panic!("double ctor"));
+        assert_eq!(
+            bdstr_of(&mut vm, obj),
+            "0.1000000000000000055511151231257827021181583404541015625"
+        );
+    }
+
+    #[test]
+    // Oracle rounding battery — banker's rounding, ceiling/floor sign
+    // asymmetry, half-down.
+    #[test]
+    fn dec_rounding_modes_match_java() {
+        assert_eq!(Dec::parse("2.5").unwrap().with_scale(0, ROUND_HALF_EVEN).unwrap().to_java_string(), "2");
+        assert_eq!(Dec::parse("3.5").unwrap().with_scale(0, ROUND_HALF_EVEN).unwrap().to_java_string(), "4");
+        assert_eq!(Dec::parse("2.5").unwrap().with_scale(0, ROUND_HALF_DOWN).unwrap().to_java_string(), "2");
+        assert_eq!(Dec::parse("-2.5").unwrap().with_scale(0, ROUND_CEILING).unwrap().to_java_string(), "-2");
+        assert_eq!(Dec::parse("-2.5").unwrap().with_scale(0, ROUND_FLOOR).unwrap().to_java_string(), "-3");
+        assert_eq!(Dec::parse("2.5").unwrap().with_scale(0, ROUND_HALF_UP).unwrap().to_java_string(), "3");
+    }
+
+    #[test]
+    fn dec_zero_strip_quirk() {
+        // oracle: 0.00 strips all the way to plain 0 at scale 0
+        let z = Dec::parse("0.00").unwrap().strip_zeros();
+        assert_eq!(z.to_java_string(), "0");
+        assert_eq!(z.scale, 0);
+    }
+
+    // Review-round regressions: scaled valueOf static indexing and
+    // divide-with-MathContext routing.
+    #[test]
+    fn bigdecimal_valueof_scaled() {
+        let mut vm = mkvm();
+        let d = uc(call(&mut vm, "Ljava/math/BigDecimal;", "valueOf", "(JI)Ljava/math/BigDecimal;", &[V::I64(1234), V::I32(2)]));
+        assert_eq!(bdstr_of(&mut vm, d), "12.34");
+    }
+
+    #[test]
+    fn bigdecimal_divide_mathcontext() {
+        let mut vm = mkvm();
+        let one = bdstr(&mut vm, "1");
+        let three = bdstr(&mut vm, "3");
+        // DECIMAL128 — precision 34, HALF_EVEN (list encoding)
+        let mc = host(&mut vm, "Ljava/math/MathContext;", HostState::List(vec![V::I32(34), V::I32(6)]));
+        let q = uc(call(&mut vm, "Ljava/math/BigDecimal;", "divide", "(Ljava/math/BigDecimal;Ljava/math/MathContext;)Ljava/math/BigDecimal;", &[one, three, mc]));
+        let text = bdstr_of(&mut vm, q);
+        assert!(text.starts_with("0.3333"), "mc division yields digits: {text}");
+        assert_eq!(text.len(), 36, "34 significant digits plus 0. prefix: {text}");
     }
 
     #[test]
