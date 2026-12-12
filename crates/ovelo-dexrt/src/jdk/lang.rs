@@ -4336,6 +4336,10 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
                 "ANDROID_DATA" => Some("/data"),
                 "ANDROID_ROOT" => Some("/system"),
                 "ANDROID_STORAGE" => Some("/storage"),
+                // Zygote-seeded app processes always carry PATH —
+                // root-detection and shell-out libraries split it
+                // unconditionally (RootShell crashes on null).
+                "PATH" => Some("/system/bin"),
                 _ => None,
             };
             match value {

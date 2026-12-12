@@ -57,6 +57,15 @@ pub struct ApkResources {
     /// Parsed binary XML documents. Layout passes query drawable XML
     /// every frame, while ZIP entries are immutable after install.
     documents: RefCell<HashMap<u32, Option<Rc<Vec<Element>>>>>,
+    /// `type/name` → res_id lookup index, built lazily on first use.
+    /// `typed_id_named`/`attr_id_named` fire per attribute resolution
+    /// during inflation and theme evaluation — the original scan of
+    /// every entry (with a per-entry `type_name` hash lookup) measured
+    /// at 18% of active leaf time in an inflation-heavy workload.
+    /// Entries are immutable after `open`, so the index needs no
+    /// invalidation. `or_insert` keeps the iteration's first match for
+    /// the (already order-unstable) duplicate case.
+    name_index: RefCell<Option<HashMap<Box<str>, u32>>>,
 }
 
 impl ApkResources {
@@ -103,6 +112,7 @@ impl ApkResources {
             style_by_name: HashMap::new(),
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
+            name_index: RefCell::new(None),
         };
         let arsc = res.read("resources.arsc")?;
         // Non-default config buckets accumulate in pending maps and are
@@ -244,21 +254,21 @@ impl ApkResources {
         let mut pend_styles: HashMap<u32, PendStyle> = HashMap::new();
         let mut pend_plurals: HashMap<u32, (i64, Vec<(String, EntryValue)>)> = HashMap::new();
         let parsed = parse_arsc(&arsc);
-        if std::env::var("OVELO_RESDEBUG").is_ok() {
+        if crate::dbg_flag("OVELO_RESDEBUG") {
             eprintln!("[resdebug] parse: {}", match &parsed {
                 Ok(v) => format!("{} pkgs", v.len()),
                 Err(e) => format!("ERR {e:?}"),
             });
         }
         let pkgs = parsed.ok()?;
-        if std::env::var("OVELO_RESDEBUG").is_ok() {
+        if crate::dbg_flag("OVELO_RESDEBUG") {
             for pkg in &pkgs {
                 for t in &pkg.types {
                     eprintln!("[resdebug] type {} entries={}", t.name, t.entries.len());
                 }
             }
         }
-        if std::env::var("OVELO_RESDEBUG").is_ok() {
+        if crate::dbg_flag("OVELO_RESDEBUG") {
             for pkg in &pkgs {
                 for t in &pkg.types {
                     if t.name == "dimen" {
@@ -277,7 +287,7 @@ impl ApkResources {
             }
             for t in &pkg.types {
                 for e in &t.entries {
-                    if std::env::var("OVELO_RESDEBUG").is_ok() && e.res_id == 0x7f070033 {
+                    if crate::dbg_flag("OVELO_RESDEBUG") && e.res_id == 0x7f070033 {
                         eprintln!("[resdebug] 0x7f070033 cfg={} value={} parent={:#x}", e.config, e.value.is_some(), e.parent);
                     }
                     res.type_names
@@ -525,19 +535,27 @@ impl ApkResources {
     /// carry the type explicitly and same-named entries can exist across
     /// types (a `drawable` and a `layout` sharing the base name).
     pub fn typed_id_named(&self, name: &str, ty: &str) -> Option<u32> {
-        self.entry_names
-            .iter()
-            .find(|(id, n)| n.as_str() == name && self.type_name(**id) == Some(ty))
-            .map(|(id, _)| *id)
+        let mut slot = self.name_index.borrow_mut();
+        let idx = slot.get_or_insert_with(|| {
+            let mut m = HashMap::with_capacity(self.entry_names.len());
+            for (id, n) in &self.entry_names {
+                if let Some(t) = self.type_names.get(id) {
+                    m.entry(format!("{t}/{n}").into_boxed_str()).or_insert(*id);
+                }
+            }
+            m
+        });
+        let mut key = String::with_capacity(ty.len() + name.len() + 1);
+        key.push_str(ty);
+        key.push('/');
+        key.push_str(name);
+        idx.get(key.as_str()).copied()
     }
 
     /// Named `attr` resource → res_id (e.g. `colorSurface` for a
     /// material attr the app defines).
     pub fn attr_id_named(&self, name: &str) -> Option<u32> {
-        self.entry_names
-            .iter()
-            .find(|(id, n)| n.as_str() == name && self.type_name(**id) == Some("attr"))
-            .map(|(id, _)| *id)
+        self.typed_id_named(name, "attr")
     }
 
     /// res_id → entry key name.
@@ -880,6 +898,7 @@ impl ApkResources {
             style_by_name: HashMap::new(),
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
+            name_index: RefCell::new(None),
         }
     }
 
@@ -1070,7 +1089,7 @@ impl ApkResources {
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;
         let r = parse_axml(&xml);
-        if std::env::var("OVELO_AXMLDBG").is_ok() {
+        if crate::dbg_flag("OVELO_AXMLDBG") {
             eprintln!("[axmldbg] layout {res_id:#x} -> {}", match &r {
                 Ok(e) => format!("{} elems root={}", e.len(), e.first().map(|x| x.name.as_str()).unwrap_or("?")),
                 Err(e) => format!("ERR {e}"),

@@ -5540,7 +5540,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let std_path = fspath(vm, &path);
     match name {
         "<init>" => {
-            if std::env::var("OVELO_FILEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_FILEDBG") {
                 eprintln!(
                     "[filedbg] <init>-entry nargs={} recv={:?}",
                     args.len(),
@@ -5587,7 +5587,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                             joined.push_str(p);
                         }
                     }
-                    if std::env::var("OVELO_FILEDBG").is_ok() {
+                    if crate::dbg_flag("OVELO_FILEDBG") {
                         eprintln!("[filedbg] <init> h{h} parts={parts:?} kinds={kinds:?} -> {joined:?}");
                     }
                     *state = HostState::Path(joined);
@@ -5601,7 +5601,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             return Some(None);
         }
         "getPath" | "toString" => {
-            if std::env::var("OVELO_FILEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_FILEDBG") {
                 eprintln!("[filedbg] {name} -> {path:?}");
             }
             Some(jstr(vm, &path))
@@ -5689,7 +5689,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .copied()
                 .and_then(|v| path_text(vm, v).or_else(|| sv(vm, v)))
                 .unwrap_or_default();
-            if std::env::var("OVELO_FILEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_FILEDBG") {
                 if let Some(V::Ref(th)) = args.get(1).copied() {
                     let desc = match vm.heap.get(th) {
                         Some(Obj::Host { state, .. }) => format!("host/{state:?}"),
@@ -5843,7 +5843,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 _ => None,
             });
             let eq = other.as_deref() == Some(path.as_str());
-            if std::env::var("OVELO_FILEDBG").is_ok() {
+            if crate::dbg_flag("OVELO_FILEDBG") {
                 eprintln!("[filedbg] equals {path:?} vs {other:?} -> {eq}");
             }
             Some(V::I32(eq as i32))
@@ -8199,7 +8199,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     Ok(match name {
         "<init>" => {
             if let Some(src) = args.get(1).and_then(|v| sv(vm, *v)) {
-                if std::env::var("OVELO_JSONDBG").is_ok() {
+                if crate::dbg_flag("OVELO_JSONDBG") {
                     eprintln!(
                         "[jsondbg] JSONObject init len={} head={:?}",
                         src.chars().count(),
@@ -8266,7 +8266,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let before = map_len(vm, h);
             map_put(vm, h, args[1], v);
             let after = map_len(vm, h);
-            if std::env::var("OVELO_JSONDBG").is_ok() {
+            if crate::dbg_flag("OVELO_JSONDBG") {
                 eprintln!("[jsondbg] put h={h} len {before}->{after}");
             }
             Some(V::Ref(h))
@@ -8351,7 +8351,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "remove" => Some(map_remove(vm, h, args[1]).unwrap_or(V::Ref(0))),
         "length" => {
-            if std::env::var("OVELO_JSONDBG").is_ok() {
+            if crate::dbg_flag("OVELO_JSONDBG") {
                 eprintln!("[jsondbg] length arm reached h={h} maplen={}", map_len(vm, h));
             }
             Some(V::I32(map_len(vm, h) as i32))

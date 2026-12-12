@@ -4321,6 +4321,92 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)?
+    } else if class == "Landroid/health/connect/TimeInstantRangeFilter$Builder;" {
+        // u32::MAX-5312/5313 are the start/end millis slots (5312-5315
+        // verified free across crates/ before allocation).
+        match name {
+            "setStartTime" => {
+                if let (Some(&V::Ref(b)), Some(&inst)) = (args.first(), args.get(1)) {
+                    let ms = crate::jdk::time::millis_of(vm, inst);
+                    pseudo_set(vm, b, u32::MAX as u64 - 5312, V::I64(ms));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setEndTime" => {
+                if let (Some(&V::Ref(b)), Some(&inst)) = (args.first(), args.get(1)) {
+                    let ms = crate::jdk::time::millis_of(vm, inst);
+                    pseudo_set(vm, b, u32::MAX as u64 - 5313, V::I64(ms));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => {
+                let out = host(vm, "Landroid/health/connect/TimeInstantRangeFilter;", HostState::Empty);
+                if let (Some(&V::Ref(b)), V::Ref(o)) = (args.first(), out) {
+                    for k in [u32::MAX as u64 - 5312, u32::MAX as u64 - 5313] {
+                        if let Some(v) = pseudo_get(vm, b, k) {
+                            pseudo_set(vm, o, k, v);
+                        }
+                    }
+                }
+                Some(Some(out))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/health/connect/ReadRecordsRequestUsingFilters$Builder;" {
+        match name {
+            "setTimeRangeFilter" => {
+                if let (Some(&V::Ref(b)), Some(v)) = (args.first(), args.get(1)) {
+                    pseudo_set(vm, b, u32::MAX as u64 - 5314, *v);
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "setPageSize" | "setAscending" | "setRecordTypes" | "setDataOrigins" | "setPageToken" => {
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "build" => {
+                let out = host(vm, "Landroid/health/connect/ReadRecordsRequest;", HostState::Empty);
+                Some(Some(out))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/health/connect/ReadRecordsResponse;" {
+        match name {
+            "getRecords" => {
+                // HostState::List shell — surface as a java.util.List.
+                let items = match args.first() {
+                    Some(&V::Ref(h)) => match vm.heap.get(h) {
+                        Some(crate::Obj::Host {
+                            state: HostState::List(v),
+                            ..
+                        }) => v.clone(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                let st = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+                Some(Some(st))
+            }
+            "getNextPageToken" => Some(Some(V::I64(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/health/connect/HealthConnectManager;" {
+        match name {
+            "readRecords" => {
+                // The runtime has no health data store — the honest result
+                // for any query is an empty page, delivered through the
+                // OutcomeReceiver contract.
+                let resp = host(vm, "Landroid/health/connect/ReadRecordsResponse;", HostState::List(Vec::new()));
+                if let Some(&V::Ref(recv)) = args.get(3) {
+                    if recv != 0 {
+                        let _ = vm.call_virtual_rt(recv, "onResult", &[resp]);
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/os/SharedMemory;" {
         // In-process shared memory is observably a private mmap here —
         // there is no second process to share with — so an honest
@@ -5185,6 +5271,49 @@ pub(crate) fn call(
                 };
                 Some(Some(V::I32(v)))
             }
+            "getTime" => {
+                let ms = crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
+            }
+            "add" => {
+                // Same civil date arithmetic as java.util.Calendar (time.rs),
+                // in the GMT canonical zone this icu mirror resolves in.
+                if let Some(&V::Ref(h)) = args.first() {
+                    let ms = crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                    let f = args.get(1).copied().map(i32v).unwrap_or(0);
+                    let n = args.get(2).copied().map(i64v).unwrap_or(0);
+                    let mut days = ms.div_euclid(86_400_000);
+                    let mut extra = ms.rem_euclid(86_400_000);
+                    match f {
+                        3 | 4 | 8 => days += n * 7,
+                        5..=7 => days += n,
+                        10 | 11 => extra += n * 3_600_000,
+                        12 => extra += n * 60_000,
+                        13 => extra += n * 1000,
+                        14 => extra += n,
+                        1 | 2 => {
+                            // Same pinning as java.util.Calendar: the
+                            // day-of-month clips to the TARGET period's
+                            // length only when it overflows.
+                            let (y, m, d) = crate::jdk::time::civil_from_days(days);
+                            let (y2, m2) = if f == 1 {
+                                (y + n, m)
+                            } else {
+                                let total = y * 12 + (m - 1) + n;
+                                (total.div_euclid(12), total.rem_euclid(12) + 1)
+                            };
+                            days = crate::jdk::time::days_from_civil(
+                                y2,
+                                m2,
+                                d.min(crate::jdk::time::dim(y2, m2)),
+                            );
+                        }
+                        _ => {}
+                    }
+                    crate::jdk::time::set_millis(vm, h, days * 86_400_000 + extra);
+                }
+                Some(None)
+            }
             "getTimeInMillis" => Some(Some(V::I64(crate::jdk::time::millis_of(vm, args.first().copied().unwrap_or(V::I64(0)))))),
             "getTimeZone" | "setTimeZone" | "set" | "clear" => {
                 if name == "getTimeZone" {
@@ -5614,6 +5743,7 @@ pub(crate) fn call(
         match name {
             // Ordinary interactive users are unlocked; WorkManager
             // distinguishes direct-boot from normal startup with this.
+            "isProfile" => Some(Some(V::I32(0))),
             "isUserUnlocked" => Some(Some(V::I32(1))),
             "isSystemUser" | "isPrimaryUser" => Some(Some(V::I32(1))),
             // Stable per-user serial — Android never recycles these
@@ -7477,7 +7607,7 @@ pub(crate) fn call(
                     .skip(1)
                     .find_map(|a| sv(vm, *a))
                     .unwrap_or_default();
-                if std::env::var_os("OVELO_CONTENTDBG").is_some() {
+                if crate::dbg_flag("OVELO_CONTENTDBG") {
                     eprintln!("[content] query enter uri={uri:?} nargs={}", args.len());
                 }
                 // query(uri, projection, selection, selectionArgs,
@@ -7502,7 +7632,7 @@ pub(crate) fn call(
                         let provider_args: Vec<V> = (1..=4)
                             .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
                             .collect();
-                        if std::env::var_os("OVELO_CONTENTDBG").is_some() { eprintln!("[content] query dispatch authority={authority}"); }
+                        if crate::dbg_flag("OVELO_CONTENTDBG") { eprintln!("[content] query dispatch authority={authority}"); }
                         match vm.call_virtual_rt(ph, "query", &provider_args)? {
                             Some(v) => Some(v),
                             None => {
@@ -8618,7 +8748,21 @@ pub(crate) fn call(
             // desktop host, so null is the contract-correct answer for every
             // name; setenv is absorbed — the process environment is not a
             // guest-observable surface here.
-            "getenv" => Some(Some(V::Ref(0))),
+            "getenv" => {
+                let key = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let value = match key.as_str() {
+                    "EXTERNAL_STORAGE" => Some("/sdcard"),
+                    "ANDROID_DATA" => Some("/data"),
+                    "ANDROID_ROOT" => Some("/system"),
+                    "ANDROID_STORAGE" => Some("/storage"),
+                    "PATH" => Some("/system/bin"),
+                    _ => None,
+                };
+                match value {
+                    Some(v) => Some(Some(jstr(vm, v))),
+                    None => Some(Some(V::Ref(0))),
+                }
+            }
             "setenv" => Some(None),
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
@@ -17345,7 +17489,7 @@ pub(crate) fn decode_color_data(data_type: u8, v: u32) -> u32 {
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
-    let dbg_fail = std::env::var("OVELO_COLDBG").is_ok();
+    let dbg_fail = crate::dbg_flag("OVELO_COLDBG");
     for _ in 0..8 {
         let Some(res) = vm.apk_res.as_ref() else {
             break;
@@ -17993,7 +18137,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let r = typed
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::Ref(0));
-                if std::env::var("OVELO_PREFDBG").is_ok() {
+                if crate::dbg_flag("OVELO_PREFDBG") {
                     eprintln!(
                         "prefdbg getString key={:?} -> {:?}",
                         sv(vm, args[1]),
@@ -18035,7 +18179,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     "getBoolean" => V::I32((i32v(v) != 0) as i32),
                     _ => V::I32(i32v(v)),
                 };
-                if std::env::var("OVELO_PREFDBG").is_ok() {
+                if crate::dbg_flag("OVELO_PREFDBG") {
                     eprintln!(
                         "prefdbg {name} key={:?} -> {:?}",
                         sv(vm, args[1]),
@@ -18353,7 +18497,7 @@ fn context_call(
             // activity theme for arrays created elsewhere. TypedArray
             // creation prefers this receiver-keyed value.
             if let (Some(V::Ref(cx)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
-                if std::env::var("OVELO_THEMEDBG").is_ok() {
+                if crate::dbg_flag("OVELO_THEMEDBG") {
                     eprintln!("[themedbg] setTheme cx=h{cx} val={:#x}", i32v(v));
                 }
                 // setTheme(0) carries no theme — package id 0x00 does not
@@ -18398,7 +18542,7 @@ fn context_call(
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
             let r = prefs_file(vm, &file);
-            if std::env::var("OVELO_PREFDBG").is_ok() {
+            if crate::dbg_flag("OVELO_PREFDBG") {
                 eprintln!("prefdbg getSharedPreferences file={file} ret={r:?}");
             }
             Some(Some(r))
@@ -21652,7 +21796,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         }
                     }
                 }
-                if std::env::var("OVELO_PKGDBG").is_ok() {
+                if crate::dbg_flag("OVELO_PKGDBG") {
                     eprintln!("[pkgdbg] getResourcesForApplication extracted pkg={pkg:?} guest={:?}", vm.guest_package);
                 }
                 let known = pkg == "android"
@@ -27716,7 +27860,7 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
     }
     let mut entries = Vec::new();
     let path = io::fspath(vm, &format!("/data/local/ovelo/shared_prefs/{file}.xml"));
-    if std::env::var("OVELO_PREFDBG").is_ok() {
+    if crate::dbg_flag("OVELO_PREFDBG") {
         eprintln!(
             "prefdbg load-path file={file} path={} exists={}",
             path.display(),
@@ -27781,7 +27925,7 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
     ) else {
         unreachable!()
     };
-    if std::env::var("OVELO_PREFDBG").is_ok() {
+    if crate::dbg_flag("OVELO_PREFDBG") {
         eprintln!("prefdbg load file={file} entries={}", entries_len(vm, h));
     }
     vm.prefs_files.insert(file.to_string(), h);
