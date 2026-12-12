@@ -28118,3 +28118,34 @@ cont.5533 — dialog-window input blocked confirmed across apps; tessella high-f
 - INPUT ROUTING PATTERN CONFIRMED: tapview/clickview succeed in MAIN-window content (kanaquiz answers, 2048 SKIP/START) but fail in DIALOG-window content across three independent apps: NewPipe "Keep Android Open" OK button, tessella welcome cards (tapview AND clickview both fail). Dialog windows render (tessella's modal is high-fidelity: correct scrim dimming, rounded corners, centered cards) but input never reaches them — window-hierarchy input routing depth, lane-owned. This is now the single most impactful interaction blocker catalog-wide: many apps gate their main workflow behind a first-run dialog.
 - art.tessell.editor: modal dialog rendering is CORRECT here (scrim + z-order + rounded card) — proves the dialog rendering path can work; contrast with NewPipe where the dialog overlaps the list without scrim. Difference worth lane investigation: tessella dialog is a proper window, NewPipe's may be a composed in-window overlay.
 - com.nishantboro.splititeasy: renders main screen with correct purple theme and card structure but cards paint black (background drawable/color-state issue) and title text overlaps.
+
+## cont.1779 — DECISIVE: content root never resolves post-transition (2026-12-12)
+
+- Tree-dump probe (kpedit2.txt + `touch /tmp/ovelo-dump-now` at 300s,
+  click confirmed fired): THE FILE WAS NEVER CONSUMED — still exists at
+  probe end. The treedump check sits inside refresh_dex_tree AFTER root
+  resolution but BEFORE the unchanged-tree early return, on the frame
+  path that runs every tick. An unconsumed file = NO frame with a
+  resolved content root ran in the 12s+ after the touch. Since ANY
+  content (even GroupActivity's) would consume it, the post-transition
+  refresh resolves NO ROOT AT ALL: `activity_content(EntryActivity)` is
+  None AND no popup roots — the early `return false` fires every frame
+  and the host displays the last composed frame (GroupActivity pixels)
+  forever. Matches every observation: frozen screen, no crash, fine
+  lifecycle, fine fragment.
+- So the fragment/view wiring cont.1778 verified is all correct, but
+  the ACTIVITY-LEVEL content registration is missing: either
+  EntryActivity.onCreate never calls setContentView (dex path dies
+  before it — maybe the coroutine-mediated initialization), or
+  setContentView runs but the P_CONTENT/decor registration doesn't key
+  to the new activity handle, or legacy_actionbar_decor/decor lanes
+  miss the second activity's window.
+- NEXT EXACT STEP: grep the kped4.log for setContentView/inflate
+  evidence after EntryActivity start (viewdbg wasn't on — use a
+  METHDBG='setContentView' filtered probe on kpedit2.txt, self-capture
+  pattern). If setContentView never fires → trace why onCreate aborts
+  silently before it (TRACE_THROW in the same probe — the throw may be
+  caught dex-side). If it fires → read the P_CONTENT/decor registration
+  keying (view.rs content_root/window_of/decor_of chain) for activity
+  handle assumptions. THEN fix + failing-first test.
+- Suite 708+37 green; pushed through cont.1778.
