@@ -2284,7 +2284,7 @@ fn parse_properties(bytes: &[u8]) -> Vec<(String, String)> {
 }
 
 /// ISO 3166 alpha-2 region → ISO 4217 currency for common locales.
-fn currency_for_region(region: &str) -> Option<&'static str> {
+pub(crate) fn currency_for_region(region: &str) -> Option<&'static str> {
     Some(match region {
         "US" | "EC" | "SV" | "PR" | "PA" => "USD",
         "JP" => "JPY",
@@ -2330,7 +2330,7 @@ fn currency_for_region(region: &str) -> Option<&'static str> {
     })
 }
 
-fn currency_symbol(code: &str) -> Option<&'static str> {
+pub(crate) fn currency_symbol(code: &str) -> Option<&'static str> {
     Some(match code {
         "USD" => "$",
         "EUR" => "€",

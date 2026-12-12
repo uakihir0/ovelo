@@ -27657,3 +27657,42 @@ material; window wave126..wave269.
   yields (textAppearanceBody1/ListItem styles bind colorOnSurface
   variants, not tertiary).
 - Suite 695+37 green; all pushed through cont.1763.
+
+## cont.5522 — quantitative pixel-diff pipeline + fossify-math baseline
+
+First quantitative fidelity evidence (tools/pixcmp/compare.py): normalizes a
+fastlane reference screenshot and an ovelo capture to 360x800, reports
+mean-abs-diff/255 and significant-diff percent, writes a side-by-side.
+Fossify Calculator vs its fastlane reference, both showing input 123x456:
+mean-abs-diff 33.9, significant-diff 27.8%. Functional input chain correct
+(expression displays); the dominant fidelity defects are (1) button pill
+backgrounds entirely absent — the Material3 Button/Surface shapes never emit
+drawRoundRect ops (zero rrop lines in a PAINTDBG probe), which places the
+gap in the compose graphics-layer/RenderNode recording family = gfx-pipeline
+lane, not duplicated here; (2) result line missing (calc engine chain);
+(3) app-bar color mismatch. Grid layout positions are accurate.
+
+org.billthefarmer.currency vs reference: 91% diff but dominated by STATE
+mismatch — the currency ListView rows never materialize (silent, zero stubs,
+zero throws) so the reference's data rows have no counterpart. View-based
+adapter row materialization depth — lane-adjacent (cf. closed PR #161).
+Lesson: the diff metric is only meaningful when app STATE matches; the
+pipeline must drive the app to the reference's state first (as done for the
+calculator via scripted taps).
+
+## cont.5523 — ocelot classification + calculator result chain verified
+
+org.shirakumo.ocelot's null-ToggleButton crash: decisive probe showed setTag
+NEVER fires in the whole run while showChannel's findViewWithTag searches
+for channel tags. dxdis of ensureChannel shows channel UI is created via
+Channel.newInstance fragments through FragmentTransaction — the tags are set
+inside the fragment's own view creation. Fragments never instantiate =
+fragment-lifecycle lane, not a view-tree tag defect.
+
+fossify.math result chain VERIFIED working: scripted taps 123×456 then =
+produce the reference layout exactly (small formula 123×456, large result
+56,088 with correct thousands grouping). The earlier "missing result line"
+in the pixcmp comparison was live-recomposition latency, not a functional
+defect. Remaining fidelity deltas vs the fastlane reference: button pill
+backgrounds (gfx-pipeline lane, zero drawRoundRect ops emitted) and the
+green-vs-white app bar.
