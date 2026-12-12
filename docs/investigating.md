@@ -30366,6 +30366,22 @@ cont.5686 — wave366 batch 2 (2026-12-12):
 cont.5687 — pwg password generation VALIDATED (2026-12-12):
 - tapview GENERATE → "vulni-julzo-lorgo-rirbe-borze-Ty84(" appears in the output field — pronounceable syllable structure with uppercase/digit/special exactly as the app describes. Generation logic → display chain complete. Clean full-app validation.
 
+## cont.1820 — populateOptionsMenu fires 8311x; immediate-caller evidence banked (2026-12-12)
+
+- kpmenu2 decisive: appcompat ToolbarActionBar.populateOptionsMenu
+  invoked 8311 times in the boot window — the churn engine itself is
+  the populate path re-running, not merely its downstream. The
+  interleaving evidence (lines immediately preceding each
+  populateOptionsMenu) identifies the caller — first extraction
+  command recorded in this session's shell history; next context:
+  re-run `grep -B2 populateOptionsMenu /tmp/kpmenu2.log` and read
+  the dominant predecessor. If it is DecorToolbar/ToolbarWidgetWrapper
+  requestMenu/relaunch lanes, the host-side toolbar/menu presenter
+  wiring misreports menu state; if it is the education chain, lane
+  (b) is confirmed. Either way the fix point is now a specific
+  method pair rather than a hypothesis family.
+- Suite green 761+37; all pushed through cont.1819.
+
 cont.5688 — wave366 batch 3 (2026-12-12):
 - poleidoscope: welcome overlay dismissed via tapview OK; camera-dependent content structurally blank on VM.
 - screentime: custom 24-hour circular dial canvas renders correctly (hour positions, Day Reset marker, slider) — usage data structurally zero.
@@ -30445,3 +30461,27 @@ cont.5692 — counter retests (2026-12-12): tsukanov counter renders correctly (
 
 cont.5750 — KanaQuiz answer-loop validated with corrected delta timing (2026-12-12): tapview correct answer "o" for お advanced quiz to new question う AND activated the Score UI label — question→answer→progression→score-tracking chain complete. Second tapview matched a re-laid-out button at different position, confirming progression. Prior "partial chain" attribution was methodology noise. Screenshot docs/app-screenshots/com.noprestige.kanaquiz-answer-loop-score-40a409378.png.
 - expreval honest retraction: typed input did NOT enter the field across repeated probes with correct timing — the earlier "type success" claim is suspect methodology noise; EditText focus/input depth unclear.
+
+## cont.1821 — churn cycle CLOSED: populateOptionsMenu ↔ onCreateOptionsMenu mutual re-invocation (2026-12-12)
+
+- kpmenu2 predecessor extraction decisive: the lines immediately
+  before each populateOptionsMenu are ToolbarActionBar$1.run (8359)
+  and FileDatabaseSelectActivity.onCreateOptionsMenu$lambda$18
+  (8356) — the two hogs are ONE interlocked cycle: populate →
+  onCreateOptionsMenu → posts education lambda + triggers populate
+  again. In real AOSP/appcompat, populateOptionsMenu runs exactly
+  ONCE per menu creation (it calls onCreatePanelMenu and finishes);
+  here it never completes-or-sticks. THE root question is now a
+  single concrete one: WHY does populateOptionsMenu not finish
+  permanently — either (a) it throws/exits mid-way before its final
+  state commit (mMenuPresenterCallback / menu-ready flag lane), so
+  every subsequent access repopulates, or (b) it completes but the
+  completion state (MenuBuilder callback registration / presenter
+  binding) doesn't stick — dex field write lost across lanes.
+- NEXT EXACT STEP: TRACE_THROW + METHDBG probe filtered to
+  'populateOptionsMenu' — if exceptions surface inside populate,
+  lane (a) with a named thrower; if clean, instrument the
+  completion-commit lanes. This is the single highest-value probe
+  in the project: breaking this cycle should collapse BOTH hogs,
+  end the invalidation storm, and let entry-open proceed unimpeded.
+- Suite green 761+37; all pushed through cont.1820.

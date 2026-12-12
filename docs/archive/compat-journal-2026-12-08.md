@@ -23551,3 +23551,32 @@ never firing — look at WHO consumes OnboardingNavigation and whether
 that consumer runs. NB: probe process died silently mid-boot after
 ~2min (log ends mid-WorkManager-line, no panic) — unexplained, watch
 for recurrence.
+
+## cont.1715 — cont.884 corrected: LaunchedEffect bodies DO execute now; leaf is post-navigation visibility
+
+Source-level analysis (tasks 15.14.1 tarball) plus today's probes:
+
+* `screen_welcome` is logged inside a LaunchedEffect in the
+  WelcomeDestination composable — it FIRED in the blank boots. Therefore
+  the welcome destination DID COMPOSE and LaunchedEffect bodies DO
+  execute on current code — cont.884's "never execute even once" is
+  outdated (it predates the monitor/drain/protobuf fixes).
+* The routing LaunchedEffect body also runs (the hasAccount Timber logs
+  ARE that body's output) — navigation executes
+  (navigateClearingBackStack(WELCOME)) and the destination composes.
+* WelcomeScreenLayout is STATIC content (Scaffold>Box>Column, no async
+  dependencies) — if composition ran, the content nodes exist.
+* THEREFORE the leaf is downstream of composition: the post-navigation
+  content never becomes visible. Two convergent suspects:
+  (a) navigation-compose transition (SeekableTransitionState/
+  waitForComposition family, cont.278) never completes — entering
+  content stays at progress 0 / never committed;
+  (b) the cont.149 1x1-measure leaf: post-navigation compose content
+  measured into 1x1 — the tree dump's lone 1x1 android/view/View child
+  inside AndroidComposeView is consistent with this signature.
+* NEXT PROBE: post-navigation transition/measure evidence —
+  snapTo/animateTo/waitForComposition invocations and whether the
+  transition progress ever advances; compare against the initial
+  composition of the start destination (which renders WITHOUT a
+  transition — if the very first frames show Home scaffold content,
+  transitions are the discriminator).
