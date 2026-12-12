@@ -28430,3 +28430,6 @@ cont.5565 — rilcontrol/efis custom rendering (2026-12-12, non-lane verificatio
 
 cont.5566 — clickview does NOT bypass the notice-button blockage (2026-12-12, non-lane verification):
 - NewPipe re-probe with clickview OK (direct performClick, bypassing hit-testing): notice still doesn't dismiss. Since clickview invokes performClick on the raster-resolved view, failure means the click LISTENER itself isn't wired/firing for these notice buttons — deeper than hit-testing: listener-attachment or window-hierarchy depth (lane). Contrast: clickview/tapview DO work in main-window content across many apps (cont.5532+). Refines the dialog-input blocker evidence for the lane.
+
+cont.5567 — F-Droid real-AlertDialog input blocked; repo fetching alive (2026-12-12, non-lane verification):
+- org.fdroid.fdroid: proper modal dialog ("New F-Droid changed app hiding") renders CORRECTLY with scrim+white card — real AlertDialog rendering unregressed (consistent with cont.5562). Behind it "Fetching app repositories" progress = repo network chain alive. tapview "Review settings" does NOT dismiss/navigate — confirms the input blockage hits REAL dialog windows too, not just overlay notices (lane: window-hierarchy input routing).
