@@ -24118,3 +24118,30 @@ original documented reasons. The CORRECT invariant going forward: a
 pushed frame callback that never fires is a symptom of scheduler/
 coroutine death upstream, never of the frame queue itself — debug
 there first.
+
+## cont.1735 — maincoro corruption mechanism candidate: the GC scan-cache stale window DURING resume
+
+Static analysis of the corruption: worker_scan_cache memoizes the
+conservative stack scan per resume generation, justified by "a suspended
+coroutine's stack memory cannot change". TRUE while suspended — but the
+resume generation increments only AFTER a resume returns
+(`co.resume()` then `worker_resume_gen += 1`), so DURING a resume the
+generation still matches the pre-resume cache. A GC triggered
+mid-resume (any allocation in the re-entered interpreter) hits the
+STALE cached scan: dex frames pushed since the cache was taken are
+never scanned, their temporaries — referenced nowhere else — get
+collected, handles recycle, and the frozen frames resume execution
+with type-confused objects. Signature match: corruption only in heavy
+compose boots (deep frame churn + high allocation rate = GC mid-resume
+near-certain), pc jumping to recycled/poison memory, both crash AND
+silent-corruption outcomes (the dead dispatcher coroutines of the
+navigation leaf). Worker coroutines share the machinery but suspend
+far less often in practice; maincoro made every main-queue activation
+a suspend/resume customer — matching the regression window exactly.
+The lane left the perfect bisect flag in place: OVELO_GC_NOSCANCACHE=1
+forces fresh scans every collection. EXPERIMENT QUEUED (needs idle
+machine, gates running): tasks.org boot with maincoro ON +
+OVELO_GC_NOSCANCACHE=1 — survival pins the cache as the corruption.
+If pinned, candidate correct fixes: increment the generation BEFORE
+the resume (making mid-resume GCs always scan fresh), or drop the
+cache entries for any coroutine while it is running.
