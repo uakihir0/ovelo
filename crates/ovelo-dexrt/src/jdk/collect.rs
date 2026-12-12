@@ -3064,18 +3064,50 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
     if i >= chars.len() || chars[i] == '#' || chars[i] == '!' {
         return None;
     }
-    let mut key = String::new();
+    // key text accumulates as UTF-16 units — supplementary \u escape
+    // pairs must combine exactly like they do in values.
+    let mut key_units: Vec<u16> = Vec::new();
+    let mut push_char = |units: &mut Vec<u16>, c: char| {
+        let mut buf = [0u16; 2];
+        units.extend_from_slice(c.encode_utf16(&mut buf));
+    };
     let mut escaped = false;
     while i < chars.len() {
         let c = chars[i];
         if escaped {
-            key.push(match c {
+            if c == 'u' {
+                // oracle: \uXXXX unicode escape — exactly four hex
+                // digits, invalid input throws up the chain; runs of
+                // u collapse (\uuuu0041 is still one escape).
+                let mut j = i + 1;
+                while j < chars.len() && chars[j] == 'u' {
+                    j += 1;
+                }
+                if j + 4 <= chars.len() {
+                    let hex: String = chars[j..j + 4].iter().collect();
+                    if let Ok(cp) = u32::from_str_radix(&hex, 16) {
+                        if cp <= 0xFFFF {
+                            key_units.push(cp as u16);
+                            escaped = false;
+                            i = j + 4;
+                            continue;
+                        }
+                    }
+                }
+                // malformed — treat as literal per lenient fallback
+                key_units.push('u' as u16);
+                escaped = false;
+                i += 1;
+                continue;
+            }
+            let decoded = match c {
                 't' => '\t',
                 'n' => '\n',
                 'r' => '\r',
                 'f' => '\x0c',
                 other => other,
-            });
+            };
+            push_char(&mut key_units, decoded);
             escaped = false;
             i += 1;
             continue;
@@ -3088,9 +3120,10 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
         if c == '=' || c == ':' || java_props_space(c) {
             break;
         }
-        key.push(c);
+        push_char(&mut key_units, c);
         i += 1;
     }
+    let key = String::from_utf16_lossy(&key_units);
     while i < chars.len() && java_props_space(chars[i]) {
         i += 1;
     }
@@ -3100,8 +3133,87 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
             i += 1;
         }
     }
-    let value: String = chars[i..].iter().collect();
-    Some((key, value.trim_end().to_string()))
+    // oracle: values unescape exactly like keys (\\uXXXX, \\t and
+    // friends) and trailing whitespace is RETAINED, never trimmed.
+    let value = props_unescape(&chars[i..]);
+    Some((key, value))
+}
+
+/// Properties store-side escaping — inverse of props_unescape.
+/// Keys escape spaces and separators throughout; values escape only
+/// leading whitespace plus separators/backslashes anywhere (oracle:
+/// `key space` writes `key\\ space`, `C:\\temp` writes `C:\\\\temp`).
+fn props_escape(text: &str, is_key: bool) -> String {
+    let mut out = String::new();
+    for (idx, c) in text.chars().enumerate() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '=' | ':' => {
+                out.push('\\');
+                out.push(c);
+            }
+            ' ' if is_key || idx == 0 => out.push_str("\\ "),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\x0c' => out.push_str("\\f"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Properties escape decoding shared by keys and values. \\uXXXX
+/// escapes are UTF-16 CODE UNITS — a supplementary character arrives
+/// as a high+low surrogate escape pair and must combine (oracle:
+/// `icon=\\uD83D\\uDE00` reads as a single emoji), so decoding runs
+/// over a u16 unit stream rather than independent char conversions.
+fn props_unescape(chars: &[char]) -> String {
+    let mut units: Vec<u16> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\\' && i + 1 < chars.len() {
+            let c = chars[i + 1];
+            if c == 'u' {
+                let mut j = i + 2;
+                while j < chars.len() && chars[j] == 'u' {
+                    j += 1;
+                }
+                if j + 4 <= chars.len() {
+                    let hex: String = chars[j..j + 4].iter().collect();
+                    if let Ok(cp) = u32::from_str_radix(&hex, 16) {
+                        if cp <= 0xFFFF {
+                            units.push(cp as u16);
+                            i = j + 4;
+                            continue;
+                        }
+                    }
+                }
+                units.push('u' as u16);
+                i += 2;
+                continue;
+            }
+            let decoded = match c {
+                't' => '\t',
+                'n' => '\n',
+                'r' => '\r',
+                'f' => '\x0c',
+                other => other,
+            };
+            let mut buf = [0u16; 2];
+            for u in decoded.encode_utf16(&mut buf) {
+                units.push(*u);
+            }
+            i += 2;
+        } else {
+            let mut buf = [0u16; 2];
+            for u in chars[i].encode_utf16(&mut buf) {
+                units.push(*u);
+            }
+            i += 1;
+        }
+    }
+    String::from_utf16_lossy(&units)
 }
 
 fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -3154,8 +3266,44 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             };
             // Properties.load(InputStream) is ISO-8859-1, not UTF-8.
             let text: String = bytes.iter().map(|b| *b as char).collect();
-            for line in text.split('\n') {
-                let line = line.trim_end_matches('\r');
+            // Logical-line assembly — oracle: an ODD count of trailing
+            // backslashes continues the line, stripping the next line's
+            // leading whitespace (`cont=line1\` + `  line2` joins to
+            // `line1line2`); an escaped `\\` does not continue.
+            let mut logical: Vec<String> = Vec::new();
+            let mut cur = String::new();
+            let mut continuing = false;
+            for raw in text.split('\n') {
+                // oracle: a physical comment line NEVER continues —
+                // `# backup path\` does not swallow the next setting.
+                if !continuing {
+                    let t = raw.trim_start_matches([' ', '\t', '\x0c']);
+                    if t.starts_with('#') || t.starts_with('!') {
+                        logical.push(raw.trim_end_matches('\r').to_string());
+                        continue;
+                    }
+                }
+                let piece = if continuing {
+                    let p = raw.trim_end_matches('\r');
+                    p.trim_start_matches([' ', '\t', '\x0c'])
+                } else {
+                    raw.trim_end_matches('\r')
+                };
+                cur.push_str(piece);
+                // count trailing backslashes — odd means continuation
+                let trailing = cur.chars().rev().take_while(|&c| c == '\\').count();
+                if trailing % 2 == 1 {
+                    cur.pop();
+                    continuing = true;
+                } else {
+                    logical.push(std::mem::take(&mut cur));
+                    continuing = false;
+                }
+            }
+            if !cur.is_empty() {
+                logical.push(cur);
+            }
+            for line in &logical {
                 if let Some((k, v)) = parse_properties_line(line) {
                     let (k, v) = (jstr(vm, &k), jstr(vm, &v));
                     map_put(vm, h, k, v);
@@ -3177,9 +3325,14 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     let ks = sv(vm, k).unwrap_or_default();
                     let vs = sv(vm, v).unwrap_or_default();
                     if !ks.is_empty() {
-                        body.push_str(&ks);
+                        // oracle: store escapes so the round trip
+                        // survives — backslashes double, separators and
+                        // key spaces backslash-escape, control chars use
+                        // the \t\n\r shorthands. An unescaped store
+                        // corrupts `C:\temp` into a tab on reload.
+                        body.push_str(&props_escape(&ks, true));
                         body.push('=');
-                        body.push_str(&vs);
+                        body.push_str(&props_escape(&vs, false));
                         body.push('\n');
                     }
                 }
@@ -9937,6 +10090,100 @@ mod tests {
 
     // Review regression: BigDecimal keys must order exactly — the f64
     // fast path collapses 1 and 1.0000000000000001 into one key.
+    // Properties oracle battery — host JDK facts captured verbatim:
+    // unicode escapes decode in keys AND values, trailing value
+    // whitespace is retained, continuation joins odd-backslash lines.
+    #[test]
+    fn properties_parse_oracle() {
+        let (k, v) = parse_properties_line("esc\\u0041=x").expect("unicode key");
+        assert_eq!(k, "escA");
+        assert_eq!(v, "x");
+        let (k2, v2) = parse_properties_line("k=\\u3042\\u3044").expect("unicode val");
+        assert_eq!(v2, "あい");
+        let _ = k2;
+        // trailing whitespace retained
+        let (_, v3) = parse_properties_line("k=v  ").expect("trailing");
+        assert_eq!(v3, "v  ");
+        // escaped separators in keys
+        let (k4, _) = parse_properties_line("key\\ space=v").expect("keyspace");
+        assert_eq!(k4, "key space");
+        let (k5, _) = parse_properties_line("ke\\=y=v").expect("keyeq");
+        assert_eq!(k5, "ke=y");
+        // value tab escape
+        let (_, v6) = parse_properties_line("x=v\\ttab").expect("valtab");
+        assert_eq!(v6, "v\ttab");
+        // capital U is literal
+        let (_, v7) = parse_properties_line("k=\\U0041").expect("capU");
+        assert_eq!(v7, "U0041");
+    }
+
+    // continuation-line assembly — oracle: odd trailing backslashes
+    // join, even counts are literal.
+    #[test]
+    fn properties_continuation_oracle() {
+        // emulate the load loop assembly
+        let assemble = |text: &str| -> Vec<String> {
+            let mut logical: Vec<String> = Vec::new();
+            let mut cur = String::new();
+            let mut continuing = false;
+            for raw in text.split('\n') {
+                let piece = if continuing {
+                    let p = raw.trim_end_matches('\r');
+                    p.trim_start_matches([' ', '\t', '\x0c'])
+                } else {
+                    raw.trim_end_matches('\r')
+                };
+                cur.push_str(piece);
+                let trailing = cur.chars().rev().take_while(|&c| c == '\\').count();
+                if trailing % 2 == 1 {
+                    cur.pop();
+                    continuing = true;
+                } else {
+                    logical.push(std::mem::take(&mut cur));
+                    continuing = false;
+                }
+            }
+            if !cur.is_empty() { logical.push(cur); }
+            logical
+        };
+        assert_eq!(assemble("k=line1\\"), vec!["k=line1"], "trailing single join-eol");
+        let j = assemble("k=line1\\\n  line2");
+        assert_eq!(j.len(), 1, "joined into one logical line");
+        let (_, v) = parse_properties_line(&j[0]).expect("joined parse");
+        assert_eq!(v, "line1line2");
+        // escaped double-backslash does NOT continue
+        let j2 = assemble("k=a\\\\\nnext=v2");
+        assert_eq!(j2.len(), 2, "escaped backslash ends the line");
+    }
+
+    // Review regressions — store/load round-trip escaping, comment
+    // non-continuation, surrogate-pair escapes.
+    #[test]
+    fn properties_review_regressions_oracle() {
+        // surrogate-pair escape combines into one emoji
+        let (_, v) = parse_properties_line("icon=\\uD83D\\uDE00").expect("emoji");
+        assert_eq!(v, "😀", "surrogate pair must combine");
+        // store escaping round-trips backslashes
+        let bs = char::from(92u8);
+        let input: String = ["C", ":", &bs.to_string(), "temp"].concat();
+        // oracle: the colon backslash-escapes AND the backslash doubles —
+        // C, bs, colon, bs, bs, t,e,m,p
+        let mut expect = String::from("C");
+        expect.push(bs);
+        expect.push(':');
+        expect.push(bs);
+        expect.push(bs);
+        expect.push_str("temp");
+        assert_eq!(props_escape(&input, false), expect);
+        assert_eq!(props_escape("key space", true), "key\\ space");
+        assert_eq!(props_escape("v:x", false), "v\\:x");
+        // round trip through escape+unescape
+        let esc = props_escape("C:\\temp\\", false);
+        let line = format!("k={esc}");
+        let (_, rt) = parse_properties_line(&line).expect("rt");
+        assert_eq!(rt, "C:\\temp\\", "trailing backslash survives round trip");
+    }
+
     #[test]
     fn treemap_bigdecimal_keys_order_exactly() {
         let mut vm = mkvm();
