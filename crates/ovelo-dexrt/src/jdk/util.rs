@@ -14,6 +14,20 @@ const P_LOCK_OWNER: u32 = u32::MAX - 513;
 const P_LOCK_HOLDS: u32 = u32::MAX - 514;
 const P_COND_LOCK: u32 = u32::MAX - 515;
 const P_COND_SIGNALED: u32 = u32::MAX - 516;
+// ReentrantReadWriteLock view wiring: the JDK's writeLock()/readLock()
+// views are final, identity-stable per lock, and share the lock's sync
+// state — minting a fresh stateless object per call (the previous shim)
+// makes writeLock().lock() … writeLock().unlock() acquire one object's
+// state and release another's, throwing unlock-without-ownership under
+// real ownership semantics (androidx emoji2 boot crash, fossify
+// contacts). RVIEW/WVIEW cache the views on the owner; PARENT is the
+// view's back-reference; KIND is 1=read 2=write; READERS is the shared
+// reader count.
+const P_LOCK_RVIEW: u32 = u32::MAX - 517;
+const P_LOCK_WVIEW: u32 = u32::MAX - 518;
+const P_LOCK_PARENT: u32 = u32::MAX - 519;
+const P_LOCK_KIND: u32 = u32::MAX - 520;
+const P_LOCK_READERS: u32 = u32::MAX - 521;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
 const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
 const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
@@ -2146,15 +2160,50 @@ pub(crate) fn call(
                     // monitor_enter_blocking).
                     crate::jdk::mon_attribute_thread(vm);
                     let cur_tid = vm.cur_thread as i64;
-                    let owner = pseudo_get(vm, this, P_LOCK_OWNER).map(i64v).unwrap_or(0);
-                    let holds = pseudo_get(vm, this, P_LOCK_HOLDS).map(i32v).unwrap_or(0);
+                    // Views delegate all state to the shared lock object;
+                    // direct ReentrantLock receivers carry it themselves.
+                    let state_obj = match pseudo_get(vm, this, P_LOCK_PARENT) {
+                        Some(V::Ref(p)) => p,
+                        _ => this,
+                    };
+                    let view_kind = pseudo_get(vm, this, P_LOCK_KIND).map(i32v).unwrap_or(0);
+                    let owner = pseudo_get(vm, state_obj, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                    let holds = pseudo_get(vm, state_obj, P_LOCK_HOLDS).map(i32v).unwrap_or(0);
+                    let readers = pseudo_get(vm, state_obj, P_LOCK_READERS).map(i32v).unwrap_or(0);
                     match name {
                         "lock" | "lockInterruptibly" => {
-                            if owner == 0 {
-                                pseudo_set(vm, this, P_LOCK_OWNER, V::I64(cur_tid));
-                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
+                            if view_kind == 1 {
+                                // read view — shared acquisition: free
+                                // while no foreign writer holds.
+                                if owner == 0 || owner == cur_tid {
+                                    pseudo_set(vm, state_obj, P_LOCK_READERS, V::I32(readers + 1));
+                                } else {
+                                    loop {
+                                        let o = pseudo_get(vm, state_obj, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                        if o == 0 || o == cur_tid {
+                                            let r = pseudo_get(vm, state_obj, P_LOCK_READERS).map(i32v).unwrap_or(0);
+                                            pseudo_set(vm, state_obj, P_LOCK_READERS, V::I32(r + 1));
+                                            break;
+                                        }
+                                        if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
+                                            && crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms().saturating_add(5) as u64)
+                                        {
+                                            continue;
+                                        }
+                                        match vm.park_drain_within(4) {
+                                            Ok(()) => {}
+                                            Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                                std::thread::sleep(std::time::Duration::from_millis(1));
+                                            }
+                                            Err(e) => return Err(e),
+                                        }
+                                    }
+                                }
                             } else if owner == cur_tid {
-                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds + 1));
+                                pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(holds + 1));
+                            } else if owner == 0 && readers == 0 {
+                                pseudo_set(vm, state_obj, P_LOCK_OWNER, V::I64(cur_tid));
+                                pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(1));
                             } else {
                                 // contended — block correctly: worker
                                 // coroutines suspend mid-instruction, the
@@ -2162,10 +2211,16 @@ pub(crate) fn call(
                                 // (the monitor_enter_blocking pattern).
                                 // Never return without acquiring.
                                 loop {
-                                    let o = pseudo_get(vm, this, P_LOCK_OWNER).map(i64v).unwrap_or(0);
-                                    if o == 0 {
-                                        pseudo_set(vm, this, P_LOCK_OWNER, V::I64(cur_tid));
-                                        pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
+                                    let o = pseudo_get(vm, state_obj, P_LOCK_OWNER).map(i64v).unwrap_or(0);
+                                    let r = pseudo_get(vm, state_obj, P_LOCK_READERS).map(i32v).unwrap_or(0);
+                                    if o == cur_tid {
+                                        let h = pseudo_get(vm, state_obj, P_LOCK_HOLDS).map(i32v).unwrap_or(0);
+                                        pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(h + 1));
+                                        break;
+                                    }
+                                    if o == 0 && r == 0 {
+                                        pseudo_set(vm, state_obj, P_LOCK_OWNER, V::I64(cur_tid));
+                                        pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(1));
                                         break;
                                     }
                                     if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
@@ -2185,34 +2240,57 @@ pub(crate) fn call(
                             Some(None)
                         }
                         "tryLock" => {
-                            if owner == 0 {
-                                pseudo_set(vm, this, P_LOCK_OWNER, V::I64(cur_tid));
-                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(1));
-                                Some(Some(V::I32(1)))
+                            if view_kind == 1 {
+                                if owner == 0 || owner == cur_tid {
+                                    pseudo_set(vm, state_obj, P_LOCK_READERS, V::I32(readers + 1));
+                                    Some(Some(V::I32(1)))
+                                } else {
+                                    Some(Some(V::I32(0)))
+                                }
                             } else if owner == cur_tid {
-                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds + 1));
+                                pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(holds + 1));
+                                Some(Some(V::I32(1)))
+                            } else if owner == 0 && readers == 0 {
+                                pseudo_set(vm, state_obj, P_LOCK_OWNER, V::I64(cur_tid));
+                                pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(1));
                                 Some(Some(V::I32(1)))
                             } else {
                                 Some(Some(V::I32(0)))
                             }
                         }
                         "unlock" => {
-                            // oracle: unlocking a lock not held by the
-                            // current thread throws IllegalMonitorState.
-                            if owner != cur_tid {
-                                return Err(vm.throw_builtin(
-                                    "Ljava/lang/IllegalMonitorStateException;",
-                                    "unlock without ownership",
-                                ));
-                            }
-                            if holds <= 1 {
-                                pseudo_set(vm, this, P_LOCK_OWNER, V::I64(0));
-                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(0));
+                            if view_kind == 1 {
+                                // read view — the shared count is the
+                                // only tracked state (per-thread read
+                                // holds are an documented approximation);
+                                // releasing past zero is the ownership
+                                // violation the oracle can still catch.
+                                if readers <= 0 {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/lang/IllegalMonitorStateException;",
+                                        "unlock without ownership",
+                                    ));
+                                }
+                                pseudo_set(vm, state_obj, P_LOCK_READERS, V::I32(readers - 1));
                             } else {
-                                pseudo_set(vm, this, P_LOCK_HOLDS, V::I32(holds - 1));
+                                // oracle: unlocking a lock not held by the
+                                // current thread throws IllegalMonitorState.
+                                if owner != cur_tid {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/lang/IllegalMonitorStateException;",
+                                        "unlock without ownership",
+                                    ));
+                                }
+                                if holds <= 1 {
+                                    pseudo_set(vm, state_obj, P_LOCK_OWNER, V::I64(0));
+                                    pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(0));
+                                } else {
+                                    pseudo_set(vm, state_obj, P_LOCK_HOLDS, V::I32(holds - 1));
+                                }
                             }
                             Some(None)
                         }
+                        "readLockCount" | "getReadHoldCount" => Some(Some(V::I32(readers))),
                         "isHeldByCurrentThread" => {
                             Some(Some(V::I32((owner == cur_tid && owner != 0) as i32)))
                         }
@@ -2233,7 +2311,7 @@ pub(crate) fn call(
                                 HostState::Empty,
                             );
                             if let V::Ref(ch) = c {
-                                pseudo_set(vm, ch, P_COND_LOCK, V::Ref(this));
+                                pseudo_set(vm, ch, P_COND_LOCK, V::Ref(state_obj));
                             }
                             Some(Some(c))
                         }
@@ -2321,15 +2399,34 @@ pub(crate) fn call(
                             }
                         }
                         "readLock" | "writeLock" => {
-                            // ReentrantReadWriteLock views — sharing the
-                            // owner's pseudo slots would need a distinct
-                            // design; the views carry no state of their own
-                            // here, which keeps simple chains flowing.
-                            Some(Some(host(
-                                vm,
-                                "Ljava/util/concurrent/locks/Lock;",
-                                HostState::Empty,
-                            )))
+                            // JDK views are final and identity-stable per
+                            // lock, delegating to the shared sync state —
+                            // caching is semantic, not just an allocation
+                            // saving: a fresh stateless view per call makes
+                            // lock()/unlock() pair across different objects
+                            // and throws unlock-without-ownership under
+                            // real ownership semantics (androidx emoji2
+                            // initializer boot crash).
+                            let (slot, kind) = if name == "readLock" {
+                                (P_LOCK_RVIEW, 1)
+                            } else {
+                                (P_LOCK_WVIEW, 2)
+                            };
+                            if let Some(V::Ref(vh)) = pseudo_get(vm, this, slot) {
+                                Some(Some(V::Ref(vh)))
+                            } else {
+                                let c = host(
+                                    vm,
+                                    "Ljava/util/concurrent/locks/Lock;",
+                                    HostState::Empty,
+                                );
+                                if let V::Ref(vh) = c {
+                                    pseudo_set(vm, vh, P_LOCK_PARENT, V::Ref(this));
+                                    pseudo_set(vm, vh, P_LOCK_KIND, V::I32(kind));
+                                    pseudo_set(vm, this, slot, V::Ref(vh));
+                                }
+                                Some(Some(c))
+                            }
                         }
                         _ => Some(None),
                     }
@@ -2673,6 +2770,49 @@ mod currency_tests {
         // oracle: unlock without ownership throws IllegalMonitorState
         let r = crate::jdk::call(&mut vm, lc, "unlock", "()V", &[lock]);
         assert!(r.is_err(), "unlock of free lock throws");
+    }
+
+    // oracle: ReentrantReadWriteLock views are identity-stable and share
+    // the lock's state — the androidx emoji2 boot regression family:
+    // writeLock().lock() then writeLock().unlock() must pair, not throw
+    // unlock-without-ownership across two separate view calls.
+    #[test]
+    fn reentrant_read_write_lock_views_share_state() {
+        let mut vm = test_vm();
+        let lc = "Ljava/util/concurrent/locks/ReentrantReadWriteLock;";
+        let lock = crate::jdk::host(&mut vm, lc, HostState::Empty);
+        let sig = "()Ljava/util/concurrent/locks/Lock;";
+        let w1 = crate::jdk::call(&mut vm, lc, "writeLock", sig, &[lock]).ok().flatten().flatten();
+        let w2 = crate::jdk::call(&mut vm, lc, "writeLock", sig, &[lock]).ok().flatten().flatten();
+        assert!(matches!((w1, w2), (Some(V::Ref(a)), Some(V::Ref(b))) if a == b && a != 0),
+            "writeLock() is identity-stable");
+        let wl = w1.unwrap();
+        // the emoji2 pairing: lock through one writeLock() reference,
+        // unlock through a fresh writeLock() call — must not throw
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "lock", "()V", &[wl]);
+        assert!(r.is_ok(), "write lock acquires");
+        let w3 = crate::jdk::call(&mut vm, lc, "writeLock", sig, &[lock]).ok().flatten().flatten().unwrap();
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "unlock", "()V", &[w3]);
+        assert!(r.is_ok(), "unlock through a second writeLock() reference pairs");
+        // after the pair the lock is free
+        let r = crate::jdk::call(&mut vm, lc, "isWriteLocked", "()Z", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "write side free after pairing");
+        // unlock of a free write view throws
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "unlock", "()V", &[wl]);
+        assert!(r.is_err(), "write unlock of free lock throws");
+        // read views: shared acquisition, count tracks, exclusion of writers
+        let r1 = crate::jdk::call(&mut vm, lc, "readLock", sig, &[lock]).ok().flatten().flatten().unwrap();
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "lock", "()V", &[r1]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "lock", "()V", &[r1]);
+        let r = crate::jdk::call(&mut vm, lc, "readLockCount", "()I", &[lock]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(2))))), "two readers counted");
+        // a writer cannot barge while readers hold (tryLock honest)
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "tryLock", "()Z", &[wl]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "write tryLock refused under readers");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "unlock", "()V", &[r1]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "unlock", "()V", &[r1]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/locks/Lock;", "tryLock", "()Z", &[wl]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "write tryLock succeeds once readers drain");
     }
 
     #[test]
