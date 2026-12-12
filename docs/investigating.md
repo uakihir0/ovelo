@@ -29200,3 +29200,13 @@ cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
   minutes-scale invoke overhead if extraction keeps missing —
   extraction fidelity is the single highest-leverage throughput fix.
 - Suite green 731+37; all pushed.
+
+## cont.1799 — string-compare hot fast path in natural_cmp_rt (2026-12-12)
+
+- Both-plain-string comparisons now resolve without any class_of
+  allocation — the generic lane allocated two owned descriptor Strings
+  per comparison, a dominant cost in dictionary-scale compare storms.
+  16/16 tree tests green. Long-render verification probe running in
+  parallel (capture +560s — determines whether the binsearch+fastpath
+  combination lets the Nbvcxz build complete and the entry screen
+  paint within minutes).

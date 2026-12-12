@@ -1824,6 +1824,14 @@ fn natural_cmp_rt(vm: &mut Vm, a: V, b: V) -> Rt<i32> {
         return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "TreeSet null element"));
     }
     if let (V::Ref(ah), V::Ref(bh)) = (a, b) {
+        // cont.1799: hot fast path — both plain strings compare without
+        // class resolution at all. The generic lane below allocates two
+        // descriptor Strings per comparison (class_of is owned), which
+        // dominated dictionary-scale sorted-structure workloads
+        // (KeePassDX Nbvcxz build) even when the string lane engaged.
+        if let (Some(Obj::Str(x)), Some(Obj::Str(y))) = (vm.heap.get(ah), vm.heap.get(bh)) {
+            return Ok(java_string_cmp(x, y));
+        }
         let (ca, cb) = (class_of(vm, a), class_of(vm, b));
         let (sa, sb) = (slot_of(vm, ah).unwrap_or(a), slot_of(vm, bh).unwrap_or(b));
         if ca == cb {
