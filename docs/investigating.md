@@ -33471,3 +33471,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.mustafaali.sensorssandbox: sensor detail form renders, correctly enumerates "Ovelo motion sensor" — sensor framework surface alive but values empty.
 - com.nathaniel.motus.cavevin: dark wine-cellar chrome. com.mkulesh.micromath.plus: keypad fragments only. com.neyhard.hamstudy: blank.
 - com.moimob.drinkable: correct modal+scrim rendering (Welcome/measurement selection over dimmed content) but compose indexing gap blocks tapview (Metric -> None).
+
+## cont.5905 — comfortreader input advances tutorial; bluecheese/packlist renders
+
+- com.mschlauch.comfortreader: tap input advances the intro tutorial state ("TAP TO PLAY" → "READING / To start and pause reading") — input chain alive, RSVP reader UI correct.
+- com.msb.bluecheese: encryption UI renders (cipher envelope, self-destruct option) with layout overflow defects.
+- com.nbossard.packlist: correct empty state.
