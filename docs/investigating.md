@@ -31800,3 +31800,21 @@ com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:0
   unfolding at bank time (log /tmp/kped13.log, check entry-open depth
   and whether the editor + EDITED type events land; then run the TIL
   width-chain check per kicker item 4).
+
+## cont.1844 — probe13 post-fix: EntryActivity REACHED for the first time (2026-12-12)
+
+- The scripted chain now reaches the entry editor activity:
+  clickview NestedEntry fired hit=true -> pending launch ->
+  EntryActivity (started) with onCreate/onPostCreate/onStart all
+  completing — never achieved pre-fix (menu churn crowded everything
+  out). Evidence archived gzipped in docs/evidence/.
+- Remaining gap to the editor surface: EntryFragment/onCreateView
+  never appear — the probe log tail shows the Nbvcxz entropy
+  coroutine still grinding when the 560s cap hit. With the churn
+  gone the entropy build now gets undivided CPU, so the remaining
+  question is pure throughput: how long the dictionary build takes
+  wall-clock, and whether the fragment transaction is queued behind
+  it or independent. NEXT: longer probe (900s) with FRAGDBG +
+  entropy-build timing markers; if the fragment transaction is
+  genuinely blocked behind entropy on the same queue, the fix-order
+  is throughput work (compact_args etc., item 3) first.
