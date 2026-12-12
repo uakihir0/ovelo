@@ -1372,6 +1372,100 @@ fn persist_saf_permission(vm: &Vm, uri: &str) {
 /// listeners fire — so animation-gated machinery completes rather than
 /// leaving views permanently invisible (MF's RecyclerView item views
 /// stuck at the animator's initial alpha=0).
+/// Parse an animator XML resource into a StateListAnimator host object
+/// plus its end-value state spec table entry. Shared by
+/// `AnimatorInflater.loadStateListAnimator` and the view-inflation attr
+/// lane (the thumb FrameLayout in reddit's fast-scroller never round-trips
+/// through the dex setter — AOSP applies the attr inside View's
+/// constructor, which is host-simulated here).
+pub(crate) fn inflate_state_animator(vm: &mut Vm, res_id: u32) -> V {
+    let out = host(
+        vm,
+        "Landroid/animation/StateListAnimator;",
+        HostState::Empty,
+    );
+    let doc = vm.apk_res.as_ref().and_then(|r| r.document(res_id));
+    if let (V::Ref(h), Some(doc)) = (out, doc) {
+        let mut items: Vec<StateAnimItem> = Vec::new();
+        let mut cur: Option<StateAnimItem> = None;
+        for el in doc.iter() {
+            match el.name.as_str() {
+                "item" => {
+                    if let Some(done) = cur.take() {
+                        items.push(done);
+                    }
+                    let mut it = StateAnimItem {
+                        on: 0,
+                        off: 0,
+                        props: Vec::new(),
+                    };
+                    for a in &el.attrs {
+                        let bit = match a.name.as_str() {
+                            "state_activated" => 1u32,
+                            "state_pressed" => 2,
+                            "state_selected" => 4,
+                            "state_focused" => 8,
+                            "state_enabled" => 16,
+                            "state_checked" => 32,
+                            _ => 0,
+                        };
+                        if bit != 0 {
+                            let on = match a.value {
+                                ovelo_apk::manifest::Value::Bool(b) => b,
+                                ovelo_apk::manifest::Value::Int(i) => i != 0,
+                                _ => false,
+                            };
+                            if on {
+                                it.on |= bit;
+                            } else {
+                                it.off |= bit;
+                            }
+                        }
+                    }
+                    cur = Some(it);
+                }
+                "objectAnimator" | "animator" => {
+                    if let Some(it) = cur.as_mut() {
+                        let prop = el
+                            .android_str("propertyName")
+                            .unwrap_or("")
+                            .to_string();
+                        let val = match el.android("valueTo") {
+                            Some(ovelo_apk::manifest::Value::Float(f)) => *f,
+                            Some(ovelo_apk::manifest::Value::Int(i)) => *i as f32,
+                            _ => 1.0,
+                        };
+                        if !prop.is_empty() {
+                            it.props.push((prop, val));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(done) = cur.take() {
+            items.push(done);
+        }
+        if !items.is_empty() {
+            vm.state_animators.insert(h, items);
+        }
+    }
+    out
+}
+
+/// One `<item>` of a StateListAnimator selector: state bit requirements
+/// plus the end values of its objectAnimators. Bits: ACTIVATED=1,
+/// PRESSED=2, SELECTED=4, FOCUSED=8, ENABLED=16, CHECKED=32 — `on`
+/// requires the bit set, `off` requires it clear.
+pub(crate) struct StateAnimItem {
+    /// Required-set state bits.
+    pub on: u32,
+    /// Required-clear state bits.
+    pub off: u32,
+    /// (property name, end value) pairs in document order.
+    pub props: Vec<(String, f32)>,
+}
+
 pub(crate) struct AnimState {
     /// Configured float values; the last is applied as the end state.
     pub values: Vec<f32>,
@@ -11405,11 +11499,10 @@ pub(crate) fn call(
                 "Landroid/animation/ObjectAnimator;",
                 HostState::Empty,
             ))),
-            "loadStateListAnimator" => Some(Some(host(
-                vm,
-                "Landroid/animation/StateListAnimator;",
-                HostState::Empty,
-            ))),
+            "loadStateListAnimator" => {
+                let res_id = args.get(1).copied().map(i32v).unwrap_or(0) as u32;
+                Some(Some(inflate_state_animator(vm, res_id)))
+            }
             _ => Some(None),
         }
     } else if class == "Landroid/widget/MediaController;" {
