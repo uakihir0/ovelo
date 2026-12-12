@@ -25228,3 +25228,40 @@ speculative sibling fix (HashSet indexing, same O(n^2) shape as the
 map fix) was correctly REJECTED after counting actual scan sizes:
 338 contains calls in a tasks boot over small sets — negligible.
 Evidence before surgery.
+
+## cont.1714 — systemic getenv elimination: per-op environ walks
+## memoized crate-wide — 61% findenv reduction measured
+
+The sample-profile leaf analysis of an idle-ish tasks boot exposed
+`__findenv_locked` as the top non-idle leaf (108 samples attributed to
+invoke_inner, 92 to Vm::step, 80 direct): despite dbg_flag having been
+memoized long ago, ~300 direct `std::env::var` call sites had accreted
+across the crate, many in per-instruction opcode handlers (CASTDBG/
+IODBG/TMDBG/FFDBG), per-invoke machinery (METHDBG/AOTDBG/SOFDBG),
+the per-view-per-frame measure cluster in view.rs (COMPOSE_EXACT/
+UNDEAD_SPEC/NO_MEAS_MEMO/MEAS_STRICT/NO_MEAS_FIXUP/MEASWHO/CMSDBG —
+EIGHT environ walks per measure), per-setText, per-preference-access
+(PREFDBG), per-theme-resolution, per-date-format (TIMEDBG x15). Each
+macOS getenv is a locked linear environ scan — the aggregate was a
+meaningful share of the interpreter's per-op overhead.
+
+FIX: mechanical funnel conversion to the existing memoized primitives
+— `dbg_flag` (RwLock hash keyed by static-string pointer) for boolean
+probes, `dbg_value` (thread-local Rc<str>) for the value-using filters
+(FFDBG_FILTER/METHDBG/FRAMETRACE). ~87 line-for-line swaps across
+lib.rs, view.rs, android.rs, time.rs, io.rs, vector.rs, collect.rs,
+res.rs. Semantics preserved: env is process-launch state, and dbg_flag
+accepts both bare and OVELO_-prefixed spellings (superset).
+
+MEASURED: weighted findenv/getenv samples in an 8s boot window
+296 -> 116 (-61%); env::var frame presence 178 -> 67 (-62%). The
+residual is macOS-framework getenv noise (winit/AppKit internals,
+unfixable) plus deliberately untouched cold-path sites (boot-time
+config reads, OnceLock-guarded probes already fine).
+
+LESSON reinforced: memoized infrastructure does not enforce itself —
+`dbg_flag` existed and was correct, yet new probes kept being written
+as raw env::var because that is the idiomatic spelling. When a hot
+primitive has a memoized wrapper, the lint-level fix is periodic
+crate-wide sweeps for the raw pattern; the long-term fix would be a
+clippy-style deny or making the wrapper the only convenient spelling.

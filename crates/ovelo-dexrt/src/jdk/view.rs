@@ -2363,7 +2363,7 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                     if root.name != "selector" {
                                         return None;
                                     }
-                                    if std::env::var_os("OVELO_SELDBG").is_some() {
+                                    if crate::dbg_flag("OVELO_SELDBG") {
                                         eprintln!("[seldbg] selector lane cur={cur:#x} items={}", doc.iter().filter(|e| e.depth == 1 && e.name == "item").count());
                                     }
                                     let mut fallback: Option<V> = None;
@@ -2398,11 +2398,11 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                         positive = Some(cv);
                                         break;
                                     }
-                                    if std::env::var_os("OVELO_SELDBG").is_some() {
+                                    if crate::dbg_flag("OVELO_SELDBG") {
                                         eprintln!("[seldbg]   positive={positive:?} fallback={fallback:?}");
                                     }
                                     let out = positive.or(fallback).and_then(|cv| color_v(vm, cv)).map(|c| c as u32);
-                                    if std::env::var_os("OVELO_SELDBG").is_some() {
+                                    if crate::dbg_flag("OVELO_SELDBG") {
                                         eprintln!("[seldbg]   resolved={out:?}");
                                     }
                                     out
@@ -7710,7 +7710,7 @@ pub(crate) fn call(
             let pad = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let dim = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
             let out = child_measure_spec(ps, pad, dim);
-            if std::env::var_os("OVELO_CMSDBG").is_some() {
+            if crate::dbg_flag("OVELO_CMSDBG") {
                 const MM: i32 = 0x3 << 30;
                 let psize = ps & !MM;
                 let osize = out & !MM;
@@ -9272,7 +9272,7 @@ pub(crate) fn call(
                 // Fall through to the dex implementation so the real
                 // fields populate; the pseudo stays authoritative for
                 // host-side measurement/drawing.
-                if std::env::var_os("OVELO_SETTEXT_DEX").is_some() {
+                if crate::dbg_flag("OVELO_SETTEXT_DEX") {
                     return Ok(None);
                 }
                 // AOSP TextView.setText triggers requestLayout: text
@@ -11113,7 +11113,7 @@ pub(crate) fn call(
                     }
                 }
             }
-            if std::env::var_os("OVELO_MEASWHO").is_some() {
+            if crate::dbg_flag("OVELO_MEASWHO") {
                 let cd2 = crate::jdk::class_of(vm, V::Ref(this));
                 let (wsx, hsx) = (vint(args.get(1)), vint(args.get(2)));
                 if cd2.contains("ButtonBar")
@@ -11138,9 +11138,9 @@ pub(crate) fn call(
             // rewrites an AT_MOST height spec to EXACTLY before dispatch,
             // testing whether constraint propagation is the broken link.
             let mut args_own: Vec<V>;
-            let compose_exact = std::env::var_os("OVELO_COMPOSE_EXACT").is_some()
+            let compose_exact = crate::dbg_flag("OVELO_COMPOSE_EXACT")
                 && class_of(vm, V::Ref(this)).contains("compose/ui/platform");
-            let undead = std::env::var_os("OVELO_UNDEAD_SPEC").is_some();
+            let undead = crate::dbg_flag("OVELO_UNDEAD_SPEC");
             let args = if compose_exact || undead {
                 args_own = args.to_vec();
                 if args_own.len() > 2 {
@@ -11208,7 +11208,7 @@ pub(crate) fn call(
             // chain re-inflate from real sizes. kp232 evidence: password
             // TextInputLayout offered 0x80000000 (AT_MOST 0) while its
             // content measured 89-100px.
-            if std::env::var_os("OVELO_UNDEAD_SPEC").is_some() {
+            if crate::dbg_flag("OVELO_UNDEAD_SPEC") {
                 for spec in [&mut ws_raw, &mut hs_raw] {
                     if *spec as u32 & 0xC000_0000 == 0x8000_0000 && *spec & 0x3FFF_FFFF == 0 {
                         *spec = 0;
@@ -11236,7 +11236,7 @@ pub(crate) fn call(
             // single-entry last-spec cache above, so without this every
             // pass re-runs the full dex onMeasure chain. Results are keyed
             // by spec pair and invalidated on layout requests.
-            let memo_entry = if std::env::var_os("OVELO_NO_MEAS_MEMO").is_some() {
+            let memo_entry = if crate::dbg_flag("OVELO_NO_MEAS_MEMO") {
                 None
             } else {
                 vm.measure_memo.get(&(this, ws_raw, hs_raw)).copied()
@@ -11289,7 +11289,7 @@ pub(crate) fn call(
             let mut dex_ran = false;
             if crate::dbg_flag("OVELO_MEASDBG") {
                 let cd = class_of(vm, V::Ref(this));
-                if cd.contains("ViewPager") || std::env::var_os("OVELO_MEASDBG_ALL").is_some() {
+                if cd.contains("ViewPager") || crate::dbg_flag("OVELO_MEASDBG_ALL") {
                     eprintln!(
                         "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={} measw={} meash={}",
                         cd,
@@ -11380,7 +11380,7 @@ pub(crate) fn call(
                 // it beats silent corruption, and the offending class name is
                 // the exact divergence site.
                 if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1)
-                    && (crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some()) {
+                    && (crate::dbg_flag("OVELO_MEASDBG") || crate::dbg_flag("OVELO_MEAS_STRICT")) {
                         eprintln!(
                             "[measdbg] NO-SETDIM h{this} {} — dex measure completed without setMeasuredDimension",
                             class_of(vm, V::Ref(this))
@@ -11391,7 +11391,7 @@ pub(crate) fn call(
                 // setMeasuredDimension — the height stays zero and the
                 // TIL chain collapses. Apply the text-leaf floor on the
                 // error path too before propagating.
-                if r.is_err() && std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
+                if r.is_err() && !crate::dbg_flag("OVELO_NO_MEAS_FIXUP") {
                     text_height_floor(vm, this);
                 }
                 if r.is_err() && crate::dbg_flag("OVELO_MEASDBG") {
@@ -11426,7 +11426,7 @@ pub(crate) fn call(
                 // AOSP apps are contractually bound by the same clamp;
                 // their inputs on real devices simply never produce the
                 // garbage this emulation's ordering can.
-                let interventions_off = std::env::var_os("OVELO_NO_MEAS_FIXUP").is_some();
+                let interventions_off = crate::dbg_flag("OVELO_NO_MEAS_FIXUP");
                 for (pseudo, arg) in [(P_MEAS_W, args.get(1)), (P_MEAS_H, args.get(2))] {
                     if interventions_off {
                         break;
@@ -11467,7 +11467,7 @@ pub(crate) fn call(
                 // stored height 0 and collapsed the whole TIL chain to
                 // 33-51px, hiding the password field). Floor the height
                 // at one line when the dex result came back zero.
-                if std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
+                if !crate::dbg_flag("OVELO_NO_MEAS_FIXUP") {
                     text_height_floor(vm, this);
                     text_multiline_upfloor(vm, this);
                     // Container floor: a dex measure collapsing far below the
