@@ -32619,3 +32619,8 @@ org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the in
 ## cont.5855 — F-Droid repo insertion forensics (user-cared regression)
 
 Direct sqlite evidence on the live db copy: schema fully created (AppMetadata/Version/LocalizedFile/FTS tables), CoreRepository seeded with the two default repos + certs — but AppMetadata count = 0 despite a 14.8MB WAL. Diagnosis chain: earlier probes were killed mid-transaction (rollback discards ALL insertion); a subsequent run's RepoUpdateWorker reported SUCCESS within seconds WITHOUT touching the db — the worker short-circuits believing the repo is up to date, leaving the db permanently empty and the UI stuck at "Fetching app repositories…". Experiment restarted truly fresh (PID 77234, no timeout, uninterrupted) to measure whether insertion ever commits in a single unkill'd session.
+
+## cont.5856 — SkyTube legacy full unlock: 2-dialog chain → live trending feed
+
+free.rm.skytube.legacy.oss: VERIFIED CHAIN — tapview CANCEL dismisses the privacy-features dialog, coordinate tap (208,516 logical) dismisses the Google-2026/2027 warning dialog → Trending (US) tab live with REAL YouTube data: full thumbnail decode, "HotSpanish Vlogs 1.612.040 views" real view counts. Honest: thumbnails don't span full row width (measure gap right side).
+- METHODOLOGY TRAP recorded: tapview "OK" matched the **bookmarks** tab (substring "ok" in "bookmarks"!) instead of the dialog button — substring matching is case-insensitive and tree-order-first. Prefer unique button labels (CANCEL) or coordinates when a substring collides with tab/chrome text.
