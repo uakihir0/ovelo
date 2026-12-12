@@ -26631,3 +26631,17 @@ pass check-cast to view types, so they carry correct types; the failure
 is in the resolution walk itself. Next probe: instrument the
 invoke-virtual unresolved-null path printing receiver desc + method —
 one log line will name the exact object family.
+
+cont.1737 — Anki interaction-depth probe + next leaf identified.
+Intro tapview now correctly no-ops (prefs persisted — the app goes
+straight to DeckPicker; inputdbg confirms tapview "GET STARTED" -> None
+because the intro no longer exists — correct behavior, not a defect).
+ADD fab tap: zero exceptions, no crash; state change ambiguous in
+captures (mini-fab menu timing vs waitidle-held-2007ms — app never
+reaches idle within 2s windows, timing evidence). NEW LEAF: log shows
+repeated "[W/RecyclerView] No adapter attached; skipping layout" —
+the DeckPicker deck-list RecyclerView never gets its adapter attached
+(or attach is silently dropped). In real Android the adapter IS
+attached even for an empty collection. Whether the empty-state render
+is genuinely app-intended or a symptom of a setAdapter hole is the
+next discriminator — check setAdapter dispatch + attach timing.
