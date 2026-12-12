@@ -33381,3 +33381,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.ibrahimyousre.resumebuilder: clean multi-field form renders (Name/Job Title/Address/Phone/Email); tapview Name matches the AppCompatEditText — but repeated cold-boots produced no capturable window after input (cold-boot flakiness), end-to-end unverified.
 - com.in.my.district: WebView error page "connection to the server was unsuccessful" — network-depth negative.
 - com.harr1424.listmaker, com.iatfei.streakalarm: no window.
+
+## cont.5898 — calyx high-fidelity compose render; capture-timing note
+
+- com.gurkenwerfer.calyx: near-perfect dark compose render — day picker with today (Sat 12) correctly highlighted green, Environment Metrics section, correct empty-state agenda, Plan Event button, full bottom nav with correct icons. Compose raster text + theming all landing.
+- Capture-timing note: windows can open as late as ~10s+ under batch load; capture loops at fixed 15-17s sometimes miss. Retry loop needed in batch harness.
+- com.jens.automation2 reached "opening window" but capture missed it — likely alive.
