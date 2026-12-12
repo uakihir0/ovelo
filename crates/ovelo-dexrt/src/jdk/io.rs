@@ -13285,9 +13285,18 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             let v = host(vm, desc, HostState::Slot(b));
             if let V::Ref(h) = v {
                 pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w));
+                if pseudo_get(vm, this, P_BBUF_RO).is_some() {
+                    pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
+                }
                 if base0 != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base0 as i32));
                 }
+                // java: the view spans only the parent's REMAINING region —
+                // capacity is floor(remaining-bytes / element-size), so reads
+                // can never reach past the parent's limit. Whole-element
+                // alignment drops trailing partial elements.
+                let rem_bytes = blim(vm).saturating_sub(bpos(vm)).saturating_mul(esz(vm));
+                pseudo_set(vm, h, P_BBUF_CAP, V::I32((rem_bytes / w as usize) as i32));
                 if let Some(o) = pseudo_get(vm, this, P_BBUF_ORD) {
                     pseudo_set(vm, h, P_BBUF_ORD, o);
                 }
@@ -13581,7 +13590,11 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             let b = backing(vm).map(V::Ref).unwrap_or(V::I32(0));
             let v = host(vm, &desc, HostState::Slot(b));
             if let V::Ref(h) = v {
-                if name == "asReadOnlyBuffer" {
+                // java: every view of a read-only buffer is itself read-only —
+                // the mutability is a property of the memory, not the object.
+                if name == "asReadOnlyBuffer"
+                    || pseudo_get(vm, this, P_BBUF_RO).is_some()
+                {
                     pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
                 }
                 if base_new != 0 {
@@ -13664,10 +13677,20 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             match name {
                 "put" => {
                     if args.len() > 2 && matches!(args[1], V::I32(_) | V::I64(_)) {
+                        // java: negative or beyond-limit indexes throw —
+                        // clamping silently rewrites the window start or
+                        // bleeds writes into the parent outside the slice.
+                        let idx = i32v(args[1]);
+                        if idx < 0 || (idx as usize + 1) * es > blim(vm).saturating_mul(es) {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IndexOutOfBoundsException;",
+                                "indexed put out of window",
+                            ));
+                        }
                         // put(index, byte) — absolute index inside
                         // this view's window, so re-base like read_at
                         // does (a slice's index 0 is backing[base]).
-                        let pos = base(vm) + i32v(args[1]).max(0) as usize * es;
+                        let pos = base(vm) + idx as usize * es;
                         // elem_bytes is already endian-adjusted — the
                         // `put` closure would reverse it again.
                         let x = elem_bytes(vm, args[2]);
@@ -13766,10 +13789,29 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         )
                                         .max(0)
                                             as usize;
+                                        // java: put(src) copies exactly src's
+                                        // remaining bytes — position..limit in
+                                        // element units — never to the backing end.
+                                        let slim = pseudo_get(vm, sh, P_BBUF_LIM)
+                                            .map(|x| i32v(x).max(0) as usize)
+                                            .unwrap_or_else(|| {
+                                                match vm.heap.get(sb) {
+                                                    Some(Obj::Array { data, .. }) => data.len(),
+                                                    _ => 0,
+                                                }
+                                            })
+                                            .saturating_mul(ses);
+                                        let send = (sb_off + slim).min(
+                                            match vm.heap.get(sb) {
+                                                Some(Obj::Array { data, .. }) => data.len(),
+                                                _ => 0,
+                                            },
+                                        );
                                         if let Some(Obj::Array { data, .. }) = vm.heap.get(sb) {
                                             v = data
                                                 .iter()
                                                 .skip(sb_off + sp)
+                                                .take(send.saturating_sub(sb_off + sp))
                                                 .map(|x| i32v(*x) as u8)
                                                 .collect();
                                         }
@@ -13819,6 +13861,14 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         "putShort" | "putChar" => (i32v(v) as u16).to_be_bytes().to_vec(),
                         _ => vec![i32v(v) as u8],
                     };
+                    // java: negative indexes throw IndexOutOfBoundsException
+                    // — clamping to 0 would silently overwrite the window start.
+                    if args.len() > 2 && i32v(args[1]) < 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            "negative buffer index",
+                        ));
+                    }
                     // Index form putInt(i, v) etc.: 3 args.
                     let (pos, adv) = if args.len() > 2 {
                         (i32v(args[1]).max(0) as usize * es, 0)
@@ -28400,6 +28450,106 @@ mod nio_buffer_oracle_tests {
         } else {
             panic!("slice unresolved");
         }
+    }
+
+    // fourth battery — typed views are region-limited at the parent's limit
+    #[test]
+    fn buffer_oracle_semantics_4() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        // parent pos 2 limit 6 of 16 -> IntBuffer cap 1; indexed beyond throws
+        let parent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "position", "", &[parent, V::I32(2)]);
+        let _ = call(&mut vm, bc, "limit", "", &[parent, V::I32(6)]);
+        let view = match call(&mut vm, bc, "asIntBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let cap = call(&mut vm, "Ljava/nio/IntBuffer;", "capacity", "", &[view]);
+        assert!(matches!(cap, Ok(Some(Some(V::I32(1))))), "oracle: view region-limited at parent limit");
+        let oob = call(&mut vm, "Ljava/nio/IntBuffer;", "get", "", &[view, V::I32(1)]);
+        assert!(oob.is_err(), "oracle: indexed read past view region throws");
+        // unaligned region: pos 3 limit 7 -> 4 bytes -> cap 1
+        let q = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "position", "", &[q, V::I32(3)]);
+        let _ = call(&mut vm, bc, "limit", "", &[q, V::I32(7)]);
+        let qv = match call(&mut vm, bc, "asIntBuffer", "", &[q]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let qcap = call(&mut vm, "Ljava/nio/IntBuffer;", "capacity", "", &[qv]);
+        assert!(matches!(qcap, Ok(Some(Some(V::I32(1))))), "oracle: unaligned region floor-divides");
+        // trailing partial element dropped: remaining 6 bytes / 4 = 1
+        let r = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "position", "", &[r, V::I32(0)]);
+        let _ = call(&mut vm, bc, "limit", "", &[r, V::I32(6)]);
+        let rv = match call(&mut vm, bc, "asIntBuffer", "", &[r]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asIntBuffer unresolved"),
+        };
+        let rcap = call(&mut vm, "Ljava/nio/IntBuffer;", "capacity", "", &[rv]);
+        assert!(matches!(rcap, Ok(Some(Some(V::I32(1))))), "oracle: trailing partial element dropped");
+    }
+
+    // fifth battery — review findings: put(src) region, RO inheritance, indexed put bounds
+    #[test]
+    fn buffer_review_regressions() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        // put(src) copies exactly src remaining — src cap 8 pos 0 lim 2 into a 2-byte dst
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: [7u8; 8].iter().map(|b| V::I32(*b as i32)).collect(),
+        });
+        let src = match call(&mut vm, bc, "wrap", "", &[V::Ref(arr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let _ = call(&mut vm, bc, "limit", "", &[src, V::I32(2)]);
+        let dst = alloc_bb(&mut vm, 2);
+        let r = call(&mut vm, bc, "put", "", &[dst, src]);
+        assert!(r.is_ok(), "oracle: 2 remaining bytes fit a 2-byte dst exactly");
+        let dpos = call(&mut vm, bc, "position", "", &[dst]);
+        assert!(matches!(dpos, Ok(Some(Some(V::I32(2))))), "oracle: position advanced by 2 not 8");
+        // RO inheritance: slice of a read-only buffer is read-only
+        let arr2 = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: [1u8, 2, 3, 4].iter().map(|b| V::I32(*b as i32)).collect(),
+        });
+        let rw = match call(&mut vm, bc, "wrap", "", &[V::Ref(arr2)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let ro = match call(&mut vm, bc, "asReadOnlyBuffer", "", &[rw]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asReadOnlyBuffer unresolved"),
+        };
+        if let Ok(Some(Some(sl))) = call(&mut vm, bc, "slice", "", &[ro]) {
+            let rp = call(&mut vm, bc, "put", "", &[sl, V::I32(9)]);
+            assert!(rp.is_err(), "oracle: slice of read-only is read-only");
+            let iso = call(&mut vm, bc, "isReadOnly", "", &[sl]);
+            assert!(matches!(iso, Ok(Some(Some(V::I32(1))))), "oracle: isReadOnly true on the slice");
+        } else {
+            panic!("slice unresolved");
+        }
+        // indexed put bounds: slice put beyond window throws, parent untouched
+        let arr3 = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: [0u8; 8].iter().map(|b| V::I32(*b as i32)).collect(),
+        });
+        let w = match call(&mut vm, bc, "wrap", "", &[V::Ref(arr3)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let _ = call(&mut vm, bc, "position", "", &[w, V::I32(4)]);
+        if let Ok(Some(Some(sl2))) = call(&mut vm, bc, "slice", "", &[w]) {
+            let bad = call(&mut vm, bc, "put", "", &[sl2, V::I32(4), V::I32(9)]);
+            assert!(bad.is_err(), "oracle: indexed put past window throws");
+            let neg = call(&mut vm, bc, "put", "", &[sl2, V::I32(-1), V::I32(9)]);
+            assert!(neg.is_err(), "oracle: negative indexed put throws");
+        }
+        let negp = call(&mut vm, bc, "putInt", "", &[w, V::I32(-1), V::I32(1)]);
+        assert!(negp.is_err(), "oracle: negative indexed putInt throws");
     }
 }
 
