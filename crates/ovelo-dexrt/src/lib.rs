@@ -378,20 +378,38 @@ impl BySigCache {
     // misses, and pushes a duplicate entry). FNV-1a is stable, fast for
     // these short keys, and has no seed state at all.
     fn hash_key(class: &str, name: &str, params: &[&str]) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut mix = |bytes: &[u8]| {
-            for &b in bytes {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        // MUST be deterministic across calls (see the struct comment):
+        // any fixed algorithm satisfies that — correctness never depends
+        // on the hash VALUES because bucket Vecs re-verify the full key.
+        // The original FNV-1a mixed one byte per multiply and measured
+        // as the top interpreter leaf in inflation profiles — resolution
+        // re-hashes the probe key on EVERY lookup even when the bucket
+        // hits. This mixing is fxhash-style: eight bytes per
+        // multiply-rotate round, field lengths included so differently-
+        // shaped keys cannot alias through the zero padding.
+        const K: u64 = 0x51_7c_c1_b7_27_22_0a_95;
+        fn mix(h: &mut u64, v: u64) {
+            *h = (h.rotate_left(5) ^ v).wrapping_mul(K);
+        }
+        fn mix_bytes(h: &mut u64, bytes: &[u8]) {
+            mix(h, bytes.len() as u64);
+            let mut chunks = bytes.chunks_exact(8);
+            for c in &mut chunks {
+                mix(h, u64::from_le_bytes(c.try_into().unwrap()));
             }
-            h ^= 0xff;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        };
-        mix(class.as_bytes());
-        mix(name.as_bytes());
-        mix(&(params.len() as u64).to_le_bytes());
+            let rem = chunks.remainder();
+            if !rem.is_empty() {
+                let mut buf = [0u8; 8];
+                buf[..rem.len()].copy_from_slice(rem);
+                mix(h, u64::from_le_bytes(buf));
+            }
+        }
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        mix_bytes(&mut h, class.as_bytes());
+        mix_bytes(&mut h, name.as_bytes());
+        mix(&mut h, params.len() as u64);
         for p in params {
-            mix(p.as_bytes());
+            mix_bytes(&mut h, p.as_bytes());
         }
         h
     }
