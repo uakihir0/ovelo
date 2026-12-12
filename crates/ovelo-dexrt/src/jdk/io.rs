@@ -30189,6 +30189,33 @@ mod nio_buffer_oracle_tests {
         assert!(matches!(g0, Ok(Some(Some(V::I32(0xD83D))))), "oracle: lone high surrogate appended as-is");
         assert!(matches!(g1, Ok(Some(Some(V::I32(0xDE00))))), "oracle: lone low surrogate appended as-is");
     }
+
+    // probe — bulk get/put array transfers on byte-backed char views
+    #[test]
+    fn charbuffer_view_bulk_transfers() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let cc = "Ljava/nio/CharBuffer;";
+        let parent = alloc_bb(&mut vm, 16);
+        let _ = call(&mut vm, bc, "putChar", "", &[parent, V::I32('x' as i32)]);
+        let _ = call(&mut vm, bc, "putChar", "", &[parent, V::I32('y' as i32)]);
+        let _ = call(&mut vm, bc, "flip", "", &[parent]);
+        let view = match call(&mut vm, bc, "asCharBuffer", "", &[parent]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        // bulk get into char[] — must read whole chars not byte slots
+        let dst = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: vec![V::I32(0), V::I32(0)],
+        });
+        let r = call(&mut vm, cc, "get", "", &[view, V::Ref(dst)]);
+        assert!(r.is_ok(), "bulk get resolves");
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(dst) {
+            assert_eq!(i32v(data[0]), 'x' as i32, "oracle: bulk get reads whole chars");
+            assert_eq!(i32v(data[1]), 'y' as i32, "oracle: bulk get second char");
+        }
+    }
 }
 
 #[cfg(test)]
