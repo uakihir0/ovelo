@@ -23717,3 +23717,42 @@ or ButtonBarLayout, one run gives exact attribution.
   count or line height for this text size. NEXT: measure probe on the
   exact string (visible in the screenshot) with the view's text size.
 
+
+### cont.1670 — fillViewport AT_MOST corruption: phyphox invisible OK button FIXED end-to-end
+
+**The chain closes**: cont.1669's attribution probe (new OVELO_MEASWHO
+backtrace tracer, same pattern as EXACTWRAP) captured the corrupting
+measure's issuer — the fillViewport re-measure in measure_child
+(view.rs:17239):
+
+```
+measureChild h2162 in=0x400000f8/0x8000016c -> 0x400000f8/0x0  (correct UNSPEC conversion)
+measure h2162 spec=...,0x0 -> meas=248x56                       (correct content height)
+measure h2162 spec=0x400000f8,0x4000016c   EXACTLY 364 — fillViewport enforcement
+meas=248x364 -> groupLayout reads 364 -> frame spreads beyond strip viewport
+```
+
+**Semantic bug**: the enforcement used the height spec OFFERED to the
+ScrollView (`ph & SIZE_MASK` — AT_MOST 364 in the dialog chain) as the
+viewport size. AOSP runs the fillViewport re-measure in
+ScrollView.onMeasure against `getMeasuredHeight()` — the scrollview's
+FINAL measured extent. Under AT_MOST the viewport collapses to content,
+the child is never smaller, and AOSP's fill never fires — only EXACTLY
+gives the viewport a content-independent size. The appcompat alert
+dialog button strip declares fillViewport=true; offered AT_MOST 364,
+its correctly-measured 56px ButtonBarLayout was re-measured EXACTLY 364
+and bottom-gravity buttons landed outside the 56px strip viewport —
+invisible and untouchable.
+
+**Fix**: gate the enforcement on the scroll-axis spec being EXACTLY —
+exactly the cases where AOSP's fill can fire. Validated end-to-end:
+phyphox OK button VISIBLE at the dialog's bottom-right, tapview "OK"
+dismisses the warning dialog, experiment browser renders and is usable.
+Calculator (the rpn fillViewport consumer family) renders perfectly;
+668+1 green.
+
+**Lane status**: phyphox first-run flow CLOSED. The appcompat dialog
+measurement chain is now correct for the first time — every app using
+real AlertDialog (unobfuscated androidx) benefits. Remaining cosmetic:
+dialog panel background indistinct in dark theme, experiment list item
+subtitle overlap (measurement lane).
