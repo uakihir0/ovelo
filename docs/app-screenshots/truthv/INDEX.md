@@ -315,3 +315,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - ch.cryptobit.letterbox wave332: diff=0.638 ref_cov=0.278 cap_cov=0.526
 - com.bobek.compass wave332: diff=0.707 ref_cov=0.101 cap_cov=0.406
 - com.jakubhlavacek.gtfsrealtimemap wave332: diff=0.455 ref_cov=0.581 cap_cov=0.585
+- de.varengold.activeTAN wave333: diff=0.508 ref_cov=0.399 cap_cov=0.500
