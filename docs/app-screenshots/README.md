@@ -1032,3 +1032,6 @@ bisected instead of rediscovered.
 | `com.kingalexgilbert.kingpost` | 2026-12-12 | `9efe6eb84` | dense 5083 colors (assets/com.kingalexgilbert.kingpost-wave367-9efe6eb84.png) |
 | `eu.siacs.conversations` | 2026-12-12 | `9efe6eb84` | dense 1894 colors (assets/eu.siacs.conversations-wave367-9efe6eb84.png) |
 | `com.tomer.poke.notifier` | 2026-12-12 | `941400c33` | dense 691 colors (assets/com.tomer.poke.notifier-wave368-941400c33.png) |
+| `io.github.jens_3.socialdeductiongame` | 2026-12-12 | `29d021ef8` | dense 42955 colors (assets/io.github.jens_3.socialdeductiongame-wave369-29d021ef8.png) |
+| `com.noirgym.app` | 2026-12-12 | `29d021ef8` | dense 18535 colors (assets/com.noirgym.app-wave369-29d021ef8.png) |
+| `eu.quelltext.counting` | 2026-12-12 | `29d021ef8` | dense 2525 colors (assets/eu.quelltext.counting-wave369-29d021ef8.png) |

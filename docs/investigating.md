@@ -30780,3 +30780,6 @@ cont.5772 — wave369 batch 2 (2026-12-12): mensaguthaben correctly degrades wit
 cont.5773 — noirgym visual fidelity top-tier but input blocked (2026-12-12): near-perfect compose rendering (stat cards, muscle-group chips with correct selection states, bottom nav icons) — but tapview finds no text nodes, compose input blocked. Visual-only validation. Screenshot docs/app-screenshots/com.noirgym.app-high-fidelity-compose-172b78b57.png.
 
 cont.5774 — ethiccompass instrument rendering validated (2026-12-12): compass dial with correct degree marks/cardinals, needle at 0° North (correct no-magnetometer degradation), offline status accurate. Custom canvas instrument high fidelity. Sensor-dependent, visual validation. Screenshot docs/app-screenshots/org.jpi59.ethiccompass-compass-instrument-1e1fa2c05.png.
+
+cont.5775 — wave369 uncaught scan (2026-12-12): keystoneradio null-receiver ImageButton.setImageResource in updateVolumeIcon (findViewById null or onCreate partial — inflate depth, lane-adjacent); forgetmenot NavController lane pattern. No non-lane leads.
+- all_in_gold: archery target face renders correctly + FIELD 60 controls, but stepper tap no-effect — visual only.
