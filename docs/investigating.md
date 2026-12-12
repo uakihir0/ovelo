@@ -32952,3 +32952,7 @@ org.fsociety.vernet, com.tombursch.kitchenowl, org.mozilla.fennec_fdroid: all bl
   is_message/dispatch_task classification or coroutine registration
   from the merge window would reproduce exactly this shape on the
   MAIN lane (the cont.1840 fix only covered the drain branch).
+
+## cont.5868 — wikipedia onboarding chain deep, main feed blank
+
+org.wikipedia: wizard advances reliably through 4+ pages (language detection correct — "English Primary"), Skip/arrow taps land, but the main feed stays blank even 14s after wizard exit — feed load path broken or starved. Onboarding chain verified; main feed honest negative.
