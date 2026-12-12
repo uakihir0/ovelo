@@ -28478,3 +28478,6 @@ cont.5569 — MindfulScale multi-stage wizard validated (2026-12-12, non-lane ve
 
 cont.5570 — monocles mail wizard navigation validated (2026-12-12, non-lane verification):
 - de.monocles.mail: welcome → tapview NEXT → account setup screen (email field, MANUAL SETUP/NEXT, SIGN UP offer) — K-9-family wizard chain navigable. divoc.schedule: appbar renders but content void (network-dependent schedule data, unresolved).
+
+cont.5571 — flagship regression sweep: sudoku intact and improved (2026-12-12, non-lane verification):
+- Lantern Sudoku on refreshed probe: tapview Play → DAILY puzzle ("Daily · Tue 12") with live timer, complete given grid, digit pad remaining-counts, full tool row. Regression-free across the merge batch; daily-puzzle chain (date-seeded generation) is new visible evidence. aisleron: NPE in onCreate (null receiver getClass — fragment-family lane pattern), content void.
