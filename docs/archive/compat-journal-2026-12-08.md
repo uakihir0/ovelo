@@ -23525,3 +23525,29 @@ METHDBG onStateChanged/collect probe on the blank first boot:
   read itself) is the top suspect: StateFlowSlot uses its own atomic
   pending-state CAS; if the slot wake signal is lost, collectors park
   forever with emissions flowing past them.
+
+## cont.1714 — the collection chain WORKS END-TO-END; leaf is recomposition-trigger or content decision
+
+ProduceStateScopeImpl probe on the blank first boot: **setValue fires
+25 times** — values ARE collected and written into compose MutableState.
+The entire chain works: lifecycle RESUMED -> repeatOnLifecycle observer
+fires (36x onStateChanged) -> block launch -> collect invoked -> emission
+-> resumption -> emit -> ProduceStateScopeImpl.setValue. Values observed:
+ArrayList x2, Boolean — real app state flowing into composition state.
+
+The leaf is therefore NOT collection at all — the model flips again:
+what remains is (a) the snapshot write does not invalidate/recompose the
+reading scopes (but notes-typing suggests invalidation works — though
+that is event-handler writes, not coroutine writes — unverified
+distinction), or (b) recomposition DOES happen and the content is
+legitimately empty because the NAVIGATION ACTION never executes —
+screen_welcome is an analytics log that may fire at decision time, not
+proof the navigator navigated; the 25 setValues may all be
+prefs/loading flags with the routing emission consumed by nobody. The
+NavHost then renders its legitimately-empty initial state forever.
+NEXT: probe recomposition evidence after a setValue write — if
+recomposition follows writes, the leaf is (b) the navigation action
+never firing — look at WHO consumes OnboardingNavigation and whether
+that consumer runs. NB: probe process died silently mid-boot after
+~2min (log ends mid-WorkManager-line, no panic) — unexplained, watch
+for recurrence.
