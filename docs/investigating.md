@@ -24180,4 +24180,12 @@ LinearSmoothScroller.onAnimation + the ViewFlinger.run chain in
 classes.dex and compare against what fired; (3) read suppress arg
 values (suppressLayout true/false pairing) with an args-printing
 trace — the current METHDBG output does not show argument values.
-
+update (invoke-null era): the NPE now throws AT THE INVOKE —
+`TabConfig.load +0023` invokes updateVisible on the null pull() result
+directly, confirming pull() itself returns null (no downstream iget
+confusion). The binary xml parse is NOT empty: getXml res #7f140003
+yields elements=7 events=16 — the defect is in the dmfs path/element
+MATCHING layer over the event stream (namespace handling, event
+ordering, or attribute shape), not the parser shell. Next probe: dump
+the exact event sequence (types+names+attrs) for res 7f140003 and
+diff against the xmlobjects descriptor expectations.
