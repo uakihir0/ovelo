@@ -33121,3 +33121,10 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 - au.id.micolous.farebot: correct-by-design hardware degradation — "Please enable NFC to read card info / NFC off" dialog with Cancel/NFC settings on dark scrim. NFC absence correctly detected.
 - ca.rmen.android.poetassistant: RHYMER/THESAURUS tab chrome renders with icons; honest defects — (1) inline ImageSpan missing in hint text ("Tap on  to look up a word" has a gap where the magnifier icon belongs), (2) toolbar SearchView has zero-size frame (0,0,0,0) in the view tree — measure collapse makes the search input unreachable by both tapview and coordinates. Input blocked.
 - be.digitalia.fosdem: "No data available" empty state — correct rendering, data download unverified.
+
+## cont.5874 — vat/nasaimages input negatives, apkextractor duplication defect
+
+- biz.binarysolutions.vatcalculator: form renders (6% rate chip, Base/Tax/Total rows, SHOW SUPPORT) but overlapping radio labels; tapview Base matched the label at (325,235) yet field focus/input never lands — input negative, likely custom EditText path or hit-area mismatch.
+- atm.nasaimages: chrome renders (appbar, image/download/share/next controls) but image area stays dark through taps — network image load chain dead.
+- axp.tool.apkextractor: defect evidence — "Apk Extractor" label duplicated mid-screen (fragment/menu duplication family), app list empty.
+- br.com.jotdown: blank.
