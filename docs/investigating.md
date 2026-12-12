@@ -32271,6 +32271,12 @@ br.com.gualandi.dailypill: VERIFIED COMPLETE CHAIN — prompt "Have you taken yo
 
 io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand color, SIGN IN / LOG IN WITH PROTON / API key rows, version string). VERIFIED INPUT CHAIN: tapview Email address + type → "user@example.com" lands in the field; the validation error icon visible at rest disappears reactively once text is present (correct reactive validation behavior). Honest defects: password field's error-icon overlap, FORGOT PASSWORD text wrapping (measure).
 
+## cont.5833 — universal-shadowing GENERAL FIX: modules now dispatch before universal
+
+Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics methods — toString/hashCode/equals/…) now runs AFTER all modules instead of before them. Rationale: universal implements the BASE Object contract; every module's class-specific override must win. Before this fix, universal shadowed module implementations unless each was individually exempted — the growing exemption list inside `universal` (java.time, CharBuffer, BigInteger, UUID, BigDecimal, Point, Insets, Uri, ByteArrayOutputStream…) was the symptom of inverted dispatch order. The exemptions are now harmless dead code paths (modules win first anyway) but left in place as documentation.
+- Risk assessment: universal's dex-receiver deferral logic (`dex_instance_equals_defers`) still fires for dex instances — modules only intercept when they match the owner desc AND handle the method, which is the correct specificity order.
+- Verification: 816/816 tests pass. Regression probes: SimpleLogin login input chain identical, Daily Pill complete workflow identical (live timestamp 12:29 PM correct), attendance compose chain identical (Math 101 typed, validation slider correct). No behavioral regressions observed.
+
 ## cont.1854 — freeze is inside ONE main-loop iteration (host-side) (2026-12-12)
 
 - Zero stall-pacing shifts in kped17: the pacing mechanism fires only
@@ -32303,3 +32309,35 @@ io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand 
 - VALIDATION NEXT: probe19 with the fixed binary — expect no freeze,
   the padded tap/type events fire, EDITED lands; then the TIL
   width-chain check is finally unblocked.
+
+## cont.5834 — wave378 harvest: mute_reminder settings chain verified
+
+- com.github.muellerma.mute_reminder: VERIFIED CHAIN — main (speaker vector accurate) → tapview SETTINGS → settings screen with live power-management state values: isIgnoringBatteryOptimizations = true, appStandbyBucket = 0 — real host power-state queries returning correct values.
+- com.growse.android.io.github.hidroh.materialistic (Hacker News client): accurate purple chrome (Top Stories, search, drawer) but story content blank even after 24s — loading pipeline stuck without exceptions; honest partial.
+- com.greenaddress.abcore: correct explanation + START DOWNLOAD, but daemon is a native binary download — structural exclusion.
+
+## cont.5835 — wave378 harvest: live-network data chains in two apps
+
+- fr.corenting.traficparis: SPECTACULAR live-data verification — real Paris transport disruption feed rendering in cards: Line T12/T13 "Trafic Allégé - Décembre 2026" with correct French diacriticals and current December 2026 dates, RER A perturbation details. Network fetch → parse → card list chain fully alive.
+- com.offlinecurrencyconverter.app: high-fidelity Material3 (flag-decoded currency chips USD/EUR, swap icon, sync status "Just now"). LIVE EXCHANGE RATE displayed: 1 USD = 0.924044 EUR — real rate data. Favorites list with correct per-currency flag images and symbols (¥€£¥). HONEST PARTIAL: typed "100" but field shows only "0" — multi-character input lossy in this compose text field (recomposition racing suspected; attendance compose input works, so app-specific depth).
+- de.tap.easy_xkcd: chrome accurate, comic count "3336" in title suggests catalog metadata loaded; comic image still loading at capture (spinner). Honest partial.
+
+## cont.5836 — wave378 tail: dnsfilter live download + reactive checkbox
+
+- dnsfilter.android: LIVE FILTER DOWNLOAD verified — status bar shows "Loading Filter - Bytes received:500009" progressing to 600040 across probes, real network download with byte counting. Real DNS config parse visible ([94.140.14.140]::53::UDP). INPUT CHAIN: coordinate tap toggled DO NOT SHOW AGAIN checkbox to checked-green — reactive state machine works. Honest: window size nondeterminism (428x880 vs 472x924 across runs) makes coordinate math imprecise — tap hit the checkbox rather than the dismiss check-button; dialog dismissal unverified.
+- v4lpt.vpt.pwg (password generator): high-fidelity dark UI but GENERATE tap produced no visible password — INPUTDBG was not enabled in that probe (harness mistake), unresolved.
+- com.certified.audionote: severe measure collapse — wizard compressed into the top-left corner (lane-adjacent measure depth), honest negative.
+
+## cont.5837 — pwg password generation COMPLETE WORKFLOW verified
+
+v4lpt.vpt.pwg: VERIFIED — tapview GENERATE → password field shows "bulme-sirgu-pirji-borza-menko-Uq52?": pronounceable syllable groups + uppercase letter + digits + special character, exactly matching the app's advertised generation rules. Randomness, syllable generation, rule adherence, and clipboard copy path all alive.
+- Methodology correction: tapview matching is substring/prefix-tolerant across multiline labels — the earlier None was from querying the full two-line label "GENERATE NEW PASSWORD" while the view text carries a newline. Query a distinctive prefix.
+
+## cont.5838 — tichu counter COMPLETE reactive-validation chain verified
+
+ch.tichu.counter: VERIFIED FULL CHAIN — high-fidelity Material3 main (cards, correct icons, bottom nav) → tapview CREATE → Create group screen with correctly DISABLED grey "Create & continue" (empty-field state accurate) → type "Friends" into Group name → text lands with cursor and correct floating-label collapse, and the button transitions to blue ENABLED — reactive validation across navigation + input + state machine all alive end-to-end.
+
+## cont.5839 — wave379 harvest: paintroid skip-chain, freeotp partial
+
+- org.catrobat.paintroid (Pocket Paint): VERIFIED NAV CHAIN — onboarding → tapview SKIP → main drawing interface: correct bottom bar (Tools/Brush/Color/Layers icons accurate), brush-size slider, color preview widgets. HONEST PARTIAL: swipe stroke on the canvas left no visible mark — drawing input does not reach the custom canvas (same family as other custom-canvas input gaps); also grey canvas background and misplaced black/teal fragments indicate measure defects.
+- org.fedorahosted.freeotp: FreeOTP 2.0 welcome with accurate logo vector; bottom button is a measure-collapsed grey box without visible label text — partial.

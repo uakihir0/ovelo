@@ -1060,3 +1060,6 @@ bisected instead of rediscovered.
 | `org.herrlado.ask.languagepack.czech` | 2026-12-12 | `07017d0ae` | dense 5182 colors (assets/org.herrlado.ask.languagepack.czech-wave377-07017d0ae.png) |
 | `com.raiiware.forcestophelper` | 2026-12-12 | `07017d0ae` | dense 1672 colors (assets/com.raiiware.forcestophelper-wave377-07017d0ae.png) |
 | `org.scoutant.rpn` | 2026-12-12 | `07017d0ae` | REGRESSION SUSPECT: best 570 -> 200 (assets/org.scoutant.rpn-wave377-07017d0ae-regressed.png) |
+| `v4lpt.vpt.pwg` | 2026-12-12 | `1df3b7ab4` | dense 1075 colors (assets/v4lpt.vpt.pwg-wave378-1df3b7ab4.png) |
+| `v4lpt.vpt.f003.gdp` | 2026-12-12 | `1df3b7ab4` | dense 1045 colors (assets/v4lpt.vpt.f003.gdp-wave378-1df3b7ab4.png) |
+| `dnsfilter.android` | 2026-12-12 | `1df3b7ab4` | dense 800 colors (assets/dnsfilter.android-wave378-1df3b7ab4.png) |

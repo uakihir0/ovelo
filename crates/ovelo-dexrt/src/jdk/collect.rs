@@ -636,10 +636,10 @@ pub(crate) fn call(
             let h = vm.alloc_host("Ljava/security/SecureRandom;", HostState::Slot(V::I64(0)));
             Some(Some(V::Ref(h)))
         } else {
-            random_call(vm, name, args, true)
+            return random_call(vm, name, args, true);
         }
     } else if class == "Ljava/util/Random;" {
-        random_call(vm, name, args, false)
+        return random_call(vm, name, args, false);
     } else if class == "Ljava/util/concurrent/ThreadLocalRandom;" {
         // ThreadLocalRandom is a Random specialization; coroutine-heavy
         // code (kotlinx) calls current() constantly — a shared plain
@@ -648,7 +648,7 @@ pub(crate) fn call(
             let h = vm.alloc_host("Ljava/util/Random;", HostState::Empty);
             Some(Some(V::Ref(h)))
         } else {
-            random_call(vm, name, args, false)
+            return random_call(vm, name, args, false);
         }
     } else if class == "Ljava/util/UUID;" {
         uuid_call(vm, name, args)
@@ -1505,10 +1505,20 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "<init>" if is_blocking_queue(class) => {
-                // Bounded-queue capacity: ArrayBlockingQueue requires it,
-                // LinkedBlockingQueue(int) takes it, no-arg LBQ/PBQ are
-                // unbounded. The capacity gates offer/add/put below.
+            "<init>" if is_blocking_queue(class) && sig.starts_with("(I)") => {
+                // Capacity-binding constructors ONLY: ArrayBlockingQueue
+                // requires a bound, LinkedBlockingQueue(int) takes one —
+                // but PriorityBlockingQueue(int) is initial storage, NOT
+                // a bound (the queue stays unbounded), and
+                // SynchronousQueue(boolean) is a fairness flag. Collection
+                // constructors must fall through so the parent
+                // AbstractQueue/AbstractCollection chain copies elements.
+                let bounded = class == "Ljava/util/concurrent/ArrayBlockingQueue;"
+                    || class == "Ljava/util/concurrent/LinkedBlockingQueue;"
+                    || class == "Ljava/util/concurrent/LinkedBlockingDeque;";
+                if !bounded {
+                    return Ok(None);
+                }
                 if let Some(V::Ref(h)) = args.first().copied() {
                     let cap = match args.get(1) {
                         Some(V::I32(c)) => *c,
@@ -1516,6 +1526,11 @@ pub(crate) fn call(
                     };
                     pseudo_set(vm, h, P_QUEUE_CAP, V::I32(cap));
                 }
+                Some(None)
+            }
+            "<init>" if is_blocking_queue(class) && sig.starts_with("()") => {
+                // No-arg: ArrayBlockingQueue has none; LinkedBlockingQueue
+                // is unbounded. Nothing to record — and nothing copied.
                 Some(None)
             }
             "offer" | "add" | "put" => {
@@ -1543,6 +1558,26 @@ pub(crate) fn call(
                                 ));
                             }
                             // put — block until a take/poll frees space.
+                            // java: the wait is INTERRUPTIBLE — a pending
+                            // interrupt (before or during) clears the flag
+                            // and throws InterruptedException.
+                            let interrupted = |vm: &mut Vm| -> bool {
+                                let cur = vm.cur_thread;
+                                let was = matches!(
+                                    pseudo_get(vm, cur, lang::P_INTERRUPTED),
+                                    Some(V::I32(1))
+                                );
+                                if was {
+                                    pseudo_set(vm, cur, lang::P_INTERRUPTED, V::I32(0));
+                                }
+                                was
+                            };
+                            if interrupted(vm) {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/InterruptedException;",
+                                    "put interrupted",
+                                ));
+                            }
                             loop {
                                 let size = match vm.heap.get(h) {
                                     Some(Obj::Host {
@@ -1553,6 +1588,12 @@ pub(crate) fn call(
                                 };
                                 if size < cap {
                                     break;
+                                }
+                                if interrupted(vm) {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/lang/InterruptedException;",
+                                        "put interrupted",
+                                    ));
                                 }
                                 if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h
                                     && crate::jdk::suspend_worker_until(
@@ -5978,162 +6019,240 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
 // ---------------------------------------------------------------------
 // Random / UUID / StringTokenizer / BitSet
 
-fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Option<V>> {
-    // `java.util.Random` is contractually deterministic; `SecureRandom`
-    // must not be guessable — mix in OS entropy each call.
-    let os_entropy = if secure {
+fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<Option<V>>> {
+    // java.util.Random is contractually EXACT: the LCG with multiplier
+    // 0x5DEECE66D, addend 0xB, 48-bit state — Random(42).nextInt() is
+    // -1170105035 on every JVM, and seeded reproducibility (game map
+    // generation, test fixtures) depends on bit-exact sequences.
+    // SecureRandom keeps OS entropy and is exempt from determinism.
+    const MULT: u64 = 0x5DEECE66D;
+    const ADD: u64 = 0xB;
+    const MASK: u64 = (1u64 << 48) - 1;
+
+    if secure {
         use std::io::Read;
-        // Read exactly 8 bytes — `fs::read` on /dev/urandom never sees
-        // EOF and would exhaust host memory.
-        std::fs::File::open("/dev/urandom")
+        let os_entropy = std::fs::File::open("/dev/urandom")
             .and_then(|mut f| {
                 let mut w = [0u8; 8];
                 f.read_exact(&mut w).map(|_| w)
             })
             .map(u64::from_ne_bytes)
-            .unwrap_or_else(|_| now_ms() as u64)
-    } else {
-        0
-    };
-    let seed = match args[0] {
-        V::Ref(h) => slot_of(vm, h).unwrap_or(V::I64(now_ms())),
-        _ => V::I64(now_ms()),
-    };
-    let mut s = i64v(seed) as u64 ^ os_entropy;
-    if let V::Ref(h) = args[0] {
-        s ^= h as u64;
+            .unwrap_or_else(|_| now_ms() as u64);
+        return Ok(Some(Some(match name {
+            "<init>" => V::Ref(0),
+            "nextInt" => {
+                if args.len() > 1 {
+                    let b = i32v(args[1]).max(1) as u32;
+                    V::I32((os_entropy as u32 % b) as i32)
+                } else {
+                    V::I32(os_entropy as u32 as i32)
+                }
+            }
+            "nextLong" => V::I64(os_entropy as i64),
+            "nextDouble" => V::F64((os_entropy >> 11) as f64 / (1u64 << 53) as f64),
+            "nextFloat" => V::F32((os_entropy >> 40) as f32 / (1u32 << 24) as f32),
+            "nextBoolean" => V::I32((os_entropy & 1) as i32),
+            "nextBytes" => {
+                if let (Some(V::Ref(ah)),) = (args.get(1).copied(),) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                        for (i, e) in data.iter_mut().enumerate() {
+                            *e = V::I32(((os_entropy >> ((i % 8) * 8)) & 0xff) as i32);
+                        }
+                    }
+                }
+                return Ok(Some(None));
+            }
+            "setSeed" => return Ok(Some(None)),
+            _ => return Ok(None),
+        })));
     }
-    s = s
-        .wrapping_mul(6364136223846793005)
-        .wrapping_add(1442695040888963407);
-    if let V::Ref(h) = args[0] {
-        if let Some(Obj::Host {
-            state: HostState::Slot(v),
-            ..
-        }) = vm.heap.get_mut(h)
-        {
-            *v = V::I64(s as i64);
+
+    // Constructor: seed the state java's way — (seed ^ MULT) & MASK.
+    // No-arg construction draws uniqueness from the host clock and a
+    // per-object mixing constant (java uses a seedUniquifier).
+    if name == "<init>" {
+        if let V::Ref(h) = args[0] {
+            let seed_in = match args.get(1) {
+                Some(v) => i64v(*v) as u64,
+                None => {
+                    // java: seedUniquifier() ^ System.nanoTime() — the
+                    // uniquifier steps per construction; the clock keeps
+                    // same-millisecond constructions distinct.
+                    static UNIQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(8682522807148012);
+                    let u = UNIQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed).wrapping_mul(1181783497276652981);
+                    u ^ (now_ms() as u64)
+                }
+            };
+            let st = (seed_in ^ MULT) & MASK;
+            if let Some(Obj::Host {
+                state: HostState::Slot(v),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                *v = V::I64(st as i64);
+            }
         }
+        return Ok(Some(None));
     }
+
+    // Load the 48-bit state.
+    let st0 = match args[0] {
+        V::Ref(h) => match slot_of(vm, h) {
+            Some(V::I64(x)) => x as u64 & MASK,
+            _ => (MULT ^ 0x330E) & MASK,
+        },
+        _ => (MULT ^ 0x330E) & MASK,
+    };
+
     if name == "setSeed" {
-        // Honest reseed: replace the slot outright — the next draw
-        // scrambles off exactly this state, matching the deterministic
-        // reseeding contract tests rely on.
+        // java: seed = (seed ^ MULT) & MASK, and the gaussian cache
+        // is invalidated.
+        let ns = ((i64v(args.get(1).copied().unwrap_or(V::I64(0))) as u64) ^ MULT) & MASK;
         if let V::Ref(h) = args[0] {
             if let Some(Obj::Host {
                 state: HostState::Slot(v),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                *v = V::I64(args.get(1).copied().map(i64v).unwrap_or(0));
+                *v = V::I64(ns as i64);
             }
         }
-        return Some(None);
+        return Ok(Some(None));
     }
-    Some(Some(match name {
+
+    // The stepping core: advance the state, answering `bits` high bits.
+    // The mutated state persists back to the slot — sequences step
+    // exactly like the JVM's.
+    fn step(state: &mut u64, bits: u32) -> u64 {
+        *state = (state.wrapping_mul(MULT).wrapping_add(ADD)) & MASK;
+        *state >> (48 - bits)
+    }
+
+    let mut st = st0;
+    let out = match name {
         "nextInt" => {
-            let v = (s >> 33) as i32;
             if args.len() > 1 {
-                let b = i32v(args[1]).max(1) as u32;
-                V::I32((v as u32 % b) as i32)
+                let bound = i32v(args[1]);
+                if bound <= 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "bound must be positive",
+                    ));
+                }
+                // java: power-of-two fast path, rejection otherwise —
+                // the exact algorithm, since sequences are contractual.
+                if bound & (bound - 1) == 0 {
+                    let r = step(&mut st, 31);
+                    V::I32(((bound as u64 * r) >> 31) as i32)
+                } else {
+                    loop {
+                        let bits = step(&mut st, 31) as i32;
+                        let val = bits % bound;
+                        if bits - val + (bound - 1) >= 0 {
+                            break V::I32(val);
+                        }
+                    }
+                }
             } else {
-                V::I32(v)
+                V::I32(step(&mut st, 32) as u32 as i32)
             }
         }
-        "nextLong" => V::I64((s >> 1) as i64),
-        "nextDouble" => V::F64((s >> 11) as f64 / (1u64 << 53) as f64),
-        "nextFloat" => V::F32((s >> 40) as f32 / (1u32 << 24) as f32),
-        "nextBoolean" => V::I32((s & 1) as i32),
+        "nextLong" => {
+            // java: ((long)next(32) << 32) + next(32) — both halves are
+            // SIGNED ints; the low half sign-extends and can carry a
+            // borrow into the high half.
+            let hi = step(&mut st, 32) as u32 as i32;
+            let lo = step(&mut st, 32) as u32 as i32;
+            V::I64(((hi as i64) << 32).wrapping_add(lo as i64))
+        }
+        "nextDouble" => {
+            let a = step(&mut st, 26);
+            let b = step(&mut st, 27);
+            V::F64(((a << 27) + b) as f64 / (1u64 << 53) as f64)
+        }
+        "nextFloat" => V::F32(step(&mut st, 24) as f32 / (1u32 << 24) as f32),
+        "nextBoolean" => V::I32(if step(&mut st, 1) != 0 { 1 } else { 0 }),
         "nextGaussian" => {
-            // Was constant 0.0 — simulation/sampling code silently
-            // degenerated to the mean. Box-Muller from two uniform
-            // draws off the same advancing state.
-            let adv = |x: u64| {
-                x.wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407)
-            };
-            let s2 = adv(s);
-            let u1 = ((s2 >> 11) as f64 / (1u64 << 53) as f64).max(1e-12);
-            let s3 = adv(s2);
-            let u2 = (s3 >> 11) as f64 / (1u64 << 53) as f64;
+            // java: polar (Marsaglia) method with a cached second value;
+            // the cache lives in a pseudo slot keyed off the instance.
             if let V::Ref(h) = args[0] {
-                if let Some(Obj::Host {
-                    state: HostState::Slot(v),
-                    ..
-                }) = vm.heap.get_mut(h)
-                {
-                    *v = V::I64(s3 as i64);
+                if let Some(V::F64(cached)) = pseudo_get(vm, h, P_RANDOM_GAUSS_CACHE) {
+                    pseudo_set(vm, h, P_RANDOM_GAUSS_CACHE, V::I32(0));
+                    V::F64(cached)
+                } else {
+                    loop {
+                        let a1 = step(&mut st, 26);
+                        let b1 = step(&mut st, 27);
+                        let v1 = 2.0 * (((a1 << 27) + b1) as f64 / (1u64 << 53) as f64) - 1.0;
+                        let a2 = step(&mut st, 26);
+                        let b2 = step(&mut st, 27);
+                        let v2 = 2.0 * (((a2 << 27) + b2) as f64 / (1u64 << 53) as f64) - 1.0;
+                        let sq = v1 * v1 + v2 * v2;
+                        if sq < 1.0 && sq != 0.0 {
+                            let mult = (-2.0 * sq.ln() / sq).sqrt();
+                            pseudo_set(vm, h, P_RANDOM_GAUSS_CACHE, V::F64(v2 * mult));
+                            break V::F64(v1 * mult);
+                        }
+                    }
                 }
+            } else {
+                V::F64(0.0)
             }
-            V::F64((-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos())
         }
         "nextBytes" => {
-            if let V::Ref(h) = args[1] {
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    // The state must advance per byte — deriving every byte
-                    // from the one pre-call state repeated the same 8 bytes
-                    // across the array (overlapping bit shifts, even), which
-                    // corrupted every cryptographic seed/salt/IV generated
-                    // through SecureRandom (KDBX master seeds showed the
-                    // 8-byte repetition in the file bytes). SecureRandom
-                    // fills straight from the OS entropy source instead.
-                    if secure {
-                        use std::io::Read;
-                        let mut raw = vec![0u8; data.len()];
-                        let filled = std::fs::File::open("/dev/urandom")
-                            .and_then(|mut f| f.read_exact(&mut raw))
-                            .is_ok();
-                        if filled {
-                            for (e, b) in data.iter_mut().zip(raw.iter()) {
-                                *e = V::I32(*b as i32);
+            // java fills four bytes per next(32) step — contractual order.
+            if let Some(V::Ref(ah)) = args.get(1).copied() {
+                let len = match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => data.len(),
+                    _ => 0,
+                };
+                for i in 0..len {
+                    if i % 4 == 0 {
+                        let r = step(&mut st, 32) as u32 as i32;
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                            let mut rv = r;
+                            let mut j = i;
+                            while j < len && j < i + 4 {
+                                data[j] = V::I32(rv & 0xff);
+                                rv >>= 8;
+                                j += 1;
                             }
-                            return Some(None);
-                        }
-                    }
-                    let mut cur = s;
-                    for e in data.iter_mut() {
-                        cur = cur
-                            .wrapping_mul(6364136223846793005)
-                            .wrapping_add(1442695040888963407);
-                        *e = V::I32(((cur >> 33) & 0xff) as i32);
-                    }
-                    if let V::Ref(owner) = args[0] {
-                        if let Some(Obj::Host {
-                            state: HostState::Slot(v),
-                            ..
-                        }) = vm.heap.get_mut(owner)
-                        {
-                            *v = V::I64(cur as i64);
                         }
                     }
                 }
-            }
-            return Some(None);
-        }
-        "ints" | "longs" | "doubles" => {
-            return Some(Some(host(
-                vm,
-                "Ljava/util/stream/Stream;",
-                HostState::Empty,
-            )))
-        }
-        "setSeed" => {
-            if let V::Ref(h) = args[0] {
-                if let Some(Obj::Host {
-                    state: HostState::Slot(v),
-                    ..
-                }) = vm.heap.get_mut(h)
-                {
-                    *v = args[1];
+                // persist and bail out of the value-returning path
+                if let V::Ref(h) = args[0] {
+                    if let Some(Obj::Host {
+                        state: HostState::Slot(v),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        *v = V::I64(st as i64);
+                    }
                 }
+                return Ok(Some(None));
             }
-            return None;
+            return Ok(Some(None));
         }
-        "next" => V::I32(((s >> 33) as i32) & ((1i32 << i32v(args[1]).clamp(1, 31)) - 1)),
-        _ => return None,
-    }))
+        "next" => {
+            // protected next(int bits) — called by subclasses/streams
+            let bits = i32v(args.get(1).copied().unwrap_or(V::I32(32))).clamp(1, 32) as u32;
+            V::I32(step(&mut st, bits) as u32 as i32)
+        }
+        _ => return Ok(None),
+    };
+    // persist the advanced state
+    if let V::Ref(h) = args[0] {
+        if let Some(Obj::Host {
+            state: HostState::Slot(v),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            *v = V::I64(st as i64);
+        }
+    }
+    Ok(Some(Some(out)))
 }
-
 fn uuid_bits(vm: &Vm, h: u32) -> Option<(i64, i64)> {
     match vm.heap.get(h) {
         Some(Obj::Host {
@@ -10213,6 +10332,59 @@ mod tests {
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
+    // Random LCG oracle — bit-exact host JDK sequences. Random(42):
+    // nextInt -1170105035, 234785527, -1360544799. Seeded sequences are
+    // contractual — games/tests reproduce worlds off them.
+    #[test]
+    fn random_lcg_oracle_exact() {
+        let mut vm = mkvm();
+        let rc = "Ljava/util/concurrent/ThreadLocalRandom;"; // unused — direct class below
+        let _ = rc;
+        let jc = "Ljava/util/Random;";
+        let r = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r, V::I64(42)]);
+        let mut seq = Vec::new();
+        for _ in 0..3 {
+            if let Ok(Some(Some(V::I32(n)))) = crate::jdk::call(&mut vm, jc, "nextInt", "", &[r]) {
+                seq.push(n);
+            }
+        }
+        assert_eq!(seq, vec![-1170105035, 234785527, -1360544799], "oracle: seed-42 sequence is contractual");
+        // same seed — independent object — same sequence (no address entropy)
+        let r2 = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r2, V::I64(42)]);
+        if let Ok(Some(Some(V::I32(n)))) = crate::jdk::call(&mut vm, jc, "nextInt", "", &[r2]) {
+            assert_eq!(n, -1170105035, "same seed must give same sequence regardless of object address");
+        }
+        // nextInt(100) on seed 12345: 51, 80
+        let r3 = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r3, V::I64(12345)]);
+        let mut bounded = Vec::new();
+        for _ in 0..2 {
+            if let Ok(Some(Some(V::I32(n)))) = crate::jdk::call(&mut vm, jc, "nextInt", "", &[r3, V::I32(100)]) {
+                bounded.push(n);
+            }
+        }
+        assert_eq!(bounded, vec![51, 80], "oracle: bounded sequence");
+        // nextLong on seed 7: -4967725919621401576
+        let r4 = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r4, V::I64(7)]);
+        if let Ok(Some(Some(V::I64(n)))) = crate::jdk::call(&mut vm, jc, "nextLong", "", &[r4]) {
+            assert_eq!(n, -4967725919621401576, "oracle: nextLong");
+        }
+        // nextDouble on seed 7 (fresh): 0.7306990420600421
+        let r5 = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r5, V::I64(7)]);
+        if let Ok(Some(Some(V::F64(d)))) = crate::jdk::call(&mut vm, jc, "nextDouble", "", &[r5]) {
+            assert!((d - 0.7306990420600421).abs() < 1e-15, "oracle: nextDouble got {d}");
+        }
+        // nextInt(0) throws IllegalArgumentException
+        let r6 = crate::jdk::host(&mut vm, jc, crate::HostState::Slot(V::I64(0)));
+        let _ = crate::jdk::call(&mut vm, jc, "<init>", "(J)V", &[r6, V::I64(1)]);
+        let res = crate::jdk::call(&mut vm, jc, "nextInt", "", &[r6, V::I32(0)]);
+        assert!(res.is_err(), "oracle: nextInt(0) throws");
+    }
+
     // Blocking-queue capacity oracle battery — host JDK facts:
     // ArrayBlockingQueue(2) offer x,y true then offer z FALSE;
     // remainingCapacity 0; add-on-full throws IllegalStateException;
@@ -10267,6 +10439,24 @@ mod tests {
                 }
             }
             assert_eq!(order, "135", "oracle: priority order 1,3,5 not FIFO 5,1,3");
+        }
+        // review regression: PriorityBlockingQueue(int) is initial sizing,
+        // NOT a bound — offers beyond it succeed, remainingCapacity is
+        // always MAX.
+        let pc2 = "Ljava/util/concurrent/PriorityBlockingQueue;";
+        let pq2 = crate::jdk::host(&mut vm, pc2, crate::HostState::List(Vec::new()));
+        if let V::Ref(_h2) = pq2 {
+            let _ = crate::jdk::call(&mut vm, pc2, "<init>", "(I)V", &[pq2, V::I32(1)]);
+            let mut accepted = 0;
+            for n in 0..3i32 {
+                let iv = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::HostState::Slot(V::I32(n)));
+                if let Ok(Some(Some(V::I32(1)))) = crate::jdk::call(&mut vm, pc2, "offer", "", &[pq2, iv]) {
+                    accepted += 1;
+                }
+            }
+            assert_eq!(accepted, 3, "PBQ is unbounded regardless of ctor int");
+            let rc = crate::jdk::call(&mut vm, pc2, "remainingCapacity", "", &[pq2]);
+            assert!(matches!(rc, Ok(Some(Some(V::I32(i32::MAX))))), "PBQ remainingCapacity always MAX");
         }
         // LinkedBlockingQueue() unbounded — remainingCapacity MAX
         let lc = "Ljava/util/concurrent/LinkedBlockingQueue;";
@@ -10752,5 +10942,6 @@ mod properties_store_tests {
         );
     }
 }const P_QUEUE_CAP: u32 = u32::MAX - 1410;
+const P_RANDOM_GAUSS_CACHE: u32 = u32::MAX - 1411;
 
 
