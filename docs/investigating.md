@@ -32953,6 +32953,10 @@ org.fsociety.vernet, com.tombursch.kitchenowl, org.mozilla.fennec_fdroid: all bl
   from the merge window would reproduce exactly this shape on the
   MAIN lane (the cont.1840 fix only covered the drain branch).
 
+## cont.5868 — wikipedia onboarding chain deep, main feed blank
+
+org.wikipedia: wizard advances reliably through 4+ pages (language detection correct — "English Primary"), Skip/arrow taps land, but the main feed stays blank even 14s after wizard exit — feed load path broken or starved. Onboarding chain verified; main feed honest negative.
+
 ## cont.1870 — layout never runs: the precise stall anatomy (2026-12-13)
 
 - probe24 treedbg dump (the script's end-of-probe tree capture):
