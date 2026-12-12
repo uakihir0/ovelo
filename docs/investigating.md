@@ -29604,3 +29604,6 @@ cont.5648 — digitalvalut logos showcase (2026-12-12):
 cont.5649 — countaway navigation validated, form input blocked (2026-12-12):
 - tapview ADD EVENT navigates to the complete New event form (type chips, title, mode, date, repeat, reminder, SAVE/SHARE) — navigation chain works.
 - HONEST: form text input does NOT land (title stays "Trip" after type Birthday) and SAVE doesn't complete — compose input-depth blockage on the form surface. Mixed picture: navigation live, form entry blocked.
+
+cont.5650 — wave361 final batch (2026-12-12):
+- lnaddr2invoice: onboarding renders with rich explanatory typography and a decoded profile photo (avatar image) — image decode + text layout both correct.
