@@ -27584,3 +27584,12 @@ the platform `drawableStart`. AppCompatTextHelper reads its compat attrs
 first (start/top/end/bottom), then the compat left/right set, then the
 platform attrs — the seeding slots now mirror that layered fallback.
 Verified: ulogger uncaught 1 → 0, full TRACKING UI renders. Tests 696.
+
+## cont.5520 — glucosio silent freeze at splash (open thread)
+
+org.glucosio.android (diabetes tracker, 1 dex) freezes after `ready/activity`
+lines: zero clinit output, zero stubs, zero throws, CPU 0.0%. The VM parks
+completely before SplashActivity's first clinit — resembles a startup lock
+wait or host-callback dependency, distinct from the accept() family fixed
+earlier (that one had dispatch output). Evidence: /tmp/glu*.log probes with
+STUBDBG/TRACE_THROW/CLINITDBG all silent. com.yash.xpenc is Flutter (excluded).
