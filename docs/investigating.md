@@ -29095,3 +29095,41 @@ cont.5610 — mastodon onboarding fidelity + input notes (2026-12-12):
 - fossify calc pixcmp after another ~50 lane merges: 33.1/27.3% — identical to baseline, zero regression.
 - Open non-lane lead: mastodon hits a stub for framework method sig (Ljava/util/Locale;Ljava/lang/String;)Ljava/lang/String; — unidentified because release-frame inlining hides the caller in the stub backtrace. No dispatch arm in the runtime has that sig, so it is an entirely unimplemented framework method; impact unclear (onboarding renders regardless).
 - OVELO_RESMISS triage: entries (Thread/String hashCode, ViewGroup.onViewAdded) are log noise — the fallback path below the log handles them correctly (identity hashCode for dex receivers, host fallback for host-backed). No action.
+## cont.5583 — guest-bridge reentrancy write-loss: defer-and-replay fix (fossify filter dialog root cause)
+
+**Defect**: fossify contacts filter dialog checkbox rows inflate and bind
+but labels never render. Multi-session forensic chain (cont.5565-5567)
+localized: gen2 row binding executes `setText`/`setOnClickListener`
+through dex dispatch, yet the host write never lands.
+
+**Root cause (fully proven)**: the GuestUi bridge is a single global
+`RefCell`. `GuestUi::on` wraps every registered setter with
+`ui2.try_borrow_mut()` and — on contention — used to silently drop the
+write. gen2's binding cascade runs nested inside an outer bridged frame
+(a host-driven measure/materialize pass dispatches guest code while
+holding the bridge borrow), so BOTH the text write and the click
+listener write were dropped. OVELO_UIBORROWDBG showed exactly:
+`DROP Landroid/widget/TextView;.setText recv=Some(Ref(29076))` +
+`DROP Landroid/view/View;.setOnClickListener`.
+
+**Fix**: defer-and-replay. The drop branch now enqueues the full write
+(handler + copied args) into `vm.pending_guest_ops`; the runnable drain
+replays it once the outer frame has released the bridge. Ops report
+done/not-done — the drain itself can fire inside a nested pump that
+still holds the borrow, so a not-done op is re-queued instead of dying
+with its first attempt. Probe evidence post-fix: REPLAY-RUN xN then
+`REPLAY-LANDED` for both writes; tree nodes show
+`text=Some("PHONE STORAGE ...")` on the displayed generation and the
+paint stream emits the label ops (previously zero).
+
+**Residual (next lane)**: the label paints in color=fffefbff (near
+white) on a WHITE dialog background — invisible. The dialog itself
+should be dark-surfaced under the app's dark theme; the text color is
+plausibly correct FOR that surface. Dialog background resolution is the
+follow-up defect. Also known limitation: replay ordering vs subsequent
+same-view writes is not strictly preserved (narrow window; documented
+in PR).
+
+**Debug flags added**: OVELO_UIBORROWDBG (defer/replay trace),
+OVELO_HOSTRETRYDBG (host-retry drain), OVELO_TEXTSTACK (set_text_value
+stack capture), INFLDBG extended with caller stack.
