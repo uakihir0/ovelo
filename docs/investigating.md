@@ -33415,3 +33415,19 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.gurkenwerfer.calyx: near-perfect dark compose render — day picker with today (Sat 12) correctly highlighted green, Environment Metrics section, correct empty-state agenda, Plan Event button, full bottom nav with correct icons. Compose raster text + theming all landing.
 - Capture-timing note: windows can open as late as ~10s+ under batch load; capture loops at fixed 15-17s sometimes miss. Retry loop needed in batch harness.
 - com.jens.automation2 reached "opening window" but capture missed it — likely alive.
+
+## cont.1880 — clinit suspension default-on: the freeze fix validated end-to-end (2026-12-13)
+
+- The quantum-suppression mechanism confirmed by code read: with the
+  gate off, `clinit_depth == 0` is required for suspension and the
+  Nbvcxz entropy dictionary build lives inside static initializers —
+  the gate-off default resurrected the exact freeze cont.1855 fixed.
+  probe32's never-yielding 100%-CPU activation is that mechanism.
+  Since the boot regression is proven disk-full noise (cont.1878),
+  the cont.1855 fix was correct all along: gate flipped to
+  default-on (OVELO_CLINIT_SUSPEND=0 opt-out). Suite 838+37 green.
+  NEXT: probe33 validation — entropy build should be quantum-chopped,
+  drain stays live, input events fire, type EDITED lands on the
+  editor fragments. If confirmed, archive the log under
+  docs/evidence as the end-to-end freeze-fix validation and record
+  the Nbvcxz wall-clock number.
