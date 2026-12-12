@@ -5895,6 +5895,18 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CTXDBG") && name == "getContext" {
+        let recv = match args.first() {
+            Some(V::Ref(h)) => format!("h{h}:{}", vm.heap.get(*h).map(|o| match o {
+                Obj::Host { desc, .. } => format!("host:{desc}"),
+                Obj::Instance { class_idx, .. } => format!("inst:{}", vm.type_desc_of(*class_idx).unwrap_or_default()),
+                _ => "other".to_string(),
+            }).unwrap_or_else(|| "?".into())),
+            v => format!("{v:?}"),
+        };
+        eprintln!("[ctxdbg] view::call getContext class={class} recv={recv}");
+    }
+
     builtin_histogram_tick(class, name);
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
@@ -8063,6 +8075,13 @@ pub(crate) fn call(
             None
         }
         "getContext" if class == INFLATER || class == WINDOW || is_marked(vm, this) => {
+            if crate::dbg_flag("OVELO_CTXDBG") {
+                let pv = pseudo_get(vm, this, P_CONTEXT);
+                let isnull = matches!(pv, Some(V::Ref(0)) | Some(V::I32(0)));
+                if isnull {
+                    eprintln!("[ctxdbg] marked receiver class={class} has P_CONTEXT=null");
+                }
+            }
             Some(Some(match pseudo_get(vm, this, P_CONTEXT) {
                 Some(v) => v,
                 // Windows created through window_of always carry their

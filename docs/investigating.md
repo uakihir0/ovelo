@@ -26611,3 +26611,23 @@ pass check-cast to view types, so they carry correct types; the failure
 is in the resolution walk itself. Next probe: instrument the
 invoke-virtual unresolved-null path printing receiver desc + method —
 one log line will name the exact object family.
+
+## cont.1500c: fossify getContext — resolution mechanics cleared, narrow suspect left
+
+RSLVDBG evidence (calculator): virtual resolution of getContext on
+`Lorg/fossify/commons/views/MyTextView;` misses at the framework end
+(`Landroid/widget/TextView;` NO-DEF, vmethods=0) — but that miss is the
+ROUTINE framework path (ArrayList.add misses identically); the builtin
+fallback handles it, and ctxdbg entry-logging confirms 639 getContext
+calls reach view::call with correct receivers. Yet NEITHER the
+marked-null NOR the unmarked instrumentation ever fires, while the null
+observably reaches kotlin checkNotNull. Remaining hypothesis space, in
+order: (1) the crashing objects are not views at all — the binding fields
+iterated in ConverterView.o hold non-view objects whose class resolves
+getContext elsewhere or not at all; (2) the invoke resolves into a dex
+override chain reading an uninitialized dex field; (3) call_builtin's own
+method-ref-class resolution diverges from the view funnel for this shape.
+All instrumentation (OVELO_CTXDBG arms + entry log + RSLVDBG) is committed
+for the next session's single-step probe: capture the EXACT receiver of
+the crashing call by logging method+receiver at the throw site via
+TRACE_THROW extension.
