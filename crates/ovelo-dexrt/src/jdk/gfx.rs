@@ -2254,7 +2254,19 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         h: dh.max(0.0) as u32,
                         src_w,
                         src_h,
-                        rgba,
+                        rgba: if crate::dbg_flag("OVELO_STRETCHDBG")
+                            && dw > src_w as f32 * 4.0
+                            && src_w <= 48
+                        {
+                            eprintln!(
+                                "[stretchdbg] src={src_w}x{src_h} dst={dw:.0}x{dh:.0} at {x:.0},{y:.0} rects={rects:?} floats={floats:?}
+{}",
+                                std::backtrace::Backtrace::force_capture()
+                            );
+                            rgba
+                        } else {
+                            rgba
+                        },
                         paint,
                     },
                 ),
