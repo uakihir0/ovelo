@@ -15981,6 +15981,13 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
         if let Some(ev) = res.style_item(r as u32, attr_id) {
             style_hit!(ev);
         }
+        if crate::dbg_flag("OVELO_THEMEDBG") {
+            let an = res.attr_name(attr_id).unwrap_or("?");
+            if an.contains("extAppearance") {
+                let hit = res.style_item(r as u32, attr_id).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
+                eprintln!("[lane4] attr={attr_id:#x}({an}) defres={r:#x} stylehit={hit:?}");
+            }
+        }
     }
     // 5) The creating context's theme (receiver override, else the
     // activity-wide manifest theme) — Android themes are per-context.
