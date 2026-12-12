@@ -32592,3 +32592,12 @@ org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the in
 - de.jugendhacker.xmppadmin: VERIFIED INPUT CHAIN — tapview JID + type admin@example.com + tapview Password + type secret: both fields filled with correct focus transition. Honest: layout severely vertically stretched (measure-collapse family).
 - org.segin.ttleditor: severe overlapping text runs (stacked dialog texts collide) — correct root-absence detection visible. measure-collapse family.
 - luke.launcher: cordova file:///android_asset delivery failure (deep WebView lane family, same as schulrechner/rosary).
+
+## cont.5854 — vitoshadm ROLL chain verified; aktivpause wizard SKIP chain
+
+- eu.veldsoft.vitoshadm: VERIFIED CHAIN — tapview ROLL spins the decision wheel; landed on yellow-highlighted "NO" sector over the 65k-color forest photo background. Decision random-roll state machine alive.
+- org.secuso.aktivpause: VERIFIED NAV CHAIN — tapview SKIP breaks the onboarding wizard to the main exercise-sets screen (exercise photos decode). Honest: severe measure-collapse (rows overlapping black bars, misplaced delete icons).
+
+## cont.5855 — F-Droid repo insertion forensics (user-cared regression)
+
+Direct sqlite evidence on the live db copy: schema fully created (AppMetadata/Version/LocalizedFile/FTS tables), CoreRepository seeded with the two default repos + certs — but AppMetadata count = 0 despite a 14.8MB WAL. Diagnosis chain: earlier probes were killed mid-transaction (rollback discards ALL insertion); a subsequent run's RepoUpdateWorker reported SUCCESS within seconds WITHOUT touching the db — the worker short-circuits believing the repo is up to date, leaving the db permanently empty and the UI stuck at "Fetching app repositories…". Experiment restarted truly fresh (PID 77234, no timeout, uninterrupted) to measure whether insertion ever commits in a single unkill'd session.
