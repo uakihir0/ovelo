@@ -27710,3 +27710,14 @@ and in the runtime the async seeding never completes before the UI-layer
 reader fires — on device the seeding wins the race. That places the defect in
 the scheduler/async-completion timing family = lane territory. Closing as
 lane-suspect; not a non-lane runtime defect.
+
+## cont.5525 — final non-lane stub surface closed
+
+Corpus-wide scan across all wave33x logs found exactly three non-lane
+stub-shell hits remaining anywhere: View.getAttributeSourceResourceMap
+(API 31+ inspection hook), ImageView.getImageMatrix, Display$Mode.getModeId
+— all small bean contracts, implemented with contract-is-trivial exactness
+(empty map / identity matrix / synthetic mode id 0). The only remaining
+stub in the catalog is WebView.getWebViewClassLoader (lane). Verification:
+gpstest.osmdroid — previously hitting the attr-map stub — now runs with
+ZERO stub lines. Tests 704.
