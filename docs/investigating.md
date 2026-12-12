@@ -32581,3 +32581,8 @@ org.tasks: the previously-reported white-blank regression is gone — onboarding
 org.blitzortung.android.app: VERIFIED CHAIN — tapview GOT IT! dismisses the intro dialog revealing the full live map: real OSM Europe/Africa tiles with correct multi-script country labels (Arabic correct), "3449 strikes/60 minutes" counter UPDATED between probes (3445→3449 — live data flowing), strike-rate histogram live (75.6→76.6/min) with time-decay color coding, legend, scale bar. Real-time geospatial data chain fully alive.
 - truewatcher.tower: splash/logo render only — partial.
 - de.kaffeemitkoffein.tinyweatherforecastgermany: splash with correct GPLv3 art — wizard probe pending.
+
+## cont.5852 — wave381 harvest: trollslate reactive input, asteroidos accurate degradation
+
+- org.scotthamilton.trollslate: VERIFIED REACTIVE INPUT — typing "hello" lands auto-uppercased as "HELLO" (app's reactive transformation) and a confirm checkmark appears top-right. Honest partial: the stylized troll-alphabet slate doesn't update until confirm — deeper chain unverified.
+- org.asteroidos.sync: ACCURATE DEGRADATION — "This device does not support Bluetooth Low Energy." with correct large bluetooth logo. Hardware-absence handling correct.
