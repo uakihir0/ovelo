@@ -1219,6 +1219,9 @@ pub(crate) fn call(
                     .unwrap_or_else(|| "Ljava/lang/Object;".to_string());
                 let handler = args.get(2).copied().unwrap_or(V::Ref(0));
                 let pv = host(vm, &first, HostState::Empty);
+                if crate::dbg_flag("OVELO_IFACEDBG") {
+                    eprintln!("[iface] newProxyInstance ifaces={} first={first}", ifaces.len());
+                }
                 if let V::Ref(ph) = pv {
                     pseudo_set(vm, ph, P_PROXY_HANDLER, handler);
                     let fj = jstr(vm, &first);

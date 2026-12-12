@@ -4278,6 +4278,9 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         "getClass" => {
             let d = class_of(vm, args[0]);
             let out = class_obj(vm, d.clone());
+            if crate::dbg_flag("OVELO_IFACEDBG") {
+                eprintln!("[iface] getClass receiver={:?} -> {d}", args[0]);
+            }
             if crate::dbg_flag("OVELO_EQDBG") && matches!(d.as_str(), "Lkr3;" | "Lwq3;" | "Llr3;") {
                 eprintln!("[eqdbg] getClass {d} -> {out:?}");
             }
