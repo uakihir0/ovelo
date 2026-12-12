@@ -28269,3 +28269,20 @@ cont.5539 — argentum WebView fully live: JS timers+-carousel running (2026-12-
 - Suite 708+37 green; probe7 (color-guard discrimination) still
   running in parallel — its evidence feeds the coroutine-crash lane
   which is likely a SEPARATE additional defect.
+
+cont.5540 — birthdayadapter tab navigation verified; rapidsplit blur backdrop (2026-12-12, non-lane verification):
+- org.birthdayadapter: setup wizard renders at HIGH fidelity (numbered steps with icons, live "Next background sync: in 4" state). tapview "Preferences" navigates Main → Preferences tab successfully — another main-window tapview chain. Preferences content renders all sections but rows OVERLAP heavily (recurring list-row overlap pattern in settings screens, lane).
+- app.rapidsplit: language-selection dialog with BLURRED BACKDROP rendering correctly (backdrop blur works!) — dialog itself high fidelity (Sprache/Language options, checkmark, Step 1/3) but input blocked per dialog-input pattern (lane).
+
+cont.5541 — 2048 SWIPE GAMEPLAY VALIDATED (2026-12-12, non-lane verification):
+- org.secuso.privacyfriendly2048: scripted swipe (upward) on the game board MERGED TILES — Points 4 / Record 4 after one swipe from fresh game, board shows post-move state with respawned tile. Full gesture chain: swipe motion event → game gesture detection → tile slide/merge logic → score update → new tile spawn → re-render. First validated gesture-driven gameplay in the catalog.
+
+cont.5542 — QuickDic LIST SCROLL validated; sqliteviewer file browser (2026-12-12, non-lane verification):
+- de.reimardoeffinger.quickdic: scripted upward swipe SCROLLS the dictionary list — post-swipe capture shows later alphabet entries (Dutch/Finnish/French/German/Greek/Hawaiian/Hebrew/Hindi) beyond the initial viewport (Arabic/Cantonese/Chinese). Second validated gesture type: ListView scroll fling chain. Flags decode perfectly throughout; purple size pills still overlap rows (z-order, lane).
+- com.orpheusdroid.sqliteviewer: file browser renders (folder row, app bar actions) — sparse but functional; wizard-unlocked per census.
+
+cont.5543 — transdroid BACK-KEY navigation validated (2026-12-12, non-lane verification):
+- org.transdroid.full: after tapview "Add server" → New server form, scripted `key back` returns to the empty state ("No server configured" + Add server button). Third validated input type: back-key navigation chain (onBackPressed → fragment/activity pop → re-render). Input harness now proven across tap, swipe/fling, scroll, text entry, and back-key.
+
+cont.5544 — QuickDic SEARCH FILTER validated (2026-12-12, non-lane verification):
+- de.reimardoeffinger.quickdic: tapview Search Text + type "french" FILTERS the dictionary list live — only French-family rows remain (French/English-French/French-Arabic/.../French-Swedish, correct flags), section headers "Dictionaries on device"/"Downloadable dictionaries" with green check appear, X clear button present. Full chain: text input → filter logic → adapter refresh → re-render.

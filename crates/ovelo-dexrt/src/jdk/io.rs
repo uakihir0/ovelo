@@ -3143,7 +3143,7 @@ fn message_currency_symbol(code: &'static str) -> &'static str {
     }
 }
 
-fn message_number_locale(tag: &str) -> MessageNumberLocale {
+pub(crate) fn message_number_locale(tag: &str) -> MessageNumberLocale {
     let (lang, _, region, _) = locale_components(tag);
     let comma_decimal = matches!(
         lang.as_str(),
@@ -3355,13 +3355,13 @@ fn format_scientific_decimal(
     )
 }
 
-struct DecimalPatternParts {
-    prefix: String,
-    core: String,
-    suffix: String,
+pub(crate) struct DecimalPatternParts {
+    pub(crate) prefix: String,
+    pub(crate) core: String,
+    pub(crate) suffix: String,
 }
 
-fn decimal_core_parts(sub: &str) -> Option<DecimalPatternParts> {
+pub(crate) fn decimal_core_parts(sub: &str) -> Option<DecimalPatternParts> {
     // Structural characters inside quotes are literals, not digit
     // pattern tokens.  DecimalFormat then compacts the digit tokens:
     // literal text embedded between digit tokens moves into the suffix
@@ -3458,7 +3458,7 @@ fn decimal_core_parts(sub: &str) -> Option<DecimalPatternParts> {
     })
 }
 
-fn decimal_pattern_multiplier(pattern: &str) -> u32 {
+pub(crate) fn decimal_pattern_multiplier(pattern: &str) -> u32 {
     let chars: Vec<char> = pattern.chars().collect();
     let mut quote = false;
     let mut i = 0;
@@ -3486,7 +3486,7 @@ fn decimal_pattern_multiplier(pattern: &str) -> u32 {
     1
 }
 
-fn decimal_affix_locale(
+pub(crate) fn decimal_affix_locale(
     raw: &str,
     currency_code: &str,
     currency_symbol: &str,
@@ -3523,7 +3523,7 @@ fn decimal_affix_locale(
     out
 }
 
-fn decimal_affix_compare_key(raw: &str) -> String {
+pub(crate) fn decimal_affix_compare_key(raw: &str) -> String {
     let chars: Vec<char> = raw.chars().collect();
     let mut out = String::new();
     let mut quote = false;
@@ -3553,7 +3553,7 @@ fn decimal_affix_compare_key(raw: &str) -> String {
     out
 }
 
-fn split_decimal_subpatterns(pat: &str) -> (&str, Option<&str>) {
+pub(crate) fn split_decimal_subpatterns(pat: &str) -> (&str, Option<&str>) {
     let mut quote = false;
     let mut iter = pat.char_indices().peekable();
     while let Some((idx, c)) = iter.next() {
@@ -9303,6 +9303,432 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
 // ---------------------------------------------------------------------
 // java.text.Format family
 
+/// Compiled affixes of a DecimalFormat pattern, used by the parse
+/// engine. Prefixes/suffixes are the expanded literal text (quotes
+/// removed, currency signs localized) exactly as a formatted number
+/// would render them.
+struct DecimalParseSpec {
+    pos_prefix: Vec<char>,
+    pos_suffix: Vec<char>,
+    neg_prefix: Vec<char>,
+    neg_suffix: Vec<char>,
+    multiplier: f64,
+    pat_grouping: bool,
+}
+
+fn decimal_parse_spec(pattern: &str) -> Option<DecimalParseSpec> {
+    let loc = message_number_locale("en-US");
+    let (pos, neg) = split_decimal_subpatterns(pattern);
+    let pparts = decimal_core_parts(pos)?;
+    let pos_prefix = decimal_affix_locale(&pparts.prefix, loc.currency_code, loc.currency_symbol);
+    let pos_suffix = decimal_affix_locale(&pparts.suffix, loc.currency_code, loc.currency_symbol);
+    let (neg_prefix, neg_suffix) = match neg.and_then(decimal_core_parts) {
+        Some(nparts) => (
+            decimal_affix_locale(&nparts.prefix, loc.currency_code, loc.currency_symbol),
+            decimal_affix_locale(&nparts.suffix, loc.currency_code, loc.currency_symbol),
+        ),
+        // No negative subpattern: the JDK synthesizes the negative
+        // affixes as minus-sign + positive prefix, positive suffix.
+        None => (format!("-{pos_prefix}"), pos_suffix.clone()),
+    };
+    let pat_grouping = pparts
+        .core
+        .chars()
+        .take_while(|c| *c != '.' && *c != 'E')
+        .any(|c| c == ',');
+    Some(DecimalParseSpec {
+        pos_prefix: pos_prefix.chars().collect(),
+        pos_suffix: pos_suffix.chars().collect(),
+        neg_prefix: neg_prefix.chars().collect(),
+        neg_suffix: neg_suffix.chars().collect(),
+        multiplier: decimal_pattern_multiplier(pos) as f64,
+        pat_grouping,
+    })
+}
+
+enum DecimalParsed {
+    Long(i64),
+    Double(f64),
+}
+
+fn chars_match_at(chars: &[char], pos: usize, pat: &[char]) -> bool {
+    let pos = pos.min(chars.len());
+    chars.len() - pos >= pat.len() && chars[pos..pos + pat.len()] == *pat
+}
+
+/// Exact decimal magnitude of a scanned run: the significant digits
+/// (leading/trailing zeros stripped — empty means zero) and the count
+/// of integer-position digits, so value = digits × 10^(decimal_at - len).
+/// Keeping the decimal representation exact is what lets integral input
+/// like `9007199254740993` box as a lossless Long.
+struct DecimalMagnitude {
+    digits: String,
+    decimal_at: i64,
+}
+
+/// Unicode decimal digit value — the JDK scans digits with
+/// `Character.digit`, which recognizes every Nd block regardless of the
+/// symbols' zero digit (oracle: Arabic-Indic `١٢٣` parses as 123 under
+/// en-US symbols). Every Nd block is exactly ten contiguous codepoints;
+/// the bases below were generated by scanning `Character.getType` /
+/// `Character.digit` on the JDK itself, so the table is authoritative
+/// rather than remembered.
+fn unicode_decimal_digit(c: char) -> Option<u32> {
+    const ND_ZEROES: &[u32] = &[
+        0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6,
+        0xD66, 0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0,
+        0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0,
+        0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066, 0x110F0, 0x11136,
+        0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0, 0x11730, 0x118E0, 0x11950,
+        0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60, 0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8,
+        0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0, 0x1E4F0, 0x1E950, 0x1FBF0,
+    ];
+    let cp = c as u32;
+    ND_ZEROES
+        .iter()
+        .filter_map(|z| cp.checked_sub(*z))
+        .find(|d| *d < 10)
+}
+
+/// Scan the numeric run starting at `pos` — digits with lenient grouping
+/// separators (ignored anywhere before the decimal point, one trailing
+/// separator rolled back), one decimal separator, and an optional
+/// uppercase `E` exponent with optional minus but no plus (the JDK
+/// quirk: `12E+3` stops at the E). Returns the magnitude and the char
+/// index one past the consumed run, or None when no digit is present.
+fn scan_decimal_run(
+    chars: &[char],
+    start: usize,
+    decimal_sep: char,
+    grouping_sep: char,
+    grouping_used: bool,
+    integer_only: bool,
+) -> Option<(DecimalMagnitude, usize)> {
+    let mut pos = start;
+    let mut int_digits = String::new();
+    let mut frac_digits = String::new();
+    let mut saw_digit = false;
+    let mut saw_decimal = false;
+    let mut backup: Option<usize> = None;
+    let mut exponent: i64 = 0;
+    while pos < chars.len() {
+        let c = chars[pos];
+        if let Some(digit) = unicode_decimal_digit(c) {
+            saw_digit = true;
+            backup = None;
+            let ascii = char::from_u32('0' as u32 + digit).unwrap_or('0');
+            if saw_decimal {
+                frac_digits.push(ascii);
+            } else {
+                int_digits.push(ascii);
+            }
+            pos += 1;
+        } else if c == decimal_sep && !saw_decimal && !integer_only {
+            saw_decimal = true;
+            pos += 1;
+        } else if c == grouping_sep && !saw_decimal && grouping_used {
+            backup = Some(pos);
+            pos += 1;
+        } else if c == 'E' {
+            let mut ep = pos + 1;
+            let mut exp_sign = 1i64;
+            if chars.get(ep) == Some(&'-') {
+                exp_sign = -1;
+                ep += 1;
+            }
+            let digit_start = ep;
+            let mut eval: i64 = 0;
+            while ep < chars.len() {
+                let Some(digit) = unicode_decimal_digit(chars[ep]) else {
+                    break;
+                };
+                eval = (eval * 10 + i64::from(digit)).min(1_000_000);
+                ep += 1;
+            }
+            if ep > digit_start {
+                exponent = exp_sign * eval;
+                pos = ep;
+            }
+            // Whether the exponent parsed or not, it terminates the
+            // numeric run — a malformed exponent leaves pos AT the E.
+            break;
+        } else {
+            break;
+        }
+    }
+    if let Some(b) = backup {
+        pos = b;
+    }
+    if !saw_digit {
+        return None;
+    }
+    // Concatenated digits scale as value = digits × 10^(decimal_at - len)
+    // with decimal_at counting integer positions after the exponent.
+    let mut digits = format!("{int_digits}{frac_digits}");
+    let mut decimal_at = int_digits.len() as i64 + exponent;
+    let lead = digits.len() - digits.trim_start_matches('0').len();
+    digits.drain(..lead);
+    decimal_at -= lead as i64;
+    let trimmed_len = digits.trim_end_matches('0').len();
+    digits.truncate(trimmed_len);
+    Some((DecimalMagnitude { digits, decimal_at }, pos))
+}
+
+/// DecimalFormat.parse(String, ParsePosition) core — oracle-derived
+/// contract (OpenJDK 21):
+/// * parsing starts exactly at the requested position; whitespace is
+///   never skipped and trailing garbage is fine;
+/// * affix literals must match: missing prefix/digits report the error
+///   at the START index, a missing suffix reports it at the end of the
+///   numeric run (both return null in the positional overload);
+/// * NaN bypasses affix matching entirely; the infinity sign does not;
+/// * percent/permille multipliers divide the result; integral results
+///   box as Long, fractional results (and negative zero, which Long
+///   cannot represent) as Double.
+/// Returns Ok((value, end char index)) or Err(error char index).
+fn decimal_parse_number(
+    text: &str,
+    spec: &DecimalParseSpec,
+    start: usize,
+    grouping_used: bool,
+    integer_only: bool,
+    dec_sep: char,
+    grp_sep: char,
+) -> Result<(DecimalParsed, usize), usize> {
+    let chars: Vec<char> = text.chars().collect();
+    // NaN is recognized before any affix processing (JDK parse()).
+    if chars_match_at(&chars, start, &['N', 'a', 'N']) {
+        return Ok((DecimalParsed::Double(f64::NAN), start + 3));
+    }
+    let pos_ok = chars_match_at(&chars, start, &spec.pos_prefix);
+    let neg_ok = chars_match_at(&chars, start, &spec.neg_prefix);
+    if !pos_ok && !neg_ok {
+        return Err(start);
+    }
+    // Both prefixes matching with equal length keeps BOTH branches
+    // alive — patterns like `0;0-` distinguish the sign purely by
+    // suffix, which single-branch prefix resolution could never see.
+    let branches: Vec<bool> = match (pos_ok, neg_ok) {
+        (true, true) => {
+            if spec.neg_prefix.len() > spec.pos_prefix.len() {
+                vec![true]
+            } else if spec.pos_prefix.len() > spec.neg_prefix.len() {
+                vec![false]
+            } else {
+                vec![false, true]
+            }
+        }
+        (true, false) => vec![false],
+        (false, true) => vec![true],
+        (false, false) => unreachable!(),
+    };
+    let pre_len = branches
+        .iter()
+        .map(|negative| {
+            if *negative {
+                spec.neg_prefix.len()
+            } else {
+                spec.pos_prefix.len()
+            }
+        })
+        .max()
+        .unwrap_or(0);
+    let num_start = start + pre_len;
+    let (magnitude, num_end) = if chars.get(num_start) == Some(&'\u{221e}') {
+        (None, num_start + 1)
+    } else {
+        match scan_decimal_run(&chars, num_start, dec_sep, grp_sep, grouping_used, integer_only) {
+            Some((mag, scan_end)) => (Some(mag), scan_end),
+            None => return Err(start),
+        }
+    };
+    // Each surviving branch must match its suffix at the numeric end.
+    // The longest suffix match wins; an exact-length tie goes positive
+    // — OpenJDK's resolution order.
+    let mut best: Option<(bool, usize)> = None;
+    for negative in branches {
+        let suffix = if negative { &spec.neg_suffix } else { &spec.pos_suffix };
+        if chars_match_at(&chars, num_end, suffix) {
+            let end = num_end + suffix.len();
+            best = Some(match best {
+                None => (negative, end),
+                Some((bneg, bend)) if end > bend => (negative, end),
+                Some((bneg, bend)) if end == bend && !negative => (false, bend),
+                Some((bneg, bend)) => (bneg, bend),
+            });
+        }
+    }
+    let Some((negative, end)) = best else {
+        return Err(num_end);
+    };
+    let Some(mut mag) = magnitude else {
+        let v = if negative {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        };
+        return Ok((DecimalParsed::Double(v), end));
+    };
+    // Percent/permille multipliers are powers of ten — an exact decimal
+    // shift rather than an f64 division.
+    if spec.multiplier == 100.0 {
+        mag.decimal_at -= 2;
+    } else if spec.multiplier == 1000.0 {
+        mag.decimal_at -= 3;
+    }
+    let len = mag.digits.len() as i64;
+    if mag.digits.is_empty() {
+        // Zero: negative zero boxes Double because Long cannot carry
+        // the sign bit (oracle: `-0` and `-0.0` are both Double).
+        return Ok((
+            if negative {
+                DecimalParsed::Double(-0.0)
+            } else {
+                DecimalParsed::Long(0)
+            },
+            end,
+        ));
+    }
+    if mag.decimal_at >= len {
+        // Integral value: exact assembly from the significant digits
+        // plus the positional zeros — no f64 rounding involved, so
+        // `9007199254740993` survives losslessly and overflow past
+        // i64::MAX/MIN falls through to the Double path.
+        let zeros = (mag.decimal_at - len) as usize;
+        let mut lexical = String::with_capacity(len as usize + zeros + 1);
+        if negative {
+            lexical.push('-');
+        }
+        lexical.push_str(&mag.digits);
+        lexical.extend(std::iter::repeat('0').take(zeros));
+        if let Ok(l) = lexical.parse::<i64>() {
+            return Ok((DecimalParsed::Long(l), end));
+        }
+    }
+    // Double path: exact decimal text -> correctly rounded f64.
+    let plain = if mag.decimal_at <= 0 {
+        format!("0.{}{}", "0".repeat((-mag.decimal_at) as usize), mag.digits)
+    } else if mag.decimal_at >= len {
+        format!("{}{}", mag.digits, "0".repeat((mag.decimal_at - len) as usize))
+    } else {
+        let split = mag.decimal_at as usize;
+        format!("{}.{}", &mag.digits[..split], &mag.digits[split..])
+    };
+    let mut v = plain.parse::<f64>().unwrap_or(f64::INFINITY);
+    if negative {
+        v = -v;
+    }
+    Ok((DecimalParsed::Double(v), end))
+}
+
+fn decimal_box(vm: &mut Vm, value: DecimalParsed) -> V {
+    match value {
+        DecimalParsed::Long(l) => host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l))),
+        DecimalParsed::Double(d) => host(vm, "Ljava/lang/Double;", HostState::Slot(V::F64(d))),
+    }
+}
+
+/// UTF-16 unit index → char index within `s` (clamped at the end).
+fn char_index_for_utf16(s: &str, utf16: usize) -> usize {
+    let mut units = 0usize;
+    for (i, c) in s.chars().enumerate() {
+        if units >= utf16 {
+            return i;
+        }
+        units += c.len_utf16();
+    }
+    s.chars().count()
+}
+
+/// Char index → UTF-16 unit index within `s`.
+fn utf16_index_for_chars(s: &str, ci: usize) -> usize {
+    s.chars().take(ci).map(|c| c.len_utf16()).sum()
+}
+
+/// Number-family parse glue shared by `parse` and `parseObject`:
+/// positional (ParsePosition-carrying) overloads report failure as null
+/// plus errorIndex; bare overloads throw ParseException.
+fn decimal_format_parse(
+    vm: &mut Vm,
+    this: u32,
+    text: &str,
+    positional_pos: Option<u32>,
+) -> Result<Option<V>, crate::E> {
+    let pat = pseudo_get(vm, this, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .filter(|p| !p.is_empty())
+        .or_else(|| match vm.heap.get(this) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(p),
+                ..
+            }) if !p.is_empty() => Some(p.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "#,##0.###".to_string());
+    let Some(spec) = decimal_parse_spec(&pat) else {
+        return Ok(Some(V::Ref(0)));
+    };
+    let start_u16 = positional_pos
+        .and_then(|h| pseudo_get(vm, h, crate::jdk::text::P_PARSE_INDEX))
+        .map(|v| i32v(v).max(0) as usize)
+        .unwrap_or(0);
+    // Grouping leniency is pattern-derived by default (a pattern
+    // without a grouping separator does not skip commas in input —
+    // oracle: pattern `0` parses `12,34` as 12 stopping at the comma);
+    // setGroupingUsed overrides it per instance.
+    let grouping_used = pseudo_get(vm, this, crate::jdk::text::P_DF_GROUPING)
+        .map(|v| i64v(v) != 0)
+        .or_else(|| pseudo_get(vm, this, P_GROUPING).map(|v| i32v(v) != 0))
+        .unwrap_or(spec.pat_grouping);
+    let integer_only = pseudo_get(vm, this, crate::jdk::text::P_DF_INT_ONLY)
+        .map(|v| i64v(v) != 0)
+        .unwrap_or(false);
+    // Decimal separators follow the instance's DecimalFormatSymbols —
+    // a customized decimal separator both enables the custom character
+    // and disables the default dot (oracle: sep ';' parses `1;5` as 1.5
+    // and `1.5` as 1 stopping at the dot).
+    let syms = match pseudo_get(vm, this, crate::jdk::text::P_DFS_SYM) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let dec_sep = if syms != 0 {
+        pseudo_get(vm, syms, crate::jdk::text::P_DFS_DECIMAL_SEP)
+            .map(|v| char::from_u32(i64v(v) as u32).unwrap_or('.'))
+            .unwrap_or('.')
+    } else {
+        '.'
+    };
+    let grp_sep = if syms != 0 {
+        pseudo_get(vm, syms, crate::jdk::text::P_DFS_GROUPING_SEP)
+            .map(|v| char::from_u32(i64v(v) as u32).unwrap_or(','))
+            .unwrap_or(',')
+    } else {
+        ','
+    };
+    let start = char_index_for_utf16(text, start_u16);
+    match decimal_parse_number(text, &spec, start, grouping_used, integer_only, dec_sep, grp_sep) {
+        Ok((value, end)) => {
+            if let Some(h) = positional_pos {
+                let u16end = utf16_index_for_chars(text, end) as i32;
+                pseudo_set(vm, h, crate::jdk::text::P_PARSE_INDEX, V::I32(u16end));
+            }
+            Ok(Some(decimal_box(vm, value)))
+        }
+        Err(err) => {
+            if let Some(h) = positional_pos {
+                let u16err = utf16_index_for_chars(text, err) as i32;
+                pseudo_set(vm, h, crate::jdk::text::P_PARSE_ERROR, V::I32(u16err));
+                Ok(Some(V::Ref(0)))
+            } else {
+                Err(vm.throw_builtin(
+                    "Ljava/text/ParseException;",
+                    &format!("Unparseable number: \"{text}\""),
+                ))
+            }
+        }
+    }
+}
+
 /// DecimalFormat number formatting — the positive/negative subpattern
 /// split, grouping separators, min/max integer/fraction digits. Android
 /// UIs render counters and sizes through `new DecimalFormat("#,###")`
@@ -9543,38 +9969,16 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 _ => false,
             };
             if is_number_fmt {
-                let mut end = 0usize;
-                let mut seen_digit = false;
-                let mut seen_dot = false;
-                for (i, c) in t.trim_start().char_indices() {
-                    match c {
-                        '-' | '+' if i == 0 => end = i + 1,
-                        '0'..='9' => {
-                            seen_digit = true;
-                            end = i + 1;
-                        }
-                        '.' if !seen_dot => {
-                            seen_dot = true;
-                            end = i + 1;
-                        }
-                        ',' => end = i + 1,
-                        _ => break,
-                    }
-                }
-                let body: String = t.trim_start()[..end].replace(',', "");
-                if !seen_digit || body.is_empty() {
-                    return Ok(Some(Some(V::Ref(0))));
-                }
-                if seen_dot {
-                    return Ok(Some(Some(match body.parse::<f64>() {
-                        Ok(d) => V::F64(d),
-                        Err(_) => V::Ref(0),
-                    })));
-                }
-                return Ok(Some(Some(match body.parse::<i64>() {
-                    Ok(l) => host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l))),
-                    Err(_) => V::Ref(0),
-                })));
+                let this_h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos_h = match args.get(2) {
+                    Some(V::Ref(h)) if *h != 0 => Some(*h),
+                    _ => None,
+                };
+                let parsed = decimal_format_parse(vm, this_h, &t, pos_h)?;
+                return Ok(Some(parsed));
             }
             let (this, lenient) = match args.first().copied() {
                 Some(V::Ref(this)) => {
@@ -9712,6 +10116,31 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
         "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
         "parseObject" => {
+            // Number-family receivers share the parse engine: positional
+            // overloads report null+errorIndex, bare overloads throw.
+            let is_number_fmt = match args.first().copied() {
+                Some(V::Ref(this)) => match vm.heap.get(this) {
+                    Some(Obj::Host { desc, .. }) => {
+                        desc_is_a(desc, "Ljava/text/NumberFormat;")
+                            && !desc_is_a(desc, "Ljava/text/DateFormat;")
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            if is_number_fmt {
+                let this_h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos_h = match args.get(2) {
+                    Some(V::Ref(h)) if *h != 0 => Some(*h),
+                    _ => None,
+                };
+                let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let parsed = decimal_format_parse(vm, this_h, &t, pos_h)?;
+                return Ok(Some(parsed));
+            }
             // Constant null failed every number parse through the
             // programmatic entry. Parse the leading numeric run
             // (sign, digits, one decimal point, grouping commas).
@@ -22692,6 +23121,859 @@ mod sdf_tests {
             }
             _ => panic!("number parse unresolved"),
         }
+    }
+
+    #[test]
+    fn decimal_format_parse_honors_position_affixes_multiplier_and_errors() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let numeric = |vm: &Vm, v: V| -> f64 {
+            match v {
+                V::F64(d) => d,
+                V::F32(f) => f as f64,
+                V::I32(i) => i as f64,
+                V::I64(l) => l as f64,
+                V::Ref(h) => match crate::jdk::slot_of(vm, h) {
+                    Some(V::F64(d)) => d,
+                    Some(V::F32(f)) => f as f64,
+                    Some(V::I32(i)) => i as f64,
+                    Some(V::I64(l)) => l as f64,
+                    other => panic!("non-numeric parse result slot: {other:?}"),
+                },
+            }
+        };
+
+        // ParsePosition selects the start offset and advances to the first
+        // unparsed character; it is not merely an output-null sentinel.
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0.###".into()),
+        );
+        let text = jstr(&mut vm, "xx123.45yy");
+        let V::Ref(pos) = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty) else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(2)],
+        );
+        let r = format_call(&mut vm, "parse", &[fmt, text, V::Ref(pos)]);
+        let Ok(Some(Some(v))) = r else { panic!("positional decimal parse unresolved") };
+        assert!((numeric(&vm, v) - 123.45).abs() < 1e-9);
+        match crate::jdk::call(&mut vm, "Ljava/text/ParsePosition;", "getIndex", "()I", &[V::Ref(pos)]) {
+            Ok(Some(Some(V::I32(8)))) => {}
+            _ => panic!("parse must advance ParsePosition to 8"),
+        }
+
+        // Multiplier affixes are part of the number contract: `12%` is
+        // 0.12 and a bare `12` is not a valid percent input.
+        let pct = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0%".into()),
+        );
+        let pct_text = jstr(&mut vm, "12%");
+        let r = format_call(&mut vm, "parseObject", &[pct, pct_text]);
+        let Ok(Some(Some(v))) = r else { panic!("percent parse unresolved") };
+        assert!((numeric(&vm, v) - 0.12).abs() < 1e-9);
+        let bare = jstr(&mut vm, "12");
+        assert!(
+            format_call(&mut vm, "parse", &[pct, bare]).is_err(),
+            "one-arg parse must throw when the percent suffix is absent"
+        );
+
+        // Literal affixes must match. A missing suffix reports the first
+        // post-number position through ParsePosition and returns null.
+        let affixfmt = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("x0y".into()),
+        );
+        let affixed = jstr(&mut vm, "x12y");
+        let r = format_call(&mut vm, "parseObject", &[affixfmt, affixed]);
+        let Ok(Some(Some(v))) = r else { panic!("affixed parse unresolved") };
+        assert!((numeric(&vm, v) - 12.0).abs() < 1e-9);
+        let badsuffix = jstr(&mut vm, "x12z");
+        let V::Ref(pos2) = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty) else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos2), V::I32(0)],
+        );
+        match format_call(&mut vm, "parse", &[affixfmt, badsuffix, V::Ref(pos2)]) {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("bad suffix must return null in positional parse"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/text/ParsePosition;", "getErrorIndex", "()I", &[V::Ref(pos2)]) {
+            Ok(Some(Some(V::I32(3)))) => {}
+            _ => panic!("bad suffix error index must be 3"),
+        }
+    }
+
+    #[test]
+    fn decimal_format_parse_matches_jdk_edge_semantics() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let num = |vm: &Vm, v: V| -> (bool, f64) {
+            // (is_long, value)
+            match v {
+                V::Ref(h) => match crate::jdk::slot_of(vm, h) {
+                    Some(V::I64(l)) => (true, l as f64),
+                    Some(V::F64(d)) => (false, d),
+                    Some(V::I32(i)) => (true, i as f64),
+                    other => panic!("unexpected parse slot {other:?}"),
+                },
+                V::I64(l) => (true, l as f64),
+                V::F64(d) => (false, d),
+                other => panic!("unexpected parse value {other:?}"),
+            }
+        };
+        let parse1 = |vm: &mut crate::Vm, pat: &str, input: &str| -> Option<(bool, f64)> {
+            let fmt = host(
+                vm,
+                "Ljava/text/DecimalFormat;",
+                HostState::StrBuf(pat.into()),
+            );
+            let t = jstr(vm, input);
+            match format_call(vm, "parseObject", &[fmt, t]) {
+                Ok(Some(Some(v))) if !matches!(v, V::Ref(0)) => Some(num(vm, v)),
+                _ => None,
+            }
+        };
+        // Type selection (Oracle JDK): integral values box Long — even
+        // with a decimal point (`1.0`) — while nonzero fractions and
+        // negative zero box Double.
+        assert_eq!(parse1(&mut vm, "#,##0.###", "1.0"), Some((true, 1.0)));
+        assert_eq!(parse1(&mut vm, "#,##0.###", "1.1"), Some((false, 1.1)));
+        let negzero = parse1(&mut vm, "#,##0.###", "-0").expect("-0 must parse");
+        assert!(!negzero.0 && negzero.1 == 0.0, "-0 must box as a double, got {negzero:?}");
+        assert!(negzero.1.is_sign_negative(), "-0 must preserve the sign bit");
+        // Lenient grouping: irregular separators are ignored; a single
+        // trailing separator is excluded from the consumed run.
+        assert_eq!(parse1(&mut vm, "#,##0.###", "1,2,3"), Some((true, 123.0)));
+        assert_eq!(parse1(&mut vm, "#,##0.###", "1,,2"), Some((true, 12.0)));
+        // Exponent notation: uppercase E with optional minus; a bare `+`
+        // exponent terminates the run (JDK quirk), and a malformed
+        // exponent is not consumed.
+        assert_eq!(parse1(&mut vm, "#,##0.###", "12E3"), Some((true, 12000.0)));
+        assert_eq!(parse1(&mut vm, "#,##0.###", "12E-3"), Some((false, 0.012)));
+        // `12E+3` parses as 12 — the E stays unconsumed, exactly like
+        // the trailing-garbage case. parseObject still reports success.
+        assert_eq!(parse1(&mut vm, "#,##0.###", "12E+3"), Some((true, 12.0)));
+        // NaN and the infinity sign are recognized literals.
+        let nan = parse1(&mut vm, "#,##0.###", "NaN").expect("NaN must parse");
+        assert!(nan.1.is_nan());
+        let inf = parse1(&mut vm, "#,##0.###", "\u{221e}").expect("infinity must parse");
+        assert!(inf.1.is_infinite() && inf.1 > 0.0);
+        let ninf = parse1(&mut vm, "#,##0.###", "-\u{221e}").expect("negative infinity must parse");
+        assert!(ninf.1.is_infinite() && ninf.1 < 0.0);
+        // Explicit negative subpattern: parenthesized input negates,
+        // and the ASCII minus no longer parses at all.
+        assert_eq!(parse1(&mut vm, "#,##0;(#)", "(12)"), Some((true, -12.0)));
+        assert_eq!(parse1(&mut vm, "#,##0;(#)", "-12"), None);
+        // Percent: integral post-division results still box as Long.
+        assert_eq!(parse1(&mut vm, "#,##0%", "100%"), Some((true, 1.0)));
+        assert_eq!(parse1(&mut vm, "#,##0%", "50%"), Some((false, 0.5)));
+    }
+
+    #[test]
+    fn decimal_format_parse_honors_grouping_used_and_integer_only() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Grouping disabled: the separator is no longer skippable input,
+        // so `1,234` parses only the leading 1 (oracle-verified).
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0.###".into()),
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "setGroupingUsed",
+            "(Z)V",
+            &[fmt, V::I32(0)],
+        );
+        let t = jstr(&mut vm, "1,234");
+        let pos_v = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pos_v else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[fmt, t, V::Ref(pos)]);
+        let Ok(Some(Some(v))) = r else { panic!("grouping-disabled parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "must parse only the leading 1, got {inner:?}");
+        match crate::jdk::call(&mut vm, "Ljava/text/ParsePosition;", "getIndex", "()I", &[V::Ref(pos)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("parse must stop at the comma"),
+        }
+        // parseIntegerOnly: the decimal point terminates the run
+        // unconsumed (oracle: `12.5` -> Long 12, index 2).
+        let fmt2 = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0.###".into()),
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "setParseIntegerOnly",
+            "(Z)V",
+            &[fmt2, V::I32(1)],
+        );
+        let t2 = jstr(&mut vm, "12.5");
+        let pos2_v = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos2) = pos2_v else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos2), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[fmt2, t2, V::Ref(pos2)]);
+        let Ok(Some(Some(v))) = r else { panic!("integer-only parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(12))), "must parse the integer 12, got {inner:?}");
+        match crate::jdk::call(&mut vm, "Ljava/text/ParsePosition;", "getIndex", "()I", &[V::Ref(pos2)]) {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("parse must stop before the decimal point"),
+        }
+    }
+
+    #[test]
+    fn decimal_format_parse_reviewed_edge_cases() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let num = |vm: &Vm, v: V| -> (bool, f64) {
+            match v {
+                V::Ref(h) => match crate::jdk::slot_of(vm, h) {
+                    Some(V::I64(l)) => (true, l as f64),
+                    Some(V::F64(d)) => (false, d),
+                    Some(V::I32(i)) => (true, i as f64),
+                    other => panic!("unexpected slot {other:?}"),
+                },
+                V::I64(l) => (true, l as f64),
+                V::F64(d) => (false, d),
+                other => panic!("unexpected value {other:?}"),
+            }
+        };
+        let parse1 = |vm: &mut crate::Vm, pat: &str, input: &str| -> Option<(bool, f64)> {
+            let fmt = host(vm, "Ljava/text/DecimalFormat;", HostState::StrBuf(pat.into()));
+            let t = jstr(vm, input);
+            match format_call(vm, "parseObject", &[fmt, t]) {
+                Ok(Some(Some(v))) if !matches!(v, V::Ref(0)) => Some(num(vm, v)),
+                _ => None,
+            }
+        };
+        // Exact big-integer assembly: values inside the i64 range must
+        // not round through f64; one past Long::MAX boxes Double.
+        assert_eq!(
+            parse1(&mut vm, "#,##0.###", "9007199254740993"),
+            Some((true, 9007199254740993.0))
+        );
+        let max = parse1(&mut vm, "#,##0.###", "9223372036854775807").expect("i64::MAX parses");
+        assert!(max.0 && max.1 == 9223372036854775807.0);
+        let over = parse1(&mut vm, "#,##0.###", "9223372036854775808").expect("overflow parses as double");
+        assert!(!over.0, "one past i64::MAX must box Double, got {over:?}");
+        // High-precision fractions never collapse to Long even when
+        // their double value happens to be integral.
+        let hp = parse1(&mut vm, "#,##0.###", "1.0000000000000001").expect("precise fraction parses");
+        assert!(!hp.0, "17-digit fraction must box Double, got {hp:?}");
+        // Negative suffix ties: `0;0-` reads `12-` as -12 (oracle).
+        assert_eq!(parse1(&mut vm, "0;0-", "12-"), Some((true, -12.0)));
+        assert_eq!(parse1(&mut vm, "0;0-", "12"), Some((true, 12.0)));
+        // Pattern-derived grouping: pattern `0` has no grouping
+        // separator, so the comma is plain trailing garbage (oracle:
+        // value 12, index 2).
+        let fmt0 = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::StrBuf("0".into()));
+        let t0 = jstr(&mut vm, "12,34");
+        let pos0_v = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos0) = pos0_v else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos0), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[fmt0, t0, V::Ref(pos0)]);
+        let Ok(Some(Some(v))) = r else { panic!("pattern-0 parse unresolved") };
+        assert_eq!(num(&vm, v), (true, 12.0), "comma must terminate the run");
+        match crate::jdk::call(&mut vm, "Ljava/text/ParsePosition;", "getIndex", "()I", &[V::Ref(pos0)]) {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("index must stop at the comma"),
+        }
+    }
+
+    #[test]
+    fn decimal_format_round_trips_literal_affixes_through_dispatch() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Construct through the canonical text.rs init so the pattern
+        // lives exactly where guest construction puts it, then format
+        // and parse through the public dispatch — Java's contract is
+        // that a formatter reads its own output back.
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "0' kg'");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), pat],
+        );
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "format",
+            "(D)Ljava/lang/String;",
+            &[V::Ref(fmt), V::F64(12.0)],
+        );
+        let text = match formatted {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("format unresolved"),
+        };
+        assert_eq!(text, "12 kg", "literal suffix must be emitted");
+        let t = jstr(&mut vm, &text);
+        let parsed = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "parse",
+            "(Ljava/lang/String;)Ljava/lang/Number;",
+            &[V::Ref(fmt), t],
+        );
+        match parsed {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => crate::jdk::slot_of(&vm, h),
+                    _ => None,
+                };
+                assert!(matches!(inner, Some(V::I64(12))), "round trip must yield 12, got {inner:?}");
+            }
+            _ => panic!("round-trip parse must not throw"),
+        }
+        // Negative suffix formats round-trip too: `(5)` parses back to
+        // -5 through the explicit negative subpattern.
+        let fmt2_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt2) = fmt2_v else { panic!() };
+        let pat2 = jstr(&mut vm, "#,##0;(#)");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), pat2],
+        );
+        let formatted2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "format",
+            "(D)Ljava/lang/String;",
+            &[V::Ref(fmt2), V::F64(-5.0)],
+        );
+        let text2 = match formatted2 {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("negative format unresolved"),
+        };
+        assert_eq!(text2, "(5)", "explicit negative affixes must wrap the digits");
+        let t2 = jstr(&mut vm, &text2);
+        let parsed2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "parse",
+            "(Ljava/lang/String;)Ljava/lang/Number;",
+            &[V::Ref(fmt2), t2],
+        );
+        match parsed2 {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => crate::jdk::slot_of(&vm, h),
+                    _ => None,
+                };
+                assert!(matches!(inner, Some(V::I64(-5))), "negative round trip must yield -5, got {inner:?}");
+            }
+            _ => panic!("negative round-trip parse must not throw"),
+        }
+    }
+
+    #[test]
+    fn decimal_format_grouping_follows_positive_subpattern_and_apply_pattern() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: grouping is derived from the POSITIVE subpattern only.
+        // `0;(#,##0)` formats 1234 without separators even though the
+        // negative subpattern carries commas.
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "0;(#,##0)");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), pat],
+        );
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "format",
+            "(D)Ljava/lang/String;",
+            &[V::Ref(fmt), V::F64(1234.0)],
+        );
+        match formatted {
+            Ok(Some(Some(v))) => {
+                let text = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(text, "1234", "negative-subpattern commas must not group: {text}");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // And parsing `1,234` stops at the comma since grouping is off.
+        let t = jstr(&mut vm, "1,234");
+        let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pv else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[V::Ref(fmt), t, V::Ref(pos)]);
+        let Ok(Some(Some(v))) = r else { panic!("parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "grouping-off parse must yield 1, got {inner:?}");
+        // Oracle: applyPattern re-derives grouping usage in BOTH
+        // directions, discarding any setGroupingUsed override.
+        let fmt2_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt2) = fmt2_v else { panic!() };
+        let pat0 = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), pat0],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "setGroupingUsed",
+            "(Z)V",
+            &[V::Ref(fmt2), V::I32(0)],
+        );
+        let grouped = jstr(&mut vm, "#,##0.00");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), grouped],
+        );
+        let t2 = jstr(&mut vm, "1,234.56");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt2), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("post-applyPattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        match inner {
+            Some(V::F64(d)) => assert!((d - 1234.56).abs() < 1e-9, "grouping must be re-enabled, got {d}"),
+            other => panic!("grouping must be re-enabled, got {other:?}"),
+        }
+        let ungrouped = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), ungrouped],
+        );
+        let t3 = jstr(&mut vm, "1,234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt2), t3]);
+        let Ok(Some(Some(v))) = r else { panic!("second applyPattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "grouping must be disabled again, got {inner:?}");
+    }
+
+    #[test]
+    fn decimal_format_parse_honors_custom_symbols_separators() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: a custom decimal separator both enables the custom
+        // character and disables the default dot.
+        let syms_v = host(&mut vm, "Ljava/text/DecimalFormatSymbols;", HostState::Empty);
+        let V::Ref(syms) = syms_v else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "<init>",
+            "()V",
+            &[V::Ref(syms)],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "setDecimalSeparator",
+            "(C)V",
+            &[V::Ref(syms), V::I32(';' as i32)],
+        );
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "#,##0.###");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/text/DecimalFormatSymbols;)V",
+            &[V::Ref(fmt), pat, V::Ref(syms)],
+        );
+        let t = jstr(&mut vm, "1;5");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t]);
+        let Ok(Some(Some(v))) = r else { panic!("custom separator parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        match inner {
+            Some(V::F64(d)) => assert!((d - 1.5).abs() < 1e-9, "`1;5` must parse as 1.5, got {d}"),
+            other => panic!("`1;5` must parse as 1.5, got {other:?}"),
+        }
+        // The default dot is no longer a decimal separator: `1.5` stops
+        // at the dot and parses as 1.
+        let t2 = jstr(&mut vm, "1.5");
+        let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pv else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[V::Ref(fmt), t2, V::Ref(pos)]);
+        let Ok(Some(Some(v))) = r else { panic!("dot-input parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "`1.5` with `;` separator must parse as 1, got {inner:?}");
+        let idx = crate::jdk::pseudo_get(&vm, pos, crate::jdk::text::P_PARSE_INDEX).map(i32v);
+        assert_eq!(idx, Some(1), "parse index must stop at the dot, got {idx:?}");
+        // Formatting honors the custom separator as well.
+        let formatted = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "format",
+            "(D)Ljava/lang/String;",
+            &[V::Ref(fmt), V::F64(1.5)],
+        );
+        match formatted {
+            Ok(Some(Some(v))) => {
+                let text = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(text, "1;5", "format must use the custom separator, got {text}");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+
+    #[test]
+    fn decimal_format_parse_scans_unicode_digits() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "#,##0.###");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), pat],
+        );
+        // Oracle: Arabic-Indic digits parse under plain en-US symbols.
+        let t = jstr(&mut vm, "\u{0661}\u{0662}\u{0663}");
+        let pv = host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let V::Ref(pos) = pv else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/ParsePosition;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(pos), V::I32(0)],
+        );
+        let r = format_call(&mut vm, "parse", &[V::Ref(fmt), t, V::Ref(pos)]);
+        let Ok(Some(Some(v))) = r else { panic!("arabic-indic parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(123))), "arabic-indic digits must parse as 123, got {inner:?}");
+        let idx = crate::jdk::pseudo_get(&vm, pos, crate::jdk::text::P_PARSE_INDEX).map(i32v);
+        assert_eq!(idx, Some(3), "index must advance past all three digits, got {idx:?}");
+        // Devanagari digits in the fraction: `1.५` -> 1.5.
+        let t2 = jstr(&mut vm, "1.\u{096B}");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("devanagari parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        match inner {
+            Some(V::F64(d)) => assert!((d - 1.5).abs() < 1e-9, "devanagari fraction must parse as 1.5, got {d}"),
+            other => panic!("devanagari fraction must parse as 1.5, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn decimal_format_empty_pattern_keeps_sticky_grouping() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: applyPattern("") never re-runs the subpattern scan, so
+        // the grouping flag keeps whatever it was — `#,##0` stays
+        // grouping-on and `1,234` parses as 1234.
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "#,##0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), pat],
+        );
+        let empty = jstr(&mut vm, "");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), empty],
+        );
+        let t = jstr(&mut vm, "1,234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t]);
+        let Ok(Some(Some(v))) = r else { panic!("empty-pattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1234))), "sticky grouping must skip commas, got {inner:?}");
+        // Conversely a grouping-free constructor keeps grouping off
+        // through an empty applyPattern: `1,234` parses as 1.
+        let fmt2_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt2) = fmt2_v else { panic!() };
+        let pat0 = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), pat0],
+        );
+        let empty2 = jstr(&mut vm, "");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt2), empty2],
+        );
+        let t2 = jstr(&mut vm, "1,234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt2), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("second empty-pattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "sticky grouping-off must stop at the comma, got {inner:?}");
+    }
+
+    #[test]
+    fn decimal_format_apply_localized_pattern_translates_separators() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Oracle: with decimal ',' grouping '.', the localized pattern
+        // `#.###` is the canonical `#,###` — grouping turns on and input
+        // grouped with dots parses as a single number.
+        let syms_v = host(&mut vm, "Ljava/text/DecimalFormatSymbols;", HostState::Empty);
+        let V::Ref(syms) = syms_v else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "<init>",
+            "()V",
+            &[V::Ref(syms)],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "setDecimalSeparator",
+            "(C)V",
+            &[V::Ref(syms), V::I32(',' as i32)],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormatSymbols;",
+            "setGroupingSeparator",
+            "(C)V",
+            &[V::Ref(syms), V::I32('.' as i32)],
+        );
+        let fmt_v = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(fmt) = fmt_v else { panic!() };
+        let pat = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/text/DecimalFormatSymbols;)V",
+            &[V::Ref(fmt), pat, V::Ref(syms)],
+        );
+        let locpat = jstr(&mut vm, "#.###");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyLocalizedPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), locpat],
+        );
+        let t = jstr(&mut vm, "1.234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t]);
+        let Ok(Some(Some(v))) = r else { panic!("localized pattern parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1234))), "localized `#.###` must group with dots, got {inner:?}");
+        // And the localized `#,###` — commas are decimal separators in
+        // these symbols — carries no grouping, so dot input terminates.
+        let locpat2 = jstr(&mut vm, "#,###");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "applyLocalizedPattern",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(fmt), locpat2],
+        );
+        let t2 = jstr(&mut vm, "1.234");
+        let r = format_call(&mut vm, "parseObject", &[V::Ref(fmt), t2]);
+        let Ok(Some(Some(v))) = r else { panic!("second localized parse unresolved") };
+        let inner = match v {
+            V::Ref(h) => crate::jdk::slot_of(&vm, h),
+            _ => None,
+        };
+        assert!(matches!(inner, Some(V::I64(1))), "localized `#,###` has no grouping, got {inner:?}");
     }
 
     // Scanner was an inert stub — every scan saw empty input.
