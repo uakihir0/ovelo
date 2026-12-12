@@ -4063,6 +4063,10 @@ pub(crate) fn call(
                 Some(Some(V::I32(-1)))
             }
             "getActiveSubscriptionInfoCount" => Some(Some(V::I32(0))),
+            // AOSP deprecated the static accessor in favor of
+            // getSystemService but it remains the exact same object —
+            // a per-process singleton shell.
+            "from" => Some(Some(host(vm, class, HostState::Empty))),
             _ => None,
         }
     } else if class == "Landroid/hardware/ConsumerIrManager;" {
@@ -6590,6 +6594,52 @@ pub(crate) fn call(
                     _ => V::Ref(0),
                 }))
             }
+            "setValue" => {
+                if let (Some(V::Ref(h)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, h, u32::MAX - 5203, v);
+                }
+                Some(None)
+            }
+            "getValue" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, u32::MAX - 5203).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            // AOSP: entries[findIndexOfValue(getValue())] — the summary
+            // of a list preference shows the human entry for the stored
+            // value, so settings screens render blank summaries without
+            // the join. Index matching is by string equality against the
+            // entryValues array; a missing value or array yields null
+            // exactly like the platform.
+            "getEntry" => {
+                let h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let val = pseudo_get(vm, h, u32::MAX - 5203).and_then(|v| sv(vm, v));
+                let entries = match pseudo_get(vm, h, P_PREF_ENTRIES) {
+                    Some(V::Ref(eh)) => match vm.heap.get(eh) {
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let values = match pseudo_get(vm, h, P_PREF_ENTRY_VALUES) {
+                    Some(V::Ref(vh)) => match vm.heap.get(vh) {
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let idx = val.and_then(|want| {
+                    values.iter().position(|v| {
+                        sv(vm, *v).map(|s| s == want).unwrap_or(false)
+                    })
+                });
+                Some(Some(match idx {
+                    Some(i) if i < entries.len() => entries[i],
+                    _ => V::Ref(0),
+                }))
+            }
             "setKey" => {
                 // The key is the lookup identity for findPreference —
                 // it must not share a slot with title/summary text.
@@ -7221,6 +7271,45 @@ pub(crate) fn call(
         )
     {
         item_info_call(vm, name, args)?
+    } else if class == "Landroid/content/AsyncQueryHandler;" {
+        match name {
+            "<init>" => Some(None),
+            // AOSP posts the query to a worker and delivers onQueryComplete
+            // on the handler's looper; with drain-inline executors the
+            // honest equivalent is to run the provider query inline and
+            // invoke the completion callback before returning — ordering
+            // is identical for callers that read results in the callback.
+            "startQuery" => {
+                let this_h = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let token = args.get(1).copied().unwrap_or(V::I32(0));
+                let cookie = args.get(2).copied().unwrap_or(V::Ref(0));
+                let uri_v = args.get(3).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                let mut cursor = V::Ref(0);
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let provider_args: Vec<V> = (3..=7)
+                        .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                        .collect();
+                    if let Ok(Some(v)) = vm.call_virtual_rt(ph, "query", &provider_args) {
+                        cursor = v;
+                    }
+                }
+                // onQueryComplete(int token, Object cookie, Cursor) — the
+                // dex subclass override is the whole point of the class.
+                let _ = vm.call_virtual(this_h, "onQueryComplete", &[token, cookie, cursor]);
+                Some(None)
+            }
+            // cancel/single-message plumbing — no-ops under inline drain.
+            "cancelOperation" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/content/ContentResolver;" || class.ends_with("ContentResolver;") {
         match name {
             "query" | "rawQuery" => {

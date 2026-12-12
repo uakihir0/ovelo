@@ -23366,6 +23366,28 @@ motivated the 100M default. The real fix is interpreter throughput, not
 the cap. Adds to the evidence that startup-performance is the catalog
 top conversion blocker.
 
+
+## cont.1487 — better.alarm ShareActionProvider chain: xml does not carry the items
+
+com.better.alarm onCreateOptionsMenu crashes: MenuItemCompat.getActionProvider
+returns null, cast to ShareActionProvider NPEs. Evidence chain:
+- host menu inflation runs (res 2131623937, 4 items) but item attrs are
+  only icon/id/title/showAsAction — no actionProviderClass anywhere.
+- decisive negative: the inflated item ids (2131296690 &co) appear ONLY in
+  resources.arsc, NEVER in any binary xml in the apk (all entries scanned
+  with python zipfile). The menu xml the host parser inflates cannot be
+  the same xml aapt shipped for this menu — either resource-id-to-file
+  resolution picks a wrong/obfuscated sibling, or the items come from a
+  menu xml whose binary encoding stores item ids in a form the scanner
+  misses (both scanned as raw u32 LE — should match TYPE_REFERENCE data).
+- setActionProvider is never called programmatically (METHDBG).
+- next probe: dump which physical file res id 2131623937 resolves to in
+  our arsc layer vs what aapt intended; the obfuscated res/-1.xml-style
+  naming makes index-order resolution fragile.
+- interim fix landed anyway: menu_attr() resolves res-auto attrs through
+  the arsc table when the AXML pool lacks their name strings (AAPT2
+  encoding) — correct regardless, unblocks apps whose pools do carry them.
+
 ## cont.1663 — pie cast: upstream architecture decoded — the o0s in the menu may be CORRECT
 
 - METHDBG+LISTWATCH sequence correlation: the 8 o0 adds happen
@@ -23545,3 +23567,117 @@ theme family, not universal dialog handling.
   renders (the true end-to-end).
 - 670+36 green.
 
+
+### cont.1668 — dialog sizing: popup-sweep rescue measure fought layout_dialog_root (phyphox full-screen dialog FIXED; button-bar measurement lane exposed)
+
+**Symptom**: phyphox first-run warning dialog rendered full-screen with
+its OK button invisible — user-blocking (dialog is non-cancelable).
+
+**Evidence chain**:
+1. OVELO_LAYOUTDBG: `layout h3084` alternated `0,0,288,460` (correct,
+   layout_dialog_root) vs `0,0,360,780` (full-screen stomp) — exactly
+   295/295 alternating, a frame-for-frame FIGHT between two measure
+   drivers.
+2. layout_dialog_root computed correct values throughout (FRAGDBG:
+   `dialog measured 288x460`) — the stomp came from elsewhere.
+3. The stomper: the popup frame sweep in lib.rs rescue-measures ANY
+   P_POPUP_ROOT root when unframed/layout-req — with AT_MOST full-window
+   specs. Decor chains with a match-parent link inflate to fill the
+   offer. phyphox invalidates perpetually (documented waitidle-cap
+   starvation) → layout_req set every sweep → rescue re-measured and
+   re-laid-out the dialog full-screen every frame.
+4. The sweep comment already said "dialogs have layout_dialog_root" —
+   but the rescue branch never EXCLUDED them. Dialog roots carry
+   P_POPUP_OWNER_ACT (set only in layout_dialog_root); compose popups
+   self-tag P_POPUP_ROOT and have no other measure driver.
+5. Fix: skip rescue measure for roots tagged P_POPUP_OWNER_ACT.
+   Result: zero stomps (LAYOUTDBG), treedbg shows the dialog correctly
+   centered (36,160,324,620 = 288x460) with proportioned decor chain
+   (title 44, content strip, 56-tall button strip).
+
+**Remaining defect exposed (next lane)**: the ButtonBarLayout inside the
+56-tall button-strip ScrollView still measures 440 tall — buttons
+bottom-anchor outside the strip viewport → OK button still invisible.
+MEASDBG evidence: the strip passes correct UNSPECIFIED height (hs=0x0),
+the bar's measure ENTRY runs, but `setMeasuredDimension` is NEVER called
+on h2162 or the button h2786 across the entire boot — the dex
+LinearLayoutCompat.measureVertical chain starts (children DO get measure
+calls) but never completes, silently (no exceptions in TRACE_THROW).
+The host measure pre-seeds P_MEAS_W/H from spec sizes, so layout spreads
+whatever it has. This is a dex-measure-completion defect in measurement
+lane territory — deepest evidence: measure specs correct, zero throws,
+zero setMeasured on the whole button strip.
+
+**Regression matrix**: 668+1 green; fossify calendar boots perfect
+(events persist, FAB speed-dial overlay positions correctly, New Event
+form activity full-renders); contacts boot no panics; aegis untested
+this round.
+
+**Tooling note**: the h3084 panel = synthetic host panel from dialog_show
+wrapping the real dex decor (phyphox uses real appcompat AlertDialog).
+
+### cont.1669 — button-bar lane CORRECTION: measure is correct, LAYOUT corrupts coordinates (phyphox)
+
+cont.1668's hypothesis "dex measure never completes" was WRONG — refined
+evidence from the same probe logs:
+
+1. `[viewdbg] builtin measure h2162 ButtonBarLayout onMeasure=true
+   meas=248x56` — the bar measures CORRECTLY (248x56) and the measure
+   method returns without error (the line prints after `let r = r?`).
+   METHDBG confirms ButtonBarLayout.onMeasure IS entered; the earlier
+   missing-setMeasuredDimension mystery is unresolved but does not block
+   correct final measured values (pre-seed+completion interplay).
+2. The corruption is in LAYOUT, not measure — 100% consistent fingerprint
+   across every pass, including the old full-screen ones:
+   `layout h2155 ScrollView 0,384,248,440` followed immediately by
+   `layout h2162 ButtonBarLayout 0,0,248,440` — the child's frame is
+   EXACTLY the parent strip's PARENT-RELATIVE frame with the origin
+   zeroed: (0,0,strip.right,strip.bottom). Pairs observed:
+   (0,308,248,364)->(0,0,248,364), (0,328,288,384)->(0,0,288,384),
+   (0,384,248,440)->(0,0,248,440), (0,404,288,460)->(0,0,288,460),
+   (0,704,320,760)->(0,0,320,760). The strip's own frame is correct
+   (56 tall, right place); only the child spread is wrong.
+3. Consequence: the 56-tall measured bar gets a 440-tall frame; its
+   bottom-gravity buttons land at bar-y 388-436, outside the strip's
+   56px viewport — invisible and untouchable. This is the LAST defect
+   in the phyphox invisible-OK chain.
+4. Prime suspects for who issues the child layout with parent-coord
+   right/bottom: (a) dex FrameLayout/ScrollView.onLayout execution
+   misreading frame/measured values under interpretation; (b) a host
+   layout fallback using parent frame corners instead of child measured
+   extents. NOT suspects: ensure_subtree_frames single-child fill
+   (min-clamps measured dims, would yield 56) and the pre-seed path
+   (no measure spec ever offered 364/440 — those are layout-time
+   coordinates, not measure products).
+5. Verification probe for the next session: LAYOUTDBG already traces
+   the values; trace WHO calls layout — the host layout method runs
+   dex onLayout when present; a targeted eprintln at the child.layout
+   invocation inside the dex FrameLayout.onLayout bridge or the host
+   fallback will discriminate (a) vs (b) in one run.
+
+**Status**: dialog sizing FIXED in #882 (merged). The remaining
+button-bar defect is appcompat-generic — every appcompat AlertDialog
+with a button panel in a churning or non-churning app may share it
+(fossify dialogs avoid it by not using appcompat decor).
+
+**cont.1669 addendum — the corrupting spec is EXACTLY**: combined
+MEASDBG+LAYOUTDBG+VIEWDBG interleaving captured the full sequence. The
+host measure_child path CORRECTLY converts the strip's child specs to
+UNSPECIFIED height (`in=0x400000f8/0x8000016c -> 0x400000f8/0x0`), and
+those passes measure the bar at the correct 248x56. But a SEPARATE
+measure arrives with `spec=0x400000f8,0x4000016c` — EXACTLY 364 height —
+with NO preceding host measureChild line: it does not transit the host
+measure_child correction. Under EXACTLY the bar dutifully measures
+248x364 (correct AOSP semantics for a bad spec), and THAT value is what
+the fallback layout reads (`groupLayout parent h2155 child h2162
+meas=248x364`) — producing the parent-bottom-coordinate-correlated
+frames. The open question narrows to: which measure path emits
+EXACTLY-<strip-bottom> for the bar, bypassing the ScrollView
+UNSPECIFIED enforcement. Candidates: dex-side measure chain
+(AlertDialogLayout dex onMeasure cascading an EXACTLY content spec —
+note layout_dialog_buttons and layout_dialog_root both re-measure the
+dialog CONTENT with EXACTLY-derived specs, which cascade through the
+decor chain) or a host fallback not routing through measure_child.
+Next probe: backtrace-printing measure entry (the EXACTWRAP tracer
+pattern in the measure dispatcher is the template) filtered to h2162
+or ButtonBarLayout, one run gives exact attribution.
