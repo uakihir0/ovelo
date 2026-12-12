@@ -26352,3 +26352,14 @@ rather than the activity, or the dex override resolution). This family
 needs guest-side support-lib control-flow archaeology; parked with full
 evidence. Factory machinery itself is verified working — dex
 AppCompatButtons ARE constructed wherever the delegate is consulted.
+
+cont.1495 — org.surrel.facebooknotifications RingtonePreference inflation
+is an APP-SIDE defect, not a runtime gap: androidx.preference.
+RingtonePreference is genuinely absent from the app's dex (verified in
+the apk), so androidx PreferenceInflater falls back to framework
+android.preference.RingtonePreference — which is not an
+androidx.preference.Preference subclass and cannot satisfy the inflater's
+type contract either. On real devices this app crashes the same way
+(bitrot: the class only exists in androidx.preference 1.1+, and the
+framework class is in the wrong type hierarchy for androidx inflation).
+Removed from runtime-bug suspects.
