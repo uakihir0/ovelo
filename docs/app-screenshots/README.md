@@ -1041,3 +1041,6 @@ bisected instead of rediscovered.
 | `com.noirgym.app` | 2026-12-12 | `33bde61eb` | dense 18648 colors (assets/com.noirgym.app-wave371-33bde61eb.png) |
 | `io.github.choganhq.chogan` | 2026-12-12 | `33bde61eb` | dense 1619 colors (assets/io.github.choganhq.chogan-wave371-33bde61eb.png) |
 | `cz.jirkovsky.lukas.chmupocasi` | 2026-12-12 | `33bde61eb` | dense 1468 colors (assets/cz.jirkovsky.lukas.chmupocasi-wave371-33bde61eb.png) |
+| `com.cityzen.cityzen` | 2026-12-12 | `d86392f5d` | dense 3187 colors (assets/com.cityzen.cityzen-wave372-d86392f5d.png) |
+| `io.github.jeffin_v.apiflow` | 2026-12-12 | `d86392f5d` | dense 2175 colors (assets/io.github.jeffin_v.apiflow-wave372-d86392f5d.png) |
+| `com.babytouchlock` | 2026-12-12 | `d86392f5d` | dense 2168 colors (assets/com.babytouchlock-wave372-d86392f5d.png) |
