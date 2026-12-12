@@ -28603,3 +28603,8 @@ cont.5576 — maceditor: GENERATE RANDOM MAC chain validated (2026-12-12):
 - tapview GENERATE RANDOM MAC → Standby MAC field populates with 26:A4:F9:EC:F2:32 (properly formatted hex octets, random generation logic runs, field update chain complete). Zero uncaught.
 - Fidelity caveats: top "Module Disabled" banner overlaps title area; checkboxes render as plain circles; some vertical crowding — form structure present but measurement imperfect.
 - owncloud: dark theme + bottom-nav icons render but tab labels collapsed together at top-left (measure collapse, lane pattern).
+
+cont.5577 — tasks.org: setup → main screen navigation (2026-12-12):
+- Setup screen HIGH FIDELITY: checkmark logo, Add account filled pill / Continue without sync + Import backup outlined pills — accurate layout.
+- tapview "Continue without sync" → MAIN SCREEN reached: My Tasks title, settings gear, correct empty state ("There are no tasks here." + inbox icon), bottom bar search/sort/FAB. Zero uncaught. Major real-world compose app reaches main screen.
+- FAB tap (coordinate 180,715) does NOT open task creation — compose clickable blockage (lane). ukweather: appbar + single "London" label partial render.
