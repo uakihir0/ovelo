@@ -2309,29 +2309,57 @@ fn parse_path(d: &str) -> Vec<Sub> {
     fn num(b: &[u8], i: &mut usize) -> Option<f32> {
         skip(b, i);
         let s = *i;
-        if *i < b.len() && (b[*i] == b'+' || b[*i] == b'-') {
-            *i += 1;
+        let mut j = s;
+        if j < b.len() && (b[j] == b'+' || b[j] == b'-') {
+            j += 1;
         }
-        let mut any = false;
-        while *i < b.len() {
-            match b[*i] {
-                c if c.is_ascii_digit() || c == b'.' => *i += 1,
-                c @ (b'e' | b'E') if any => {
-                    *i += 1;
-                    let _ = c;
-                    if *i < b.len() && (b[*i] == b'+' || b[*i] == b'-') {
-                        *i += 1;
-                    }
-                }
-                _ => break,
+        let mut digits = false;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+            digits = true;
+        }
+        if j < b.len() && b[j] == b'.' {
+            j += 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+                digits = true;
             }
-            any = true;
         }
-        if *i == s || !any {
+        if !digits {
             *i = s;
             return None;
         }
-        std::str::from_utf8(&b[s..*i]).ok()?.parse().ok()
+        // The decimal point belongs to at most one number. Likewise an
+        // exponent only joins the token when at least one exponent digit
+        // follows; otherwise the `e` remains input and the path correctly
+        // stops as malformed. This is what lets compressed coordinates
+        // like `.5.5` and `1-2` lex as two numbers.
+        let mut end = j;
+        if j < b.len() && matches!(b[j], b'e' | b'E') {
+            let mut k = j + 1;
+            if k < b.len() && (b[k] == b'+' || b[k] == b'-') {
+                k += 1;
+            }
+            let exp_digits = k;
+            while k < b.len() && b[k].is_ascii_digit() {
+                k += 1;
+            }
+            if k > exp_digits {
+                end = k;
+            }
+        }
+        *i = end;
+        std::str::from_utf8(&b[s..end]).ok()?.parse().ok()
+    }
+    fn flag(b: &[u8], i: &mut usize) -> Option<bool> {
+        skip(b, i);
+        let out = match b.get(*i) {
+            Some(b'0') => false,
+            Some(b'1') => true,
+            _ => return None,
+        };
+        *i += 1;
+        Some(out)
     }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
         if !cur.is_empty() {
@@ -2353,6 +2381,14 @@ fn parse_path(d: &str) -> Vec<Sub> {
     macro_rules! n {
         () => {
             match num(b, &mut i) {
+                Some(v) => v,
+                None => return out_done(out, cur, false),
+            }
+        };
+    }
+    macro_rules! fl {
+        () => {
+            match flag(b, &mut i) {
                 Some(v) => v,
                 None => return out_done(out, cur, false),
             }
@@ -2491,7 +2527,10 @@ fn parse_path(d: &str) -> Vec<Sub> {
             b'A' => {
                 let (rx, ry) = (n!(), n!());
                 let rot = n!();
-                let (laf, sf) = (n!(), n!());
+                // Arc flags are fixed-width single digits. Unlike every
+                // numeric operand they need no following separator, so
+                // `0 1125,25` lexes as flags 1,1 and x=25.
+                let (laf, sf) = (fl!(), fl!());
                 let (nx, ny) = (n!(), n!());
                 let p = if rel { (x + nx, y + ny) } else { (nx, ny) };
                 flatten_arc(
@@ -2500,8 +2539,8 @@ fn parse_path(d: &str) -> Vec<Sub> {
                     rx.abs(),
                     ry.abs(),
                     rot,
-                    laf != 0.0,
-                    sf != 0.0,
+                    laf,
+                    sf,
                     p,
                 );
                 (x, y) = p;
@@ -2706,6 +2745,35 @@ fn accumulate_rule(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize
 
 #[cfg(test)]
 mod intrinsic_tests {
+    #[test]
+    fn compact_decimal_numbers_split_at_the_second_decimal_point() {
+        // Path-data compression may omit every separator that the grammar
+        // makes redundant: `.5.5` is two coordinates, and `1-2` is x=1,
+        // y=-2. Greedy decimal scanning otherwise makes the first number
+        // unparsable and truncates the path.
+        let subs = super::parse_path("M.5.5L1-2");
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].pts, vec![(0.5, 0.5), (1.0, -2.0)]);
+    }
+
+    #[test]
+    fn compact_arc_flags_parse_as_single_digits() {
+        // SVG/VectorDrawable arc flags are fixed-width tokens: in the W3C
+        // compact form `0 1125,25` after the rotation is large=1, sweep=1,
+        // x=25 — not large=11. Greedy number parsing otherwise discards the
+        // whole arc as malformed.
+        let subs = super::parse_path("M200,120 h-25 a25,25 0 1125,25 z");
+        assert_eq!(subs.len(), 1, "compact arc must keep its subpath");
+        let hit = subs[0].pts.iter().any(|(x, y)| {
+            (*x - 200.0).abs() < 0.01 && (*y - 145.0).abs() < 0.01
+        });
+        assert!(
+            hit,
+            "relative compact arc must reach endpoint (200,145): {:?}",
+            subs[0].pts
+        );
+    }
+
     #[test]
     fn evenodd_winding_carves_holes_nonzero_fills_solid() {
         // fillType regression pin (cont.1558): two concentric squares wound
