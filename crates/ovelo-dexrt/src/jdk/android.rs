@@ -8288,7 +8288,37 @@ pub(crate) fn call(
         // correct under the single-drain model and keeps Room's
         // background executor wiring live.
         match name {
-            "getLooper" => Some(Some(main_looper(vm))),
+            "getLooper" => {
+                // AOSP: every HandlerThread owns a DISTINCT Looper whose
+                // getThread() is that thread. Dispatch in ovelo keys off
+                // handlers rather than looper identity, so minting a
+                // per-thread looper is exact for identity semantics while
+                // message flow stays shared. Without it the shared main
+                // looper's getThread() answers the main thread and guests
+                // that recover their HandlerThread through
+                // handler.getLooper().getThread() die in check-cast
+                // (libsuperuser Shell$Threaded, adbungfu cont.1498).
+                let cached = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => {
+                        crate::jdk::pseudo_get(vm, *h, u32::MAX - 5355)
+                    }
+                    _ => None,
+                };
+                if let Some(v) = cached {
+                    Some(Some(v))
+                } else {
+                    let lp = host(vm, "Landroid/os/Looper;", HostState::Empty);
+                    if let V::Ref(lh) = lp {
+                        if let Some(V::Ref(th)) = args.first() {
+                            if *th != 0 {
+                                crate::jdk::pseudo_set(vm, lh, u32::MAX - 5356, V::Ref(*th));
+                                crate::jdk::pseudo_set(vm, *th, u32::MAX - 5355, lp);
+                            }
+                        }
+                    }
+                    Some(Some(lp))
+                }
+            }
             "start" | "run" | "quit" | "quitSafely" | "<init>" | "join" | "interrupt" => {
                 Some(None)
             }
@@ -24737,7 +24767,19 @@ fn looper_call(vm: &mut Vm, name: &str, _args: &[V]) -> Rt<Option<Option<V>>> {
         "isCurrentThread" => Some(Some(V::I32(
             (vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h) as i32,
         ))),
-        "getThread" => Some(Some(main_thread(vm))),
+        "getThread" => {
+            // Per-HandlerThread loopers carry their owning thread in a
+            // pseudo field (cont.1498); the shared main looper falls
+            // through to the main thread as before.
+            let recorded = match _args.first().copied() {
+                Some(V::Ref(h)) if h != 0 => crate::jdk::pseudo_get(vm, h, u32::MAX - 5356),
+                _ => None,
+            };
+            match recorded {
+                Some(v) => Some(Some(v)),
+                None => Some(Some(main_thread(vm))),
+            }
+        }
         "getQueue" => Some(Some(host(
             vm,
             "Landroid/os/MessageQueue;",

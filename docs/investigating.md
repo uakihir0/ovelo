@@ -26418,3 +26418,31 @@ when the returned object is a fully-constructed dex instance.
 - The experiment infrastructure is now proven end-to-end though: scripted
   unlock works (test1234), so once the real oscillation chain is fixed the
   before/after verification is a two-probe exercise.
+
+## cont.1497: ColorStateListInflaterCompat NotFoundException — material-widget constructor-death cascade (resource-lane)
+
+zaelio evidence chain: `ColorStateListInflaterCompat.inflate` throws
+`Resources$NotFoundException: resource id 0x7f030102` REPEATEDLY at boot.
+Every material widget constructor inflates color state lists (text colors,
+tints, ripples); when the throw escapes, the constructor dies mid-way and
+ovelo's inflation fallback mints a constructor-less host shell — downstream
+the family-wide NPEs appear (MaterialButton.setElevation null receiver,
+AppUi floatingActionButton chain). This is the SAME host-shell family as the
+Toolbar crashes, but triggered by resource resolution failure inside dex
+constructors rather than factory reentry. The unresolved id 0x7f030102
+(type 0x03) resolution failure belongs to the resource-loading lane.
+Implication for the runtime layer: fixing the resource resolution converts
+the entire material-widget constructor-death family catalog-wide.
+
+## cont.1498: per-HandlerThread Looper identity — check-cast family fixed
+
+adbungfu/libsuperuser evidence: `Shell$Threaded` recovers its HandlerThread
+via `handler.getLooper().getThread()` and check-casts to HandlerThread. The
+one-looper model answered the main thread — a plain host Thread object —
+and the cast threw ClassCastException in onCreate. Fix: HandlerThread
+getLooper mints a DISTINCT looper object per thread (cached on the thread,
+pseudo keys u32::MAX-5355/5356) with the owning thread recorded on the
+looper; Looper.getThread reads the record first, main thread fallback as
+before. Dispatch is unaffected (keys off handlers, not looper identity).
+Verified: adbungfu uncaught 0 + 446 colors (was onCreate crash); tarnhelm
+and F-Droid regression-clean.
