@@ -32511,3 +32511,9 @@ lldb/sample unavailable on this machine — in-process probing only.
 - ca.momi.lift: VERIFIED DEEP CHAIN — main (real default program data: Bench Press/Barbell Row progression with correct checkbox states) → tapview RECORD WORKOUT → full recording form: per-exercise weight entries (Squat 45.0 / Bench Press 45.0 / Bent-over Row 65.0 — real program progression values), Sets Done steppers, Reps Done sliders at 5, Done Set buttons. DEFECT FOUND: the session date renders "1969-12-31" — epoch-zero degradation instead of today; date-source fidelity bug signature recorded for investigation (potential multi-app impact).
 - net.typeblog.shelter: VERIFIED WIZARD CHAIN — tapview NEXT advances onboarding to the permissions explanation page (text correct, right-edge clipping is a measure defect).
 - de.chaosdorf.meteroid: dark URL-entry form with correct default API endpoint prefill; minor label clipping.
+
+## cont.5846 — wave380 tail: negatives and degradation states
+
+- de.georgsieber.ballbreak: black game canvas with only the button bar — game-canvas family negative.
+- com.nicue.onetwo: appbar only, content blank — negative.
+- tn.creativeteam.newyoutubelistingapp: correct error degradation ("Please check your internet connection" + RETRY) — YouTube API needs keys/services, honest structural error state.
