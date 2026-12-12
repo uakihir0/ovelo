@@ -24170,3 +24170,17 @@ queued for when the gates release the machine: OVELO_GC_NOSCANCACHE=1
 (cheap even with the weakened theory — eliminates scan caching
 entirely), plus a repeat of the segv with SUSPENDDBG/stalldbg to
 capture exactly which activation is mid-coroutine at the crash.
+
+## cont.1737 — GC fully exonerated in the maincoro corruption: NOGC crashes identically
+
+Discriminator results on the tasks.org boot segv (current main,
+maincoro default-on): OVELO_GC_NOSCANCACHE=1 crashes (scan cache out),
+OVELO_NOGC=1 crashes identically at the same early window-open point
+(segv×2, ~20 log lines) — garbage collection entirely disabled and the
+corruption still happens. The corruption is therefore IN the coroutine
+suspend/resume machinery itself: corosensei context switch, the
+without_vm_lock release/reacquire discipline, or the nested-drain
+resume path — not memory reclamation, not scan caching, not handle
+reuse-by-collection. This also means the leaf corruption mechanism is
+deterministic and timing-local: whatever corrupts happens within the
+first suspend/resume cycles of a heavy boot, no collector involvement.
