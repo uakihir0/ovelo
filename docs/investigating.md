@@ -33293,3 +33293,9 @@ a load-bearing invariant for EVERY dex hash container.
 - com.dosse.speedtest: stuck at "Selecting server" — server discovery network chain dead.
 - com.ei.bmicalc: overlapping table headers (measure collapse) but structure alive.
 - com.emmanuelmess.tictactoe: no window.
+
+## cont.5887 — easyfitness splash fidelity, simpleaccounting ledger structure
+
+- com.easyfitness: high-fidelity splash — blue full-bleed, bodybuilder vector illustration in circle decoded correctly, welcome text.
+- com.emmanuelmess.simpleaccounting: ledger table chrome (Day/Reference/Description/Debit/Balance headers) with center overlap measure defect.
+- com.easwareapps.quoter, com.edward.studytracker: blank.
