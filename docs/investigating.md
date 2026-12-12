@@ -33684,3 +33684,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.wordgame.nian: VERIFIED workflow — tapview NIAN enters word game: live counter (0/21 ord), letter tile, BLANDA/OK buttons, found-words section. Honest defect: only one letter tile renders — the nine-letter grid is incomplete (measure/adapter gap).
 - com.wattwurm.toodoo: task list fidelity high — color-coded pastel cards, seeded demo data with correct dates and categories, 6-of-6 counter.
 - com.willbsp.habits: clean empty state with correct icons and FAB.
+
+## cont.5928 — bhagavadgita Devanagari fidelity high; card tap no navigation
+
+- com.wirelessalien.android.bhagavadgita: fidelity high — Krishna image decode, Devanagari verses correct (header verse rotates), chapter list with Sanskrit+English titles, verse counts, progress percentages. BUT chapter card tap lands (inputdbg confirms) with no navigation — MaterialCardView click listener not wired through (hit-chain gap, record for click-depth lane family).
+- com.wordtracer.app: instructions dialog renders correctly with inline bold spans; game board behind.
+- com.winston69.simpill: welcome dialog overlaps content (dialog-inline family).
