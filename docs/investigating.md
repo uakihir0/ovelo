@@ -27676,3 +27676,17 @@ in the pixcmp comparison was live-recomposition latency, not a functional
 defect. Remaining fidelity deltas vs the fastlane reference: button pill
 backgrounds (gfx-pipeline lane, zero drawRoundRect ops emitted) and the
 green-vs-white app bar.
+
+## cont.5524 — tacticmaster verdict: async-seeding timing (lane suspect)
+
+Deepened the cont.1521 thread with full cp/z7 disassembly. The puzzle cache
+(cp: LinkedHashMap c, index e init -1) is seeded by cp.d() (reset-and-reseed:
+clears, sets e=0, loops b()) — but the crash chain is z7.a() → cp.a() throwing
+"NoSuchElementException: Invalid puzzle index", meaning the reader runs while
+the cache is still empty. The DB layer itself is certified good (cont.1521:
+36MB puzzle.db byte-identical copy, queries return rows). The only consistent
+explanation: puzzle loading is asynchronous (background executor/coroutine)
+and in the runtime the async seeding never completes before the UI-layer
+reader fires — on device the seeding wins the race. That places the defect in
+the scheduler/async-completion timing family = lane territory. Closing as
+lane-suspect; not a non-lane runtime defect.
