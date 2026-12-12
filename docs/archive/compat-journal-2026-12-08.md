@@ -23190,3 +23190,38 @@ internals — the decisive instrument is a minimal reproducer (kotlin +
 d8 toolchain needed — deferred as a setup task) or AtomicXxxFieldUpdater
 correctness auditing. This is THE boss leaf: same family as tasks.org
 first-boot (cont.966) and probably most remaining coroutine-app hangs.
+
+## cont.1703 — prime suspect for the boss leaf: monitorenter/monitorexit are no-ops, so `synchronized` excludes nothing; plus the ReentrantLock no-op shim map
+
+Two systemic exclusion holes surfaced while narrowing cont.1702:
+
+1. **monitors are no-ops** (lib.rs:15737, header line 7: "monitors are
+   no-ops on one thread"). Under cooperative preemption this is false
+   safety: a quantum suspension or park inside a synchronized block
+   interleaves another thread into the same critical section. kotlin
+   `SynchronizedLazyImpl` (double-checked lazy — used pervasively for
+   backend/delegate init, cf. `zy7.getValue` in AnkiDroid's backend
+   chain), kotlinx internal locks, and synchronized java collections all
+   silently lose mutual exclusion. Exactly the class of defect that
+   produces cont.1702's signature: deterministic wedge, no crash, no
+   submissions, quantum-insensitive.
+2. **ReentrantLock & family are deliberate no-op shims** (util.rs
+   ~2110): lock/unlock no-op, tryLock/isLocked/isHeldByCurrentThread all
+   return 1. AnkiDroid serializes ALL backend access through
+   `r71.c: ReentrantLock` — the shim keeps chains flowing but provides
+   no exclusion, so concurrent backend access can corrupt init state
+   machines (double-init races losing the wo0.i write, etc). A faithful
+   ReentrantLock would NOT by itself fix the wedge — the first acquirer
+   proceeds into the same wedged work — but exclusion loss downstream
+   of it is a plausible corruption source.
+
+Also decoded this round (ground truth): kotlinx 1.11.0 runBlocking —
+BlockingCoroutine captures Thread.currentThread() and joinBlocking
+parks in parkNanos(blocker, eventLoop-or-MAX); completion unparks the
+blocked thread from the completing thread. r71.a: ReentrantLock-guarded
+backend executor with a nested-runBlocking test path. r71.j: timing
+wrapper asserting not-on-main-thread via Looper comparison. The wedge
+chain confirmed: DeckPicker.onCreate → if5.Z → r71.h → r71.e (lazy
+backend) → runBlocking → r71.a → work lambda — and openBackend never
+fires, so the wedge sits inside the coroutine machinery of that chain,
+with monitor/lazy corruption now the prime suspect family.

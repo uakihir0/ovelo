@@ -28344,3 +28344,21 @@ cont.5548 — Voyager (compose-multiplatform Lemmy client) live feed rendering b
   window passes through the same ANDROID_ID_CONTENT interception as
   the first. The first activity works; diff the two lanes statically.
   THEN fix + failing-first test. Suite 708+37 green, pushed cont.1783.
+
+cont.5549 — heimdall/onespend high-fidelity empty states; colors.overflow collapse (2026-12-12, non-lane verification):
+- com.heimdall.app: SMS-interceptor empty state near-perfect (dark theme, logo, search field, UNREAD chip, "// NO MESSAGES DETECTED") — correct for no-SMS host.
+- com.dowardev.onespend: budget tracker at HIGH fidelity — Spanish locale date formatting ("12 DE DICIEMBRE DE 2026"), Accounts card, Income/Expense legend, dev banner with close X. uncaught 0.
+- eu.veldsoft.colors.overflow: board fails to render (only EXIT strip) — measure-collapse family (lane).
+
+cont.5550 — voyager compose-multiplatform input blocked; rendering/input split (2026-12-12, non-lane verification):
+- voyager re-verified on refreshed probe (82 lane merges): feed re-renders perfectly with fresh live data but NEITHER post-body tapview NOR bottom-nav "Search" tapview navigates. Distinction for the compose-input lane: voyager is compose-MULTIPLATFORM (CMP) while fossify.math digits (working) are androidx-compose — CMP input path is fully unhooked. Rendering is spectacularly ahead of input here.
+
+cont.5551 — spokennumbers navigation validated; 727 tests (2026-12-12, non-lane verification):
+- com.example.spokennumbers: tapview "SPOKEN NUMBERS" navigates menu → game config screen — radio groups with correct selection states (FEMALE VOICE/DECIMAL NUMBERS selected), EVALUATION MODE checkbox, slider, increment field all render. View-based config forms remain the strongest input surface.
+- Test count now 727 (lane merges added 10 since 717), all passing on refreshed probe.
+
+cont.5552 — fossify calc regression-free across 82 lane merges (2026-12-12): refreshed-probe pixcmp 34.0/27.9% vs baseline 33.9/27.8% — no drift; full 123×456=56,088 chain still exact (compose digit input intact). Diff saturated at lane boundary (rounded pastel buttons + appbar tint).
+
+cont.5553 — circletoshare/hktransport high-fidelity first screens (2026-12-12, non-lane verification):
+- eu.woshicado.circletoshare: long scrolling setup guide near-perfect — formatted rich text, red warning inline, purple pill buttons. Text layout engine strong evidence.
+- app.hkTransport: bilingual welcome card perfect fidelity (正體中文/ENGLISH buttons, checkbox) but tapview ENGLISH doesn't navigate — dialog-window or compose-family input blockage (lane consistent).
