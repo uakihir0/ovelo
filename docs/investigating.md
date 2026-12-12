@@ -33577,3 +33577,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.rohit2810.spotit: settings list correct with red-X permission degradation indicator for notification access.
 - com.retekey: custom IME app settings list fully renders (two-line items, version in appbar).
 - com.saha.batchuninstaller: no capture.
+
+## cont.5920 — hotdeath menu-to-game chain VERIFIED via coordinate tap; networktools subnet detection
+
+- com.smorgasbork.hotdeath (UNO clone): menu renders with correct custom game font; tapview returns None (canvas bitmap font, no TextViews) BUT coordinate tap on NEW GAME enters the game — green felt table texture, DRAW button with card-back art, PASS/HELP buttons. Menu-to-game chain verified for custom-canvas game. Honest defects: landscape game squeezed into portrait aspect; no cards/hands visible on table yet (deal may not have run or cards render offscreen).
+- com.stealthcotper.networktools: input pre-filled with actual subnet address 172.16.4.2 — network interface detection working. PING/WOL/PORT SCAN buttons render.
+- com.southerntemp.thermocouples: bottom nav present, content empty.
