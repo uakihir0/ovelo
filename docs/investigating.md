@@ -30850,3 +30850,5 @@ cont.5783 — wave370 batch (2026-12-12):
 - OPMT: custom wave-art menu renders but tapview matched zero-frame button (0,0,0,0) — measure-collapse artifact; input negative.
 
 cont.5784 — wave370 batch 2 (2026-12-12): roamingborders rule UI renders (toggle on, action buttons) but ADD tap no-effect; sexytopo bluetooth-pairing workflow correct structural degradation ("no device"). Both marginal.
+
+cont.5785 — CPR Beat FULLY VALIDATED (2026-12-12): coordinate tap START → metronome running: STOP button (red), pacing circle, CPR timer counting (00:08), SWITCH IN countdown live (02:00→01:52), start timestamp. Compose input validated again (compose class). Workflow catalog 54+.
