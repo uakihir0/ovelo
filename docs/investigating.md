@@ -30783,3 +30783,5 @@ cont.5774 — ethiccompass instrument rendering validated (2026-12-12): compass 
 
 cont.5775 — wave369 uncaught scan (2026-12-12): keystoneradio null-receiver ImageButton.setImageResource in updateVolumeIcon (findViewById null or onCreate partial — inflate depth, lane-adjacent); forgetmenot NavController lane pattern. No non-lane leads.
 - all_in_gold: archery target face renders correctly + FIELD 60 controls, but stepper tap no-effect — visual only.
+
+cont.5776 — metadataremover (2026-12-12): wizard-unlocked main screen correct (empty state, Open-a-picture bar) — file-picker dependent, structural ceiling in single-app model.
