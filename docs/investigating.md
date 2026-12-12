@@ -24798,3 +24798,14 @@ blocking or corrupting state on the nested insertion. NEXT PROBES:
    (single-slot in-progress flags, borrowed RefCell panics caught
    silently — the interpreter swallowing a host panic would produce
    EXACTLY this silent-freeze signature).
+
+cont.1491 — Field-mirror isAnnotationPresent (2026-12-12): ORM entity
+scans gate columns on `field.isAnnotationPresent(Column.class)`; the
+arm consulted only method mirrors so every field answered false and
+ActiveAndroid generated zero-column tables — dailydozen `foods` had
+only the inherited `Id`, every query died on no-such-column. Field
+path now mirrors getAnnotation; schema renders exactly (id_name TEXT,
+name TEXT, recommended_servings INTEGER + both indexes), first-boot
+seeding writes real rows. Catalog-wide for annotation-driven ORMs
+(ActiveAndroid/ormlite/greenDAO families). Remaining dailydozen gap:
+content area blank — adapter/list rendering chain, lane-adjacent.
