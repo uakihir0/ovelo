@@ -33539,3 +33539,7 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.openear.www: beautiful card-list render (Scale Degrees/Chord Functions/Progressions with correct descriptions + Discord/Twitter/GitHub icons) but BOTH tapview (None — indexing gap) AND coordinate taps (no navigation — hit-routing) fail. Compose input fully blocked, lane-dependent. Render fidelity vs input blockage is the defining split for this family.
 - com.pcinpact: French news reader with dialog overlap defect. com.password.monitor: blank.
+
+## cont.5913 — moneywallet/privacylock/wairtonow blanks
+
+- com.oriondev.moneywallet, com.paranoid.privacylock: blank. com.outerworldapps.wairtonow: dark chrome only.
