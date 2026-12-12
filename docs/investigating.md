@@ -28367,3 +28367,7 @@ cont.5554 — NewPipe dialog-input still blocked post-merges; feed rows improved
 - org.schabi.newpipe refreshed-probe: feed rows now STRUCTURED (title/channel/watching-count laid out properly, LIVE badges) — improvement vs earlier overlapping-text rows. BUT the "Keep Android Open" dialog now renders TRANSPARENT — text floating over feed, no scrim/card (earlier it was a proper white card). Either a dialog-background regression or theme-resolution change across the 82 merges. OK tapview still doesn't dismiss — dialog-window input remains blocked (lane). Row tap targets unreachable behind modal.
 
 cont.5555 — resumebuilder form input validated (2026-12-12, non-lane verification): coordinate tap into Name field + type "Jane Doe" lands correctly in the floating-label EditText. Second-field tap missed (capture-size variance across runs — logical conversion drift), consistent with known coordinate-methodology limits.
+
+cont.5556 — qralarm/pin partial states (2026-12-12, non-lane verification):
+- com.qralarm.app: renders with HONEST permission degradation ("Full-screen display is not allowed" banner — correct for macOS host) but permission dialog texts overlap badly (z-order family, lane).
+- org.secuso.privacyfriendlypin: wizard SKIP works (3rd secuso-app validation of tapview-SKIP chain), keypad renders but digit tapview taps don't register in the PIN field — custom keypad input depth (lane-adjacent; keys may be disabled pending focus or hit-depth issue).
