@@ -33695,3 +33695,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.simonimal.minimalcurconv: partial-verified — USD/JPY landed in correct separate fields, GO navigates to converter screen (two Amount fields, GO BACK). Ratio input did not land before GO so live conversion unverified. Navigation + multi-field input chains confirmed.
 - com.nima.guessthatpokemon: blank. com.autismprime.animationmaker: minimal render.
+
+## cont.5930 — om meditation render; kboard/magpie blank
+
+- com.enjoyingfoss.om: meditation player renders (title bar, play triangle, GUIDED/UNGUIDED tabs).
+- com.adgad.kboard, io.github.munzzyy.magpie: blank.
