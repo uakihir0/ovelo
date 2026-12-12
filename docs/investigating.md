@@ -30017,3 +30017,7 @@ cont.5669 — wave364 batch 1 (2026-12-12):
 cont.5670 — wave364 batch 2 (2026-12-12):
 - soundrecorderplus: tapview tab navigation VALIDATED — Saved Recordings shows recording rows (mic icons) but row text invisible (black rows, text contrast/measure defect). Partial validation: navigation chain works, row content rendering defective.
 - smsreply: main UI renders with live service status (ACTIVE/monitoring) but checkbox labels clipped; SMS-dependent function unverifiable.
+
+cont.5671 — wave364 batch 3 (2026-12-12):
+- ical: correct empty-calendar state but info dialog renders without scrim/background overlapping the form — transparent-overlay class defect.
+- heartbeat: near-blank title-only; camera-dependent.
