@@ -2468,6 +2468,44 @@ pub(crate) fn rest_state_bit_agrees(state_name: &str, want: bool) -> bool {
     want == has
 }
 
+/// cont.1790: structural already-attached detection for fragment
+/// managers — once the dex attachController ran, the manager holds the
+/// exact host object reference in one of its instance fields. The
+/// host-side compensation must not re-invoke attachController in that
+/// state: the dex guard throws "Already attached", escaping uncaught
+/// through setContentView and killing onCreate (keepass EntryActivity).
+pub(crate) fn fields_hold_reference<'a>(
+    mut values: impl Iterator<Item = &'a V>,
+    target: u32,
+) -> bool {
+    values.any(|v| matches!(v, V::Ref(r) if *r == target))
+}
+
+#[cfg(test)]
+mod attach_gate_tests {
+    use super::{fields_hold_reference, V};
+
+    #[test]
+    fn detects_exact_host_reference() {
+        let vals = [V::Ref(11), V::Ref(42), V::I32(7)];
+        assert!(fields_hold_reference(vals.iter(), 42));
+    }
+
+    #[test]
+    fn absent_reference_is_not_attached() {
+        let vals = [V::Ref(11), V::Ref(0), V::I32(42)];
+        assert!(!fields_hold_reference(vals.iter(), 42));
+    }
+
+    #[test]
+    fn integer_values_never_match_a_reference_target() {
+        // a boxed integer whose bits equal the handle must not count —
+        // only real object references mark the attachment.
+        let vals = [V::I32(42), V::I64(42)];
+        assert!(!fields_hold_reference(vals.iter(), 42));
+    }
+}
+
 #[cfg(test)]
 mod statelist_rest_tests {
     use super::rest_state_bit_agrees;
@@ -14791,7 +14829,28 @@ fn inflate_static_fragment(
                     hops += 1;
                 }
             }
+            // cont.1790: when the dex already attached this manager (the
+            // real FragmentController.attachHost chain calls
+            // attachController internally), re-invoking it trips the
+            // dex-side "Already attached" IllegalStateException, which
+            // escapes uncaught through setContentView and kills the
+            // activity's onCreate mid-inflation (keepass EntryActivity —
+            // entry list never populates). Detect the attached state
+            // structurally: the manager holds the exact host reference
+            // in one of its instance fields once attached.
+            let already_attached = match vm.heap.get(manager) {
+                Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                    fields_hold_reference(fields.values(), host)
+                }
+                _ => false,
+            };
+            if already_attached && std::env::var_os("OVELO_FRAGDBG").is_some() {
+                eprintln!("[fragdbg] attachController shape-invoke skipped — mgr={manager} already attached to host h{host}");
+            }
             for (nm, ps) in &cands {
+                if already_attached {
+                    break;
+                }
                 let p1ok = vm.assignable_desc(&hd2, &ps[0]);
                 let p3ok = vm.assignable_desc(&fd2, &ps[2]);
                 if p1ok && p3ok {
