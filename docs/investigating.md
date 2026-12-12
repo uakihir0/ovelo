@@ -26948,3 +26948,17 @@ suggesting the file may exist but parse to nothing under ovelo.
 No synthesizer exists on the host: listener registration SUCCESS,
 speak/synthesize ERROR, isLanguageAvailable LANG_NOT_SUPPORTED — the
 exact AOSP answers when no engine is bound (com.waist.line verified).
+
+## cont.1508 — mobilosignal "regression" is measurement state, not runtime
+
+wave319 flagged mobilosignal 2356→428 as a regression suspect.
+Re-probed twice at current HEAD: stable ~390 both runs, second-run
+(no wipe) same. The capture is NOT empty: it shows the notification-
+permission onboarding screen — which auto-closes the app after a 5s
+countdown. Modern Android (13+) genuinely requires POST_NOTIFICATIONS
+at runtime; the historical 2356-color capture (wave229) predates both
+the permission enforcement and the fresh-boot wipe census (wave292+).
+The dense main UI likely never renders because the permission grant
+flow can't be completed in a fresh-boot probe — a measurement-state
+artifact, arguably MORE correct behavior rather than a runtime
+regression. Lane-adjacent if anything (permission grant UX depth).
