@@ -855,3 +855,6 @@ bisected instead of rediscovered.
 | `com.kingalexgilbert.kingpost` | 2026-12-11 | `1c386fc17` | dense 5201 colors (assets/com.kingalexgilbert.kingpost-wave315-1c386fc17.png) |
 | `nl.devluuk.sleepywifi` | 2026-12-11 | `1c386fc17` | dense 3433 colors (assets/nl.devluuk.sleepywifi-wave315-1c386fc17.png) |
 | `org.asafonov.blockbuster` | 2026-12-11 | `1c386fc17` | dense 3003 colors (assets/org.asafonov.blockbuster-wave315-1c386fc17.png) |
+| `com.saiga.find.messagefinder` | 2026-12-11 | `84da7f1be` | dense 11202 colors (assets/com.saiga.find.messagefinder-wave316-84da7f1be.png) |
+| `org.sosalerter.app` | 2026-12-11 | `84da7f1be` | dense 3006 colors (assets/org.sosalerter.app-wave316-84da7f1be.png) |
+| `com.theforeveriris.simplevoicetool` | 2026-12-11 | `84da7f1be` | dense 2176 colors (assets/com.theforeveriris.simplevoicetool-wave316-84da7f1be.png) |
