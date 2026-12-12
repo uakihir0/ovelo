@@ -13502,29 +13502,11 @@ pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
 /// only drives the zone letters, which previously rendered literal
 /// "UTC"/"Z" even when the zone was not UTC.
 pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
-    const MONTHS: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    const DAYS: [&str; 7] = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ];
+    clock_pattern_zoned_locale(pat, ms, off_ms, "en-US")
+}
+
+pub(crate) fn clock_pattern_zoned_locale(pat: &str, ms: i64, off_ms: i64, locale_tag: &str) -> String {
+    let names = crate::jdk::text::date_names_for_locale(locale_tag);
     let (y, mo, d, h24, mi, s, msf) = time::ms_fields(ms);
     let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize; // 0=Sun
     let chars: Vec<char> = pat.chars().collect();
@@ -13576,8 +13558,8 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
             // the same, and Applications Info uses `LLL` in detail dates.
             'M' | 'L' => match n {
                 1 | 2 => num(mo),
-                3 => MONTHS[(mo - 1) as usize][..3].to_string(),
-                _ => MONTHS[(mo - 1) as usize].to_string(),
+                3 => names.short_months[(mo - 1) as usize].to_string(),
+                _ => names.months[(mo - 1) as usize].to_string(),
             },
             'd' => num(d),
             'D' => {
@@ -13589,20 +13571,13 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
                 }
             }
             'E' => {
-                let full = DAYS[dow];
                 if n >= 4 {
-                    full.to_string()
+                    names.weekdays[dow + 1].to_string()
                 } else {
-                    full[..3].to_string()
+                    names.short_weekdays[dow + 1].to_string()
                 }
             }
-            'a' => {
-                if h24 < 12 {
-                    "AM".into()
-                } else {
-                    "PM".into()
-                }
-            }
+            'a' => names.ampm[usize::from(h24 >= 12)].to_string(),
             'H' => num(h24),
             'h' => num(if h24 % 12 == 0 { 12 } else { h24 % 12 }),
             'K' => num(h24 % 12),
