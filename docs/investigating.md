@@ -30312,6 +30312,38 @@ cont.5684 — quaap.primary DEEP gameplay validation (2026-12-12):
   read /tmp/kpmenu.log next context for the re-call rate evidence.
 - Suite green 761+37; pushed through cont.1816.
 
+## cont.1818 — driver confirmed: dex re-invokes onCreateOptionsMenu 6220x per probe (2026-12-12)
+
+- kpmenu.log decisive: FileDatabaseSelectActivity.onCreateOptionsMenu
+  invoked 6220 times + its education lambda$18 9298 times in a 5min
+  boot-only window. Menu 4746 NEVER re-inflated (zero repeat lines —
+  healthy control), so re-inflation is not spontaneous: it is driven
+  by dex-side invalidation churn feeding re-calls. The guard size=0
+  anomaly (cont.1817) is real but secondary — even a perfect guard
+  would only suppress duplicate inflation, not the invalidation storm
+  or the stuck ToolbarActionBar$1.
+- The cycle is now concrete: something invalidates the options menu
+  continuously → dex onCreateOptionsMenu re-fires → each invocation
+  posts performedNextEducation → education check (TapTargetView)
+  never completes → churn sustains itself. Two independent break
+  points: (a) why invalidations fire — prime suspect: the stuck
+  ToolbarActionBar$1 menu-populate execution continuously poking
+  menu state (setMenu re-entry invalidates); root-causing the
+  ORIGINAL stall is back on the critical path — disassemble
+  appcompat ToolbarActionBar.populateOptionsMenu and find what it
+  spins on; (b) why TapTargetView education never completes — check
+  view visibility/attach/reporting lanes the education library
+  depends on (its tap-target show is gated on the target view being
+  laid out & visible — if isShown/layout-state lanes misreport, the
+  education never fires its completion path).
+- NEXT EXACT STEP: METHDBG='setMenu,populateOptionsMenu' probe to
+  catch the invalidation source in the act; parallel cheap check —
+  TRACE_MENU count per onCreateOptionsMenu invocation to see whether
+  inflation itself errors mid-way (an exception escaping inflation
+  would leave menu half-built AND propagate as failure — upstream
+  retry semantics).
+- Suite green 761+37; pushed through cont.1817.
+
 cont.5685 — wave366 batch 1 (2026-12-12):
 - lifecounter: SKIP dismisses wizard → main 2-player counter screen, but player areas severely measure-collapsed (life totals/controls squished to thin strips — lane). Navigation validated, fidelity poor.
 - rechnen: tapview "Create user" fires → modal bottom sheet begins rising with correct scrim+handle, but sheet content renders as grey placeholder (compose sheet-content depth, lane). Partial.
