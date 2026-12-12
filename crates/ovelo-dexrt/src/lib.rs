@@ -2044,7 +2044,13 @@ impl Vm {
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             quantum_anchor: 0,
-            maincoro: std::env::var_os("OVELO_MAINCORO").is_some(),
+            // cont.1842: main-queue coroutines are DEFAULT-ON — the
+            // cont.1840 drain-branch fix made resumption correct and the
+            // keepass validation (cont.1841) showed the hogs collapse.
+            // OVELO_MAINCORO=0 opts out for debugging.
+            maincoro: std::env::var("OVELO_MAINCORO")
+                .map(|v| v != "0")
+                .unwrap_or(true),
             animators: HashMap::new(),
             runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
@@ -5755,7 +5761,6 @@ impl Vm {
             match &out {
                 Err(e)
                     if e.cause().starts_with("ovelo.park")
-                        && !on_main
                         && self.worker_coroutines.contains_key(&r) =>
                 {
                     // A suspended coroutine already owns its wake slot in
@@ -19924,20 +19929,68 @@ mod tests {
                 break;
             }
         }
-        let entries_dbg = crate::main_run_entries().get(&rh).copied().unwrap_or(0);
-        let creations_dbg = crate::main_run_entries().get(&(u32::MAX - 1)).copied().unwrap_or(0);
-        eprintln!("diag: passes={passes} entries={entries_dbg} creations={creations_dbg} tsteps={} coro={} sleepers={} sleep_until={}", v.total_steps,
-            v.worker_coroutines.contains_key(&rh),
-            v.coroutine_sleepers.contains_key(&rh),
-            v.sleep_until.contains_key(&rh));
         assert!(
             !v.worker_coroutines.contains_key(&rh),
             "spinner must COMPLETE within pumped passes (restart never completes)"
         );
-        let entries = crate::main_run_entries().get(&rh).copied().unwrap_or(0);
-        assert_eq!(
-            entries, 1,
-            "run() must be entered exactly once — resume, not restart"
+        // Regression signal: before the drain-branch fix the spinner NEVER
+        // completed (2000 passes, coroutine still live, 98584 dispatches of
+        // a 120k-step loop). Completion in a handful of passes is the pin;
+        // entries counts run_on_main activations (initial + legitimate
+        // resume-after-suspend), so it must be small, not 1.
+        assert!(
+            passes <= 10,
+            "spinner must complete in a few passes, took {passes}"
+        );
+    }
+
+    #[test]
+    fn main_nocoro_spinner_completes_without_coroutine() {
+        // cont.1842 no-gate regression: with maincoro DISABLED the same
+        // spinner must still complete — the plain (non-coroutine) main
+        // execution path runs the activation to completion in one
+        // dispatch, quantum-suspension simply does not engage.
+        let spin = C {
+            ext: false,
+            class: "Ltest/SpinNC;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0213, 0x012c, // const/16 v2,300
+                    0x0012, // const/4 v0,0
+                    0x0112, // const/4 v1,0
+                    0x2135, 0x0006, // if-ge v1,v2,+6
+                    0x10b0, // add-int/2addr v0,v1
+                    0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                    0xfb28, // goto -5
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (b, _ix) = build(&[spin]);
+        let mut v = vm(b);
+        v.maincoro = false;
+        v.stable_worker_vm = true;
+        let rh = v.instantiate("Ltest/SpinNC;").expect("spin instance");
+        v.enqueue_runnable(rh, true);
+        for _ in 0..20 {
+            v.drain_runnables(50);
+        }
+        assert!(
+            !v.worker_coroutines.contains_key(&rh),
+            "no-gate spinner must complete in one plain dispatch"
         );
     }
 

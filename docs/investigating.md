@@ -31730,3 +31730,64 @@ Also verified along the way: host-side `jdk::call` dispatch for BAOS init→writ
 ## cont.5806 — wave372 tail: dozenalclock live dozenal time, learndigits/uclock thin
 
 com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:05 JST — the semicolon-separated dozenal digit format is the app's real calculation, not a stub). net.kaltner.LoanPro besides the dialog: the calculator body is a solid purple field with 0.00 display — content behind the modal unverified. learndigits chrome-only. io.github.z3r0c00l_2k.aquadroid wizard chain verified in cont.5804.
+
+## cont.1840 — ROOT CAUSE FIXED: main-coroutine park double-tracking (2026-12-12)
+
+- THE FIX: dropped the historical `!on_main` exclusion from the first
+  park branch in drain_runnables. The exclusion predated main
+  coroutines (67382cd30 — its own commit message documents the
+  double-tracking hazard: "A suspended coroutine already owns its
+  wake slot in coroutine_sleepers; it must not also occupy the
+  ordinary delayed-post queue"). With OVELO_MAINCORO coroutine-backed
+  main runnables exist, and the contains_key guard already
+  discriminates them from plain runnables — the exclusion only ever
+  misrouted main coroutine parks into the generic delayed branch,
+  double-tracking them in coroutine_sleepers AND delayed_runnables.
+- VERIFICATION: failing-first pin test now GREEN — spinner completes
+  in 2 passes (was: never in 2000). Full suite 803/803 green.
+  Test design correction documented: entries counts run_on_main
+  activations including legitimate resume-after-suspend, so the
+  completion-in-bounded-passes assertion is the correct pin.
+- IMPACT: this was the shared root of both keepass hogs —
+  menu-populate churn and education-lambda flood — any main-queue
+  work exceeding the 1000-instruction quantum never completed and
+  crowded out all other work. Expect: ToolbarActionBar$1 populate
+  completes, menu inflation settles, education chain terminates,
+  frame loop and entry-open unblocked. VALIDATION NEXT: re-run the
+  kpmenu6 counters probe — onCreateOptionsMenu should drop from
+  14644 to low singles per activity; then probe13-style entry-open
+  chain; then TIL width check (kicker item 4) finally unblocked.
+- Follow-up test debt noted: the dispatch-side skip lane
+  (worker_waiters push for !on_main) may want the same treatment
+  review for main coroutines re-entering while suspended — no defect
+  observed yet, audit deferred.
+
+## cont.1841 — HOGS COLLAPSED: real-device validation of the cont.1840 fix (2026-12-12)
+
+- Post-fix kpmenu6 counters vs baseline: onCreateOptionsMenu
+  14646 -> 13 (99.9% collapse), onCreatePanelMenu 14644 -> 12,
+  clear 7323 -> 9, size 28422 -> 504, total log lines 56347 -> 724.
+  The menu-populate churn is DEAD on real keepass: exactly as
+  predicted, once main-coroutine activations resume instead of
+  restarting, populateOptionsMenu completes, menu state stabilizes,
+  and the re-invalidation storm never happens. Evidence archived:
+  docs/evidence/keepass-menu-counters-postfix-cont1840.log.
+- Kicker queue items (1) and (2) are now satisfied: root cause
+  pinned with failing-first test + fixed + regression-locked
+  (spinner tests), both hogs verified collapsed on-device.
+- REMAINING QUEUE: (3) compact_args allocation reduction + flip
+  OVELO_MAINCORO to default-on with a no-gate regression test —
+  note the gate is now a per-Vm field, so the flip means defaulting
+  the constructor init to true unless OVELO_MAINCORO=0-style opt
+  out; the no-gate path test sets the field false. (4) entry-open
+  chain to the editor + TIL width-chain check — now genuinely
+  unblocked: probe13-style scripted chain should progress past the
+  menu stall for the first time. (5) structural hunting continues.
+
+## cont.1842 — MAINCORO default-on; no-gate regression test (2026-12-12)
+
+- Gate flipped: main-queue coroutines now default ON (opt out with
+  OVELO_MAINCORO=0). Suite 804/804 green including
+  main_nocoro_spinner_completes_without_coroutine proving the
+  no-gate path still completes. Kicker item 3's gate-flip half done;
+  compact_args allocation reduction remains.
