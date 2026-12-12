@@ -13770,12 +13770,26 @@ pub(crate) fn call(
         }
 
         _ => {
-            // Any other method on an inflated view/inflater/window: answer
-            // by return type so setters no-op and getters don't lie.
-            Some(match ret(sig) {
-                "V" => None,
-                _ => Some(stub_ret_named(vm, sig, class, name)),
-            })
+            // Object's own value methods must never be absorbed by the
+            // return-type stub: identity semantics are the whole contract.
+            // `equals` answering false even for the SAME handle broke every
+            // dex container probe — androidx.collection's indexOf scans the
+            // hash bucket with `key.equals(stored)`, so put-then-containsKey
+            // missed reflexively and CoordinatorLayout's dependency graph
+            // died in onMeasure with "All nodes must be present in the
+            // graph before being added as an edge", zero-heighting every
+            // fossify content view. Falling through here lets the universal
+            // identity implementation in the mod.rs tail answer.
+            if matches!(name, "equals" | "hashCode" | "toString") {
+                None
+            } else {
+                // Any other method on an inflated view/inflater/window: answer
+                // by return type so setters no-op and getters don't lie.
+                Some(match ret(sig) {
+                    "V" => None,
+                    _ => Some(stub_ret_named(vm, sig, class, name)),
+                })
+            }
         }
     })
 }

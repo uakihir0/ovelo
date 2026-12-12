@@ -24204,3 +24204,45 @@ a minimal repro without any app: a main-attributed dex continuation
 with a tight loop sufficient to trip the 1k-instruction quantum,
 suspended and resumed once, then checked for state integrity — no
 tasks.org boot needed.
+
+## cont.1739 — CRITICAL NEGATIVE: the navigation leaf reproduces in the corruption-free configuration — the unifying hypothesis is dead
+
+End-to-end test on current main with OVELO_WORKER_QUANTUM=100000000
+(boots clean, zero segv — no quantum-preemption corruption possible):
+scripted setup→FAB chain — add_task FIRES (the create coroutine
+completes) yet Navigating to Primary never happens and the editor
+never opens — the firstboot navigation leaf reproduces EXACTLY as on
+corruption-active binaries. The leaf is therefore NOT a maincoro-
+corruption symptom: both defects are real and independent. Re-reading
+the cont.1728-1729 evidence in this light: the frame-pulse starvation
+(framecb pushed, never firing) was measured on corruption-active
+binaries, so its cause attribution is now uncertain — the starvation
+may itself be corruption noise OR the true independent leaf mechanism.
+The decisive clean-config measurement (queued): fb-drain-style probe
+with OVELO_WORKER_QUANTUM=100000000 — does the post-setTask framecb
+fire in the quiet state now, and if it fires does performRecompose
+run? Whichever way it answers, the leaf narrows to a clean-config
+mechanism. NOTE the maincoro corruption findings (cont.1731-1738)
+stand independently — the segv regression and its quantum-yield
+pinning are unaffected by this negative.
+
+## cont.1740 — reframe: the frame-pulse starvation was a red herring — the dispatch DOES execute in the clean config
+
+fb-clean probe (bigq corruption-free + DRAINDBG): after setTask in
+firstboot the full normal sequence fires — the dispatchCallback
+runnable twin is enqueued, the frame twin pushed, the frame twin
+REMOVEd (normal twin-kill), and **the runnable twin RUNS — the compose
+dispatcher executes**. Invalidations record across a dozen+
+ObservedScopeMaps. Yet performRecompose stays zero: the leaf is NOT
+frame scheduling at all — it is inside the compose invalidation→
+recompose link proper. The seeded comparison (seed-rc) names the exact
+missing sequence: in seeded, setTask is followed by
+`Recomposer.deriveStateLocked`, resumption of the
+`runRecomposeAndApplyChanges$2` loop coroutine, `recordComposerModifications`,
+`CompositionContext.invalidate$runtime`, `getHasFrameWorkLocked` —
+then performRecompose. Whether the firstboot invalidation ever reaches
+deriveStateLocked/the loop resumption is the one remaining question —
+the fb-recomp probe (bigq + broad Recomposer filter) measures it.
+All frame-scheduling machinery including the twin-kill bookkeeping is
+now EXONERATED in the navigation leaf: every observed death was
+corruption noise (cont.1731-1738) or normal dispatch-pair discipline.

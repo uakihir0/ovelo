@@ -33246,3 +33246,126 @@ Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-s
   probe32 for EntryFragment/EntryHistoryFragment + type EDITED, the
   Nbvcxz wall-clock number, then the TIL width-chain check. The
   entropy-freeze question is open again in healthy-boot form.
+
+## cont.5883 — minesweeper game-logic chain live, kotlinquiz navigation chain verified
+
+- com.joeld.minesweeper: high-fidelity difficulty menu (Easy/Medium/Hard cards with correct board specs). tapview New Game navigates to game screen (mine count 8, mode buttons); board tap starts the game — timer counts up (0s→8s live). Honest partial: the board renders as solid tan — cell grid/reveal states do not visually render (custom canvas cell rendering gap), so the game is logically live but visually broken.
+- com.example.kotlinquiz: input chain verified — "Akihiro" typed into name EditText, START navigates to question screen with option rows + SUBMIT. Honest partial: question/option TEXT does not render (empty boxes) — content rendering broken despite correct structure. Script-timing note: type costs ~160ms/char in the harness clock — taps targeting post-type state need >1s padding after type.
+- com.bagaturchess: Loading... stuck. com.dozingcatsoftware.cardswithcats: blank.
+
+## cont.5884 — simplefileexplorer real enumeration, gravityplay live landscape canvas
+
+- com.martinmimigames.simplefileexplorer: REAL filesystem enumeration verified — /storage/emulated/0/ listing shows actual directory contents (.g2l/A2DPVol/Android/BARIA/brouter/CustomRiddle) with folder icons and filter field. Measure overlap defect (oversized icons) but enumeration chain working.
+- com.gravityplay: live landscape game canvas — starfield+nebula rendering, HUD (pause, ships x1, hearts x37500, coins x137) — landscape orientation correct, canvas pipeline alive.
+- com.jeffliu.balancetheball: correct rendering (instructions/ball/target/reset) — tilt input impossible so ball static = correct degradation.
+- com.kaeruct.raumballer: Loading files... stuck.
+
+## cont.5885 — chessclock.android VERIFIED complete clock chain (second chess clock app)
+
+- com.chessclock.android: VERIFIED workflow — tap starts the bottom clock: counts down 10:00→9:51 live, active clock white with cyan progress underline, inactive clock correctly dimmed gray, reset icon morphs to pause. Complete tap→state-machine→live-timer→visual-state chain.
+- com.martinmimigames.littlemusicplayer: how-to-use screen renders with correct structure.
+- com.cookiegames.smartcookie: onboarding renders with decoded phone mockup + page dots.
+- com.games.boardgames.aeonsend: appbar only.
+## cont.5865 — view-family catch-all broke Object identity: equals=false for the SAME handle (fossify measure collapse root cause)
+
+The fossify-family measure collapse (search-bar-only rendering across
+contacts/messages, content views zero-height despite full inflation) traced
+to a single catch-all in `view::call`: any method not explicitly implemented
+on a view-family object was answered by return-type stub — including
+`equals` (boolean → false) and `hashCode` (int → 0).
+
+Failure chain, fully decoded: CoordinatorLayout.onMeasure builds its
+dependency DAG in `t()` — keys are child views in an androidx.collection
+SimpleArrayMap. The dex `indexOf` probes hash buckets with kotlin's
+`areEqual`, which calls virtual `key.equals(stored)` even for the identical
+object. With the stub answering false reflexively, put-then-containsKey
+missed on the SAME handle, and the graph threw `IllegalArgumentException:
+All nodes must be present in the graph before being added as an edge` —
+dex measure died, children stayed zero-height.
+
+Resolution path (the subtle part): invoke-virtual Object.equals on a dex
+view receiver fails the dex chain walk at the framework boundary, so
+`call_builtin` retries receiver-first for equals/hashCode/toString/
+compareTo — keyed on the dex class descriptor. `android::call` routes view
+subclasses (loose `is_viewish` assignability) into `view::call`, whose
+final catch-all claimed EVERYTHING unimplemented — shadowing the correct
+universal identity implementation in the mod.rs tail before it could
+answer. Empirically verified: `jdk::call("LMySearchMenu;", "hashCode")`
+returned I32(0) vs correct handle from the Object-keyed call; MTRACERET in
+the real app showed views hashing 0; lang::hashcode never fired.
+
+Fix: the catch-all now declines equals/hashCode/toString (returns outer
+None), letting the universal identity semantics answer. Regression test
+`view_like_instance_object_methods_keep_identity` pins all three identity
+properties plus the preserved benign-stub behavior for ordinary unimplemented
+getters.
+
+Verification: fossify contacts renders the full UI for the first time —
+contact list entries with avatars, both FABs, bottom tab bar; messages shows
+empty-state content + FAB; zero "All nodes" throws; calendar unaffected;
+822+1 tests green. This unblocks content rendering across the whole
+fossify family (shared fossify-commons layouts) and any other app whose
+dex containers key on view objects — kotlin areEqual reflexive-equality is
+a load-bearing invariant for EVERY dex hash container.
+
+## cont.5886 — dodge VERIFIED game chain; speedtest server-selection stuck
+
+- com.dozingcatsoftware.dodge: VERIFIED workflow — tapview NEW GAME dismisses the welcome dialog and the game starts: player dot on the red line, colored enemy particles drifting across the field in different positions frame-to-frame (live animation), Level/Lives HUD correct. Full dialog→game-start→live-canvas chain.
+- com.dosse.speedtest: stuck at "Selecting server" — server discovery network chain dead.
+- com.ei.bmicalc: overlapping table headers (measure collapse) but structure alive.
+- com.emmanuelmess.tictactoe: no window.
+
+## cont.5887 — easyfitness splash fidelity, simpleaccounting ledger structure
+
+- com.easyfitness: high-fidelity splash — blue full-bleed, bodybuilder vector illustration in circle decoded correctly, welcome text.
+- com.emmanuelmess.simpleaccounting: ledger table chrome (Day/Reference/Description/Debit/Balance headers) with center overlap measure defect.
+- com.easwareapps.quoter, com.edward.studytracker: blank.
+
+## cont.5888 — esperanto dictionary input works but search results dead; dozencalc partial input
+
+- com.esperantajvortaroj.app: search field input verified ("hundo" typed, clear-X reactive) but no results render — even after key enter — dictionary search execution dead despite the databases-fix family. Honest partial.
+- com.example.dozencalc: dozenal calculator grid renders correctly (X/E dozenal digits); coordinate digit taps partially land (a "4" appeared in display) — input chain alive but imprecise.
+- com.example.journal: live guide entry renders with real timestamp BUT overlapping permission dialog (Allow/Deny) — same double-render modality family as pilltime.
+- com.etb.filemanager: live storage stats (119GB used/122GB total — matches host reality) + category icons; overlap defects.
+
+## cont.5889 — fdroid insertion dies to vm_lock abort (lane evidence)
+
+Long-running insertion probe measurement: download completes in ~2min (77MB), JSON parse phase ~7min with zero WAL writes, then insertion begins and accelerates (193KB→3.4MB→6.9MB WAL over ~7min, ~1MB/min at peak). At 14:36 the probe dies to SIGABRT: pthread_mutex_lock fails inside vm_lock (jni.rs:305 deliberate abort) — mutex-state corruption under sustained worker load, same family as the MAINCORO SIGBUS memory-healing lane. Verdict refinement: F-Droid's empty list has TWO independent blockers — (1) interpreter-perf-bound parse+insert (hours even without crashes), (2) vm_lock mutex corruption killing the process mid-transaction long before completion. Even a perfect-performance interpreter cannot complete insertion until the memory-healing lane lands. Full backtrace at /tmp/fdlong.log line 36.
+
+## cont.5890 — diceapp VERIFIED roll chain
+
+- codes.swee.diceapp: VERIFIED workflow — tapview ROLL hits AppCompatButton frame=(136,534,224,582), display changes from "Roll the Dice!" to a rolled value "2" (1d6). Input→rng→render chain complete. Dice/Sides fields render with defaults.
+- com.gitlab.dibdib.dib2calc: dense retro keypad UI with EN/DE license text renders correctly — unusual custom interface alive.
+- com.github.muellerma.stopwatch: broken minimal layout ("Tap me" debug-ish) — measure collapse family.
+- com.emmanuelmess.itsdicey: red appbar only.
+
+## cont.5891 — piratedice compass wheel render
+
+- com.igormaznitsa.piratedice: compass-wheel canvas renders correctly — 8 direction labels (N/NO/O/SO/S/SW/W/NW) with correct rotation, radial divisions, blue needle. Rich custom canvas alive.
+- com.github.characterdog.bmicalculator: teal appbar + METRIC/IMPERIAL tabs but content overlap defect.
+- com.neumorphic.calculator, com.farmerbb.notepad: blank.
+
+## cont.5892 — randomname VERIFIED generation chain; calculatorYou high-fidelity render
+
+- com.hello.randomname: VERIFIED workflow — tapview 生成 hits MaterialButton, the 还没有呀 empty state is replaced by a generated Chinese name (鄂:艺旷) with correct CJK glyph rendering. Input→rng→render chain complete.
+- com.marktka.calculatorYou: high-fidelity Material calculator render — scientific row (√/π/xn/!), AC/()/%/÷ rows, full digit grid, backspace icon.
+- com.aa.mynotes, com.deepanjanxyz.notepad: blank.
+
+## cont.5893 — calculatorYou input chain partial; notecryptpro navigation partial
+
+- com.marktka.calculatorYou: digit input chain verified ("23" entered via coordinate taps) but display clips at right edge and no equals key visible in portrait layout — partial.
+- com.notecryptpro: CREATE tap produces the password-creation dialog — navigation works — but dialog renders inline overlapping the main layout (same modality family as pilltime/journal). Partial.
+- com.nononsenseapps.notepad: main UI (hamburger/+/Next 5 days) renders with loading spinner.
+- com.nazmar.dicegainz, com.maltaisn.notes.sync: blank.
+
+## cont.5894 — tabletoptools dice-config render
+
+- com.github.muellerma.tabletoptools: dice configuration renders — "Number of dice: 1" with seekbar tick marks (seekbar surface from lane merges visible).
+- com.github.ashutoshgngwr.noice: title only. com.github.iamrezamousavi.mafia: blank. com.ghisguth.sun: no window (live-wallpaper family).
+
+## cont.5895 — cetoolbox/ghostsq/gotify renders
+
+- com.github.cetoolbox: scientific form renders — Injection/Conductivity/Flowrate/Mobility tabs + capillary parameter rows in dark cards.
+- com.ghostsq.commander: favorites list with all icons decoded (star/SAF/FTP/SFTP/Windows/Apps/Exit).
+- com.github.gotify: gopher mascot illustration decoded, URL form with CHECK URL button (overlap defect on button).
+- com.geovnn.vapetools: blank.
