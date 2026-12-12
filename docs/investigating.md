@@ -24578,3 +24578,20 @@ NEXT: pctrace descent into placeFragmentInViewHolder — expect the
 wedge inside FragmentManager.execActions/executeOps or the
 commit-allowing-state-loss path. Cross-reference keepassdx's
 CREATED-stall machinery (kp494) which lives in the same neighborhood.
+
+## cont.1686 — anki body-clip: measure lane re-scoped — dex onMeasure capture suspect
+
+- Invalidation-lane audit: dex-side setText/setTextSize already fire
+  mark_layout_requested (guest.rs:1838-1892); the host sync lane
+  (guest.rs:816-822) re-measures on size change. widget.rs measure
+  recomputes measure_text fresh each pass, so the host measure CANNOT
+  go stale. Measured-52 must therefore be either (a) the correct
+  resolution of an early pass before text/size application whose
+  re-measure never re-ran (needs_layout consumption ordering), or —
+  prime suspect — (b) FixedTextView is a DEX class overriding
+  onMeasure, so the measure is dex-executed/captured, not the widget.rs
+  lane at all: the dex onMeasure result depends on the guest paint/
+  text metrics at capture time. NEXT: METHDBG probe on
+  FixedTextView.onMeasure + check what the dex measure lane captures
+  (guest.rs measure dispatch for dex-overridden onMeasure).
+
