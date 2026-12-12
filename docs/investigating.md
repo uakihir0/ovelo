@@ -33672,3 +33672,24 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
   multi-unit instructions before try blocks or the padding path.
   The div-by-zero catchall test passes, so the harness handles
   simple cases; isolate by mutating the div test one unit at a time.
+
+## cont.1885 — toFormattedColorInt typed-catch test green: harness virt() arity truncation (2026-12-13)
+
+- The typed-catch regression test now passes (846+37 green). The
+  blocking chain, fully dissected: (a) my original const/4 operands
+  were nibble-inverted vs standard dex 11n (B<<4|A — lit high, reg
+  low) which the VERIFIER decodes correctly → dex.code.reg_idx at
+  load; the pre-existing empty_string_char_at test "passed" only
+  vacuously since any index throws on the empty string. (b) After
+  the nibble fix the invoke still delivered len-1 args: the test
+  harness `virt()` helper hardcodes `params: &[]`, so the declared
+  proto truncated the receiver+index pair down to receiver-only —
+  `args[1]` out-of-bounds inside jdk charAt. Fix: declare
+  `params: &["I"]` on the fake method. NOT an interpreter defect —
+  production dex carries real protos. Lesson banked: harness virt()
+  helpers must declare real arities for any method whose jdk
+  implementation indexes args; weakly-pinned negative tests
+  (throw-on-anything) cannot validate arg passing.
+- INVDBG env-gated instrumentation added at the invoke decode point
+  (op/fmt/regs/count) — permanent debugging tool consistent with the
+  repo's flag culture.
