@@ -6097,7 +6097,7 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
 // ---------------------------------------------------------------------
 // Thread
 
-const P_INTERRUPTED: u32 = u32::MAX - 1050;
+pub(crate) const P_INTERRUPTED: u32 = u32::MAX - 1050;
 
 /// Java primitive keyword for a one-letter primitive descriptor —
 /// `Z` → `boolean`, `I` → `int` and so on; None for anything else.
