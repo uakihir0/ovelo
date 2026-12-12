@@ -7789,11 +7789,21 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
     // multi-user spellings) onto the sqlite logical location.
     if let Some(pkg) = vm.guest_package.as_deref() {
         for pre in [
-            format!("/data/data/{pkg}/databases/"),
-            format!("/data/user/0/{pkg}/databases/"),
-            format!("/data/user_de/0/{pkg}/databases/"),
+            format!("/data/data/{pkg}/databases"),
+            format!("/data/user/0/{pkg}/databases"),
+            format!("/data/user_de/0/{pkg}/databases"),
         ] {
-            if let Some(rest) = guest.strip_prefix(&pre) {
+            // The databases DIRECTORY itself must rewrite too: apps mkdir
+            // `/data/data/<pkg>/databases/` (trailing slash → empty rest)
+            // before copying a bundled database into it, and the unrewritten
+            // mkdir used to create a disjoint un-normalized subtree while
+            // the file open landed in the normalized one — the copy then
+            // failed with ENOENT for want of the parent (esperantajvortaroj's
+            // vortaro.db never loaded).
+            if guest == pre || guest == format!("{pre}/") {
+                return under(&vm.guest_root, "/data/local/ovelo/databases");
+            }
+            if let Some(rest) = guest.strip_prefix(&format!("{pre}/")) {
                 if !rest.is_empty() && !rest.contains("..") {
                     return under(
                         &vm.guest_root,

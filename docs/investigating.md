@@ -30852,3 +30852,8 @@ cont.5783 — wave370 batch (2026-12-12):
 cont.5784 — wave370 batch 2 (2026-12-12): roamingborders rule UI renders (toggle on, action buttons) but ADD tap no-effect; sexytopo bluetooth-pairing workflow correct structural degradation ("no device"). Both marginal.
 
 cont.5785 — CPR Beat FULLY VALIDATED (2026-12-12): coordinate tap START → metronome running: STOP button (red), pacing circle, CPR timer counting (00:08), SWITCH IN countdown live (02:00→01:52), start timestamp. Compose input validated again (compose class). Workflow catalog 54+.
+
+cont.5786 — NON-LANE FIX: databases-dir path normalization inconsistency (2026-12-12, 788 tests passing):
+- ROOT CAUSE: mkdirs on `/data/data/<pkg>/databases/` (trailing slash) stripped to empty rest → normalization skipped → un-normalized subtree created, while file OPEN of `/data/data/<pkg>/databases/x.db` rewrote to `/data/local/ovelo/databases/x.db` — copy failed ENOENT for want of the parent. Every asset-database-copy app affected.
+- FIX (io.rs fspath): the databases directory itself (with/without trailing slash) now rewrites onto the normalized location, keeping mkdir/open/delete consistent.
+- VALIDATED: esperantajvortaroj — previously died on loading splash forever ("could not open database"); now "successfully opened database vortaro.db" → SearchActivity starts → search field accepts typed input ("hundo" + clear-X). Esperanto diacritics correct.
