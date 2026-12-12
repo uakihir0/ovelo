@@ -431,11 +431,33 @@ pub(crate) fn now_nanos() -> i64 {
     // wall-clock epoch nanosecond value is large enough to lose the
     // frame-to-frame differences entirely.
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START
+    let nanos = START
         .get_or_init(std::time::Instant::now)
         .elapsed()
-        .as_nanos()
-        .min(i64::MAX as u128) as i64
+        .as_nanos();
+    // OVELO_TIMEWARP fast-forwards the monotonic clock: Compose
+    // animations compute progress from frame-time deltas, so a factor of
+    // N makes a 300ms transition complete in 300/N ms of wall time. Only
+    // the monotonic clock is scaled — currentTimeMillis stays real so
+    // date/TLS logic is unaffected. Combine with OVELO_FRAME_DELAY=1 to
+    // also lift the wall-clock frame-rate floor.
+    let factor = timewarp_factor();
+    if factor == 1.0 {
+        nanos.min(i64::MAX as u128) as i64
+    } else {
+        ((nanos as f64) * factor).min(i64::MAX as f64) as i64
+    }
+}
+
+fn timewarp_factor() -> f64 {
+    static FACTOR: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *FACTOR.get_or_init(|| {
+        std::env::var("OVELO_TIMEWARP")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|f| *f > 0.0)
+            .unwrap_or(1.0)
+    })
 }
 
 pub(crate) fn is_null(v: V) -> bool {
