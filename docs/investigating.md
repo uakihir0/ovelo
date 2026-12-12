@@ -25442,6 +25442,40 @@ buffer for the common arity<=4 case eliminates the malloc entirely;
 (c) Vec<String> cloning in lp_field_t/ctor_list_flags — the same
 clone-out-of-memo disease as type_desc had, same Rc conversion cure.
 
+
+## cont.1706 — structural attachController shape-invocation landed (x.t NPEs 25→3)
+
+- Added `virtual_methods_by_shape(class_desc, nparams)` in lib.rs: enumerates
+  virtual methods of an exact dex class whose proto has exactly N reference-type
+  params, returning (runtime-discovered NAME, param type descs). Obfuscation-
+  resilient method resolution — names are discovered at runtime, never hardcoded.
+- inflate_static_fragment: after host/manager acquisition, scan the manager's
+  concrete class then walk superclasses (`super_desc` hops ≤6) for a 3-ref-param
+  virtual where param1 is assignable from the host object's class and param3
+  from the fragment's. First match = R8-renamed attachController; invoke it via
+  `call_virtual(manager, name, [host, host, null])` (host doubles as the
+  FragmentContainer since HostCallbacks extends FragmentContainer).
+- VERIFIED anki probe: concrete manager class is `Lj83;` (subclass of w — scan
+  on own class empty, super scan hits w with 3 candidates); `b` shape-matched
+  and invoked. x.t NullPointerExceptions dropped 25 → 3 per run.
+- REMAINING LEAF: invocation throws `IllegalStateException: Already attached`
+  (y00.o ← w.b) — the manager is already attached by the time the host-side
+  inflation runs, OR a second manager instance is involved. Yet x.t NPE
+  persists in the noteStateNotSaved chain (w.T), meaning the nonconfig/
+  FragmentManagerViewModel is STILL missing for the manager that matters.
+  KEY OPEN QUESTIONS: (a) is the already-attached manager the CHILD manager
+  (attached inside dex performAttach) while the parent activity-level one is
+  hollow? (b) does the "already attached" guard mean attachController partially
+  ran but its ViewModelStore chain (host.getViewModelStore — androidx lifecycle
+  machinery) failed silently or returned a store whose ViewModel creation
+  threw? NEXT PROBE: print the manager object's mHost + mNonConfig field values
+  at the noteStateNotSaved crash point, and test whether swallowing the
+  Already-attached error (treating it as success) still leaves x.t null —
+  if yes the real gap is inside the ViewModelStore chain, not the attach bit.
+- The 3 remaining x.t NPEs hit onStart/onResume noteStateNotSaved — fragment
+  view created fine (onViewCreated ok) so visible behavior unaffected for the
+  intro screen; but the chain poisons lifecycle progression.
+
 ## cont.1720 — input-timing lane: same-pass down/up separation enforced
 ## at script dispatch — the collapse mechanism closed structurally
 
@@ -25471,3 +25505,72 @@ pairs, tap2-up demonstrably deferred past its down's pass (fired 41ms
 after a down that fell 2ms after the previous up). Regression-free by
 construction: the break only triggers when collapse would have
 happened, and costs at most one frame otherwise.
+
+
+## cont.1707 — ROOT CAUSE of the x.t chain: compensating heuristics poisoned real dex attach; chain fully fixed (0 NPEs)
+
+- DECISIVE PROBE RESULT: removing the structural child-manager mHost write
+  (cont.1703's compensating lane) fixed everything. The write made the child
+  manager look "already attached", so the REAL dex attachController inside
+  performAttach threw `IllegalStateException: Already attached` at its guard
+  BEFORE creating the nonconfig/FragmentManagerViewModel — the x.t
+  NullPointerException chain was self-inflicted by the compensation.
+- VERIFIED: x.t NPEs 0, total NPEs 0 per run (was 25+). GET STARTED tap →
+  "Launching DeckPicker" → DeckPicker activity started, intro interaction
+  fully end-to-end with zero exceptions. Evidence
+  docs/evidence/anki-intro-clean-lifecycle-cont1707.png.
+- The shape-invoke of attachController on the activity-level manager now
+  harmlessly errors "Already attached" — proof the DEX ITSELF attaches the
+  parent manager through the real activity chain once compensations stop
+  interfering. Kept as a fallback for host-driven activities in other apps
+  (invoke only fires when shape matches; Already-attached is benign).
+- MAJOR METHODOLOGY LESSON (cross-cutting): compensating structural writes
+  can sabotage the real dex machinery they substitute for — when a structural
+  completion of the real chain lands, DELETE the compensation it replaces and
+  re-verify. Same pattern class as the damper deletion queue item.
+- REMAINING LEAF (prefs loop, unchanged): DeckPicker reads
+  IntroductionSlidesShown=0 → "Displaying app intro" → loop. Zero
+  putBoolean("IntroductionSlidesShown") prints anywhere despite startDeckPicker
+  executing through startActivity — the `sharedPrefs().edit{}` chain silently
+  never runs its putBoolean. Other keys' writes DO print (acra.disable), so
+  the lane works generally. Suspects: (a) Kotlin `edit{}` inline extension
+  lambda class fails silently in dex; (b) write goes to a different prefs
+  file/object than the read. NEXT PROBE: TRACE_THROW run filtering the window
+  between "Launching DeckPicker" and activity start + dex-disassemble
+  startDeckPicker in 2.25.3 to confirm exact write order and the lambda class.
+- x.t note: nonconfig structural scan on the parent still reads h0 — the
+  parent's own nonconfig may genuinely be absent while the CHILD's exists
+  (enough for the noteStateNotSaved chain). Unverified; currently harmless.
+
+
+## cont.1708 — post-launch window decoded: DeckPicker blocked by material TextAppearance hole; prefs write chain invisible
+
+- TRACE_THROW probe after "Launching DeckPicker": DeckPicker inflation CRASHES
+  in `BottomNavigationView.<init>` — IllegalArgumentException "This component
+  requires that you specify a valid TextAppearance attribute" thrown by
+  material ThemeEnforcement (jq8.m / y00.n). This is the known LEAF-C material
+  TextAppearance theme hole (cont.1493 family) — now confirmed as THE blocker
+  for the entire post-intro anki experience, not a cosmetic nit. Priority
+  raised: fixing it unblocks DeckPicker end-to-end.
+- Also in window: `NoSuchMethodException FitWindowsFrameLayout
+  .makeOptionalFitsSystemWindows` (reflection by unobfuscated name on an
+  appcompat-internal class — ovelo lacks this method; probably benign-ish
+  since appcompat guards it, but worth a stub), `RuntimeException EmojiCompat
+  font provider not available` (vp.run — emoji2 lane absent; low priority),
+  and the benign "Already attached" from the shape-invoke fallback.
+- PREFS WRITE MYSTERY DEEPENED: zero exceptions in the write chain AND zero
+  putBoolean prints for IntroductionSlidesShown, yet startDeckPicker runs
+  through startActivity. KTX `edit{}` inlines to straight bytecode
+  (edit/putBoolean/apply — no lambda class), so the write should print if it
+  executed. Hypotheses ranked: (1) the write genuinely never runs because
+  the IntroductionActivity-side chain breaks silently upstream — e.g. the
+  FRAGMENT_RESULT listener lambda never fires and "Launching DeckPicker"
+  comes from a DIFFERENT path (verify: grep which code prints "Launching
+  DeckPicker" in 2.25.3 — the fragment result listener vs direct onCreate
+  path!); (2) putBoolean dispatches through an interface lane without prints.
+  DECISIVE NEXT PROBE: find the exact call-site of the "Launching DeckPicker"
+  Timber log in the dex (search string xref) and check whether the write is
+  before/after it; plus METHDBG filtered on putBoolean/apply around the tap.
+- NOTE: startDeckPicker name is R8-obfuscated in the dex (name scan found
+  nothing) — string xref on "IntroductionSlidesShown" is the way to find the
+  write site.

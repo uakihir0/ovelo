@@ -3224,6 +3224,53 @@ impl Vm {
     /// Every `<init>` overload declared on `class_desc` as
     /// `(method ref, param type descriptors)` — the inflater scores them
     /// to pick the best-fit view constructor.
+    /// Virtual methods of `class_desc` whose proto has exactly `nparams`
+    /// reference-type parameters — obfuscation-resilient resolution for
+    /// methods R8 renamed (attachController survives only as its
+    /// structural shape, cont.1705). Returns (GIdx, param-type-descs).
+    pub(crate) fn virtual_methods_by_shape(
+        &self,
+        class_desc: &str,
+        nparams: usize,
+    ) -> Vec<(String, Vec<String>)> {
+        let mut out = Vec::new();
+        for d in self.dexes.iter() {
+            for def in d.class_defs() {
+                if d.type_descriptor(def.class_idx).ok().as_deref() != Some(class_desc) {
+                    continue;
+                }
+                let Ok(cd) = d.class_data_rc(def) else {
+                    continue;
+                };
+                for m in cd.virtual_methods.iter() {
+                    let Ok(mid) = d.method(m.method_idx) else {
+                        continue;
+                    };
+                    let params: Vec<String> = d
+                        .proto(mid.proto_idx as u32)
+                        .and_then(|p| d.proto_params(p))
+                        .map(|list| {
+                            list.iter()
+                                .filter_map(|t| d.type_descriptor(*t as u32).ok())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if params.len() == nparams
+                        && params.iter().all(|t| t.starts_with('L'))
+                    {
+                        let nm = d
+                            .string_rc(mid.name_idx)
+                            .ok()
+                            .map(|x| x.to_string())
+                            .unwrap_or_default();
+                        out.push((nm, params));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     pub(crate) fn ctor_list(&self, class_desc: &str) -> Vec<(GIdx, Vec<String>)> {
         self.ctor_list_flags(class_desc)
             .into_iter()

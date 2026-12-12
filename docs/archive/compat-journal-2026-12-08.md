@@ -22863,3 +22863,67 @@ by the different layout path (populated list vs empty-state bodies are
 two different included layouts; the bottom bar layout apparently only
 resolves correctly in one of them — worth verifying whether the seeded
 bottom bar even matches truth).
+
+## cont.952 — FAB divergence is state-dependent: hit frame correct in populated list, absent in empty state
+
+Decisive TOUCHDBG comparison: the SAME tap at logical (164,715) hits
+`FloatingActionButton` directly in the seeded/populated state (hit chain:
+FAB → CoordinatorLayout — correct), but hits `OverflowMenuButton` in the
+fresh/empty state. The FAB's hit frame is correct when the populated
+`body_standard` layout is active and wrong/missing when `body_empty` is.
+The two bodies are sibling includes in one FrameLayout, visibility-
+switched — so the empty-state path either mis-layouts the CoordinatorLayout
+children (anchor pass resolving against the wrong bottom-bar geometry) or
+leaves the FAB un-laid-out. Also note: even in the working seeded state
+the FAB sits center-ish (logical ~164) while truth puts it far-right
+(~306) — the anchor gravity resolution diverges in both states, but only
+the empty state is fatal because render and hit-test disagree there.
+AnkiDroid intro (GET STARTED) is unchanged post drain-fix — the fragment
+vbpd/FragmentManager leaf is independent, as expected. Next enabling
+tool: a view-tree frame dump (positions + classes) to replace pixel
+archaeology with direct frame evidence.
+
+## cont.953 — CORRECTION: no hit-test divergence — FAB click fires in fresh state; the break is inside the createNewTask coroutine
+
+cont.951/952's divergence theory was wrong and is corrected here. The
+`[touchdbg] try` lines already print every visited view's frame, and they
+show the FAB at a perfectly healthy 136,661,192,717 (56x56, center
+logical (164,689)) in the fresh state — the earlier "missing hit frame"
+was an artifact of tapping 19dp below the frame's bottom edge (y=736 vs
+frame bottom 717; the FAB anchors to the bar's TOP edge, overlapping
+upward, so its center is y=689 not ~736). Tapping the true center in the
+fresh state hits `FloatingActionButton` directly AND the click listener
+fires: `onClick result: Ok(...)` for the TaskListFragment synthetic
+lambda. Input, hit-testing, and listener invocation are all healthy in
+both states — there is no render/hit divergence and no layout defect in
+the bottom bar's touch path.
+
+The actual boundary: createNewTask() = `lifecycleScope.launch { if
+(hasWritableList) { …; onTaskListItemClicked(addTask("")) } else {…} }`.
+The lambda returns immediately after launch; the coroutine body never
+completes in the fresh state (tasks table stays 0 rows, no navigation),
+while in the seeded state the same chain completes end-to-end.
+hasWritableList defaults true and is only flipped by a flow collection,
+so the else-branch is not the suspect. The break is inside the coroutine
+body — `taskCreator.createWithValues(filter, "")` (suspend db-insert
+chain) or the downstream navigation — in the fresh-install data state
+specifically. Next step: method-level trace of createWithValues in both
+data states. Probe-hygiene lesson banked: always cross-check capture-
+pixel tap targets against the `[touchdbg] try` frame dump before
+theorizing hit-test defects.
+
+## cont.954 — fresh-state createNewTask coroutine: churn evidence
+
+TRACE_THROW probe of the fresh-state FAB tap: no createWithValues/host
+exception appears, but the volume signature is abnormal for a 42s window —
+300 JobCancellationException + 104 LeftCompositionCancellationException
+(plus 366 benign AbortFlowException control-flow throws). Working theory:
+the empty-state list invalidates its data flows continuously, driving
+composition/fragment churn that cancels lifecycle-launched coroutines —
+including createNewTask's — before they execute; the seeded state's data
+is stable, so coroutines complete there. This is the same perpetual-
+invalidation family observed in the K-9 caret spin (cont.949), which
+suggests a shared root in flow/snapshot invalidation rather than anything
+task-specific. Next: confirm by counting fragment onCreateView/
+onDestroyView cycles in the fresh state; if churn is confirmed, trace
+what invalidates the list flow when the result set is empty.

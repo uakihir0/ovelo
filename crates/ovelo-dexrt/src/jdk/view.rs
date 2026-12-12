@@ -14422,25 +14422,76 @@ fn inflate_static_fragment(
         // onCreate chain (anki cont.1702). Structural wiring: the child
         // manager is the fragment instance field whose class matches the
         // manager's own type family; write the host into it too.
-        if host != 0 {
-            let mdesc = class_of(vm, V::Ref(manager));
-            for r in instance_refs(vm, frag) {
-                if r == manager || r == 0 {
-                    continue;
-                }
-                let rd = class_of(vm, V::Ref(r));
-                if rd == mdesc || vm.assignable_desc(&rd, &mdesc) {
-                    let hit = set_instance_field_typed_named(vm, r, host, "mHost");
-                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
-                        eprintln!("[fragdbg] child-mgr host write h{r} hit={hit}");
-                    }
-                }
-            }
-        }
+        // cont.1707: the structural child-mgr mHost write was REMOVED —
+        // it poisoned the real dex attachController ("Already attached" guard
+        // trips before the nonconfig is created). The real chain wires mHost.
         backfill_manager_nonconfig(vm, manager);
         let pushed = register_static_fragment(vm, manager, frag);
         if std::env::var_os("OVELO_FRAGDBG").is_some() {
             eprintln!("[fragdbg] register static mgr={} frag={} pushed={}", manager, frag, pushed);
+        }
+        // Structural completion (cont.1705): the activity-level manager's
+        // own attachController never runs in the host-driven activity
+        // lifecycle, so no FragmentManagerViewModel is ever created and
+        // the noteStateNotSaved chain NPEs writing its state flag. R8
+        // renames the method (`b` in anki) — resolve by proto shape:
+        // exactly three reference params, the first assignable from the
+        // host object's class, the third from the fragment's (the
+        // activity-level parent is null — shape-match only on params 1/2
+        // being assignable hosts/containers). Real dex then creates the
+        // nonconfig itself through the host's ViewModelStore chain.
+        if host != 0 {
+            let mdesc2 = class_of(vm, V::Ref(manager));
+            let hd2 = class_of(vm, V::Ref(host));
+            let fd2 = class_of(vm, V::Ref(frag));
+            let mut cands = vm.virtual_methods_by_shape(&mdesc2, 3);
+            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                eprintln!("[fragdbg] shape-scan mdesc={mdesc2} n={} hd={hd2} fd={fd2}", cands.len());
+            }
+            // attachController is declared on the manager BASE class —
+            // the concrete object may be a subclass whose class_data
+            // doesn't redeclare it: walk supers when the scan is empty.
+            if cands.is_empty() {
+                let mut sup = vm.super_desc(&mdesc2).unwrap_or_default();
+                let mut hops = 0;
+                while !sup.is_empty() && hops < 6 && cands.is_empty() {
+                    cands = vm.virtual_methods_by_shape(&sup, 3);
+                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                        eprintln!("[fragdbg] shape-scan super={sup} n={}", cands.len());
+                    }
+                    sup = vm.super_desc(&sup).unwrap_or_default();
+                    hops += 1;
+                }
+            }
+            for (nm, ps) in &cands {
+                let p1ok = vm.assignable_desc(&hd2, &ps[0]);
+                let p3ok = vm.assignable_desc(&fd2, &ps[2]);
+                if p1ok && p3ok {
+                    // container arg: the host is its own container in
+                    // real androidx (HostCallbacks extends FragmentContainer
+                    // through the activity) — passing the host matches the
+                    // activity-level attach shape; a null parent.
+                    let r = vm.call_virtual(manager, nm, &[V::Ref(host), V::Ref(host), V::Ref(0)]);
+                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                        eprintln!("[fragdbg] attachController shape-invoke {mdesc2}.{nm} -> {:?}", r.as_ref().map(|x| x.is_some()));
+                    }
+                    break;
+                }
+            }
+            // cont.1707 probe: does a nonconfig (FragmentManagerViewModel)
+            // instance exist on the manager post-invoke? Structural scan —
+            // the field is R8-renamed so match by assignability to the
+            // declared mNonConfig type.
+            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                let nct = nonconfig_type(vm);
+                let mut hit = 0u32;
+                for r in instance_refs(vm, manager) {
+                    if r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(r)), &nct) {
+                        hit = r;
+                    }
+                }
+                eprintln!("[fragdbg] mgr h{manager} nonconfig-scan type={nct} hit=h{hit} mhost=h{host}");
+            }
         }
     }
 
