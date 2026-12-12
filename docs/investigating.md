@@ -33700,3 +33700,8 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 
 - com.enjoyingfoss.om: meditation player renders (title bar, play triangle, GUIDED/UNGUIDED tabs).
 - com.adgad.kboard, io.github.munzzyy.magpie: blank.
+
+## cont.5931 — networktester raw-placeholder root-caused: NOT a format defect
+
+- org.gc.networktester: "%1$s" leak root-caused — updateNetworkType() crashes in onCreate with NPE (null receiver String.length()), so the XML template label is never replaced. String.format positional support verified present in simple_format; empty-string stubs can't be the null source. The null originates deeper in the network-info surface (uninvestigated which exact getter). Network type itself is synth'd correctly (WIFI). Recorded as network-info-fidelity evidence.
+- fr.neamar.kiss: black window. org.transdroid.lite: green appbar only.
