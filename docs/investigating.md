@@ -27301,3 +27301,21 @@ line, highest priority for the next non-lane work cycle.
   entry lists (material you light theme: dark text on light surface —
   so a white resolution is wrong EITHER way in light theme).
 - Suite 695+37 green; all pushed through cont.1753.
+
+## cont.1755 — offline style scan inconclusive; runtime theme lane is the correct next probe (2026-12-12)
+
+- Quick python arsc scan found ZERO style items keyed by 0x7f04011a
+  (color_dialog_fragment) and zero *dialog* color entries — either the
+  decoder's complex-entry alignment is wrong (item dtype byte offset
+  needed a fix mid-scan; results still null) or the theme value enters
+  through a lane the static table scan can't see. DO NOT trust the
+  python decoder further — it has not been cross-validated.
+- REDIRECT: probe at runtime instead — theme_color_apk already resolves
+  this attr at runtime (the chase exists, cont.1743 lane); a THEMEDBG
+  probe printing the resolution chain for 0x7f04011a on the unlock chain
+  shows exactly which hop yields white, with the dex-accessed theme id
+  known. That discriminates text-side vs surface-side inversion in one
+  probe. NEXT EXACT STEP: add a themedbg print in theme_color_apk for
+  the resolution result of attrs in the 0x7f04xxxx app range (or key on
+  0x7f04011a), run the clickview-nested1 unlock chain, read the hop log.
+- Suite 695+37 green; all pushed through cont.1754.
