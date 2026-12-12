@@ -852,3 +852,6 @@ bisected instead of rediscovered.
 | `de.hohnepeople.keepadb` | 2026-12-11 | `75287c902` | dense 1705 colors (assets/de.hohnepeople.keepadb-wave314-75287c902.png) |
 | `com.synsound.app` | 2026-12-11 | `75287c902` | dense 1689 colors (assets/com.synsound.app-wave314-75287c902.png) |
 | `org.secuso.privacyfriendlyboardgameclock` | 2026-12-11 | `75287c902` | dense 1128 colors (assets/org.secuso.privacyfriendlyboardgameclock-wave314-75287c902.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-11 | `1c386fc17` | dense 5201 colors (assets/com.kingalexgilbert.kingpost-wave315-1c386fc17.png) |
+| `nl.devluuk.sleepywifi` | 2026-12-11 | `1c386fc17` | dense 3433 colors (assets/nl.devluuk.sleepywifi-wave315-1c386fc17.png) |
+| `org.asafonov.blockbuster` | 2026-12-11 | `1c386fc17` | dense 3003 colors (assets/org.asafonov.blockbuster-wave315-1c386fc17.png) |
