@@ -24424,3 +24424,138 @@ for swallowing the scroll death. NEXT: find where invoke-miss errors
 are caught/absorbed (the frame callback or the interpreter error
 boundary), or trace with cache-effect awareness: capture whether
 offsetChildren resolution is attempted at boot before the tap.
+
+## cont.1683 — sweep: BinaryEye verified rendering; KISS post-onboarding next
+
+- BinaryEye cold-boot: toolbar (logo/title/action icons), scan FAB in
+  correct green circle render; camera preview black = hardware absence
+  (expected on macOS lane, NOT a defect). Minor cosmetic: logo white
+  box overlaps the toolbar title text (only "...code" visible) —
+  appbar icon/title layout lane, low priority. Evidence:
+  docs/evidence/binaryeye-main-cont1683.png.
+- KISS fixed state end-to-end: onboarding renders (cont.1681) —
+  REMAINING VERIFY: post-onboarding launcher view (search results,
+  app list). Probe: input-script a tap through the onboarding CTA.
+
+## cont.1684 — KISS post-onboarding: hint overlay persists after taps (minor)
+
+- Input-script taps (3x bottom area) leave the onboarding hint overlay
+  unchanged — either the dismiss interaction is text-input-driven (the
+  hints clear once the user types in the search bar, untestable via
+  tap-only scripts) or the CTA hit lane misses. KISS's main launcher
+  view is intentionally minimal (black + search bar), so the visible
+  state is close to correct regardless. Low priority cosmetic; the
+  crash fix (cont.1681) is the substantive win. Evidence:
+  docs/evidence/kiss-after-taps-cont1684.png.
+
+## cont.1696 — ViewPager2 PINPOINT COMPLETE: interpreter wedges inside the second layoutChunk's addViewInt
+
+New permanent instrument OVELO_PCTRACE (per-instruction pc trace,
+env-filtered by method substring; use with OVELO_NO_AOT=1) delivered
+the full instruction-level death signature in one probe:
+
+```
+scrollBy$1 pc=0x22 invoke fill — never returns
+fill: loop iteration 1 COMPLETES (layoutChunk returns, bookkeeping,
+  loop bottom 0x65 reached once)
+fill: loop iteration 2 enters layoutChunk at pc=0x30 — never returns
+layoutChunk#2 dies at pc=0x21: invoke-virtual RecyclerView$LayoutManager;->addViewInt
+  — the FIRST layoutChunk runs to completion (pc=0x115 return-void)
+```
+
+Timing discriminator is decisive: tap at 2500ms, process killed at
+13s — 10.5 seconds of post-tap lifetime with ZERO further fill/layout
+activity. Pre-tap the same window produced ~1500 lines in 2.5s.
+**The app's entire dex execution freezes inside addViewInt** — the
+static pager was not a scroll defect symptom but a frozen-interpreter
+symptom. All the earlier mysteries are explained: no re-arm, no stop,
+no termination, no throws, no hits — the interpreter never comes back.
+
+The red-herring correction: scrollBy$1+0031's wrong-class invoke
+(RoomOpenDelegate interface — R8 horizontal merging, cont.1693/1694)
+is NEVER EVEN REACHED — pc evidence shows execution dies long before
+it. The merged-interface resolution question remains a live hazard
+but is not this defect.
+
+OPEN — the wedge inside addViewInt, prime hypotheses:
+1. Re-entrancy/deadlock: addViewInt crosses into host ViewGroup
+   insertion (the child views are host-backed framework objects) —
+   a host lock or re-entrant measure/layout cycle wedges.
+2. Infinite recursion: insertion triggers requestLayout/measure
+   cascades that re-enter the dex layout machinery on the same
+   interpreter stack without terminating.
+3. A host-side blocking wait (lock ordering vs the frame loop).
+NEXT: pctrace addViewInt itself; check whether control crosses into
+host jdk addView paths; examine in-flight stack if the interpreter
+has a dump mechanism. ALSO of note: check-cast rendering in disasmq
+prints method-ish garbage (`Landroid/view/KeyEvent;->getKeyCode` as a
+cast target) — type-ref rendering artifact, tooling-only, cosmetic.
+
+## cont.1697 — ViewPager2 wedge fully descended: the interpreter dies inside Adapter.onViewAttachedToWindow
+
+pc-trace descent complete, full chain in order:
+```
+scrollBy$1+0x22 → fill loop#2+0x30 → layoutChunk#2+0x21 →
+addViewInt+0x102 → ChildHelper.addView+0x1c →
+dispatchChildAttached+0x0d → Adapter.onViewAttachedToWindow+0x02
+  — instance-of at pc=0 completes, invoke at pc=0x2 NEVER RETURNS
+```
+Notable: ViewGroup.addView (host insertion) at ChildHelper.addView+0x19
+COMPLETES — the host boundary is not the wedge. The freeze is in dex
+code invoked from the adapter attach callback — in aegis this adapter
+is the ViewPager2 FragmentStateAdapter family, whose attach logic does
+fragment-lifecycle work (the delicate machinery of earlier lanes).
+layoutChunk/addViewInt/ChildHelper all execute fine dozens of times
+during boot — the wedge is specific to the scroll-time insertion of
+the SECOND page (the first page insertion completes and its
+dispatchChildAttached/onViewAttachedToWindow return normally).
+
+Methodology established — OVELO_PCTRACE descent protocol:
+1. pctrace the widest suspect method; find the last pc before silence
+2. disassemble at that pc; the invoke there is the next frame down
+3. add the callee to the filter; repeat — converges in O(depth) probes
+4. the final frame is where pc tracing stops advancing entirely
+Caution: filters are substring-matched on class.method descriptions —
+use `Class;.method(` shapes to avoid overmatching (fill vs
+fillRemainingScrollValues etc).
+
+NEXT ACTIONS:
+1. Identify the concrete adapter class implementing
+   onViewAttachedToWindow for aegis ViewPager2 (FragmentStateAdapter
+   or merged) and disassemble at +0x2 — the final wedge invoke.
+2. Prime suspect shape: fragment-attach reentrancy — the attach
+   callback triggers fragment transaction work that re-enters the
+   view/layout machinery on the same interpreter stack.
+3. Verify the freeze hypothesis end-user-visibly: after the tap the
+   whole app is dead (no input response) — consistent with all
+   observations since cont.1678.
+
+## cont.1698 — FINAL PINPOINT: placeFragmentInViewHolder — the fragment lane intersects
+
+The wedged frame identified by exact class extraction from the
+pctrace line: the adapter is the app's own
+`Lcom/beemdevelopment/aegis/ui/intro/IntroBaseActivity$ScreenSlidePagerAdapter;`
+— its onViewAttachedToWindow is three invokes:
+
+```
+0000 check-cast (ViewHandler artifact — cosmetic)
+0002 invoke-virtual placeFragmentInViewHolder   ← WEDGE — never returns
+0005 invoke-virtual gcFragments
+0008 return-void
+```
+
+**The interpreter wedges inside placeFragmentInViewHolder** — the
+FragmentStateAdapter method that creates/commits the page's fragment
+through the FragmentManager. The ViewPager2 lane is hereby formally
+merged into the fragment lane: scroll-time insertion of page 2
+triggers fragment placement, and the fragment transaction machinery
+freezes the interpreter. The FIRST page's placement (at boot)
+completes fine — the wedge is specific to scroll-time (re)placement,
+prime suspects: reentrant fragment transactions (a transaction
+started while another is executing), the host-drive ownership
+interlock (cont.1658-60), or a lifecycle-state loop.
+
+NEXT: pctrace descent into placeFragmentInViewHolder — expect the
+wedge inside FragmentManager.execActions/executeOps or the
+commit-allowing-state-loss path. Cross-reference keepassdx's
+CREATED-stall machinery (kp494) which lives in the same neighborhood.
