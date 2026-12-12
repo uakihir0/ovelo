@@ -27573,3 +27573,14 @@ line, highest priority for the next non-lane work cycle.
   debug print exists) + row dump on the unlock chain — one probe shows
   the exact row that yields white and whether its spec should match.
 - Suite 695+37 green; all pushed through cont.1761.
+
+## cont.5519 — appcompat drawableXxxCompat seeding (ulogger uncaught zero)
+
+Follow-up to cont.1522's XML compound-drawable seeding: ulogger's residual
+crash chain (Fragment.t1 → U0 → x2 → w2 → TextViewCompat →
+null drawable.setColorFilter) came from appcompat's OWN attribute family:
+the tracking cards declare `drawableStartCompat` in the app namespace, not
+the platform `drawableStart`. AppCompatTextHelper reads its compat attrs
+first (start/top/end/bottom), then the compat left/right set, then the
+platform attrs — the seeding slots now mirror that layered fallback.
+Verified: ulogger uncaught 1 → 0, full TRACKING UI renders. Tests 696.
