@@ -26495,3 +26495,105 @@ and F-Droid regression-clean.
   measure what dex never drives. That is the real structural direction but
   requires the dex traversal lane to cover the whole tree — multi-session
   work, banked for the next segment. Damper stays load-bearing until then.
+
+## cont.1499: commonmark delimiter-chain — boxed-key map lookup family suspect
+
+ewesticker evidence: `InlineParserImpl.parseInline` dies on a null
+delimiter processor — commonmark keys its DelimiterProcessors by boxed
+Character in a map. Boxed equals/hashCode in lang.rs verified correct
+(class-strict, doubleToLongBits, Boolean 1231/1237, char cache interning),
+so the suspicion shifts to the host HashMap/LinkedHashMap machinery's USE
+of virtual equals/hashCode for keys — the same family as the long-standing
+K-9 Koin Module.equals x4199 census anomaly (memory, confidence high).
+Parked as a deep-dispatch investigation: verify whether host map lookup
+dispatches virtual hashCode/equals on dex-defined or host keys correctly.
+
+cont.1731 — OVELO_MEAS_QUIESCENT lane implemented (experiment, A/B).
+Gate in drive_dex_layout_pass: skip the pass entirely while
+pending_runnables is non-empty — approximating the AOSP ordering where
+measure runs synchronously inside the UI frame callback, never
+mid-bind. pending_runnables is the right quiescence signal because
+every bind continuation funnels through it (coroutine_ready is
+private and secondary — continuations land in runnables when drained).
+Flashlight A/B: rendering identical to baseline (correct compose
+positioning preserved) — the gate costs nothing on quiescent apps.
+Decisive probe running: keepass + dampen-off + quiescent —
+if rows render correctly the ordering theory is CONFIRMED and the
+damper can die; if rows still collapse the theory is refuted and the
+next leaf is the rebind-intrinsic lane (cont.1729).
+
+cont.1732 — MEAS_QUIESCENT experiment REFUTED (precise negative evidence).
+keepass + DAMPEN_OFF + QUIESCENT: rows collapse identically to
+dampen-off alone (visual: same clipped fragments/overlaps); COLLAPSE
+events still occur (ConstraintLayout 780->48). Decisive detail: the
+gate logged ZERO deferrals across the whole run — pending_runnables is
+ALWAYS empty at pass time because drive_dex_layout_pass runs AFTER the
+frame's drain in the same loop iteration. The host-side queue can
+never observe the true in-flight state: coroutine binds compute on
+worker threads and simply have not been POSTED yet — the queue looks
+quiescent while the UI is logically mid-population. No host-side
+quiescence gate can detect this. Refined theory: the oscillation is
+not ordering vs queued work but SPEC MISMATCH — the host sweep
+measures with EXACTLY window specs, while real Android's RecyclerView
+measures children inside its own layout pass with LayoutManager
+specs AND binds synchronously within that same pass. The dex-side
+layout pass in ovelo executes partially (some lanes short-circuit) —
+the structural fix direction narrows to: make the dex layout pass the
+sole measurement authority (complete dex chain execution), host sweep
+only for trees dex never drives. That is the multi-session work
+banked at cont.1730, now with the negative evidence that no cheaper
+host-side gate suffices. Lane stays in tree (env-gated, inert).
+
+## cont.1500: fossify ConverterView getContext null — dex-instance context attachment suspect
+
+com.dumberkit.calculator evidence: `ConverterView.o()` iterates view fields
+and calls `View.getContext()` — the result is null, and the immediate
+getClass on it crashes onResume. The view.rs getContext gate falls back to
+stub_ctx for MARKED views, so a null means the receiver missed every arm —
+i.e. is_marked() false on a dex-constructed custom view instance.
+mark_view_alloc runs in both the new-instance opcode and instantiate_with
+paths, gated on assignable(ty, Landroid/view/View;) — suspicion: either
+assignable fails to trace a dex custom-view chain through framework supers,
+or the objects iterated are host shells from the constructor-death fallback
+(which mints without marking). Affects the fossify app family catalog-wide
+(shared fossil/commons view library). Next probe: NEWINST trace for
+ConverterView allocation + pseudo field readback, or direct assignable
+unit probe on a multi-level dex view hierarchy.
+
+cont.1733 — ACRA annotationType hole FIXED (cross-app reflection fix).
+Root: dex invoke-interface sites name the CONCRETE annotation interface
+as the owner (ReportsCrashes;.annotationType()Ljava/lang/Class;), but
+the universal() arm only fired when the owner was the base interface
+Ljava/lang/annotation/Annotation; — invoke.unresolved killed ACRA's
+ConfigurationBuilder.<init> in attachBaseContext, taking down the whole
+application init chain. Fix: the arm now fires on name+sig for any host
+receiver regardless of owner class — annotationType only exists on
+annotations, so the contract is unambiguous. Regression test
+annotation_type_resolves_through_annotation_interface_owner added.
+Verified: zero vmerr/throw in the decredwidget run, ACRA initializes
+("ACRA is enabled ... initializing"), log deepens 290->479 lines;
+the WidgetConfigurator activity finishing is app-intended widget-only
+behavior (evidence docs/evidence/decredwidget-acra-fixed-cont1733.log).
+Suite 680+37 green.
+
+cont.1734 — Anki DeckPicker clean-render evidence (no CNFE anywhere).
+Post-cont.1733 probe: zero classnotfound/protobuf/leakcanary traces in
+the log — the earlier protobuf CNFE leaf no longer fires (the intro
+breakthrough chain reaches DeckPicker without it). Visual: toolbar
+with logo+title, centered star icon, "Collection is empty / Start
+adding cards using the + icon." body text, ADD fab bottom-right —
+all correctly positioned and legible (evidence
+docs/evidence/anki-deckpicker-clean-cont1734.png). The empty-collection
+state is genuine (no decks imported), not a rendering defect.
+Contradiction-scan sweep (multi-file constant-return arms) produced
+only receiver-class-dependent noise — no isHardwareAccelerated-class
+contradictions remain among constant arms.
+
+cont.1735 — open follow-up closed: RenderNode.setPosition is a red
+herring in the hwaccel path. Post-fix flashlight probe: 13 setPosition
+calls, ALL l=0 t=0 — yet rendering is correctly positioned. Conclusion:
+compose positions content by baking translates into the parent display
+list at record time; setPosition carries nothing in this lane and the
+capture-expansion compositor correctly relies on the baked offsets.
+No fix needed — the lane is correct as implemented. This removes the
+last open question from the hwaccel landing.

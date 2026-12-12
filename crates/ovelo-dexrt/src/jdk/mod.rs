@@ -4020,7 +4020,12 @@ fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
 
 /// Methods that mean the same thing on every object.
 pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
+    // cont.1733: fire for ANY owner class, not just the base interface —
+    // dex invoke-interface sites name the concrete annotation interface
+    // as the owner (ACRA: ReportsCrashes;.annotationType() — the receiver
+    // is still the host annotation proxy, and the method only exists on
+    // annotations, so name+sig on a host receiver IS the contract).
+    if name == "annotationType" && sig == "()Ljava/lang/Class;" {
         let v = match args.first() {
             Some(V::Ref(h)) => match vm.heap.get(*h) {
                 Some(Obj::Host { desc, .. }) => class_obj(vm, desc.clone()),
@@ -8738,6 +8743,36 @@ mod tests {
             _ => panic!("annotationType was not handled"),
         };
         assert_eq!(got, class_obj(&mut vm, "Ltest/Anno;".into()));
+    }
+
+    #[test]
+    fn annotation_type_resolves_through_annotation_interface_owner() {
+        // cont.1733 regression: dex invoke-interface sites name the
+        // concrete annotation interface as owner — ACRA crashed with
+        // invoke.unresolved on ReportsCrashes;.annotationType() because
+        // the universal arm only fired for the base-interface owner.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Anno2;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ann = host(&mut vm, "Ltest/Anno2;", HostState::Map(vec![]));
+        let got = match call(
+            &mut vm,
+            "Ltest/Anno2;",
+            "annotationType",
+            "()Ljava/lang/Class;",
+            &[ann],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("annotationType through interface owner was not handled"),
+        };
+        assert_eq!(got, class_obj(&mut vm, "Ltest/Anno2;".into()));
     }
 
     #[test]

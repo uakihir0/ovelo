@@ -121,7 +121,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Godot lifecycle completes, but the verified window remains blank/GL-limited and lifecycle error surface remains. |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard and logo/content render with ViewPager2 materialization; header overlap remains. |
 | Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Scanner chrome, flash control, zoom slider, and scan frame render; preview is black because camera hardware is absent. |
-| Decred Widget | `com.simpledecredwidget` | 🟡 | Widget-provider app: configurator activity opens then finishes immediately; `attachBaseContext` fails on unresolved ACRA annotation reflection (`org/acra/annotation/ReportsCrashes.annotationType`) — a dex annotation-reflection hole; no launcher UI flow exists to verify. |
+| Decred Widget | `com.simpledecredwidget` | 🟡 | Widget-provider app: ACRA initializes cleanly (annotationType reflection fixed, cont.1733), zero exceptions; the configurator activity finishing immediately is app-intended widget-only behavior — no launcher UI flow exists to verify. |
 | Pie Launcher | `de.markusfisch.android.pielauncher` | 🟢 | Fully working: indexing completes and the edge-swipe pie menu renders installed-app icons (backing-scan sibling exclusion + insertWithOnConflict conflict algorithms). |
 | Orgzly Revived | `com.orgzlyrevived` | 🟢 | Main notebook list renders real seeded content; drawer/editor interactions are still unverified and minor UI glitches remain. |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Full toolbar, editor surface, and FAB render; empty content is correct for a fresh install. |

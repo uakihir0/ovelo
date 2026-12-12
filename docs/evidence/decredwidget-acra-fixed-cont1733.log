@@ -1,0 +1,479 @@
+ready   com.simpledecredwidget
+activity com.simpledecredwidget.WidgetConfigurator
+dexes   1 verified
+[I/ACRA] Migrating unsent ACRA reports to new file locations
+[I/ACRA] Migrated 0 unsent reports
+[I/ACRA] Converting unsent ACRA reports to json
+[I/ACRA] Converted 0 unsent reports
+[I/ACRA] ACRA is enabled for com.simpledecredwidget, initializing...
+callback onCreate (dex)
+dispatch done — opening window
+callback onPause (framework)
+callback onStop (framework)
+callback onDestroy (framework)
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
+[exitdbg] root activity finishing with no services — requesting exit
+[exitdbg] exit_requested flag — exiting event loop
