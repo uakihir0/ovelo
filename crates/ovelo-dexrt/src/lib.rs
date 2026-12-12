@@ -15509,7 +15509,20 @@ impl Vm {
             } else {
                 budget
             };
-            if self.total_steps - self.quantum_anchor > quantum && self.clinit_depth == 0 {
+            // cont.1719: activation-scoped quantum accounting (9980a292a,
+            // cont.1806) regressed tasks.org cold boot to a blank window
+            // (render-bisect first-bad): worker activations chopped at
+            // every 1k total instructions starve/die in the suspension
+            // machinery. Default back to the frame-local counter; the
+            // activation scope stays available behind the env flag for
+            // the KeePassDX monopolization lane.
+            static ACTQ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let over_quantum = if *ACTQ.get_or_init(|| std::env::var_os("OVELO_ACTIVATION_QUANTUM").is_some()) {
+                self.total_steps - self.quantum_anchor > quantum
+            } else {
+                steps > quantum
+            };
+            if over_quantum && self.clinit_depth == 0 {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
                 // `run()` activation, so the budget is a timeslice there —
