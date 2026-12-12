@@ -31081,3 +31081,7 @@ OVELO_UIMODEDBG (uiMode derivation + inputs + stack), OVELO_TADBG
 examples/arscprobe.rs (arsc chain walker — parameterize by editing the
 id list; decoded the full backgroundTint→macro→colorSurfaceContainerHigh
 →dark/light chain).
+
+cont.5788 — wave371 batch (2026-12-12):
+- chogan: near-perfect compose welcome (13 languages correct scripts فاریس/中文/العربية/हिन्दी, pill selection state, vector mascot) but tapview Next None — custom-drawn compose input blocked class.
+- K-9 Mail: reaches "Upgrading databases…" then stalls; SQLDBG shows preferences_storage create+insert+delete traffic working then silence after 7 statements — migration continuation stuck (threading/lock depth, lane-adjacent). Evidence recorded.
