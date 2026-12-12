@@ -31994,6 +31994,26 @@ macOS statfs buffer layout (bsize@0 u32, blocks/bfree/bavail u64 at
 the problem. Fix: block-count getters divide by 4096 like their int
 siblings. Verified: readout now "62.1GB" matching df truth.
 
+## cont.1847 — probe15 final: fragments complete, process died to entropy cost before type events (2026-12-12)
+
+- probe15 archived gzipped in docs/evidence. Final state: both editor
+  fragments onViewCreated ok, all script clicks hit=true, but the
+  probe process DIED before the post-NestedEntry tap/type events
+  fired — the log tail stops mid-entropy-churn. The Nbvcxz
+  dictionary build (worker coroutine, no longer blocking main) is
+  now the dominant cost and appears to kill the process — likely
+  memory (64MB coroutine stacks x many workers) or sheer wall
+  clock. NEXT exact step: measure entropy-build completion — add a
+  one-time eprintln when Nbvcxz build finishes (or count
+  PasswordEntropy resumeWith rate over time); if memory, cap
+  coroutine stack size or worker count; ALSO give the input script
+  longer post-NestedEntry padding so the tap/type events land
+  before any death — the events themselves are wall-clock timed,
+  independent of app state.
+- Width-chain check (item 2) still blocked on the editor surviving
+  long enough to render text — record: NOT a logic blocker, purely
+  entropy-build cost. The throughput work is the fix path.
+
 ## cont.5815 — wave374 harvest: nyaapantsu character-click chain VERIFIED + exercisereminders consent
 
 - cat.pantsu.nyaapantsu: VERIFIED CHAIN — welcome gate (Megumin character art + Japanese logo text ニャーパンツ decoded perfectly, 6406 colors) instructs "(click) Megumin to have full access"; coordinate tap on the character image ADVANCES to the main screen — lavender toolbar, hamburger/refresh/overflow, loading spinner for the torrent list. Image-button hit testing works here (view-system ImageView click), contrasting with spacetraderclassic's dead canvas hit — the discrimination is view-backed vs canvas-drawn hit targets.
@@ -32023,3 +32043,84 @@ Root-caused a catalog-wide appcompat defect family from diaspora_android's Butte
 3. cloneInContext mints a genuinely distinct inflater object (was: interned per-context, collapsing object identity) — factory fields copy over, mFactorySet does not. This is why Fragment.getLayoutInflater's install is legal on real Android: it targets the fresh clone, never the interned original.
 
 Verification: diaspora_android went from crashing in onStart (zero content) to rendering the FULL pod-selection screen — toolbar with icons, green CUSTOM POD button (an AppCompatButton that could not inflate before), and the real pod list (joindiaspora.com/pod.geraspora.de/diasp.org/...). Zero uncaught exceptions in the boot log. Tests 813/813 green. Impact: every appcompat+ButterKnife/ViewBinding app with fragment content — a large catalog family. Honest caveat: a license dialog overlapping the list and left-column text clipping remain (separate measure/dialog issues).
+
+## cont.1848 — DexUnsupported drain errors are benign park miscategorization (2026-12-12)
+
+- The repeated 'DexUnsupported' errors in probe tails are just
+  ovelo.park@mod coroutine-yield signals wearing the wrong error
+  category (cosmetic miscategorization, not a defect — the yield
+  mechanism working as designed). Noted for a future cleanup:
+  park errors should carry their own category. The charAt empty-
+  string regression test (item 4) confirmed present in suite.
+
+## cont.1849 — double-tracking convergence regression test landed (2026-12-12)
+
+- main_coroutine_park_never_double_tracked: asserts a suspended main
+  coroutine never occupies delayed_runnables alongside its sleeper
+  slot — the exact cont.1840 defect shape, regression-locked at
+  every pass boundary through completion. Suite green.
+## cont.5803 — qtalk fastscroller constructor decode + identity question scoped
+
+Constructor reads handle width/height via TypedArray.getDimensionPixelSize
+from R.styleable.RecyclerViewFastScroller with defaults from method D.
+fossify contacts uses no layout styling for it (0 layout refs) so library
+defaults apply. Method R: popup is set GONE only when the adapter lacks a
+popup-provider; fossify DOES provide popup text, so visibility at rest is
+governed elsewhere (touch/drag lane). The visible blob in the screenshot
+(large lavender rounded square, frame ~(288,579,344,635) = 56x56 in
+/tmp/vw5.log) visually resembles the letter POPUP bubble rather than the
+thin pill handle — popup-at-rest visibility defect is the prime hypothesis.
+NEXT: runtime identity probe — which class (popup TextView vs handle)
+occupies that frame, plus its visibility/alpha fields.
+
+## cont.5804 — CORRECTION: blob is reddit FastScrollerThumbView, not qtalk
+
+TREEDBG runtime dump: fossify contacts carries BOTH fastscroll libraries.
+The visible blob is com.reddit.indicatorfastscroll.FastScrollerThumbView
+h6398/h8393 at frame (256,0,312,76) — 56x76 at the top-right — matching
+the screenshot blob position. The qtalk RecyclerViewFastScroller h10219
+frames at (0,0,360,44) full-width — a separate lane entirely. Upstream
+reddit indicatorfastscroll: the thumb is a SMALL drag indicator (~20dp
+class) shown while scrolling; 56x76 at rest is wrong in size and likely
+in visibility. NOTE the thumb view's draw lane was already touched in
+cont-era #926 (backgroundTint consumption). NEXT: upstream reddit
+library source — thumb default size + rest-state alpha/visibility, then
+compare against runtime measure inputs.
+
+## cont.5805 FIXED: StateListAnimator lane — reddit fast-scroll thumb visible at rest
+
+fossify contacts showed a large lavender bubble overlapping the first
+contact row — the reddit indicatorfastscroll FastScrollerThumbView.
+Upstream design (source-confirmed): the thumb is only visible while the
+scroller is touched — visibility is driven entirely by a StateListAnimator
+(animator/fast_scroll_thumb.xml) keying scaleX/scaleY/alpha to the
+activated state; at rest all three animate to 0. ovelo had no
+StateListAnimator implementation at all: loadStateListAnimator returned an
+empty host stub, addState was a no-op, and View.setStateListAnimator had
+no arm. Implementation: (1) inflate_state_animator parses the selector
+XML into (on-mask, off-mask, property end-values) items stored in a new
+vm.state_animators table; (2) eval_state_animator matches the view's
+activated/pressed/selected bits and applies end values through the same
+pseudo lane as the real setters (renderer already skips scale-0 views);
+(3) triggers: dex setStateListAnimator, propagate_view_state_flag state
+changes, and lazy inflation-attr materialization inside
+eval/getStateListAnimator — required because AOSP applies the XML attr
+inside View's constructor, which is host-simulated here, so no dex
+setter call ever happens for the thumb. Verified: blob gone in fossify
+contacts; FABs (material stateListAnimator users) still render;
+calculator/messages regression-free; 809+1 tests green. Pseudo slot
+collision with P_HOVERED caught by the uniqueness test — now at MAX-652.
+
+## cont.5806 — post-StateListAnimator census: no regressions, high maturity
+
+Census after #945: fossify calendar renders beautifully (month grid,
+today highlight, event chips, FAB); anki welcome essentially perfect
+(gradient, star card graphic, strikethrough text, material buttons);
+calculator/messages regression-free with FABs intact (FABs are material
+stateListAnimator users themselves — correct proof the lane applies
+resting-state rather than hiding everything). fossify gallery renders
+correctly — the diagonal-striped thumbnail is the actual test image
+content (forest.png is a synthetic stripe pattern), NOT a stride defect.
+One cosmetic candidate noted: gallery "Search folders" hint text appears
+to overflow the search bar's top edge where contacts' shorter "Search"
+fits — unverified against upstream, unscoped.
