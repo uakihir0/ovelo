@@ -661,6 +661,28 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.1522 — XML compound-drawable seeding at inflation (ulogger family, partial)
+
+TextViews declared with android:drawableStart/Top/End/Bottom in layout
+XML never had their compound drawables seeded: AOSP's TextView
+constructor reads them out of the typed array, but host-materialized
+views don't execute that constructor logic, and dex code never calls
+setCompoundDrawables for XML-declared icons. Both the rendering lane
+and programmatic readers (androidx
+TextViewCompat.getCompoundDrawablesRelative — ulogger's tint helper
+crashed on the null slot) observed nothing. Implemented
+seed_compound_drawables_from_attrs in view.rs and wired it into BOTH
+creation paths: make_view_named AND factory_create_view (appcompat's
+factory constructs the AppCompatTextView family directly — seeding
+only in the named path would miss every androidx app). Start/end fall
+back to the pre-RTL left/right spellings per AOSP.
+
+Verification: ulogger uncaught 2→1 — one of the two crash sites is
+resolved. The residual same-shaped NPE survives because that view's
+drawable arrives through a STYLE-indirected attribute rather than the
+layout's direct XML attributes — attrset_value does not consult the
+style cascade for this family. Tests 696 passing; fossify.contacts
+regression-checked clean at 932 colors.
 ## cont.1521 — tacticmaster: SQLite-from-assets pipeline certified working end-to-end; residual is app-specific index seeding
 
 Verified the full pre-populated-database chain: SQLiteAssetHelper-style

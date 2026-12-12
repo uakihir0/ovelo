@@ -13799,6 +13799,57 @@ fn empty_view(vm: &mut Vm) -> V {
 /// return or a throw both mean "fall back to default construction",
 /// matching AOSP's null-check). Tries the Factory2 four-arg overload
 /// first, then the legacy Factory three-arg one.
+/// Seed the compound-drawable pseudo from XML attributes at inflation
+/// time — the host model of what AOSP's TextView constructor reads out of
+/// the typed array. Shared by make_view_named and the factory path:
+/// appcompat's factory constructs AppCompatTextView-family views directly,
+/// so seeding only in make_view_named would miss every androidx app
+/// (ulogger's tint helper NPE'd on the null slot, wave327).
+fn seed_compound_drawables_from_attrs(vm: &mut Vm, h: u32, desc: &str, attrs: V) {
+    if !(desc.contains("TextView")
+        || desc.contains("Button")
+        || desc.contains("EditText")
+        || vm.assignable_desc(desc, "Landroid/widget/TextView;"))
+    {
+        return;
+    }
+    if !matches!(attrs, V::Ref(ah) if ah != 0) {
+        return;
+    }
+    if pseudo_get(vm, h, P_COMPOUND_DRAWABLES).is_some() {
+        return;
+    }
+    let slots = [
+        ("drawableStart", "drawableLeft"),
+        ("drawableTop", "drawableTop"),
+        ("drawableEnd", "drawableRight"),
+        ("drawableBottom", "drawableBottom"),
+    ];
+    let mut vals: Vec<V> = Vec::new();
+    let mut any = false;
+    for (primary, fallback) in slots {
+        let dv = attrset_value(vm, attrs, primary)
+            .or_else(|| attrset_value(vm, attrs, fallback))
+            .and_then(|v| {
+                let id = i32v(v);
+                if id > 0 {
+                    Some(vector::drawable_for_res_pkg(vm, id as u32, None))
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(V::Ref(0));
+        if matches!(dv, V::Ref(r) if r != 0) {
+            any = true;
+        }
+        vals.push(dv);
+    }
+    if any {
+        let a = arr(vm, "Landroid/graphics/drawable/Drawable;", vals);
+        pseudo_set(vm, h, P_COMPOUND_DRAWABLES, a);
+    }
+}
+
 fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) -> Option<V> {
     if crate::dbg_flag("OVELO_FACTDBG") {
         let fc = vm.inflate_factory.map(|fv| class_of(vm, fv)).unwrap_or_default();
@@ -13874,6 +13925,7 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
         if !matches!(ctx, V::Ref(0) | V::I32(0)) {
             pseudo_set(vm, h, P_CONTEXT, ctx);
         }
+        seed_compound_drawables_from_attrs(vm, h, &class_of(vm, v), attrs);
         return Some(v);
     }
     None
@@ -14011,6 +14063,7 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
             }
         }
     }
+    seed_compound_drawables_from_attrs(vm, h, &desc, attrs);
     // Static-fragment inflation: both the legacy `<fragment>` tag and the
     // modern `<androidx.fragment.app.FragmentContainerView>` tag carry the
     // fragment class in `android:name`. Limiting this to the literal
