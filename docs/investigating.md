@@ -32170,3 +32170,21 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
   the cont.1806 hole — with it active-by-missed-env, any single
   frame recursing past the quantum stalls its queue forever, the
   suspected probe16 post-entry log freeze. Suite 815/815 green.
+
+## cont.1852 — probe17: editor fragment reproducible, no stall during chain; post-fragment silence unexplained (2026-12-12)
+
+- probe17 (activation-quantum default-on binary): the full click chain
+  executes and EntryFragment onViewCreated lands at line 23157 with
+  NO stall during the chain — but output then goes quiet and the
+  +60s/+30s padded tap/type events never appear even 120s+ later.
+  Two readings: (a) the entropy build completed and the app is
+  genuinely idle (log silence is then normal) but the input pump
+  is not firing the padded events — check input-script padding
+  semantics (leading-ms relative to script clock — a quiet app may
+  not pump the script clock if the clock is driven by drain
+  activity! THE PUMP-STARVATION CANDIDATE: input events may be
+  dispatched from within drain passes, so a fully-idle queue never
+  advances the script clock — that would be a probe-harness artifact,
+  not an app defect); (b) a real post-fragment stall. DISCRIMINATE:
+  check whether drain pass lines continue after 23157 in kped17 —
+  if passes flow with q=0 the runtime is healthy and (a) is correct.
