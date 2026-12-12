@@ -27759,3 +27759,25 @@ ZERO stub lines. Tests 704.
   resolve correct dark ff3c423a through the theme fallbacks, so the
   generic chain is healthy — the defect is specific to text views in
   rows. Suite 695+37 green; all pushed through cont.1765.
+
+## cont.1767 — theme chain decoded: fallbacks yield dark; xmlattr white-hit likely the screenshot banner (2026-12-12)
+
+- Offline evaluation: theme android:textColor = TYPE_ATTRIBUTE alias to
+  0x7f040117 (chase-able, the colorOnSurface family); textColorPrimary =
+  direct color ref 0x7f06010e; KeepassDXStyle.TextView carries no
+  textColor override. The host fallback chain therefore yields DARK for
+  unstyled views — consistent with containers rendering correct dark.
+- REINTERPRETATION: the h3889 xmlattr=0x7f04011a hit (white) is probably
+  the view_screenshot_mode_banner text (one of the only 2 xml files
+  binding the attr — white correct there), NOT an entry label. Yet the
+  Sub-label pixel census (cont.1760) proves entry glyphs render pure
+  white — so the labels' white arrives through a DIFFERENT lane than
+  xml-attr: textAppearance-in-constructor-cascade remains the prime
+  suspect, specifically material3 textAppearances binding
+  colorOnTertiary for emphasis variants.
+- NEXT EXACT STEP: identify what textAppearance the entry-row title
+  style references (offline: scan row layouts' style/textAppearance
+  attrs — note rows inflate from layout xml whose ids are discoverable
+  in the FILEMAP data; the recycler row layout is findable via
+  entry_name entries containing 'entry'/'item'/'row') and evaluate its
+  textColor offline. Suite 704+37 green; all pushed through cont.1766.
