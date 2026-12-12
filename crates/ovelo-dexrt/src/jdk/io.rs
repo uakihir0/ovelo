@@ -3212,22 +3212,21 @@ fn format_scientific_decimal(
             first.div_euclid(max_int) * max_int
         }
     };
-    let mut first = first_exponent;
-    let mut exponent = choose_exponent(first);
-    let integer_digits = first - exponent + 1;
-    let keep = (integer_digits + spec.max_frac as i64).max(1) as usize;
+    // In scientific notation the integer and fractional digit counts
+    // together cap the number of significant digits.  Digits beyond the
+    // mantissa's integer part can therefore appear even when the pattern
+    // has no explicit fractional zeroes (`##0E0` formats 0.01234 as
+    // `12.3E-3`).
+    let keep = (spec.max_int + spec.max_frac).max(1);
     let (rounded, carried) = round_significant_half_even(digits, keep);
-    let mut digits = trim_decimal_digits(&rounded);
+    let mut first = first_exponent;
     if carried {
         first += 1;
-        let adjusted = choose_exponent(first);
-        if adjusted != exponent {
-            exponent = adjusted;
-            digits = "1".into();
-        }
     }
+    let exponent = choose_exponent(first);
+    let digits = trim_decimal_digits(&rounded);
     let integer_digits = (first - exponent + 1).max(1) as usize;
-    let positions = integer_digits + spec.max_frac;
+    let positions = keep;
     let mut significant = digits;
     while significant.len() < positions {
         significant.push('0');
@@ -3242,7 +3241,7 @@ fn format_scientific_decimal(
     let mut frac: String = significant
         .chars()
         .skip(integer_digits)
-        .take(spec.max_frac)
+        .take(positions.saturating_sub(integer_digits))
         .collect();
     while frac.len() > spec.min_frac && frac.ends_with('0') {
         frac.pop();
@@ -21493,6 +21492,18 @@ mod sdf_tests {
         assert_eq!(
             fmt(&mut vm, "{0,number,##0E0}", vec![V::F64(999.9)]),
             "1E3"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,##0E0}", vec![V::F64(12.34)]),
+            "12.3E0"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,##0E0}", vec![V::F64(0.01234)]),
+            "12.3E-3"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,##0E0}", vec![V::I32(999)]),
+            "999E0"
         );
         assert_eq!(
             fmt(&mut vm, "{0,number,00E0}", vec![V::I32(1)]),
