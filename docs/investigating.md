@@ -33451,3 +33451,10 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.llamacorp.equate: tapview OK dismisses the changelog dialog revealing the Length converter (unit rows MM/CM/M, keypad). Keypad label contrast defect (near-invisible white-on-gray).
 - com.ktprograms.watertracker: LANDSCAPE window renders correctly with water-drop branding.
 - com.lolo.io.onelist: blank. com.ltrademark.hourly: settings chrome only. com.machiav3lli.derdiedas: blank.
+
+## cont.5902 — nexus/ohmsnow/stately renders; compose indexing gap hits nexus
+
+- com.limecore.nexus: high-fidelity dark onboarding (Google G logo correct, three auth options) — but tapview "guest" returns None despite visible text: compose semantics indexing gap again (rapidsplit family).
+- com.ktprograms.ohmsnow: resistor calculator renders "6.8 KΩ ±5%" large display correctly.
+- com.lloydtorres.stately: NationStates green login form correct.
+- com.lembra.app: checkbox row renders. com.luk.timetable2: Monday label only. com.maforn.timedshutdown: appbar only.
