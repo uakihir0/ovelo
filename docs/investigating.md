@@ -33079,3 +33079,10 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 - app.rapidsplit: high-fidelity compose onboarding dialog (blur backdrop over content, Sprache/Language selection, Deutsch/English radio rows, Step 1/3, Next) — but input fully blocked: tapview "Next" -> None (compose text NOT in index — indexing gap distinct from hit-routing) and coordinate taps also dead. Lane evidence: compose dialog semantics indexing missing.
 - agrigolo.opendrummer: teal appbar+logo renders, bottom banner text "SELECT A STYLE FROM THE MENU" clips leading glyph — text draw/measure defect family.
 - app.pachli (mastodon), anupam.acrylic: blank.
+
+## cont.5871 — bitac chain partial verified, uturn correct-by-design, chubbyclick/olauncher partials
+
+- ademar.bitac: tapview CHECK ADDRESS hits AppCompatButton frame=(0,732,360,780), navigates to check-address form; typing bitcoin address lands verbatim in the EditText. Honest partial: entering text inflates the field and pushes CANCEL/CHECK buttons below the fold — measure defect family, so the CHECK network chain is unreachable in practice.
+- ac.stresa.uturn: green-on-black monospace helper-app notice renders correctly — correct-by-design behavior for a companion app (no-op UI intentional).
+- agrigolo.chubbyclick: bottom nav (Home/Practice/Setlist) renders, content area white-on-white — same invisible-content family as bibleverse.
+- app.olauncher: black blank — launcher family structural.
