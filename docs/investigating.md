@@ -26559,3 +26559,16 @@ Verified: zero vmerr/throw in the decredwidget run, ACRA initializes
 the WidgetConfigurator activity finishing is app-intended widget-only
 behavior (evidence docs/evidence/decredwidget-acra-fixed-cont1733.log).
 Suite 680+37 green.
+
+cont.1734 — Anki DeckPicker clean-render evidence (no CNFE anywhere).
+Post-cont.1733 probe: zero classnotfound/protobuf/leakcanary traces in
+the log — the earlier protobuf CNFE leaf no longer fires (the intro
+breakthrough chain reaches DeckPicker without it). Visual: toolbar
+with logo+title, centered star icon, "Collection is empty / Start
+adding cards using the + icon." body text, ADD fab bottom-right —
+all correctly positioned and legible (evidence
+docs/evidence/anki-deckpicker-clean-cont1734.png). The empty-collection
+state is genuine (no decks imported), not a rendering defect.
+Contradiction-scan sweep (multi-file constant-return arms) produced
+only receiver-class-dependent noise — no isHardwareAccelerated-class
+contradictions remain among constant arms.
