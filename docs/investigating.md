@@ -28621,3 +28621,42 @@ cont.5579 — bokyfivavahana2: near-perfect fidelity, input unverified (2026-12-
 cont.5580 — sudoku tutorial overlay NEWLY ACTIVE after monitor-semantics merge (2026-12-12):
 - Post-rebuild (monitor semantics + unsafe layout merge): sudoku now shows a coach-mark tutorial that never appeared before ("Lock a number", 1 of 3). tapview Next ADVANCES to 2 of 3 ("Take notes") with gold arrow correctly pointing at Notes button.
 - Overlay input reception works — multi-step coach-mark navigation validated. Core game intact (daily puzzle, timer, counters). Regression-free + new depth unlocked.
+## cont.5565 — fossify lavender editing surfaces ROOT-CAUSED and fixed:
+## the multiply-over-white tint fallback is button-shaped, not
+## edit-text-shaped — EditText family now exempt
+
+The years-long lavender-background regression (first banked as a
+watch item in the cont.1587 era, later proven global across fossify
+forms) resolved end-to-end with BGDBG class-filtered tracing:
+
+```
+h7426 MyEditText  resolved bg_color=None     <- no fill at all
+                  drawable_arm -> None       <- transparent stock bg
+                  tint=Some(0xff7a90c8)      <- colorfilter tint present
+```
+
+Mechanism: AppCompat/fossify accent tinting lands on the stock
+edit-text background via `drawable.setColorFilter(color, MULTIPLY)`.
+The sync lane's tint combination had a fallback — when the themed
+base fails to resolve to a flat color, multiply over OPAQUE WHITE
+("stock button backgrounds are near-white in their fill area",
+gmdice cont.815). That model is correct for buttons and wrong for
+edit texts: the stock edit-text drawable is transparent everywhere
+except the underline strip, where MULTIPLY over transparent stays
+transparent — real Android shows no fill at all. The fallback
+manufactured an opaque full-surface fill in the accent-tint color
+(0xff7a90c8 = the lavender) covering the entire editing surface.
+
+Fix: the white-fill fallback no longer applies to EditText-family
+widgets (desc substring — covers AppCompatEditText, Material-
+AutoCompleteTextView, fossify MyEditText) when no base resolved;
+the multiply still applies whenever a genuine base color exists,
+and button behavior is unchanged by construction. Regression
+surface analysis: material3 filled-box TextInputLayout backgrounds
+do NOT travel this path — their fill is a real MaterialShapeDrawable
+fill ColorStateList mined through setFillColor -> P_DRAW_COLOR ->
+base=Some — so the exemption cannot strip legitimate fills.
+
+Verified visually: notes editing surface renders transparent over
+the dark theme background (was solid lavender); contacts detail
+view correct. 731+1 green.
