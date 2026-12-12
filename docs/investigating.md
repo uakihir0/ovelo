@@ -24817,3 +24817,55 @@ dex code runs — MainActivity calls changeFragment(WebsiteChooser-
 Fragment) — but no frame ever dispatches. Not slow-boot (40s clean).
 Shape: fragment transaction chain (lane-adjacent — fragment-lifecycle
 internals). No stub hits in probe log; the failure is silent.
+## cont.1706 — ROOT CAUSE: zxcvbn resource-read loop never sees EOF — apk zip stream EOF semantics suspect
+
+Full descent chain closed (12 levels from scrollStep):
+```
+PasswordStrengthHelper.<init>+0x6 → Zxcvbn.<init>+0x6 →
+TimeEstimates.build — the dictionary/keyboard loader:
+  getInputStream → InputStreamReader(UTF-8) → BufferedReader
+  LOOP: 0030 readLine; 0034 if-null exit; 0036 list.add; goto 0030
+```
+Only 3 pctrace lines in 10.5s for Zxcvbn — execution enters
+TimeEstimates.build and the readLine loop consumes everything. If
+the apk-entry stream never delivers EOF (read() past end returning
+0 or repeating instead of -1, or the inflater stream miscomputing
+entry boundaries), readLine never returns null and the loop spins
+forever — memory grows silently — exactly the observed freeze.
+The instruments saw 'no progress' because the loop is inside a
+single dex frame (readLine invokes are host or dex? — either way
+the loop is tight and inside java.io machinery not in the pctrace
+filter).
+
+VERIFY-FIRST read: crates/ovelo-dexrt jdk io层的 getResourceAsStream /
+apk zip entry stream — the read() EOF contract at entry end.
+FIX SHAPE: correct EOF (-1) at entry boundary — blast radius is
+every app reading bundled resources (huge).
+ALSO banked: zxcvbn constructor cost is LEGITIMATELY heavy on real
+Android (100-500ms) — but never minutes; and the merged-constructor
+multiplexing ($r8$classId sparse-switch) is now decoded for future
+lanes — the wedge arm was classId=21 PasswordStrengthHelper.
+
+## cont.1707 — mechanism evidence: readLine delegates thousands of times — EOF never surfaces through the reader chain
+
+STREAMDBG trace: `[sdbg] readLine BufferedReader#50247 ->
+InputStreamReader#50246` repeated continuously from the tap until
+kill — thousands of delegations, then a close at process end. The
+loop is real and hot; the question is which layer eats EOF. Host
+byte-stream read() audited and CORRECT: `avail == 0 && want != 0 →
+-1` (io.rs:3849). Suspects re-ranked:
+1. InputStreamReader decode layer — if the host charset-decoding
+   wrapper mishandles the -1 EOF from the underlying stream (e.g.
+   treating it as a 0-length read and retrying forever, or the
+   decoder loop not propagating end-of-input), readLine never sees
+   null while the underlying stream is long since exhausted. The
+   delegation trace (reader->reader, not reader->stream) supports
+   the wedge living IN the reader chain rather than the byte source.
+2. The zxcvbn resource streams are large but finite — keyboard
+   layouts ~KBs, dictionaries ~100KBs — even slow reading finishes
+   in seconds. Thousands of iterations at full speed means either
+   infinite data or EOF loss, not slowness.
+NEXT READ: the InputStreamReader/BufferedReader host implementation
+in io.rs — the read(char[]) and EOF propagation contract — look for
+`0` vs `-1` confusion at buffer end. THE FIX should be small and
+ecosystem-wide: every resource-reading app benefits.
