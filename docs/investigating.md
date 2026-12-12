@@ -28374,3 +28374,6 @@ cont.5556 — qralarm/pin partial states (2026-12-12, non-lane verification):
 
 cont.5557 — suntimescalendars raw-%s templates are NOT a formatting defect (2026-12-12, non-lane investigation, negative result):
 - Symptom: preference summaries show literal "%s"/"%1$s" templates. OVELO_FMTDBG trace: simple_format NEVER fires in the whole run — the app never even calls getString(id, args). The summary-composition chain (listeners/data providers) never runs upstream — app-logic depth (lane-adjacent), not a dexrt formatting defect. Positional-arg formatting itself is implemented (simple_format handles %<n>$) and exercised elsewhere (monocles "Detected language: English").
+
+cont.5558 — King Post caption input+live counter validated (2026-12-12, non-lane verification):
+- com.kingalexgilbert.kingpost: complex gold/black themed workflow UI renders high fidelity (numbered step cards, disabled-state Play Preview correct). Coordinate tap into caption editor + type "Hello world" lands AND the character counter live-updates "0 characters" → "11 characters" — textwatcher chain validated.
