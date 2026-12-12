@@ -30318,3 +30318,6 @@ cont.5685 — wave366 batch 1 (2026-12-12):
 
 cont.5686 — wave366 batch 2 (2026-12-12):
 - eatpoopyoucat: welcome screen near-flawless compose rendering (header, logo, buttons with icons, links). tapview Start Game FIRES and transitions, but the game-setup destination renders as green+empty white card — compose destination content depth (lane). The render/input asymmetry pattern at peak visual quality, honestly noted.
+
+cont.5687 — pwg password generation VALIDATED (2026-12-12):
+- tapview GENERATE → "vulni-julzo-lorgo-rirbe-borze-Ty84(" appears in the output field — pronounceable syllable structure with uppercase/digit/special exactly as the app describes. Generation logic → display chain complete. Clean full-app validation.
