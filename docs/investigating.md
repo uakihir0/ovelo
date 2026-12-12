@@ -32049,3 +32049,68 @@ nyaapantsu's log exposed `UnsupportedCharsetException: UTF-32BE` thrown in `okht
   coroutine never occupies delayed_runnables alongside its sleeper
   slot — the exact cont.1840 defect shape, regression-locked at
   every pass boundary through completion. Suite green.
+## cont.5803 — qtalk fastscroller constructor decode + identity question scoped
+
+Constructor reads handle width/height via TypedArray.getDimensionPixelSize
+from R.styleable.RecyclerViewFastScroller with defaults from method D.
+fossify contacts uses no layout styling for it (0 layout refs) so library
+defaults apply. Method R: popup is set GONE only when the adapter lacks a
+popup-provider; fossify DOES provide popup text, so visibility at rest is
+governed elsewhere (touch/drag lane). The visible blob in the screenshot
+(large lavender rounded square, frame ~(288,579,344,635) = 56x56 in
+/tmp/vw5.log) visually resembles the letter POPUP bubble rather than the
+thin pill handle — popup-at-rest visibility defect is the prime hypothesis.
+NEXT: runtime identity probe — which class (popup TextView vs handle)
+occupies that frame, plus its visibility/alpha fields.
+
+## cont.5804 — CORRECTION: blob is reddit FastScrollerThumbView, not qtalk
+
+TREEDBG runtime dump: fossify contacts carries BOTH fastscroll libraries.
+The visible blob is com.reddit.indicatorfastscroll.FastScrollerThumbView
+h6398/h8393 at frame (256,0,312,76) — 56x76 at the top-right — matching
+the screenshot blob position. The qtalk RecyclerViewFastScroller h10219
+frames at (0,0,360,44) full-width — a separate lane entirely. Upstream
+reddit indicatorfastscroll: the thumb is a SMALL drag indicator (~20dp
+class) shown while scrolling; 56x76 at rest is wrong in size and likely
+in visibility. NOTE the thumb view's draw lane was already touched in
+cont-era #926 (backgroundTint consumption). NEXT: upstream reddit
+library source — thumb default size + rest-state alpha/visibility, then
+compare against runtime measure inputs.
+
+## cont.5805 FIXED: StateListAnimator lane — reddit fast-scroll thumb visible at rest
+
+fossify contacts showed a large lavender bubble overlapping the first
+contact row — the reddit indicatorfastscroll FastScrollerThumbView.
+Upstream design (source-confirmed): the thumb is only visible while the
+scroller is touched — visibility is driven entirely by a StateListAnimator
+(animator/fast_scroll_thumb.xml) keying scaleX/scaleY/alpha to the
+activated state; at rest all three animate to 0. ovelo had no
+StateListAnimator implementation at all: loadStateListAnimator returned an
+empty host stub, addState was a no-op, and View.setStateListAnimator had
+no arm. Implementation: (1) inflate_state_animator parses the selector
+XML into (on-mask, off-mask, property end-values) items stored in a new
+vm.state_animators table; (2) eval_state_animator matches the view's
+activated/pressed/selected bits and applies end values through the same
+pseudo lane as the real setters (renderer already skips scale-0 views);
+(3) triggers: dex setStateListAnimator, propagate_view_state_flag state
+changes, and lazy inflation-attr materialization inside
+eval/getStateListAnimator — required because AOSP applies the XML attr
+inside View's constructor, which is host-simulated here, so no dex
+setter call ever happens for the thumb. Verified: blob gone in fossify
+contacts; FABs (material stateListAnimator users) still render;
+calculator/messages regression-free; 809+1 tests green. Pseudo slot
+collision with P_HOVERED caught by the uniqueness test — now at MAX-652.
+
+## cont.5806 — post-StateListAnimator census: no regressions, high maturity
+
+Census after #945: fossify calendar renders beautifully (month grid,
+today highlight, event chips, FAB); anki welcome essentially perfect
+(gradient, star card graphic, strikethrough text, material buttons);
+calculator/messages regression-free with FABs intact (FABs are material
+stateListAnimator users themselves — correct proof the lane applies
+resting-state rather than hiding everything). fossify gallery renders
+correctly — the diagonal-striped thumbnail is the actual test image
+content (forest.png is a synthetic stripe pattern), NOT a stride defect.
+One cosmetic candidate noted: gallery "Search folders" hint text appears
+to overflow the search bar's top edge where contacts' shorter "Search"
+fits — unverified against upstream, unscoped.
