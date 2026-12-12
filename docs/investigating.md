@@ -23881,3 +23881,24 @@ Not a crash regression; cold-window variance. Cleared.
   re-creation. Cross-app: every fragment-recreated programmatic
   content (very common in modern androidx apps).
 
+
+
+## cont.1490 — org.dmfs.tasks null-TabConfig chain decoded (never-rendered 7 family)
+
+Full throw chain traced: TabConfig.load(Context,int) parses the tab-config
+XML resource through the dmfs xmlobjects pull parser — XmlObjectPull.pull()
+returns null, check-cast passes (null casts fine), invoke-direct enters
+updateVisible with this=null, iget mVisible NPEs inside. Two distinct
+runtime fidelity defects surface:
+1. ROOT CAUSE: XmlObjectPull.pull yields null — the dmfs xml-object
+   deserialization over Resources.getXml produces nothing. dmfs libraries
+   (xmlobjects/xmlmagic) are shared across the dmfs app family
+   (tasks/calendarshared/opentasks sync chain) — catalog-relevant.
+2. SECONDARY FIDELITY BUG: invoke-direct/invoke-virtual on a null receiver
+   ENTERS the method with this=null instead of throwing NPE at the invoke
+   site as AOSP does — the throw location divergence makes upstream nulls
+   surface deeper inside method bodies, complicating attribution (here the
+   crash looked like a field-read bug until the invoke chain was traced).
+Next probe: trace XmlObjectPull constructor + first pull step over the
+tabconfig xml — check whether our XmlResourceParser emits START_DOCUMENT/
+START_TAG events in the shape dmfs expects.
