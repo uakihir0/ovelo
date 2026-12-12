@@ -30200,3 +30200,7 @@ write paths directly — much cheaper than runtime probes when the
 library is unobfuscated.
 
 cont.5680 — wave365 batch 3 (2026-12-12): awaydoomscrollin blank dark; tblauncher service-connected but window capture missed (launcher structural emptiness expected regardless).
+
+cont.5681 — METHODOLOGY CORRECTION + fossify calc full re-validation (2026-12-12):
+- INPUT SCRIPT TIMING IS CUMULATIVE DELTAS, not absolute timestamps (README: "a millisecond delay added to the running script clock"). Many past partial-chain results were artifacts: only the first 1-2 events ever fired within probe windows (markor "paginated once", cryptopass single-field, calc digit chains stalling). Logical coordinate space is 360x780 regardless of capture pixel size.
+- fossify calc FULL multi-digit chain re-validated with correct deltas: 789×42 = 33,138 mathematically correct with thousands separator — post-BigDecimal-exact-merge depth confirmed end-to-end.
