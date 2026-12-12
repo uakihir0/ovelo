@@ -28297,3 +28297,8 @@ cont.5547 — opensyncedlists list-entry partial navigation (2026-12-12): tapvie
 
 cont.5548 — Voyager (compose-multiplatform Lemmy client) live feed rendering breakthrough (2026-12-12, non-lane verification):
 - app.vger.voyager: COMPOSE feed renders with LIVE Lemmy network data at near-perfect fidelity — real post titles/text, decoded photo collages, user avatars, community labels (memes@lemmy.world), vote/comment counts, relative times, up/downvote arrows, bottom nav with icons AND a working notification badge ("1" on Settings). 64588 colors, uncaught 0. Honest fidelity notes: minor overlaps at list edges/top bar. tapview on post body does NOT open comments — consistent with the compose-clickable inconsistency (lane); rendering far ahead of input on compose apps.
+
+cont.5549 — heimdall/onespend high-fidelity empty states; colors.overflow collapse (2026-12-12, non-lane verification):
+- com.heimdall.app: SMS-interceptor empty state near-perfect (dark theme, logo, search field, UNREAD chip, "// NO MESSAGES DETECTED") — correct for no-SMS host.
+- com.dowardev.onespend: budget tracker at HIGH fidelity — Spanish locale date formatting ("12 DE DICIEMBRE DE 2026"), Accounts card, Income/Expense legend, dev banner with close X. uncaught 0.
+- eu.veldsoft.colors.overflow: board fails to render (only EXIT strip) — measure-collapse family (lane).
