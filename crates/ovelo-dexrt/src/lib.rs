@@ -1158,6 +1158,9 @@ pub struct Vm {
     /// dictionary build) never accumulated a single frame-local quantum
     /// and monopolized the cooperative scheduler for minutes (cont.1805).
     pub(crate) quantum_anchor: u64,
+    /// cont.1836: main-queue coroutine gate, per-Vm so tests
+    /// can exercise both paths (was a process-wide OnceLock).
+    pub(crate) maincoro: bool,
     /// Runnable -> executions submitted while its coroutine was asleep.
     pub(crate) worker_waiters: HashMap<u32, std::collections::VecDeque<bool>>,
     /// Host blocking-queue object -> worker runnables suspended inside
@@ -1804,6 +1807,15 @@ pub fn lock_vm() -> impl Drop {
     jni::vm_lock()
 }
 
+#[cfg(test)]
+pub(crate) fn main_run_entries() -> std::sync::MutexGuard<'static, std::collections::HashMap<u32, usize>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u32, usize>>> =
+        std::sync::OnceLock::new();
+    M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        .lock()
+        .unwrap()
+}
+
 impl Vm {
     /// Attach a guest ContentProvider to its application Context for
     /// runtime-driven provider startup. AOSP performs this inside
@@ -2032,6 +2044,7 @@ impl Vm {
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             quantum_anchor: 0,
+            maincoro: std::env::var_os("OVELO_MAINCORO").is_some(),
             animators: HashMap::new(),
             runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
@@ -19832,6 +19845,78 @@ mod tests {
             .expect("size dispatch")
             .unwrap_or(V::I32(-1));
         assert_eq!(crate::jdk::i64v(sz), 3, "size must reflect positional adds");
+    }
+
+    #[test]
+    fn main_coroutine_suspended_runnable_resumes_not_restarts() {
+        // cont.1835/1836 discriminator: a finite but over-quantity dex
+        // Runnable driven through the MAIN queue with the coroutine gate
+        // on must be entered exactly once and complete — the quantum
+        // suspend must yield in place and RESUME the same activation.
+        // If the coroutine lane ever re-invokes run() from scratch,
+        // entries exceed 1 (and completion never happens for realistic
+        // loop sizes) — the mechanism suspected behind the keepass
+        // menu-populate/education-lambda repetition hogs.
+        let spin = C {
+            ext: false,
+            class: "Ltest/Spin;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0213, 0x7530, // const/16 v2,30000
+                    0x0012, // const/4 v0,0
+                    0x0112, // const/4 v1,0
+                    0x2135, 0x0006, // if-ge v1,v2,+6
+                    0x10b0, // add-int/2addr v0,v1
+                    0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                    0xfb28, // goto -5
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (b, _ix) = build(&[spin]);
+        let mut v = vm(b);
+        v.maincoro = true;
+        v.stable_worker_vm = true;
+        let rh = v.instantiate("Ltest/Spin;").expect("spin instance");
+        crate::main_run_entries().clear();
+        v.enqueue_runnable(rh, true);
+        let mut passes = 0;
+        while passes < 2000 {
+            v.drain_runnables(50);
+            passes += 1;
+            if !v.worker_coroutines.contains_key(&rh)
+                && !v.coroutine_sleepers.contains_key(&rh)
+            {
+                break;
+            }
+        }
+        let entries_dbg = crate::main_run_entries().get(&rh).copied().unwrap_or(0);
+        eprintln!("diag: passes={passes} entries={entries_dbg} coro={} sleepers={} sleep_until={}",
+            v.worker_coroutines.contains_key(&rh),
+            v.coroutine_sleepers.contains_key(&rh),
+            v.sleep_until.contains_key(&rh));
+        assert!(
+            !v.worker_coroutines.contains_key(&rh),
+            "spinner must COMPLETE within pumped passes (restart never completes)"
+        );
+        let entries = crate::main_run_entries().get(&rh).copied().unwrap_or(0);
+        assert_eq!(
+            entries, 1,
+            "run() must be entered exactly once — resume, not restart"
+        );
     }
 
     fn empty_string_char_at_throws_index_out_of_bounds() {

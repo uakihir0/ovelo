@@ -31368,3 +31368,39 @@ cont.5799 — wave372 tail (2026-12-12): babytouchlock near-perfect compose (war
 cont.5800 — thirukuraldaily VALIDATED (2026-12-12): bundled-database beneficiary — Tamil script fully correct (திருக்குறள் title, குறள் 1118 verse + explanation) served from thirukural.db. Complex-script rendering + asset-database chain. Workflow catalog 59+.
 
 cont.5801 — pilldroid VALIDATED (2026-12-12): tapview SKIP dismisses onboarding wizard → main screen (appbar, correct empty list, + FAB). Caveat: text blocks render as white boxes (font/measure defect). Workflow catalog 60+.
+
+## cont.1837 — FAILING-FIRST PROOF: main-coroutine resumption does not progress (2026-12-12)
+
+- New regression test main_coroutine_suspended_runnable_resumes_not_restarts
+  (lib.rs): finite dex spinner (30000-iteration arithmetic loop, ~120k
+  steps, ~120 quantum-suspensions worth) driven through the main queue
+  with v.maincoro=true. FAILS as designed: after 2000 drain passes the
+  coroutine is STILL live — completion never happens.
+- DECISIVE NUMBERS: entries=98584 dispatches in 2000 passes (~49 per
+  pass — the same runnable fills the whole pass budget re-dispatching
+  itself). If each resume advanced even the 1000-step quantum, the
+  loop finishes in ~120 resumes; 98584 dispatches without completion
+  PROVES resumption does not progress — either run() restarts from
+  scratch or resume returns without advancing the dex activation.
+  THIS is the mechanism behind both keepass hogs (menu populate,
+  education lambda): any main-queue work that exceeds the quantum
+  never completes and crowds out everything else forever.
+- Refactor landed with the test: MAINCORO gate moved from process-wide
+  OnceLock to per-Vm field `maincoro` (env-init at construction,
+  test-overridable) — also unblocks the kicker's flip-to-default
+  regression test.
+- NEXT EXACT STEP: discriminate WHY resume doesn't progress —
+  (a) add a second counter for FRESH coroutine creation vs resume
+  in run_on_main (the worker_coroutines.contains_key branch) — if
+  creations == dispatches the coroutine is being recreated each time
+  (restart); if creations==1 the same coroutine is resumed but
+  doesn't advance (deeper — corosensei input-passing misuse or the
+  yield point never survives); (b) check the no-yielder path: if
+  suspend_worker_until returns false (worker_yielders missing for
+  the runnable), the quantum-exceeded path presumably errors out,
+  unwinding dex frames and ENDING the coroutine with Err — then
+  requeue restarts run() fresh. The test harness gives a instant
+  repro for single-stepping either way.
+- Suite state: new test FAILS as intended (failing-first); all other
+  tests must be confirmed green before pushing the fix. The diag
+  eprintln in the test should be removed once the fix lands.

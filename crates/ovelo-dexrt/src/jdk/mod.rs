@@ -1951,6 +1951,10 @@ pub(crate) fn run_on_main(
     vm.cur_thread = vm.main_thread_h;
     vm.cur_runnable = r;
     vm.quantum_anchor = vm.total_steps;
+    #[cfg(test)]
+    {
+        *crate::main_run_entries().entry(r).or_insert(0) += 1;
+    }
     // cont.1804: opt-in coroutine backing for main-queue activations.
     // Without it a single long main-posted execution (a heavy
     // continuation resuming on Dispatchers.Main — KeePassDX's Nbvcxz
@@ -1963,9 +1967,7 @@ pub(crate) fn run_on_main(
     // semantics are validated; lifecycle chains that must complete
     // atomically are unaffected because their individual steps are
     // short.
-    static MAINCORO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let maincoro = *MAINCORO.get_or_init(|| std::env::var_os("OVELO_MAINCORO").is_some());
-    let v = if maincoro && vm.stable_worker_vm {
+    let v = if vm.maincoro && vm.stable_worker_vm {
         if !vm.worker_coroutines.contains_key(&r) {
             let stack = crate::GcScanStack::new(64 * 1024 * 1024);
             vm.worker_stack_ranges.insert(r, stack.range());
