@@ -163,7 +163,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | FreeOTP | `org.fedorahosted.freeotp` | 🟢 | Welcome onboarding renders after the ViewPager2 path fix. |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Setup screen renders correctly. |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders correctly. |
-| Flashlight | `com.simplemobiletools.flashlight` | 🟡 | Multi-activity dispatch works and some UI renders, but Compose measurement causes overlap. |
+| Flashlight (simplemobiletools) | `com.simplemobiletools.flashlight` | 🟢 | Compose UI renders correctly positioned end-to-end (SOS centered, top-bar actions placed) after the isHardwareAccelerated lane fix — the structural unlock for R8-obfuscated compose apps; interaction depth still unverified. |
 | Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Swipe increment and timestamp rendering work; menu items overlap the toolbar. |
 | Melodeon (billthefarmer) | `org.billthefarmer.melodeon` | 🟢 | Custom instrument UI renders correctly. |
 | Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Word-search grid, highlights, score, and toolbar render correctly. |

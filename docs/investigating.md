@@ -26245,3 +26245,31 @@ during boot benefits (termux.api family pattern).
   THE REAL QUESTION: in AOSP the nested node's position comes from the
   display-list structure itself, not setPosition — compare ovelo's
   expansion semantics against that.
+
+
+## cont.1725 — FIXED: isHardwareAccelerated=true unlocks the entire compose positioning chain
+
+- THE FIX (one line, structural): view.rs isHardwareAccelerated now reports
+  TRUE. Rationale: every target-device view renders accelerated; answering
+  false pushed compose into the software fallback layer path where
+  positions must flow through the View frame system — which compose
+  deliberately does not use for layers (upstream ViewLayer.onLayout is an
+  empty no-op, "these Views are treated as RenderNodes"). With
+  acceleration reported on, layers composite through the RenderNode
+  display-list nesting — the lane ovelo's capture expansion already
+  implements — and the whole positioning chain comes alive.
+- VERIFIED: flashlight now renders correctly positioned — SOS centered,
+  top-bar actions (gear/info/menu) properly placed top-right
+  (evidence: docs/evidence/flashlight-compose-hwaccel-fixed-cont1724.png;
+  before: flashlight-compose-origin-collapse-cont1710.png — everything
+  piled at origin).
+- REGRESSIONS: Pie launcher identical (black resting screen is correct),
+  KISS onboarding renders correctly. Suite 678+37 green.
+- Regression test: is_hardware_accelerated_reports_true pins the lane.
+- The conflicting gfx.rs:1463 (canvas isHardwareAccelerated=1) is now
+  CONSISTENT — both lanes report acceleration.
+- OPEN follow-ups: interaction depth (torch tap toggles, SOS strobe),
+  whether RenderNode.setPosition now fires (positions may flow through the
+  render-node lane as designed — re-probe RNPOSDBG), ShaderEditor compose
+  verification with the same fix, whether any legacy app depended on the
+  false answer (watch the sweep).
