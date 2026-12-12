@@ -11500,6 +11500,28 @@ pub(crate) fn uri_validate(spec: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Multi-arg URI constructor encoding — oracle: illegal characters in
+/// path/query/fragment arguments are percent-encoded rather than
+/// rejected (`new URI("https", "h", "/a b", ...)` yields `/a%20b`),
+/// while unicode passes through raw.
+pub(crate) fn uri_encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        let illegal = c.is_ascii_control()
+            || c == ' '
+            || matches!(c, '"' | '<' | '>' | '\' | '^' | '`' | '{' | '|' | '}');
+        if illegal {
+            let mut buf = [0u8; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Strict URI-scheme detection — a scheme is a leading alpha followed
 /// by alnum/`+`/`-`/`.` terminated by `:` BEFORE any `/`/`?`/`#`.
 /// `?next=https://x` has no scheme; `mailto:a@b` does.
@@ -11755,6 +11777,12 @@ fn url_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     let fragment = rest.get(3).cloned().unwrap_or_default();
                     (authority, path, query, fragment)
                 };
+                // Oracle: component arguments encode illegal chars
+                // rather than producing an invalid spec — unicode
+                // passes through raw.
+                let path = uri_encode_component(&path);
+                let query = uri_encode_component(&query);
+                let fragment = uri_encode_component(&fragment);
                 let mut u = String::new();
                 if !scheme.is_empty() {
                     u.push_str(&scheme);
