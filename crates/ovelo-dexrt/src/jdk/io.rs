@@ -3021,7 +3021,12 @@ fn parse_choice_segments(pattern: &str) -> Result<Vec<(f64, bool, String)>, Stri
         let inclusive = relation == '#';
         if let Some((previous_limit, previous_inclusive)) = previous {
             let order = choice_limit_cmp(limit, previous_limit);
-            let valid = order == std::cmp::Ordering::Greater
+            // NaN is unordered in Java's double comparisons, so the
+            // ChoiceFormat constructor's ordering scan cannot reject it
+            // against either side.
+            let valid = limit.is_nan()
+                || previous_limit.is_nan()
+                || order == std::cmp::Ordering::Greater
                 || (order == std::cmp::Ordering::Equal && previous_inclusive && !inclusive);
             if !valid {
                 return Err("Incorrect order of intervals, must be in ascending order".into());
@@ -3377,26 +3382,20 @@ fn decimal_core_parts(sub: &str) -> Option<DecimalPatternParts> {
         });
     }
     let first_digit = digit_tokens[0];
-    let last_digit = *digit_tokens.last()?;
     let mut core_start_token = first_digit;
     while core_start_token > 0
         && matches!(tokens[core_start_token - 1].2, ',' | '.')
     {
         core_start_token -= 1;
     }
-    let mut core_end_token = last_digit;
-    if tokens.get(core_end_token + 1).is_some_and(|(_, _, c)| *c == '.') {
-        core_end_token += 1;
-    }
     let core_start = tokens[core_start_token].0;
-    let core_end = tokens[core_end_token].1;
 
     let mut core = String::new();
     let mut embedded_suffix = String::new();
     let mut quote = false;
     let mut literal_seen = false;
     let mut exponent_seen = false;
-    let middle: Vec<char> = sub[core_start..core_end].chars().collect();
+    let middle: Vec<char> = sub[core_start..].chars().collect();
     let mut i = 0;
     while i < middle.len() {
         let c = middle[i];
@@ -3431,8 +3430,7 @@ fn decimal_core_parts(sub: &str) -> Option<DecimalPatternParts> {
         }
         i += 1;
     }
-    let mut suffix = embedded_suffix;
-    suffix.push_str(&sub[core_end..]);
+    let suffix = embedded_suffix;
     Some(DecimalPatternParts {
         prefix: sub[..core_start].to_string(),
         core,
@@ -3511,17 +3509,11 @@ fn decimal_format(pat: &str, v: f64) -> Option<String> {
 
 fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> {
     let loc = message_number_locale(locale_tag);
-    if v.is_nan() {
-        return Some("NaN".into());
-    }
-    if v.is_infinite() {
-        return Some(if v.is_sign_negative() { "-∞".into() } else { "∞".into() });
-    }
     let (pos, neg) = match pat.split_once(';') {
         Some((p, n)) => (p, Some(n)),
         None => (pat, None),
     };
-    let neg_val = v.is_sign_negative() && v != 0.0;
+    let neg_val = v.is_sign_negative();
     // DecimalFormat's negative subpattern supplies only replacement
     // affixes; digit counts, grouping, multipliers, and the exponent
     // always come from the positive subpattern.
@@ -3536,6 +3528,13 @@ fn decimal_format_locale(pat: &str, v: f64, locale_tag: &str) -> Option<String> 
     let prefix_owned = decimal_affix_locale(&affix_parts.prefix, loc.currency_code, loc.currency_symbol);
     let suffix_owned = decimal_affix_locale(&affix_parts.suffix, loc.currency_code, loc.currency_symbol);
     let (prefix, suffix) = (prefix_owned.as_str(), suffix_owned.as_str());
+    if v.is_nan() {
+        return Some("NaN".into());
+    }
+    if v.is_infinite() {
+        let sign = if neg_val && neg.is_none() { "-" } else { "" };
+        return Some(format!("{sign}{prefix}∞{suffix}"));
+    }
     let (int_part, frac_part) = match core.split_once('.') {
         Some((i, f)) => (i, f),
         None => (core, ""),
@@ -3983,6 +3982,11 @@ fn message_format_choice_text(
     for (i, (limit, inclusive, _)) in segments.iter().enumerate() {
         if num > *limit || (num == *limit && *inclusive) {
             chosen = i;
+        } else {
+            // Java's scan stops at the first non-passed limit.  Because
+            // comparisons against a NaN limit are false, such a limit is
+            // a barrier rather than a segment that can be skipped over.
+            break;
         }
     }
     Ok(unquote_choice_text(&segments[chosen].2))
@@ -9310,6 +9314,17 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 };
                 let locale_tag = message_format_current_tag(vm, this_handle);
                 let subformat_tag = message_format_subformat_tag(vm, this_handle);
+                if args.len() >= 3 {
+                    match args.get(2).copied().unwrap_or(V::Ref(0)) {
+                        V::Ref(sh) if sh != 0 => {}
+                        _ => {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/NullPointerException;",
+                                "Cannot invoke \"java.lang.StringBuffer.length()\" because \"result\" is null",
+                            ));
+                        }
+                    }
+                }
                 let out = match message_format_expand(vm, &pattern, &flat, &locale_tag, &subformat_tag) {
                     Ok(out) => out,
                     Err((partial, error)) => {
@@ -12663,6 +12678,17 @@ fn message_format_call(
                 let tag = current_locale_tag();
                 (tag.clone(), tag)
             };
+            if stringbuffer_overload {
+                match args.get(2).copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(sh) if sh != 0 => {}
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/NullPointerException;",
+                            "Cannot invoke \"java.lang.StringBuffer.length()\" because \"result\" is null",
+                        ));
+                    }
+                }
+            }
             let out = match message_format_expand(vm, &pattern, &flat, &locale_tag, &subformat_tag) {
                 Ok(out) => out,
                 Err((partial, error)) => {
@@ -21789,6 +21815,10 @@ mod sdf_tests {
             "1234xy"
         );
         assert_eq!(
+            fmt(&mut vm, "{0,number,0x.}", vec![V::I32(1234)]),
+            "1234.x"
+        );
+        assert_eq!(
             fmt(&mut vm, "{0,number,0.00E0}", vec![V::F64(12.34)]),
             "1.23E1"
         );
@@ -21829,6 +21859,26 @@ mod sdf_tests {
             "%1234"
         );
         assert_eq!(
+            fmt(&mut vm, "{0,number,0.##;(0)}", vec![V::F64(-0.0)]),
+            "(0)"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0.##;(0)}", vec![V::F64(-0.004)]),
+            "(0)"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,x0y}", vec![V::F64(f64::INFINITY)]),
+            "x∞y"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,0%;[0]}", vec![V::F64(f64::NEG_INFINITY)]),
+            "[∞]"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,number,x0y}", vec![V::F64(f64::NAN)]),
+            "NaN"
+        );
+        assert_eq!(
             fmt(&mut vm, "{0,number,##0.00E0}", vec![V::I32(100)]),
             "100E0"
         );
@@ -21857,6 +21907,22 @@ mod sdf_tests {
         assert_eq!(
             fmt(&mut vm, "{0,choice,0#'ab'|1#''ab''}", vec![V::I32(1)]),
             "'ab'"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,choice,0#zero|NaN#nan}", vec![V::F64(1.0)]),
+            "zero"
+        );
+        assert_eq!(
+            fmt(&mut vm, "{0,choice,NaN#nan|0#zero}", vec![V::F64(1.0)]),
+            "nan"
+        );
+        assert_eq!(
+            fmt(
+                &mut vm,
+                "{0,choice,NaN#nan|0#zero|Infinity#inf}",
+                vec![V::F64(1.0)]
+            ),
+            "nan"
         );
         assert_eq!(
             fmt(
@@ -22044,6 +22110,22 @@ mod sdf_tests {
                 _ => String::new(),
             };
             assert_eq!(text, "existing: prefix ", "owner {owner}");
+        }
+        let null_buffer = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/MessageFormat;",
+            "format",
+            "(Ljava/lang/Object;Ljava/lang/StringBuffer;Ljava/text/FieldPosition;)Ljava/lang/StringBuffer;",
+            &[mf, vals, V::Ref(0), V::Ref(0)],
+        );
+        match null_buffer {
+            Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                Some(Obj::Throwable { descriptor, .. }) => {
+                    assert_eq!(descriptor, "Ljava/lang/NullPointerException;");
+                }
+                _ => panic!("null StringBuffer threw a non-Throwable"),
+            },
+            _ => panic!("null StringBuffer must throw before choice evaluation"),
         }
     }
 
