@@ -2136,6 +2136,15 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
                 let src = list_snapshot(vm, sh);
+                if std::env::var_os("OVELO_CCTORDBG").is_some() {
+                    eprintln!(
+                        "[cctordbg] <init> {} sig={sig} srcclass={} srclen={:?} dstbacked={}",
+                        crate::jdk::class_of(vm, args[0]),
+                        crate::jdk::class_of(vm, V::Ref(sh)),
+                        src.as_ref().map(|v| v.len()),
+                        list_mut(vm, h).is_some()
+                    );
+                }
                 if is_tree_set_obj(vm, args[0])
                     && params(sig).first() != Some(&"Ljava/util/Comparator;")
                 {
@@ -9811,6 +9820,40 @@ mod tests {
         let V::Ref(d2h) = dst2 else { panic!() };
         let _ = map_call(&mut vm, "putAll", "(Ljava/util/Map;)V", &[V::Ref(d2h), V::Ref(sh)]);
         assert_eq!(map_len(&vm, d2h), 8, "putAll must carry all entries");
+    }
+
+
+    #[test]
+    fn arraylist_copy_ctor_from_collection_preserves_elements() {
+        // material TemperatureCache shape: new ArrayList<>(unmodifiableListBacking)
+        // must carry every element or the temperature map builds with only
+        // the input key and every same-instance lookup misses (KISS crash).
+        let mut vm = mkvm();
+        let srcv = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        let V::Ref(sh) = srcv else { panic!() };
+        for i in 0..8 {
+            let e = jstr(&mut vm, &format!("e{i}"));
+            let _ = list_call(&mut vm, "add", "(Ljava/lang/Object;)Z", &[V::Ref(sh), e]);
+        }
+        let dstv = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        let V::Ref(dh) = dstv else { panic!() };
+        let r = list_call(&mut vm, "<init>", "(Ljava/util/Collection;)V", &[V::Ref(dh), V::Ref(sh)]);
+        assert!(matches!(r, Ok(Some(_))), "copy ctor dispatch failed");
+        let n = list_call(&mut vm, "size", "()I", &[V::Ref(dh)]).ok().flatten().flatten();
+        assert!(matches!(n, Some(V::I32(8))), "copy must carry all 8 elements, got {:?}", n);
+    }
+
+    #[test]
+    fn guest_instance_keyed_hashmap_same_instance_lookup_hits() {
+        // Hct keyed HashMap: put keyed on a guest Instance then get with
+        // the SAME instance must hit (identity short-circuit).
+        let mut vm = mkvm();
+        let ih = vm.instantiate("LT;").expect("instantiate");
+        let mv = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let V::Ref(mh) = mv else { panic!() };
+        let val = jstr(&mut vm, "v");
+        map_put(&mut vm, mh, V::Ref(ih), val);
+        assert!(map_get(&mut vm, mh, V::Ref(ih)).is_some(), "same-instance guest key lookup must hit");
     }
 
     #[test]

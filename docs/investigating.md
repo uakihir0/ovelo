@@ -24053,3 +24053,25 @@ equipment following the MEASWHO pattern.
 - NOTE the first throw: isAutoStorageOptedIn PackageManager exception
   is upstream-benign (appcompat catches it), not the defect.
 
+## cont.1681 — KISS FIXED: desugar delegate-wrapper backing scan (cross-app)
+
+- Root cause chain, fully pinned: material3 TemperatureCache built its
+  temperature map with nkeys=1 (input only) because
+  `new ArrayList<>(getHctsByHue())` copied ZERO elements — the source
+  was a desugared `j$.util.v` unmodifiable-wrapper whose backing scan
+  rejected it. Two stacked defects in guest_list_backing: (1) the
+  cont.1668 sibling-exclusion blanket-dropped ALL host-collection
+  candidates, but pure delegate wrappers legitimately back onto their
+  single wrapped host list; (2) desugar wrappers duplicate the same
+  delegate object across inherited fields (n.a + p.b), inflating the
+  sibling count. Fix: dedupe candidates; arrays sort first; a lone
+  host delegate is adopted, while multiple host siblings (MenuItems
+  shape) or any dex array presence still excludes/demotes hosts.
+- Verification: nkeys=362, every lookup hit=true, ZERO lifecycle
+  crashes, onboarding renders fully (search bar, history hints, ring
+  graphic) — docs/evidence/kiss-{before,fixed}-cont1681.png. Pie
+  regression probe: zero cast failures; both unit shapes pinned
+  (guest_list_backing_adopts_lone_delegate_host_list + updated
+  sibling test with 3 siblings). Cross-app: every desugared app using
+  Collections.unmodifiable* wrappers (material3 dynamic-color family).
+
