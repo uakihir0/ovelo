@@ -20258,6 +20258,59 @@ mod tests {
         assert_eq!(e.cause(), "dexrt.exception.uncaught");
     }
 
+    #[test]
+    fn to_formatted_color_int_empty_string_catch_lane_engages() {
+        // cont.1882 failing-first regression lock: KeePassDX's
+        // StringUtil.toFormattedColorInt does an unguarded `this[0]` inside a
+        // try whose catch lane provides the fallback color — the empty-string
+        // input must be CAUGHT BY TYPE, not merely throw. The uncaught
+        // propagation test above is not the same coverage: if the typed
+        // catch lane fails to match StringIndexOutOfBoundsException (a
+        // hierarchy/lookup regression), the exception escapes and the
+        // settings parse dies — exactly the failure shape this pins.
+        let strcls = C {
+            ext: true,
+            class: "Ljava/lang/String;",
+            methods: vec![virt("charAt", vec![0x000e])],
+            ..cls("Ljava/lang/String;", vec![])
+        };
+        let mut m = dir(
+            "f",
+            0,
+            vec![
+                0x001a, 0x0000, // const-string v0,"" (patched)        unit0
+                0x1012, // const/4 v1,0                                unit1
+                0x206e, 0x0000, 0x0010, // invoke-virtual {v0,v1},charAt unit2-3
+                0x1312, // const/4 v1,3  (fell through — no throw)     unit4
+                0x010f, // return v1                                   unit5
+                0x020d, // move-exception v2  (handler)                unit6
+                0x1712, // const/4 v1,7  (caught correctly)            unit7
+                0x010f, // return v1                                   unit8
+            ],
+        );
+        m.tries = vec![(3, 6, vec![], Some(8))];
+        m.lits = &[""];
+        let entry = cls("LT;", vec![m]);
+        let (mut b, ix) = build(&[strcls, entry]);
+        let si = ix.s_idx("");
+        let mc = ix.m("Ljava/lang/String;", "charAt");
+        for i in (0..b.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([b[i], b[i + 1]]);
+            if w == 0x001a {
+                b[i + 2..i + 4].copy_from_slice(&(si as u16).to_le_bytes());
+            }
+            if w == 0x206e {
+                b[i + 2..i + 4].copy_from_slice(&(mc as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        assert_eq!(
+            v.run("LT;", "f", &[]).unwrap(),
+            Some(V::I32(7)),
+            "empty-string charAt must throw StringIndexOutOfBoundsException              and the typed catch lane must engage (toFormattedColorInt fallback)"
+        );
+    }
+
     fn assignable_walks_missing_intermediate() {
         // LCustomBtn subclasses Button, but the DEX never names the
         // intermediate TextView — the framework chain must still reach

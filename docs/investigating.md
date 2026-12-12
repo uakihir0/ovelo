@@ -33528,6 +33528,24 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.physphil.android.unitconverterultimate: VERIFIED workflow — tapview GOT IT dismisses help dialog, digit input appends to the field (1.0 → 1.05), and the conversion updates LIVE and mathematically correctly: 1.05 sq km = 1,050,000 sq m exactly. Full radio unit list (HECTARE/ACRE/SQ MILE…) with correct selection states. Input→reactive-recompute→render chain complete with numeric correctness.
 - com.page.bizzle: minimalist writing app renders (dark editor). com.parishod.watomatic: appbar only.
 
+## cont.1882 — KEY DELIVERY WORKS: test1234 lands in the database field (2026-12-13)
+
+- probe34 (OVELO_KEYDBG=1) settles the type-input question: key
+  delivery is FUNCTIONAL — `[keydbg] scan a0 code48 focused_edit=
+  Some(29575)` TextInputEditText receives every key, len
+  progression 1→8 matches "test1234" exactly, final getText reads
+  "test1234". The earlier zero-evidence was missing instrumentation,
+  not missing delivery. REMAINING GAP narrowed precisely: in the
+  editor phase the scans report focused_edit=None — the entry
+  editor's password field never holds focus (the tap at x=330/180
+  either misses the field or focus doesn't stick), so EDITED keys
+  have no target. NEXT EXACT STEP: probe with TOUCHDBG+KEYDBG both
+  on — check whether the editor-field tap dispatches onTouchEvent
+  action=0 to the EditText (the focus-on-touch path exists in the
+  base implementation but is skipped when the view carries a
+  listener — inspect whether the editor field has P_LISTENER).
+  probe34 continues; final log at /tmp/kped34.log.
+
 ## cont.5911 — itinerary time-aware greeting correct; keytab settings
 
 - com.pixelarry.itinerary_planner: correct time-aware greeting ("Good Afternoon!" at 16h) — live-clock conditional logic working; empty-state + FAB render.
@@ -33608,3 +33626,24 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - Probe binary rebuilt with lane merges #966-967 (catchable guest exceptions, surrogate-faithful extraction). 845 tests pass.
 - com.tunerly: instrument tuner renders (Guitar/Standard selectors, logo). tapview Play matches and causes a state change (back arrow appears in toolbar) but resulting content unclear — honest partial.
 - com.tomatodev.timerdroid: section headers render, content empty. com.tmendes.birthdaydroid: blank.
+
+## cont.1883 — EDITED keys fire, but ZERO EditText exists in editor scan roots (2026-12-13)
+
+- probe34 scan anatomy: 14 key scans total — first 8 (test1234)
+  all focused=Some, last 6 (keycodes 33,32,37,48,33,32 = E,D,I,T,E,D
+  exactly) all focused_edit=None. CRITICAL: the scan fallback
+  first_edit_text ALSO found nothing — the fallback focuses ANY
+  first EditText in the key scan roots regardless of focus state —
+  so the editor screen has NO visible EditText in the scan roots at
+  all, a stronger fact than focus-lost. Either (a) the editor
+  fragment's view tree isn't among key_scan_roots, (b) is_edit_text
+  fails for the editor's password field class (a custom KeePassDX
+  class — check its ancestry against the is_edit_text chain), or
+  (c) the field is P_VIS-invisible at scan time (layout visibility
+  propagation). The database screen's TextInputEditText scans fine,
+  so the machinery itself works. NEXT EXACT STEP: dump the editor
+  screen's view tree at the type-EDITED moment (the probe harness
+  tree dump or a TREEDBG timed trigger) and check the password
+  field's class + visibility + scan-root membership directly.
+  probe34 final log gzipping at /tmp/kped34.log.gz — archive-worthy
+  for the test1234 delivery validation chain.
