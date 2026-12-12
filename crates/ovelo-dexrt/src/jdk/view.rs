@@ -1079,6 +1079,9 @@ pub struct DexViewInfo {
     pub linear_vertical: bool,
     /// CompoundButton checked state, when this view is checkable.
     pub compound_checked: Option<bool>,
+    /// Legacy `android.widget.Switch` family — the affordance is a
+    /// track+thumb at the trailing edge, not a leading checkbox box.
+    pub switch_widget: bool,
     /// Row generated for an AdapterView (`getView` result).
     pub adapter_row: bool,
 }
@@ -3942,6 +3945,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         _ => None,
     };
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, h);
+    let switch_widget = desc.contains("Switch") || vm.extends_named(&desc, "Switch");
     let is_compound = desc.contains("CompoundButton")
         || desc.contains("CheckBox")
         || desc.contains("Checkbox")
@@ -4262,6 +4266,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         } else {
             None
         },
+        switch_widget,
     })
 }
 

@@ -31792,6 +31792,10 @@ com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:0
   no-gate path still completes. Kicker item 3's gate-flip half done;
   compact_args allocation reduction remains.
 
+## cont.5807 — v_to_s Bytes generalization: BAOS content renders through every string coercion path
+
+Follow-up to cont.5805: the universal-dispatch exemption only covered direct virtual toString calls. Concatenation/`String.valueOf`/template paths all funnel through `v_to_s`, which had no Bytes-state decoding — the identity string would still leak there. Added the desc-gated Bytes arm (BAOS only — ByteArrayInputStream correctly keeps identity semantics since it does not override toString in the JDK). Tests 805 passing (the lane coroutine regression from cont.5805's note is also green again after the latest lane merges).
+
 ## cont.1843 — probe13 post-fix: drain flowing idle-healthy, entry chain in progress (2026-12-12)
 
 - probe13 post-fix mid-run state: drain passes flow freely with q=0
@@ -31818,3 +31822,88 @@ com.example.dozenalclock renders a live dozenal time display (`11;1975` at ~11:0
   entropy-build timing markers; if the fragment transaction is
   genuinely blocked behind entropy on the same queue, the fix-order
   is throughput work (compact_args etc., item 3) first.
+
+## cont.5808 — wave372 final harvest: passwordgenerator regeneration chain verified
+
+- org.wbftw.weil.passwordgenerator: genuinely working — boot auto-generates a 40-char password matching the slider position; tapview GENERATE RANDOM PASSWORD regenerates a completely different one (`4Z,P&.l%bFvNEt,!B[Oc2r.68XtC^3D9pFhiR,6i`). SecureRandom seeding, charset filtering, click chain all live. Census recorded 0 colors for this package — a measurement artifact (probe timing), worth remembering when triaging future zero rows. Honest defects: checkbox labels wrap awkwardly, slider-thumb area overlaps.
+- com.blankdev.sidestep: text input chain verified ("Alex" lands in the field); the submit arrow does not react — custom hit depth or IME-action-only submission, unverified.
+- com.alaskalinuxuser.rilcontrol: SIM toggle buttons with decoded icon art render; telephony-dependent function untestable; labels missing.
+- org.savapage.android.print: correct empty-state chrome (toolbar, overflow, FAB).
+- app.crescentcash.src: silent no-window boot (dexes verify, SLF4J noise, then nothing) — scheduler-adjacent lane.
+- com.eneko.hexcolortimewallpaper: toolbar only — live-wallpaper service app, activity content thin by design.
+## cont.5797 — gps_locker oversize text: decode-ratio anomaly isolated (16x)
+
+Observation: gps_locker main screen renders text at absurd sizes —
+ENABLE GPS at 30px, LOCK GPS at 35px (POSDBG), pushing compound
+controls offscreen (the Switch row's control invisible). XML ground
+truth decode of res/R5.xml (xmldecode.py): textSize values 1.5625sp /
+1.25sp / 1.875sp / 2.1875sp — absurdly SMALL if literal. EXACT RATIO:
+observed px = xmldecode-value x 16 in every case (1.875x16=30,
+2.1875x16=35 — perfect match with POSDBG). Two candidate readings:
+(a) the TRUE aapt-encoded values are 30sp/35sp-ish and xmldecode.py
+under-decodes by 16x (radix misdecode); (b) the true values are the
+small ones and the RUNTIME over-decodes by 16x. Both can't hold since
+the render matches x16 of the xmldecode output — meaning runtime and
+xmldecode DISAGREE by exactly 16x. Radix-16 = 2^4 — the dimension
+complex format's radix field encodes negative-power-of-ten multipliers
+per AOSP Res_value, but a binary-fraction path exists in some decoders
+— a radix-bit misinterpretation producing exactly 2^4 scaling is the
+prime suspect. NEXT: decode the raw complex ints for those attrs
+(typed_px in res.rs vs xmldecode.py) — compare both against the AOSP
+radix table numerically. Also margins 3.125sp decode — x16 = 50px
+implausibly large, favoring reading (a)? unresolved — the raw ints
+decide. This affects EVERY old-apk dimension — potentially a broad
+text/padding sizing defect across the catalog.
+
+## cont.5798 — dimension complex decode PROVEN CORRECT; gps_locker giant text is faithful rendering
+
+VERDICT via empirical anchor: mantissa histogram of fossify contacts
+arsc TYPE_DIMENSION entries clusters at exact multiples of 256 —
+mantissa 4096 = 16dp (93 hits, the commonest material dimension),
+2048 = 8dp, 1024 = 4dp, 6144 = 24dp — confirming radix-0 multiplier is
+mantissa x 2^-8 = x 0.00390625, exactly what ovelo's complex_to_float
+implements. The decode is CORRECT. xmldecode.py's mant/256-without-
+radix handling coincidentally agrees for radix 0 but drops radix bits.
+Consequences: (1) gps_locker genuinely encodes textSize 25sp/30sp/35sp
+— the giant text is FAITHFUL rendering of an ugly legacy app, not a
+defect — lane closed; (2) margins 3.125sp are really 50sp — huge by
+design; (3) the REAL residual defect on that screen: the Switch row's
+compound control does not render at all (ENABLE GPS row = Button,
+LOCK GPS row = Switch checked=true with text — only the checkbox-ish
+square at left renders, no switch track/thumb — the old-style android
+Switch widget rendering is the open defect, not measurement).
+Compound-control rendering lane for legacy Switch is the scoped target.
+
+## cont.5799 FIXED: legacy android.widget.Switch renders as checkbox — track+thumb lane
+
+gps_locker's LOCK GPS row (legacy android.widget.Switch, checked=true)
+rendered a leading checkbox box instead of the switch affordance. Cause:
+framework Switch is a host skeleton (no dex onDraw), and the host
+compound lane draws every compound with the leading button box. Fix:
+switch_widget detection in ViewInfo (class is/extends Switch) threaded
+to the host TextView; the draw lane now paints a rounded track at the
+trailing edge with the thumb at the on/off end (and skips the leading
+box + its text offset). androidx SwitchCompat/SwitchMaterial unaffected
+— they dex-draw and the host affordance lane is already suppressed by
+dex_drew. Verified visually: track + right-side thumb for the checked
+row. Residual cosmetic: text size is genuinely huge in this app by
+design (cont.5798).
+
+## cont.5800 — fastscroll lane: library identified + coroutine regression note
+
+- fossify contacts fastscroller is `com.qtalk.recyclerviewfastscroller`
+  (not reddit's) — dex classes present. Qtalk design: thin handle at
+  the right edge always visible + letter popup bubble ONLY while
+  dragging. ovelo renders a large lavender blob statically mid-right —
+  candidate defects: bubble visible when it should be hidden
+  (visibility lane), or handle sized/positioned wrong. Frames captured
+  in /tmp/vw5.log: consistent 56x56 candidates at (288,579,344,635).
+  NEXT: read the qtalk XML/dimen ground truth and the visibility
+  binding (popup visibility driven by drag state in dex — if host
+  visibility propagation lags, stale-visible bubble).
+- MAIN-REGRESSION flag (not mine, reproduced on clean main):
+  tests::main_coroutine_suspended_runnable_resumes_not_restarts fails
+  deterministically (3/3) — coroutine re-created each pass instead of
+  resumed. Recent concurrent-lane commits d1f380bc0/73318f824 touch
+  exactly this machinery — contended lane, left to the owners; noted
+  here so it is not mistaken for fallout of #938/#940.
