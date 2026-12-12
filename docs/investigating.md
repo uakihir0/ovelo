@@ -26942,3 +26942,9 @@ the getContext fix does not cover it. Note the catch in d() wraps
 IOExceptions in IllegalStateException, so on-device the first-boot
 path must produce a parseable-or-absent profile without throwing —
 suggesting the file may exist but parse to nothing under ovelo.
+
+## cont.1507 — TextToSpeech no-engine surface
+
+No synthesizer exists on the host: listener registration SUCCESS,
+speak/synthesize ERROR, isLanguageAvailable LANG_NOT_SUPPORTED — the
+exact AOSP answers when no engine is bound (com.waist.line verified).
