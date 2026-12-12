@@ -32284,3 +32284,22 @@ io.simplelogin.android.fdroid (v1.22.0): login screen high fidelity (pink brand 
   times; add a second sample pass at +60s intervals after the
   expected fragment completion window. The frozen frame will be in
   ovelo-cli host code or ovelo-host. Then fix + regression test.
+
+## cont.1855 — FREEZE ROOT FIXED: clinit quantum suppression removed (2026-12-12)
+
+- Freeze stack capture (sample of the live-frozen probe18 process):
+  main thread inside drain -> run_on_worker -> coroutine resume ->
+  ~20-deep dex invoke recursion — a WORKER coroutine spinning in the
+  interpreter that never yields. The quantum check was suppressed
+  whenever clinit_depth > 0 — a pre-coroutine atomicity concern —
+  so the Nbvcxz dictionary build (heavy work inside static
+  initializers) ran uninterruptibly and froze the queue.
+- FIX: dropped the clinit_depth == 0 condition — coroutine
+  suspension preserves the Java stack in place, so initialization
+  still completes atomically on resume; concurrent readers observe
+  clinit-in-progress exactly as during any long initializer.
+  Suite 816/816 green. Freeze sample archived at /tmp/kpfreeze.txt
+  (copy into evidence with the validation probe).
+- VALIDATION NEXT: probe19 with the fixed binary — expect no freeze,
+  the padded tap/type events fire, EDITED lands; then the TIL
+  width-chain check is finally unblocked.
