@@ -30235,3 +30235,36 @@ cont.5681 — METHODOLOGY CORRECTION + fossify calc full re-validation (2026-12-
 
 cont.5682 — intervaltimer VALIDATED + coordinate conversion fixed (2026-12-12):
 - Coordinate tap with CORRECT logical-space conversion (capture-proportion → 360x780) hit the play button: timer entered ACTIVE running state — SET 1/ACTIVE/counting display with pause+stop controls appearing. Timer state machine validated live. Countdown exactness unverified (capture timing) but the transition chain is proven. Methodology: logical coords = proportion of content region × 360x780 — past coordinate failures were partly scale artifacts on top of the delta-timing bug.
+
+## cont.1816 — menu churn hypothesis ladder refined (2026-12-12)
+
+- Only TWO distinct MenuBuilder handles across the whole probe
+  (4746, 6389 — one per activity) — the churn is re-inflation into
+  the SAME menus, not recreation. So onCreateOptionsMenu re-fires
+  endlessly per activity. The host invalidateOptionsMenu lane
+  (android.rs:20536) itself is passive (onPrepare + sync) — the
+  driver must be whoever CALLS invalidate/re-create repeatedly.
+- HYPOTHESIS LADDER (next context, test in order):
+  H1 INVERSE-CAUSALITY: ToolbarActionBar$1 is not the victim but the
+  driver — in appcompat it is the one-shot populateOptionsMenu
+  runnable posted in the constructor; if it spins inside ONE run()
+  (matching the single-instance evidence), whatever it iterates
+  never terminates — prime suspect: dex menu iteration over a
+  MenuBuilder whose host-backed item list keeps growing because
+  inflation re-adds without clearing, or the host-backed iteration
+  lane miscounts. TEST: disassemble ToolbarActionBar$1.run and the
+  appcompat populateOptionsMenu chain from the keepass dex; check
+  whether menu item COUNT grows unboundedly across the probe
+  (menu_push lane — count items per menu handle in kped14).
+  H2 onPrepareOptionsMenu returns false/throws in dex → appcompat
+  treats menu as not-created → every minor invalidation re-runs
+  creation. TEST: METHDBG 'onPrepareOptionsMenu,onCreateOptionsMenu'
+  short boot probe — count invocations and check for throw markers.
+  H3 education-lambda repost loop is independent: TapTargetView
+  education check always fails (view visibility/attach state broken)
+  → recursive performedNextEducation chains. TEST: METHDBG
+  'performedNextEducation,TapTarget'.
+- Cheap evidence already available in kped14: count distinct item
+  handles per menu — if menu 4746 accumulates thousands of items,
+  H1's growth mechanism is confirmed.
+- Suite green 761+37; pushed through cont.1815.
