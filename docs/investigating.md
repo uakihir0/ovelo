@@ -26495,3 +26495,15 @@ and F-Droid regression-clean.
   measure what dex never drives. That is the real structural direction but
   requires the dex traversal lane to cover the whole tree — multi-session
   work, banked for the next segment. Damper stays load-bearing until then.
+
+## cont.1499: commonmark delimiter-chain — boxed-key map lookup family suspect
+
+ewesticker evidence: `InlineParserImpl.parseInline` dies on a null
+delimiter processor — commonmark keys its DelimiterProcessors by boxed
+Character in a map. Boxed equals/hashCode in lang.rs verified correct
+(class-strict, doubleToLongBits, Boolean 1231/1237, char cache interning),
+so the suspicion shifts to the host HashMap/LinkedHashMap machinery's USE
+of virtual equals/hashCode for keys — the same family as the long-standing
+K-9 Koin Module.equals x4199 census anomaly (memory, confidence high).
+Parked as a deep-dispatch investigation: verify whether host map lookup
+dispatches virtual hashCode/equals on dex-defined or host keys correctly.
