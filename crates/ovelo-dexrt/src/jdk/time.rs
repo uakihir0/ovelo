@@ -1387,6 +1387,43 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, class, HostState::Millis(end - start))))
         }
         ("Ljava/time/Duration;", "toMillis") => Some(Some(V::I64(millis_of(vm, args[0])))),
+        ("Ljava/time/Duration;", "toDays" | "toHours" | "toMinutes") => {
+            let d = match name {
+                "toDays" => 86_400_000,
+                "toHours" => 3_600_000,
+                _ => 60_000,
+            };
+            Some(Some(V::I64(millis_of(vm, args[0]) / d)))
+        }
+        ("Ljava/time/Duration;", "toDaysPart" | "toHoursPart" | "toMinutesPart" | "toSecondsPart" | "toMillisPart") => {
+            let ms = millis_of(vm, args[0]);
+            let v = match name {
+                "toDaysPart" => ms / 86_400_000,
+                "toHoursPart" => (ms / 3_600_000) % 24,
+                "toMinutesPart" => (ms / 60_000) % 60,
+                "toSecondsPart" => (ms / 1_000) % 60,
+                _ => ms % 1_000,
+            };
+            Some(Some(V::I32(v as i32)))
+        }
+        ("Ljava/time/Duration;", "abs") => {
+            Some(Some(host(vm, class, HostState::Millis(millis_of(vm, args[0]).saturating_abs()))))
+        }
+        ("Ljava/time/Duration;", "negated") => {
+            Some(Some(host(vm, class, HostState::Millis(millis_of(vm, args[0]).saturating_neg()))))
+        }
+        ("Ljava/time/Duration;", "isZero") => {
+            Some(Some(V::I32((millis_of(vm, args[0]) == 0) as i32)))
+        }
+        ("Ljava/time/Duration;", "isNegative") => {
+            Some(Some(V::I32((millis_of(vm, args[0]) < 0) as i32)))
+        }
+        ("Ljava/time/Duration;", "plus" | "minus") => {
+            let d = millis_of(vm, args[0]);
+            let other = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
+            let v = if name == "plus" { d.saturating_add(other) } else { d.saturating_sub(other) };
+            Some(Some(host(vm, class, HostState::Millis(v))))
+        }
         ("Ljava/time/Duration;", "getSeconds" | "toSeconds") => {
             Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))
         }
