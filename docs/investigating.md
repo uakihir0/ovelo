@@ -33131,6 +33131,11 @@ Rebuilt probe from latest lane-landing (Dec 12 13:57). Blitzortung regression ch
 
 ## cont.5875 — identity toString names the class; farrelltonsolar gauge fidelity; nounours
 
+Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-string fallbacks produced object@N — violating the Object.toString contract (class@hexhash). Now both name the runtime class. Verified on ca.farrelltonsolar.classic: the leaked tab label went from object@1011 to android/widget/ListView@3f3 — exposing the true mechanism: the tab-label extraction falls back to stringifying the tab's CONTENT view (a ListView) instead of resolving the indicator text — TabHost extraction gap recorded for the view-tree lane.
+- ca.farrelltonsolar.classic: spectacular canvas fidelity — five analog gauges (Input Volts/Current, big Power dial with green/yellow/red arcs, Battery Volts/Current), brushed-metal texture, correct needles, zero-value degradation correct without Bluetooth. Tab strip overlap defect recorded.
+- ca.rmen.nounours: rainbow gradient + teddy bear photo decode correct, appbar icons render.
+- be.ppareit.swiftp_free, bombvault.halleluja.design: blank.
+
 Non-lane fix: both shallow-render (mod.rs) and adapter-row (view.rs) object-to-string fallbacks produced  — violating the Object.toString contract (). Now both name the runtime class. Verified on ca.farrelltonsolar.classic: the leaked tab label went from  to  — exposing the true mechanism: the tab-label extraction falls back to stringifying the tab's CONTENT view (a ListView) instead of resolving the indicator text — TabHost extraction gap recorded for the view-tree lane.
 - ca.farrelltonsolar.classic: spectacular canvas fidelity — five analog gauges (Input Volts/Current, big Power dial with green/yellow/red arcs, Battery Volts/Current), brushed-metal texture, correct needles, zero-value degradation correct without Bluetooth. Tab strip overlap defect recorded.
 - ca.rmen.nounours: rainbow gradient + teddy bear photo decode correct, appbar icons render.
