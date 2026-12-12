@@ -25185,3 +25185,46 @@ must be discriminated with LONG runs before wedging theories;
 (2) pc-level descent finds the frame but host-side algorithmic
 complexity can be the real cost; (3) instruction-rate anomalies
 (3M instr in 40s) mean time is inside host calls, not dex.
+
+## cont.1713 — measurement-driven perf continues: has_kind_vm memoized
+## (collection-family resolution was walking 32-deep superclass chains
+## with per-link string allocation on EVERY collections dispatch)
+
+Steady-state sample profile of `org.tasks` boot (post-#893/#894 main)
+put hard numbers on the invoke-machinery cost centers, in frame-
+occurrence order: invoke_inner 138, step 112, alloc+dealloc 43,
+**dbg_flag 21, has_kind_vm 20**. The latter two are pure dispatch
+overhead with no reason to cost anything:
+
+1. `has_kind_vm(class, kinds)` — probed up to THREE TIMES per
+   collections dispatch (LIST then MAP then ITER families in the
+   fan-out), each probe walking up to 32 superclass links AND
+   allocating a fresh `String` per link (`d = next`). Class
+   hierarchies are frozen after dex load, so the answer is a pure
+   function of (class, family) — memoized in a Vm-side
+   `RefCell<HashMap<(Rc<str>, usize), bool>>` keyed by class plus the
+   static kinds-array pointer (LIST/MAP/ITER are distinct constants).
+   `try_borrow_mut` on insert so a re-entrant probe mid-walk degrades
+   to recomputation instead of panicking.
+   VALIDATION: re-profiled the identical boot after the memo —
+   has_kind_vm collapsed 20 -> 1 frame occurrence (of 2204 total).
+
+2. dbg_flag (38/2204 in the after-profile) is already memoized behind
+   an RwLock keyed by static-string pointer — residual cost is the
+   lock+hash per probe inside per-instruction paths. Per-callsite
+   OnceLock caching is the mechanical next step but touches every
+   probe site; deferred since the allocation lanes dominate.
+
+NEXT TARGETS in measured order: allocation churn (alloc+dealloc
+~16% of frame occurrences — per-invoke args Vec, string building,
+Rc churn), then the invoke_inner crossing costs quantified in
+cont.1711 (vm_lock pthread+atomics, RegRangeGuard TLS push/pop).
+The alloc lane likely subsumes several of them: the args Vec per
+invoke is both an allocation AND a copy.
+
+LESSON carried: sample profiling of REAL workloads keeps paying —
+every fix this lane shipped was found by measuring first, and the
+speculative sibling fix (HashSet indexing, same O(n^2) shape as the
+map fix) was correctly REJECTED after counting actual scan sizes:
+338 contains calls in a tasks boot over small sets — negligible.
+Evidence before surgery.
