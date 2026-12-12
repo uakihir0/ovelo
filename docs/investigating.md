@@ -31450,3 +31450,15 @@ Verified by drdbg trace: buffers now reset cleanly per title (`buf="2026"` then 
   fix whichever lane is broken (likely: route park@main through the
   coroutine-preserving first branch by dropping the !on_main
   condition, or fix suspend_worker_until's yielder lookup for main).
+
+## cont.5803 — wave372 harvest: zero-color interrogations all lane-confined
+
+Probed the wave372 zero-color set. gpstest (osmdroid): no crash — sensor framework initializes (SharedSensorManager mag field logging), content never renders — osmdroid GL tile rendering is lane territory. tabletoptools: androidx Navigation `findNavController` throw in onCreate (lane). anothermonitor: NPE null view receiver in onCreate — findViewById miss, view-tree inflation lane. Non-lane surface remains clean: every zero-color outcome traced to a lane-owned layer.
+
+## cont.5804 — wave372 colored harvest: babytouchlock high fidelity, aquadroid wizard chain
+
+- com.babytouchlock: near-complete settings UI — decoded app icon, hero activation card with warning icon, two-line settings rows with tinted circular icon badges, section headers, ADD chip. Honest defect: the switch thumbs render as broken open arcs instead of circles. Function is accessibility-service-dependent, untestable in single-app model.
+- io.github.z3r0c00l_2k.aquadroid: tapview GET STARTED advances the onboarding wizard — the gradient page background renders cleanly; severe measure collapse bunches all content at the top with the CONTINUE button overlapping the body text (lane). Wizard navigation input verified regardless.
+- de.spahr.ausgaben: setup wizard renders — profile name/language/sync form fields readable; multi-line field text overlaps its own border (lane measure).
+- eu.nemui.ailin.uclock: trivial demo app; tapview on its one button produced no visual change — unverified input, low value.
+- eu.mokrzycki.learndigits: chrome (toolbar, bottom nav Home/Game/About) renders, content area empty.
