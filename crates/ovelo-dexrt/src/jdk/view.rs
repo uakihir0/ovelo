@@ -11469,6 +11469,7 @@ pub(crate) fn call(
                 // at one line when the dex result came back zero.
                 if std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
                     text_height_floor(vm, this);
+                    text_multiline_upfloor(vm, this);
                     // Container floor: a dex measure collapsing far below the
                     // content estimate is bind-timing noise (rows oscillate
                     // 8/56/156/204) — adopt the estimate instead so the
@@ -17425,6 +17426,87 @@ pub(crate) fn content_height_estimate(vm: &mut Vm, h: u32, depth: usize) -> i32 
         }
     }
     if any { total } else { 0 }
+}
+
+/// Multiline up-floor for TextView-family leaves: dex-measured text
+/// views whose constructor chain never built the internal layout
+/// machinery (cont.1695: makeNewLayout never runs) produce degenerate
+/// single-line-ish heights for wrapped multiline text — the anki intro
+/// body measured 52px where 4 lines at 18px need ~90. When the host can
+/// see the text content and a positive measured width, recompute the
+/// wrap count with real glyph advances and floor the measured height up
+/// to lines x pitch + padding. AOSP's own height can only be >= this
+/// for wrapping text, so flooring upward is contract-directional.
+pub(crate) fn text_multiline_upfloor(vm: &mut Vm, this: u32) {
+    let desc = class_of(vm, V::Ref(this));
+    if !(desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView")) {
+        return;
+    }
+    if !children(vm, this).is_empty() {
+        return;
+    }
+    let text = match pseudo_get(vm, this, P_TEXT) {
+        Some(V::Ref(th)) if th != 0 => s(vm, th),
+        _ => None,
+    }
+    .or_else(|| {
+        attr_find(vm, this, "text").and_then(|v| match v {
+            V::Ref(th) if th != 0 => s(vm, th),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|x| x.to_string()),
+            _ => None,
+        })
+    });
+    let Some(text) = text else { return };
+    if text.is_empty() {
+        return;
+    }
+    let ts = view_text_size(vm, this);
+    let (pl, pt, pr, pb) = view_padding(vm, this);
+    let w = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+    let avail = (w - pl - pr).max(1);
+    if avail < 8 {
+        return;
+    }
+    // Greedy word-wrap with real per-word glyph advances — the raw
+    // width ratio both under-counts (anki body: 3 vs the real 4, since
+    // partial word fits waste line tail) and over-counts short single
+    // words; word-level simulation is what the draw lane effectively
+    // does.
+    let space_w = estimated_text_width(" ", ts).max(1);
+    let mut lines = 1i32;
+    let mut cur = 0i32;
+    let mut any_wrap = false;
+    for word in text.split_whitespace() {
+        let ww = estimated_text_width(word, ts);
+        let need = if cur == 0 { ww } else { cur + space_w + ww };
+        // wrap_content-measured leaves pin avail to exactly the content
+        // width — the trailing word then reads as a borderline overflow
+        // that real line-breaking absorbs. A small epsilon keeps exact-
+        // fit single lines single (anki "Remember more" heading).
+        if need > avail + 6 && cur > 0 {
+            lines += 1;
+            any_wrap = true;
+            cur = ww;
+        } else {
+            cur = need;
+        }
+    }
+    if !any_wrap {
+        return; // single line — nothing to floor
+    }
+    let pitch = (ts * 1.3).ceil().max(1.0) as i32;
+    let want = lines * pitch + pt + pb;
+    let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+    if want > cur {
+        pseudo_set(vm, this, P_MEAS_H, V::I32(want));
+        if crate::dbg_flag("OVELO_MEASDBG") {
+            eprintln!("[measdbg] multiline-upfloor h{this} {desc} lines={lines} {cur} -> {want}");
+        }
+    }
 }
 
 /// AOSP contract: a text-bearing leaf never measures zero height — even
@@ -35135,6 +35217,43 @@ mod abc_dialog_inflation_tests {
             ev.data_type
         );
         let _ = rid;
+    }
+
+    #[test]
+    fn text_multiline_upfloor_raises_wrapped_body_height() {
+        // anki intro body shape (cont.1695): a TextView-family leaf
+        // whose dex measure collapsed to a degenerate height must be
+        // floored up to the multiline wrap height computed with real
+        // glyph advances — 113 chars at 18px in a 360-wide frame wraps
+        // to multiple lines, not one.
+        let mut vm = bare_vm();
+        let tv = crate::jdk::host(&mut vm, "Landroid/widget/TextView;", HostState::Empty);
+        let V::Ref(h) = tv else { panic!("host ref") };
+        let body = "Anki's card scheduler saves time by strengthening your weakest memories and preserving your strongest";
+        let jt = crate::jdk::jstr(&mut vm, body);
+        pseudo_set(&mut vm, h, P_TEXT, jt);
+        pseudo_set(&mut vm, h, P_MEAS_W, V::I32(360));
+        pseudo_set(&mut vm, h, P_MEAS_H, V::I32(52));
+        text_multiline_upfloor(&mut vm, h);
+        let got = pint(&vm, h, P_MEAS_H) & 0x00FF_FFFF;
+        assert!(got > 52, "multiline body must floor above the degenerate 52, got {got}");
+        assert!(got >= 60, "3+ lines at default pitch need >=60, got {got}");
+    }
+
+    #[test]
+    fn text_multiline_upfloor_leaves_single_line_height() {
+        // A single-line label fitting its width must not inflate —
+        // headings ballooning was the first revision's regression.
+        let mut vm = bare_vm();
+        let tv = crate::jdk::host(&mut vm, "Landroid/widget/TextView;", HostState::Empty);
+        let V::Ref(h) = tv else { panic!("host ref") };
+        let jt = crate::jdk::jstr(&mut vm, "OK");
+        pseudo_set(&mut vm, h, P_TEXT, jt);
+        pseudo_set(&mut vm, h, P_MEAS_W, V::I32(360));
+        pseudo_set(&mut vm, h, P_MEAS_H, V::I32(40));
+        text_multiline_upfloor(&mut vm, h);
+        let got = pint(&vm, h, P_MEAS_H) & 0x00FF_FFFF;
+        assert_eq!(got, 40, "single-line label height must be untouched");
     }
 
     #[test]
