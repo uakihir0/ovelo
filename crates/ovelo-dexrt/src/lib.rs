@@ -9482,14 +9482,10 @@ impl Vm {
                     // resolves to the real Activity for dex-instantiated views
                     // (Compose's AndroidComposeView ctor hits this path).
                     if r.is_ok() {
-                        let is_init = self
-                            .dex_of(midx)
-                            .and_then(|d| {
-                                let mid = d.method(gl(midx)).ok()?;
-                                d.string(mid.name_idx).ok()
-                            })
-                            .map(|n| n == "<init>")
-                            .unwrap_or(false);
+                        // cont.1811: describe_method is memoized per-midx;
+                        // the raw dex lookup ran on EVERY successful host
+                        // invoke — same constant-factor class as z_params.
+                        let is_init = self.describe_method(midx).contains("<init>");
                         if is_init {
                             if let (Some(V::Ref(this)), Some(V::Ref(c))) =
                                 (args.first(), args.get(1))
