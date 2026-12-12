@@ -4808,11 +4808,18 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
+            // Interfaces have no superclass — the JLS/reflect contract is
+            // null, not Object. Answering Object made hierarchy walks
+            // (thirtyinch's TiView scan recursing into superinterfaces)
+            // wander into a dead Object branch instead of terminating.
+            let is_iface =
+                !d.is_empty() && !d.starts_with('[') && class_is_interface(vm, &d);
             let sup = host_supers(&d)
                 .first()
                 .map(|x| (*x).to_string())
                 .or_else(|| vm.super_desc(&d));
             match sup {
+                _ if is_iface => Some(Some(V::Ref(0))),
                 Some(sup) => Some(Some(class_obj(vm, sup))),
                 None if !d.is_empty() && d != OBJ => Some(Some(class_obj(vm, OBJ.into()))),
                 None => Some(Some(V::Ref(0))),
