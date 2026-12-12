@@ -28800,3 +28800,7 @@ cont.5585 — wave350 heavyweights: AntennaPod/Aegis (2026-12-12):
 - Aegis onboarding high fidelity (logo/import/pager dots). Zero uncaught.
 - wave349 final: 24/24, 1 <100c (clock31 benign widget-only), 4 ≥1000c. wave350: zero <100c, 5 ≥1000c.
 - getSuperclass interface-null fix committed (734 tests pass); endoscope unchanged (proxy-typing composition is the remaining blocker, lane-documented).
+
+cont.5586 — wave350 sweep: fok/acrylicons (2026-12-12):
+- FoK firewall: full PackageManager enumeration with REAL row layout — app icons decoding (football fixtures/37C3/3D Model Viewer), correct icon+title+toggle rows, red status banner. Third strong row-layout counterexample.
+- Acryl Icons: hand-painted acrylic texture icons render with paint detail (19148 colors).
