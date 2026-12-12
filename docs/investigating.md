@@ -24053,3 +24053,131 @@ equipment following the MEASWHO pattern.
 - NOTE the first throw: isAutoStorageOptedIn PackageManager exception
   is upstream-benign (appcompat catches it), not the defect.
 
+## cont.1690 — sweep batch 2: wikipedia/redreader/2048/tasks all boot clean; ViewPager2 onboarding is a MULTI-APP lane
+
+Four-app boot sweep, all four render first-run correctly:
+
+- **org.wikipedia**: onboarding page 1 near-perfect — headline, body,
+  link, the complex wikipedia-globe raster illustration, and the
+  bottom-right arrow FAB. **The onboarding is the same ViewPager2
+  advance-pattern as aegis** — the lane is now confirmed multi-app and
+  wikipedia is the highest-profile specimen.
+- org.quantumbadger.redreader: Reddit User Agreement screen correct —
+  DECLINE/ACCEPT buttons render and are positioned properly (minor
+  cosmetic: button shapes are plain rounded rather than material).
+- org.secuso.privacyfriendly2048: production-quality — full game board
+  with colored tiles, grid, page dots, START NEW GAME/CONTINUE GAME.
+  The board-size selector is itself a pager (dots + edge chevron).
+- org.tasks: setup screen correct — logo, Add account / Continue
+  without sync / Import backup, material3 styling intact.
+
+ViewPager2 probe state (wikipedia): METHDBG shows zero hits for
+scrollBy/onLayoutChildren/setCurrentItemInternal even with
+OVELO_NO_AOT=1 — but getItemCount DOES trace hot on the dex adapter
+(androidx virtual invokes ARE traced, and dex RecyclerView layout
+provably works in list cases — foxydroid/Material Files), so negative
+evidence here is meaningful but its interpretation is open: either the
+pager's dex layout pass never runs (page 1 possibly host-fallback
+laid-out, which would explain the missing page 2), or the click chain
+never reaches setCurrentItem. performClick fired once on a 320,740 tap
+but no setCurrentItemInternal followed in wikipedia (in aegis the chain
+reached computeScrollVectorForPosition — different break points in the
+two apps, or the wikipedia tap missed the FAB).
+
+Tooling friction banked: the /tmp/ovelo-dump-now one-shot tree dump did
+not fire for wikipedia — treedbg shows `gcs=0 mounted=0` on the resume
+passes despite the window rendering; the dump trigger/materialize
+interaction needs a look before tree-shape evidence is cheap here.
+
+NEXT: (1) static disassembly of wikipedia's FAB click listener to pin
+the intended chain; (2) trace whether RecyclerView.onLayout /
+LayoutManager.onLayoutChildren execute AT ALL for the pager
+(positive/negative both decisive); (3) compare against a WORKING
+vertical RecyclerView's trace profile in foxydroid as the control.
+
+
+## cont.1691 — ViewPager2 scroll lane PINPOINTED: scrollBy$1 entered, offsetChildren never, animation dies after ONE frame
+
+Specimen correction first: wikipedia onboarding is COMPOSE (measure
+passes are LayoutModifierNodeCoordinator/InnerNodeCoordinator/
+MeasurePassDelegate dominated — the compose cascade is alive); its
+ViewPager2 instances measure zero times and are dormant/legacy. aegis
+is the true ViewPager2 specimen. Shell-evidence hygiene note: a
+semicolon inside an OVELO_METHDBG filter comma-list corrupts the
+invoking shell command — one earlier "zero count" probe was garbage
+and had to be re-run; re-verified numbers below are clean.
+
+aegis structural health (all clean probes):
+- ViewPager2$LinearLayoutManagerImpl.<init>, setLayoutManager (4x),
+  setAdapter (8x, both ViewPager2 and inner RecyclerView) all complete
+- The layout cascade is HEALTHY: dispatchLayout 104, onLayoutChildren
+  26, RecyclerView.onMeasure firing — pages ARE dex-laid-out
+  (foxydroid control: dispatchLayout 432 on its WORKING pager)
+- BUT attachFragment/placeFragmentInViewHolder: ZERO — fragments never
+  get placed by FragmentStateAdapter even though binding should occur
+
+The scroll break, pinpointed on a precise FAB tap (305,737):
+```
+onAnimation 1            ← the smooth-scroll animation runs ONE frame only
+computeScrollVector 2
+scrollBy (RecyclerView) 1
+scrollHorizontallyBy 1   ← the mOrientation gate PASSES (horizontal correct)
+scrollBy$1 1             ← the real scroll implementation ENTERED
+scrollByInternal 0       ← RecyclerView.scrollByInternal never fires?!
+offsetChildren* 0        ← children are NEVER offset, even once
+updateLayoutState 53 / ensureLayoutState 52  ← layout machinery hot
+suppressLayout 2         ← pairing unknown — FragmentStateAdapter uses
+                           suppression during fragment transactions
+```
+
+Disassembly facts (aegis classes.dex):
+- RecyclerView.scrollBy gates: mLayout null / mLayoutSuppressed /
+  canScrollHorizontally||canScrollVertically, then scrollByInternal —
+  scrollByInternal exists in the dex yet never traced though scrollBy
+  traced once — the suppression or canScroll gate eats it OR the one
+  traced scrollBy is a different invoke site.
+- LinearLayoutManager.scrollHorizontallyBy: orientation gate correct
+  (horizontal passes), delegates to scrollBy$1 — entered once.
+- scrollBy$1 internal gates: getChildCount()==0 or dx==0 immediate
+  return; consumed<0 return before offset — one of these fires.
+
+Two coherent theories, in order of suspicion:
+A. **Animation pump death** — the smooth scroll needs dozens of
+   ViewFlinger frames; it ran exactly one. If ovelo's view-system
+   postOnAnimation/choreographer pump doesn't re-arm for dex-posted
+   animation runnables, every RecyclerView smooth scroll dies after
+   frame one regardless of scroll math. Also explains manual-swipe
+   failure less directly (fling is scroller-driven too).
+B. **Stuck suppression** — FragmentStateAdapter suppresses layout
+   during fragment transactions; transactions never completing
+   (attachFragment zero) leaves mLayoutSuppressed=true, scrollBy
+   early-returns, consumed=0 — but suppression alone does not explain
+   the animation dying (the scroller would keep animating), so A is
+   the primary suspect with B possibly compounding.
+
+
+ADDENDUM (same session, decisive refinement): LinearSmoothScroller
+applies scroll through **RecyclerView.scrollStep** (disassembly of
+onAnimation: computeScrollVectorForPosition -> null/zero-vector skip
+-> scrollStep(signum x, signum y)), not scrollBy — the earlier probe
+filter missed it. Clean re-probe: **scrollStep DOES fire once** on the
+real ViewPager2$RecyclerViewImpl — the application path itself works —
+and **SmoothScroller.stop NEVER fires** — the scroller is still
+logically active when the animation dies. Combined with onAnimation
+running exactly once: the first frame applies scroll correctly, then
+the ViewFlinger re-arm chain never delivers frame two. The break is
+bounded to the re-arm segment: ViewFlinger.run's tail (the
+mReSchedulePostAnimationCallback/mEatRunOnAnimationRequest flag dance
+visible at run+0x0010) or the View.postOnAnimation -> choreographer
+runnable execution on the SECOND post. The pump itself works at least
+once (the first posted run executed), so the prime suspect narrows to
+the re-arm flag logic or re-post execution — dex boolean field
+semantics on the ViewFlinger flags is now a concrete suspect class.
+
+NEXT PROBES: (1) METHDBG ViewFlinger/postOnAnimation/run frame pump —
+count animation-frame re-arms after the tap; (2) disassemble
+LinearSmoothScroller.onAnimation + the ViewFlinger.run chain in
+classes.dex and compare against what fired; (3) read suppress arg
+values (suppressLayout true/false pairing) with an args-printing
+trace — the current METHDBG output does not show argument values.
+
