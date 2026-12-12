@@ -9569,6 +9569,43 @@ impl Vm {
         class: &str,
         args: &[V],
     ) -> Rt<Option<V>> {
+        // Absent-class exception contract (AOSP/ART): a call whose owner
+        // class is genuinely ABSENT from every dex — not host-implemented
+        // either, or we would never reach the stub tail — must throw a
+        // catchable NoClassDefFoundError instead of fabricating a lenient
+        // placeholder. try/catch fallback chains are seeded by the throw:
+        // slf4j's StaticLoggerBinder probe catches it to select the NOP
+        // fallback (a null return instead poisons the initialization
+        // state machine and kills every ktor/slf4j app in <clinit>), and
+        // kotlin.reflect's optional discovery works the same way.
+        // Platform namespaces are exempt: android.*/java.* classes exist
+        // on a real device even when unimplemented here, so they keep
+        // the lenient stub (the divergence is ours, not the app's).
+        if !class.starts_with('L')
+            || !(class.starts_with("Ljava/")
+                || class.starts_with("Ljavax/")
+                || class.starts_with("Landroid/")
+                || class.starts_with("Lcom/android/")
+                || class.starts_with("Ldalvik/")
+                || class.starts_with("Lsun/")
+                || class.starts_with("Lcom/sun/")
+                || class.starts_with("Lorg/json/")
+                || class.starts_with("Lorg/xml/")
+                || class.starts_with("Lorg/xmlpull/")
+                || class.starts_with("Lorg/w3c/")
+                || class.starts_with("Lorg/apache/")
+                || class.starts_with("Lorg/ietf/"))
+        {
+            if class.starts_with('L') && !self.defs.contains_key(class) {
+                if crate::dbg_flag("OVELO_STUBDBG") {
+                    eprintln!("[ncdfe] {} absent — throwing NoClassDefFoundError", class);
+                }
+                return Err(self.throw_builtin(
+                    "Ljava/lang/NoClassDefFoundError;",
+                    &format!("Failed resolution of: {class}"),
+                ));
+            }
+        }
         let trace = self.describe_method(midx);
         // Constructors on framework host classes are structural no-ops by
         // design (state lives in pseudo fields) — logging them drowns the

@@ -886,3 +886,6 @@ bisected instead of rediscovered.
 | `com.bombfork.opensecretsanta` | 2026-12-12 | `04ae7e500` | dense 2330 colors (assets/com.bombfork.opensecretsanta-wave323-04ae7e500.png) |
 | `com.anysoftkeyboard.languagepack.sinhala` | 2026-12-12 | `04ae7e500` | dense 1302 colors (assets/com.anysoftkeyboard.languagepack.sinhala-wave323-04ae7e500.png) |
 | `io.github.zk_haunt.twistcubee` | 2026-12-12 | `04ae7e500` | dense 1090 colors (assets/io.github.zk_haunt.twistcubee-wave323-04ae7e500.png) |
+| `ca.leradar.app` | 2026-12-12 | `110683398` | dense 61237 colors (assets/ca.leradar.app-wave324-110683398.png) |
+| `eu.quelltext.counting` | 2026-12-12 | `110683398` | dense 2485 colors (assets/eu.quelltext.counting-wave324-110683398.png) |
+| `io.github.antonkulaga.glucowatch` | 2026-12-12 | `110683398` | dense 1422 colors (assets/io.github.antonkulaga.glucowatch-wave324-110683398.png) |
