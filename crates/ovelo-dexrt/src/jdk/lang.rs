@@ -1180,7 +1180,7 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 let key = args.get(1).copied().unwrap_or(V::Ref(0));
-                const P_CV_CACHE: u32 = u32::MAX - 463;
+                const P_CV_CACHE: u32 = u32::MAX - 440;
                 let cache_h = match pseudo_get(vm, this, P_CV_CACHE) {
                     Some(V::Ref(h)) if h != 0 => h,
                     _ => {

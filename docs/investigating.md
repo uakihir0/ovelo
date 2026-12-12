@@ -29230,6 +29230,44 @@ cont.5618 — localcrop map+welcome (2026-12-12):
 cont.5619 — recknoningskills (2026-12-12):
 - secuso Reckoning Skills: wizard SKIP + setup screen high fidelity (NEW GAME active vs CONTINUE disabled states correct). NEW GAME tap FIRED — transition happened (back arrow, appbar changed) but the game screen renders broken/empty (custom game-view content depth, lane-adjacent). 5th secuso wizard-chain confirmation.
 
+## cont.1800 — throughput frontier mapped; entry-open render DEFERRED with exact requirements (2026-12-12)
+
+- Fastpath verification probe: entry screen still unpainted at +82s
+  post-click and the main thread still spins in the same shape. The
+  cont.1796+cont.1799 fixes are correct but marginal constant factors
+  against the real cost structure. Post-fix profiler sample breakdown
+  of the spin: rustzone allocator 126 samples, invoke_inner 79,
+  call_builtin 56, dbg_flag/env_flag checking ~100 combined (already
+  RwLock-cached — the volume is per-instruction, not a caching
+  defect), string formatting/raw_vec growth ~80. The cost is systemic
+  interpreter allocation+invoke overhead — no single-lane fix exists.
+- THE STRUCTURAL TRUTH: even perfect dispatcher fidelity cannot fix
+  the entry-open stall, because the cooperative drain executes ONE
+  guest runnable to completion — Nbvcxz construction is a single
+  synchronous guest execution that cannot suspend, so the frame loop
+  can never interleave. Only true preemption (project-sized:
+  preemptive dex threading or a JIT) or a 10-100x interpreter
+  constant-factor improvement resolves it. Also unaudited: whether
+  view churn recreates PasswordEntropy instances multiplying the
+  build — cheap discriminator: count `Nbvcxz` constructor invokes in
+  a METHDBG probe (one per PasswordEditView creation); if >1, view
+  churn inflation is a separate fixable defect.
+- DEFERRED per kicker defer-rules: keepass entry-OPEN rendering
+  requires either (a) preemptive guest execution or (b) interpreter
+  throughput work — both multi-session projects. Exact requirement to
+  un-defer: a profiling-driven interpreter optimization pass
+  (allocation reduction in invoke paths is the top target per the
+  sample) or a preemption design. Everything else in the keepass chain
+  is FIXED: attachController double-attach, TreeSet quadratic,
+  statelist inversion, string compare fast paths — all merged with
+  tests green.
+- PIVOT per kicker item ordering: remaining queue items that do NOT
+  depend on the entry screen come first — structural hunting,
+  compat.md currency, the regression-test items. TIL width-chain
+  (cont.1656) depends on the note editor — blocked by the same
+  deferral (recorded).
+- Suite green 736+37 (concurrent session adds); all pushed.
+
 cont.5620 — bikalo random-generation verified (2026-12-12):
 - bikalo (German Bible chapter picker): tapview "Drück mich" fired — random chapter generated and displayed ("Lese im Buch 1. Thessalonicher das Kapitel 2"). Tap->randomize->display chain proven; embedded photo decodes correctly.
 - oversec: accessibility-service-dependent, dialog layout broken — platform-service app, permanently degraded class.
@@ -29265,3 +29303,72 @@ cont.5627 — object@N identity-leak investigation (2026-12-12):
 cont.5628 — ShortcutQuery fluent builder implemented (2026-12-12):
 - LauncherApps$ShortcutQuery setters now return the mutated receiver per AOSP builder semantics — previously every chained constraint dropped into a fabricated shell (2587-hit-per-wave stub storm). Honest scope: chain integrity fixed; constraint state is still not recorded (getShortcuts answers null regardless) so this is correctness-of-flow, not shortcut content.
 - tictactoe zero triaged: libGDX game, SEGV at pc=0x0 jumping into missing native code — native-ELF excluded lane, benign.
+## cont.5584 — filter-dialog white-surface lane: forensics at the write/paint fork
+
+Post-#917 state: checkbox label writes land + paint ops emit, but text is
+near-white (tc=0xFFFEFBFF — exactly `system_neutral1_10` from the
+material-you palette in res.rs) on a WHITE dialog surface — invisible.
+
+**Mechanism chain established (fossify source, master)**:
+- `FilterContactSourcesDialog` — adapter double-set explains the double
+  generation (two async loaders each call processDataIfReady → runOnUiThread
+  → new adapter instance; real Android behavior, not an ovelo anomaly)
+- theming: isDynamicTheme() = isSPlus() && isSystemThemeEnabled, and
+  isSystemThemeEnabled DEFAULTS TO isSPlus() — true on ovelo — so the
+  MATERIAL branch runs: no programmatic window bg; colors resolve through
+  `you_*` resources = material-you system palette refs
+  (values-night-v31 vs values-v31)
+- night resolution works: day_mode() reads macOS appearance (Dark on this
+  machine); bucket_rank honors `night` +16. OVELO_NIGHTMODE=1 forced probe:
+  dialog STILL white — night-mismatch theory DEAD.
+- fossify theme maps `colorSurface` → `you_dialog_background_color` →
+  night `@android:color/system_accent2_800` (dark). The system color table
+  IS implemented in res.rs (0x0106001d+). Text resolution chain works —
+  proof: exact match fffefbff.
+
+**The fork (unresolved)**: window bg WRITE fires —
+`[bgwrite] setBackground h25490 Landroid/view/Window; drawable=BitmapDrawable`
+then `InsetDrawable` — but nothing confirms the overlay compositing pass
+reads the window's P_BACKGROUND_DRAWABLE. Two candidates:
+(a) overlay paint never consults the window bg → white base shows through
+(b) the InsetDrawable/BitmapDrawable color mining yields white/transparent
+
+**Next probes**:
+1. grep overlay compositing for window-bg reads (guest.rs:2471-2560 pass
+   materializes popup VIEW roots — the Window object is not a view)
+2. extend bgwrite probe: mined color for window writes
+3. compare: material alert dialogs in OTHER apps (keepass etc) — do their
+   surfaces paint dark? discriminates infra-gap vs fossify-specific path
+
+## cont.5585 — white-dialog implementation plan (frozen mid-investigation)
+
+Root cause NARROWED to one of two paint-path gaps. Facts:
+- AlertDialogLayout h22259 + FitWindowsFrameLayout h22225 (the dialog
+  panel chain, 288x132): bg=None — no view in the dialog carries white
+- bgsync probe: ZERO white (r:255,g:255,b:255) view backgrounds anywhere
+  → the white is NOT painted by any view — it is the window base surface
+  showing through (the "white window base" concept from cont.955)
+- window object h25490 received P_BACKGROUND_DRAWABLE via the generic
+  view setBackground arm (BitmapDrawable → then InsetDrawable — the
+  material alert dialog's inset-wrapped panel drawable)
+- NOTHING reads the window handle's P_BACKGROUND_DRAWABLE for compositing:
+  the bgsync loops cover only `views`/`dex_views` entries; the Window
+  host object is in neither. In real Android the PhoneWindow background
+  draws behind the decor — here it never draws at all.
+
+IMPLEMENTATION PLAN (next turn — do not re-deliberate):
+1. In the view.rs:12576 setBackground arm (or the Window-specific
+   dispatch point — verify which fires first), detect receiver class
+   Landroid/view/Window; and propagate the same drawable value onto the
+   decor view (decor_of / P_DECOR) P_BACKGROUND_DRAWABLE. The existing
+   bg-sync machinery then paints it naturally.
+2. Alternative cleaner site: wherever Dialog window decor attaches —
+   copy window bg → decor bg at attach time + at write time.
+3. Validate: fossify filter dialog surface turns dark
+   (system_accent2_800-ish), label text becomes visible.
+4. Watch regression surface: popups/menus that intentionally have
+   transparent window bg — propagation must mine the drawable color
+   (mine_dex_fill_color) the same way the view arm does.
+
+Also in tree: uncommitted examples/resdump.rs + classlist.rs (dex
+investigation tools from prior thread — decide keep/drop at commit).
