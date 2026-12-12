@@ -30459,6 +30459,9 @@ cont.5691 — attendance compose breakthrough (2026-12-12): FIRST validated comp
 
 cont.5692 — counter retests (2026-12-12): tsukanov counter renders correctly (toolbar, big 0) but center taps did not increment — negative result, input depth or timing unclear. simplecounter blank.
 
+cont.5750 — KanaQuiz answer-loop validated with corrected delta timing (2026-12-12): tapview correct answer "o" for お advanced quiz to new question う AND activated the Score UI label — question→answer→progression→score-tracking chain complete. Second tapview matched a re-laid-out button at different position, confirming progression. Prior "partial chain" attribution was methodology noise. Screenshot docs/app-screenshots/com.noprestige.kanaquiz-answer-loop-score-40a409378.png.
+- expreval honest retraction: typed input did NOT enter the field across repeated probes with correct timing — the earlier "type success" claim is suspect methodology noise; EditText focus/input depth unclear.
+
 ## cont.1821 — churn cycle CLOSED: populateOptionsMenu ↔ onCreateOptionsMenu mutual re-invocation (2026-12-12)
 
 - kpmenu2 predecessor extraction decisive: the lines immediately
@@ -30516,3 +30519,27 @@ cont.5692 — counter retests (2026-12-12): tsukanov counter renders correctly (
   the same handle, coherence break is proven with exact handles,
   then fix the backing lane with a failing-first test.
 - Suite green 761+37; pushed through cont.1821.
+
+cont.5751 — REGRESSION evidence for lanes (2026-12-12): org.tasks rendered high-fidelity setup + main-screen navigation pre-rebuild (probe Dec 12 08:42); after rebuild with latest lane merges (incl. husk-CSL minting, setBackgroundTintList), blank screen across two cold boots, zero uncaught, WorkManager churning in log. Compose/hybrid lane territory — recorded not fixed.
+
+cont.5752 — wave367 (2026-12-12):
+- blooddonation: MULTI-FIELD form input validated — Jean/Paris/75001 typed into Nom/Ville/Code Postal via coordinate tap+type chains. Plain EditText input pipeline solid. Honest caveat: heavy measure collapse (labels overlap values, spinner exploded into vertical letters); VALIDER outcome unconfirmed.
+- sensors2.osc: renders sensor list + embedded Google-verify notice card, but OK tap did not dismiss — negative.
+
+cont.5753 — tally expenses honest negative (2026-12-12): pixel-clean compose onboarding renders, but tapview finds no text node AND direct coordinate tap on Add first account does not navigate — compose input breakthrough is app-specific (attendance works, tally doesn't). Likely interop-vs-pure-compose difference; recorded for lanes.
+
+cont.5754 — OpenSyncedLists dual-dialog dismissal chain validated (2026-12-12): tapview CLOSE dismissed What's-New changelog → rating prompt appeared → tapview NOT NOW dismissed it → main screen (empty list + cyan FAB) reached. Two chained embedded-dialog dismissals. Honest caveat: coordinate tap on the cyan FAB did not open list creation — FAB hit depth unconfirmed. Screenshot docs/app-screenshots/eu.schmidt.systems.opensyncedlists-dual-dialog-dismiss-main-62d645d23.png.
+- hugassist: beautiful welcome card renders but compose-tapview None — compose input still blocked there.
+
+cont.5755 — wave367 batch 2 (2026-12-12):
+- conversations (major XMPP client): onboarding renders (vector logo w/ shadow, correct copy) and tapview "I ALREADY HAVE AN ACCOUNT" navigates to login form (XMPP address/password fields, CANCEL/CONNECT). Navigation chain validated. Honest caveat: measure collapse (oversized logo, overlapping password label).
+- randomix: gorgeous purple-teal gradient + vector logo onboarding at high fidelity; swipe did not advance pager — visual-only.
+- fossify calc pixcmp 33.1/27.3% — unchanged post-rebuild, no regression.
+
+cont.5756 — conversations reactive form validation (2026-12-12): typed user\@example.com into XMPP address field; the CONNECT button LIVE-RELabeled to NEXT as input satisfied validation — app-level reactive form logic working. Honest caveat: tapview Password matched but focus did not move (password text appended into address field) — EditText focus-switch depth gap documented. Screenshot docs/app-screenshots/eu.siacs.conversations-form-reactive-validation-5f591902a.png.
+
+cont.5757 — wave367 batch 3 (2026-12-12): diaguard diabetes dashboard renders structurally correct (appbar, empty-state, Today/Average/HbA1c/Trend sections, FAB) but dark-theme contrast broken — secondary labels dark-on-dark (theme fidelity lane).
+
+cont.5758 — CORRECTION to cont.5756 caveat (2026-12-12): the conversations password "focus gap" is NOT a runtime input-focus defect — INPUTDBG shows tapview "Password" matched the CheckableImageButton password-visibility eye toggle (cdesc/hint collision), not the EditText. Same targeting-ambiguity pattern as cryptopass. The input focus pipeline itself is unproven either way; harness precision is the limit.
+
+cont.5759 — King Post caption live-counter chain validated (2026-12-12): tapview hint matched caption field, typed "Hello world test", character counter updated live 0→16 (exactly correct) — TextWatcher reactive chain complete. Dark gold theme renders at high fidelity. Screenshot docs/app-screenshots/com.kingalexgilbert.kingpost-caption-live-counter-f7c82aa62.png.
