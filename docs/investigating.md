@@ -31781,3 +31781,12 @@ is untouched — those children carry no percent.
   main_nocoro_spinner_completes_without_coroutine proving the
   no-gate path still completes. Kicker item 3's gate-flip half done;
   compact_args allocation reduction remains.
+
+## cont.1843 — probe13 post-fix: drain flowing idle-healthy, entry chain in progress (2026-12-12)
+
+- probe13 post-fix mid-run state: drain passes flow freely with q=0
+  (queue drains completely each pass — the pre-fix crowd-out is gone),
+  5 sleeping coroutines parked normally. Input script events were still
+  unfolding at bank time (log /tmp/kped13.log, check entry-open depth
+  and whether the editor + EDITED type events land; then run the TIL
+  width-chain check per kicker item 4).
