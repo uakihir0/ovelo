@@ -33323,3 +33323,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.igormaznitsa.piratedice: compass-wheel canvas renders correctly — 8 direction labels (N/NO/O/SO/S/SW/W/NW) with correct rotation, radial divisions, blue needle. Rich custom canvas alive.
 - com.github.characterdog.bmicalculator: teal appbar + METRIC/IMPERIAL tabs but content overlap defect.
 - com.neumorphic.calculator, com.farmerbb.notepad: blank.
+
+## cont.5892 — randomname VERIFIED generation chain; calculatorYou high-fidelity render
+
+- com.hello.randomname: VERIFIED workflow — tapview 生成 hits MaterialButton, the 还没有呀 empty state is replaced by a generated Chinese name (鄂:艺旷) with correct CJK glyph rendering. Input→rng→render chain complete.
+- com.marktka.calculatorYou: high-fidelity Material calculator render — scientific row (√/π/xn/!), AC/()/%/÷ rows, full digit grid, backspace icon.
+- com.aa.mynotes, com.deepanjanxyz.notepad: blank.
