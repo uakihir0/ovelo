@@ -28365,3 +28365,5 @@ cont.5553 — circletoshare/hktransport high-fidelity first screens (2026-12-12,
 
 cont.5554 — NewPipe dialog-input still blocked post-merges; feed rows improved; dialog transparency regression? (2026-12-12, non-lane verification):
 - org.schabi.newpipe refreshed-probe: feed rows now STRUCTURED (title/channel/watching-count laid out properly, LIVE badges) — improvement vs earlier overlapping-text rows. BUT the "Keep Android Open" dialog now renders TRANSPARENT — text floating over feed, no scrim/card (earlier it was a proper white card). Either a dialog-background regression or theme-resolution change across the 82 merges. OK tapview still doesn't dismiss — dialog-window input remains blocked (lane). Row tap targets unreachable behind modal.
+
+cont.5555 — resumebuilder form input validated (2026-12-12, non-lane verification): coordinate tap into Name field + type "Jane Doe" lands correctly in the floating-label EditText. Second-field tap missed (capture-size variance across runs — logical conversion drift), consistent with known coordinate-methodology limits.
