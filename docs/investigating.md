@@ -28423,3 +28423,7 @@ cont.5563 — notificationalerter PACKAGE ENUMERATION works; aksharam network fa
 
 cont.5564 — WeatherUSA ZIP-entry workflow validated (2026-12-12, non-lane verification):
 - biz.binarysolutions.weatherusa: setup radios render correct selection state; coordinate tap into ZIP field + type "90210" + tapview DONE navigates to the main screen with "Location: 90210" PERSISTED — input/validation/preference chain works. "Fetched: Never" honest initial state. Honest fidelity notes: UPDATE buttons overlap each other and the forecast table headers render empty (row-overlap family + table depth, lane).
+
+cont.5565 — rilcontrol/efis custom rendering (2026-12-12, non-lane verification):
+- com.alaskalinuxuser.rilcontrol: SIM-radio control renders large circular buttons with composited SIM+play/stop icons correctly (image compositing chain).
+- player.efis.data.zar.aus: Kwik EFIS terrain-data manager renders a WORLD MAP grid with color-coded DEM coverage regions — correct continent geography in a grid layout; geographic data visualization chain works. uncaught 0 both.
