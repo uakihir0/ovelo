@@ -29430,3 +29430,10 @@ site of the window-bg InsetDrawable (fillmine-try shows them as host
 objects — find which host() call site mints them: material lib dex path
 vs framework inflation) — likely the MaterialShapeDrawable/edge-treatment
 lane in material components, which builds the inset programmatically.
+
+cont.5632 — wave360 batch 1 + regression watch (2026-12-12):
+- fossify calc pixcmp 33.1/27.3% — identical to baseline across all recent merges, saturated at lane boundary, no regression.
+- F-Droid re-check: dialog still modally blocking (lane), but bottom-nav icons (compass/magnifier/grid) now render correctly behind the scrim — visual improvement from recent merges.
+- eidetic memory game: 3x3 number grid renders with hearts/lives; numbers remain visible at 14s — either waiting-for-start or the memorize countdown timer not ticking (unverified, marginal).
+- kechi: piece rows render but board texture missing (black) — marginal game rendering depth.
+- colors.overflow: only EXIT button visible in dark void — menu content missing (measure collapse family).
