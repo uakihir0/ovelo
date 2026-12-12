@@ -30503,3 +30503,5 @@ cont.5755 — wave367 batch 2 (2026-12-12):
 - fossify calc pixcmp 33.1/27.3% — unchanged post-rebuild, no regression.
 
 cont.5756 — conversations reactive form validation (2026-12-12): typed user\@example.com into XMPP address field; the CONNECT button LIVE-RELabeled to NEXT as input satisfied validation — app-level reactive form logic working. Honest caveat: tapview Password matched but focus did not move (password text appended into address field) — EditText focus-switch depth gap documented. Screenshot docs/app-screenshots/eu.siacs.conversations-form-reactive-validation-5f591902a.png.
+
+cont.5757 — wave367 batch 3 (2026-12-12): diaguard diabetes dashboard renders structurally correct (appbar, empty-state, Today/Average/HbA1c/Trend sections, FAB) but dark-theme contrast broken — secondary labels dark-on-dark (theme fidelity lane).
