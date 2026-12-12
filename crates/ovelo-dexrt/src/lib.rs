@@ -16939,23 +16939,65 @@ mod tests {
             sup: Some("Ljava/util/ArrayList;"),
             ifaces: &[],
             sfields: &[],
-            ifields: &[("Ljava/util/List;", "storedOrder")],
+            ifields: &[
+                ("Ljava/util/List;", "storedOrder"),
+                ("Ljava/util/List;", "unavailable"),
+                ("Ljava/util/List;", "visibleSlots"),
+            ],
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let h = vm.instantiate("LTestMenu;").expect("instance");
-        let sibling = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(99)]));
-        let V::Ref(sib) = sibling else { panic!("sibling ref") };
-        let keys = vm.field_keys_named("storedOrder", "Ljava/util/List;");
-        assert_eq!(keys.len(), 1, "fixture field resolves");
+        // The real MenuItems carries SEVERAL sibling host collections —
+        // none is the element store. (A single lone host field is the
+        // delegate-wrapper shape instead, which IS a backing.)
         if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
-            fields.insert(keys[0].1, V::Ref(sib));
+            for name in ["storedOrder", "unavailable", "visibleSlots"] {
+                let sibling = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(99)]));
+                let V::Ref(sib) = sibling else { panic!("sibling ref") };
+                let keys = vm.field_keys_named(name, "Ljava/util/List;");
+                assert_eq!(keys.len(), 1, "fixture field resolves");
+                fields.insert(keys[0].1, V::Ref(sib));
+            }
         } else {
             panic!("instance object");
         }
         assert!(
             crate::jdk::guest_list_backing(&vm, h, 8).is_none(),
             "a sibling host collection is never the element backing"
+        );
+    }
+
+    #[test]
+    fn guest_list_backing_adopts_lone_delegate_host_list() {
+        // Desugared-wrapper shape (j$.util UnmodifiableList, KISS's
+        // material TemperatureCache chain): a guest object whose ONLY
+        // collection field is the wrapped delegate — no dex array of
+        // its own. The delegate IS the backing or every read lane
+        // (copy constructors, iteration) sees an empty collection.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LTestWrap;",
+            sup: None,
+            ifaces: &["Ljava/util/List;"],
+            sfields: &[],
+            ifields: &[("Ljava/util/List;", "list")],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.instantiate("LTestWrap;").expect("instance");
+        let delegate = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(7); 3]));
+        let V::Ref(dlg) = delegate else { panic!("delegate ref") };
+        let keys = vm.field_keys_named("list", "Ljava/util/List;");
+        assert_eq!(keys.len(), 1, "fixture field resolves");
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(keys[0].1, V::Ref(dlg));
+        } else {
+            panic!("instance object");
+        }
+        assert!(
+            crate::jdk::guest_list_backing(&vm, h, 8).is_some(),
+            "a lone delegate host list is the backing"
         );
     }
 

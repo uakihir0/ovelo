@@ -2412,6 +2412,21 @@ pub(crate) fn list_snapshot(vm: &Vm, h: u32) -> Option<Vec<V>> {
         }) => Some(l.clone()),
         Some(Obj::Array { data, .. }) => Some(data.clone()),
         Some(Obj::Instance { .. }) => {
+            if crate::dbg_flag("OVELO_ITERDBG") && guest_list_backing(vm, h, 8).is_none() {
+                let cn = vm.dbg_class_of(h);
+                if cn.contains("j$/util") {
+                    let gc = vm.is_guest_collection(h);
+                    let fs = match vm.heap.get(h) {
+                        Some(Obj::Instance { fields, .. }) => fields
+                            .iter()
+                            .map(|(g, v)| format!("{}={v:?}", vm.dbg_field_name(*g)))
+                            .collect::<Vec<_>>()
+                            .join(","),
+                        _ => String::new(),
+                    };
+                    eprintln!("[iterdbg] REJECT h{h} {cn} guestcoll={gc} fields={fs}");
+                }
+            }
             let (x, off, size, ring) = guest_list_backing(vm, h, 8)?;
             if crate::dbg_flag("OVELO_ITERDBG") {
                 let fs = match vm.heap.get(h) {
@@ -2616,15 +2631,39 @@ pub(crate) fn guest_list_backing(
     // fields marking the sublist/delegate shape, where the host list
     // can legitimately be the parent backing.
     if size_field.is_none() && off_field == 0 {
-        cands.retain(|x| {
-            !matches!(
-                vm.heap.get(*x),
+        // Delegate wrappers (desugared j$.util UnmodifiableList and
+        // friends) carry exactly one host-collection field and no dex
+        // element array of their own — the host object IS the backing.
+        // Guest collection subclasses with sibling host containers
+        // (PieLauncher's MenuItems) instead keep their element store in
+        // a dex array: arrays must win, and when several host siblings
+        // crowd the field set none of them can be trusted as backing.
+        let is_host_coll = |x: u32| {
+            matches!(
+                vm.heap.get(x),
                 Some(Obj::Host {
                     state: HostState::List(_) | HostState::Map(_),
                     ..
                 })
             )
-        });
+        };
+        // Desugar wrappers duplicate the same delegate object across
+        // inherited fields (j$.util.v carries the wrapped list in both
+        // `n.a` and `p.b`) — dedupe before shape-counting or a single
+        // legitimate delegate looks like sibling crowding.
+        let mut seen = std::collections::HashSet::new();
+        cands.retain(|x| seen.insert(*x));
+        let n_arrays = cands
+            .iter()
+            .filter(|x| matches!(vm.heap.get(**x), Some(Obj::Array { .. })))
+            .count();
+        let n_hosts = cands.iter().filter(|x| is_host_coll(**x)).count();
+        if n_arrays > 0 || n_hosts != 1 {
+            cands.retain(|x| !is_host_coll(*x));
+        }
+        // Arrays sort before host delegates so a guest collection's own
+        // element store always beats a wrapped delegate object.
+        cands.sort_by_key(|x| usize::from(!matches!(vm.heap.get(*x), Some(Obj::Array { .. }))));
     }
     // Immutable hash collections keep both the dense element array and
     // a sparse hash-table array in sibling fields. HashMap iteration order
@@ -3192,6 +3231,17 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
                         let pd = crate::jdk::pseudo_get(vm, kh9, crate::jdk::P_DATA);
                         eprintln!("[clskey] hostkey-detail h{kh9} state={st} pdata={pd:?}");
                     }
+                }
+            }
+        }
+    }
+    if std::env::var_os("OVELO_MAPDBG2").is_some() {
+        if let V::Ref(kh9) = k {
+            if kh9 != 0 {
+                let kc = crate::jdk::class_of(vm, V::Ref(kh9));
+                if kc.contains("Hct") {
+                    let nkeys = map_pairs_for_lookup(vm, h).len();
+                    eprintln!("[mapdbg2] get key h{kh9} class={kc} hit={} nkeys={nkeys}", i.is_some());
                 }
             }
         }
