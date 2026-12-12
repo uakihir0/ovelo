@@ -29084,3 +29084,31 @@ cont.5607 — traficparis live data (2026-12-12):
 cont.5608 — qso.again recording lifecycle verified (2026-12-12):
 - QSO Again (ham radio recorder): high-fidelity purple material UI. tapview RECORD tap fired: status changed "Not recording" -> "Recording stopped (loop max 5min)", new entry with CORRECT current timestamp (2026-12-12 07:10:33) appended to Recent recordings — full record/stop/persist lifecycle validated. Minor honest note: a preseeded epoch-zero entry shows "1969-12-31 16:00:00" (timestamp stored as 0 — minor time-formatting artifact).
 - crates.io unofficial: appbar+tabs correct, body empty (API data not loading).
+
+## cont.1797 — binsearch fix insufficient: compares are driven through call_virtual_rt, string fast lane NOT engaging (2026-12-12)
+
+- Verification sample after the binary-search fix: main thread STILL
+  spinning in natural_cmp (15 samples) — but ZERO sort_by/tree_insert/
+  binarySearch host frames — so the comparisons are NOT driven by host
+  sort/insertion lanes; they chain through `call_virtual_rt` (8
+  samples) — either guest-side loops invoking String.compareTo
+  directly, or natural_cmp_rt's compareTo fallback. The METHDBG
+  evidence shows the compared objects ARE `Ljava/lang/String;` — so
+  natural_cmp_rt's string fast lane (line ~1830) SHOULD engage and
+  never invoke. It doesn't — meaning `sv()` extraction fails for
+  these strings, or the guest loops genuinely drive compareTo itself.
+- NEXT EXACT STEP (cheap, decisive): instrument natural_cmp_rt's
+  string lane — eprintln once per fallback cause when ca==cb==String
+  but sv() returns None (the extraction-failure shape: which object
+  backing — substring lanes? dex-new String objects? char-array
+  backing?), plus a METHDBG='compareTo' probe burst post-transition;
+  if guest-code loops are the driver instead, the caller identity is
+  needed — add caller-context printing to the METHDBG compareTo lane
+  (caller frame method is available in invoke_inner). ALSO check
+  whether Nbvcxz matching uses java.util.Arrays.binarySearch —
+  host binarySearch (collect.rs:4579) must hit the same fast-lane
+  question.
+- The binary-search fix (cont.1796) is correct and stays — it removes
+  the host-side quadratic lane regardless — but the dominant cost is
+  downstream of the fast-lane miss.
+- Suite green 731+37; all pushed.
