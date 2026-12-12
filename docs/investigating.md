@@ -29145,3 +29145,6 @@ cont.5612 — hsware.neo BPM measurement verified (2026-12-12):
 cont.5613 — wave356 batch 2 (2026-12-12):
 - Videomator: wizard SKIP bypassed, correct dark empty state with green FAB — high fidelity.
 - secuso ActivityTracker: wizard SKIP bypassed (4th secuso app confirming tapview wizard chain) BUT content cards render as empty BLACK boxes — chart/card content not drawing (black-card corruption class, same family as amarok black bands — unattributed, possible compose/canvas surface issue).
+
+cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
+- The fabrication does NOT pass through stub_placeholder (no [stub] log fired with STUBDBG) — it comes from a PARTIAL class arm calling stub_ret directly. Exactly 7 sites pass the real sig: android.rs:10043/21060, io.rs:1479/1529, lang.rs:6290, xml.rs:743/1924. lang.rs:6290 is the java.lang.Package fallback, io.rs:1479/1529 are TLS-surface. Whichever class arm owns the mystery method is one of these — future work: binary-search by adding class+name to the stub_ret call sites or the stub-shell log.
