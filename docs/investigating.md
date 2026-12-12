@@ -30553,3 +30553,5 @@ cont.5762 — hanumanchalisa (2026-12-12): STUNNING full-bleed devotional artwor
 
 cont.5763 — tempusromanum Roman-date computation validated (2026-12-12): default today (12/12/2026 AD, radio correctly selected) converts to "pridie idus decembres MMXXVI A.C.N." — CORRECT Roman reckoning (Dec 12 = day before the Ides (13th) of December; MMXXVI = 2026). Calendrical computation chain provably correct without input. Screenshot docs/app-screenshots/com.dev.xavier.tempusromanum-roman-date-computation-3f3071e86.png.
 - skytube: main UI with Trending/Feed/Bookmarks/Downloads tabs renders behind privacy dialog, but dialog OK blocked (real-dialog lane) + tapview mis-targeted a toolbar item — targeting ambiguity evidence.
+
+cont.5764 — wave368 batch (2026-12-12): mebis login dialog renders with measure collapse — credential-dependent, marginal. krassesSpiel capture failed (window collision).
