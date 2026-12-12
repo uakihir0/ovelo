@@ -272,6 +272,8 @@ pub(crate) const P_BBUF_MARK: u64 = 0xFFFD_FF03;
 /// without this `clear()` would widen the window past the sliced
 /// range into the parent's tail.
 pub(crate) const P_BBUF_CAP: u64 = 0xFFFD_FF04;
+/// Read-only view marker — `asReadOnlyBuffer` sets it, put paths check it.
+pub(crate) const P_BBUF_RO: u64 = 0xFFFD_FF05;
 /// `Message` routing: target `Handler`, payload `obj`, `callback`
 /// `Runnable` — and a `Handler`'s own `Handler.Callback` — so
 /// `obtainMessage(...).sendToTarget()`/`sendMessage` actually deliver
