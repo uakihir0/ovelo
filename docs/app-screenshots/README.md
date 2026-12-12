@@ -922,3 +922,7 @@ bisected instead of rediscovered.
 | `cz.kyblsoft.meshcore.signaltester` | 2026-12-12 | `76908bf40` | dense 3179 colors (assets/cz.kyblsoft.meshcore.signaltester-wave334-76908bf40.png) |
 | `com.raiiware.forcestophelper` | 2026-12-12 | `76908bf40` | dense 1676 colors (assets/com.raiiware.forcestophelper-wave334-76908bf40.png) |
 | `eu.veldsoft.complica4` | 2026-12-12 | `76908bf40` | dense 1177 colors (assets/eu.veldsoft.complica4-wave334-76908bf40.png) |
+| `org.schabi.newpipe` | 2026-12-12 | `d500fb9ad` | dense 17122 colors (assets/org.schabi.newpipe-wave335-d500fb9ad.png) |
+| `de.reimardoeffinger.quickdic` | 2026-12-12 | `d500fb9ad` | dense 2448 colors (assets/de.reimardoeffinger.quickdic-wave335-d500fb9ad.png) |
+| `ua.com.radiokot.lnaddr2invoice` | 2026-12-12 | `d500fb9ad` | dense 2211 colors (assets/ua.com.radiokot.lnaddr2invoice-wave335-d500fb9ad.png) |
+| `de.z11.roboyard` | 2026-12-12 | `d500fb9ad` | REGRESSION SUSPECT: best 1064 -> 228 (assets/de.z11.roboyard-wave335-d500fb9ad-regressed.png) |
