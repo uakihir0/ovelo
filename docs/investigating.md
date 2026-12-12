@@ -32189,3 +32189,9 @@ com.stoptheballs: LANDSCAPE game renders at high fidelity — island fortress ma
 - com.wesaphzt.privatelock: high-fidelity onboarding — full-bleed blue, shield+lock vector art with correct transparency layering, page dots, advance arrow.
 - tk.giesecke.painlessmesh: mesh-network controller correct offline degradation — "Not connected" status, node selector grid (1-5/NSR/TSR), event log chrome.
 - me.lucky.vibe: settings render with correct checkbox states but labels overlap checkboxes (measure defect family).
+
+## cont.5827 — wave377 harvest: UML Class Editor FULL INTERACTION CHAIN verified
+
+- com.nathaniel.motus.umlclasseditor: VERIFIED DEEP CHAIN — correct arrow palette (inheritance/aggregation/composition vectors with dashes+diamonds) → tapview "+ CLASS" → placement mode prompt "Locate the new class" appears → coordinate tap on canvas → CLASS PLACED and edit state entered. Custom-canvas hit testing works here (view-backed canvas), contrasting with dead-hit game canvases. Honest defects: overlapping "New class"/"Update class" labels (measure family).
+- org.herrlado.ask.languagepack.czech: full welcome content — embedded keyboard screenshot artwork, feature text, correct theme. Language-pack companion correct.
+- io.github.deweyreed.clipboardcleaner: renders + shortcut buttons, but shows a failure dialog containing `[Ljava/lang/CharSequence;@782` — array-identity string surfacing. NOTE: plain array toString producing that form IS correct java behavior; the real defect is whatever clipboard-access failure the dialog reports. Needs deeper investigation, recorded.
