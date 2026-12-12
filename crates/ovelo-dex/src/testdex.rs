@@ -791,7 +791,9 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
         (0x0004, fields.len() as u32, field_ids_off as u32),
         (0x0005, methods.len() as u32, method_ids_off as u32),
         (0x0006, defs.len() as u32, class_defs_off as u32),
-        (0x2000, defs.len() as u32, class_data_offs[0] as u32),
+        // class_data_offs is empty when every class is external —
+        // size-0 map entries carry no data and must not index it.
+        (0x2000, defs.len() as u32, class_data_offs.first().copied().unwrap_or(0) as u32),
         (0x2001, mseq as u32, 0u32),
         (0x1000, 1u32, map_off as u32),
     ];
