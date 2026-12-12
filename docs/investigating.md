@@ -33483,3 +33483,9 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.mustupid.pitch_pipe: full chromatic scale layout renders with correct music glyphs (♯/♭) — C through B with enharmonic labels.
 - com.mlkyh.hertz: Hertz contact mechanics calculator — complete scientific form (material selection, radius/load/modulus/Poisson fields with real defaults) + ball-on-flat diagram; results stay ### (live-compute unverified).
 - com.mookie.circo: icon pack launcher list with circular icons decoded (overlap defects).
+
+## cont.5907 — droidcrypt two-field input verified, crypto execution dead (lane)
+
+- com.nemesis.droidcrypt: full encryption form renders; coordinate tap correctly focuses the password field and BOTH fields fill ("hello"/"secret") — multi-field input chain verified. ENCRYPT TEXT clicks the MaterialButton but produces no output — javax.crypto execution dead (KeyFactory/Cipher lane family). Honest partial.
+- Focus-transition nuance confirmed: tapview matching a label TextView does NOT move focus to its EditText — coordinates on the field itself work.
+- com.mirfatif.noorulhuda: debug-ish minimal layout. com.mrmannwood.hexlauncher: black.
