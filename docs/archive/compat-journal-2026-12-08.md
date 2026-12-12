@@ -23301,3 +23301,38 @@ Evidence chain (probes anki-json2..7, binary 06:27):
 
 Remaining leaf: the deck list body still renders white — data flow
 is correct, so this is now purely a RecyclerView/rendering leaf.
+
+## cont.1706 — deck-list rendering leaf narrowed to flow delivery: pipeline completes, adapter never updated — the shared kotlinx-flow collection leaf
+
+- RecyclerView exists, attached, and `setAdapter` IS called in
+  DeckPicker.onCreate (TRACE_CALL evidence) — but child count stays 0.
+- The backend deck query pipeline COMPLETES: fy1.j entered 3x,
+  rw1.invoke transformations 6x, deck json parses and deep-copies
+  fully populate (20 keys). The repetition is flow re-emission, not
+  the worker-restart loop (transformation runs AFTER each query —
+  a restart loop would die before reaching it).
+- ZERO submitList/notifyDataSetChanged/notifyItem calls — the
+  adapter update path never fires. The leaf is between "pipeline
+  produces the deck list" and "UI collector delivers it to the
+  adapter": the kotlinx-flow collection machinery — the SAME leaf
+  family as tasks.org's first-boot "written StateFlow never
+  collected" (cont.966). This is now the boss leaf for both apps:
+  StateFlow writes land (currentDeckId reads prove state updates),
+  but collecting coroutines never deliver emissions to UI code.
+
+## cont.1707 — caret gate failure was a harness deadlock, not a regression
+
+The caret gate's "empty message" failure in the backing-fix gate suite
+reproduced 3/3 solo with a striking signature: the window renders the
+account-setup screen perfectly, the boot log completes, yet the input
+script never finishes and zero text reaches the field. Mechanism: the
+script taps the compose email field into focus, then calls
+`waitidle 1200` before typing — but a focused compose field blinks its
+caret forever, frame generation never goes quiet, and waitidle never
+completes. Deterministic deadlock, exactly the documented
+fixed-cadence rule for focused compose fields. Rewrote the script with
+pure fixed-cadence timing (no waitidle anywhere) and the solo gate
+passes: "caret moved mid-text, X at space-stripped index 6". Run 2's
+caret failure was therefore harness flake-by-design, and every other
+gate in that suite is validated as-is; runtime regression count from
+the backing-fix wave: zero.
