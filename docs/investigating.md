@@ -29547,3 +29547,6 @@ cont.5641 — wave361 batch 1 (2026-12-12):
 
 cont.5642 — billthefarmer print markdown fidelity (2026-12-12):
 - Print renders its markdown help at essentially flawless typographic fidelity: inline bold, blue hyperlinks, bullet indentation, printer icon — the in-app commonmark chain works end-to-end.
+
+cont.5643 — wave361 batch 2: tally flawless-but-blocked (2026-12-12):
+- tally expenses: pixel-clean compose onboarding (notebook art, dropdown, indigo CTA) but "Add first account" compose clickable blocked — the recurring compose-input lane pattern. Rendering quality is essentially flawless; input depth is the sole gap.
