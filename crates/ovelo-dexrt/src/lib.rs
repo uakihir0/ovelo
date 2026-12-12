@@ -3867,6 +3867,36 @@ impl Vm {
         // and the builtin fallback no-ops.
         let (midx, eff_args) = self.resolve_call_args(ci, name, args)?;
         let Some(midx) = midx else {
+            // Object.toString lives outside the guest dex, so the chain
+            // walk never resolves the un-overridden case — but its
+            // identity rendering (ClassName@hexhash) IS the AOSP contract
+            // every dex object inherits. Silent-null here degrades into
+            // the bare `object@N` fallback in adapter rows (noisecancel's
+            // configured-headphones row, cont.5627). call_virtual_rt
+            // already answers this exact case; this path must match it.
+            if name == "toString" && args.is_empty() {
+                if let Some(Obj::Instance { .. }) = self.heap.get(this) {
+                    // Narrowed to PLAIN Object subclasses: a dex class
+                    // below a framework superclass (View et al.) inherits
+                    // the framework toString, which the host arms answer —
+                    // those must keep falling through to jdk::call below.
+                    let desc0 = self
+                        .type_desc_of(ci)
+                        .unwrap_or_else(|_| jdk::class_of(self, V::Ref(this)));
+                    let plain_object = self
+                        .super_desc(&desc0)
+                        .map(|s| s == "Ljava/lang/Object;")
+                        .unwrap_or(false);
+                    if plain_object {
+                        let dotted = desc0
+                            .trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".");
+                        let ident = format!("{dotted}@{this:x}");
+                        return Ok(Some(jdk::jstr(self, &ident)));
+                    }
+                }
+            }
             // No dex override — a framework method (`View.layout`,
             // `View.measure`, …). Route it through the builtin
             // dispatcher so host arms still apply when the caller is
