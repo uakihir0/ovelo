@@ -1734,6 +1734,7 @@ pub(crate) fn run_on_worker(
         vm.worker_coroutines.insert(r, co);
     }
     let mut co = vm.worker_coroutines.remove(&r).expect("worker coroutine");
+    vm.quantum_anchor = vm.total_steps;
     let resumed = co.resume((vm as *mut Vm, r));
     // The coroutine executed — invalidate its cached scan roots.
     *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
@@ -1949,6 +1950,7 @@ pub(crate) fn run_on_main(
     main_thread(vm);
     vm.cur_thread = vm.main_thread_h;
     vm.cur_runnable = r;
+    vm.quantum_anchor = vm.total_steps;
     // cont.1804: opt-in coroutine backing for main-queue activations.
     // Without it a single long main-posted execution (a heavy
     // continuation resuming on Dispatchers.Main — KeePassDX's Nbvcxz

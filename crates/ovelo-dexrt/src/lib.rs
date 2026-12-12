@@ -1125,6 +1125,13 @@ pub struct Vm {
     /// the live queue. Other posts of the same Runnable wait for the
     /// current activation to finish rather than resuming it early.
     pub(crate) coroutine_ready: hashbrown::HashSet<u32>,
+    /// total_steps value at which the current runnable activation began
+    /// (or last resumed from a quantum suspension). The timeslice check
+    /// must be activation-scoped: per-frame step counters reset on every
+    /// recursive invoke, so deep guest call trees (the KeePassDX Nbvcxz
+    /// dictionary build) never accumulated a single frame-local quantum
+    /// and monopolized the cooperative scheduler for minutes (cont.1805).
+    pub(crate) quantum_anchor: u64,
     /// Runnable -> executions submitted while its coroutine was asleep.
     pub(crate) worker_waiters: HashMap<u32, std::collections::VecDeque<bool>>,
     /// Host blocking-queue object -> worker runnables suspended inside
@@ -1997,6 +2004,7 @@ impl Vm {
             clinit_depth: 0,
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
+            quantum_anchor: 0,
             animators: HashMap::new(),
             runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
@@ -15429,7 +15437,7 @@ impl Vm {
             } else {
                 budget
             };
-            if steps > quantum && self.clinit_depth == 0 {
+            if self.total_steps - self.quantum_anchor > quantum && self.clinit_depth == 0 {
                 // A worker coroutine can be descheduled without unwinding
                 // its Java stack. Game loops legitimately spin inside one
                 // `run()` activation, so the budget is a timeslice there —
@@ -15440,6 +15448,7 @@ impl Vm {
                 // readers observe the class stuck half-initialized.
                 if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
                     steps = 0;
+                    self.quantum_anchor = self.total_steps;
                     is_worker = self.worker_yielders.contains_key(&self.cur_runnable);
                     continue;
                 }
