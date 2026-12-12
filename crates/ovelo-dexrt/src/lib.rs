@@ -8867,7 +8867,12 @@ impl Vm {
                 // return unwinds the very frames the coroutine preserved
                 // (cont.1858 probe20 lesson). Non-coroutine callers fall
                 // through to the legacy degraded path.
-                let owner = self.clinit_owner.get(&class_idx).copied().unwrap_or(0);
+                // cont.1864 discriminator: OVELO_CLINIT_OWNER=0 bypasses the
+                    // cross-activation blocking lane entirely (legacy behavior)
+                    // — isolates the lane as a boot-stall suspect.
+                    static OWNERLN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                    let lane_on = *OWNERLN.get_or_init(|| std::env::var("OVELO_CLINIT_OWNER").map(|v| v != "0").unwrap_or(true));
+                    let owner = if lane_on { self.clinit_owner.get(&class_idx).copied().unwrap_or(0) } else { self.cur_runnable };
                 if owner == self.cur_runnable || owner == 0 {
                     return Ok(());
                 }

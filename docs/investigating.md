@@ -32720,6 +32720,78 @@ unseeded receiver yields bound-respecting advancing sequences. Verified:
 fossify contacts boot now completes the full activity lifecycle instead of
 hanging; messages boot unaffected; 819+1 tests green.
 
+## cont.1862 — exit mechanism resolved; failure is boot-time list-never-populates (2026-12-13)
+
+- probe23 exit autopsy: "root activity finishing with no services"
+  — the input script's trailing `key back` events fire while still
+  at the root database-select activity (because clicks never hit),
+  finishing it. The early exit is DOWNSTREAM noise, not the defect.
+  The real failure: the initial database list never populates —
+  clickview nested1 never hits (hit=false x244), zero database
+  saves, entropy build never even starts. Reproducible across 5
+  consecutive post-merge probes vs 2 consecutive pre-merge successes.
+- Disk-full incident mid-bisect: 1GB of probe logs compressed away;
+  the fedc1a443 bisect build died on ENOSPC — bisect binary never
+  existed (a stale copy artifact was deleted; do not trust it).
+  Bisect remains available as fallback but expensive (~2.2G target).
+- Cheaper discriminator not yet run: line-by-line divergence
+  comparison of early boot between kped18.log (working) and
+  kped23.log.gz — find the FIRST lifecycle/marker line present in
+  18 but absent in 23; that localizes the stall to a subsystem.
+  ALSO: next probe should add OVELO_TRACE_THROW=1 to catch an init
+  exception killing the list-population chain.
+
+## cont.1863 — stall point localized: first activity resumes, then NOTHING (2026-12-13)
+
+- Lifecycle-stream diff (probe18 working vs probe23 broken): both
+  reach the first activity's onActivityPostResumed identically
+  (63 events), then probe18 proceeds to PrePaused → second activity
+  chain while probe23 NEVER pauses — no further lifecycle events at
+  all. Boot stalls exactly after the first resume: whatever should
+  trigger the next step (content population / second activity
+  launch — a post-resume runnable or coroutine) never executes or
+  never completes. This is the same SHAPE as the cont.1840
+  main-coroutine resume defect — suspect a regression in the
+  resume chain via #949/#951 interaction, OR a clinit-ownership
+  lane deadlock (the ownership blocking lane is ACTIVE even with
+  the suspension gate off — cont.1857/58 machinery is unconditional;
+  if a reader parks waiting for an owner whose completion signal is
+  missed, the activation never resumes — matches the freeze shape).
+  PRIME SUSPECT REVISED: the clinit ownership lane after all — the
+  probe22/23 "legacy semantics" reasoning only covered quantum
+  suspension INSIDE clinit, not the cross-activation blocking lane.
+- NEXT EXACT STEP: build a binary with the ownership lane DISABLED
+  (owner check bypassed — one-line gate) and probe — direct test of
+  the revised prime suspect, much cheaper than the fedc1a443 bisect.
+  If boot recovers, the ownership lane's completion signaling is the
+  defect: audit suspend_worker_until wake paths for clinit waiters.
+
+## cont.1864 — boot-stall isolation: ownership lane exonerated, drain goes idle post-resume (2026-12-13)
+
+- probe24 with OVELO_CLINIT_OWNER=0 (blocking lane fully bypassed,
+  discriminator gate added in lib.rs ensure_init): boot STILL stalls
+  identically — the clinit ownership lane is EXONERATED. Both clinit
+  lanes are now ruled out; the regression is in the concurrent merges
+  (#949 BitSet/random/queue, #951 ReentrantReadWriteLock) or their
+  interaction with the main-coroutine default-on world.
+- Drain anatomy of the stall (probe24): after the first activity's
+  PostResumed, the SAF cursor queries RUN and return IDENTICAL data
+  to the working probe18 (nested1.kdbx rows=1) — the data layer is
+  fine. Then the main queue drains to q=0 with 3 long sleepers
+  (~55s — harness clickview retries) and NO further app-posted work.
+  The list never populates because whatever consumes the cursor
+  result never completes/posts its continuation. Initializer traffic
+  present in both probes at similar counts — not the divergence.
+- NEXT EXACT STEP: find what consumes the saf_cursor result in
+  keepass (the loader/coroutine continuation after the query) and
+  trace whether it suspends and never resumes — METHDBG filter on
+  the continuation class. The shape (coroutine continuation never
+  resuming after a suspending query) points back at the
+  worker-coroutine resume lane under the ACTIVATION-quantum default
+  — compare against probe18 where the same query DID continue.
+  Also still available: the fedc1a443 binary bisect once disk allows
+  (~2.2G needed — compress probe logs aggressively first).
+
 ## cont.5863 — jiofibatterynotifier Start chain verified
 
 espero.jiofibatterynotifier: VERIFIED CHAIN — tapview Start flips status "Stopped" → "JioFi Not Connected" (correct no-device degradation — the monitoring state machine started and probed the network) and the button reactively relabels to "Stop".
@@ -32765,3 +32837,91 @@ messages/calendar regression clean; 820+1 tests green.
 - org.wikipedia: VERIFIED CHAIN — onboarding page 1 "All the world's knowledge" with fully decoded puzzle-globe artwork, coordinate taps advance through page 2 (Data & Privacy) to page 3 (Follow your curiosity) with correct page dots + Skip. Honest: content vertically offset (empty upper half — measure/scroll-offset defect). Major-app render fidelity high.
 - org.lichess.mobileV2, deckers.thibault.aves.libre: blank white — both Flutter apps (Flutter JNI lane family). Honest negatives.
 - de.tobiasbielefeld.solitaire: blue empty screen — cards don't render. Negative.
+
+## cont.1865 — smoking gun: CoroutineScheduler$Worker dies with ovelo.park@mod error (2026-12-13)
+
+- probe24 log line right after the nested1.kdbx cursor queries:
+  `[drain] h=5128 Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;
+  main=false err=OveloError { category: DexUnsupported, phase: DexExec,
+  cause: "ovelo.park@mod" }` — the kotlinx worker runnable itself
+  COMPLETES WITH a park error. ovelo.park must never escape as a
+  runnable-fatal error: it means a suspend_worker_until call site
+  (in jdk/mod.rs — plausibly the NEW #951 lock spin-loops) suspended
+  in a context that either isn't coroutine-backed (park error
+  propagates as fatal, killing the worker thread permanently) or
+  loses the coroutine. Each dead worker shrinks the kotlinx
+  scheduler pool; enough deaths starve every continuation — matches
+  the drain-idle-after-cursor stall exactly.
+- NEXT EXACT STEP: (a) enumerate the ovelo.park@mod call sites in
+  jdk/mod.rs — the suspend_worker_until additions from #951 and
+  neighbours; (b) check the drain park-handling first branch: why
+  didn't `worker_coroutines.contains_key(&r)` catch this — either
+  the runnable was never coroutine-registered (host-side dispatch of
+  the worker runnable bypasses coroutining?) or the coroutine was
+  consumed. A failing-first unit test: suspend inside a non-
+  coroutine worker runnable must degrade to park-retry, never a
+  fatal error. probe24 continued running — final log at
+  /tmp/kped24.log (gzip after death).
+
+## cont.1866 — park@mod is normal yield; the worker spins but never receives work (2026-12-13)
+
+- jdk/mod.rs:1746 — ovelo.park@mod is the NORMAL coroutine-yield
+  control-flow signal, not a fatal path. h5128 (kotlinx
+  CoroutineScheduler$Worker) enqueues once then suspend/resume-cycles
+  at ~5ms granularity indefinitely: the worker parks inside the
+  kotlinx scheduler waiting for tasks — legitimate, but it NEVER
+  receives one. The boot-stall question is therefore upstream: the
+  cursor-consuming continuation never gets dispatched into the
+  kotlinx scheduler at all. The continuation chain (dispatch →
+  worker pickup) dies before enqueue, OR the dispatcher itself is a
+  coroutine that suspended and never resumes.
+- NEXT EXACT STEP: METHDBG the keepass/kotlinx dispatch path —
+  filter 'Dispatchers,CoroutineDispatcher,dispatch,' probe — in
+  probe18 find which class dispatched the post-cursor continuation
+  and check whether that dispatch call even happens in probe24.
+  If dispatch happens but the scheduler never queues, suspect the
+  kotlinx scheduler's own internal state (atomicfu emulation — the
+  #949 random/queue fixes touched exactly this layer: kotlinx uses
+  LockFreeTaskQueue + atomicfu — a queue regression there drops
+  tasks silently). #949's "queue review fixes" is now the PRIME
+  SUSPECT — read its diff on the queue path specifically.
+
+## cont.1867 — probe24 final + #949 audit notes (2026-12-13)
+
+- #949 partial audit: universal() carve-outs give BitSet its own
+  value semantics (toString/hashCode/equals) — correct-looking;
+  endianness-aware long decode + valueOf buffer-range clamping are
+  the risky data-path changes. Nothing yet ties them to the
+  kotlinx dispatch stall; audit inconclusive, queue-path diff of
+  #948/#949 still unread (collect.rs 563 lines — read next).
+- probe24 closed out with zero hits; log gzipped at
+  /tmp/kped24.log.gz. All discriminator gates in tree:
+  OVELO_CLINIT_SUSPEND (default off), OVELO_CLINIT_OWNER (default
+  on, =0 bypasses) — both exonerated, both lanes currently
+  default-configured to legacy+owner-on and suite green at 817+37.
+- Open alternative hypothesis to test cheaply: machine contention
+  from the concurrent session — but the stall is STRUCTURAL (no
+  continuation after cursor), not slow; contention deprioritized.
+  NEXT remains: read the #948/#949 queue diff in collect.rs with
+  kotlinx LockFreeTaskQueue semantics in mind (embedded queue
+  head/tail index arithmetic), and/or the continuation-dispatch
+  METHDBG probe comparing dispatch sites between probe18/probe24.
+
+## cont.1868 — font-chain correlation noted; investigation state for next context (2026-12-13)
+
+- probe24 FontCallback traffic: exactly 4 hits at lines 28-34 then
+  NEVER again (of 8468 lines) vs probe18's 32 spread through boot —
+  consistent with the font chain completing initial callbacks then
+  boot stalling before any further UI inflation. Correlation not
+  causation: the callbacks are downstream of UI work generally.
+- Summary of exonerations this thread: clinit quantum suspension
+  (probe22), clinit ownership lane (probe24), SAF data layer
+  (identical cursor results), exit artifacts (key-back noise).
+  Standing facts: stall is exactly at first-activity-post-resume;
+  the cursor-consumer continuation never dispatches into kotlinx;
+  kotlinx workers spin idle at 5ms park granularity; the regression
+  window is the merge range containing #947/#948/#949/#951.
+  UNREAD: collect.rs #948/#949 queue diffs — read with kotlinx
+  LockFreeTaskQueue head/tail arithmetic in mind FIRST next context.
+  Binary bisect still available as the decisive fallback once disk
+  allows (compress logs first — target needs ~2.2G).
