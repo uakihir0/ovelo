@@ -14534,16 +14534,35 @@ fn inflate_static_fragment(
     attrs: V,
 ) {
     let desc = format!("L{};", class_name.replace('.', "/"));
+    let fdbg = crate::dbg_flag("OVELO_FRAGDBG");
     if vm.type_index_of(&desc).is_none() {
+        // cont.1778: these silent returns were the exact hole the keepass
+        // EntryFragment hunt needed — an inflation lane that fails without
+        // a trace is indistinguishable from one that never ran.
+        if fdbg {
+            eprintln!("[fragdbg] static-inflate {desc}: type not in dex index");
+        }
         return;
     }
     let ctors = vm.ctor_list(&desc);
     let Some((midx, _params)) = ctors.iter().find(|(_, ps)| ps.is_empty()).cloned() else {
+        if fdbg {
+            eprintln!("[fragdbg] static-inflate {desc}: no zero-arg ctor ({} ctors)", ctors.len());
+        }
         return;
     };
-    let Ok(frag) = vm.instantiate_ctor(&desc, midx, &[]) else {
-        return;
+    let frag = match vm.instantiate_ctor(&desc, midx, &[]) {
+        Ok(f) => f,
+        Err(e) => {
+            if fdbg {
+                eprintln!("[fragdbg] static-inflate {desc}: ctor crashed: {e}");
+            }
+            return;
+        }
     };
+    if fdbg {
+        eprintln!("[fragdbg] static-inflate {desc}: instantiated {frag:?}");
+    }
     if let V::Ref(act) = ctx {
         let tag_text = attrset_value(vm, attrs, "tag").and_then(|v| match v {
             V::Ref(_) => sv(vm, v),
