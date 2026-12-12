@@ -2368,6 +2368,7 @@ fn parse_path(d: &str) -> Vec<Sub> {
     fn numeric_flag_at(b: &[u8], start: usize) -> Option<(bool, usize)> {
         num_at(b, start).map(|(v, end)| (v != 0.0, end))
     }
+    #[derive(Clone, Copy)]
     struct ArcArgs {
         rx: f32,
         ry: f32,
@@ -2449,65 +2450,55 @@ fn parse_path(d: &str) -> Vec<Sub> {
             return Some(groups);
         }
         // Neither uniform style parses, so the segment genuinely mixes
-        // compact and numeric flag groups. Classify each group with the
-        // whole remainder in mind: compact fixed-width flags win when
-        // the rest of the segment still parses, numeric float flags are
-        // the fallback. The parseability scan is an explicit backward
-        // pass — group count is attacker-controlled, so recursion here
-        // would hand deep paths a stack overflow.
-        // memo[p]: 0 unknown, 1 parseable, 2 unparseable — positions
-        // strictly increase within a group, so backward order satisfies
-        // every dependency without recursion.
-        let mut memo = vec![0u8; end + 1];
-        memo[end] = 1;
-        for p in (start..end).rev() {
-            let mut q = p;
-            skip(b, &mut q);
-            if q >= end {
-                memo[p] = 1;
-                continue;
-            }
-            if q != p {
-                memo[p] = memo[q];
-                continue;
-            }
-            let mut ok = false;
-            for compact in [true, false] {
-                if let Some(a) = arc_args(b, p, compact) {
-                    if a.end <= end && memo[a.end] == 1 {
-                        ok = true;
-                        break;
-                    }
-                }
-            }
-            memo[p] = if ok { 1 } else { 2 };
-        }
-        let mut first = start;
-        skip(b, &mut first);
-        if memo[first] != 1 {
-            return None;
-        }
-        let mut out = Vec::new();
-        let mut pos = start;
-        loop {
-            let mut p = pos;
+        // compact and numeric flag groups. Explore forward from the
+        // segment start: a state is a group boundary, each boundary has
+        // at most two successors (compact/numeric), and every position
+        // is expanded at most once — the scan stays linear in the
+        // input length no matter how adversarial the repetition, with
+        // no recursion for deep paths to overflow. Compact lanes are
+        // explored first so ambiguous groups prefer the SVG spelling.
+        use std::collections::{HashMap, HashSet};
+        let normalized = |mut p: usize| {
             skip(b, &mut p);
+            p
+        };
+        let start_pos = normalized(start);
+        let mut parent: HashMap<usize, (usize, ArcArgs)> = HashMap::new();
+        let mut visited: HashSet<usize> = HashSet::new();
+        let mut worklist = vec![start_pos];
+        let mut terminal = None;
+        while let Some(p) = worklist.pop() {
             if p >= end {
+                terminal = Some(p);
                 break;
             }
-            let mut chosen = None;
-            for compact in [true, false] {
+            if !visited.insert(p) {
+                continue;
+            }
+            // LIFO: push the numeric successor first so the compact
+            // successor is explored first — compact-first preference.
+            for compact in [false, true] {
                 if let Some(a) = arc_args(b, p, compact) {
-                    if a.end <= end && memo[a.end] == 1 {
-                        chosen = Some(a);
-                        break;
+                    let q = normalized(a.end);
+                    if q <= end && !visited.contains(&q) && !parent.contains_key(&q) {
+                        parent.insert(q, (p, a));
+                        worklist.push(q);
                     }
                 }
             }
-            let a = chosen?;
-            pos = a.end;
-            out.push(a);
         }
+        let Some(mut cursor) = terminal else {
+            return None;
+        };
+        let mut out = Vec::new();
+        while cursor != start_pos {
+            let Some(&(prev, a)) = parent.get(&cursor) else {
+                return None;
+            };
+            out.push(a);
+            cursor = prev;
+        }
+        out.reverse();
         (!out.is_empty()).then_some(out)
     }
     fn out_done(mut out: Vec<Sub>, cur: Vec<(f32, f32)>, closed: bool) -> Vec<Sub> {
