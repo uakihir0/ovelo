@@ -27152,6 +27152,22 @@ into the host static table; only the method implementation was missing.
 hubzilla's butterknife InstantiationException confirmed as the known
 cont.1494 reflective-ViewBinding family (lane-adjacent, still parked).
 
+## cont.1750 — queue state + CREATE-flow cost assessment (2026-12-12)
+
+- DB recreation blocked on iterative UI driving: the CREATE NEW flow needs
+  visual iteration (fab menu -> form fields) at ~2-3 probe cycles; direct
+  open of shared-storage kdbx files was attempted (tap hit a row, unlock
+  button fired hit=true) but the flow fell back to the browser — either
+  the tapped file is not a valid test1234 kdbx or the open failed silently.
+  Files available for the attempt: shared-storage Documents/keepass.kdbx,
+  flat7.kdbx, .ovelo-picked/nested1.kdbx (the original test1234 vault).
+  NEXT EXACT STEP: probe with INPUTDBG+STUBDBG tapping each visible row in
+  turn, or drive the fab -> CREATE flow visually; an alternative shortcut
+  is seeding the vault-recents persistence directly on disk if the format
+  is discoverable in the data/files dir.
+- cs_arg fix runtime-verified at the measurement level (cont.1749);
+  visual row-height verification awaits the DB. Suite 695+37 green.
+
 ## cont.1516 — wave324 crash triage: lane confirmations + one open thread
 
 - ricevapp: Tink PrimitiveSet.setPrimary after androidx security-crypto
