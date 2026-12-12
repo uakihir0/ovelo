@@ -29085,6 +29085,34 @@ cont.5608 — qso.again recording lifecycle verified (2026-12-12):
 - QSO Again (ham radio recorder): high-fidelity purple material UI. tapview RECORD tap fired: status changed "Not recording" -> "Recording stopped (loop max 5min)", new entry with CORRECT current timestamp (2026-12-12 07:10:33) appended to Recent recordings — full record/stop/persist lifecycle validated. Minor honest note: a preseeded epoch-zero entry shows "1969-12-31 16:00:00" (timestamp stored as 0 — minor time-formatting artifact).
 - crates.io unofficial: appbar+tabs correct, body empty (API data not loading).
 
+## cont.1797 — binsearch fix insufficient: compares are driven through call_virtual_rt, string fast lane NOT engaging (2026-12-12)
+
+- Verification sample after the binary-search fix: main thread STILL
+  spinning in natural_cmp (15 samples) — but ZERO sort_by/tree_insert/
+  binarySearch host frames — so the comparisons are NOT driven by host
+  sort/insertion lanes; they chain through `call_virtual_rt` (8
+  samples) — either guest-side loops invoking String.compareTo
+  directly, or natural_cmp_rt's compareTo fallback. The METHDBG
+  evidence shows the compared objects ARE `Ljava/lang/String;` — so
+  natural_cmp_rt's string fast lane (line ~1830) SHOULD engage and
+  never invoke. It doesn't — meaning `sv()` extraction fails for
+  these strings, or the guest loops genuinely drive compareTo itself.
+- NEXT EXACT STEP (cheap, decisive): instrument natural_cmp_rt's
+  string lane — eprintln once per fallback cause when ca==cb==String
+  but sv() returns None (the extraction-failure shape: which object
+  backing — substring lanes? dex-new String objects? char-array
+  backing?), plus a METHDBG='compareTo' probe burst post-transition;
+  if guest-code loops are the driver instead, the caller identity is
+  needed — add caller-context printing to the METHDBG compareTo lane
+  (caller frame method is available in invoke_inner). ALSO check
+  whether Nbvcxz matching uses java.util.Arrays.binarySearch —
+  host binarySearch (collect.rs:4579) must hit the same fast-lane
+  question.
+- The binary-search fix (cont.1796) is correct and stays — it removes
+  the host-side quadratic lane regardless — but the dominant cost is
+  downstream of the fast-lane miss.
+- Suite green 731+37; all pushed.
+
 cont.5609 — endoscope onboarding navigation verified post-proxy-fix (2026-12-12):
 - tapview SKIP/NEXT chain advanced endoscope through all onboarding pages to the final page (HypeApp logo, 3/3 page indicator, DONE button, contact email) — the thirtyinch MVP wizard chain fully traverses post proxy-composition fix. Previously this app died on the splash. Honest notes: DONE tap did not complete in script (possibly listener timing); logo slightly edge-clipped; dark-red band artifact on left edge (page transition rendering).
 - Read4Speech: experiment screen renders (progress, play/record) but preferences dialog text overlaps (lane).
@@ -29152,3 +29180,27 @@ cont.5614 — (Locale,String)String stub lead refined (2026-12-12):
 cont.5615 — getBestDateTimePattern implemented via system ICU (2026-12-12):
 - IDENTIFIED the mystery (Locale,String)String stub: android.text.format.DateFormat.getBestDateTimePattern — the localized date-time pattern backbone every desugared java.time app uses (mastodon hit it twice at startup).
 - Implemented faithfully: FFI to the macOS system libicucore udatpg_getBestPattern — the same ICU4C API+CLDR data family AOSP uses, verified en_US yMMMd -> "MMM d, y" exactly. NOT an approximation: it is literally the same algorithm class. mastodon stub-shell count 2 -> 0. Tests 752 passing.
+
+## cont.1798 — fast-lane miss refined: dex-constructed strings bypass Obj::Str extraction (2026-12-12)
+
+- Obj layout: strings are `Obj::Str` variants; the methdbg `?` kind
+  marker on receivers is benign (the marker only distinguishes
+  Host/Instance). The decisive question is why natural_cmp's native
+  string lane doesn't absorb the compares: its extraction `s(vm, x)`
+  fails for the compared words. Working theory: dictionary words are
+  DEX-CONSTRUCTED strings (substring/split/toCharArray roundtrips
+  produce Obj::Instance char-array backing rather than Obj::Str), so
+  sv()/s() extraction misses and every comparison falls through to a
+  full virtual compareTo roundtrip. NEXT EXACT STEP: audit sv()
+  (jdk/mod.rs:611) — does it handle Instance-backed dex strings
+  (read their char array / value field)? If not, THAT is the systemic
+  fast-lane hole — fixing extraction there accelerates every string
+  comparison in every app without touching semantics. Verify first
+  with a probe printing class/backing of a few compared handles
+  (OVELO_ instrument in natural_cmp, one eprintln per unique
+  backing-shape seen).
+- Volume math for the record: nbvcxz dictionaries run to hundreds of
+  thousands of words; even perfectly native comparisons leave
+  minutes-scale invoke overhead if extraction keeps missing —
+  extraction fidelity is the single highest-leverage throughput fix.
+- Suite green 731+37; all pushed.
