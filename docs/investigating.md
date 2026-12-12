@@ -33560,3 +33560,9 @@ cont.5885 — XML layer-item typing + background materialize through the real pi
 - com.trikset.gamepad2: virtual gamepad renders — dual analog sticks with directional arrows, action buttons, network address display (192.168.77.1 synthetic interface). Custom controller canvas alive.
 - com.streamplayer.app: streaming UI with connecting state machine, PLAY/STOP.
 - com.poupa.vinylmusicplayer, com.martinmimigames.tinymusicplayer: blank/no-window.
+
+## cont.5917 — reteclock perfect live clock; torchlight2 vector onboarding
+
+- com.reteclock: full-bleed black clock face — giant correct current time (15:28) + correct date (Sat, Dec 12 2026) + live seconds counter. Time-awareness chain perfect.
+- com.secuso.torchlight2: blue onboarding with flashlight vector decoded correctly.
+- com.sanskritbasics.memory: blank.
