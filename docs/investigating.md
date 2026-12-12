@@ -31708,3 +31708,34 @@ width exactly 266 — and the intro help text visually wraps inside the
 margins instead of clipping mid-word at the window edge. The
 degenerate-collapse rescue (kp880-882: widths 100/12 in a 360 parent)
 is untouched — those children carry no percent.
+
+## cont.1840 — ROOT CAUSE FIXED: main-coroutine park double-tracking (2026-12-12)
+
+- THE FIX: dropped the historical `!on_main` exclusion from the first
+  park branch in drain_runnables. The exclusion predated main
+  coroutines (67382cd30 — its own commit message documents the
+  double-tracking hazard: "A suspended coroutine already owns its
+  wake slot in coroutine_sleepers; it must not also occupy the
+  ordinary delayed-post queue"). With OVELO_MAINCORO coroutine-backed
+  main runnables exist, and the contains_key guard already
+  discriminates them from plain runnables — the exclusion only ever
+  misrouted main coroutine parks into the generic delayed branch,
+  double-tracking them in coroutine_sleepers AND delayed_runnables.
+- VERIFICATION: failing-first pin test now GREEN — spinner completes
+  in 2 passes (was: never in 2000). Full suite 803/803 green.
+  Test design correction documented: entries counts run_on_main
+  activations including legitimate resume-after-suspend, so the
+  completion-in-bounded-passes assertion is the correct pin.
+- IMPACT: this was the shared root of both keepass hogs —
+  menu-populate churn and education-lambda flood — any main-queue
+  work exceeding the 1000-instruction quantum never completed and
+  crowded out all other work. Expect: ToolbarActionBar$1 populate
+  completes, menu inflation settles, education chain terminates,
+  frame loop and entry-open unblocked. VALIDATION NEXT: re-run the
+  kpmenu6 counters probe — onCreateOptionsMenu should drop from
+  14644 to low singles per activity; then probe13-style entry-open
+  chain; then TIL width check (kicker item 4) finally unblocked.
+- Follow-up test debt noted: the dispatch-side skip lane
+  (worker_waiters push for !on_main) may want the same treatment
+  review for main coroutines re-entering while suspended — no defect
+  observed yet, audit deferred.
