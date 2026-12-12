@@ -13671,10 +13671,10 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             // sequence's text becomes the content. Strings and guest
             // implementations are not arrays, so materialize their units
             // into a fresh backing rather than wrapping nothing.
-            let b = if desc == "Ljava/nio/CharBuffer;"
+            let materialized = desc == "Ljava/nio/CharBuffer;"
                 && matches!(b, V::Ref(rh) if rh != 0)
-                && !matches!(vm.heap.get(if let V::Ref(rh) = b { rh } else { 0 }), Some(Obj::Array { .. }))
-            {
+                && !matches!(vm.heap.get(if let V::Ref(rh) = b { rh } else { 0 }), Some(Obj::Array { .. }));
+            let b = if materialized {
                 if let V::Ref(rh) = b {
                     let units = charseq_units(vm, rh)?;
                     let arr = vm.heap.alloc(Obj::Array {
@@ -13692,14 +13692,30 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             if let V::Ref(h) = v {
                 pseudo_set(vm, h, P_BBUF_RAW, V::I32(1));
                 if args.len() > 2 {
-                    pseudo_set(vm, h, P_BBUF_POS, V::I32(i32v(args[1])));
-                    // wrap(arr, off, len): limit = off + len.
-                    pseudo_set(
-                        vm,
-                        h,
-                        P_BBUF_LIM,
-                        V::I32(i32v(args[1]) + i32v(args.get(2).copied().unwrap_or(V::I32(0)))),
-                    );
+                    if materialized {
+                        // wrap(csq, start, end): the trailing args are a
+                        // START/END index pair into the sequence — not an
+                        // offset/length — so limit = end exactly, and the
+                        // buffer content begins at position start.
+                        pseudo_set(vm, h, P_BBUF_POS, V::I32(i32v(args[1])));
+                        pseudo_set(vm, h, P_BBUF_LIM, V::I32(i32v(args[2])));
+                    } else {
+                        pseudo_set(vm, h, P_BBUF_POS, V::I32(i32v(args[1])));
+                        // wrap(arr, off, len): limit = off + len.
+                        pseudo_set(
+                            vm,
+                            h,
+                            P_BBUF_LIM,
+                            V::I32(i32v(args[1]) + i32v(args.get(2).copied().unwrap_or(V::I32(0)))),
+                        );
+                    }
+                }
+                // java: a CharSequence-backed buffer is READ-ONLY with no
+                // accessible array — only wrap(char[]) yields a writable
+                // buffer. The materialized backing is an implementation
+                // detail, not a guest-visible array.
+                if materialized {
+                    pseudo_set(vm, h, P_BBUF_RO, V::I32(1));
                 }
             }
             Some(Some(v))
@@ -30415,6 +30431,60 @@ mod nio_buffer_oracle_tests {
         assert!(r.is_ok(), "oracle: ranged append over wrapped sequence resolves");
         let d0 = call(&mut vm, cc, "get", "", &[dst, V::I32(0)]);
         assert!(matches!(d0, Ok(Some(Some(V::I32(v)))) if v == 'b' as i32), "oracle: bc copied");
+        // oracle: wrap("abcde", 1, 3) answers exactly "bc" — start/end not off/len
+        let txt = crate::jdk::jstr(&mut vm, "abcde");
+        let rw = match call(&mut vm, cc, "wrap", "", &[txt, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap/3 unresolved"),
+        };
+        let rlim = call(&mut vm, cc, "limit", "", &[rw]);
+        assert!(matches!(rlim, Ok(Some(Some(V::I32(3))))), "oracle: sequence end is the limit");
+        let rg0 = call(&mut vm, cc, "get", "", &[rw]);
+        assert!(matches!(rg0, Ok(Some(Some(V::I32(v)))) if v == 'b' as i32), "oracle: range start");
+        let _ = call(&mut vm, cc, "get", "", &[rw]);
+        let rg2 = call(&mut vm, cc, "get", "", &[rw]);
+        assert!(rg2.is_err(), "oracle: nothing past end");
+        // oracle: wrap(CharSequence) is read-only with no accessible array
+        let txt2 = crate::jdk::jstr(&mut vm, "abc");
+        let ro = match call(&mut vm, cc, "wrap", "", &[txt2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let wp = call(&mut vm, cc, "put", "", &[ro, V::I32(0), V::I32('x' as i32)]);
+        assert!(wp.is_err(), "oracle: sequence-backed buffers are read-only");
+        let ha = call(&mut vm, cc, "hasArray", "", &[ro]);
+        assert!(matches!(ha, Ok(Some(Some(V::I32(0))))), "oracle: no accessible array");
+    }
+
+    // probe — little-endian byte-backed view extraction
+    #[test]
+    fn charbuffer_view_little_endian() {
+        let mut vm = test_vm();
+        let bc = "Ljava/nio/ByteBuffer;";
+        let cc = "Ljava/nio/CharBuffer;";
+        // LE bytes 42 30 decode to U+3042
+        let barr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0x42), V::I32(0x30)],
+        });
+        let bb = match call(&mut vm, bc, "wrap", "", &[V::Ref(barr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        // order(LITTLE_ENDIAN) — the canonical statics carry their endianness
+        // in the host slot; mint the little shape directly.
+        let leo = crate::jdk::host(&mut vm, "Ljava/nio/ByteOrder;", crate::HostState::Slot(V::I32(1)));
+        let _ = call(&mut vm, bc, "order", "", &[bb, leo]);
+        let view = match call(&mut vm, bc, "asCharBuffer", "", &[bb]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("asCharBuffer unresolved"),
+        };
+        let g = call(&mut vm, cc, "get", "", &[view, V::I32(0)]);
+        assert!(matches!(g, Ok(Some(Some(V::I32(0x3042))))), "oracle: LE pair assembles U+3042");
+        if let V::Ref(vh) = view {
+            let txt = crate::jdk::s(&vm, vh).unwrap_or_default();
+            assert_eq!(txt, "\u{3042}", "oracle: LE view string extraction");
+        }
     }
 }
 

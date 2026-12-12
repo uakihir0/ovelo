@@ -2598,6 +2598,30 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
 }
 
 pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
+    escape_plane15(&charset_decode_raw(bytes, cs))
+}
+
+// Runtime-decoded input must uphold the internal string invariant: dex
+// strings carry isolated surrogates escaped into plane-15 PUA, so genuine
+// plane-15 scalars arriving over the wire would be misread as escaped
+// surrogates at the utf16_units reversal. Re-escape them one plane up,
+// exactly like the dex loader does.
+fn escape_plane15(text: &str) -> String {
+    if !text.chars().any(|c| (0xF0000..=0xF07FF).contains(&(c as u32))) {
+        return text.to_string();
+    }
+    text.chars()
+        .map(|c| {
+            if (0xF0000..=0xF07FF).contains(&(c as u32)) {
+                char::from_u32(c as u32 + 0x10000).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+fn charset_decode_raw(bytes: &[u8], cs: &str) -> String {
     let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
     // legacy encodings via encoding_rs — java's lenient default is
     // replacement, which is exactly what the lossy decode produces.
