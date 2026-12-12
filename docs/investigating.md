@@ -29141,3 +29141,7 @@ cont.5611 — wave356 batch (2026-12-12):
 cont.5612 — hsware.neo BPM measurement verified (2026-12-12):
 - hsware.neo (BPM tap counter): coordinate taps on the big BEAT area registered — Beat Count 2, Elapsed 6s, Interval 3598ms, BPM 17. Math verified correct: 60000/3598 = 16.7 ~= 17 BPM. Tap->count->calculate->stats chain proven. Coordinate taps partially landed (2/5 — known coordinate unreliability, tapview not applicable to label-less canvas areas).
 - magpie: blank white at capture (census 217c), no uncaught — first-run/compose-depth suspected, not triaged further.
+
+cont.5613 — wave356 batch 2 (2026-12-12):
+- Videomator: wizard SKIP bypassed, correct dark empty state with green FAB — high fidelity.
+- secuso ActivityTracker: wizard SKIP bypassed (4th secuso app confirming tapview wizard chain) BUT content cards render as empty BLACK boxes — chart/card content not drawing (black-card corruption class, same family as amarok black bands — unattributed, possible compose/canvas surface issue).
