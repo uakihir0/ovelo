@@ -4373,6 +4373,41 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
             // instantly, and the re-check reads a still-null field. The
             // suspend path stays worker-only; the drain loop below is
             // exactly the interleaving the main thread needs.
+            if crate::dbg_flag("OVELO_WAITDBG") {
+                // Who waits, on what, from where — throttled per caller so
+                // a spin loop prints once instead of millions of lines.
+                static SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+                    std::sync::OnceLock::new();
+                let caller = vm.caller_describe();
+                let target_desc = match args[0] {
+                    V::Ref(h) => vm.heap.get(h).map(|o| match o {
+                        crate::Obj::Instance { class_idx, .. } | crate::Obj::Host { class_idx, .. } => {
+                            vm.type_desc_of(*class_idx).unwrap_or_default()
+                        }
+                        _ => String::new(),
+                    }).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let key = format!("{caller}|{target_desc}");
+                let mut g = SEEN.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+                    .lock().unwrap_or_else(|e| e.into_inner());
+                if g.len() < 60 && g.insert(key.clone()) {
+                    eprintln!("[waitdbg] t{} {} on {}", vm.cur_thread, caller, target_desc);
+                }
+            }
+            // Bootstrap execution (Application/Activity onCreate before
+            // any Thread object was ever requested) runs with
+            // cur_thread == 0 — but that code IS the main thread, and a
+            // no-op wait() here spins at full interpreter speed forever
+            // (tarnhelm: 20M no-op waits in 20s inside a constructor
+            // monitor). Pin the main-thread identity so the drain
+            // interleaving below applies — producers queued behind the
+            // waiter then actually run.
+            if vm.cur_thread == 0 {
+                if let V::Ref(mh) = main_thread(vm) {
+                    vm.cur_thread = mh;
+                }
+            }
             if vm.cur_thread != 0 {
                 let timeout_ms = match args.get(1).copied() {
                     Some(V::I64(m)) => m.max(0),

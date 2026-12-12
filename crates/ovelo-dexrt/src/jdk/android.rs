@@ -7271,6 +7271,16 @@ pub(crate) fn call(
             // No other apps appear or disappear on a single-guest host —
             // the callback simply never fires.
             "registerCallback" | "unregisterCallback" => Some(None),
+            // The runtime IS the launcher host: the single guest runs
+            // with host-level access to whatever shortcuts exist, which
+            // is exactly what the default-launcher permission check
+            // answers on AOSP. Launchers poll this in a retry loop — a
+            // stub here was a 5174-hit storm in one wave (mylauncher).
+            "hasShortcutHostPermission" => Some(Some(V::I32(1))),
+            // No shortcuts are pinned on this host — empty list is the
+            // exact AOSP answer for a launcher with host permission and
+            // nothing pinned yet.
+            "getShortcuts" | "getPinnedShortcuts" => Some(Some(V::Ref(0))),
             // Never null per the platform contract. A single-guest runtime
             // has no other installed apps to enumerate, but launchers
             // iterate the result unconditionally (KISS onResume cascade).

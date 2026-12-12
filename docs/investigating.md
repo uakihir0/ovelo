@@ -25709,6 +25709,18 @@ steady-state cost, benefits all apps); (c) GC tuning (data banked:
 experiment never run). Until one of those is scoped, correctness
 lanes have better expected value per unit effort.
 
+### cont.1490 — nusic: Guice/roboguice ParameterizedType check-cast chain
+
+`check-cast Ljava/lang/Class; -> Ljava/lang/reflect/ParameterizedType` in
+`Lcom/google/inject/Key;.<init>` / `InjectionPoint` / `InternalInjectorCreator`
+/ `roboguice.RoboGuice` kills NusicApplication.onCreate. getGenericSuperclass
+has signature parsing already, so the raw-Class result means either the
+anonymous-subclass signature lookup misses (obfuscated 2015-era dex, android
+support v4) or a different generic reflection path (getTypeParameters /
+MoreTypes.canonicalize) is involved. Only catalog victim currently: nusic.
+Deferred: dxdis output for this dex is obfuscation-garbled; needs a targeted
+OVELO_TRACE_THROW probe to pin the exact invocation.
+
 
 ## cont.1710 — Compose census: setPosition NEVER called — placement pass does not run at all
 
