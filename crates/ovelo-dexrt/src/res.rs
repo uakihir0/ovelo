@@ -570,6 +570,11 @@ impl ApkResources {
         self.typed_id_named(name, "attr")
     }
 
+    /// res_id → xml file path (layouts, colors, drawables).
+    pub fn file_paths_iter(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.file_paths.iter().map(|(k, v)| (*k, v.as_str()))
+    }
+
     /// res_id → entry key name.
     pub fn entry_names_iter(&self) -> impl Iterator<Item = (u32, &str)> {
         self.entry_names.iter().map(|(k, v)| (*k, v.as_str()))
@@ -5515,6 +5520,30 @@ mod tint_style_probe {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("arsc");
+        for (id, path) in res.file_paths_iter() {
+            if path.ends_with("mP.xml") || path.ends_with("v6.xml") {
+                eprintln!("FILEMAP {id:#x} -> {path} name={}", res.entry_name(id).unwrap_or("?"));
+            }
+        }
+        // Evaluate the TextView defStyleAttr chain offline: theme
+        // textViewStyle -> style textColor — the exact lane the host
+        // fallback uses for unstyled text views (cont.1766).
+        let theme = 0x7f120146u32;
+        for attr in [0x0101_0084u32, 0x0101_0098, 0x0101_0036] {
+            let hit = res.style_item(theme, attr).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
+            eprintln!("THEMEATTR {attr:#x} hit={hit:?}");
+        }
+        if let Some(ev) = res.style_item(theme, 0x0101_0084) {
+            if ev.data_type == 0x01 {
+                let sty = ev.data;
+                eprintln!("TVSTYLE {sty:#x} name={} parent={:?}", res.entry_name(sty).unwrap_or("?"), res.style_parent(sty).map(|p| format!("{p:#x}")));
+                if let Some(tc) = res.style_item(sty, 0x0101_0098) {
+                    eprintln!("TVSTYLE-TC dt={:#x} data={:#x}", tc.data_type, tc.data);
+                } else {
+                    eprintln!("TVSTYLE-TC none-in-style");
+                }
+            }
+        }
         for id in [0x7f06010bu32, 0x7f04011a, 0x7f120146] {
             let nm = res.entry_name(id).unwrap_or("?");
             let ev = res.entry_value(id).map(|e| format!("dt={:#x} data={:#x} str={:?}", e.data_type, e.data, e.string));

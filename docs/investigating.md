@@ -27739,3 +27739,45 @@ stub-shell hits remaining anywhere: View.getAttributeSourceResourceMap
 stub in the catalog is WebView.getWebViewClassLoader (lane). Verification:
 gpstest.osmdroid — previously hitting the attr-map stub — now runs with
 ZERO stub lines. Tests 704.
+
+## cont.1766 — v6.xml/mP.xml innocent: white is INVENTED by resolution lanes, not app data (2026-12-12)
+
+- FILEMAP probe (file_paths_iter accessor added): v6.xml =
+  `view_screenshot_mode_banner` — a legitimate dark-banner layout where
+  colorOnTertiary white is correct; mP.xml has no layout mapping
+  (unindexed type — likely a color/statelist xml). NEITHER is an entry
+  row. Combined with cont.1765's zero-direct-binding scan: the app data
+  never asks for white labels — the white is invented inside ovelo's
+  resolution lanes. Defect is conclusively runtime-side.
+- LANE MAP (remaining suspects, in order): (a) the textAppearance lane
+  in the constructor cascade — dex TextView applies the appearance
+  style's textColor; if the style resolution picks a wrong variant
+  (post-cont.1743 chase over-resolution candidate), white lands;
+  (b) host fallback lane themed_widget_style_in for material widget
+  families — MaterialTextView constructor paths may bind
+  colorControlActivated/tertiary variants wrongly. NOTE the containers
+  resolve correct dark ff3c423a through the theme fallbacks, so the
+  generic chain is healthy — the defect is specific to text views in
+  rows. Suite 695+37 green; all pushed through cont.1765.
+
+## cont.1767 — theme chain decoded: fallbacks yield dark; xmlattr white-hit likely the screenshot banner (2026-12-12)
+
+- Offline evaluation: theme android:textColor = TYPE_ATTRIBUTE alias to
+  0x7f040117 (chase-able, the colorOnSurface family); textColorPrimary =
+  direct color ref 0x7f06010e; KeepassDXStyle.TextView carries no
+  textColor override. The host fallback chain therefore yields DARK for
+  unstyled views — consistent with containers rendering correct dark.
+- REINTERPRETATION: the h3889 xmlattr=0x7f04011a hit (white) is probably
+  the view_screenshot_mode_banner text (one of the only 2 xml files
+  binding the attr — white correct there), NOT an entry label. Yet the
+  Sub-label pixel census (cont.1760) proves entry glyphs render pure
+  white — so the labels' white arrives through a DIFFERENT lane than
+  xml-attr: textAppearance-in-constructor-cascade remains the prime
+  suspect, specifically material3 textAppearances binding
+  colorOnTertiary for emphasis variants.
+- NEXT EXACT STEP: identify what textAppearance the entry-row title
+  style references (offline: scan row layouts' style/textAppearance
+  attrs — note rows inflate from layout xml whose ids are discoverable
+  in the FILEMAP data; the recycler row layout is findable via
+  entry_name entries containing 'entry'/'item'/'row') and evaluate its
+  textColor offline. Suite 704+37 green; all pushed through cont.1766.
