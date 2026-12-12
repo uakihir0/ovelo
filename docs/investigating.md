@@ -29857,3 +29857,6 @@ cont.5661 — markor renders tutorial showcase with faithful markdown typography
 cont.5662 — wave363 batch 2 (2026-12-12):
 - permissionchecker: app bar renders but permission-group list empty — same single-app-model enumeration emptiness as IonLauncher.
 - vertretungsplan: blank white window.
+
+cont.5663 — fossify filemanager VALIDATED navigation + live storage stats (2026-12-12):
+- tapview "Storage" switches bottom-nav selection correctly and the Storage tab shows REAL host disk statistics (34.4 GB free / total 68.7 GB) with per-category breakdown rows (Images 119.3 kB, Audio 26.7 MB) — statfs data flows end-to-end. Navigation chain validated on a major practical app. Honest notes: Files tab content empty (scoped-storage model — structurally expected), FAB renders as square not rounded, one red rectangle artifact mid-list.
