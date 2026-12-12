@@ -27198,3 +27198,25 @@ also do not navigate — a genuine input hit-depth gap for custom-drawn
 menu surfaces (lane: hit-frame/input depth). Working-input families
 (fossify widgets, F-Droid compose nav, TimeTable dialogs) remain
 verified; the failing shape is canvas/image-menu apps.
+
+## cont.1518 — ktor/slf4j null-logger chain: the top open non-lane thread
+
+ebooksearchtaiwan cascade fully traced (correcting cont.1516's open
+thread): the "f.c0" NameNotFound is benign — the appcompat
+autoStoreLocales probe builds ComponentName(context, Lf/c0;) — the
+obfuscated service class name IS the not-found package, and the dex
+catch at 0x35 handles it exactly as on-device. The REAL chain: ktor's
+DefaultRequestKt clinit → KtorSimpleLogger → slf4j LoggerFactory.getLogger
+(obfuscated r8.b) returns NULL → kotlin checkNotNull("getLogger(name)
+must not be null") throws → clinit dies → permanent cascade. slf4j 2.x
+contractually never returns null (NOPServiceProvider fallback), so the
+initialization state machine in the dex diverges under our runtime
+somewhere inside performInitialization — the versionSanityCheck NPE
+(null package implementation version, normal on Android, caught inside)
+is noise. ServiceLoader IS implemented (META-INF/services backed), so
+the divergence is subtler — candidates: provider instantiation failure
+handling, or the state-machine statics. This is THE systemic non-lane
+thread: ktor is the standard kotlin HTTP stack; every app that touches
+a ktor-client clinit at startup dies this way. Depth: needs clinit-state
+instrumentation to catch the exact divergence — parked at this evidence
+line, highest priority for the next non-lane work cycle.
