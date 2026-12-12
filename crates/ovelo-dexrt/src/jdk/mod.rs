@@ -89,6 +89,12 @@ pub(crate) const P_INTERP_C: u32 = u32::MAX - 452;
 pub(crate) const P_INTERP_D: u32 = u32::MAX - 453;
 /// InvocationHandler ref of a `Proxy.newProxyInstance` object.
 pub(crate) const P_PROXY_HANDLER: u32 = u32::MAX - 462;
+/// Synthetic Class mirror of a proxy instance (carries the proxied
+/// interface set, like the JDK's generated `$ProxyN` classes).
+pub(crate) const P_PROXY_CLASS: u32 = u32::MAX - 463;
+/// Array of the proxied interface Class objects, hung on the synthetic
+/// proxy Class mirror.
+pub(crate) const P_PROXY_IFACES: u32 = u32::MAX - 464;
 pub(crate) const P_EI_INPUT_TYPE: u32 = u32::MAX - 631;
 pub(crate) const P_EI_IME_OPTIONS: u32 = u32::MAX - 632;
 pub(crate) const P_EI_INITIAL_SEL_START: u32 = u32::MAX - 633;

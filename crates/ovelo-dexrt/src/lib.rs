@@ -9494,6 +9494,16 @@ impl Vm {
             ("Ljava/lang/Object;", "<init>") => Ok(None),
             ("Ljava/lang/Object;", "getClass") => {
                 let this = args.first().copied().unwrap_or(V::Ref(0));
+                // Dynamic proxies carry a synthetic `$ProxyN` class mirror
+                // (proxied interface set) rather than the first-interface
+                // type the instance itself is typed as.
+                if let V::Ref(h) = this {
+                    if h != 0 {
+                        if let Some(pc) = jdk::pseudo_get(self, h, jdk::P_PROXY_CLASS) {
+                            return Ok(Some(pc));
+                        }
+                    }
+                }
                 let ci = match this {
                     V::Ref(h) if h != 0 => match self.heap.class_of(h) {
                         Some(c) if c != GX_NONE => c,
@@ -10798,7 +10808,40 @@ impl Vm {
                     jdk::pseudo_get(self, recv, jdk::P_PROXY_HANDLER),
                     Some(V::Ref(_))
                 ) {
-                    return self.invoke_proxy(midx, recv, &args);
+                    // JDK proxies route only interface methods (plus
+                    // equals/hashCode/toString) to the InvocationHandler —
+                    // Object's final methods (getClass/notify/wait/...)
+                    // dispatch normally. Routing getClass into the handler
+                    // made reflection scans on composed proxies read the
+                    // handler's class instead of the proxy's synthetic
+                    // class (thirtyinch interceptor chains never re-found
+                    // the view interface).
+                    let object_nonrouted = self
+                        .method_sig(midx)
+                        .map(|ms| {
+                            ms.0 == "Ljava/lang/Object;"
+                                && !matches!(
+                                    ms.1.as_str(),
+                                    "equals" | "hashCode" | "toString"
+                                )
+                        })
+                        .unwrap_or(false);
+                    if !object_nonrouted {
+                        return self.invoke_proxy(midx, recv, &args);
+                    }
+                    // Final Object methods on a proxy: the instance is
+                    // typed as a dex interface, so normal virtual
+                    // resolution never reaches the Object implementation.
+                    // Answer getClass directly from the synthetic mirror.
+                    if self
+                        .method_sig(midx)
+                        .map(|ms| ms.0 == "Ljava/lang/Object;" && ms.1 == "getClass")
+                        .unwrap_or(false)
+                    {
+                        if let Some(pc) = jdk::pseudo_get(self, recv, jdk::P_PROXY_CLASS) {
+                            return Ok(Some(pc));
+                        }
+                    }
                 }
                 if crate::dbg_flag("OVELO_KPDBG") {
                     static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

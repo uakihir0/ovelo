@@ -1258,6 +1258,42 @@ pub(crate) fn call(
                     pseudo_set(vm, ph, P_PROXY_HANDLER, handler);
                     let fj = jstr(vm, &first);
                     pseudo_set(vm, ph, P_DATA, fj);
+                    // JDK semantics: a proxy's class is a synthetic
+                    // `$ProxyN` whose getInterfaces answers the PROXIED
+                    // interface set — not the first interface itself.
+                    // Typing the instance as the first interface made
+                    // `proxy.getClass().getInterfaces()` scan the
+                    // interface's own superinterfaces, so chained
+                    // interceptor scans (thirtyinch's
+                    // DistinctUntilChanged/CallOnMainThread composition)
+                    // never re-found the view interface on the proxy.
+                    let idescs: Vec<String> = ifaces
+                        .iter()
+                        .filter_map(|v| match v {
+                            V::Ref(ch) => class_desc_of(vm, *ch),
+                            _ => None,
+                        })
+                        .collect();
+                    let mut key = String::new();
+                    for d in &idescs {
+                        key.push_str(d);
+                        key.push('+');
+                    }
+                    let mut hash: u32 = 5381;
+                    for b in key.bytes() {
+                        hash = hash.wrapping_mul(33).wrapping_add(b as u32);
+                    }
+                    let pxdesc = format!("Lcom/sun/proxy/$Proxy{hash:x};");
+                    let mirror = host(vm, "Ljava/lang/Class;", HostState::StrBuf(pxdesc));
+                    if let V::Ref(mh) = mirror {
+                        let items: Vec<V> = idescs
+                            .iter()
+                            .map(|d| class_obj(vm, d.clone()))
+                            .collect();
+                        let iarr = arr(vm, "Ljava/lang/Class;", items);
+                        pseudo_set(vm, mh, P_PROXY_IFACES, iarr);
+                        pseudo_set(vm, ph, P_PROXY_CLASS, mirror);
+                    }
                 }
                 Some(Some(pv))
             }
@@ -4786,7 +4822,31 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // desc_is_a only knows host classes — dex-to-dex
             // subclassing (e.g. a generated protobuf class extending
             // GeneratedMessageLite) needs assignable_desc's dex walk.
-            let ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
+            let mut ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
+            if !ok && b.starts_with("Lcom/sun/proxy/") {
+                // Synthetic proxy class: assignable when any PROXIED
+                // interface is assignable to the target — the JDK's
+                // generated proxy classes implement the full interface
+                // set, and reflection scans (thirtyinch's
+                // getInterfaceOfClassExtendingGivenInterface gate)
+                // depends on exactly this.
+                if let V::Ref(bh) = args[1] {
+                    if let Some(V::Ref(arrh)) = pseudo_get(vm, bh, P_PROXY_IFACES) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(arrh) {
+                            let iface_descs: Vec<String> = data
+                                .iter()
+                                .filter_map(|v| match v {
+                                    V::Ref(ch) => class_desc_of(vm, *ch),
+                                    _ => None,
+                                })
+                                .collect();
+                            ok = iface_descs
+                                .iter()
+                                .any(|id| desc_is_a(id, &a) || vm.assignable_desc(id, &a));
+                        }
+                    }
+                }
+            }
             if crate::dbg_flag("OVELO_ISASSIGN") && (a.contains("Structure") || b.contains("uniffi") || a.contains("TiView") || b.contains("TiView") || a.contains("SplashScreen") || b.contains("SplashScreen")) {
                 eprintln!("[isassign] {a} .isAssignableFrom {b} -> {ok}");
             }
@@ -4914,6 +4974,11 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
         "getInterfaces" => {
+            if let V::Ref(h) = args[0] {
+                if let Some(iarr) = pseudo_get(vm, h, P_PROXY_IFACES) {
+                    return Ok(Some(Some(iarr)));
+                }
+            }
             let d = class_desc_of(
                 vm,
                 match args[0] {

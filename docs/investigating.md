@@ -28819,3 +28819,8 @@ cont.5589 — amarok wizard nav works + corruption lead (2026-12-12):
 - Amarok: tapview OK advances wizard to main screen (Visible state, HIDE button, SET HIDDEN FILES/APPS rows). Input chain works.
 - Fidelity lead: main-screen rows are overlaid with jagged black horizontal bands (diagonal tearing pattern, resembles stride-mismatch bitmap corruption). Wolf illustration decodes correctly, so not all bitmap paths affected. Uncaught zero. Unattributed — possible bitmap-decode stride issue (cf. music-player striped artwork, fixed) or compose surface corruption (lane).
 - DNSToggle in queue.
+
+cont.5590 — proxy composition fixed; endoscope unblocked (2026-12-12):
+- Root-caused the thirtyinch chained-interceptor failure end to end: (1) proxies were typed as the first interface, so proxy.getClass() scanned the interface itself; (2) getClass — final in Object — was routed into the InvocationHandler like every proxy invoke; (3) the synthetic proxy class failed the scan's TiView.isAssignableFrom gate.
+- Fixes: newProxyInstance mints a synthetic `$Proxy<hash>` Class mirror carrying the full proxied interface set (P_PROXY_IFACES) and pins it on the instance (P_PROXY_CLASS); Object.getClass answers the mirror; proxy invokes of non-equals/hashCode/toString Object methods bypass the handler, with getClass answered directly; isAssignableFrom on a proxy-mirror argument tests each proxied interface.
+- Result: endoscope zero thirtyinch throws, renders the welcome onboarding screen (was dead at splash). Tests 734 pass. Retrofit/Koin-style chained-proxy libraries benefit broadly.
