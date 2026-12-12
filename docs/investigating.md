@@ -28512,3 +28512,33 @@ cont.5570 — monocles mail wizard navigation validated (2026-12-12, non-lane ve
 
 cont.5571 — flagship regression sweep: sudoku intact and improved (2026-12-12, non-lane verification):
 - Lantern Sudoku on refreshed probe: tapview Play → DAILY puzzle ("Daily · Tue 12") with live timer, complete given grid, digit pad remaining-counts, full tool row. Regression-free across the merge batch; daily-puzzle chain (date-seeded generation) is new visible evidence. aisleron: NPE in onCreate (null receiver getClass — fragment-family lane pattern), content void.
+
+## cont.1788 — color-crash theory space refined to two lanes (2026-12-12)
+
+- KeePassDX is production software: entries/databases without custom
+  colors are the norm, so `toFormattedColorInt` is NEVER called with ""
+  on real android — the input IS "" (METHDBG-proven), hence either
+  (a) the data should be null (guard is null-based) but ovelo delivers
+  "", or — the sharper theory — (b) THE VAULT FILE ITSELF is corrupt:
+  the test vault was written BY the app running in ovelo, and if
+  ovelo's xml-serialization lane emits explicit empty `<Color></Color>`
+  elements where real android omits them, then the vault legitimately
+  contains empty color strings and the crash is correct behavior on
+  corrupt data — the defect is in the WRITE lane and the vault needs
+  recreation after fixing it.
+- DISCRIMINATOR (cheap, no probe): decrypt/parse the vault xml offline
+  — the kdbx payload is in the store; if explicit empty color elements
+  exist, theory (b) confirmed. The kdbx container decryption exists in
+  the app's own lane — easiest: instrument a tiny rust probe using the
+  existing keepass db parse lanes if any, or inspect the database xml
+  through the app's exported copy. Alternative: the test vault was
+  created by ovelo scripted flow — recreate it on-device is impossible;
+  but a MINIMAL reproduction exists: inspect the picked vault blob for
+  `<Color` byte sequences after decryption (kdbx inner streams are
+  encrypted — needs the app's key derivation — defer if costly).
+- ALTERNATIVE fast lane: clone of KeePassDX succeeded at /tmp/kpsrc
+  (master 4.6.0) but toFormattedColorInt is NOT in master utils — the
+  method is version-specific; the installed apk version determines the
+  right tag to fetch (git fetch origin tag <v>). Get the apk version
+  from the manifest probe or store metadata first.
+- Suite 708+37 green; everything through cont.1787 pushed.
