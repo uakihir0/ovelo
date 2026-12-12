@@ -24966,3 +24966,24 @@ confirmed and the fix is the materialization coverage.
   dex text measurement). Readback check: does measured 52 correspond
   to text_height_floor or host fallback constants in view.rs?
 
+## cont.1691 — anki: catch-path dead; guest text-layout metrics isolated; fragment ViewModel throw noted
+
+- TRACE_THROW probe: ZERO exceptions inside TextView.onMeasure/Layout/
+  TextLine during the run — the crash-shield catch path is dead. The
+  dex AOSP TextView.onMeasure completes normally yet yields height 52
+  for a 113-char text at AT_MOST-360 → the guest text-layout execution
+  itself computes wrong metrics: suspect ranking (a) guest Paint
+  advance/measureText returns too-small widths → fewer wrap lines;
+  (b) guest StaticLayout/Layout line-pitch math wrong; (c) the
+  measure ran before the final text application with a shorter string
+  and the memo/caching lanes legitimately re-serve (specs unchanged).
+  NEXT: METHDBG probe filtering android/text/StaticLayout + android/
+  text/Layout method hits during the measure pass — presence/absence
+  discriminates whether AOSP's real layout path executes at all vs a
+  simplified fallback inside dex TextView.onMeasure.
+- INCIDENTAL: repeated host IllegalStateException "Can't access
+  ViewModels from detached fragment" in fragment performCreateView
+  chain (Ly00;.o) — possibly upstream-benign (app catches), but if a
+  fragment's view creation aborts it could cost real UI — worth a
+  separate probe lane later.
+
