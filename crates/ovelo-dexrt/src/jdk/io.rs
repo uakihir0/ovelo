@@ -1672,6 +1672,29 @@ pub(crate) fn call(
         // interface carrying the host's real outbound address answers
         // the overwhelmingly common iteration pattern.
         match name {
+            "getByInetAddress" | "getByName" => {
+                // Honest lookup against the one-interface model: match the
+                // host's real outbound address or loopback, else null —
+                // the exact AOSP answer when no interface carries it.
+                let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let local = std::net::UdpSocket::bind("0.0.0.0:0")
+                    .and_then(|s| {
+                        s.connect("8.8.8.8:80")?;
+                        s.local_addr()
+                    })
+                    .map(|a| a.ip().to_string())
+                    .unwrap_or_else(|_| "127.0.0.1".into());
+                let hit = want == local || want == "127.0.0.1" || want == "::1" || want == "localhost"
+                    || want == "localhost.localdomain";
+                if hit {
+                    let astr = if want.starts_with("127") || want == "::1" || want.starts_with("localhost") { "127.0.0.1".to_string() } else { local };
+                    let addr = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(astr));
+                    let iface = host(vm, "Ljava/net/NetworkInterface;", HostState::Slot(addr));
+                    Some(Some(iface))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             "getNetworkInterfaces" | "getAll" => {
                 let local = std::net::UdpSocket::bind("0.0.0.0:0")
                     .and_then(|s| {
