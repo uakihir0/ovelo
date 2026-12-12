@@ -33495,3 +33495,8 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.mooneva.app: beautiful neumorphic language picker — 14 languages with correct multi-script glyphs (中文/فارسی/العربية// — CJK, Persian, Arabic, Cyrillic all correct), week-start selector. Multi-script text rendering at its best.
 - com.miroir: complete dark streaming UI — STATUS STOPPED, SIMPLE/ADVANCED tabs, preset chips, authentication section.
 - com.mobile.bummerzaehler: hand-drawn stick-figure menu vectors render correctly (Zwara/Dreier/Vierer game modes).
+
+## cont.5909 — bakerspercentage VERIFIED FAB chain
+
+- com.pep1lo.bakerspercentagecalculator: VERIFIED workflow — FAB tap opens recipe creation form (Recipe Name field, unit selector with overlap defect). Navigation chain complete.
+- com.peaceray.codeword: appbar with QR icons. com.palliser.nztides: blank.
