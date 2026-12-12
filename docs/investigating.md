@@ -25574,6 +25574,42 @@ happened, and costs at most one frame otherwise.
 - NOTE: startDeckPicker name is R8-obfuscated in the dex (name scan found
   nothing) — string xref on "IntroductionSlidesShown" is the way to find the
   write site.
+
+
+## cont.1709 — input-chain root cause fixed: zero-frame stale duplicates hijacked tapview matching; anki intro COMPLETED end-to-end
+
+- REINTERPRETATION (cont.1708 corrected): there was no intro loop and no
+  prefs-write defect — the GET STARTED tap NEVER fired. All DeckPicker
+  launches in logs were boot-chain (`IntentHandler.launchDeckPickerIfNoOtherTasks`,
+  "Launching DeckPicker" — verified distinct from startDeckPicker's "Opening
+  deck picker, login: %b" in 2.25.3 upstream).
+- ROOT CAUSE: `view_center_by_text_kind` matching — activity backstacks hold
+  several copies of the same screen; stale scrap copies have zero-area frames,
+  collapsing their center to (0,0) — which both reads as "onscreen" and wins
+  the lowest-y tiebreak, so the scrap duplicate ALWAYS beat the real laid-out
+  button. Scripted taps landed at the window origin. Cross-app input defect
+  hitting every scripted/semantic tap on any screen with a backstack duplicate.
+- FIX: when any candidate carries a real frame, zero-area candidates are
+  skipped (pure raster-indexed matches keep legacy behavior). Regression test
+  `tapview_prefers_framed_button_over_zero_frame_duplicate` — 677+37 green.
+- SECONDARY LATENT BUG in all earlier anki probes: the script tapped (180,715)
+  which hits SYNC FROM ANKIWEB — GET STARTED's real frame is (80,610,280,658).
+  Use `tapview` semantics, not coordinates (README warned exactly this).
+- END-TO-END VERIFIED: tapview hits center (180,634) → click chain fires →
+  fragment result listener → startDeckPicker → "Opening deck picker" →
+  putBoolean("IntroductionSlidesShown") + apply flush → persisted true on disk
+  → DeckPicker renders: toolbar, empty-collection state, ADD fab — zero
+  exceptions. Evidence docs/evidence/anki-deckpicker-renders-cont1709.png.
+- TextAppearance crash non-reproducing in 6 consecutive runs post-fragment-fix
+  (timing-dependent leaf; ta_theme layering instrumentation now in tree:
+  themedbg hit/miss prints include ta_theme + theme_layers). Resolution in
+  healthy runs is correct — overlay (ThemeOverlay.Xiaomi) layers over the app
+  theme properly through vm.theme_layers. Intermittent ordering hole remains
+  a suspect but currently unreachable; deprioritized until it resurfaces.
+- NEXT QUEUE: (3) Compose/RenderNode placement probe; (4) sweep remainder;
+  (5) damper deletion (methodology lesson now doubly confirmed); anki next
+  leaves: protobuf GeneratedMessage CNFE, leakcanary CNFE, DeckPicker deeper
+  interaction (ADD flow), deck list rendering with actual collection data.
 ## cont.1721 — field_keys_named Rc conversion: the measure-path
 ## clone-out-of-memo eliminated — 92% clone reduction under the
 ## function, with an attribution-methodology correction
@@ -25684,3 +25720,93 @@ support v4) or a different generic reflection path (getTypeParameters /
 MoreTypes.canonicalize) is involved. Only catalog victim currently: nusic.
 Deferred: dxdis output for this dex is obfuscation-garbled; needs a targeted
 OVELO_TRACE_THROW probe to pin the exact invocation.
+
+
+## cont.1710 — Compose census: setPosition NEVER called — placement pass does not run at all
+
+- RNPOSDBG census on flashlight (all invocations printed, not just nonzero):
+  ZERO setPosition/setLeftTopRightBottom calls across a full boot. The collapse
+  is not wrong coordinates — the placement lane is never exercised at all.
+- Visible state: flashlight renders as a light background with "SOS" + icon
+  fragments piled at the origin (evidence
+  docs/evidence/flashlight-compose-origin-collapse-cont1710.png). Text DOES
+  rasterize — recording/playback of ops works — but every element sits at
+  (0,0).
+- REINTERPRETATION of the mechanism: in real Compose, most in-layout
+  positioning is baked into display-list recording as canvas translates at
+  record time (child offsets applied when the parent records its children),
+  with setPosition reserved for layers. If placement never runs, children
+  record at their default (0,0) offsets — exactly the observed pileup.
+- NEXT PROBE: does the measureAndLayout pass COMPLETE? Suspects: (a) the
+  reentrancy-guard lane (compose_measure_active) permanently true/false,
+  starving real layout; (b) layout never scheduled because the frame clock /
+  vsync-driven dispatch chain stalls; (c) placement runs but reads zero-sized
+  constraints — measure incomplete. Instrument: print measureAndLayout entry/
+  exit + relayout counts on the AndroidComposeView. NOTE obfuscation: in
+  flashlight dex the compose classes may be unobfuscated (simplemobiletools
+  publishes source — check whether R8 renamed androidx.compose internals).
+- The NODEDUMP lane needs obfuscation-resilient owner resolution (it reads the
+  "root" field by unobfuscated owner name) — same pattern class as the
+  fragment fixes: resolve by structure, not name.
+
+
+## cont.1711 — compose frame chain: doFrame FIRES, measureAndLayout NEVER fires — scheduling starvation isolated
+
+- METHDBG probe on flashlight: `t1/y0;.doFrame` (obfuscated compose frame
+  clock) fires repeatedly with monotonically increasing frame times — the
+  choreographer/vsync lane is healthy. `measureAndLayout` count = 0 across
+  the whole run. Compose internals ARE R8-flattened in flashlight dex
+  (LayoutNode/AndroidComposeView class strings absent) but method names
+  partially survive (measureAndLayout x3 in string table).
+- CONCLUSION: the break is INSIDE the compose frame callback — it runs but
+  never dispatches measureAndLayout, meaning either (a) nothing ever
+  schedules a measure/layout request (the initial composition's request
+  silently fails — composition itself may never complete), or (b) the
+  callback's work-check reads state that never becomes dirty. METHDBG caveat:
+  virtual dispatch into dex sometimes doesn't print, but doFrame prints prove
+  the lane sees this visibility class, so the zero is meaningful-ish.
+- NEXT PROBE: does the initial COMPOSITION even run? The content lambda
+  (setContent) execution evidence — look for compose runtime errors in the
+  plain log (fl4/fl5 had none visible — the window renders SOME content:
+  text rasterizes! so composition partially works — contradiction unless the
+  visible text comes from the view-system splash/layouts rather than compose).
+  CHECK FIRST: is the visible "SOS" text from the view system (non-compose
+  layouts) rather than compose content? Flashlight's layout XML is view-based;
+  the compose usage may be limited to parts of the UI. VERIFY by TREEDBG:
+  if the text is in android widget views, then compose may render NOTHING at
+  all and the entire question changes — the visible collapse would be a
+  VIEW-LAYOUT issue, not compose placement! Priority probe.
+- Everything banked; RNPOSDBG instrumentation committed in-tree.
+
+
+## cont.1712 — compose refinement: layout PARTIALLY works — inner positioning is the collapse, not measurement
+
+- TREEDBG on flashlight: the entire tree is obfuscated compose host views
+  (Lt1/k1 root = AndroidComposeView family, Lt1/w/w2/v2 children) — NO
+  android.widget views at all; the visible "SOS" text rasterizes through the
+  compose canvas pipeline, not view text. The earlier hypothesis that the
+  visible content could be view-system is REFUTED.
+- KEY POSITIVE EVIDENCE: frames are NOT uniformly collapsed — the top app bar
+  reads (0,0,360,64), icon-sized nodes read 40x40, one window frame reads
+  (-30,-30,390,746). Measurement and bar-level layout RUN. What collapses is
+  positioning INSIDE nodes: title text and the settings gear overlap at the
+  bar's left edge in the render, when they should spread across it.
+- REFINED MODEL: measure+layout execute far enough to size bars/icons, but
+  the per-child placement offsets inside nodes are zero at record/draw time.
+  Since setPosition never fires (cont.1710) AND measureAndLayout never prints
+  (cont.1711), the layout pass that DOES produce these frames may be the
+  host-driven measure capture path (guest_draw_ops measure reentrancy) rather
+  than a real completed compose layout pass — i.e. the frames may come from
+  Compose's own measurement being captured mid-pass while placement never
+  completes. DECISIVE NEXT PROBE: census the LayoutNode coordinates DURING
+  recording — print child offsets when the parent records its display list
+  (the translate ops in recording). If every translate is (0,0), placement
+  output is truly zero; if translates carry real values but the playback
+  ignores them, the defect is in playback matrix handling. The two lanes need
+  exactly one probe each: OVELO_RECDBG-style print at record time, playback
+  translate dump at draw time.
+- Obfuscation note for all compose work: flashlight dex HAS flattened
+  androidx.compose names (t1/*, Lt1/*) — every owner-name lookup in gfx.rs
+  (AndroidComposeView "root", MeasureAndLayoutDelegate fields) is dead on
+  this app and needs the structural-resolution treatment proven in the
+  fragment fixes (cont.1698-1707). This is the dominant compose-lane cost.
