@@ -32926,6 +32926,10 @@ messages/calendar regression clean; 820+1 tests green.
   Binary bisect still available as the decisive fallback once disk
   allows (compress logs first — target needs ~2.2G).
 
+## cont.5867 — flagship probe sweep: Flutter/Gecko blanks confirmed
+
+org.fsociety.vernet, com.tombursch.kitchenowl, org.mozilla.fennec_fdroid: all blank first renders — Flutter (vernet/kitchenowl) and GeckoView-native (fennec) lane families. Honest negatives.
+
 ## cont.1869 — the continuation machinery is NOT dead: precise thread to pull (2026-12-13)
 
 - probe24 drain traffic corrected picture: the cursor-consumer
