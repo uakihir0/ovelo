@@ -32658,3 +32658,8 @@ net.stargw.applist: VERIFIED — lists the ovelo store's installed apps with rea
 
 - x653.bullseye: VERIFIED INPUT CHAIN — coordinate tap into HOME score field + type 60 lands in the field, partial game-logic echo "0 501" visible. Dartboard photo header decodes. Keypad renders full.
 - io.github.jeffin_v.apiflow: pixel-clean Material render — request builder, method field, tab row, default header with delete affordance, response section. Chain probe (edit URL + send) pending.
+
+## cont.5860 — snow icon pack chain; apiflow honest negative
+
+- org.baitmooth.snow: VERIFIED CHAIN — tapview CLOSE dismisses the changelog dialog → main screen near-perfect: nebula banner with crisp monotone vector icon grid preview, action cards. Honest note: dialog bullet emoji rendered as repeating glyph clusters (emoji font coverage gap).
+- io.github.jeffin_v.apiflow: pixel-clean render, but tapview Send request matched coordinates with no visible reaction — compose-depth input blocked (lane family). Honest negative.
