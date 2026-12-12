@@ -2412,9 +2412,7 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                                 // cause). Negative bits match
                                                 // only when the view truly
                                                 // lacks the state.
-                                                let want = matches!(at.value, ovelo_apk::manifest::Value::Bool(true));
-                                                let has = at.name == "state_enabled";
-                                                if want != has {
+                                                if !rest_state_bit_agrees(&at.name, matches!(at.value, ovelo_apk::manifest::Value::Bool(true))) {
                                                     statematch = false;
                                                 }
                                             }
@@ -2456,6 +2454,44 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
             None
         }
         _ => None,
+    }
+}
+
+/// cont.1770: AOSP StateSet agreement at REST. The resting view is
+/// enabled-only: a positive spec bit matches only for state_enabled;
+/// a negative spec bit matches only for states the resting view lacks
+/// (everything except enabled). Regression-tested below — an inversion
+/// here made material3 statelists resolve their state_selected (white)
+/// row instead of the default row (keepass entry labels).
+pub(crate) fn rest_state_bit_agrees(state_name: &str, want: bool) -> bool {
+    let has = state_name == "state_enabled";
+    want == has
+}
+
+#[cfg(test)]
+mod statelist_rest_tests {
+    use super::rest_state_bit_agrees;
+
+    #[test]
+    fn positive_selected_does_not_match_at_rest() {
+        // The exact keepass defect: state_selected=true rows must not win
+        // at rest — before the fix they matched and `break`ed first.
+        assert!(!rest_state_bit_agrees("state_selected", true));
+        assert!(!rest_state_bit_agrees("state_pressed", true));
+        assert!(!rest_state_bit_agrees("state_checked", true));
+    }
+
+    #[test]
+    fn positive_enabled_matches_at_rest() {
+        assert!(rest_state_bit_agrees("state_enabled", true));
+    }
+
+    #[test]
+    fn negative_bits_inverted_at_rest() {
+        // state_enabled=false must not match (view IS enabled);
+        // state_selected=false DOES match (view is not selected).
+        assert!(!rest_state_bit_agrees("state_enabled", false));
+        assert!(rest_state_bit_agrees("state_selected", false));
     }
 }
 
