@@ -5252,6 +5252,31 @@ pub(crate) fn call(
                 }
                 Some(Some(host(vm, class, HostState::StrBuf(tag))))
             }
+            "setKeywordValue" => {
+                // ICU contract: returns a NEW ULocale carrying the keyword
+                // in `@key=value` extension form; the receiver is immutable.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let base = s(vm, this).unwrap_or_else(|| "en-US".into());
+                let key = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let val = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let tag = if key.is_empty() {
+                    base
+                } else {
+                    let (head, _ext) = match base.split_once('@') {
+                        Some((h, e)) => (h.to_string(), e.to_string()),
+                        _ => (base.clone(), String::new()),
+                    };
+                    if val.is_empty() {
+                        head
+                    } else {
+                        format!("{}@{}={}", head, key, val)
+                    }
+                };
+                Some(Some(host(vm, class, HostState::StrBuf(tag))))
+            }
             "getScript" => {
                 let tag = args
                     .first()
