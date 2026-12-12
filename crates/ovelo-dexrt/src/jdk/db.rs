@@ -1693,8 +1693,30 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "insert" | "insertOrThrow" | "insertWithOnConflict" | "replace" | "replaceOrThrow" => {
             let t = first_string(vm, &args[1..]).unwrap_or_default();
             let pairs = content_values(vm, find_map_arg(vm, args));
+            // Android's conflict algorithm is an integral part of the
+            // insert contract — PieLauncher's app cache bulk-loads with
+            // CONFLICT_REPLACE and a plain INSERT dies on the first
+            // duplicate key, aborting the whole indexing chain.
+            let conflict = args
+                .get(4)
+                .copied()
+                .map(|v| match v {
+                    V::I32(n) => n,
+                    _ => 0,
+                })
+                .unwrap_or(0);
             let verb = if name.starts_with("replace") {
-                "REPLACE"
+                "INSERT OR REPLACE"
+            } else if name == "insertWithOnConflict" {
+                match conflict {
+                    1 => "INSERT OR ROLLBACK",
+                    3 => "INSERT OR FAIL",
+                    4 => "INSERT OR IGNORE",
+                    5 => "INSERT OR REPLACE",
+                    // CONFLICT_NONE/CONFLICT_ABORT both behave as the
+                    // default ABORT for insert purposes.
+                    _ => "INSERT",
+                }
             } else {
                 "INSERT"
             };
@@ -3029,6 +3051,58 @@ mod tests {
     // `SELECT * FROM workspec WHERE id=? AND state=?` through array
     // carriers. A dropped or mis-converted element shifts every later
     // bind and the query silently matches nothing.
+    #[test]
+    fn insert_with_on_conflict_honors_replace_algorithm() {
+        // PieLauncher's app cache bulk-loads rows with CONFLICT_REPLACE;
+        // a plain INSERT dies on the first duplicate key and aborts the
+        // launcher indexing chain. The conflict argument must reach the
+        // generated SQL.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let db = match open_or_create(&mut vm, ":memory:") {
+            Ok(d) => d,
+            Err(_) => panic!("open failed"),
+        };
+        let exec = |vm: &mut Vm, sql: &str| {
+            let sv_ = jstr(vm, sql);
+            sqlite_call(vm, "execSQL", &[db, sv_]).ok();
+        };
+        exec(&mut vm, "CREATE TABLE apps(component_name TEXT, user_serial INTEGER, label TEXT, PRIMARY KEY(component_name, user_serial))");
+        let row = |vm: &mut Vm, label: &str| {
+            let k = jstr(vm, "label");
+            let v = jstr(vm, label);
+            let ck = jstr(vm, "component_name");
+            let cv = jstr(vm, "a/.b");
+            let uk = jstr(vm, "user_serial");
+            host(vm, "Landroid/content/ContentValues;", HostState::Map(vec![(ck, cv), (uk, V::I32(0)), (k, v)]))
+        };
+        let tbl = jstr(&mut vm, "apps");
+        let r1 = row(&mut vm, "first");
+        sqlite_call(&mut vm, "insertWithOnConflict", &[db, tbl, V::Ref(0), r1, V::I32(5)]).ok();
+        let tbl2 = jstr(&mut vm, "apps");
+        let r2 = row(&mut vm, "second");
+        let res = sqlite_call(&mut vm, "insertWithOnConflict", &[db, tbl2, V::Ref(0), r2, V::I32(5)]);
+        assert!(res.is_ok(), "CONFLICT_REPLACE duplicate must not error");
+        let cur = match run_query(&mut vm, match db { V::Ref(h) => h, _ => panic!() }, "SELECT label FROM apps", V::Ref(0)) {
+            Ok(V::Ref(ch)) => ch,
+            _ => panic!("query failed"),
+        };
+        cursor_call(&mut vm, "moveToNext", &[V::Ref(cur)]).ok();
+        let got = cursor_call(&mut vm, "getString", &[V::Ref(cur), V::I32(0)]);
+        match got {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("second"), "row must be replaced"),
+            _ => panic!("readback failed"),
+        }
+    }
+
     #[test]
     fn array_binds_convert_mixed_types_positionally() {
         let (bytes, _ix) = build(&[C {

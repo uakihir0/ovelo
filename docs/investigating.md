@@ -23543,6 +23543,30 @@ theme family, not universal dialog handling.
   populated, then add via the host lane and iterate — assert iteration
   yields the added items only. Then implement (a) or (c) per evidence.
 
+## cont.1668 — pie FIXED: backing-scan + CONFLICT_REPLACE — Loading… cleared
+
+- TWO cross-app fixes landed, each failing-first-tested:
+  (a) guest_list_backing no longer adopts sibling host collections as
+      a guest collection's backing unless window/delegate fields mark
+      the sublist shape — MenuItems (ArrayList subclass with
+      storedOrder/unavailable/visibleSlots siblings) iterated the wrong
+      store, cross-contaminating LauncherItemKeys and AppIcons both
+      ways and crashing snapshotKeys' type-erasure casts. Suite test:
+      guest_list_backing_ignores_sibling_host_collections.
+  (b) insertWithOnConflict honors the conflictAlgorithm argument
+      (INSERT OR REPLACE/IGNORE/FAIL/ROLLBACK) — the app-cache bulk
+      load died on the first duplicate key with a plain INSERT.
+      Suite test: insert_with_on_conflict_honors_replace_algorithm.
+- After both: ZERO cast failures, ZERO sqlite errors on a clean run;
+  the only throws are the expected menu-file FileNotFoundExceptions
+  upstream catches on first run. "Loading…" clears from the screen —
+  indexing completes end-to-end (evidence:
+  pielauncher-loading-cleared-cont1668.png). The empty black home IS
+  PieLauncher's idle design (pie menu appears on edge touch) — NEXT:
+  input-script an edge swipe and verify the pie menu with icons
+  renders (the true end-to-end).
+- 670+36 green.
+
 
 ### cont.1668 — dialog sizing: popup-sweep rescue measure fought layout_dialog_root (phyphox full-screen dialog FIXED; button-bar measurement lane exposed)
 
@@ -23591,3 +23615,69 @@ this round.
 
 **Tooling note**: the h3084 panel = synthetic host panel from dialog_show
 wrapping the real dex decor (phyphox uses real appcompat AlertDialog).
+
+### cont.1669 — button-bar lane CORRECTION: measure is correct, LAYOUT corrupts coordinates (phyphox)
+
+cont.1668's hypothesis "dex measure never completes" was WRONG — refined
+evidence from the same probe logs:
+
+1. `[viewdbg] builtin measure h2162 ButtonBarLayout onMeasure=true
+   meas=248x56` — the bar measures CORRECTLY (248x56) and the measure
+   method returns without error (the line prints after `let r = r?`).
+   METHDBG confirms ButtonBarLayout.onMeasure IS entered; the earlier
+   missing-setMeasuredDimension mystery is unresolved but does not block
+   correct final measured values (pre-seed+completion interplay).
+2. The corruption is in LAYOUT, not measure — 100% consistent fingerprint
+   across every pass, including the old full-screen ones:
+   `layout h2155 ScrollView 0,384,248,440` followed immediately by
+   `layout h2162 ButtonBarLayout 0,0,248,440` — the child's frame is
+   EXACTLY the parent strip's PARENT-RELATIVE frame with the origin
+   zeroed: (0,0,strip.right,strip.bottom). Pairs observed:
+   (0,308,248,364)->(0,0,248,364), (0,328,288,384)->(0,0,288,384),
+   (0,384,248,440)->(0,0,248,440), (0,404,288,460)->(0,0,288,460),
+   (0,704,320,760)->(0,0,320,760). The strip's own frame is correct
+   (56 tall, right place); only the child spread is wrong.
+3. Consequence: the 56-tall measured bar gets a 440-tall frame; its
+   bottom-gravity buttons land at bar-y 388-436, outside the strip's
+   56px viewport — invisible and untouchable. This is the LAST defect
+   in the phyphox invisible-OK chain.
+4. Prime suspects for who issues the child layout with parent-coord
+   right/bottom: (a) dex FrameLayout/ScrollView.onLayout execution
+   misreading frame/measured values under interpretation; (b) a host
+   layout fallback using parent frame corners instead of child measured
+   extents. NOT suspects: ensure_subtree_frames single-child fill
+   (min-clamps measured dims, would yield 56) and the pre-seed path
+   (no measure spec ever offered 364/440 — those are layout-time
+   coordinates, not measure products).
+5. Verification probe for the next session: LAYOUTDBG already traces
+   the values; trace WHO calls layout — the host layout method runs
+   dex onLayout when present; a targeted eprintln at the child.layout
+   invocation inside the dex FrameLayout.onLayout bridge or the host
+   fallback will discriminate (a) vs (b) in one run.
+
+**Status**: dialog sizing FIXED in #882 (merged). The remaining
+button-bar defect is appcompat-generic — every appcompat AlertDialog
+with a button panel in a churning or non-churning app may share it
+(fossify dialogs avoid it by not using appcompat decor).
+
+**cont.1669 addendum — the corrupting spec is EXACTLY**: combined
+MEASDBG+LAYOUTDBG+VIEWDBG interleaving captured the full sequence. The
+host measure_child path CORRECTLY converts the strip's child specs to
+UNSPECIFIED height (`in=0x400000f8/0x8000016c -> 0x400000f8/0x0`), and
+those passes measure the bar at the correct 248x56. But a SEPARATE
+measure arrives with `spec=0x400000f8,0x4000016c` — EXACTLY 364 height —
+with NO preceding host measureChild line: it does not transit the host
+measure_child correction. Under EXACTLY the bar dutifully measures
+248x364 (correct AOSP semantics for a bad spec), and THAT value is what
+the fallback layout reads (`groupLayout parent h2155 child h2162
+meas=248x364`) — producing the parent-bottom-coordinate-correlated
+frames. The open question narrows to: which measure path emits
+EXACTLY-<strip-bottom> for the bar, bypassing the ScrollView
+UNSPECIFIED enforcement. Candidates: dex-side measure chain
+(AlertDialogLayout dex onMeasure cascading an EXACTLY content spec —
+note layout_dialog_buttons and layout_dialog_root both re-measure the
+dialog CONTENT with EXACTLY-derived specs, which cascade through the
+decor chain) or a host fallback not routing through measure_child.
+Next probe: backtrace-printing measure entry (the EXACTWRAP tracer
+pattern in the measure dispatcher is the template) filtered to h2162
+or ButtonBarLayout, one run gives exact attribution.
