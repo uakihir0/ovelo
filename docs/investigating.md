@@ -27856,3 +27856,15 @@ investigation needed.
   now — this was a systematic color corruption lane.
 - NEXT: regression test in the suite; then cont.1656 TIL width-chain
   re-verification per kicker queue.
+
+## cont.5527 pachli activeThemeId = initializer/Hilt sequencing depth
+
+`app.pachli` crashes in `BaseActivity.onCreate` with kotlin
+`NotNullVar` — "Property activeThemeId should be initialized before
+get". Evidence: zero stub-shell output under OVELO_STUBDBG (no missing
+SharedPreferences surface); the crash hits in `Hilt_BaseActivity`
+super-chain territory where the theme property is expected to have
+been seeded by dependency injection / app initialization. No missing
+method surface is involved — the property simply never gets set,
+consistent with initializer/Hilt sequencing depth (lifecycle
+lane-adjacent). Classified lane-adjacent; non-lane surface clean.
