@@ -26207,3 +26207,41 @@ during boot benefits (termux.api family pattern).
   chain dies at the layer boundary, placement never re-runs and positions
   freeze at their first-pass zeros — the missing link may simply be
   ViewLayer.invalidate→parent invalidation propagation).
+
+
+## cont.1724 — paradox resolution candidate: positions are LEGITIMATELY near-zero; the compositing model is the defect
+
+- Interaction probe (taps on the torch button): 14 move calls, 13 zero —
+  but ONE nonzero: h15607 moved to approximately (-29,-30) (packed
+  negative). The lane CAN carry nonzero positions — machinery works when
+  positions are nonzero. No convergence after interaction though — the
+  other 12 layers stay zero.
+- RESOLUTION CANDIDATE for the zero-position paradox: in real Android,
+  hardware-accelerated compose layers are "treated as RenderNodes"
+  (upstream comment) — they composite through the PARENT'S render-node
+  display-list nesting, where positions are baked as in-list translates.
+  Layer VIEW positions barely matter in that model: each layer wraps
+  content at the same origin as its parent node, while the DISTRIBUTED
+  offsets live in intermediate non-layered nodes (exactly the correct
+  baked translates ovelo already records!). Under this model the zero
+  moves are mostly LEGITIMATE — the defect is that ovelo's compositor
+  draws every view at its frame (a fundamentally different compositing
+  model) instead of compositing through the display-list nesting.
+- Consistent with HIDECLS: hiding v2 leaves blank because ovelo's capture
+  expansion does NOT currently splice layer content into the root capture
+  — so the frames are the ONLY thing drawing content today. The correct
+  structural fix direction is therefore NOT forcing positions into frames
+  but making the root capture's nested expansion carry layer content with
+  its baked positions (the data is already correct in the recordings!) —
+  then suppressing or reconciling the per-view direct draws.
+- NEXT ENTRY POINTS: (1) verify whether the root compose capture contains
+  Nested ops referencing child layer nodes at all (raw ops dump —
+  guest_draw_ops_raw pre-expansion — count Nested variants per view);
+  if absent, find why the layer display lists never become Nested
+  references in the parent recording (the capture lane may flatten or
+  drop them); (2) check how expand_nested positions splices — currently
+  "at its setPosition origin" (never set → zero!) — if splices ignore the
+  recording-context translate, even present Nested content lands wrong.
+  THE REAL QUESTION: in AOSP the nested node's position comes from the
+  display-list structure itself, not setPosition — compare ovelo's
+  expansion semantics against that.
