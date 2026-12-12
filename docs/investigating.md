@@ -33444,3 +33444,10 @@ Long-running insertion probe measurement: download completes in ~2min (77MB), JS
 - com.indieweb.indigenous: onboarding with ADD ACCOUNT, overlap defects.
 - com.hmdm.launcher: correct unknown-sources permission explanation screen.
 - com.iskrembilen.quasseldroid: blank.
+
+## cont.5901 — malarm VERIFIED FAB→alarm-creation chain; equate dialog dismissal
+
+- com.malarm: VERIFIED workflow — FAB tap opens New alarm creation: label field, time picker showing real current datetime (2026-12-12 16:00:00), minute adjustment chips, DATE/ONCE selectors, CANCEL/SAVE. Navigation + live clock chain complete.
+- com.llamacorp.equate: tapview OK dismisses the changelog dialog revealing the Length converter (unit rows MM/CM/M, keypad). Keypad label contrast defect (near-invisible white-on-gray).
+- com.ktprograms.watertracker: LANDSCAPE window renders correctly with water-drop branding.
+- com.lolo.io.onelist: blank. com.ltrademark.hourly: settings chrome only. com.machiav3lli.derdiedas: blank.
