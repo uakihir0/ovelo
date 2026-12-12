@@ -11872,7 +11872,7 @@ fn pbkdf2_hmac_sha1(password: &[u8], salt: &[u8], iterations: u32, dklen: usize)
     out
 }
 
-const P_SKF_ALGO: u32 = u32::MAX - 985;
+const P_SKF_ALGO: u32 = u32::MAX - 992;
 
 /// SecretKeyFactory: PBKDF2 key derivation. Unimplemented shells made
 /// generateSecret return dex garbage, and Cipher.init then read zero key
