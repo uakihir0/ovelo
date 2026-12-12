@@ -30828,3 +30828,5 @@ cont.5782 — spotco.maps WebView fidelity top-tier (2026-12-12): full Google Ma
 cont.5783 — wave370 batch (2026-12-12):
 - ecwt: menu card tap enters MorseTrainer screen (pink appbar, AUTO SEND checkbox correctly checked) — navigation validated, sparse content.
 - OPMT: custom wave-art menu renders but tapview matched zero-frame button (0,0,0,0) — measure-collapse artifact; input negative.
+
+cont.5784 — wave370 batch 2 (2026-12-12): roamingborders rule UI renders (toggle on, action buttons) but ADD tap no-effect; sexytopo bluetooth-pairing workflow correct structural degradation ("no device"). Both marginal.
