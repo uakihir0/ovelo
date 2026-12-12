@@ -28613,3 +28613,7 @@ cont.5578 — kotlinquiz CORRECTION: root cause is androidx Navigation, not Gson
 - OVELO_TRACE_THROW decisive: QuizActivity.onCreate dies at `findFragmentById(nav_host) as NavHostFragment` — null-cast NPE (identical to notally cont.5528 pattern). FragmentManager.attachController also throws "Already attached". The click DOES fire (startQuiz logic runs) but navigation cannot work because the NavHostFragment never attaches.
 - The aget idx0 len0 failures are downstream app-level degradation, NOT a Gson/array defect — RETRACTING the cont.5575 serialization lead as primary attribution; Gson may still have independent depth but kotlinquiz is not evidence of it.
 - coordinatejoker: SKIP tapview does not fire (intro-library wizard input depth) despite census wizard-unlocked — retry-resistant, input-depth data point.
+
+cont.5579 — bokyfivavahana2: near-perfect fidelity, input unverified (2026-12-12):
+- Malagasy liturgy app renders at STUNNING fidelity: serif appbar title + book icon, search field, perfect card list (icons/bold titles/Malagasy descriptions), bottom nav. Zero uncaught, 1359 colors. Malagasy latin text correct.
+- HONEST GAP: card tap (Salamo) does not navigate; search field text entry does not land (toolbar SearchView focus depth — inconclusive, not flutter: pure dex app). Rendering far ahead of input here.
