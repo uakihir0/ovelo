@@ -1072,3 +1072,6 @@ bisected instead of rediscovered.
 | `truewatcher.tower` | 2026-12-12 | `c62f28db7` | dense 2373 colors (assets/truewatcher.tower-wave381-c62f28db7.png) |
 | `com.oF2pks.jquarks` | 2026-12-12 | `c62f28db7` | dense 1538 colors (assets/com.oF2pks.jquarks-wave381-c62f28db7.png) |
 | `org.blitzortung.android.app` | 2026-12-12 | `c62f28db7` | dense 1198 colors (assets/org.blitzortung.android.app-wave381-c62f28db7.png) |
+| `eu.veldsoft.vitoshadm` | 2026-12-12 | `5bbf82691` | dense 65560 colors (assets/eu.veldsoft.vitoshadm-wave382-5bbf82691.png) |
+| `free.rm.skytube.legacy.oss` | 2026-12-12 | `5bbf82691` | dense 31975 colors (assets/free.rm.skytube.legacy.oss-wave382-5bbf82691.png) |
+| `com.kingalexgilbert.kingpost` | 2026-12-12 | `5bbf82691` | dense 5201 colors (assets/com.kingalexgilbert.kingpost-wave382-5bbf82691.png) |
