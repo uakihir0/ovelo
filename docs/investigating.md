@@ -29780,3 +29780,6 @@ the MaterialShapeDrawable constructor lane — print the styleable index,
 the resolved result, and the defStyle cascade. The fill either resolves
 to 0 there (TypedArray lane defect) or the CSL construction from that
 lane drops its payload (inflation coverage defect).
+
+cont.5655 — awhip validated (2026-12-12):
+- tapview UNDERSTOOD dismisses the safety notice → main screen with decoded whip illustration. Overlay-dismiss chain works.
