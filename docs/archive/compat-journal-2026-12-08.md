@@ -23270,3 +23270,34 @@ Remaining downstream leafs (all smaller): org.json `No value for id`
 (server-response parsing), a `check-cast WeakReference -> Activity`
 in the rsdroid UI-callback path, iterator-remove UOE in intro teardown
 (flaky), second-boot quiet stall (flaky).
+
+## cont.1705 — AnkiDroid deck-list data leaf SOLVED: org.json containers are map/list-backed but not java.util — backing gates dropped every put on dex subclasses
+
+Evidence chain (probes anki-json2..7, binary 06:27):
+
+- The backend's deck-json response is byte-perfect:
+  `{"id":1,"mod":0,"name":"Default",...,"desiredRetention":null}` (310
+  chars, captured via extended OVELO_JSONDBG full-body print) — the
+  protobuf request/response round-trip through the native backend
+  works end-to-end, and collection.anki2 is a valid anki2 sqlite with
+  the Default deck (verified with host sqlite3).
+- The org.json parser is innocent: a unit test parsing the exact
+  payload yields all 20 keys (json_anki_deck_legacy_parse).
+- mp.n's deep-copy loop ran fine but every `put` into the copy target
+  measured `len 0->0` — the target is `Let1;`, a dex class extending
+  JSONObject. backing_handle only mints the mutation backing when
+  `is_guest_map` (java.util.Map assignability) — JSONObject is
+  host-backed as a Map but is NOT a java.util.Map, so backing was
+  never created and every put dropped silently; reads then threw
+  "No value for id".
+- Fix: admit org.json container subclasses in backing_handle,
+  guest_map_backing and guest_list_backing (the read-path gates had
+  the same java.util-only test, so even a created backing was
+  unreachable), plus backing-aware keys()/names() in io.rs.
+- Result: zero-drop objects 0, "No value for id" gone entirely, even
+  the WeakReference->Activity cascade disappeared (it was downstream
+  of the same data-starved error paths). Log now reaches
+  `currentDeckId: 1` — the app reads the deck state correctly.
+
+Remaining leaf: the deck list body still renders white — data flow
+is correct, so this is now purely a RecyclerView/rendering leaf.

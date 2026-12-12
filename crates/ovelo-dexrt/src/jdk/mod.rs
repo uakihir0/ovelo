@@ -2712,7 +2712,7 @@ pub(crate) fn guest_list_backing(
     h: u32,
     depth: u8,
 ) -> Option<(u32, usize, Option<usize>, bool)> {
-    if depth == 0 || !vm.is_guest_collection(h) {
+    if depth == 0 || (!vm.is_guest_collection(h) && !json_container_subclass(vm, h, "Lorg/json/JSONArray;")) {
         return None;
     }
     // A lazily-minted mutation store (see `backing_handle`) takes
@@ -2960,7 +2960,10 @@ pub(crate) fn guest_list_backing(
 /// Same search for a guest Map implementation (`JsonObject extends
 /// HashMap`, guest `Map` wrappers delegating a field).
 fn guest_map_backing(vm: &Vm, h: u32, depth: u8) -> Option<u32> {
-    if depth == 0 || !vm.is_guest_map(h) {
+    // org.json JSONObject subclasses are map-backed without being
+    // java.util.Map implementors — without admitting them here the
+    // backing created on first put is unreachable to every read.
+    if depth == 0 || (!vm.is_guest_map(h) && !json_container_subclass(vm, h, "Lorg/json/JSONObject;")) {
         return None;
     }
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_MAP_BACKING) {
@@ -3008,6 +3011,18 @@ fn guest_map_backing(vm: &Vm, h: u32, depth: u8) -> Option<u32> {
 /// The element-store handle a guest collection/map subclass mutates
 /// through: an existing delegate field's store, or a freshly minted
 /// `ArrayList`/`HashMap` host object remembered under the pseudo key.
+/// `obj` is a dex instance whose class chain includes the given
+/// host-backed container class (org.json containers are the sole
+/// host-backed containers outside the java.util hierarchy).
+fn json_container_subclass(vm: &Vm, h: u32, desc: &str) -> bool {
+    let Some(Obj::Instance { class_idx, .. }) = vm.heap.get(h) else {
+        return false;
+    };
+    vm.type_index_of(desc)
+        .map(|t| vm.assignable(*class_idx, t))
+        .unwrap_or(false)
+}
+
 pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
     let key = if map { P_MAP_BACKING } else { P_LIST_BACKING };
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, key) {
@@ -3046,7 +3061,7 @@ pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
                 _ => {}
             }
         }
-        if !vm.is_guest_collection(h) {
+        if !vm.is_guest_collection(h) && !json_container_subclass(vm, h, "Lorg/json/JSONArray;") {
             return None;
         }
         let bh = vm.alloc_host("Ljava/util/ArrayList;", HostState::List(Vec::new()));
@@ -3056,7 +3071,11 @@ pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
     if let Some(x) = guest_map_backing(vm, h, 8) {
         return Some(x);
     }
-    if !vm.is_guest_map(h) {
+    // org.json's JSONObject is host-backed as a Map but is NOT a
+    // java.util.Map — dex subclasses of it (AnkiDroid's typed deck
+    // json wrappers) failed this test, so every put into them dropped
+    // silently and reads back upstream threw "No value for …".
+    if !vm.is_guest_map(h) && !json_container_subclass(vm, h, "Lorg/json/JSONObject;") {
         return None;
     }
     let bh = vm.alloc_host("Ljava/util/HashMap;", HostState::Map(Vec::new()));
@@ -3210,7 +3229,7 @@ fn map_key_eq(vm: &mut Vm, a: V, b: V) -> bool {
     collect::elem_eq(vm, a, b).unwrap_or_else(|_| value_eq(vm, a, b))
 }
 
-fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
+pub(crate) fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
     match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Map(m),
