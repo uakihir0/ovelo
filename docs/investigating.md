@@ -25311,3 +25311,31 @@ LESSON x3: measurement keeps overriding theory — vm_lock was the
 reasoned next target and does not appear ANYWHERE in the leaf
 profile. Profile-guided target selection is now 4-for-4 this lane
 (map index, has_kind memo, getenv sweep, resource index).
+
+## cont.1716 — style_item memoized via position-caching: theme-chain
+## walk eliminated from the leaf profile WITHOUT touching the
+## borrowed-reference signature (6 callsites)
+
+Followup to cont.1715: `style_item` (7.5-8% of active leaf time) walks
+the style inheritance chain — up to 32 hops, linearly scanning each
+style's items at every hop — per attribute per view during inflation.
+A naive memo of resolved VALUES would force Option<EntryValue> owned
+returns across six callsites; instead the memo caches only the
+resolution POSITION `(owner_style_id, item_pos)` (and None for chain
+misses), so the returned reference still borrows from the immutable
+`styles` map and the signature is untouched. Caching outcomes (not
+derivations) reproduces even the original's early-termination on a
+missing mid-chain style exactly — behavioral equivalence is by
+construction, not by argument. `try_borrow_mut` degrades to
+recomputation under hypothetical re-entrancy; no callbacks exist in
+the walk so it never triggers in practice.
+
+MEASURED (same aegis harness): style_item leaf 40 -> 0 samples.
+Resource-resolution cost is now fully indexed end-to-end (typed_id +
+attr + style chains). The post-fix leaf landscape reorders to:
+memmove 41 (unattributed — queued), malloc/free zone machinery ~65
+combined (the allocation lane, still unscoped), src_over 27 (rendering,
+inherent), BySigCache::hash_key 25 (per-invoke signature hashing —
+NEW QUEUED TARGET: if the sig cache re-hashes the key on every
+invoke instead of once per method, that is another pure-overhead fix
+of the getenv/has_kind class).
