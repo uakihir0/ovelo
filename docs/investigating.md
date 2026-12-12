@@ -31649,3 +31649,26 @@ itself never applies percent — hypothesis: androidx applies percent in
 the VIEW-system measure lane (ConstraintLayout.Measurer), not the
 solver core — so measure correct + layout wrong = percent never enters
 solver resolution at all. Check androidx Measurer/percent lane in dex.
+
+## cont.5796 FIXED: aegis text-wrap — host respread fixup misfired on percent-resolved frames
+
+ROOT CAUSE: the ConstraintLayout degenerate-frame rescue in the host
+`layout` arm respreads any match-constraint child whose frame width is
+below `inner_w * 3/4` to the full inner width. For aegis intro's
+txtDetails (`width=0dp` + `constraintWidth_percent=0.9` in a padded
+360-wide root): the dex solver correctly resolved 266 (0.9 x 296) and
+centered at x=47, but 266 < 270 (= 360*3/4) tripped the rescue, which
+overwrote the frame to `cl + inner_w` = (47, 645, 407, 673) — window
+width at a centered left offset, the exact frame captured in cont.5793.
+The percent extraction lane itself was always correct (cont.5795:
+`ta_map_hit layout_constraintWidth_percent = F32(0.9)` against the
+view's own set; the earlier "no lookups" reading was a grep artifact —
+ta_map_hit lines don't carry the set id).
+
+FIX: skip the respread when the child's LayoutParams carries an
+explicit `matchConstraintPercentWidth` < 1.0 — a percent resolution is
+intentional by design. Verified: frame h7734 = (47, 645, 313, 673) —
+width exactly 266 — and the intro help text visually wraps inside the
+margins instead of clipping mid-word at the window edge. The
+degenerate-collapse rescue (kp880-882: widths 100/12 in a 360 parent)
+is untouched — those children carry no percent.
