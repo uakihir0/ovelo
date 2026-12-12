@@ -28598,3 +28598,8 @@ cont.5575 — wave347 sweep: jrbp/svarka/fourthtools/draw (2026-12-12):
 - Fourth Tools calculator: colored keypad grid renders well (C/R/^/digits/operators) but digit taps don't reach the display — custom-keypad hit depth (lane pattern); header overlap collapse present.
 - com.tomer.draw: permission explainer renders with overlap collapse.
 - kotlinquiz follow-up: app uses Gson + assets/question.json (nested answers arrays). "startQuiz: 5" then aget idx0 len0 — Gson reflection deserialization silently yields empty nested arrays. Lead for reflection/serialization depth.
+
+cont.5576 — maceditor: GENERATE RANDOM MAC chain validated (2026-12-12):
+- tapview GENERATE RANDOM MAC → Standby MAC field populates with 26:A4:F9:EC:F2:32 (properly formatted hex octets, random generation logic runs, field update chain complete). Zero uncaught.
+- Fidelity caveats: top "Module Disabled" banner overlaps title area; checkboxes render as plain circles; some vertical crowding — form structure present but measurement imperfect.
+- owncloud: dark theme + bottom-nav icons render but tab labels collapsed together at top-left (measure collapse, lane pattern).
