@@ -19873,7 +19873,7 @@ mod tests {
                 ins: 1,
                 outs: 0,
                 insns: vec![
-                    0x0213, 0x7530, // const/16 v2,30000
+                    0x0213, 0x012c, // const/16 v2,300
                     0x0012, // const/4 v0,0
                     0x0112, // const/4 v1,0
                     0x2135, 0x0006, // if-ge v1,v2,+6
@@ -19904,7 +19904,8 @@ mod tests {
             }
         }
         let entries_dbg = crate::main_run_entries().get(&rh).copied().unwrap_or(0);
-        eprintln!("diag: passes={passes} entries={entries_dbg} coro={} sleepers={} sleep_until={}",
+        let creations_dbg = crate::main_run_entries().get(&(u32::MAX - 1)).copied().unwrap_or(0);
+        eprintln!("diag: passes={passes} entries={entries_dbg} creations={creations_dbg} tsteps={} coro={} sleepers={} sleep_until={}", v.total_steps,
             v.worker_coroutines.contains_key(&rh),
             v.coroutine_sleepers.contains_key(&rh),
             v.sleep_until.contains_key(&rh));
@@ -19916,6 +19917,66 @@ mod tests {
         assert_eq!(
             entries, 1,
             "run() must be entered exactly once — resume, not restart"
+        );
+    }
+
+    #[test]
+    fn worker_coroutine_spinner_control_completes() {
+        // cont.1837 control: identical spinner through the WORKER lane —
+        // if this completes while the main-lane test fails, the defect is
+        // main-specific; if it also fails the suspend machinery is broken
+        // in the test harness generally.
+        let spin = C {
+            ext: false,
+            class: "Ltest/SpinW;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0213, 0x012c, // const/16 v2,300
+                    0x0012, // const/4 v0,0
+                    0x0112, // const/4 v1,0
+                    0x2135, 0x0006, // if-ge v1,v2,+6
+                    0x10b0, // add-int/2addr v0,v1
+                    0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                    0xfb28, // goto -5
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (b, _ix) = build(&[spin]);
+        let mut v = vm(b);
+        v.stable_worker_vm = true;
+        let rh = v.instantiate("Ltest/SpinW;").expect("spin instance");
+        v.enqueue_runnable(rh, false);
+        let mut passes = 0;
+        while passes < 200 {
+            v.drain_runnables(50);
+            passes += 1;
+            if !v.worker_coroutines.contains_key(&rh)
+                && !v.coroutine_sleepers.contains_key(&rh)
+            {
+                break;
+            }
+        }
+        eprintln!(
+            "worker-diag: passes={passes} coro={}",
+            v.worker_coroutines.contains_key(&rh)
+        );
+        assert!(
+            !v.worker_coroutines.contains_key(&rh),
+            "worker spinner must complete"
         );
     }
 

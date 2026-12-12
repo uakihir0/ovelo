@@ -31404,3 +31404,39 @@ cont.5801 — pilldroid VALIDATED (2026-12-12): tapview SKIP dismisses onboardin
 - Suite state: new test FAILS as intended (failing-first); all other
   tests must be confirmed green before pushing the fix. The diag
   eprintln in the test should be removed once the fix lands.
+
+## cont.1838 — DEFECT IS MAIN-SPECIFIC: worker control passes, main lane broken (2026-12-12)
+
+- Control experiment decisive: worker_coroutine_spinner_control_completes
+  PASSES — the identical spinner through the worker lane completes
+  normally. The coroutine machinery itself is sound; the defect is
+  specific to the MAIN-queue integration. The main-lane test still
+  fails — with the shrunk 300-iteration loop: entries=3999,
+  creations=2000 in 2000 passes — exactly ONE creation per pass: the
+  main coroutine does not survive across passes at all, while worker
+  coroutines do.
+- Paradox sharpening: NOTHING in the codebase removes entries from
+  worker_coroutines except the two resume-takeout lines (grep-verified)
+  — so theYield-arm reinsertion itself must never happen for main
+  runnables: the coroutine never reaches corosensei Yield — it must be
+  RETURNING (completing with error) instead. Prime suspect chain:
+  suspend_worker_until requires worker_yielders[r] which IS inserted
+  in the closure — but if it returns false the quantum path returns
+  Err(InternalError) which unwinds and ENDS the coroutine — consumed —
+  recreated fresh next pass — restart. Discriminate by checking
+  whether the main-coroutine activation ever reaches suspend_worker_until
+  with a live yielder: cheap probe — temporary eprintln in
+  suspend_worker_until's early-return paths (r==0, no yielder) — run
+  the failing test, see which path fires. ALSO check the drain-side:
+  park@main falls into the GENERIC delayed branch (the first branch
+  requires !on_main) while park@mod hits the coroutine-preserving
+  branch — the generic branch may interact with re-enqueue lanes
+  (reparked.clear() in enqueue_runnable, or the delayed requeue path)
+  in a way that re-dispatches before/without the coroutine.
+- NOTE: the failing-first test is intentionally red on main — it pins
+  a real, now-characterized defect; fixing it is the immediate next
+  step. Suite tension documented: green-with-hole vs red-with-truth.
+- NEXT EXACT STEP: the two-line eprintln discrimination above, then
+  fix whichever lane is broken (likely: route park@main through the
+  coroutine-preserving first branch by dropping the !on_main
+  condition, or fix suspend_worker_until's yielder lookup for main).

@@ -1969,6 +1969,10 @@ pub(crate) fn run_on_main(
     // short.
     let v = if vm.maincoro && vm.stable_worker_vm {
         if !vm.worker_coroutines.contains_key(&r) {
+            #[cfg(test)]
+            {
+                *crate::main_run_entries().entry(u32::MAX - 1).or_insert(0) += 1;
+            }
             let stack = crate::GcScanStack::new(64 * 1024 * 1024);
             vm.worker_stack_ranges.insert(r, stack.range());
             let co = crate::WorkerCoroutine::with_stack(stack, |yielder, (ptr, r)| {
