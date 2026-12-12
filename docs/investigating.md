@@ -32290,3 +32290,9 @@ Root-cause reorder in the jdk/mod.rs fanout: `universal` (Object-semantics metho
   times; add a second sample pass at +60s intervals after the
   expected fragment completion window. The frozen frame will be in
   ovelo-cli host code or ovelo-host. Then fix + regression test.
+
+## cont.5834 — wave378 harvest: mute_reminder settings chain verified
+
+- com.github.muellerma.mute_reminder: VERIFIED CHAIN — main (speaker vector accurate) → tapview SETTINGS → settings screen with live power-management state values: isIgnoringBatteryOptimizations = true, appStandbyBucket = 0 — real host power-state queries returning correct values.
+- com.growse.android.io.github.hidroh.materialistic (Hacker News client): accurate purple chrome (Top Stories, search, drawer) but story content blank even after 24s — loading pipeline stuck without exceptions; honest partial.
+- com.greenaddress.abcore: correct explanation + START DOWNLOAD, but daemon is a native binary download — structural exclusion.
