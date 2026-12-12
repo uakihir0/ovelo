@@ -1890,9 +1890,13 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     }
     let r = vm.cur_runnable;
     if r == 0 {
+        #[cfg(test)]
+        eprintln!("[susdiag] r=0 bail");
         return false;
     }
     let Some(yp) = vm.worker_yielders.get(&r).copied() else {
+        #[cfg(test)]
+        eprintln!("[susdiag] no yielder for h{r}");
         return false;
     };
     // Record the approximate stack pointer at the yield point: coroutine
