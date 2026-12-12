@@ -1483,8 +1483,8 @@ fn write_named_guest_field(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     let keys = vm.field_keys_named(name, ty);
     match vm.heap.get_mut(h) {
         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            for (_, key) in keys {
-                fields.insert(key, v);
+            for (_, key) in keys.iter() {
+                fields.insert(*key, v);
             }
         }
         _ => {}
@@ -6338,8 +6338,8 @@ pub(crate) fn call(
                     // through any of them hit.
                     let keys = vm.field_keys_named("mObservers", "Ljava/util/ArrayList;");
                     if let Some(f) = fields_mut(vm, this) {
-                        for (_, cg) in keys {
-                            f.insert(cg, list);
+                        for (_, cg) in keys.iter() {
+                            f.insert(*cg, list);
                         }
                     }
                 }

@@ -3226,9 +3226,9 @@ fn lp_field_ref(vm: &Vm, lp: u32, name: &str) -> u32 {
         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields,
         _ => return 0,
     };
-    for (owner, g) in vm.field_keys_named(name, "Landroid/view/View;") {
+    for (owner, g) in vm.field_keys_named(name, "Landroid/view/View;").iter() {
         let _ = owner;
-        if let Some(V::Ref(r)) = fields.get(&g) {
+        if let Some(V::Ref(r)) = fields.get(g) {
             return *r;
         }
     }
@@ -6916,15 +6916,15 @@ pub(crate) fn call(
                 }
                 let keys: Vec<GIdx> = vm
                     .field_keys_named(name, "I")
-                    .into_iter()
-                    .filter(|(owner, _)| hier.contains(owner) || owner.ends_with("LayoutParams;"))
-                    .map(|(_, g)| g)
+                    .iter()
+                    .filter(|pair| hier.contains(pair.0.as_str()) || pair.0.ends_with("LayoutParams;"))
+                    .map(|(_, g)| *g)
                     .collect();
-                for g in keys {
+                for g in keys.iter() {
                     if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
                         vm.heap.get_mut(this)
                     {
-                        fields.insert(g, v);
+                        fields.insert(*g, v);
                     }
                 }
             }
@@ -6954,15 +6954,15 @@ pub(crate) fn call(
             pseudo_set(vm, this, abs_key, V::I32(v));
             let keys: Vec<GIdx> = vm
                 .field_keys_named(canon, "I")
-                .into_iter()
-                .filter(|(owner, _)| owner.ends_with("LayoutParams;"))
-                .map(|(_, g)| g)
+                .iter()
+                .filter(|pair| pair.0.ends_with("LayoutParams;"))
+                .map(|(_, g)| *g)
                 .collect();
-            for g in keys {
+            for g in keys.iter() {
                 if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
                     vm.heap.get_mut(this)
                 {
-                    fields.insert(g, V::I32(v));
+                    fields.insert(*g, V::I32(v));
                 }
             }
             Some(None)
@@ -13975,12 +13975,12 @@ fn find_named_object(vm: &Vm, root: u32, needle: &str) -> Option<u32> {
 fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     let keys: Vec<u64> = vm
         .field_keys_named(name, ty)
-        .into_iter()
-        .map(|(_, g)| g)
+        .iter()
+        .map(|(_, g)| *g)
         .collect();
     if let Some(fields) = fields_mut(vm, h) {
-        for g in keys {
-            fields.insert(g, v);
+        for g in keys.iter() {
+            fields.insert(*g, v);
         }
     }
 }
@@ -16732,12 +16732,12 @@ fn lp_resolve_dir(vm: &mut Vm, lp: u32, dir: i32) {
         }
         let keys: Vec<GIdx> = vm
             .field_keys_named(name, "I")
-            .into_iter()
-            .map(|(_, g)| g)
+            .iter()
+            .map(|(_, g)| *g)
             .collect();
         if let Some(f) = fields_mut(vm, lp) {
-            for g in keys {
-                f.insert(g, V::I32(v));
+            for g in keys.iter() {
+                f.insert(*g, V::I32(v));
             }
         }
     }
@@ -20120,9 +20120,9 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
     hier.insert(class.to_string());
     let lp_keys = |vm: &Vm, name: &str, ty: &str| -> Vec<GIdx> {
         vm.field_keys_named(name, ty)
-            .into_iter()
-            .filter(|(owner, _)| hier.contains(owner) || owner.ends_with("LayoutParams;"))
-            .map(|(_, g)| g)
+            .iter()
+            .filter(|pair| hier.contains(pair.0.as_str()) || pair.0.ends_with("LayoutParams;"))
+            .map(|(_, g)| *g)
             .collect()
     };
     let mut writes: Vec<(String, String, V)> = Vec::new();

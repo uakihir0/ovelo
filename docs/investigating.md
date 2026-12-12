@@ -25574,3 +25574,38 @@ happened, and costs at most one frame otherwise.
 - NOTE: startDeckPicker name is R8-obfuscated in the dex (name scan found
   nothing) — string xref on "IntroductionSlidesShown" is the way to find the
   write site.
+## cont.1721 — field_keys_named Rc conversion: the measure-path
+## clone-out-of-memo eliminated — 92% clone reduction under the
+## function, with an attribution-methodology correction
+
+malloc/clone attribution on the post-#900 profile showed
+`field_keys_named` driving 20+ Vec<String>-clone samples plus the
+malloc pressure inside lp_field_t: the fields_named cache EXISTED
+but its hit path deep-cloned the whole Vec<(String, GIdx)> per call
+— and LayoutParams field reads fire per view per measure pass. Same
+disease as type_desc, same cure: cache stores Rc<Vec<..>>, hits are
+refcount bumps. The cascade (30 callers) was mostly absorbed by
+auto-deref; the mechanical fallout — by-value iteration sites, one
+into_iter-consumption per site class, two regex false positives in
+UNRELATED keys variables (collect.rs tree sort + a test) — is the
+exact price shape of signature-wide conversions; each was caught by
+the compiler or the diff audit and reverted.
+
+METHODOLOGY CORRECTION: leaf-symbol counting UNDER-counts inlineable
+clone work — the Vec<String> clone leaf never appears as its own
+symbol because the copy is inlined into callers. Caller-attributed
+counting (walking the stack up from memmove/malloc leaves) is the
+correct instrument, and it shows the win unambiguously:
+```
+samples under field_keys_named    73 -> 19   (-74%)
+clone/memmove under field_keys    36 -> 3    (-92%)
+samples under lp_field_t         127 -> 103  (-19%, residual is the
+                                             hierarchy walk's own
+                                             String clones — NEXT)
+```
+The lp_field_t residual is now the measure-path allocation king:
+`hier.insert(d.clone())` per hierarchy hop plus a fresh HashSet per
+field read. Unlike field_keys it has no memo at all — the hierarchy
+is per-OBJECT-CLASS not per-field, so the right design is a
+class -> ancestor-set memo keyed by descriptor, shared across all
+field reads of that class.
