@@ -23521,3 +23521,27 @@ theme family, not universal dialog handling.
   populated, then add via the host lane and iterate — assert iteration
   yields the added items only. Then implement (a) or (c) per evidence.
 
+## cont.1668 — pie FIXED: backing-scan + CONFLICT_REPLACE — Loading… cleared
+
+- TWO cross-app fixes landed, each failing-first-tested:
+  (a) guest_list_backing no longer adopts sibling host collections as
+      a guest collection's backing unless window/delegate fields mark
+      the sublist shape — MenuItems (ArrayList subclass with
+      storedOrder/unavailable/visibleSlots siblings) iterated the wrong
+      store, cross-contaminating LauncherItemKeys and AppIcons both
+      ways and crashing snapshotKeys' type-erasure casts. Suite test:
+      guest_list_backing_ignores_sibling_host_collections.
+  (b) insertWithOnConflict honors the conflictAlgorithm argument
+      (INSERT OR REPLACE/IGNORE/FAIL/ROLLBACK) — the app-cache bulk
+      load died on the first duplicate key with a plain INSERT.
+      Suite test: insert_with_on_conflict_honors_replace_algorithm.
+- After both: ZERO cast failures, ZERO sqlite errors on a clean run;
+  the only throws are the expected menu-file FileNotFoundExceptions
+  upstream catches on first run. "Loading…" clears from the screen —
+  indexing completes end-to-end (evidence:
+  pielauncher-loading-cleared-cont1668.png). The empty black home IS
+  PieLauncher's idle design (pie menu appears on edge touch) — NEXT:
+  input-script an edge swipe and verify the pie menu with icons
+  renders (the true end-to-end).
+- 670+36 green.
+

@@ -16895,6 +16895,40 @@ mod tests {
     }
 
     #[test]
+    fn guest_list_backing_ignores_sibling_host_collections() {
+        // PieLauncher MenuItems shape: a guest ArrayList subclass whose
+        // instance carries sibling host collections (storedOrder et al)
+        // next to the inherited element store. The backing scan must
+        // never adopt a sibling host collection as the list backing —
+        // doing so cross-contaminates iteration (keys appearing where
+        // icons belong and vice versa, crashing snapshotKeys' casts).
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LTestMenu;",
+            sup: Some("Ljava/util/ArrayList;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("Ljava/util/List;", "storedOrder")],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.instantiate("LTestMenu;").expect("instance");
+        let sibling = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![V::I32(99)]));
+        let V::Ref(sib) = sibling else { panic!("sibling ref") };
+        let keys = vm.field_keys_named("storedOrder", "Ljava/util/List;");
+        assert_eq!(keys.len(), 1, "fixture field resolves");
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(keys[0].1, V::Ref(sib));
+        } else {
+            panic!("instance object");
+        }
+        assert!(
+            crate::jdk::guest_list_backing(&vm, h, 8).is_none(),
+            "a sibling host collection is never the element backing"
+        );
+    }
+
+    #[test]
     fn theme_overlay_layers_fall_through_to_base_theme() {
         let (bytes, _ix) = build(&[C {
             ext: false,

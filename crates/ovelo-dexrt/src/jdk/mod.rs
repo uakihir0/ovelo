@@ -2606,6 +2606,26 @@ pub(crate) fn guest_list_backing(
             _ => None,
         })
         .collect();
+    // A guest collection never keeps its element store inside a sibling
+    // host collection object: guest element stores are dex arrays (or
+    // the minted mutation store handled above). Host collections in
+    // instance fields are sibling containers (PieLauncher's MenuItems
+    // carries storedOrder/unavailable/visibleSlots next to its own
+    // ArrayList element data — picking one cross-contaminated keys and
+    // icons across every cast) — unless the instance carries window
+    // fields marking the sublist/delegate shape, where the host list
+    // can legitimately be the parent backing.
+    if size_field.is_none() && off_field == 0 {
+        cands.retain(|x| {
+            !matches!(
+                vm.heap.get(*x),
+                Some(Obj::Host {
+                    state: HostState::List(_) | HostState::Map(_),
+                    ..
+                })
+            )
+        });
+    }
     // Immutable hash collections keep both the dense element array and
     // a sparse hash-table array in sibling fields. HashMap iteration order
     // must not decide which one is the backing store: when a logical size
