@@ -27242,3 +27242,21 @@ thread: ktor is the standard kotlin HTTP stack; every app that touches
 a ktor-client clinit at startup dies this way. Depth: needs clinit-state
 instrumentation to catch the exact divergence — parked at this evidence
 line, highest priority for the next non-lane work cycle.
+
+## cont.1752 — DAMPER DELETED: measurements store exactly what dex computes; rows stay correct (2026-12-12)
+
+- The oscillation damper (severe-shrink rejection on width+height) is
+  DELETED per the banked methodology: the real chain is complete
+  (cs_arg height-lane root fix, cont.1748) so the compensating heuristic
+  comes out. setMeasuredDimension now stores dex-computed values verbatim.
+- VERIFICATION: scripted test1234 unlock chain (clickview nested1 — the
+  race-proof lane) reaches Passwords with rows at full correct height and
+  NO damper in the binary (evidence keepass-entrylist-damper-deleted-cont1752.png
+  vs the collapsed pre-fix dampen-off baseline cont.1736). The cont.1736
+  measure structural item closes: the bistability WAS the width/height
+  lane split — frame authority innocent all along.
+- Test updated: measured_dimension_stores_exactly_what_dex_computed_post_damper
+  pins the no-rejection semantics (shrink/zero/re-wide all verbatim).
+  Suite 695+37 green. TIL width-chain re-verification (cont.1656) remains
+  as the last damper-adjacent followup — the width ratchet it compensated
+  may need the same real-chain treatment if it still reproduces.

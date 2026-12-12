@@ -11696,50 +11696,14 @@ pub(crate) fn call(
                     );
                 }
             }
-            // Oscillation damper: bind-state-dependent measurement oscillates
-            // (8/56/156/204 for the same row) and the layout pass adopts
-            // whichever value is current, freezing rows at collapsed heights.
-            // A container whose measured height was already large only shrinks
-            // in AOSP when constraints tighten — here the shrink is bind-timing
-            // noise. Hold the larger height when the shrink is severe and the
-            // width spec is full-width (the constraint did not actually
-            // tighten) so the frame never sees the collapsed intermediate.
-            if std::env::var_os("OVELO_MEAS_DAMPEN_OFF").is_none() {
-                let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
-                let prev_real = pseudo_get(vm, this, P_MEAS_REAL).map(i32v) == Some(1);
-                let hspec_exact_zero = hs_raw_spec_mode_exact_zero(vm, this);
-                if collapse_reject(prev, fh, prev_real)
-                    || (collapse_reject_zero(prev, fh, prev_real) && !hspec_exact_zero)
-                {
-                    // keep prev — collapse rejected
-                } else {
-                    pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
-                }
-                // Width collapses feedback-loop the same way: the
-                // TextInputLayout chain's constraint degrades 360→100→12
-                // across passes once an intermediate measure adopts a
-                // narrow result, and the narrow layout then re-offers
-                // narrow constraints — self-cementing. Apply the same
-                // severe-collapse rejection so width cannot ratchet down.
-                let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
-                let wspec_exact_zero = ws_raw_spec_mode_exact_zero(vm, this);
-                // Zero-width writes bypassed the damper entirely
-                // (collapse_reject requires new > 0): the EXACTLY/0
-                // re-measure passes in the TIL chain stored fw=0, and
-                // once width hit zero every later pass re-offered
-                // nothing — the collapse never washed out. Mirror the
-                // height zero-rejection, exempting genuine
-                // EXACTLY-zero-spec measures.
-                if collapse_reject(prevw, fw, prev_real)
-                    || (collapse_reject_zero(prevw, fw, prev_real) && !wspec_exact_zero)
-                {
-                    // keep prev width — collapse rejected
-                } else {
-                    pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
-                }
-                pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
-                return Ok(Some(None));
-            }
+            // cont.1752: damper DELETED. The oscillation the damper
+            // compensated was root-caused to the cs_arg height-lane hole
+            // (cont.1748/1751): dex-allocated builder text measured empty
+            // in the BoringLayout construction path, collapsing wrap_content
+            // heights; dampen-off verification shows rows correct without
+            // any rejection heuristic. Compensating heuristics sabotage the
+            // real dex machinery they substitute for (banked methodology) —
+            // measurements now store exactly what dex computed.
             pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
             pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
             pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
