@@ -32003,3 +32003,9 @@ siblings. Verified: readout now "62.1GB" matching df truth.
 
 - cz.mendelu.xmarik.train_manager: server-select screen correct — green chrome, Discovered/Saved tabs, active network scan spinner, correct empty state (no hscale servers on this network), refresh FAB.
 - de.chaosdorf.meteroid: dark-themed setup screen with pre-filled default server URL; text clipped at field edge (measure defect) but content present.
+
+## cont.5817 — wave374 harvest: gtfsrealtimemap high-fidelity welcome, flyingcarpet renders, yatoo input-blocked
+
+- com.jakubhlavacek.gtfsrealtimemap (FindMyBus): HIGH-FIDELITY welcome — wave emoji and inline heart emoji render correctly, card typography clean, language radio buttons with correct selected/unselected states (English/Čeština). Emoji rendering pipeline confirmed working in production apps.
+- dev.spiegl.flyingcarpet: logo vector decoded, Send/Receive segmented control with active-tab indicator, SELECT FILES button, status line — renders correct sparse layout.
+- com.paultirk.yatoo: clean main chrome (hamburger/filter-field/+ button) correct empty state, BUT + tap produced no navigation at correct logical coords — input blocked (compose-depth suspect), honest negative.
