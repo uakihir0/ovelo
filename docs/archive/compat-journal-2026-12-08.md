@@ -24358,3 +24358,25 @@ writes (slot-table misalignment — but note seeded passes with the same
 composition code, so any identity divergence is path-dependent not
 structural). Seeded control probe (same filter) in flight to confirm
 CompositionImpl.invalidate fires post-setTask there.
+
+## cont.1746 — instance-level evidence: the written state IS read-recorded by live compositions — the observation is LOST between read and write
+
+methdbg prints instance ids — decisive extraction from fb-read/seed-read:
+the written state object post-setTask in firstboot is
+`h50385291:ParcelableSnapshotMutableState`. It WAS read-recorded ×5
+(recordReadOf) by THREE compositions (h16784953, h16845163, h83950905)
+— ALL THREE among the nine that receive recordModificationsOf
+post-setTask. Instance identity intact; zombie-composition theory dead.
+Yet the drain matches nothing — therefore the observation entries were
+REMOVED between the last read (line 5741) and the write (6773). The
+removal mechanism per source: `observations.removeScopeIf{scope in
+invalidatedScopes}` at drain end — the invalidation→recomposition
+invariant (every invalidation is eventually followed by a recomposition
+that re-records reads) is what breaks. Supporting evidence: in the
+window after the last performRecompose (6688) the composition
+h16784953 shows write-during-compose self-invalidation patterns
+(invalidate/invalidateChecked ×9 interleaved with recordReadOf ×64)
+and NEVER re-reads h50385291. Next: trace observations removal/
+invalidation pairing — invariant violation scope — whether the scope
+that reads the nav state was invalidated (stripping its observations)
+but its recomposition never ran or ran without re-reading (skip).
