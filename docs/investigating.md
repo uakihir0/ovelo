@@ -25843,3 +25843,37 @@ OVELO_TRACE_THROW probe to pin the exact invocation.
   always — coordinate taps silently hit wrong views (the 715-vs-634 anki bug).
 - All instrumentation (RNPOSDBG/XLATEDBG/opsdbg translate detail) committed
   in-tree behind env flags.
+
+
+## cont.1714 — smoking gun: every layout() call passes left=0 top=0; IntOffset inline-class packing is the prime suspect
+
+- METHDBG corrections to earlier evidence: `measureAndLayout` does NOT exist in
+  flashlight's method-id table — R8 renamed it — so cont.1711's "never fires"
+  was a FALSE NEGATIVE and the starvation theory's key evidence is void.
+  Compose class hierarchy decoded: Lt1/v2 extends android/view/View (real
+  layer views — material3 legitimately creates many via elevation shadows),
+  Lt1/k1 = AndroidComposeView family, Lt1/y0 = frame clock (Object).
+- DIRECT EVIDENCE: every View.layout() call in the run passes a1=0 a2=0 —
+  left/top are zero for EVERY layer child while right/bottom carry correct
+  sizes. Placement output is zero AT THE SOURCE — the view-system lanes all
+  work correctly and faithfully apply the zeros they are given.
+- Confirmed healthy lanes (no longer suspects): recording carries real
+  translates (dx=0 dy=64, dx=360 dy=716, X(212,8)); playback expansion keeps
+  them; the rasterizer applies them; ops within each layer are correct.
+- Zero-activity lanes: translationX/Y, setX/Y, setLeft/Top (1 each),
+  setPosition on RenderNodes (0), offsetLeftAndRight (1, the -30 exception).
+- PRIME SUSPECT for next segment: **IntOffset/IntSize inline-class packing** —
+  Compose positions are packed longs ((x shl 32) or y); placement reads them
+  through inline-class unboxing in dex bytecode. If ovelo's dex runtime
+  mishandles value-class packing/unboxing or the wide-register moves in the
+  placement chain, coordinates silently decode to 0 while sizes (computed
+  through a different arithmetic path — constraints) survive. NEXT PROBE:
+  disassemble the layer-move lane (find the obfuscated ViewLayer.move /
+  LayoutNode placement methods in flashlight dex — method names are renamed
+  but the structure: methods writing layout positions) and check whether
+  packed-long arithmetic is involved; runtime-probe: dump raw values in the
+  layout-call dispatch BEFORE the int conversion (wide regs?).
+- Alternative suspect: constraints measure path yields correct sizes because
+  those are ints; positions derive from placement-scope coordinate reads that
+  involve the packed-long inline classes — the int/pack asymmetry explains
+  why ONLY positions are zero.
