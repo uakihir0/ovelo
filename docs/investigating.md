@@ -26387,6 +26387,20 @@ type contract either. On real devices this app crashes the same way
 framework class is in the wrong type hierarchy for androidx inflation).
 Removed from runtime-bug suspects.
 
+## cont.1496: privateFactory hook regression — causally proven and removed
+
+The mPrivateFactory fallback (cont.1494 chain) routed inflation through the
+activity's own onCreateView when registered factories declined. Controlled
+experiment (tarnhelm): with the hook enabled, MaterialToolbar arrived as a
+host shell whose dex constructor never ran — null mHiddenViews → NPE in
+MainActivity.onCreate (uncaught=1, colors 1190). Hook disabled: uncaught=0,
+colors 816 (matches pre-hook baseline). Hypothesis: the dex hook re-enters
+ovelo's inflation machinery and inner requests mint constructor-less host
+shells. Solar Orrery IMPROVED without the hook (3487→3959 on first probe,
+3056 on cold-boot repeat), so the removal is a strict win. Reinstating
+requires reentrancy-safe construction: factory results must only be trusted
+when the returned object is a fully-constructed dex instance.
+
 
 ## cont.1728c — damper experiment leans LOAD-BEARING: dampen-off entry list rows collapse and navigation cannot complete
 
@@ -26433,3 +26447,31 @@ Removed from runtime-bug suspects.
   Cheap probe to nail (a)-vs-(b): correlate rowsmall/COLLAPSE events with
   the drain index — if collapses cluster in sweeps that fire mid-drain
   (bind chain incomplete), ordering is confirmed as THE root.
+
+## cont.1497: ColorStateListInflaterCompat NotFoundException — material-widget constructor-death cascade (resource-lane)
+
+zaelio evidence chain: `ColorStateListInflaterCompat.inflate` throws
+`Resources$NotFoundException: resource id 0x7f030102` REPEATEDLY at boot.
+Every material widget constructor inflates color state lists (text colors,
+tints, ripples); when the throw escapes, the constructor dies mid-way and
+ovelo's inflation fallback mints a constructor-less host shell — downstream
+the family-wide NPEs appear (MaterialButton.setElevation null receiver,
+AppUi floatingActionButton chain). This is the SAME host-shell family as the
+Toolbar crashes, but triggered by resource resolution failure inside dex
+constructors rather than factory reentry. The unresolved id 0x7f030102
+(type 0x03) resolution failure belongs to the resource-loading lane.
+Implication for the runtime layer: fixing the resource resolution converts
+the entire material-widget constructor-death family catalog-wide.
+
+## cont.1498: per-HandlerThread Looper identity — check-cast family fixed
+
+adbungfu/libsuperuser evidence: `Shell$Threaded` recovers its HandlerThread
+via `handler.getLooper().getThread()` and check-casts to HandlerThread. The
+one-looper model answered the main thread — a plain host Thread object —
+and the cast threw ClassCastException in onCreate. Fix: HandlerThread
+getLooper mints a DISTINCT looper object per thread (cached on the thread,
+pseudo keys u32::MAX-5355/5356) with the owning thread recorded on the
+looper; Looper.getThread reads the record first, main thread fallback as
+before. Dispatch is unaffected (keys off handlers, not looper identity).
+Verified: adbungfu uncaught 0 + 446 colors (was onCreate crash); tarnhelm
+and F-Droid regression-clean.
