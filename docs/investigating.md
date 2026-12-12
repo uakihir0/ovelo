@@ -30821,3 +30821,6 @@ cont.5779 — iceout live-map validation (2026-12-12): dark OSM tiles + REAL fac
 cont.5780 — omninotes wizard negative (2026-12-12): welcome wizard renders beautifully but arrow-button taps don't advance — wizard pager depth.
 
 cont.5781 — privacyfriendlytodolist deep chain validated (2026-12-12): tapview SKIP dismisses wizard → main screen (correct empty state) → tapview ADD NEW TASK opens creation form (Name/Description/Deadline/Reminder/Recurrence/Progress) → typed "Buy milk" into Name. 4-deep chain. Honest caveat: save completion unverified (BACK exits app in probe; save mechanism unclear). Screenshot docs/app-screenshots/org.secuso.privacyfriendlytodolist-create-task-input-dddec5324.png.
+
+cont.5782 — spotco.maps WebView fidelity top-tier (2026-12-12): full Google Maps rendering in WebView — correct Seattle geography, live traffic alert card, category chips, layers widget, attribution. Live tiles+data. Input to web content lane-blocked (known). Screenshot docs/app-screenshots/us.spotco.maps-google-maps-webview-live-c26ea2624.png.
+- mindustry: black screen with faint artifacts — libGDX/GL lane. Honest negative despite wizard-unlocked flag.

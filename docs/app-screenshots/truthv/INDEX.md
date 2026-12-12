@@ -364,3 +364,4 @@ by tools/truth_compare.py at creation time. Sorted alphabetically.
 - com.kingalexgilbert.kingpost wave367: diff=0.294 ref_cov=0.455 cap_cov=0.247
 - eu.siacs.conversations wave367: diff=0.574 ref_cov=0.232 cap_cov=0.547
 - com.noirgym.app wave369: diff=0.385 ref_cov=0.234 cap_cov=0.331
+- one.scarecrow.games.OPMT wave370: diff=0.294 ref_cov=0.612 cap_cov=0.382
