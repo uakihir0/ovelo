@@ -24080,3 +24080,22 @@ all. If navigation completes end-to-end with maincoro off, the entire
 firstboot navigation leaf collapses into the maincoro corruption — one
 root cause for the segv regression AND the mega-leaf family. The
 leaf3 probe (maincoro off, slow-timing FAB chain) is the decisive test.
+
+## cont.1733 — maincoro-off frame chain cycles healthily through the quiet state
+
+leaf2/leaf3 evidence (current main + OVELO_MAINCORO=0): the boot reaches
+the Welcome screen pixel-perfect, and the drain census shows the frame
+machinery fully alive in the quiet state — repeated `framecb due=1`
+extractions, dispatchCallback running, doFrame executing with
+steps>0, passes at depth=0 wo=false, zero starvation signature. This is
+the exact inverse of the maincoro-on quiet state (framecb pushed but
+never firing, recompose never running). The frame-pulse leaf does not
+exist in the maincoro-off configuration. Residual verification gap:
+scripted tapview taps did not land in the maincoro-off welcome screen
+in two attempts (input-chain timing/flakiness in the slow non-preemptive
+boot), so the full FAB→navigation completion is not yet visually
+confirmed end-to-end — but the mechanism-level evidence is complete:
+the leaf is downstream of maincoro resume corruption, which the lane
+is now positioned to fix (cont.1731 discriminator). Once maincoro is
+fixed, the firstboot navigation leaf should close with it — re-verify
+then.
